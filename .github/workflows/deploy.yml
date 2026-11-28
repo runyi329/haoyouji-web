@@ -1,14 +1,14 @@
-name: 只读检查上次发布启动错误
+name: 核对重试后的线上版本（只读）
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  diagnose:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
-      - name: 只读检查PM2启动堆栈
+      - name: 核验当前发布SHA与本机HTTP
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
@@ -17,25 +17,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.ssh"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/diagnose-key"
-          chmod 600 "$HOME/.ssh/diagnose-key"
-          ssh -i "$HOME/.ssh/diagnose-key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 "${DEPLOY_USER}@${DEPLOY_HOST}" 'sudo -u ubuntu env HOME=/home/ubuntu python3 -' <<'DIAG'
-          import json,subprocess,pathlib,re,datetime
-          apps=json.loads(subprocess.check_output(['pm2','jlist'],text=True))
-          for app in apps:
-              if app.get('name')!='haoyouji-web': continue
-              env=app.get('pm2_env',{})
-              print(json.dumps({'name':app['name'],'status':env.get('status'),'restarts':env.get('restart_time'),'uptime':env.get('pm_uptime'),'memory':app.get('monit',{}).get('memory')},ensure_ascii=False))
-              for key in ['pm_err_log_path','pm_out_log_path']:
-                  p=pathlib.Path(env.get(key,''))
-                  if not p.is_file() or not str(p.resolve()).startswith('/home/ubuntu/.pm2/logs/'): continue
-                  lines=p.read_bytes()[-140000:].decode('utf-8','replace').splitlines()
-                  selected=[]
-                  for line in lines:
-                      if not re.search(r'Error:|ReferenceError|TypeError|SyntaxError|ERR_|^\s+at |Miban D08|Server running',line): continue
-                      if re.search(r'password|secret|token|mysql://|postgres|\bsql\b|parameters|params|AKID|ghp_',line,re.I): continue
-                      line=re.sub(r'(?<!\w)\d{11}(?!\w)','[redacted-number]',line)
-                      selected.append(line[:650])
-                  print('SANITIZED_STARTUP_LOG',key)
-                  for line in selected[-70:]: print(line)
-          DIAG
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/verify-key"
+          chmod 600 "$HOME/.ssh/verify-key"
+          ssh -i "$HOME/.ssh/verify-key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 "${DEPLOY_USER}@${DEPLOY_HOST}" 'python3 -' <<'VERIFY'
+          import pathlib,json,re,urllib.request
+          app=pathlib.Path('/home/ubuntu/haoyouji-web')
+          release=(app/'dist').resolve()
+          if release.parent != app/'releases': raise SystemExit('Unexpected release target')
+          sha=(release/'.deployed-commit').read_text().strip()
+          if not re.fullmatch('[a-f0-9]{40}',sha): raise SystemExit('Invalid release marker')
+          with urllib.request.urlopen('http://127.0.0.1:3000/',timeout=10) as response: status=response.status
+          print(json.dumps({'currentProductionSha':sha,'localHttp':status,'readonly':True,'databaseAccess':False}))
+          VERIFY
