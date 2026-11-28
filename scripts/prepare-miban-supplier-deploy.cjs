@@ -96,6 +96,17 @@ function mainDatabaseUrl(env, fallback) {
 function bundleDatabaseFallback(bundle) {
   // esbuild may hoist the declaration and assign inside an __esm initializer.
   const matches = [...bundle.matchAll(/\bTENCENT_CLOUD_DB_URL\s*=\s*("(?:[^"\\]|\\.)*")\s*;/g)];
+  // Current bundles intentionally contain no embedded database credential.
+  // Accept only the exact environment-only ENV property AND its actual database
+  // selector. An absent, partial, duplicated or mixed contract remains an error.
+  const environmentOnly = [...bundle.matchAll(/\bmainDatabaseUrl:\s*process\.env\.NETWORK_FAIL_CLOSED\s*===\s*"1"\s*\?\s*""\s*:\s*process\.env\.ORIGINAL_DATABASE_URL\s*\?\?\s*""\s*[,}]/g)];
+  if (environmentOnly.length) {
+    const selector = /process\.env\.ORIGINAL_DATABASE_URL\s*\|\|\s*ENV\.mainDatabaseUrl\s*\|\|\s*process\.env\.DATABASE_URL\b/;
+    if (environmentOnly.length !== 1 || /\bTENCENT_CLOUD_DB_URL\b/.test(bundle) || !selector.test(bundle)) {
+      throw new Error("Cannot identify the verified bundle main-database fallback");
+    }
+    return "";
+  }
   if (matches.length !== 1) throw new Error("Cannot identify the verified bundle main-database fallback");
   const value = JSON.parse(matches[0][1]);
   if (typeof value !== "string" || !value.startsWith("mysql://")) throw new Error("Cannot identify the verified bundle main-database fallback");
@@ -194,8 +205,8 @@ async function main() {
   const effective = validateRuntime(appDir, config, running, dotenv.parse(fs.readFileSync(envFile)), process.env);
   const app = config.apps.find(item => item.name === "haoyouji-web");
   const overriding = [process.env, app.env || {}, ...running.filter(item => item.name === "haoyouji-web").map(item => item.pm2_env || {})];
-  // Use the SAME fallback as the exact bundle being deployed, without duplicating
-  // its existing credential in this script or exposing it in logs.
+  // Resolve the exact bundle's legacy or environment-only contract. Never add
+  // a fallback credential or log an effective connection string.
   const bundle = fs.readFileSync(path.join(releaseDir, "index.js"), "utf8");
   const fallback = bundleDatabaseFallback(bundle);
   const urls = effective.map(env => mainDatabaseUrl(env, fallback));

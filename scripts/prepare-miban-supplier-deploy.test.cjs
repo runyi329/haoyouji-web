@@ -42,6 +42,33 @@ test('reads declared or esbuild-hoisted fallback assignment but rejects ambiguit
  assert.throws(()=>gate.bundleDatabaseFallback('TENCENT_CLOUD_DB_URL = "not-a-url";'),/Cannot identify/);
  assert.throws(()=>gate.bundleDatabaseFallback(`TENCENT_CLOUD_DB_URL = ${JSON.stringify(value)}; TENCENT_CLOUD_DB_URL = ${JSON.stringify(value)};`),/Cannot identify/);
 });
+const environmentOnlyProperty = 'mainDatabaseUrl: process.env.NETWORK_FAIL_CLOSED === "1" ? "" : process.env.ORIGINAL_DATABASE_URL ?? "",';
+const environmentOnlySelector = 'const dbUrl = process.env.ORIGINAL_DATABASE_URL || ENV.mainDatabaseUrl || process.env.DATABASE_URL;';
+const environmentOnlyBundle = `const ENV = {${environmentOnlyProperty}}; ${environmentOnlySelector}`;
+test('environment-only bundle has no embedded fallback and preserves exact environment precedence',()=>{
+ const fallback=gate.bundleDatabaseFallback(environmentOnlyBundle);assert.equal(fallback,'');
+ assert.equal(gate.mainDatabaseUrl({ORIGINAL_DATABASE_URL:'configured-main',DATABASE_URL:'secondary'},fallback),'configured-main');
+ assert.equal(gate.mainDatabaseUrl({DATABASE_URL:'configured-only'},fallback),'configured-only');
+ assert.equal(gate.mainDatabaseUrl({ORIGINAL_DATABASE_URL:'',DATABASE_URL:'configured-only'},fallback),'configured-only');
+ assert.throws(()=>gate.mainDatabaseUrl({},fallback),/configuration is empty/);
+});
+test('partial, duplicate, mixed and changed environment-only contracts fail closed',()=>{
+ for(const bundle of [environmentOnlyProperty,environmentOnlySelector,
+   `${environmentOnlyBundle} const OTHER = {${environmentOnlyProperty}};`,
+   `${environmentOnlyBundle} var TENCENT_CLOUD_DB_URL = "mysql://fixture:fixture@localhost/test";`,
+   `${environmentOnlyBundle} var TENCENT_CLOUD_DB_URL;`,
+   environmentOnlyBundle.replace('process.env.ORIGINAL_DATABASE_URL || ENV.mainDatabaseUrl','process.env.DATABASE_URL || ENV.mainDatabaseUrl'),
+   environmentOnlyBundle.replace('process.env.ORIGINAL_DATABASE_URL ?? ""','process.env.OTHER_DATABASE_URL ?? ""')]) {
+  assert.throws(()=>gate.bundleDatabaseFallback(bundle),/Cannot identify/);
+ }
+});
+test('production entry bundle actually matches the verified credential-free database contract',()=>{
+ const {buildSync}=require('esbuild');
+ const output=buildSync({entryPoints:[path.join(__dirname,'../server/_core/index.ts')],platform:'node',packages:'external',bundle:true,format:'esm',write:false,logLevel:'silent'});
+ const bundle=output.outputFiles[0].text;
+ assert.equal(gate.bundleDatabaseFallback(bundle),'');
+ assert(!/\bTENCENT_CLOUD_DB_URL\b/.test(bundle));
+});
 test('production cannot use preview or development database mode',()=>{
  assert.throws(()=>runtime({},[],{FAST_PREVIEW:'true'}),/FAST_PREVIEW/);
  assert.throws(()=>runtime({},[],{USE_DEV_DB:'true'}),/USE_DEV_DB/);

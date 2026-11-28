@@ -14147,7 +14147,7 @@
     }
   ],
   "sourceHashes": {
-    "scripts/prepare-miban-supplier-deploy.cjs": "902b63e7f08264ecf1d0948e7005f378d60bcbb8a5200c187768183421c8c9f0",
+    "scripts/prepare-miban-supplier-deploy.cjs": "9097d085196ea04f3efb8bf85b8d8f9c7faf1029802a46a3e2e6da32879b44b2",
     "server/db-multi-asset-wallet.ts": "f0d1c5e7626f42223a8c933035cee1d928ccb2588860047e3cc7741c2f6aaa78",
     "server/miban-aftersale-items-schema.ts": "0fa3b03566bdd5e124305d16f80db2408b7b298b0037924911179db77feb942c",
     "server/miban-aftersale-items-terminal.ts": "894b3aae1ec2907158c870a3c31830535fe9ae21792cb87732d67703097ba6b5",
@@ -14328,5 +14328,5 @@
   "unresolved": [
     "miban_aftersale_requests:legacy_schema_not_in_canonical_sources"
   ],
-  "hash": "058f530034a04d065bebe4252f5b19b0a5e2cf08222a02c82d117ca6409bc3ce"
+  "hash": "6d7f6a6d89bbe79d901fa2cb561e02aad91e41da66ecd2aba83751088b7c43cb"
 }
