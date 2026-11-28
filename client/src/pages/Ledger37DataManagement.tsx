@@ -4,7 +4,10 @@ import { ChevronDown, ChevronLeft, RefreshCw, Settings2, X } from 'lucide-react'
 import { trpc } from '@/lib/trpc';
 import { UserAvatar } from '@/components/UserAvatar';
 import Ledger37MemberCalendar from '@/components/Ledger37MemberCalendar';
+import Ledger37AiProjects from '@/components/Ledger37AiProjects';
+import Ledger37AiOwnership from '@/components/Ledger37AiOwnership';
 import { ledger37DataDailyRows, ledger37MemberConfigPath, type Ledger37DataManagementResult, type Ledger37DataMember } from '@shared/ledger37-data-management';
+import { readAiProjectCnyFxQuote } from '@shared/ledger37-ai-project-cny';
 import { ledger37MoneyText as money, ledger37MoneyColor as color } from '@/lib/ledger37-money-display';
 
 const shortDate = (date: string | null) => date ? date.slice(2).replaceAll('-', '/') : '未设置';
@@ -12,6 +15,9 @@ const memberReturn = (member: Ledger37DataMember) => member.totalPnl ?? member.v
 const memberDaily = (member: Ledger37DataMember) => member.latestDailyPnl ?? member.dailyVerifiedSubtotal ?? null;
 function realView(): boolean {
   try { const params = new URLSearchParams(window.location.search); return !params.has('viewAs') && sessionStorage.getItem('view-as-user-id') === null && !['1', 'true'].includes(params.get('readonly') ?? ''); } catch { return false; }
+}
+function initialR1View(): 'projects' | 'users' | 'stocks' | null {
+  try { const view = new URLSearchParams(window.location.search).get('r1View'); return view === 'projects' || view === 'users' || view === 'stocks' ? view : null; } catch { return null; }
 }
 
 function MemberDetails({ member, canEdit, onClose, onSettings }: { member: Ledger37DataMember; canEdit: boolean; onClose: () => void; onSettings: () => void }) {
@@ -61,6 +67,8 @@ function MemberDetails({ member, canEdit, onClose, onSettings }: { member: Ledge
 export default function Ledger37DataManagement() {
   const params = useParams();
   const [, setLocation] = useLocation();
+  const [mainTab, setMainTab] = useState<'users' | 'ai'>(() => initialR1View() ? 'ai' : 'users');
+  const [r1Dimension, setR1Dimension] = useState<'projects' | 'users' | 'stocks'>(() => initialR1View() ?? 'projects');
   const [selectedUserId, setSelectedUserId] = useState<number | null>(() => {
     const raw = new URLSearchParams(window.location.search).get('userId');
     const id = Number(raw); return raw && Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -68,17 +76,34 @@ export default function Ledger37DataManagement() {
   const auth = trpc.auth.me.useQuery();
   const ledger = trpc.ledger.getById.useQuery({ ledgerId: 37 }, { enabled: !!auth.data?.id && Number(params.id) === 37 && realView(), staleTime: 0, refetchOnMount: 'always' });
   const enabled = Number(params.id) === 37 && realView() && !!auth.data?.id && !ledger.error && ['owner', 'admin'].includes(ledger.data?.userRole ?? '');
-  const list = trpc.ledger.adminGetLedger37DataManagement.useQuery({ ledgerId: 37, allMembers: true }, { enabled, placeholderData: undefined, staleTime: 30_000, refetchOnWindowFocus: false, retry: false });
-  const detail = trpc.ledger.adminGetLedger37DataManagement.useQuery({ ledgerId: 37, targetUserId: selectedUserId ?? undefined }, { enabled: enabled && !!selectedUserId, placeholderData: undefined, staleTime: 15_000, retry: false });
+  const list = trpc.ledger.adminGetLedger37DataManagement.useQuery({ ledgerId: 37, allMembers: true }, { enabled: enabled && mainTab === 'users', placeholderData: undefined, staleTime: 30_000, refetchOnWindowFocus: false, retry: false });
+  const detail = trpc.ledger.adminGetLedger37DataManagement.useQuery({ ledgerId: 37, targetUserId: selectedUserId ?? undefined }, { enabled: enabled && mainTab === 'users' && !!selectedUserId, placeholderData: undefined, staleTime: 15_000, retry: false });
+  const ai = trpc.ledger.adminGetLedger37AiProjectStats.useQuery({ ledgerId: 37 }, { enabled: enabled && mainTab === 'ai' && r1Dimension === 'projects', placeholderData: undefined, staleTime: 30_000, refetchOnWindowFocus: false, retry: false });
+  const ownership = trpc.ledger.adminGetLedger37AiProjectOwnership.useQuery({ ledgerId: 37 }, { enabled: enabled && mainTab === 'ai' && r1Dimension !== 'projects', placeholderData: undefined, staleTime: 30_000, refetchOnWindowFocus: false, retry: false });
+  const currentAiRows = r1Dimension === 'projects' ? ai.data?.rows : r1Dimension === 'stocks'
+    ? [...(ownership.data?.rows ?? []), ...(ownership.data?.stockRows ?? [])] : ownership.data?.rows;
+  const needsUsd = !!currentAiRows?.some(row => row.currency === 'USD');
+  const needsUsdt = !!currentAiRows?.some(row => row.currency === 'USDT');
+  const usdFx = trpc.exchange.getRate.useQuery({ fromcoin: 'USD', tocoin: 'CNY', money: 1 }, { enabled: enabled && mainTab === 'ai' && needsUsd, staleTime: 30_000, refetchOnWindowFocus: false, retry: false });
+  const usdtFx = trpc.exchange.getRate.useQuery({ fromcoin: 'USDT', tocoin: 'CNY', money: 1 }, { enabled: enabled && mainTab === 'ai' && needsUsdt, staleTime: 30_000, refetchOnWindowFocus: false, retry: false });
+  const rates = useMemo(() => ({ USD: usdFx.isError ? null : readAiProjectCnyFxQuote(usdFx.data, 'USD'), USDT: usdtFx.isError ? null : readAiProjectCnyFxQuote(usdtFx.data, 'USDT') }), [usdFx.data, usdtFx.data, usdFx.isError, usdtFx.isError]);
+  const fxIsFetching = usdFx.isFetching || usdtFx.isFetching;
+  const isRefreshing = mainTab === 'users' ? list.isFetching || detail.isFetching : (r1Dimension === 'projects' ? ai.isFetching : ownership.isFetching) || fxIsFetching;
+  const refresh = () => { if (mainTab === 'ai') { if (r1Dimension === 'projects') void ai.refetch(); else void ownership.refetch(); if (needsUsd) void usdFx.refetch(); if (needsUsdt) void usdtFx.refetch(); } else { void list.refetch(); if (selectedUserId) void detail.refetch(); } };
   const data = list.data as Ledger37DataManagementResult | undefined;
   const selected = (detail.data as Ledger37DataManagementResult | undefined)?.members[0];
   const close = () => setSelectedUserId(null);
   const renderDetails = () => selected ? <MemberDetails key={selected.userId} member={selected} canEdit={!!detail.data?.canEdit} onClose={close} onSettings={() => setLocation(ledger37MemberConfigPath(selected.userId))} /> : <div className="border-y bg-[#FAF9F7] px-4 py-6 text-center text-xs text-gray-400">{detail.error ? <><span>{detail.error.message}</span><button className="ml-2 text-[#A74D40]" onClick={() => void detail.refetch()}>重试</button><button className="ml-2" onClick={close}>收起</button></> : '正在读取该用户详情…'}</div>;
   const denied = Number(params.id) !== 37 || !realView() || auth.isError || (!auth.isPending && !auth.data) || ledger.isError || (!!ledger.data && !enabled);
   return <div className="min-h-screen bg-[#F4F3F1] pb-12"><div className="mx-auto max-w-[480px]">
-    <header className="sticky top-0 z-10 border-b border-[#E7E2DC] bg-[#FAF9F7]/95 px-3 backdrop-blur"><div className="flex h-14 items-center justify-between"><button aria-label="返回账本设置" onClick={() => setLocation('/ledger/37/settings')} className="p-2 -ml-1 text-gray-600"><ChevronLeft size={21} /></button><h1 className="text-base font-semibold text-[#4A4039]">数据管理</h1><button aria-label="刷新数据" disabled={!enabled || list.isFetching} onClick={() => { void list.refetch(); if (selectedUserId) void detail.refetch(); }} className="p-2 text-[#947866] disabled:opacity-40"><RefreshCw size={17} className={list.isFetching ? 'animate-spin' : ''} /></button></div></header>
+    <header className="sticky top-0 z-10 border-b border-[#E7E2DC] bg-[#FAF9F7]/95 px-3 backdrop-blur"><div className="flex h-14 items-center justify-between"><button aria-label="返回账本设置" onClick={() => setLocation('/ledger/37/settings')} className="p-2 -ml-1 text-gray-600"><ChevronLeft size={21} /></button><h1 className="text-base font-semibold text-[#4A4039]">数据管理</h1><button aria-label="刷新数据" disabled={!enabled || isRefreshing} onClick={refresh} className="p-2 text-[#947866] disabled:opacity-40"><RefreshCw size={17} className={isRefreshing ? 'animate-spin' : ''} /></button></div>{!denied && <div role="tablist" aria-label="数据管理维度" className="flex gap-6 px-2">{([['users', '用户'], ['ai', 'R1项目']] as const).map(([key, title]) => <button key={key} type="button" role="tab" aria-selected={mainTab === key} onClick={() => setMainTab(key)} className={`border-b-2 px-2 pb-3 pt-1 text-sm ${mainTab === key ? 'border-[#B45E4F] font-semibold text-[#A74D40]' : 'border-transparent text-[#9A8777]'}`}>{title}</button>)}</div>}</header>
     {denied ? <div className="px-6 py-16 text-center text-sm text-gray-500">此页面仅供 37 号账本真实管理员查看，请退出用户代看后进入。</div> : <>
-      <div className="mx-3 overflow-hidden rounded-lg border border-[#E5E0D9] bg-white">
+      <div className="pt-3">{mainTab === 'ai' ? <>
+        <div role="tablist" aria-label="R1项目查看维度" className="mx-3 mb-3 flex border-b border-[#E5E0D9]">
+          {([['projects', '项目统计'], ['users', '按用户看'], ['stocks', '按股票看']] as const).map(([key, title]) => <button key={key} type="button" role="tab" aria-selected={r1Dimension === key} onClick={() => setR1Dimension(key)} className={`flex-1 border-b-2 py-2 text-[11px] ${r1Dimension === key ? 'border-[#B45E4F] font-semibold text-[#A74D40]' : 'border-transparent text-[#9A8777]'}`}>{title}</button>)}
+        </div>
+        {r1Dimension === 'projects' ? <Ledger37AiProjects data={ai.data} isPending={ai.isPending} errorMessage={ai.error?.message} onRetry={refresh} rates={rates} fxIsFetching={fxIsFetching} /> : <Ledger37AiOwnership dimension={r1Dimension} data={ownership.data} isPending={ownership.isPending} errorMessage={ownership.error?.message} onRetry={refresh} rates={rates} fxIsFetching={fxIsFetching} />}
+      </> : <><div className="mx-3 overflow-hidden rounded-lg border border-[#E5E0D9] bg-white">
         <div className="grid grid-cols-[1.1fr_.8fr_1.1fr_1fr] gap-1 border-b border-[#E8E4DF] bg-[#F9F7F4] px-3 py-2 text-[10px] text-[#9A8777]"><span>用户</span><span>开始日期</span><span className="text-right">累计回报</span><span className="text-right">最近日回报</span></div>
         {selectedUserId && !data?.members.some(member => member.userId === selectedUserId) && renderDetails()}
         {list.isError ? <div className="px-4 py-8 text-center text-xs text-gray-500"><p>{list.error.message}</p><button onClick={() => void list.refetch()} className="mt-3 text-[#A74D40]">重新读取</button></div> : list.isPending ? <div className="py-10 text-center text-xs text-gray-400">正在读取用户回报…</div> : data?.members.length === 0 ? <div className="py-10 text-center text-xs text-gray-400">未找到匹配用户</div> : data?.members.map(member => <div key={member.userId}>
@@ -91,6 +116,7 @@ export default function Ledger37DataManagement() {
         </div>)}
       </div>
       <p className="px-4 pt-4 text-[10px] leading-5 text-gray-400">开始日期取实际参与标签的最早开始日，不是注册日期。累计包含暂停前及已结束的个人回报；各标签的确认日期可能不同。</p>
+      </>}</div>
     </>}
   </div></div>;
 }
