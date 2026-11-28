@@ -1,17 +1,14 @@
-name: 恢复上一个已验证生产版本
+name: 只读检查上次发布启动错误
 on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: haoyouji-production-deploy
-  cancel-in-progress: false
 jobs:
-  recover:
+  diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 4
     steps:
-      - name: 恢复7f289619发布并检查HTTP
+      - name: 只读检查PM2启动堆栈
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
@@ -20,36 +17,25 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.ssh"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/recovery-key"
-          chmod 600 "$HOME/.ssh/recovery-key"
-          ssh -i "$HOME/.ssh/recovery-key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 "${DEPLOY_USER}@${DEPLOY_HOST}" 'bash -s' <<'RECOVER'
-          set -euo pipefail
-          APP=/home/ubuntu/haoyouji-web
-          OLD_SHA=7f289619dc4f86c6adf3900033964e2e69b583da
-          FAILED_SHA=572d99136fa7d68a70652247b2c5d2f0a84a1503
-          OLD="$APP/releases/$OLD_SHA"
-          test -f "$OLD/index.js"
-          test -f "$OLD/public/index.html"
-          test "$(cat "$OLD/.deployed-commit")" = "$OLD_SHA"
-          CURRENT="$(readlink -f "$APP/dist")"
-          if [ "$CURRENT" != "$OLD" ] && [ "$CURRENT" != "$APP/releases/$FAILED_SHA" ]; then
-            echo 'Unexpected active release; refusing to replace another deployment.'
-            exit 1
-          fi
-          if [ "$CURRENT" != "$OLD" ]; then
-            ln -s "$OLD" "$APP/.dist-recovery"
-            mv -Tf "$APP/.dist-recovery" "$APP/dist"
-          fi
-          cd "$APP"
-          sudo -u ubuntu env HOME=/home/ubuntu pm2 restart "$APP/ecosystem.config.cjs" --update-env >/dev/null
-          for i in $(seq 1 25); do
-            if curl -fsS --max-time 5 http://127.0.0.1:3000/ >/dev/null; then
-              curl -fsS --max-time 10 --resolve jiangyuchen.cn:443:127.0.0.1 https://jiangyuchen.cn/ >/dev/null
-              echo "RECOVERY_HTTP_OK SHA=$OLD_SHA"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo 'Recovery health check failed; no database or business records modified.'
-          exit 1
-          RECOVER
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/diagnose-key"
+          chmod 600 "$HOME/.ssh/diagnose-key"
+          ssh -i "$HOME/.ssh/diagnose-key" -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 "${DEPLOY_USER}@${DEPLOY_HOST}" 'sudo -u ubuntu env HOME=/home/ubuntu python3 -' <<'DIAG'
+          import json,subprocess,pathlib,re,datetime
+          apps=json.loads(subprocess.check_output(['pm2','jlist'],text=True))
+          for app in apps:
+              if app.get('name')!='haoyouji-web': continue
+              env=app.get('pm2_env',{})
+              print(json.dumps({'name':app['name'],'status':env.get('status'),'restarts':env.get('restart_time'),'uptime':env.get('pm_uptime'),'memory':app.get('monit',{}).get('memory')},ensure_ascii=False))
+              for key in ['pm_err_log_path','pm_out_log_path']:
+                  p=pathlib.Path(env.get(key,''))
+                  if not p.is_file() or not str(p.resolve()).startswith('/home/ubuntu/.pm2/logs/'): continue
+                  lines=p.read_bytes()[-140000:].decode('utf-8','replace').splitlines()
+                  selected=[]
+                  for line in lines:
+                      if not re.search(r'Error:|ReferenceError|TypeError|SyntaxError|ERR_|^\s+at |Miban D08|Server running',line): continue
+                      if re.search(r'password|secret|token|mysql://|postgres|\bsql\b|parameters|params|AKID|ghp_',line,re.I): continue
+                      line=re.sub(r'(?<!\w)\d{11}(?!\w)','[redacted-number]',line)
+                      selected.append(line[:650])
+                  print('SANITIZED_STARTUP_LOG',key)
+                  for line in selected[-70:]: print(line)
+          DIAG
