@@ -308,7 +308,7 @@ async function assertUserExists(transaction: any, userId: number) {
 }
 
 export async function getUserMultiAssetBalances(userId: number): Promise<MultiAssetBalance[]> {
-  await ensureMultiAssetWalletInfrastructure();
+  // Read-only: missing infrastructure is an explicit failure, never initialized here.
   const conn = await getDbConnection();
   if (!conn) throw new Error("数据库连接失败");
   const [rows] = await (conn as any).execute(
@@ -326,8 +326,8 @@ export async function getUserMultiAssetBalances(userId: number): Promise<MultiAs
       assetCode,
       assetName: getAssetName(assetCode),
       availableBalance: String(row.available_balance),
-      frozenBalance: String(row.frozen_balance ?? 0),
-      totalBalance: String(row.total_balance ?? row.available_balance),
+      frozenBalance: String(row.frozen_balance),
+      totalBalance: String(row.total_balance),
       updatedAt: row.updated_at ? String(row.updated_at) : "",
     };
   });
@@ -368,7 +368,7 @@ export async function getMultiAssetBalancesForUsers(userIds: number[]): Promise<
 }
 
 export async function getUserMultiAssetHistory(userId: number, limit = 20): Promise<MultiAssetHistoryItem[]> {
-  await ensureMultiAssetWalletInfrastructure();
+  // Read-only: missing infrastructure is an explicit failure, never initialized here.
   const conn = await getDbConnection();
   if (!conn) throw new Error("数据库连接失败");
   // 总览只取最近流水；完整明细页可读取更长的只读审计窗口。

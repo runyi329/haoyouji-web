@@ -341,7 +341,9 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
   const isDeepSeek = resolveModel() === 'deepseek-chat';
   // DeepSeek max_tokens 上限为 8192，Gemini 支持更大值
-  payload.max_tokens = isDeepSeek ? 4096 : 32768;
+  const requestedMaxTokens = params.maxTokens ?? params.max_tokens;
+  if (requestedMaxTokens !== undefined && (!Number.isSafeInteger(requestedMaxTokens) || requestedMaxTokens < 1)) throw new Error("Invalid max token limit");
+  payload.max_tokens = requestedMaxTokens === undefined ? (isDeepSeek ? 4096 : 32768) : Math.min(requestedMaxTokens, isDeepSeek ? 4096 : 32768);
   // thinking 参数仅 Gemini 支持，DeepSeek 不支持
   if (!isDeepSeek) {
     payload.thinking = {

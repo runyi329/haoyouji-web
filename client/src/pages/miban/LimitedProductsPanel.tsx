@@ -3,6 +3,11 @@ import { MibanImage } from "./MibanImage";
 import { useMemo, useState } from "react";
 import { mtrpc, cosImg } from "./mibanTrpc";
 import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import ProductBasicsEditor from "./ProductBasicsEditor";
+import { D17ProductHistory } from "./MibanArchitecture-d17-Archive";
+import MibanArchitectureD14StockHandoff from "./miban-architecture-d14-stock-handoff";
+import { MIBAN_PRODUCT_BASICS_STOREFRONT, type ProductBasicsAdminRecord } from "@shared/miban-product-basics";
 import { formatMibanPaymentSummary, getMibanOrderWalletPaymentSummary } from "@shared/miban-wallet-payment";
 import {
   AlertCircle,
@@ -26,7 +31,7 @@ const STATUS_LABELS: Record<string, string> = {
   confirmed: "已确认",
   packing: "打包中",
   shipped: "已发货",
-  delivered: "已送达",
+  delivered: "已确认收货",
   cancelled: "已取消",
 };
 
@@ -74,6 +79,13 @@ function shortSalesDate(dateKey: string) {
 
 export default function LimitedProductsPanel() {
   const catalogQuery = mtrpc.limitedProduct.adminCatalog.useQuery();
+  const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const canEditBasics = identity.isSuccess && !!identity.data?.id && !identity.error && identity.data.role === "super_admin";
+  const basicsCatalogQuery = trpc.productBasics.adminCatalog.useQuery(
+    { storefront: MIBAN_PRODUCT_BASICS_STOREFRONT },
+    { enabled: canEditBasics, retry: false, refetchOnWindowFocus: false }
+  );
+  const [basicsTarget, setBasicsTarget] = useState<ProductBasicsAdminRecord | null>(null);
   const [salesRange, setSalesRange] = useState<"today" | "7d" | "30d">("7d");
   const salesStatsQuery = mtrpc.limitedProduct.adminSalesStats.useQuery({
     range: salesRange,
@@ -81,8 +93,6 @@ export default function LimitedProductsPanel() {
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("全部");
   const [selectedSku, setSelectedSku] = useState<any>(null);
-  const [stockInput, setStockInput] = useState("");
-  const [stockNote, setStockNote] = useState("");
   const [showMovements, setShowMovements] = useState(false);
   const [addressTarget, setAddressTarget] = useState<any>(null);
   const [addressForm, setAddressForm] = useState({
@@ -155,6 +165,7 @@ export default function LimitedProductsPanel() {
 
   const refreshAll = () => {
     catalogQuery.refetch();
+    if (canEditBasics) basicsCatalogQuery.refetch();
     salesStatsQuery.refetch();
     ordersQuery.refetch();
     movementsQuery.refetch();
@@ -210,49 +221,7 @@ export default function LimitedProductsPanel() {
 
   const openSku = (row: any) => {
     setSelectedSku(row);
-    setStockInput(row.stockQty < 0 ? "不限" : String(row.stockQty));
-    setStockNote("");
     setShowMovements(false);
-  };
-
-  const saveSku = () => {
-    if (!selectedSku) return;
-    const trimmed = stockInput.trim();
-    const stockQty =
-      trimmed === "不限" || trimmed === "-1" ? -1 : Number(trimmed);
-    if (!Number.isInteger(stockQty) || stockQty < -1 || stockQty > 1_000_000) {
-      toast.error("库存请输入非负整数，或填写“不限”");
-      return;
-    }
-    updateSkuMutation.mutate({
-      productKey: selectedSku.product.key,
-      skuId: selectedSku.id,
-      stockQty,
-      isActive: selectedSku.isActive,
-      note: stockNote || undefined,
-    });
-  };
-
-  const toggleSku = () => {
-    if (!selectedSku) return;
-    updateSkuMutation.mutate(
-      {
-        productKey: selectedSku.product.key,
-        skuId: selectedSku.id,
-        isActive: !selectedSku.isActive,
-        stockQty: selectedSku.stockQty,
-        note: !selectedSku.isActive ? "管理员上架商品" : "管理员下架商品",
-      },
-      {
-        onSuccess: () => {
-          setSelectedSku((current: any) =>
-            current ? { ...current, isActive: !current.isActive } : current
-          );
-          toast.success(selectedSku.isActive ? "商品已下架" : "商品已上架");
-          refreshAll();
-        },
-      }
-    );
   };
 
   const toggleRowCommission = (row: any) => {
@@ -261,8 +230,6 @@ export default function LimitedProductsPanel() {
       {
         productKey: row.product.key,
         skuId: row.id,
-        isActive: row.isActive,
-        stockQty: row.stockQty,
         commissionEnabled: nextValue,
       },
       {
@@ -303,8 +270,7 @@ export default function LimitedProductsPanel() {
               限时商品管理
             </div>
             <p className="mt-1 text-[11px] leading-5 text-gray-500">
-              管理 SKU
-              上下架、库存与订单。商品图文、规格和售价仍由上架配置维护。
+              库存及上下架在本页只读，转统一受保护命令；奖金与订单保留独立原功能。超级管理员可按商品编辑基础信息、套餐价格和配送。海报内容、图片与前台原风格保持不变。
             </p>
           </div>
           <button
@@ -315,8 +281,7 @@ export default function LimitedProductsPanel() {
           </button>
         </div>
         <div className="mt-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] leading-4 text-amber-700">
-          库存填“<strong>不限</strong>”表示暂不限制；填 0
-          则售罄。设置具体库存后，用户下单会自动扣减；未发货订单取消退款会自动回补。
+          旧库存及上下架入口已收口。已归属商品使用原库存版本、请求 UUID 和当前授权；无可靠归属商品交平台人工核对，不猜平台自营，不用旧数量覆盖业务变化。
         </div>
       </section>
 
@@ -483,6 +448,28 @@ export default function LimitedProductsPanel() {
         )}
       </div>
 
+      {canEditBasics && (
+        <section className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-100">
+          <h3 className="flex items-center gap-1.5 text-[14px] font-bold text-gray-900"><Edit3 className="h-4 w-4 text-orange-500" />商品基础信息</h3>
+          <p className="mt-1 text-[11px] leading-5 text-gray-500">每个商品单独编辑，不新增商品或改海报；库存及上下架转受保护命令，奖金继续使用下方独立原功能。</p>
+          {basicsCatalogQuery.isLoading ? (
+            <p className="flex items-center justify-center gap-1.5 py-5 text-[12px] text-gray-400"><Loader2 className="h-4 w-4 animate-spin" />正在加载基础资料…</p>
+          ) : basicsCatalogQuery.isError ? (
+            <div role="alert" className="mt-3 rounded-xl bg-orange-50 p-3 text-[12px] leading-5 text-orange-700"><p>基础资料暂不可用，未使用静态资料代替编辑。</p><button onClick={() => basicsCatalogQuery.refetch()} className="mt-2 min-h-11 w-full rounded-lg bg-white font-semibold">重新加载基础资料</button></div>
+          ) : (
+            <div className="mt-2 space-y-2">{(basicsCatalogQuery.data?.products ?? []).filter(product => product.baseProduct.brand === selectedBrand && (category === "全部" || product.baseProduct.category === category)).map(product => (
+              <div key={product.productKey} className="min-w-0 space-y-2 rounded-xl border border-gray-100 px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="min-w-0 flex-1"><p className="break-words text-[13px] font-semibold text-gray-800">{product.name}</p><p className="mt-1 text-[10px] text-gray-400">{product.baseProduct.category} · {product.skus.length} 个套餐 · v{product.version}</p></div>
+                  <button onClick={() => setBasicsTarget(product)} className="min-h-11 shrink-0 rounded-xl bg-orange-50 px-2.5 text-[12px] font-semibold text-orange-600">编辑基础信息</button>
+                </div>
+                <D17ProductHistory productKey={product.productKey} />
+              </div>
+            ))}</div>
+          )}
+        </section>
+      )}
+
       <div className="space-y-2.5">
         {skuRows.map((row: any) => {
           const displayStock =
@@ -555,6 +542,8 @@ export default function LimitedProductsPanel() {
         )}
       </div>
 
+      {basicsTarget && canEditBasics && <ProductBasicsEditor key={basicsTarget.productKey} record={basicsTarget} onClose={() => setBasicsTarget(null)} />}
+
       {selectedSku && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/40"
@@ -613,13 +602,7 @@ export default function LimitedProductsPanel() {
                     </p>
                   </div>
                 </div>
-                <button
-                  onClick={toggleSku}
-                  disabled={updateSkuMutation.isPending}
-                  className={`mt-3 w-full rounded-xl py-2.5 text-[13px] font-semibold ${selectedSku.isActive ? "border border-red-200 bg-red-50 text-red-600" : "bg-emerald-500 text-white"}`}
-                >
-                  {selectedSku.isActive ? "下架此规格" : "重新上架此规格"}
-                </button>
+                <p role="status" className="mt-3 text-xs leading-5 text-gray-500">上下架在此只读，请在下方核对归属后打开统一命令。</p>
               </div>
 
               <div className="rounded-2xl bg-white p-3 shadow-sm">
@@ -645,8 +628,6 @@ export default function LimitedProductsPanel() {
                         {
                           productKey: selectedSku.product.key,
                           skuId: selectedSku.id,
-                          isActive: selectedSku.isActive,
-                          stockQty: selectedSku.stockQty,
                           commissionEnabled: nextValue,
                         },
                         {
@@ -679,31 +660,13 @@ export default function LimitedProductsPanel() {
               <div className="rounded-2xl bg-white p-3 shadow-sm">
                 <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-gray-800">
                   <ArrowDownUp className="h-4 w-4 text-orange-500" />
-                  调整库存
+                  库存与上下架只读交接
                 </div>
-                <label className="text-[11px] text-gray-400">
-                  可售库存（填“不限”表示不限制库存）
-                </label>
-                <input
-                  value={stockInput}
-                  onChange={event => setStockInput(event.target.value)}
-                  inputMode="numeric"
-                  placeholder="不限或库存数量"
-                  className="mt-1.5 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-[14px] font-semibold text-gray-800 outline-none focus:border-orange-300"
+                <MibanArchitectureD14StockHandoff
+                  key={`${selectedSku.product.key}:${selectedSku.id}`}
+                  productKey={selectedSku.product.key}
+                  skuId={selectedSku.id}
                 />
-                <input
-                  value={stockNote}
-                  onChange={event => setStockNote(event.target.value)}
-                  placeholder="调整说明（建议填写）"
-                  className="mt-2 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-[12px] outline-none focus:border-orange-300"
-                />
-                <button
-                  onClick={saveSku}
-                  disabled={updateSkuMutation.isPending}
-                  className="mt-2 w-full rounded-xl bg-orange-500 py-2.5 text-[13px] font-semibold text-white disabled:opacity-50"
-                >
-                  {updateSkuMutation.isPending ? "保存中…" : "保存库存"}
-                </button>
                 <button
                   onClick={() => {
                     setShowMovements(value => !value);

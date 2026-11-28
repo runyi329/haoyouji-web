@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { normalizeTrackingCompany } from "../shared/miban-fulfillment";
+import { D27_TRACKING_PATTERN, resolveD27CarrierCode } from "../shared/miban-architecture-d27-logistics";
 import type { AdminLogisticsFeedback, LogisticsFeedbackCategory, LogisticsRecord } from "../shared/miban-logistics";
 
 export const KUAIDI100_TIMEOUT_MS = 10_000;
@@ -61,28 +61,8 @@ export function getProviderConfig(
   };
 }
 
-const CARRIER_CODES = new Map<string, string>([
-  ["顺丰速运", "shunfeng"],
-  ["中通快递", "zhongtong"],
-  ["圆通速递", "yuantong"],
-  ["申通快递", "shentong"],
-  ["韵达快递", "yunda"],
-  ["京东物流", "jd"],
-  ["邮政快递", "youzhengguonei"],
-  ["EMS", "ems"],
-  ["极兔速递", "jtexpress"],
-  ["德邦快递", "debangkuaidi"],
-  ["百世快递", "huitongkuaidi"],
-]);
-const KNOWN_CODES = new Set(CARRIER_CODES.values());
-
-/** Explicit allowlist only: unknown companies never trigger auto-detection. */
-export function resolveCarrierCode(name: string): string | null {
-  if (typeof name !== "string" || name.length > 128) return null;
-  const code = name.normalize("NFKC").trim().toLowerCase();
-  if (KNOWN_CODES.has(code)) return code;
-  return CARRIER_CODES.get(normalizeTrackingCompany(name)) ?? null;
-}
+/** One browser-safe capability source shared by provider and interfaces. */
+export const resolveCarrierCode = resolveD27CarrierCode;
 
 const phoneSchema = z
   .string()
@@ -102,7 +82,7 @@ const inputSchema = z.object({
   trackingNo: z
     .string()
     .trim()
-    .regex(/^[A-Za-z0-9-]{1,64}$/),
+    .regex(D27_TRACKING_PATTERN),
   // Do not block phone-less SF/ZTO requests: the official API decides validation.
   phone: phoneSchema.optional(),
 });

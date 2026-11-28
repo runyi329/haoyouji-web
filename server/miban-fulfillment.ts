@@ -1,6 +1,19 @@
+import { maskD40OrderList } from "../shared/miban-architecture-d40-privacy";
+import { mibanD31SingleWaybillError } from "../shared/miban-architecture-d31";
+import { assertD29CorrectionReview, readD29CorrectionContext, D29_DEFAULT_REVIEW_POLICY, type D29ReviewPolicy } from "./miban-architecture-d29-correction";
+import { d29CorrectionError } from "../shared/miban-architecture-d29-correction";
+import { assertD11CapabilityInTransaction, readD11CapabilitiesInTransaction } from "./miban-architecture-d11-capabilities";
+import { filterD11Receiver } from "../shared/miban-architecture-d11-capabilities";
+import { authorizeMibanD10ServiceInTransaction } from "./miban-architecture-d10";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { readyD08Phase2 } from "./miban-architecture-d08-runtime";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { getResolvedMibanLimitedProducts } from "./miban-product-basics";
+import { assertMibanOrderNoOpenAftersale } from "./miban-aftersale";
+import { readCurrentMibanActor } from "./miban-execution-identity";
+import { captureMibanD28ShipmentInTransaction } from "./miban-architecture-d28";
+import { ensureMibanPlatformPhase2Infrastructure, syncMibanOrderOperationsInTransaction } from "./miban-platform-phase2-hooks";
 import {
   FULFILLMENT_BATCH_LIMIT,
   normalizeFulfillmentRow,
@@ -30,6 +43,9 @@ const rowSchema = z.object({
   orderNo: z.string().max(200),
   trackingCompany: z.string().max(200),
   trackingNo: z.string().max(200),
+  correctionReason: z.string().max(500).optional(),
+  correctionKind: z.enum(["entry_error", "high_risk", "reship"]).optional(),
+  platformReviewNote: z.string().max(500).optional(),
 });
 export const fulfillmentPreviewSchema = z.object({
   supplierId: idSchema.optional(),
@@ -43,7 +59,7 @@ export const fulfillmentApplySchema = z.object({
     .array(rowSchema.extend({ revision: z.string().regex(/^[a-f0-9]{64}$/) }))
     .min(1)
     .max(FULFILLMENT_BATCH_LIMIT),
-});
+}).strict();
 export const FULFILLMENT_PREVIEW_REQUIRED =
   "物流操作必须先预览，再通过 supplier.fulfillmentApply 提交带 revision 的确认行";
 export function rejectLegacyFulfillment(): never {
@@ -69,7 +85,7 @@ function conflict(): never {
 }
 function safeError(error: unknown): string {
   return error instanceof TRPCError &&
-    ["FORBIDDEN", "BAD_REQUEST", "CONFLICT"].includes(error.code)
+    ["FORBIDDEN", "BAD_REQUEST", "CONFLICT", "PRECONDITION_FAILED"].includes(error.code)
     ? error.message
     : "本行处理失败，请重新预览后重试";
 }
@@ -167,6 +183,7 @@ function fieldError(row: FulfillmentRow): string | undefined {
     /^\d+(?:\.\d+)?[eE][+-]?\d+$/.test(row.trackingNo)
   )
     return "运单号无效，请按文本填写完整单号（最多64字符）";
+  return mibanD31SingleWaybillError(row.trackingNo);
 }
 function duplicateErrors(rows: FulfillmentRow[]): Map<number, string> {
   const errors = new Map<number, string>();
@@ -224,6 +241,7 @@ function dto(order: FulfillmentOrder): FulfillmentOrderDTO {
     trackingCompany: order.trackingCompany ?? null,
     trackingNo: order.trackingNo ?? null,
     shippedAt: order.shippedAt ?? null,
+    ...(order.latestCorrection !== undefined ? { latestCorrection: order.latestCorrection } : {}),
   };
 }
 /** GET_LOCK is session-owned, acquired BEFORE beginTransaction, released AFTER commit/rollback on
@@ -233,7 +251,13 @@ function dto(order: FulfillmentOrder): FulfillmentOrderDTO {
 const guard = "miban.fulfillment.v1";
 export function createFulfillmentService(
   factory: SupplierConnectionFactory,
-  authorize: Authorizer
+  authorize: Authorizer,
+  phase2: {
+    prepare?: () => Promise<void>;
+    sync?: typeof syncMibanOrderOperationsInTransaction;
+    // Server-owned platform policy; never read from request rows.
+    correctionReviewPolicy?: D29ReviewPolicy;
+  } = {}
 ) {
   async function transaction<T>(
     operation: (db: SupplierSqlExecutor) => Promise<T>,
@@ -247,6 +271,7 @@ export function createFulfillmentService(
       });
     let acquired = false,
       begun = false,
+      commitAttempted = false,
       releaseConnection = true;
     try {
       if (guardLogistics) {
@@ -265,11 +290,14 @@ export function createFulfillmentService(
       await db.beginTransaction();
       begun = true;
       const result = await operation(db);
+      commitAttempted = true;
       await db.commit();
       begun = false;
       return result;
     } catch (error) {
-      if (begun) await db.rollback();
+      let rollbackConfirmed = !begun;
+      if (begun) { try { await db.rollback(); rollbackConfirmed = true; } catch { rollbackConfirmed = false; } }
+      if (commitAttempted || !rollbackConfirmed) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "D03_FULFILLMENT_UNCONFIRMED:本行提交结果待核对，保留原预览版本与运单，不列入失败重试", cause: error });
       throw error;
     } finally {
       if (acquired) {
@@ -300,18 +328,22 @@ export function createFulfillmentService(
     actor: SupplierActor,
     supplierId?: number
   ) {
-    if (isFulfillmentAdmin(actor)) return;
+    const current = await readCurrentMibanActor(db, actor);
+    if (isFulfillmentAdmin(current)) return current;
     if (!supplierId) forbidden();
-    const supplier = await authorize(db, actor, supplierId);
+    const supplier = await authorize(db, current, supplierId);
     if (!supplier.active) forbidden();
+    await assertD11CapabilityInTransaction(db, current, String(supplierId), "fulfillment");
+    await authorizeMibanD10ServiceInTransaction(db, current, String(supplierId), "fulfillment");
+    return current;
   }
   async function load(
     db: SupplierSqlExecutor,
     actor: SupplierActor,
     input: { supplierId?: number },
     row: FulfillmentRow
-  ): Promise<{ order: FulfillmentOrder; scope: Scope | null }> {
-    await authorizeRequest(db, actor, input.supplierId);
+  ): Promise<{ order: FulfillmentOrder; scope: Scope | null; currentActor: SupplierActor }> {
+    actor = await authorizeRequest(db, actor, input.supplierId);
     const [order] = await query<FulfillmentOrder>(
       db,
       `SELECT ${orderProjection} FROM miban_orders o WHERE o.orderNo=? FOR UPDATE`,
@@ -327,7 +359,10 @@ export function createFulfillmentService(
       [order.id]
     );
     if (!isFulfillmentAdmin(actor)) {
-      const resolved = resolveSupplierOrderScope(order.ingredients);
+      const resolved = resolveSupplierOrderScope(
+        order.ingredients,
+        await getResolvedMibanLimitedProducts(db)
+      );
       if (
         !scope ||
         scope.supplierId !== input.supplierId ||
@@ -336,13 +371,14 @@ export function createFulfillmentService(
       )
         forbidden();
     }
+    if (!isFulfillmentAdmin(actor)) await authorizeMibanD10ServiceInTransaction(db, actor, String(input.supplierId), "fulfillment", String(order.id));
     const [lastAudit] = await query<{ id: number }>(
       db,
       "SELECT id FROM miban_supplier_audit WHERE order_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE",
       [order.id]
     );
     order.auditVersion = Number(lastAudit?.id ?? 0);
-    return { order, scope: scope ?? null };
+    return { order, scope: scope ?? null, currentActor: actor };
   }
   async function checkExistingTracking(
     db: SupplierSqlExecutor,
@@ -373,6 +409,13 @@ export function createFulfillmentService(
       bad("同一快递公司与运单号已用于其他订单（暂不支持合单）");
   }
   return {
+    async latestCorrection(actor: SupplierActor, input: { supplierId?: number; orderNo: string }) {
+      return transaction(async db => {
+        const { order, currentActor } = await load(db, actor, input, { orderNo: input.orderNo, trackingCompany: "", trackingNo: "" });
+        const context = await readD29CorrectionContext(db, String(order.id), isFulfillmentAdmin(currentActor) ? undefined : String(input.supplierId));
+        return { orderNo: order.orderNo, latest: context.latest };
+      });
+    },
     async preview(
       actor: SupplierActor,
       input: FulfillmentPreviewInput
@@ -385,17 +428,25 @@ export function createFulfillmentService(
         const rows: FulfillmentPreviewOutput["rows"] = [];
         for (const [index, row] of Array.from(normalized.entries())) {
           try {
-            const message = fieldError(row) ?? duplicates.get(index);
+            const message = fieldError(row) ?? duplicates.get(index) ?? d29CorrectionError(input.mode, row);
             if (message) bad(message);
-            const { order, scope } = await load(db, actor, input, row);
+            const { order, scope, currentActor } = await load(db, actor, input, row);
+            let correctionReview: ReturnType<typeof assertD29CorrectionReview> | undefined;
             validateMode(order, input.mode, row);
+            if (input.mode === "correct") {
+              const context = await readD29CorrectionContext(db, String(order.id), isFulfillmentAdmin(currentActor) ? undefined : String(input.supplierId));
+              order.latestCorrection = context.latest;
+              correctionReview = assertD29CorrectionReview(currentActor, row, context.correctionCount, phase2.correctionReviewPolicy ?? D29_DEFAULT_REVIEW_POLICY);
+            }
+            if (input.mode === "ship")
+              await assertMibanOrderNoOpenAftersale(db, order.id);
             await checkExistingTracking(db, order.id, row, false);
             rows.push({
               index,
               ...row,
               ok: true,
-              revision: revision(order, scope, actor, input, row),
-              order: dto(order),
+              revision: revision(order, scope, currentActor, input, row),
+              order: maskD40OrderList(filterD11Receiver(dto(order), isFulfillmentAdmin(currentActor) || (await readD11CapabilitiesInTransaction(db, currentActor, String(input.supplierId))).capabilities.fullAddress)),
             });
           } catch (error) {
             // Infrastructure errors must not turn into a successful misleading preview envelope.
@@ -413,29 +464,41 @@ export function createFulfillmentService(
     ): Promise<FulfillmentApplyOutput> {
       fulfillmentApplySchema.parse(input);
       await transaction(db => authorizeRequest(db, actor, input.supplierId));
+      await (phase2.prepare ?? (() => readyD08Phase2(factory)))();
       const normalized = input.rows.map(normalizeFulfillmentRow),
         duplicates = duplicateErrors(normalized);
       const results: FulfillmentApplyOutput["results"] = [];
       for (const [index, row] of Array.from(normalized.entries())) {
         try {
-          const message = fieldError(row) ?? duplicates.get(index);
+          const message = fieldError(row) ?? duplicates.get(index) ?? d29CorrectionError(input.mode, row);
           if (message) bad(message);
           await transaction(async db => {
             // Locks and authorization belong to EACH row's transaction, not only the initial check.
-            const { order, scope } = await load(db, actor, input, row);
+            const { order, scope, currentActor } = await load(db, actor, input, row);
             if (
               !equalRevision(
-                revision(order, scope, actor, input, row),
+                revision(order, scope, currentActor, input, row),
                 input.rows[index].revision
               )
             )
               conflict();
+            let correctionReview: ReturnType<typeof assertD29CorrectionReview> | undefined;
             validateMode(order, input.mode, row);
+            if (input.mode === "correct") {
+              const context = await readD29CorrectionContext(db, String(order.id), isFulfillmentAdmin(currentActor) ? undefined : String(input.supplierId));
+              order.latestCorrection = context.latest;
+              correctionReview = assertD29CorrectionReview(currentActor, row, context.correctionCount, phase2.correctionReviewPolicy ?? D29_DEFAULT_REVIEW_POLICY);
+            }
+            // Both platform and supplier shipping share this order lock with refund submission.
+            // Recheck on apply even after a clean preview; missing dispute tables fail closed.
+            if (input.mode === "ship")
+              await assertMibanOrderNoOpenAftersale(db, order.id);
             await checkExistingTracking(db, order.id, row, true);
             const before = {
               ...dto(order),
               autoConfirmAt: order.autoConfirmAt,
               scope,
+              ...(input.mode === "correct" ? { latestCorrection: undefined, previousCorrectionId: order.latestCorrection?.id ?? null, correctionReason: row.correctionReason } : {}),
             };
             const shippedAt =
               input.mode === "ship" ? supplierTimestamp(now) : order.shippedAt;
@@ -461,6 +524,11 @@ export function createFulfillmentService(
                 `UPDATE miban_orders SET status='shipped',trackingCompany=?,trackingNo=? WHERE id=?`,
                 [row.trackingCompany, row.trackingNo, order.id]
               );
+            const correction = input.mode === "correct" ? {
+              reason: row.correctionReason!,
+              ...correctionReview!,
+              occurredAtMs: now.getTime(),
+            } : undefined;
             const after = {
               ...before,
               status: "shipped",
@@ -468,6 +536,7 @@ export function createFulfillmentService(
               trackingNo: row.trackingNo,
               shippedAt,
               autoConfirmAt,
+              ...(correction ? { correction } : {}),
             };
             await db.execute(
               `INSERT INTO miban_supplier_audit (actor_id,supplier_id,order_id,action,before_json,after_json) VALUES (?,?,?,?,?,?)`,
@@ -480,22 +549,22 @@ export function createFulfillmentService(
                 JSON.stringify(after),
               ]
             );
+            await captureMibanD28ShipmentInTransaction(db, String(order.id), now.getTime());
+            await (phase2.sync ?? syncMibanOrderOperationsInTransaction)(db, order.id, actor.id, `fulfillment:${order.id}:${input.rows[index].revision}`);
           }, true);
           results.push({ index, orderNo: row.orderNo, success: true });
           // Provider work happens AFTER the transaction and never changes its result.
           // The runtime switch remains off in the sandbox preview; both admin and
           // supplier fulfillment use this same post-commit hook when enabled.
-          if (process.env.KUAIDI100_SUBSCRIPTION_ENABLED === "true" && process.env.KUAIDI100_CALLBACK_URL) {
-            void import("./miban-logistics-order")
-              .then(module => module.subscribeFulfilledOrder(row.orderNo))
-              .catch(() => console.warn("[MibanLogistics] 发货已保存，物流订阅稍后重试"));
-          }
+          // D28 durable intent was captured above; D34 owns bounded subscription execution.
+          // No detached post-commit provider promise and no sandbox timer.
         } catch (error) {
           results.push({
             index,
             orderNo: row.orderNo,
             success: false,
-            error: safeError(error),
+            outcome: error instanceof TRPCError && error.message.startsWith("D03_FULFILLMENT_UNCONFIRMED:") ? "unknown" : "failed",
+            error: error instanceof TRPCError && error.message.startsWith("D03_FULFILLMENT_UNCONFIRMED:") ? error.message : safeError(error),
           });
         }
       }

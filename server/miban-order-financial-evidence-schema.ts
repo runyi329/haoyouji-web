@@ -1,0 +1,11 @@
+import { mysqlTable,bigint,int,varchar,char,json,decimal,primaryKey,uniqueIndex,index } from "drizzle-orm/mysql-core";
+export const mibanOrderFinancialEvidence=mysqlTable("miban_order_financial_evidence",{
+ orderId:bigint("order_id",{mode:"bigint",unsigned:true}).primaryKey(),sourceHash:char("source_hash",{length:64}).notNull(),snapshotJson:json("snapshot_json").notNull(),actorId:int("actor_id").notNull(),createdAtMs:bigint("created_at_ms",{mode:"number"}).notNull()
+});
+export const mibanAftersaleItemRefundExecutions=mysqlTable("miban_aftersale_item_refund_executions",{
+ executionId:char("execution_id",{length:36}).notNull(),assetCode:varchar("asset_code",{length:16}).notNull(),caseId:bigint("case_id",{mode:"bigint",unsigned:true}).notNull(),orderId:bigint("order_id",{mode:"bigint",unsigned:true}).notNull(),userId:int("user_id").notNull(),amount:decimal("amount",{precision:36,scale:18}).notNull(),paymentEntryId:bigint("payment_entry_id",{mode:"bigint",unsigned:true}).notNull(),refundEntryId:bigint("refund_entry_id",{mode:"bigint",unsigned:true}).notNull(),itemsJson:json("items_json").notNull(),actorId:int("actor_id").notNull(),createdAtMs:bigint("created_at_ms",{mode:"number"}).notNull()
+},t=>[primaryKey({columns:[t.executionId,t.assetCode]}),uniqueIndex("uk_miban_item_refund_entry").on(t.assetCode,t.refundEntryId),index("idx_miban_item_refund_order").on(t.orderId,t.caseId)]);
+export const MIBAN_ORDER_FINANCIAL_EVIDENCE_DDL = [
+`CREATE TABLE IF NOT EXISTS miban_order_financial_evidence (order_id BIGINT UNSIGNED PRIMARY KEY, source_hash CHAR(64) NOT NULL, snapshot_json JSON NOT NULL, actor_id INT NOT NULL, created_at_ms BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+`CREATE TABLE IF NOT EXISTS miban_aftersale_item_refund_executions (execution_id CHAR(36) NOT NULL, asset_code VARCHAR(16) NOT NULL, case_id BIGINT UNSIGNED NOT NULL, order_id BIGINT UNSIGNED NOT NULL, user_id INT NOT NULL, amount DECIMAL(36,18) NOT NULL, payment_entry_id BIGINT UNSIGNED NOT NULL, refund_entry_id BIGINT UNSIGNED NOT NULL, items_json JSON NOT NULL, actor_id INT NOT NULL, created_at_ms BIGINT NOT NULL, PRIMARY KEY(execution_id,asset_code), UNIQUE KEY uk_miban_item_refund_entry(asset_code,refund_entry_id), KEY idx_miban_item_refund_order(order_id,case_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+];

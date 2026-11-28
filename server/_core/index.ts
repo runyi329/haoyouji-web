@@ -1,10 +1,11 @@
+import { createD41ErrorLogRouter } from "../miban-architecture-d41-error-log";
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 
-import { appRouter } from "../routers";
+import { appRouter, startD43RootBackgroundTasks, stopD43RootBackgroundTasks } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerStorageProxy } from "./storageProxy";
@@ -24,7 +25,11 @@ import { smsService } from "../sms-service";
 import { ensureBeautyTables } from "../db-beauty-init";
 import { ensureZidingCommerceTables, runZidingOrderLifecycleSweep } from "../ziding-commerce-router";
 import { registerMibanLogisticsCallback } from "../miban-logistics-callback";
+import { inspectD08StartupReadiness } from "../miban-architecture-d08-runtime";
 import { registerMibanLogisticsPreviewGuard } from "../miban-logistics-preview";
+import { d07SecurityConfig, d07WriteSourceGuard, d07MintCsrf, D07_CSRF_COOKIE, d07CookieOptions, d07SafeLogUrl } from "../miban-architecture-d07-security";
+import { d07CheckInfrastructure, d07RequireRequestSession } from "../miban-architecture-d07-sessions";
+import { sdk } from "./sdk";
 
 async function initFieldCategories() {
   try {
@@ -241,6 +246,13 @@ async function initAgSyncSources() {
 }
 
 async function startServer() {
+  // No initialization, listener or background work before the production gate.
+  if (process.env.NETWORK_FAIL_CLOSED === "1") throw new Error("隔离验收不启动服务器或建立生产连接");
+  const d07Config = d07SecurityConfig();
+  const authDb = await (await import("../db")).getDbConnection();
+  if (!authDb) throw new Error("D07 auth infrastructure unavailable");
+  try { await d07CheckInfrastructure(authDb); } finally { await authDb.end(); } // connection is never retained at startup
+  // read only: migration is an explicit preflight, never a GET side effect
   const isFastPreview = process.env.FAST_PREVIEW === 'true';
   if (isFastPreview) {
     console.log('[FastPreview] 跳过无关模块初始化与后台扫描，仅启动页面与 API 热预览');
@@ -268,12 +280,45 @@ async function startServer() {
   }
   
   const app = express();
+  // Only explicitly configured proxy IP/CIDR boundaries may affect req.secure/ip.
+  const trustedProxy = (process.env.AUTH_TRUSTED_PROXY_CIDRS || "").split(",").map(v => v.trim()).filter(Boolean);
+  app.set("trust proxy", trustedProxy.length ? trustedProxy : false);
   const server = createServer(app);
   registerMibanLogisticsPreviewGuard(app);
   registerMibanLogisticsCallback(app);
+  // D41 must be BEFORE the 50mb global parser (including chunked JSON requests).
+  app.use(createD41ErrorLogRouter());
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.get("/api/auth/d07-csrf", (req, res) => {
+    if (d07Config.production && !req.secure) return res.status(400).json({ error: "HTTPS required" });
+    res.setHeader("Cache-Control", "no-store");
+    const csrf = d07MintCsrf(d07Config);
+    res.cookie(D07_CSRF_COOKIE, csrf, { ...d07CookieOptions(d07Config.production), maxAge: 7200000 });
+    return res.json({ csrf }); // memory-only client proof; cookie itself remains HttpOnly
+  });
+  const sourceGuard = d07WriteSourceGuard(d07Config);
+  // Existing provider/server hooks retain their own signature/API-secret authentication.
+  // The signed miban logistics route was mounted above and is NOT a cookie-auth exception.
+  const independentHooks = new Set(["/api/alipay/notify", "/api/yaban-pay/alipay/notify", "/api/yaban-pay/wechat/notify", "/api/wecom/callback", "/api/internal/sync-crypto", "/api/wc-odds/push", "/api/scheduled/wc-odds-fetch"]);
+  app.use("/api", (req, res, next) => {
+    if (independentHooks.has(req.originalUrl.split("?")[0]) && !req.headers.cookie && !req.headers.authorization) return next();
+    return sourceGuard(req, res, next);
+  });
+  // Non-tRPC browser writes cannot use a read-only support session either.
+  app.use("/api", async (req, res, next) => {
+    if (req.originalUrl.startsWith("/api/trpc")) return next();
+    if (!req.headers.cookie && !req.headers.authorization) return next();
+    try {
+      await sdk.authenticateRequest(req);
+      if (d07RequireRequestSession(req).mode === "support_readonly") return res.status(403).json({ error: "只读支持会话禁止写入" });
+      return next();
+    } catch {
+      if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next(); // invalid ordinary cookies do not lock public reads
+      return res.status(401).json({ error: "有效本人会话必需" });
+    }
+  });
   // 版本检测必须在静态 SPA fallback 之前返回 JSON，避免客户端将首页HTML当作版本响应解析。
   app.use(versionApi);
   registerStorageProxy(app);
@@ -310,18 +355,7 @@ async function startServer() {
     res.on('close', cleanup);
   });
 
-  // 前端错误上报接口
-  app.post('/api/log-client-error', (req, res) => {
-    const { message, stack, componentStack, url, userAgent, timestamp } = req.body || {};
-    console.error('[前端错误]', JSON.stringify({
-      message: message?.substring(0, 300),
-      stack: stack?.substring(0, 500),
-      componentStack: componentStack?.substring(0, 500),
-      url,
-      timestamp,
-    }, null, 2));
-    res.json({ ok: true });
-  });
+  // D41 is the sole bounded error-log route, mounted before global parsing above.
 
   // 临时调试端点默认不注册。只有受控的本地排障环境显式设置开关后才可用。
   // 生产环境不得暴露用户、账本、订单或数据库结构的调试数据。
@@ -773,12 +807,6 @@ async function startServer() {
   await ensureZidingCommerceTables();
 
   // tRPC API
-  // TEMP DEBUG: log Authorization header
-  app.use('/api/trpc', (req: any, _res: any, next: any) => {
-    const auth = req.headers.authorization;
-    console.log('[TRPC-DEBUG] path:', req.path, '| auth:', auth ? auth.substring(0, 30) + '...' : 'MISSING');
-    next();
-  });
   app.use(
     "/api/trpc",
     createExpressMiddleware({
@@ -800,6 +828,8 @@ async function startServer() {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
 
+  const d08Startup = await inspectD08StartupReadiness();
+  console.log("[Miban D08] readonly startup readiness", d08Startup);
   server.listen(port, async () => {
     console.log(`Server running on http://localhost:${port}/`);
     const isReadOnlyPreview = process.env.PREVIEW_READONLY === 'true'
@@ -811,6 +841,10 @@ async function startServer() {
       console.log('[ReadOnlyPreview] 后台写任务已禁用；统一行情扫描仅保留用于实时估值');
       return;
     }
+    // D43: importing appRouter is inert; existing root jobs belong to this explicit app lifecycle.
+    startD43RootBackgroundTasks();
+    server.once('close', stopD43RootBackgroundTasks);
+
     // 部署成功后发送短信通知（已关闭）
     // const adminPhone = process.env.ADMIN_PHONE || "13127919173";
     // if (adminPhone) {
@@ -894,32 +928,28 @@ async function startServer() {
     }, 60 * 1000); // 每分钟检查一次
     console.log('[GdEntrustScan] 谷底增筹委托扫描调度器已启动（每分钟检查 52 号账本新增委托单）');
 
-    // 米伴订单自动确认收货（每小时扫描一次，将autoConfirmAt已过期且状态为shipped的订单自动改为delivered）
+    // 米伴自动收货：当前订单行锁 + 新旧售后争议保护；保留原每小时扫描频率。
     const runMibanAutoConfirm = async () => {
       try {
-        const { getDb } = await import('../db');
-        const { mibanOrders } = await import('../../drizzle/schema');
-        const { and, eq, lte } = await import('drizzle-orm');
-        const db = await getDb();
-        if (!db) return;
-        const now = new Date();
-        const expired = await db.select({ id: mibanOrders.id, orderNo: mibanOrders.orderNo })
-          .from(mibanOrders)
-          .where(and(
-            eq(mibanOrders.status, 'shipped'),
-            lte(mibanOrders.autoConfirmAt, now)
-          ));
-        if (expired.length > 0) {
-          for (const o of expired) {
-            await db.update(mibanOrders)
-              .set({ status: 'delivered', confirmedAt: now })
-              .where(eq(mibanOrders.id, o.id));
-            console.log(`[米伴自动确认] 订单 ${o.orderNo} 已自动确认收货`);
-          }
-          console.log(`[米伴自动确认] 共处理 ${expired.length} 单`);
+        const { runMibanAutoConfirmation } = await import('../miban-order-auto-confirm');
+        const result = await runMibanAutoConfirmation();
+        if (result.scanned > 0) {
+          console.log(`[米伴自动确认] 已确认 ${result.confirmed} 单，售后争议保护 ${result.protectedByDispute} 单`);
         }
       } catch (e: any) {
         console.error('[米伴自动确认] 扫描失败:', e.message);
+      }
+      // Same existing application-owned hourly cycle. No new timer or sandbox scheduler.
+      // The outbox survives order commit; delivery means persisted inbox, never read/SMS proof.
+      try {
+        const { runMibanD34Cycle } = await import('../miban-architecture-d34');
+        const cycle = await runMibanD34Cycle({ limit: 100 });
+        if ('result' in cycle && cycle.result) {
+          const result = cycle.result.core;
+          console.log(`[米伴待办通知] 周期 ${cycle.runId}，扫描 ${result.scanned}，站内存储 ${result.delivered}，待重试 ${result.failed}`);
+        }
+      } catch (e: any) {
+        console.error('[米伴待办通知] 维护失败，请在后台检查并补偿:', e.message);
       }
     };
     runMibanAutoConfirm(); // 启动时立即扫描一次

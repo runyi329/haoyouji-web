@@ -1,3 +1,4 @@
+import { D35ReadStatus } from "@/components/miban-architecture-d35-read-status";
 import { MibanImage } from "./MibanImage";
 // @ts-nocheck
 import { useState } from "react";
@@ -151,21 +152,22 @@ export default function MyRecipes() {
     a.click();
   };
 
-  const { data: recipes, isLoading, refetch } = mtrpc.recipe.list.useQuery(undefined, { enabled: isAuthenticated });
+  const recipesQuery = mtrpc.recipe.list.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: recipes, isLoading, refetch } = recipesQuery;
   const deleteMutation = mtrpc.recipe.delete.useMutation({
     onSuccess: () => { toast.success("配方已删除"); refetch(); },
     onError: (e: { message: string }) => toast.error(e.message),
   });
 
-  const { data: savedRecipes, isLoading: savedLoading, refetch: refetchSaved } = mtrpc.savedRecipes.list.useQuery(
-    undefined, { enabled: isAuthenticated }
-  );
+  const savedQuery = mtrpc.savedRecipes.list.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: savedRecipes, isLoading: savedLoading, refetch: refetchSaved } = savedQuery;
   const deleteSaved = mtrpc.savedRecipes.delete.useMutation({
     onSuccess: () => { toast.success("已取消收藏"); refetchSaved(); },
     onError: (e: { message: string }) => toast.error(e.message),
   });
   // 收藏米种
-  const { data: favRiceList, refetch: refetchFavRice } = mtrpc.favorite.myList.useQuery(undefined, { enabled: isAuthenticated });
+  const favoritesQuery = mtrpc.favorite.myList.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: favRiceList, refetch: refetchFavRice } = favoritesQuery;
   const toggleFavRice = mtrpc.favorite.toggle.useMutation({
     onSuccess: () => { refetchFavRice(); toast.success("已取消收藏"); },
   });
@@ -234,7 +236,8 @@ export default function MyRecipes() {
         {activeTab === "recipes" && (
           <>
             <p className="text-[12px] text-gray-400 mb-4">您保存的所有个性化米种配方</p>
-            {isLoading ? (
+            <D35ReadStatus query={recipesQuery} label="本人配方" empty={recipes?.length === 0} />
+            {recipesQuery.isError && recipes === undefined ? null : isLoading ? (
               <div className="space-y-3">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <Skeleton key={i} className="h-28 rounded-2xl" />
@@ -243,7 +246,7 @@ export default function MyRecipes() {
             ) : !recipes?.length ? (
               <div className="flex flex-col items-center py-16 text-center">
                 <BookOpen className="w-10 h-10 mb-3 text-gray-200" />
-                <p className="text-[13px] text-gray-400 mb-5">还没有保存任何配方</p>
+                <p className="text-[13px] text-gray-400 mb-5">{recipesQuery.isError ? "上次核验未保存配方" : "还没有保存任何配方"}</p>
                 <Link href="/p/proj_hzxm2t/diy">
                   <button
                     className="px-6 py-3 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-transform"
@@ -320,6 +323,7 @@ export default function MyRecipes() {
         {/* 收藏配方 Tab */}
         {activeTab === "saved" && (
           <>
+            <D35ReadStatus query={favoritesQuery} label="收藏米种" empty={favRiceList?.length === 0} />
             {/* 收藏米种区 */}
             {favRices.length > 0 && (
               <div className="mb-5">
@@ -350,7 +354,8 @@ export default function MyRecipes() {
               </div>
             )}
             <p className="text-[12px] text-gray-400 mb-4">从购物车收藏的配比方案，一键加购</p>
-            {savedLoading ? (
+            <D35ReadStatus query={savedQuery} label="收藏配方" empty={savedRecipes?.length === 0} />
+            {savedQuery.isError && savedRecipes === undefined ? null : savedLoading ? (
               <div className="space-y-3">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <Skeleton key={i} className="h-32 rounded-2xl" />
@@ -359,7 +364,7 @@ export default function MyRecipes() {
             ) : !savedRecipes?.length ? (
               <div className="flex flex-col items-center py-16 text-center">
                 <Heart className="w-10 h-10 mb-3 text-gray-200" />
-                <p className="text-[13px] text-gray-400 mb-2">还没有收藏任何配方</p>
+                <p className="text-[13px] text-gray-400 mb-2">{savedQuery.isError ? "上次核验未收藏配方" : "还没有收藏任何配方"}</p>
                 <p className="text-[11px] text-gray-300 mb-5">在购物车中点击「收藏」按钮保存配方</p>
                 <Link href="/p/proj_hzxm2t/diy">
                   <button

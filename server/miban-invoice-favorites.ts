@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readyD08InvoiceFavorites } from "./miban-architecture-d08-runtime";
 import { getDbConnection } from "./db";
 import { mibanInvoiceRequestSchema, type MibanInvoiceRequest } from "../shared/miban-invoice";
 
@@ -60,7 +61,7 @@ export async function rememberMibanInvoice(
   const parsed = mibanInvoiceRequestSchema.safeParse(invoiceRequest);
   if (!parsed.success) throw new Error("常用发票资料无效，请核对后重试");
   const request = parsed.data;
-  await ensureInfrastructure();
+  await readyD08InvoiceFavorites();
   try {
     const connection = await getDbConnection();
     if (!connection) throw new Error("unavailable");

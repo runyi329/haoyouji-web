@@ -22,12 +22,19 @@ import {
 import MidaniangPurchaseActions from "../client/src/pages/miban/MidaniangPurchaseActions";
 import { getMibanImageSource } from "../client/src/pages/miban/MibanImage";
 import {
+  mibanLimitedProducts,
   getMibanLimitedProduct,
   getMibanLimitedProductSku,
 } from "../shared/miban-limited-products";
 
 // Unit/SSR boundary only: mock the live query hook and cart context/button,
 // never the selection/official catalogs, assets or cnyToU function.
+vi.mock("../client/src/pages/miban/useMibanProductCatalog", () => ({
+  useMibanProductCatalog: () => ({ products: mibanLimitedProducts, getProduct: getMibanLimitedProduct, ready: true, hasCatalog: true, revision: "isolated-v0", paymentRevision: "isolated-v0:ready", statusMessage: "" }),
+}));
+vi.mock("../client/src/pages/miban/MibanSellerInfo", () => ({ default: () => null, MibanSellerInfo: () => null }));
+// Existing SSR assertions are unchanged; the newly nested read-only seller component
+// is tested separately with a real query provider, rather than reaching a network here.
 const testRate = vi.hoisted(() => ({ value: 7.2 }));
 const testCart = vi.hoisted(() => ({ addItem: vi.fn(() => true) }));
 vi.mock("../client/src/pages/miban/LimitedProductCart", async () => {
@@ -218,12 +225,12 @@ describe("midaniang selection route safety", () => {
       );
       expect(source).not.toMatch(/(?:立即支付|提交订单)|\/api\//);
     }
-    expect(detailSource).toContain("<MidaniangPurchaseActions item={item} />");
+    expect(detailSource).toContain("<MidaniangPurchaseActions key={item.key} item={item} usdtCnyRate={usdtCnyRate} />");
     expect(purchaseSource).toContain('from "./LimitedProductCart"');
-    expect(purchaseSource).toContain('from "@shared/miban-limited-products"');
-    expect(purchaseSource).toContain("getMibanLimitedProduct(item.productKey)");
+    expect(purchaseSource).toContain('from "./useMibanProductCatalog"');
+    expect(purchaseSource).toContain("catalog.getProduct(item.productKey)");
     expect(purchaseSource).toContain(
-      "getMibanLimitedProductSku(product, item.skuId)"
+      "candidate.id === item.skuId && candidate.active"
     );
     expect(purchaseSource).toContain('product.status !== "on_sale"');
     expect(purchaseSource).toContain(
@@ -253,14 +260,14 @@ describe("midaniang official purchase actions", () => {
       expect(vi.isMockFunction(getMibanLimitedProductSku)).toBe(false);
       const summary =
         html.match(
-          /<section\b[^>]*aria-label="商品信息摘要"[^>]*>([\s\S]*?)<\/section>/
+          /<section\b[^>]*aria-label="商品信息摘要"[^>]*>([\s\S]*?)<\/section>\s*<nav/
         )?.[1] ?? "";
       const buyLink =
         summary.match(
           /<a\b[^>]*data-testid="midaniang-buy-now"[^>]*>[\s\S]*?<\/a>/
         )?.[0] ?? "";
       expect(buyLink).toContain(
-        `href="/p/proj_hzxm2t/limited/${productKey}/buy?sku=${skuId}"`
+        `href="/p/proj_hzxm2t/limited/${productKey}/buy?sku=${skuId}&amp;quantity=1"`
       );
       expect(buyLink).toContain("立即购买");
       expect(summary).toContain('data-testid="midaniang-purchase-actions"');
@@ -269,7 +276,7 @@ describe("midaniang official purchase actions", () => {
         /<button\b[^>]*type="button"[^>]*data-testid="midaniang-add-to-cart"[^>]*>加入购物车<\/button>/
       );
       expect(summary).toContain("已获有机认证");
-      expect(html).toContain("通过米伴钱包完成支付");
+      expect(html).toContain("通过米伴钱包支付");
       expect(html).toContain("加入购物车合单结算");
       expect(html).not.toMatch(
         /未开放购买|资料预览|待核验|foreign-sku|evil\.example/
@@ -286,20 +293,18 @@ describe("midaniang official purchase actions", () => {
       const sku = getMibanLimitedProductSku(product, item.skuId)!;
       // The mocked context makes the leaf component directly callable; no real cart,
       // network, wallet or DB writes occur. Deliberately vary display-only fields.
-      const actions = MidaniangPurchaseActions({
-        item: {
-          ...item,
-          title: midaniangSelectionCatalog[item.rank === 0 ? 1 : 0].title,
-          specification: "展示规格不作为成交信息",
-        },
-      });
-      expect(actions).not.toBeNull();
-      const children = React.Children.toArray(actions!.props.children);
-      const button = children.find(
-        child =>
-          React.isValidElement<{ "data-testid"?: string }>(child) &&
-          child.props["data-testid"] === "midaniang-add-to-cart"
-      );
+      let actions: React.ReactNode;
+      function Probe() {
+        actions = MidaniangPurchaseActions({ item: { ...item, title: midaniangSelectionCatalog[item.rank === 0 ? 1 : 0].title, specification: "展示规格不作为成交信息" }, usdtCnyRate: testRate.value });
+        return actions;
+      }
+      renderToStaticMarkup(React.createElement(Router, { ssrPath: MIDANIANG_SELECTION_PATH }, React.createElement(Probe)));
+      const findButton = (node: React.ReactNode): any => {
+        if (Array.isArray(node)) return node.map(findButton).find(Boolean);
+        if (!React.isValidElement<any>(node)) return undefined;
+        return node.props["data-testid"] === "midaniang-add-to-cart" ? node : findButton(node.props.children);
+      };
+      const button = findButton(actions!);
       expect(React.isValidElement(button)).toBe(true);
       expect(testCart.addItem).not.toHaveBeenCalled();
       (
@@ -828,7 +833,7 @@ describe("midaniang real exchange-rate price presentation", () => {
         expect(textContent(specificationPrice)).toBe(
           `${expectedU} USDT /盒 ≈ ¥228.00 /盒 · 原始推荐零售价`
         );
-        expect(detail).toContain(`两款USDT参考价均为${expectedU} USDT /盒`);
+        expect(detail).toContain(`USDT参考价为${expectedU} USDT /盒`);
         expect(detail).toContain("商家原始推荐零售价 ≈ ¥228.00 /盒");
         expect(detail).not.toMatch(/228(?:\.00)?\s*(?:USDT|U)(?:\s|<|\/)/);
       }
@@ -894,7 +899,7 @@ describe("midaniang detail image and document structure", () => {
       "cookingStory",
     ]);
     expect(html).toContain("500g×6包 · 净含量3000g（6斤）");
-    expect(html).toContain("经典礼盒为500g×6，净含量3000g（6斤）");
+    expect(html).toContain("500g×6包 · 净含量3000g（6斤）");
   });
 
   it("renders the family five full posters in the agreed order", () => {
@@ -916,7 +921,7 @@ describe("midaniang detail image and document structure", () => {
         /<details\b[^>]*><summary\b[^>]*>净含量是多少？<\/summary>([\s\S]*?)<\/details>/
       )?.[1] ?? "";
     expect(textContent(weightFaq)).toBe(
-      "绿色礼盒为300g×9包，净含量2700g（5.4斤）。实际规格以实物标签为准。"
+      "300g×9包 · 净含量2700g（5.4斤）。实际规格以实物标签为准。"
     );
     expect(html).toContain("商品规格、批次与日期以实物包装标签为准");
     expect(html).not.toContain('data-testid="family-weight-warning"');
@@ -998,7 +1003,7 @@ describe("midaniang detail image and document structure", () => {
         })
       );
       const merchantOrigins = entries.filter(
-        entry => entry.label === "商家产地介绍"
+        entry => entry.label === "产地"
       );
       const shippingOrigins = entries.filter(entry => entry.label === "发货地");
       const standards = entries.filter(entry => entry.label === "执行标准");
@@ -1020,7 +1025,7 @@ describe("midaniang detail image and document structure", () => {
         'data-testid="midaniang-specification-shipping-origin"'
       );
       expect(entries.findIndex(entry => entry.label === "发货地")).toBe(
-        entries.findIndex(entry => entry.label === "商家产地介绍") + 1
+        entries.findIndex(entry => entry.label === "产地") + 1
       );
       const posterStack = html.match(
         /<section\b[^>]*data-testid="midaniang-poster-stack"[^>]*>[\s\S]*?<\/section>/
@@ -1030,7 +1035,7 @@ describe("midaniang detail image and document structure", () => {
         (posterStack?.index ?? -1) + (posterStack?.[0].length ?? 0)
       );
       const summary = html.match(
-        /<section\b[^>]*aria-label="商品信息摘要"[^>]*>([\s\S]*?)<\/section>/
+        /<section\b[^>]*aria-label="商品信息摘要"[^>]*>([\s\S]*?)<\/section>\s*<nav/
       )?.[1] ?? "";
       expect(summary).not.toBe("");
       expect(summary).not.toMatch(
@@ -1050,7 +1055,7 @@ describe("midaniang detail image and document structure", () => {
         "编号",
         "配料",
         "执行标准",
-        "生产日期 / 保质期",
+        "保质期",
         "有机认证 / 检测报告",
         "配料、执行标准和日期以实物标签为准",
         "认证信息与批次检测报告以实际文件为准",

@@ -1,4 +1,6 @@
 import { BadgePercent } from "lucide-react";
+import { MibanD23BenefitsExplanation } from "./miban-architecture-d23-benefits-explanation";
+import { readMibanD23FrozenExplanation } from "../../../../shared/miban-architecture-d23";
 
 type Order = { ingredients?: unknown; totalPrice?: unknown };
 type BenefitDisplay = { originalCents: number; paidCents: number; savedCents: number; names: string[] };
@@ -33,6 +35,14 @@ export function getMibanOrderBenefitDisplay(order: Order): BenefitDisplay | null
 
 export function MibanOrderBenefitsDetails({ order }: { order: Order }) {
   const display = getMibanOrderBenefitDisplay(order);
+  let explanation: unknown;
+  try {
+    const lines = typeof order.ingredients === "string" ? JSON.parse(order.ingredients) : order.ingredients;
+    if (Array.isArray(lines) && lines.length) {
+      const versions = lines.map(line => readMibanD23FrozenExplanation(line?.benefitSnapshot?.explanation));
+      if (versions.every(value => value != null) && versions.every(value => JSON.stringify(value) === JSON.stringify(versions[0]))) explanation = versions[0];
+    }
+  } catch { /* Unknown historical explanation is shown as such; never reprice. */ }
   if (!display) return null;
   return <div className="mt-2 flex items-start gap-2 rounded-lg bg-orange-50 px-3 py-2 text-xs text-orange-800">
     <BadgePercent className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -41,8 +51,9 @@ export function MibanOrderBenefitsDetails({ order }: { order: Order }) {
         <span>本单已优惠</span><span>¥{(display.savedCents / 100).toFixed(2)}</span>
       </div>
       <p className="mt-0.5 break-words text-[11px] text-orange-700/80">
-        原价 ¥{(display.originalCents / 100).toFixed(2)} · {display.names.join("、") || "商品活动价择优"}
+        优惠前商品金额 ¥{(display.originalCents / 100).toFixed(2)}（成交计价基数，非历史比较价） · {display.names.join("、") || "商品活动价择优"}
       </p>
+      <MibanD23BenefitsExplanation explanation={explanation} historical />
     </div>
   </div>;
 }

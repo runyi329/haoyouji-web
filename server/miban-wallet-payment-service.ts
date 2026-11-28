@@ -3,6 +3,7 @@ import { getDbConnection } from "./db";
 import { ensureMultiAssetWalletInfrastructure } from "./db-multi-asset-wallet";
 import { assertGlobalWalletDebit, fundingUnits } from "./wallet-funding-guard";
 import { verifyMibanPaymentQuoteToken } from "./miban-wallet-payment-quote";
+import { parseMibanFundingEntryAnchor } from "../shared/miban-funding-entry-anchor";
 import {
   PAYMENT_SCALE, normalizeMibanPaymentAssetCode, paymentDecimalUnits, paymentUnitsText,
   normalizeMibanPaymentAssets, validateMibanPaymentDeductions, type MibanPaymentAssetInput, type MibanPaymentDeduction,
@@ -73,6 +74,7 @@ async function lockOwner(transaction: any, userId: number): Promise<void> {
   const [rows] = await transaction.execute("SELECT id FROM users WHERE id = ? LIMIT 1 FOR UPDATE", [userId]);
   if (!rowsOf(rows)[0]) throw new Error("钱包用户不存在");
 }
+function walletEntryId(value:unknown):string {const s=String(value??"");if(!/^[1-9]\d{0,19}$/.test(s)||(typeof value==="number"&&!Number.isSafeInteger(value)))throw new Error("资金流水ID精度不可靠，已停止操作");return s;}
 function nativeUnits(value: unknown): bigint { return fundingUnits(value); }
 function exactText(value: unknown): string { return paymentUnitsText(nativeUnits(value)); }
 function positiveSnapshot(row: any): MibanPaymentDeduction {
@@ -86,7 +88,7 @@ function positiveSnapshot(row: any): MibanPaymentDeduction {
 
 async function writeFunding(transaction: any, params: {
   userId: number; assetCode: string; amount: string; orderId: number; note: string; refund: boolean;
-}): Promise<number> {
+}): Promise<string> {
   const [ledgerRows] = await transaction.execute("SELECT ledger_id FROM af_manual_balances WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", [params.userId]);
   const ledgerId = rowsOf(ledgerRows)[0]?.ledger_id ?? (params.assetCode === "CNY" ? 37 : 52);
   const signedAmount = params.refund ? params.amount : `-${params.amount}`;
@@ -95,13 +97,13 @@ async function writeFunding(transaction: any, params: {
     "INSERT INTO af_manual_balances (ledger_id, user_id, amount, note, created_at, updated_at) VALUES (?, ?, CAST(? AS DECIMAL(36,18)), ?, NOW(), NOW())",
     [ledgerId, params.userId, signedAmount, note]);
   // Old migration scripts declare DECIMAL(18,2). Never silently charge/refund a rounded native amount.
-  const [persistedRows] = await transaction.execute("SELECT amount FROM af_manual_balances WHERE id = ? LIMIT 1 FOR UPDATE", [Number(result.insertId)]);
+  const [persistedRows] = await transaction.execute("SELECT amount FROM af_manual_balances WHERE id = ? LIMIT 1 FOR UPDATE", [walletEntryId(result.insertId)]);
   const persisted = rowsOf(persistedRows)[0];
   if (!persisted || nativeUnits(persisted.amount) !== nativeUnits(signedAmount)) throw new Error("资金账本精度不足，已停止商城扣款或退款，请联系管理员核对");
   if (params.assetCode === "USDT") await transaction.execute(
     "INSERT INTO balance_history (user_id, amount, type, currency, related_id, balance, description) VALUES (?, ?, ?, 'USDT', ?, 0, ?)",
     [params.userId, signedAmount, params.refund ? "refund" : "consume", params.orderId, params.note]);
-  return Number(result.insertId);
+  return walletEntryId(result.insertId);
 }
 
 async function lockedCryptoBalance(transaction: any, userId: number, assetCode: string) {
@@ -112,8 +114,8 @@ async function lockedCryptoBalance(transaction: any, userId: number, assetCode: 
   return row;
 }
 async function writeCrypto(transaction: any, params: {
-  userId: number; assetCode: string; amount: string; orderId: number; actorUserId: number; refund: boolean;
-}): Promise<number> {
+  userId: number; assetCode: string; amount: string; orderId: number; actorUserId: number; refund: boolean; executionId?: string;
+}): Promise<string> {
   const signed = params.refund ? params.amount : `-${params.amount}`;
   const [result] = await transaction.execute(
     `UPDATE ai_wallet_asset_balances SET available_balance = available_balance + CAST(? AS DECIMAL(36,18)), updated_at = NOW()
@@ -126,10 +128,10 @@ async function writeCrypto(transaction: any, params: {
     `INSERT INTO ai_wallet_asset_entries
       (entry_no, request_id, user_id, asset_code, amount, balance_after, event_type, note, source_ledger_id, actor_user_id)
       VALUES (?, ?, ?, ?, CAST(? AS DECIMAL(36,18)), ?, ?, ?, 52, ?)`,
-    [`MBE${randomUUID()}`, `miban_${params.refund ? "refund" : "payment"}_${params.orderId}_${params.assetCode}`,
+    [`MBE${randomUUID()}`, params.executionId ? `miban_item_refund_${params.executionId}_${params.assetCode}` : `miban_${params.refund ? "refund" : "payment"}_${params.orderId}_${params.assetCode}`,
       params.userId, params.assetCode, signed, String(balance.available_balance), params.refund ? "miban_refund" : "miban_payment",
       `米伴订单${params.refund ? "原币退款" : "原币扣款"} #${params.orderId}`, params.actorUserId]);
-  return Number(result.insertId);
+  return walletEntryId(insert.insertId);
 }
 
 type MibanPaymentOrders = Array<{ orderId: number; deductions: MibanPaymentDeduction[] }>;
@@ -205,7 +207,7 @@ async function debitAndSnapshotMibanPayment(params: {
       if (nativeUnits(row.amount) > nativeUnits(balance.available_balance)) throw new Error(`${row.assetCode}可用余额不足；冻结资金不可用于扣款`);
     }
   }
-  const entries = new Map<string, number>();
+  const entries = new Map<string, string>();
   for (const row of sorted) {
     const orderId = params.orders[0].orderId;
     const entry = isFunding(row.assetCode)
@@ -243,6 +245,8 @@ export async function refundMibanOrderWalletPayment(params: {
   actorUserId: number;
 }): Promise<MibanPaymentDeduction[]> {
   const { transaction, order, actorUserId } = params;
+  const [extended]=await transaction.execute("SELECT execution_id FROM miban_aftersale_item_refund_executions WHERE order_id = ? LIMIT 1 FOR SHARE",[order.id]);
+  if(!Array.isArray(extended)||extended.length)throw new Error("订单存在部分退款执行或证据未知，不可重复整单退款");
   let snapshots: any[] = [];
   try {
     const [rows] = await transaction.execute("SELECT * FROM miban_order_wallet_payments WHERE order_id = ? ORDER BY asset_code FOR UPDATE", [order.id]);
@@ -306,7 +310,7 @@ export async function cancelMibanOrderWithWalletRefund(params: {
   if (Number(order.userId) !== params.userId) throw new Error("订单钱包归属已变动，已停止退款");
   if (order.status === "cancelled") return { order, walletPayments: [], alreadyCancelled: true };
   if (order.status === "shipped") throw new Error("订单已发货，请在完成退货验收入库后处理退款");
-  if (order.status === "delivered") throw new Error("已送达订单不可取消");
+  if (order.status === "delivered") throw new Error("已确认收货订单不可取消");
   const [commissions] = await params.transaction.execute("SELECT id, status FROM miban_commissions WHERE order_id = ? ORDER BY id FOR UPDATE", [params.orderId]);
   if (rowsOf(commissions).some(row => row.status === "settled")) throw new Error("该订单奖金已结算，请先处理奖金冲正后再退款");
   const walletPayments = await refundMibanOrderWalletPayment({ transaction: params.transaction, order, actorUserId: params.actorUserId });
@@ -314,4 +318,31 @@ export async function cancelMibanOrderWithWalletRefund(params: {
   const [updated] = await params.transaction.execute("UPDATE miban_orders SET status = 'cancelled' WHERE id = ? AND status = ?", [params.orderId, order.status]);
   if (Number(updated.affectedRows) !== 1) throw new Error("订单状态已变动，已停止退款");
   return { order, walletPayments, alreadyCancelled: false };
+}
+
+/** Restricted native credit primitive; caller has verified frozen quantities and owns the physical transaction. */
+export async function creditMibanAftersaleNativeAssetInTransaction(transaction: any, params: {
+  userId:number; actorUserId:number; orderId:number; executionId:string; assetCode:string; amount:string;
+}):Promise<string> {
+  if (!/^[0-9a-f-]{36}$/i.test(params.executionId) || typeof params.amount!=="string" || nativeUnits(params.amount)<=BigInt(0)) throw new Error("售后原币执行参数无效");
+  const assetCode=normalizeMibanPaymentAssetCode(params.assetCode);
+  return isFunding(assetCode)
+    ? writeFunding(transaction,{...params,assetCode,note:`米伴订单部分原币退款 #${params.orderId} execution:${params.executionId}`,refund:true})
+    : writeCrypto(transaction,{...params,assetCode,refund:true});
+}
+
+/** Read-only actual entries proof, independent of a persisted case JSON success label. */
+export async function verifyMibanOrderRefundEntriesInTransaction(transaction:any, orderId:number, buyerId:number, expected:MibanPaymentDeduction[]):Promise<boolean> {
+  const [raw]=await transaction.execute("SELECT * FROM miban_order_wallet_payments WHERE order_id = ? ORDER BY asset_code FOR SHARE",[orderId]);
+  const snapshots=rowsOf(raw);if(!snapshots.length||snapshots.length!==expected.length)return false;
+  const ids=(v:unknown)=>{const s=String(v??"");if(!/^[1-9]\d{0,19}$/.test(s)||(typeof v==="number"&&!Number.isSafeInteger(v)))throw new Error("资金流水ID需核对");return s;};
+  const seen=new Set<string>();
+  for(const p of snapshots){const code=normalizeMibanPaymentAssetCode(String(p.asset_code));const match=expected.find(x=>x.assetCode===code);if(seen.has(code)||!match||Number(p.order_id)!==orderId||Number(p.user_id)!==buyerId||Number(p.refunded)!==1||!p.refunded_at||nativeUnits(p.amount)!==nativeUnits(match.amount))return false;seen.add(code);
+    for(const refund of [false,true]){const entry=ids(refund?p.refund_entry_id:p.payment_entry_id);const [r]=await transaction.execute(isFunding(code)?"SELECT id,user_id,amount,note,created_at FROM af_manual_balances WHERE id = ? LIMIT 1 FOR SHARE":"SELECT id,user_id,asset_code,amount,event_type,request_id,created_at FROM ai_wallet_asset_entries WHERE id = ? LIMIT 1 FOR SHARE",[entry]);const e=rowsOf(r)[0];if(!e||!e.created_at||Number(e.user_id)!==buyerId||(refund?nativeUnits(e.amount)!==nativeUnits(p.amount):nativeUnits(e.amount)>-nativeUnits(p.amount)))return false;
+      if(isFunding(code)){const anchor=parseMibanFundingEntryAnchor(e.note,code);if(!anchor||anchor.kind!==(refund?"refund":"payment")||(refund&&anchor.orderId!==String(orderId)))return false;}
+      else if(e.asset_code!==code||e.event_type!==(refund?"miban_refund":"miban_payment")||(refund&&e.request_id!==`miban_refund_${orderId}_${code}`))return false;
+      if(!refund){const [groupsRaw]=await transaction.execute("SELECT order_id,user_id,amount,asset_code FROM miban_order_wallet_payments WHERE payment_entry_id=? AND asset_code=? ORDER BY order_id FOR SHARE",[entry,code]);const groups=rowsOf(groupsRaw);if(!groups.length||groups.some(g=>Number(g.user_id)!==buyerId)||groups.reduce((sum,g)=>sum+nativeUnits(g.amount),BigInt(0))!==-nativeUnits(e.amount))return false;const first=ids(groups[0].order_id);if(isFunding(code)?parseMibanFundingEntryAnchor(e.note,code)?.orderId!==first:e.request_id!==`miban_payment_${first}_${code}`)return false;}
+    }
+  }
+  return true;
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, RefreshCw, Truck } from "lucide-react";
 import type { LogisticsDetails as LogisticsResponse } from "@shared/miban-logistics";
 import { mtrpc } from "./mibanTrpc";
+import { D27LogisticsCapability } from "./miban-architecture-d27-capability";
 
 export interface LogisticsDetailsProps {
   orderId: number;
@@ -90,10 +91,10 @@ export default function LogisticsDetails({ orderId, trackingCompany, trackingNo 
   const displayedCompany = data?.trackingCompany || trackingCompany || "快递";
   const displayedTrackingNo = data?.trackingNo || trackingNo;
   const fallbackUrl = `https://www.kuaidi100.com/chaxun?${data?.carrierCode ? `com=${encodeURIComponent(data.carrierCode)}&` : ""}nu=${encodeURIComponent(displayedTrackingNo)}`;
-  const subscriptionHint = data?.subscriptionStatus === "pending"
-    ? "物流更新同步中，后续可再次打开查看。"
-    : data?.subscriptionStatus === "active"
-      ? "已开启物流更新同步。"
+  const subscriptionHint = data?.subscriptionEvidence === "verified_callback_received"
+    ? "本站已接收过已验签并落盘的物流回调，不代表持续推送或包裹送达。"
+    : ["pending", "active"].includes(data?.subscriptionStatus ?? "")
+      ? "订阅已提交或外方已订阅，仅待已验签回调；本站推送是否工作仍未知。"
       : null;
 
   return (
@@ -103,6 +104,7 @@ export default function LogisticsDetails({ orderId, trackingCompany, trackingNo 
       aria-busy={Boolean(query.isFetching)}
       className="w-full min-w-0 max-w-full overflow-hidden rounded-[4px] border border-gray-100 bg-[#FCFCFC] p-3 text-[11px] leading-4"
     >
+      <D27LogisticsCapability company={trackingCompany} trackingNo={trackingNo} />
       {firstLoading ? (
         <div role="status" className="flex min-h-[72px] items-center gap-2 text-gray-500">
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#FF6900] motion-reduce:animate-none" aria-hidden="true" />
@@ -159,7 +161,7 @@ export default function LogisticsDetails({ orderId, trackingCompany, trackingNo 
           )}
           {subscriptionHint && <p className="mt-2 break-words text-[10px] text-gray-400">{subscriptionHint}</p>}
 
-          {(showRetry || hasIssue) && (
+          {(showRetry || hasIssue || displayedTrackingNo) && (
             <div className="mt-3 border-t border-gray-100 pt-2">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                 {showRetry && (
@@ -178,7 +180,7 @@ export default function LogisticsDetails({ orderId, trackingCompany, trackingNo 
                     {query.isFetching ? "查询中" : "重试"}
                   </button>
                 )}
-                {hasIssue && displayedTrackingNo && (
+                {displayedTrackingNo && (
                   <a
                     href={fallbackUrl}
                     target="_blank"

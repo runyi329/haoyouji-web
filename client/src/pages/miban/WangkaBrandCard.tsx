@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { ChevronRight } from "lucide-react";
 import { MibanImage } from "./MibanImage";
+import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-architecture-d38-discovery";
 
 export const WANGKA_BRAND_CARD_IMAGE = "/miban-wangka/wangka-real-products-abundant-ingredients-v9.webp";
 export const WANGKA_BRAND_LOGO = "/icons/chongban-logo-symbol-v3.webp";
@@ -69,6 +70,7 @@ export function WangkaBrandCard({
       </div>
       <span
         data-testid="wangka-attention"
+        title={MIBAN_D38_ATTENTION_EXPLANATION}
         data-view-count={viewCount === undefined ? "unavailable" : String(viewCount)}
         className="pointer-events-none absolute bottom-4 right-4 z-20 rounded-md bg-black/35 px-2 py-1 text-right text-[10px] font-normal leading-[14px] text-white/90 [overflow-wrap:anywhere]"
         style={{ maxWidth: "calc(41% - 16px)" }}

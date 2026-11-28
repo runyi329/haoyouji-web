@@ -1,9 +1,22 @@
+import { assertRootPaymentSessionInTransaction, rootPaymentConnectionFactory, assertRootWriteEnvironment } from "./_core/miban-root-execution";
+import { assertD08RequestTablesReady, assertD08RootCheckoutReady, readyD08LimitedProductManagementTables } from "./miban-architecture-d08-runtime";
+import { readyD08Benefits, readyD08Inventory, readyD08Legacy, readyD08Merchant, readyD08OrderInvoice, readyD08Phase2, readyD08ProductBasics, readyD08Statements, readyD08WalletPayment } from "./miban-architecture-d08-runtime";
+import { assertMibanD14LegacyCommissionOnly } from "./miban-architecture-d14-legacy-stock";
+import { assertD17OrderEvidenceRetainedInTransaction } from "./miban-architecture-d17";
+import { isD19PhysicalQuotaSellable } from "../shared/miban-architecture-d19-physical-quota";
+import { createD33ReviewRouter } from "./miban-architecture-d33-router";
+import { COOKIE_NAME } from "../shared/const";
+import { getSessionCookieOptions } from "./_core/cookies";
+import { d26LegacyOrdersCsv, D26_TEXT_IMPORT_GUIDANCE } from "../shared/miban-architecture-d26-export";
+import { maskD40OrderList } from "../shared/miban-architecture-d40-privacy";
 import { z } from "zod";
+import { runMibanD03Payment, readMibanD03PaymentResult, d03ResultInputSchema, d03RequestIdSchema } from "./miban-architecture-d03-payment";
 import { randomUUID } from "node:crypto";
+import { mibanD41CartRouter } from "./miban-architecture-d41-router";
+import { d41WithAiBudget, d41AttentionInTransaction, d41AssertRuntimeReady } from "./miban-architecture-d41-security";
 import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
-  mibanCartItems,
   mibanSavedRecipes,
   mibanRiceVarieties,
   mibanPresetRecipes,
@@ -12,11 +25,19 @@ import {
   mibanOrders,
   mibanCommissionConfig,
   mibanCommissions,
-  mibanReviews,
   mibanFavorites,
   users,
 } from "../drizzle/schema";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { publicProcedure as unscopedPublicProcedure, router } from "./_core/trpc";
+import { mibanD09ScopeProcedure } from "./miban-architecture-d09-procedure";
+const publicProcedure = unscopedPublicProcedure.concat(mibanD09ScopeProcedure);
+import { mibanProtectedProcedure as protectedProcedure, assertMibanExecutionIdentity } from "./miban-execution-identity";
+import { assertMibanRootAdminCurrentRole } from "./miban-root-admin-current-role";
+import { ensureMibanPlatformPhase2Infrastructure, recordMibanCreatedOrderInTransaction, syncMibanOrderOperationsInTransaction, assertMibanOrderMayBeHardDeleted } from "./miban-platform-phase2-hooks";
+import { completeMibanD12PaidOrdersInTransaction } from "./miban-architecture-d12-paid-orders";
+import { ensureMibanInventoryInfrastructure } from "./miban-inventory";
+import { recordMibanOrderStockEvidenceInTransaction, recordMibanRestockedOrderAuditInTransaction } from "./miban-platform-phase3-stock-audit";
+import { bumpMibanStockVersionInTransaction } from "./miban-inventory-version";
 import { invokeLLM } from "./_core/llm";
 import { TRPCError } from "@trpc/server";
 import { getDb, getDbConnection, getDbTransactionConnection } from "./db";
@@ -58,6 +79,8 @@ import {
 } from "./miban-wallet-payment-service";
 import { PAYMENT_SCALE, paymentDecimalUnits, paymentUnitsText, splitMibanPaymentDeductions, type MibanPaymentDeduction } from "../shared/miban-wallet-payment";
 import { splitMibanPaymentDeductionsByTotals } from "../shared/miban-cart-checkout";
+import { getMibanD20CartAllocationQuote, mibanD20CartAllocationInputSchema, buildMibanD20AllocationComposition, assertMibanD20AllocationQuote } from "./miban-architecture-d20-cart-allocation";
+import { readCurrentMibanActor } from "./miban-execution-identity";
 import {
   ensureMibanBenefitsInfrastructure, getMibanBenefitQuote, assertMibanBenefitQuote,
   recordMibanBenefitUse, restoreMibanBenefitsForCancelledOrder,
@@ -65,6 +88,14 @@ import {
 } from "./miban-benefits";
 import { splitMibanBenefitPeriodCents, mibanBenefitLineSnapshot } from "./miban-benefits-order";
 import { mibanReceiverPhoneSchema } from "../shared/miban-shipping";
+import { d36AddressFieldsSchema, d36AddressIdSchema, d36ReceiverNameSchema, d36ReceiverAddressSchema } from "../shared/miban-architecture-d36-address";
+import { addD36AddressInTransaction, updateD36AddressInTransaction, setD36DefaultInTransaction, deleteD36AddressInTransaction, lockD36AddressOwner, assertD36CheckoutAddressInTransaction, assertD36DefaultConnectionAllowed } from "./miban-architecture-d36-address";
+import { assertD36BuyerOrderAddress } from "./miban-architecture-d36-order-address";
+const d36AddressProcedure = publicProcedure.use(({ ctx, next }) => {
+  assertMibanExecutionIdentity(ctx);
+  assertD36DefaultConnectionAllowed();
+  return next({ ctx });
+}).concat(protectedProcedure);
 import { mibanLimitedBrands, mibanLimitedAttentionSlugs } from "../shared/miban-limited-brand-config";
 import { mibanInvoiceRequestSchema } from "../shared/miban-invoice";
 import {
@@ -73,11 +104,23 @@ import {
   readMibanOrderInvoiceRequests,
 } from "./miban-order-invoice";
 import { readMibanInvoiceFavorites, rememberMibanInvoice } from "./miban-invoice-favorites";
+import { getMibanD16PublicAvailability } from "./miban-architecture-d16-ready";
 import { MIDANIANG_ANNUAL_MONTHS, getMidaniangAnnualShipDates } from "./midaniang-annual-plan";
-import { ensureBrandAttentionTables, readBrandAttention, recordBrandAttention } from "./miban-brand-attention";
+import { readBrandAttention, recordBrandAttention } from "./miban-brand-attention";
 import { resolveSupplierOrderScope } from "../shared/miban-supplier";
 import { snapshotMibanSupplierOrderScope } from "./miban-supplier";
 import { rejectLegacyFulfillment } from "./miban-fulfillment";
+import { assertMibanOrderNoOpenAftersale } from "./miban-aftersale";
+import {
+  reserveMibanLimitedSkuLinesInTransaction,
+  recordMibanLimitedStockDeductionsInTransaction,
+  restockMibanLimitedOrderInTransaction,
+  updateMibanLimitedSkuStateInTransaction,
+  lockMibanOrderInTransaction,
+  confirmMibanReceiptInTransaction,
+  updateMibanOrderAddressInTransaction,
+  updateMibanAdminOrderStatusInTransaction,
+} from "./miban-inventory-safety";
 import { getMyOrderLogistics } from "./miban-logistics-order";
 import { getShipmentLogistics, getLogisticsConfigurationStatus, getLogisticsServiceHealth } from "./miban-logistics";
 export { mibanSupplierRouter } from "./miban-supplier";
@@ -86,6 +129,85 @@ import {
   getMibanLimitedProductSku,
   mibanLimitedProducts,
 } from "../shared/miban-limited-products";
+
+import {
+  ensureMibanProductBasicsInfrastructure,
+  getResolvedMibanLimitedProducts,
+  getResolvedMibanLimitedProduct,
+} from "./miban-product-basics";
+import {
+  assertMibanProductBasicsCheckout,
+  assertMibanProductShippingForCheckout,
+  mibanProductBasicsOrderSnapshot,
+} from "./miban-product-basics-checkout";
+import { freezeD30OrderIngredientsInTransaction } from "./miban-architecture-d30";
+import { ensureMibanMerchantInfrastructure, snapshotMibanOrderSeller, readMibanOrderSellers } from "./miban-merchant";
+import { unknownMibanSeller } from "../shared/miban-merchant";
+import { assertMibanNewTradeSellerInTransaction } from "./miban-merchant";
+import { assertMibanD01NewTradeProtocol, assertMibanD01OrdinaryRiceNewTradeClosed,
+  assertMibanD01NewOrderScope, assertMibanD01CurrentPaymentQuoteInTransaction } from "./miban-architecture-d01-new-trade";
+
+/** Real SELECT-only quote admission, before D03 persists a new pending attempt.
+ * D03 already checked current actor/device, original receipt/input and unresolved
+ * attempts. All current-price/seller/address/debit gates still repeat in business. */
+async function admitMibanD03NewPayment(db: { execute(sql: string, values?: any[]): Promise<any> }, userId: number,
+  input: Parameters<typeof assertMibanD01NewTradeProtocol>[0] & { cartAllocationQuoteToken?: string },
+  items: Array<{ productKey: string; skuId: string; quantity: number }>, mode: "once" | "annual"): Promise<void> {
+  assertMibanD01NewTradeProtocol(input);
+  try {
+    await assertMibanD01CurrentPaymentQuoteInTransaction(db, userId, input.paymentQuoteToken);
+    const benefits = await assertMibanBenefitQuote(db, userId, items, mode, input.benefitsQuoteToken);
+    const payment = prepareMibanWalletPayment({ userId, totalCny: paymentUnitsText(BigInt(benefits.totalCents) * BigInt("10000000000000000")), paymentAssets: input.paymentAssets, paymentQuoteToken: input.paymentQuoteToken });
+    if (!payment) throw new Error("新交易必须使用签名钱包报价");
+    if (input.cartAllocationQuoteToken !== undefined) {
+      const allocationInput = { items, paymentAssets: input.paymentAssets!, paymentQuoteToken: input.paymentQuoteToken!, benefitsQuoteToken: input.benefitsQuoteToken! };
+      const catalog = await getResolvedMibanLimitedProducts(db);
+      const composition = buildMibanD20AllocationComposition(allocationInput, benefits, catalog, payment.deductions);
+      assertMibanD20AllocationQuote(input.cartAllocationQuoteToken, userId, allocationInput, composition, process.env.JWT_SECRET ?? "");
+    }
+  } catch (error) {
+    if (error instanceof TRPCError) throw error;
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: error instanceof Error ? error.message : "付款签名暂不可核验，未开始新交易", cause: error });
+  }
+}
+
+/** D01 mutation-only authorization/ownership preflight must rollback AND release before DDL.
+ * Re-run all gates on the physical business executor, never trust a preflight snapshot. */
+async function preflightMibanD01NewTrade(ctx: { req: object; user: { id: number } | null }, userId: number, paymentQuoteToken: string | undefined,
+  groups: Array<{ seriesKey: string; productKeys: string[] }>): Promise<void> {
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "当前付款身份与卖家暂不可核验" });
+  const db = conn as any;
+  let started = false, rollbackAttempted = false;
+  try {
+    await db.beginTransaction(); started = true;
+    await assertRootPaymentSessionInTransaction(db, ctx);
+    await assertMibanD01CurrentPaymentQuoteInTransaction(db, userId, paymentQuoteToken);
+    for (const group of [...groups].sort((a,b) => a.seriesKey.localeCompare(b.seriesKey)))
+      await assertMibanNewTradeSellerInTransaction(db, group.seriesKey, group.productKeys);
+    rollbackAttempted = true; await db.rollback();
+  } catch (error) {
+    if (started && !rollbackAttempted) {
+      try { await db.rollback(); }
+      catch (rollbackError) { throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "成交预检回滚未确认，未执行初始化或新交易", cause: rollbackError }); }
+    }
+    throw error;
+  } finally {
+    if (typeof db.release === "function") await db.release();
+    else if (typeof db.end === "function") await db.end();
+    else throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "成交预检连接释放未确认，未执行初始化或新交易" });
+  }
+}
+function mibanD01TrustedGroups(lines: Array<{ productKey: string; skuId: string; quantity: number }>, catalog: Awaited<ReturnType<typeof getResolvedMibanLimitedProducts>>) {
+  const groups = new Map<string, string[]>();
+  for (const line of lines) {
+    const scope = resolveSupplierOrderScope([{ ...line, kind: "limited_product" }], catalog);
+    assertMibanD01NewOrderScope(scope, true);
+    if (scope.kind !== "series") throw new Error("可信系列不可用");
+    groups.set(scope.seriesKey, [...(groups.get(scope.seriesKey) ?? []), line.productKey]);
+  }
+  return Array.from(groups, ([seriesKey, keys]) => ({ seriesKey, productKeys: Array.from(new Set(keys)) }));
+}
 
 // 管理员中间件：米伴管理操作必须在服务端验证系统管理员身份。
 // 前端页面隐藏只改善体验，不能作为资金、订单和用户数据的授权边界。
@@ -96,6 +218,18 @@ const mibanAdminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
       message: "仅系统管理员可执行米伴管理操作",
     });
   }
+  // Preflight must finish AND release before next(): downstream wallet/product
+  // transactions cannot run while an outer authorization row lock is retained.
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "管理员权限暂不可核验" });
+  try {
+    await (conn as any).beginTransaction();
+    await assertMibanRootAdminCurrentRole(conn as any, ctx.user!.id);
+    await (conn as any).commit();
+  } catch (error) {
+    try { await (conn as any).rollback(); } catch {}
+    throw error;
+  } finally { await closeLimitedStockTransactionConnection(conn); }
   return next({ ctx });
 });
 
@@ -185,7 +319,7 @@ async function upsertHealthProfile(
 
 async function getUserRecipes(userId: number) {
   const db = await getDb();
-  if (!db) return [];
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "配方暂时无法读取，请重试" });
   return db
     .select()
     .from(mibanUserRecipes)
@@ -217,18 +351,33 @@ async function createOrder(
   const db = transaction ? drizzle(transaction) : await getDb();
   if (!db) throw new Error("DB not available");
   try {
-    console.log("[Miban] createOrder data:", JSON.stringify(data));
-    const scope = resolveSupplierOrderScope(data.ingredients);
+    // Trusted dynamic SKU catalog is resolved on the same physical transaction.
+    const resolvedCatalog = transaction ? await getResolvedMibanLimitedProducts(transaction) : undefined;
+    const scope = resolveSupplierOrderScope(data.ingredients, resolvedCatalog);
     if (scope.kind === "denied") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "订单商品无法安全确定供货系列" });
     }
     if (scope.kind === "series" && !transaction) {
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "精选订单必须在原下单事务中创建" });
     }
+    assertMibanD01NewOrderScope(scope, transaction);
+    if (scope.kind === "series") {
+      const lines = typeof data.ingredients === "string" ? JSON.parse(data.ingredients) : data.ingredients;
+      await assertMibanNewTradeSellerInTransaction(transaction, scope.seriesKey, Array.from(new Set((lines as Array<{ productKey: string }>).map(line => line.productKey))));
+    }
+    if (scope.kind === "series") {
+      // D30 uses this SAME checkout executor and the existing ingredients fact source.
+      // Per-period deadline uses explicit shipping terms, never internal reminder hours.
+      data = { ...data, ingredients: await freezeD30OrderIngredientsInTransaction(transaction, {
+        ingredients: data.ingredients, subscriptionIndex: data.subscriptionIndex, scheduledShipDate: data.scheduledShipDate,
+      }) as any };
+    }
     const result = await db.insert(mibanOrders).values(data);
     const orderId = (result[0] as any).insertId as number;
     if (scope.kind === "series") {
       await snapshotMibanSupplierOrderScope(transaction, orderId, data.ingredients, data.userId);
+      // Immutable legal seller is captured before SKU locks and committed with this order/payment.
+      await snapshotMibanOrderSeller(transaction, orderId, data.ingredients, data.userId);
     }
     return orderId;
   } catch (e: any) {
@@ -271,6 +420,9 @@ type LimitedProductLine = {
   productKey: string;
   skuId: string;
   quantity: number;
+  name?: string;
+  skuName?: string;
+  unitLabel?: string;
 };
 
 type LimitedCommissionLine = LimitedProductLine & {
@@ -307,6 +459,9 @@ function readLimitedProductLines(order: any): LimitedProductLine[] {
         productKey,
         skuId,
         quantity: (previous?.quantity ?? 0) + quantity,
+        name: previous?.name ?? (typeof line.name === "string" ? line.name : undefined),
+        skuName: previous?.skuName ?? (typeof line.skuName === "string" ? line.skuName : undefined),
+        unitLabel: previous?.unitLabel ?? (typeof line.unitLabel === "string" ? line.unitLabel : undefined),
       });
     }
     return Array.from(unique.values());
@@ -389,7 +544,9 @@ function roundSalesAmount(value: number, digits: number) {
   return Number(value.toFixed(digits));
 }
 
-async function ensureLimitedProductManagementTables() {
+export async function ensureLimitedProductManagementTables() {
+  // 在库存/钱包事务之前建表，避免首次编辑与下单间出现无锁窗口。
+  await ensureMibanProductBasicsInfrastructure();
   const conn = await getDbConnection();
   if (!conn)
     throw new TRPCError({
@@ -403,8 +560,8 @@ async function ensureLimitedProductManagementTables() {
           .execute(`CREATE TABLE IF NOT EXISTS miban_limited_sku_state (
           product_key VARCHAR(80) NOT NULL,
           sku_id VARCHAR(80) NOT NULL,
-          is_active TINYINT(1) NOT NULL DEFAULT 1,
-          stock_qty INT NOT NULL DEFAULT -1,
+          is_active TINYINT(1) NOT NULL DEFAULT 0,
+          stock_qty INT NOT NULL DEFAULT 0,
           commission_enabled TINYINT(1) NOT NULL DEFAULT 0,
           updated_by INT NULL,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -468,9 +625,9 @@ async function ensureLimitedProductManagementTables() {
     await limitedProductManagementSchemaPromise;
   }
 
-  // 仅正式上架商品在首次管理/下单时补齐默认状态。草稿资料页不可因前台浏览
-  // 生成库存或奖金记录；-1 表示不限库存，管理员设置非负库存后启用自动扣减。
-  for (const product of mibanLimitedProducts) {
+  // 仅正式上架商品在 mutation 初始化时补齐状态。缺行（包括静态 SKU）一律
+  // 零库存下架；INSERT IGNORE 保留既有显式运营配置，不会重置历史库存。
+  for (const product of await getResolvedMibanLimitedProducts(conn as any)) {
     if (product.status !== "on_sale") continue;
     await (conn as any).execute(
       `INSERT IGNORE INTO miban_limited_category_commission_state
@@ -480,11 +637,12 @@ async function ensureLimitedProductManagementTables() {
     for (const sku of product.skus) {
       await (conn as any).execute(
         `INSERT IGNORE INTO miban_limited_sku_state (product_key, sku_id, is_active, stock_qty)
-         VALUES (?, ?, ?, -1)`,
+         VALUES (?, ?, ?, ?)`,
         [
           product.key,
           sku.id,
-          product.status === "on_sale" && sku.active ? 1 : 0,
+          0,
+          0,
         ]
       );
     }
@@ -498,7 +656,9 @@ type LimitedStockTransactionConnection = NonNullable<
 
 async function getLimitedStockTransactionConnection(): Promise<LimitedStockTransactionConnection> {
   // DDL 和默认状态补齐必须在事务开始前完成，不能导致库存或钱包事务隐式提交。
-  await ensureLimitedProductManagementTables();
+  const preparation = await readyD08LimitedProductManagementTables();
+  await (preparation as any).end();
+  await readyD08Inventory();
   const conn = await getDbTransactionConnection();
   if (!conn) {
     throw new TRPCError({
@@ -519,7 +679,7 @@ async function closeLimitedStockTransactionConnection(
 }
 
 async function snapshotLimitedCommissionLines(lines: LimitedCommissionLine[]) {
-  const conn = await ensureLimitedProductManagementTables();
+  const conn = await readyD08LimitedProductManagementTables();
   try {
     const categoryStates = new Map<string, boolean>();
     const skuStates = new Map<string, boolean>();
@@ -610,387 +770,6 @@ async function getCommissionTriggerSnapshotForBuyer(buyerUserId: number) {
   }
 }
 
-async function releaseLimitedSkuStock(
-  productKey: string,
-  skuId: string,
-  quantity: number,
-  eventType: "order_rollback" | "cancel_restock",
-  orderId: number | null,
-  operatorUserId: number | null,
-  note: string
-) {
-  const conn = await getLimitedStockTransactionConnection();
-  try {
-    await (conn as any).beginTransaction();
-    const [rows] = await (conn as any).execute(
-      `SELECT stock_qty FROM miban_limited_sku_state WHERE product_key = ? AND sku_id = ? LIMIT 1 FOR UPDATE`,
-      [productKey, skuId]
-    );
-    const state = (rows as any[])[0];
-    const before = Number(state?.stock_qty ?? -1);
-    if (before < 0) {
-      await (conn as any).rollback();
-      return false;
-    }
-    // 已取消的订单只能回补一次，即使管理员重复点击或网络重放请求也不会再次加库存。
-    if (eventType === "cancel_restock" && orderId !== null) {
-      const [existingRows] = await (conn as any).execute(
-        `SELECT id FROM miban_limited_stock_movements
-         WHERE event_type = 'cancel_restock' AND order_id = ? AND product_key = ? AND sku_id = ?
-         LIMIT 1 FOR UPDATE`,
-        [orderId, productKey, skuId]
-      );
-      if ((existingRows as any[]).length > 0) {
-        await (conn as any).rollback();
-        return false;
-      }
-    }
-    const after = before + quantity;
-    await (conn as any).execute(
-      `UPDATE miban_limited_sku_state SET stock_qty = ? WHERE product_key = ? AND sku_id = ?`,
-      [after, productKey, skuId]
-    );
-    await (conn as any).execute(
-      `INSERT IGNORE INTO miban_limited_stock_movements
-       (product_key, sku_id, event_type, delta_qty, stock_before, stock_after, order_id, operator_user_id, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        productKey,
-        skuId,
-        eventType,
-        quantity,
-        before,
-        after,
-        orderId,
-        operatorUserId,
-        note,
-      ]
-    );
-    await (conn as any).commit();
-    return true;
-  } catch (error) {
-    try {
-      await (conn as any).rollback();
-    } catch {}
-    throw error;
-  } finally {
-    await closeLimitedStockTransactionConnection(conn);
-  }
-}
-
-async function reserveLimitedSkuStock(
-  productKey: string,
-  skuId: string,
-  quantity: number,
-  operatorUserId: number,
-  orderNo: string
-) {
-  const conn = await getLimitedStockTransactionConnection();
-  try {
-    await (conn as any).beginTransaction();
-    const [rows] = await (conn as any).execute(
-      `SELECT is_active, stock_qty FROM miban_limited_sku_state WHERE product_key = ? AND sku_id = ? LIMIT 1 FOR UPDATE`,
-      [productKey, skuId]
-    );
-    const state = (rows as any[])[0];
-    if (!state || Number(state.is_active) !== 1) {
-      throw new TRPCError({ code: "NOT_FOUND", message: "该商品规格已下架" });
-    }
-    const before = Number(state.stock_qty);
-    if (before < 0) {
-      await (conn as any).rollback();
-      return false;
-    }
-    if (before < quantity) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: `库存不足，当前仅剩 ${before} 件`,
-      });
-    }
-    const [result] = await (conn as any).execute(
-      `UPDATE miban_limited_sku_state
-       SET stock_qty = stock_qty - ?
-       WHERE product_key = ? AND sku_id = ? AND is_active = 1 AND stock_qty >= ?`,
-      [quantity, productKey, skuId, quantity]
-    );
-    if (Number((result as any)?.affectedRows ?? 0) !== 1) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "库存已变动，请刷新后重试",
-      });
-    }
-    const after = before - quantity;
-    await (conn as any).execute(
-      `INSERT INTO miban_limited_stock_movements
-       (product_key, sku_id, event_type, delta_qty, stock_before, stock_after, operator_user_id, note)
-       VALUES (?, ?, 'order_deduct', ?, ?, ?, ?, ?)`,
-      [
-        productKey,
-        skuId,
-        -quantity,
-        before,
-        after,
-        operatorUserId,
-        `用户下单扣减库存 #${orderNo}`,
-      ]
-    );
-    await (conn as any).commit();
-    return true;
-  } catch (error) {
-    try {
-      await (conn as any).rollback();
-    } catch {}
-    throw error;
-  } finally {
-    await closeLimitedStockTransactionConnection(conn);
-  }
-}
-
-async function linkLimitedStockDeductionToOrder(
-  productKey: string,
-  skuId: string,
-  orderNo: string,
-  orderId: number,
-  transaction?: any
-) {
-  // 外部钱包事务仅借用连接执行关联；不得初始化表或接管事务生命周期。
-  const conn = transaction ?? (await ensureLimitedProductManagementTables());
-  try {
-    const [result] = await (conn as any).execute(
-      `UPDATE miban_limited_stock_movements
-       SET order_id = ?
-       WHERE product_key = ? AND sku_id = ? AND event_type = 'order_deduct'
-         AND order_id IS NULL AND note = ?`,
-      [orderId, productKey, skuId, `用户下单扣减库存 #${orderNo}`]
-    );
-    if (Number((result as any)?.affectedRows ?? 0) !== 1) {
-      throw new Error(`订单 ${orderNo} 的库存扣减流水关联失败`);
-    }
-  } finally {
-    if (!transaction) {
-      try {
-        await (conn as any).end();
-      } catch {}
-    }
-  }
-}
-
-async function reserveLimitedSkuStocks(
-  lines: LimitedProductLine[],
-  operatorUserId: number,
-  orderNo: string
-) {
-  const conn = await getLimitedStockTransactionConnection();
-  const managed: LimitedProductLine[] = [];
-  const snapshots: Array<LimitedProductLine & { stockBefore: number }> = [];
-  const sortedLines = [...lines].sort((a, b) =>
-    `${a.productKey}:${a.skuId}`.localeCompare(`${b.productKey}:${b.skuId}`)
-  );
-  try {
-    await (conn as any).beginTransaction();
-    for (const line of sortedLines) {
-      const [rows] = await (conn as any).execute(
-        `SELECT is_active, stock_qty FROM miban_limited_sku_state
-         WHERE product_key = ? AND sku_id = ? LIMIT 1 FOR UPDATE`,
-        [line.productKey, line.skuId]
-      );
-      const state = (rows as any[])[0];
-      if (!state || Number(state.is_active) !== 1) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "购物车中有商品已下架，请刷新后重试",
-        });
-      }
-      const stockBefore = Number(state.stock_qty);
-      if (stockBefore >= 0 && stockBefore < line.quantity) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `“${line.skuId}”库存不足，当前仅剩 ${stockBefore} 件`,
-        });
-      }
-      snapshots.push({ ...line, stockBefore });
-    }
-
-    for (const line of snapshots) {
-      if (line.stockBefore < 0) continue;
-      const stockAfter = line.stockBefore - line.quantity;
-      await (conn as any).execute(
-        `UPDATE miban_limited_sku_state SET stock_qty = ?
-         WHERE product_key = ? AND sku_id = ?`,
-        [stockAfter, line.productKey, line.skuId]
-      );
-      await (conn as any).execute(
-        `INSERT INTO miban_limited_stock_movements
-         (product_key, sku_id, event_type, delta_qty, stock_before, stock_after, operator_user_id, note)
-         VALUES (?, ?, 'order_deduct', ?, ?, ?, ?, ?)`,
-        [
-          line.productKey,
-          line.skuId,
-          -line.quantity,
-          line.stockBefore,
-          stockAfter,
-          operatorUserId,
-          `用户合单扣减库存 #${orderNo}`,
-        ]
-      );
-      managed.push({
-        productKey: line.productKey,
-        skuId: line.skuId,
-        quantity: line.quantity,
-      });
-    }
-    await (conn as any).commit();
-    return managed;
-  } catch (error) {
-    try {
-      await (conn as any).rollback();
-    } catch {}
-    throw error;
-  } finally {
-    await closeLimitedStockTransactionConnection(conn);
-  }
-}
-
-async function linkLimitedStockDeductionsToOrder(
-  lines: LimitedProductLine[],
-  orderNo: string,
-  orderId: number,
-  transaction?: any
-) {
-  if (lines.length === 0) return;
-  // 传入钱包事务时不做 DDL、种子写入或嵌套事务；仅独立调用拥有自己的事务连接。
-  const conn = transaction ?? (await getLimitedStockTransactionConnection());
-  try {
-    if (!transaction) await (conn as any).beginTransaction();
-    for (const line of lines) {
-      const [result] = await (conn as any).execute(
-        `UPDATE miban_limited_stock_movements
-         SET order_id = ?
-         WHERE product_key = ? AND sku_id = ? AND event_type = 'order_deduct'
-           AND order_id IS NULL AND note = ?`,
-        [orderId, line.productKey, line.skuId, `用户合单扣减库存 #${orderNo}`]
-      );
-      if (Number((result as any)?.affectedRows ?? 0) !== 1) {
-        throw new Error(`订单 ${orderNo} 的库存扣减流水关联失败`);
-      }
-    }
-    if (!transaction) await (conn as any).commit();
-  } catch (error) {
-    if (!transaction) {
-      try {
-        await (conn as any).rollback();
-      } catch {}
-    }
-    throw error;
-  } finally {
-    if (!transaction) {
-      await closeLimitedStockTransactionConnection(conn);
-    }
-  }
-}
-
-async function releaseLimitedSkuStocks(
-  lines: LimitedProductLine[],
-  eventType: "order_rollback" | "cancel_restock",
-  orderId: number | null,
-  operatorUserId: number | null,
-  note: string
-) {
-  if (lines.length === 0) return 0;
-  const conn = await getLimitedStockTransactionConnection();
-  let released = 0;
-  const sortedLines = [...lines].sort((a, b) =>
-    `${a.productKey}:${a.skuId}`.localeCompare(`${b.productKey}:${b.skuId}`)
-  );
-  try {
-    await (conn as any).beginTransaction();
-    for (const line of sortedLines) {
-      const [rows] = await (conn as any).execute(
-        `SELECT stock_qty FROM miban_limited_sku_state
-         WHERE product_key = ? AND sku_id = ? LIMIT 1 FOR UPDATE`,
-        [line.productKey, line.skuId]
-      );
-      const stockBefore = Number((rows as any[])[0]?.stock_qty ?? -1);
-      if (stockBefore < 0) continue;
-      if (eventType === "cancel_restock" && orderId !== null) {
-        const [existingRows] = await (conn as any).execute(
-          `SELECT id FROM miban_limited_stock_movements
-           WHERE event_type = 'cancel_restock' AND order_id = ? AND product_key = ? AND sku_id = ?
-           LIMIT 1 FOR UPDATE`,
-          [orderId, line.productKey, line.skuId]
-        );
-        if ((existingRows as any[]).length > 0) continue;
-      }
-      const stockAfter = stockBefore + line.quantity;
-      await (conn as any).execute(
-        `UPDATE miban_limited_sku_state SET stock_qty = ? WHERE product_key = ? AND sku_id = ?`,
-        [stockAfter, line.productKey, line.skuId]
-      );
-      await (conn as any).execute(
-        `INSERT INTO miban_limited_stock_movements
-         (product_key, sku_id, event_type, delta_qty, stock_before, stock_after, order_id, operator_user_id, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          line.productKey,
-          line.skuId,
-          eventType,
-          line.quantity,
-          stockBefore,
-          stockAfter,
-          orderId,
-          operatorUserId,
-          note,
-        ]
-      );
-      released += 1;
-    }
-    await (conn as any).commit();
-    return released;
-  } catch (error) {
-    try {
-      await (conn as any).rollback();
-    } catch {}
-    throw error;
-  } finally {
-    await closeLimitedStockTransactionConnection(conn);
-  }
-}
-
-async function restockLimitedOrderIfManaged(
-  order: any,
-  operatorUserId: number | null,
-  note: string
-) {
-  const lines = readLimitedProductLines(order);
-  if (lines.length === 0) return false;
-  const conn = await ensureLimitedProductManagementTables();
-  const managedLines: LimitedProductLine[] = [];
-  try {
-    for (const line of lines) {
-      const [deductRows] = await (conn as any).execute(
-        `SELECT id FROM miban_limited_stock_movements
-         WHERE event_type = 'order_deduct' AND order_id = ? AND product_key = ? AND sku_id = ?
-         LIMIT 1`,
-        [Number(order.id), line.productKey, line.skuId]
-      );
-      // 管理功能上线前的历史订单未扣过新库存账，取消时不能凭空增加库存。
-      if ((deductRows as any[]).length > 0) managedLines.push(line);
-    }
-  } finally {
-    try {
-      await (conn as any).end();
-    } catch {}
-  }
-  const released = await releaseLimitedSkuStocks(
-    managedLines,
-    "cancel_restock",
-    Number(order.id),
-    operatorUserId,
-    note
-  );
-  return released > 0;
-}
-
 function serializeOrder(o: any) {
   const dateToStr = (v: any) =>
     v instanceof Date ? v.toISOString() : (v ?? null);
@@ -1004,9 +783,23 @@ function serializeOrder(o: any) {
   };
 }
 
+/** Call only after the enclosing order query has applied buyer/admin authorization. */
+async function readAuthorizedMibanOrderSellers(orderIds: number[], existingConnection?: any) {
+  if (!orderIds.length) return new Map<number, ReturnType<typeof unknownMibanSeller>>();
+  const connection = existingConnection ?? await getDbConnection();
+  if (!connection) return new Map<number, ReturnType<typeof unknownMibanSeller>>();
+  try {
+    return await readMibanOrderSellers(orderIds, connection);
+  } finally {
+    if (!existingConnection) {
+      try { await connection.end(); } catch {}
+    }
+  }
+}
+
 async function getUserOrders(userId: number) {
   const db = await getDb();
-  if (!db) return [];
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "本人订单暂时无法读取，请重试" });
   const rows = await db
     .select()
     .from(mibanOrders)
@@ -1014,7 +807,8 @@ async function getUserOrders(userId: number) {
     .orderBy(desc(mibanOrders.createdAt));
   const payments = await readMibanOrderWalletPayments(rows.map(row => row.id));
   const invoiceRequests = await readMibanOrderInvoiceRequests(rows.map(row => row.id));
-  return rows.map(row => ({ ...serializeOrder(row), walletPayments: payments.get(row.id) ?? [], invoiceRequest: invoiceRequests.get(row.id) ?? null }));
+  const sellers = await readAuthorizedMibanOrderSellers(rows.map(row => row.id));
+  return rows.map(row => ({ ...serializeOrder(row), walletPayments: payments.get(row.id) ?? [], invoiceRequest: invoiceRequests.get(row.id) ?? null, seller: sellers.get(row.id) ?? unknownMibanSeller() }));
 }
 
 async function getAllOrders() {
@@ -1063,6 +857,7 @@ async function getAllOrders() {
 
     const walletPayments = await readMibanOrderWalletPayments((Array.isArray(rows) ? rows : []).map((row: any) => Number(row.id)), conn);
     const invoiceRequests = await readMibanOrderInvoiceRequests((Array.isArray(rows) ? rows : []).map((row: any) => Number(row.id)), conn);
+    const sellers = await readAuthorizedMibanOrderSellers((Array.isArray(rows) ? rows : []).map((row: any) => Number(row.id)), conn);
     return (Array.isArray(rows) ? rows : []).map((o: any) => {
       const limitedLines = readLimitedProductLines(o);
       let commissionPreviewVisible = true;
@@ -1089,10 +884,12 @@ async function getAllOrders() {
         }
       }
       return {
-        ...serializeOrder(o),
+        ...maskD40OrderList(serializeOrder(o)),
         walletPayments: walletPayments.get(Number(o.id)) ?? [],
         invoiceRequest: invoiceRequests.get(Number(o.id)) ?? null,
-        userName: o.userName ?? o.userUsername ?? null,
+        seller: sellers.get(Number(o.id)) ?? unknownMibanSeller(),
+        userName: null,
+        userUsername: null,
         commissionPreviewVisible,
       };
     });
@@ -1105,32 +902,26 @@ async function getAllOrders() {
 
 async function updateOrderStatus(
   id: number,
-  status:
-    | "pending"
-    | "confirmed"
-    | "packing"
-    | "shipped"
-    | "delivered"
-    | "cancelled",
+  status: "pending" | "confirmed" | "packing" | "shipped" | "delivered" | "cancelled",
+  actorId: number,
   trackingNo?: string,
   trackingCompany?: string,
   adminNote?: string
 ) {
   if (status === "shipped" || trackingNo !== undefined || trackingCompany !== undefined) rejectLegacyFulfillment();
-  const db = await getDb();
-  if (!db) throw new Error("DB not available");
-  const [updated] = await db
-    .update(mibanOrders)
-    .set({ status, adminNote })
-    // Cancelled is a financial terminal state. Never reopen it and permit another legacy refund.
-    .where(and(
-      eq(mibanOrders.id, id),
-      sql`${mibanOrders.status} <> 'cancelled'`,
-      ["pending", "confirmed", "packing"].includes(status)
-        ? sql`${mibanOrders.status} NOT IN ('shipped', 'delivered')`
-        : undefined,
-    ));
-  if (Number((updated as any).affectedRows) !== 1) throw new Error("订单已取消、已删除或状态已变动；已发货/送达订单不可回退，请刷新后重试");
+  await readyD08Phase2();
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new Error("DB not available");
+  try {
+    await (conn as any).beginTransaction();
+    await assertMibanRootAdminCurrentRole(conn as any, actorId);
+    await updateMibanAdminOrderStatusInTransaction(conn as any, id, status, adminNote);
+    await syncMibanOrderOperationsInTransaction(conn as any, id, actorId, `admin-status:${id}:${randomUUID()}`);
+    await (conn as any).commit();
+  } catch (error) {
+    try { await (conn as any).rollback(); } catch {}
+    throw error;
+  } finally { await closeLimitedStockTransactionConnection(conn); }
 }
 
 async function getAllCommissionConfigs() {
@@ -2494,7 +2285,7 @@ async function getMyInvitedUsers(agentUserId: number) {
 export const savedRecipesRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
-    if (!db) return [];
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "收藏配方暂时无法读取，请重试" });
     return db
       .select()
       .from(mibanSavedRecipes)
@@ -3069,9 +2860,9 @@ export const mibanHealthRouter = router({
 });
 
 export const mibanDiyRouter = router({
-  aiRecommend: publicProcedure
+  aiRecommend: protectedProcedure
     .input(z.object({ need: z.string().min(1).max(100) }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => d41WithAiBudget(ctx, async () => {
       const riceList = [
         { id: "white", name: "白米", desc: "软糯香甜，日常主食，GI值高" },
         { id: "black", name: "黑米", desc: "花青素丰富，补肾益气，GI值低" },
@@ -3086,6 +2877,7 @@ export const mibanDiyRouter = router({
       const result = await invokeLLM({
         messages: [{ role: "user", content: prompt }],
         response_format: { type: "json_object" } as any,
+        maxTokens: 512,
       });
       const rawContent = result.choices?.[0]?.message?.content ?? "{}";
       const parsed = JSON.parse(
@@ -3095,16 +2887,16 @@ export const mibanDiyRouter = router({
         recommended: (parsed.recommended ?? []) as string[],
         reason: (parsed.reason ?? "") as string,
       };
-    }),
-  aiRatio: publicProcedure
+    })),
+  aiRatio: protectedProcedure
     .input(
       z.object({
-        selectedIds: z.array(z.string()).min(1).max(8),
+        selectedIds: z.array(z.string().min(1).max(32)).min(1).max(8),
         purpose: z.enum(["rice", "porridge"]).default("rice"),
-        preferences: z.array(z.string()).optional(),
+        preferences: z.array(z.string().max(60)).max(8).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => d41WithAiBudget(ctx, async () => {
       const riceMap: Record<string, { name: string; desc: string }> = {
         white: { name: "白米", desc: "软糯香甜，GI值高，口感好" },
         black: { name: "黑米", desc: "花青素丰富，补肾益气，GI值低" },
@@ -3132,6 +2924,7 @@ export const mibanDiyRouter = router({
       const result = await invokeLLM({
         messages: [{ role: "user", content: prompt }],
         response_format: { type: "json_object" } as any,
+        maxTokens: 512,
       });
       const rawContent = result.choices?.[0]?.message?.content ?? "{}";
       const parsed = JSON.parse(
@@ -3162,7 +2955,7 @@ export const mibanDiyRouter = router({
         ratios: ratios as Record<string, number>,
         reason: (parsed.reason ?? "") as string,
       };
-    }),
+    })),
 });
 
 export const mibanRecipeRouter = router({
@@ -3199,7 +2992,7 @@ export const mibanRecipeRouter = router({
 
 export const mibanOrderRouter = router({
   walletPaymentQuote: protectedProcedure.query(({ ctx }) => getMibanWalletPaymentQuote(ctx.user!.id)),
-  create: protectedProcedure
+  create: d36AddressProcedure
     .input(
       z.object({
         recipeName: z.string().optional(),
@@ -3214,9 +3007,11 @@ export const mibanOrderRouter = router({
         ),
         totalWeightJin: z.number().min(1, "重量不能为0"),
         totalPrice: z.number().finite().positive("订单金额必须大于0"),
-        receiverName: z.string().min(1),
+        receiverName: d36ReceiverNameSchema,
         receiverPhone: mibanReceiverPhoneSchema,
-        receiverAddress: z.string().min(5),
+        receiverAddress: d36ReceiverAddressSchema,
+        addressId: d36AddressIdSchema.optional(),
+        addressConfirmed: z.boolean().optional(),
         userNote: z.string().optional(),
         invoiceRequest: mibanInvoiceRequestSchema.optional(),
         productImg: z.string().url().optional(),
@@ -3230,6 +3025,7 @@ export const mibanOrderRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      assertMibanD01OrdinaryRiceNewTradeClosed();
       await assertAiWalletOperationEnabled(
         "version:proj_hzxm2t",
         "order_debit"
@@ -3246,8 +3042,8 @@ export const mibanOrderRouter = router({
 
       // 1. 仅预检全局钱包可用余额；扣款时会在锁定用户行的事务内再次校验。
       const payment = prepareMibanWalletPayment({ userId, totalCny, paymentAssets: input.paymentAssets, paymentQuoteToken: input.paymentQuoteToken });
-      if (payment) await ensureMibanWalletPaymentInfrastructure(payment.deductions.some(row => row.assetCode !== "CNY" && row.assetCode !== "USDT"));
-      if (input.invoiceRequest) await ensureMibanOrderInvoiceInfrastructure();
+      if (payment) await readyD08WalletPayment(payment.deductions.some(row => row.assetCode !== "CNY" && row.assetCode !== "USDT"));
+      if (input.invoiceRequest) await readyD08OrderInvoice();
       const funding = payment ? mibanFundingDeductionAmounts(payment.deductions) : null;
       const cnyBalance = (await getGlobalWalletFundingBalance(userId, "CNY")).available;
       const usdtBalance = (await getGlobalWalletFundingBalance(userId, "USDT")).available;
@@ -3327,8 +3123,10 @@ export const mibanOrderRouter = router({
       const orderNos: string[] = [];
       const periodPayments = payment ? splitMibanPaymentDeductions(payment.deductions, totalPeriods) : [];
 
+      await readyD08Phase2();
       // 所有订阅期订单与两币扣款共用一个事务，任一步失败均整体回滚。
       await withGlobalWalletTransaction(userId, async transaction => {
+        await assertD36CheckoutAddressInTransaction(transaction, { userId, openId: ctx.user!.openId }, input);
         for (let i = 0; i < totalPeriods; i++) {
           const letters = Array.from({ length: 2 }, () =>
             String.fromCharCode(65 + Math.floor(Math.random() * 26))
@@ -3398,6 +3196,7 @@ export const mibanOrderRouter = router({
           usdtDescription: `${deductNote} (-${deductUsdt.toFixed(6)} USDT ≈ ¥${(deductUsdt * usdtRate).toFixed(2)})`,
           relatedId: orderIds[0],
         });
+        for (const orderId of orderIds) await recordMibanCreatedOrderInTransaction(transaction, orderId, userId);
       });
 
       console.log(
@@ -3448,7 +3247,7 @@ export const mibanOrderRouter = router({
         adminNote: z.string().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       if (input.status === "shipped" || input.trackingNo !== undefined || input.trackingCompany !== undefined) rejectLegacyFulfillment();
       const db = await getDb();
       if (!db)
@@ -3467,6 +3266,7 @@ export const mibanOrderRouter = router({
       await updateOrderStatus(
         input.id,
         input.status,
+        ctx.user!.id,
         input.trackingNo,
         input.trackingCompany,
         input.adminNote
@@ -3518,28 +3318,31 @@ export const mibanOrderRouter = router({
   confirmReceipt: protectedProcedure
     .input(z.object({ orderId: z.number() }))
     .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const userId = ctx.user!.id;
-      const [order] = await db
-        .select()
-        .from(mibanOrders)
-        .where(
-          and(eq(mibanOrders.id, input.orderId), eq(mibanOrders.userId, userId))
-        )
-        .limit(1);
-      if (!order)
-        throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
-      if (order.status !== "shipped")
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "订单状态不允许确认收货",
-        });
-      const now = new Date();
-      await db
-        .update(mibanOrders)
-        .set({ status: "delivered", confirmedAt: now })
-        .where(eq(mibanOrders.id, input.orderId));
+      // Preflight must complete rollback/release before any infrastructure DDL.
+      // The actual receipt transaction still rechecks current actor/order/dispute.
+      const preflight = await getDbTransactionConnection();
+      if (!preflight) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "收货授权核对不可用" });
+      try {
+        await preflight.beginTransaction();
+        await readCurrentMibanActor(preflight, { id: userId });
+        const currentOrder = await lockMibanOrderInTransaction(preflight, input.orderId, userId);
+        if (currentOrder.status !== "shipped") throw new TRPCError({ code: "BAD_REQUEST", message: "订单状态不允许确认收货" });
+        await preflight.rollback();
+      } catch (error) {
+        try { await preflight.rollback(); } catch {}
+        throw error;
+      } finally {
+        if ("release" in preflight && typeof preflight.release === "function") preflight.release(); else await preflight.end?.();
+      }
+      await readyD08Phase2();
+      const order = await withGlobalWalletTransaction(userId, async transaction => {
+        await lockMibanOrderInTransaction(transaction, input.orderId, userId);
+        await assertMibanOrderNoOpenAftersale(transaction, input.orderId);
+        const confirmed = await confirmMibanReceiptInTransaction(transaction, input.orderId, userId);
+        await syncMibanOrderOperationsInTransaction(transaction, input.orderId, userId, `buyer-receipt:${input.orderId}`);
+        return confirmed;
+      });
 
       // ── 无限级分佣引擎 ──────────────────────────────────────────────────────
       // 按订单快照的触发时机决定是否在确认收货时触发分佣
@@ -3573,41 +3376,25 @@ export const mibanOrderRouter = router({
       return { success: true };
     }),
 
-  updateAddress: protectedProcedure
+  updateAddress: d36AddressProcedure
     .input(
       z.object({
         orderId: z.number(),
-        receiverName: z.string().min(1),
+        receiverName: d36ReceiverNameSchema,
         receiverPhone: mibanReceiverPhoneSchema,
-        receiverAddress: z.string().min(5),
+        receiverAddress: d36ReceiverAddressSchema,
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const userId = ctx.user!.id;
-      const [order] = await db
-        .select()
-        .from(mibanOrders)
-        .where(
-          and(eq(mibanOrders.id, input.orderId), eq(mibanOrders.userId, userId))
-        )
-        .limit(1);
-      if (!order)
-        throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
-      if (order.status !== "pending")
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "已发货的订单不能修改地址",
-        });
-      await db
-        .update(mibanOrders)
-        .set({
-          receiverName: input.receiverName,
-          receiverPhone: input.receiverPhone,
-          receiverAddress: input.receiverAddress,
-        })
-        .where(eq(mibanOrders.id, input.orderId));
+      await withGlobalWalletTransaction(ctx.user!.id, async transaction => {
+        await lockD36AddressOwner(transaction, { userId: ctx.user!.id, openId: ctx.user!.openId });
+        const order = await lockMibanOrderInTransaction(transaction, input.orderId, ctx.user!.id);
+        if (order.status !== "pending") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "仅待确认订单可修改地址" });
+        }
+        assertD36BuyerOrderAddress(order, input);
+        await updateMibanOrderAddressInTransaction(transaction, order, input);
+      });
       return { success: true };
     }),
 
@@ -3626,8 +3413,9 @@ export const mibanOrderRouter = router({
       const conn = await getLimitedStockTransactionConnection();
       try {
         await (conn as any).beginTransaction();
+        await assertMibanRootAdminCurrentRole(conn as any, ctx.user!.id);
         const [rows] = await (conn as any).execute(
-          `SELECT id, orderNo, status, ingredients, receiverName, receiverPhone, receiverAddress
+          `SELECT id, userId, orderNo, status, ingredients, receiverName, receiverPhone, receiverAddress
            FROM miban_orders WHERE id = ? LIMIT 1 FOR UPDATE`,
           [input.orderId]
         );
@@ -3648,15 +3436,7 @@ export const mibanOrderRouter = router({
             message: "订单已发货、完成或取消，不能再修改地址",
           });
         }
-        await (conn as any).execute(
-          `UPDATE miban_orders SET receiverName = ?, receiverPhone = ?, receiverAddress = ? WHERE id = ?`,
-          [
-            input.receiverName,
-            input.receiverPhone,
-            input.receiverAddress,
-            input.orderId,
-          ]
-        );
+        await updateMibanOrderAddressInTransaction(conn as any, order, input);
         await (conn as any).execute(
           `INSERT INTO miban_order_operation_logs
            (order_id, operation_type, operator_user_id, reason, before_data, after_data)
@@ -4006,7 +3786,7 @@ export const mibanOrderRouter = router({
       };
     }),
 
-  // 管理员取消：用户锁→当前订单锁→佣金锁；原币退款/佣金作废/状态同事务。
+  // 管理员取消：钱包用户锁→当前管理员角色锁→订单锁→佣金锁；原币退款/回库/状态同事务。
   adminCancel: mibanAdminProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
@@ -4016,16 +3796,26 @@ export const mibanOrderRouter = router({
       const [owner] = await db.select({ userId: mibanOrders.userId }).from(mibanOrders)
         .where(eq(mibanOrders.id, input.id)).limit(1);
       if (!owner) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
-      await ensureMibanBenefitsInfrastructure();
+      await readyD08Benefits();
+      await readyD08Phase2();
+      const inventoryConnection = await readyD08LimitedProductManagementTables();
+      await (inventoryConnection as any).end();
       const result = await withGlobalWalletTransaction(owner.userId, async transaction => {
+        await assertMibanRootAdminCurrentRole(transaction, ctx.user!.id);
+        const current = await lockMibanOrderInTransaction(transaction, input.id, owner.userId);
+        if (!["pending", "confirmed", "packing", "cancelled"].includes(String(current.status))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "仅未发货订单可取消退款，当前状态不允许退款" });
+        }
         const cancelled = await cancelMibanOrderWithWalletRefund({ transaction, userId: owner.userId,
           orderId: input.id, actorUserId: ctx.user!.id });
         await restoreMibanBenefitsForCancelledOrder(transaction, owner.userId, input.id, ctx.user!.id);
-        return cancelled;
+        const restocked = await restockMibanLimitedOrderInTransaction(transaction, cancelled.order, ctx.user!.id,
+          `管理员取消订单 #${cancelled.order.orderNo}，回补库存`, bumpMibanStockVersionInTransaction);
+        await recordMibanRestockedOrderAuditInTransaction(transaction, input.id, ctx.user!.id);
+        await syncMibanOrderOperationsInTransaction(transaction, input.id, ctx.user!.id, `admin-refund:${input.id}`, "refund_updated");
+        return { ...cancelled, restocked };
       });
-      // 原库存助手有独立事务与一次性回库保护。回库失败后再次取消只重试回库，绝不二次入账。
-      const restocked = await restockLimitedOrderIfManaged(result.order, ctx.user!.id,
-        `管理员取消订单 #${result.order.orderNo}，回补库存`);
+      const restocked = result.restocked;
       const funding = mibanFundingDeductionAmounts(result.walletPayments);
       return { success: true, refundCny: Number(funding.cnyAmount), refundUsdt: Number(funding.usdtAmount),
         walletPayments: result.walletPayments, alreadyCancelled: result.alreadyCancelled, restocked };
@@ -4033,8 +3823,8 @@ export const mibanOrderRouter = router({
 
   // 管理员删除订单（不退款，直接从数据库删除）
   adminDelete: mibanAdminProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db)
         throw new TRPCError({
@@ -4048,15 +3838,24 @@ export const mibanOrderRouter = router({
         .limit(1);
       if (!order)
         throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
-      await ensureMibanBenefitsInfrastructure();
+      await readyD08Benefits();
+      await readyD08Phase2();
+      const { ensureMibanLegacyReconciliationInfrastructure } = await import("./miban-legacy-reconciliation");
+      const { ensureMibanSettlementStatementsInfrastructure } = await import("./miban-settlement-statements");
+      await readyD08Legacy();
+      await readyD08Statements();
       await withGlobalWalletTransaction(order.userId, async transaction => {
-        const [current] = await transaction.execute("SELECT userId FROM miban_orders WHERE id = ? LIMIT 1 FOR UPDATE", [input.id]);
+        await assertMibanRootAdminCurrentRole(transaction, ctx.user!.id);
+        const [current] = await transaction.execute("SELECT id,userId,walletDeductCny,walletDeductUsdt FROM miban_orders WHERE id = ? LIMIT 1 FOR UPDATE", [input.id]);
         if (!Array.isArray(current) || Number(current[0]?.userId) !== order.userId) {
           throw new TRPCError({ code: "CONFLICT", message: "订单归属或状态已变动，请刷新后重试" });
         }
+        await assertMibanOrderMayBeHardDeleted(transaction, current[0]);
+        // Same physical transaction/order lock: unpaid limited-product evidence also stays archived.
+        await assertD17OrderEvidenceRetainedInTransaction(transaction, String(input.id));
         await assertMibanBenefitOrderCanDelete(transaction, order.userId, input.id);
         const txDb = drizzle(transaction);
-        // No-benefit historical orders retain the existing deletion behavior.
+        // Only evidence-free unpaid records may be removed; paid history is never erased.
         await txDb.delete(mibanCommissions).where(eq(mibanCommissions.orderId, input.id));
         await txDb.delete(mibanOrders).where(eq(mibanOrders.id, input.id));
       });
@@ -4070,6 +3869,7 @@ export const mibanOrderRouter = router({
   exportOrders: mibanAdminProcedure
     .input(
       z.object({
+        mode: z.enum(["human", "machine_logistics"]).default("human"),
         status: z.string().optional(),
         startDate: z.string().optional(),
         endDate: z.string().optional(),
@@ -4080,14 +3880,17 @@ export const mibanOrderRouter = router({
         userId: z.number().optional(),
       })
     )
-    .query(async ({ input }) => {
-      const conn = await getDbConnection();
-      if (!conn) return { csv: "", count: 0 };
+    .query(async ({ input, ctx }) => {
+      const conn = await getDbTransactionConnection();
+      if (!conn) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "订单导出暂不可用，不能按空或零处理" });
       try {
+        await (conn as any).beginTransaction();
+        await assertMibanRootAdminCurrentRole(conn as any, ctx.user!.id);
         const [rows]: any = await (conn as any).execute(
-          `SELECT o.*, u.name AS userName FROM miban_orders o LEFT JOIN users u ON u.id = o.userId ORDER BY o.createdAt ASC`
+          `SELECT o.*, CAST(o.id AS CHAR) AS export_id,UNIX_TIMESTAMP(o.createdAt)*1000 AS created_at_ms,u.name AS userName FROM miban_orders o LEFT JOIN users u ON u.id=o.userId ORDER BY o.createdAt ASC FOR SHARE`
         );
-        let orders: any[] = Array.isArray(rows) ? rows : [];
+        if (!Array.isArray(rows)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "订单导出读取异常，不是空清单" });
+        let orders: any[] = rows;
         if (input.status)
           orders = orders.filter((o: any) => o.status === input.status);
         if (input.startDate)
@@ -4134,34 +3937,14 @@ export const mibanOrderRouter = router({
               (o.userName ?? "").toLowerCase().includes(kw)
           );
         }
-        const header =
-          "订单ID,订单号,状态,下单人,收货人,手机号,收货地址,配方名,总重量(斤),总金额,快递公司（请填写）,快递单号（请填写）,管理员备注,下单时间";
-        const exportRows = orders.map((o: any) =>
-          [
-            o.id,
-            o.orderNo,
-            o.status,
-            '"' + (o.userName ?? "").replace(/"/g, '""') + '"',
-            o.receiverName,
-            o.receiverPhone,
-            '"' + (o.receiverAddress ?? "").replace(/"/g, '""') + '"',
-            o.recipeName,
-            o.totalWeightJin,
-            Number(o.totalPrice).toFixed(2),
-            o.trackingCompany ?? "",
-            o.trackingNo ?? "",
-            '"' + (o.adminNote ?? "").replace(/"/g, '""') + '"',
-            new Date(o.createdAt).toLocaleString("zh-CN"),
-          ].join(",")
-        );
-        return {
-          csv: [header, ...exportRows].join("\n"),
-          count: orders.length,
-        };
+        const csv = d26LegacyOrdersCsv(orders.map(maskD40OrderList), input.mode);
+        await (conn as any).commit();
+        return { csv, count: orders.length, mode: input.mode, importInstructions: D26_TEXT_IMPORT_GUIDANCE };
+      } catch (error) {
+        try { await (conn as any).rollback(); } catch {}
+        throw error;
       } finally {
-        try {
-          await (conn as any).end();
-        } catch {}
+        await closeLimitedStockTransactionConnection(conn);
       }
     }),
 
@@ -4228,10 +4011,13 @@ export const mibanOrderRouter = router({
   }),
 });
 
-// ─── 静态限时商品下单路由 ──────────────────────────────────────────────────────
-// 商品与 SKU 的名称、金额、图片和单位都从 shared/miban-limited-products.ts 读取。
+// ─── 限时商品下单路由 ─────────────────────────────────────────────────────────
+// 名称、售价、规格读取基础资料覆盖；图片/品牌设计仍从既有静态模板继承。
 // 浏览器只提交 productKey、skuId、数量和收货信息，不能篡改成交金额或伪造成米种。
 export const mibanLimitedProductRouter = router({
+  cartAllocationQuote: protectedProcedure.input(mibanD20CartAllocationInputSchema)
+    .query(({ ctx, input }) => getMibanD20CartAllocationQuote(ctx.user!.id, input)),
+  paymentResult: protectedProcedure.input(d03ResultInputSchema).query(({ ctx, input }) => readMibanD03PaymentResult(ctx, input, rootPaymentConnectionFactory(ctx))),
   invoiceFavorites: protectedProcedure.query(({ ctx }) => readMibanInvoiceFavorites(ctx.user!.id)),
   rememberInvoice: protectedProcedure
     .input(mibanInvoiceRequestSchema)
@@ -4239,7 +4025,7 @@ export const mibanLimitedProductRouter = router({
 
   // 所有米伴可结算入口共用此能力探测；发票开启时前端必须实时验证。
   invoiceSupport: protectedProcedure.query(async () => {
-    await ensureMibanOrderInvoiceInfrastructure();
+    await readyD08OrderInvoice();
     return { supported: true, version: 1 } as const;
   }),
 
@@ -4248,7 +4034,7 @@ export const mibanLimitedProductRouter = router({
     const conn = await getDbConnection();
     if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "关注度暂时无法读取" });
     try {
-      await ensureBrandAttentionTables(conn);
+      await assertD08RequestTablesReady(conn, ["miban_brand_attention_totals", "miban_brand_attention_events"]);
       return await readBrandAttention(conn);
     } finally {
       await conn.end();
@@ -4259,53 +4045,26 @@ export const mibanLimitedProductRouter = router({
       brandSlug: z.string().refine(slug => mibanLimitedAttentionSlugs.some(brandSlug => brandSlug === slug), "品牌不存在"),
       eventId: z.string().uuid(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      d41AssertRuntimeReady();
       // pool facade不能保证事务使用同一物理连接，必须使用独占连接。
       const conn = await getDbTransactionConnection();
       if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "关注度暂时无法记录" });
       try {
-        await ensureBrandAttentionTables(conn);
-        return await recordBrandAttention(conn, input);
+        await assertD08RequestTablesReady(conn, ["miban_brand_attention_totals", "miban_brand_attention_events"]);
+        return await recordBrandAttention(conn, input, tx => d41AttentionInTransaction(tx, ctx));
       } finally {
         if ("release" in conn && typeof conn.release === "function") conn.release();
         else await conn.end();
       }
     }),
 
-  // 前台只读取运营覆盖层，商品内容、价格与规格始终以静态目录为准。
+  // 前台读取与成交目录同源的基础资料和库存运营覆盖层。
   publicAvailability: publicProcedure.query(async () => {
-    const conn = await ensureLimitedProductManagementTables();
+    const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "库存状态暂不可读取，请稍后重试" });
     try {
-      const [rows] = await (conn as any).execute(
-        `SELECT product_key, sku_id, is_active, stock_qty FROM miban_limited_sku_state`
-      );
-      const states = new Map(
-        (Array.isArray(rows) ? rows : []).map((row: any) => [
-          `${row.product_key}:${row.sku_id}`,
-          {
-            isActive: Number(row.is_active) === 1,
-            stockQty: Number(row.stock_qty),
-          },
-        ])
-      );
-      return mibanLimitedProducts.flatMap(product =>
-        product.skus.map(sku => {
-          const state = states.get(`${product.key}:${sku.id}`) ?? {
-            isActive: false,
-            stockQty: 0,
-          };
-          return {
-            productKey: product.key,
-            skuId: sku.id,
-            isOnSale:
-              product.status === "on_sale" &&
-              sku.active &&
-              state.isActive &&
-              (state.stockQty < 0 || state.stockQty > 0),
-            stockQty: state.stockQty,
-          };
-        })
-      );
+      return await getMibanD16PublicAvailability(conn as any);
     } finally {
       try {
         await (conn as any).end();
@@ -4422,7 +4181,8 @@ export const mibanLimitedProductRouter = router({
 
   // 静态目录只提供图文、规格和价格；此接口叠加运营状态，供管理员按品牌、分类管理。
   adminCatalog: mibanAdminProcedure.query(async () => {
-    const conn = await ensureLimitedProductManagementTables();
+    const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "库存状态暂不可读取，请稍后重试" });
     try {
       const [rows] = await (conn as any).execute(
         `SELECT product_key, sku_id, is_active, stock_qty, commission_enabled, updated_at
@@ -4449,7 +4209,7 @@ export const mibanLimitedProductRouter = router({
           Number(row.commission_enabled) === 1,
         ])
       );
-      return mibanLimitedProducts.map(product => ({
+      return (await getResolvedMibanLimitedProducts(conn as any)).map(product => ({
         key: product.key,
         brand: product.brand,
         category: product.category,
@@ -4496,91 +4256,42 @@ export const mibanLimitedProductRouter = router({
         isActive: z.boolean().optional(),
         // -1 表示不限库存；0 表示售罄；正整数表示启用自动扣减库存。
         stockQty: z.number().int().min(-1).max(1_000_000).optional(),
+        expectedStockQty: z.number().int().min(-1).max(2147483647).optional(),
         // 必须同时开启分类总开关与本规格开关，后续新订单才参与既有销售制度。
         commissionEnabled: z.boolean().optional(),
         note: z.string().trim().max(500).optional(),
-      })
+      }).strict().refine(value => value.stockQty === undefined || value.expectedStockQty !== undefined,
+        { message: "修改库存必须提供当前库存快照，请刷新后重试", path: ["expectedStockQty"] })
     )
     .mutation(async ({ input, ctx }) => {
-      const product = getMibanLimitedProduct(input.productKey);
+      // D14: reject legacy stock/listing before DDL or state seeds. The existing
+      //本人identity/current-admin preflight is retained; commission remains separate.
+      assertMibanD14LegacyCommissionOnly(input);
+      const product = await getResolvedMibanLimitedProduct(input.productKey);
       const sku = product
         ? getMibanLimitedProductSku(product, input.skuId)
         : null;
       if (!product || !sku)
         throw new TRPCError({ code: "NOT_FOUND", message: "商品规格不存在" });
 
-      const conn = await ensureLimitedProductManagementTables();
+      const conn = await getLimitedStockTransactionConnection();
       try {
-        const [rows] = await (conn as any).execute(
-          `SELECT is_active, stock_qty, commission_enabled
-           FROM miban_limited_sku_state WHERE product_key = ? AND sku_id = ? LIMIT 1`,
-          [input.productKey, input.skuId]
-        );
-        const previous = (rows as any[])[0] ?? {
-          is_active: 1,
-          stock_qty: -1,
-          commission_enabled: 0,
-        };
-        const nextActive =
-          input.isActive === undefined
-            ? Number(previous.is_active) === 1
-            : input.isActive;
-        const nextStock =
-          input.stockQty === undefined
-            ? Number(previous.stock_qty)
-            : input.stockQty;
-        const nextCommissionEnabled =
-          input.commissionEnabled === undefined
-            ? Number(previous.commission_enabled) === 1
-            : input.commissionEnabled;
-        await (conn as any).execute(
-          `INSERT INTO miban_limited_sku_state
-           (product_key, sku_id, is_active, stock_qty, commission_enabled, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             is_active = VALUES(is_active),
-             stock_qty = VALUES(stock_qty),
-             commission_enabled = VALUES(commission_enabled),
-             updated_by = VALUES(updated_by)`,
-          [
-            input.productKey,
-            input.skuId,
-            nextActive ? 1 : 0,
-            nextStock,
-            nextCommissionEnabled ? 1 : 0,
-            ctx.user!.id,
-          ]
-        );
-        const previousStock = Number(previous.stock_qty);
-        if (input.stockQty !== undefined && previousStock !== nextStock) {
-          await (conn as any).execute(
-            `INSERT INTO miban_limited_stock_movements
-             (product_key, sku_id, event_type, delta_qty, stock_before, stock_after, operator_user_id, note)
-             VALUES (?, ?, 'manual_adjust', ?, ?, ?, ?, ?)`,
-            [
-              input.productKey,
-              input.skuId,
-              previousStock < 0 || nextStock < 0
-                ? 0
-                : nextStock - previousStock,
-              previousStock,
-              nextStock,
-              ctx.user!.id,
-              input.note || "管理员调整库存",
-            ]
-          );
+        await (conn as any).beginTransaction();
+        await assertMibanRootAdminCurrentRole(conn as any, ctx.user!.id);
+        // Re-resolve under the product lock; never trust a removed or changed dynamic SKU.
+        const currentProduct = await getResolvedMibanLimitedProduct(input.productKey, conn as any, true);
+        if (!currentProduct || !getMibanLimitedProductSku(currentProduct, input.skuId)) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "商品规格不存在" });
         }
-        return {
-          success: true,
-          isActive: nextActive,
-          stockQty: nextStock,
-          commissionEnabled: nextCommissionEnabled,
-        };
-      } finally {
-        try {
-          await (conn as any).end();
-        } catch {}
-      }
+        const result = await updateMibanLimitedSkuStateInTransaction(conn as any, input, ctx.user!.id);
+        if (input.stockQty !== undefined && input.stockQty !== input.expectedStockQty)
+          await bumpMibanStockVersionInTransaction(conn as any, input);
+        await (conn as any).commit();
+        return result;
+      } catch (error) {
+        try { await (conn as any).rollback(); } catch {}
+        throw error;
+      } finally { await closeLimitedStockTransactionConnection(conn); }
     }),
 
   // 分类按钮是批量管理动作：一次开启/关闭该分类下全部规格的奖金资格。
@@ -4594,7 +4305,8 @@ export const mibanLimitedProductRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const exists = mibanLimitedProducts.some(
+      const catalog = await getResolvedMibanLimitedProducts();
+      const exists = catalog.some(
         product =>
           product.brand === input.brand && product.category === input.category
       );
@@ -4603,15 +4315,28 @@ export const mibanLimitedProductRouter = router({
       }
       const conn = await getLimitedStockTransactionConnection();
       try {
-        const targetSkus = mibanLimitedProducts.flatMap(product =>
+        const targetSkus = catalog.flatMap(product =>
           product.brand === input.brand && product.category === input.category
             ? product.skus.map(sku => ({
                 productKey: product.key,
                 skuId: sku.id,
               }))
             : []
-        );
+        ).sort((a, b) => `${a.productKey}:${a.skuId}`.localeCompare(`${b.productKey}:${b.skuId}`));
         await (conn as any).beginTransaction();
+        await assertMibanRootAdminCurrentRole(conn as any, ctx.user!.id);
+        // Lock all actual SKU rows in stable order before changing any switch.
+        // A missing row must not silently count as a successfully managed SKU.
+        for (const sku of targetSkus) {
+          const [rows] = await (conn as any).execute(
+            `SELECT is_active, stock_qty, commission_enabled FROM miban_limited_sku_state
+             WHERE product_key = ? AND sku_id = ? LIMIT 1 FOR UPDATE`,
+            [sku.productKey, sku.skuId]
+          );
+          if (!(rows as any[])[0]) {
+            throw new TRPCError({ code: "CONFLICT", message: "分类商品规格状态缺失，请刷新后重试" });
+          }
+        }
         await (conn as any).execute(
           `INSERT INTO miban_limited_category_commission_state
            (brand, category, commission_enabled, updated_by)
@@ -4663,7 +4388,8 @@ export const mibanLimitedProductRouter = router({
       })
     )
     .query(async ({ input }) => {
-      const conn = await ensureLimitedProductManagementTables();
+      const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "库存状态暂不可读取，请稍后重试" });
       try {
         const [rows] = await (conn as any).execute(
           `SELECT id, event_type, delta_qty, stock_before, stock_after, order_id, operator_user_id, note, created_at
@@ -4694,7 +4420,7 @@ export const mibanLimitedProductRouter = router({
     )
     .query(async ({ input }) => {
       const products = new Map(
-        mibanLimitedProducts.map(product => [product.key, product])
+        (await getResolvedMibanLimitedProducts()).map(product => [product.key, product])
       );
       const orders = await getAllOrders();
       return orders.flatMap((order: any) => {
@@ -4709,9 +4435,9 @@ export const mibanLimitedProductRouter = router({
               quantity: line.quantity,
               brand: product.brand,
               category: product.category,
-              productName: product.detail.title,
-              skuName: sku?.name ?? line.skuId,
-              unitLabel: sku?.unitLabel ?? "件",
+              productName: line.name ?? product.detail.title,
+              skuName: line.skuName ?? sku?.name ?? line.skuId,
+              unitLabel: line.unitLabel ?? sku?.unitLabel ?? "件",
             };
           })
           .filter(Boolean);
@@ -4736,29 +4462,36 @@ export const mibanLimitedProductRouter = router({
     }),
 
   // 仅米大娘两款礼盒：一次付全年，连续12个月各发月数量；不接入旧订阅/legacy支付。
-  createAnnualOrder: protectedProcedure
+  createAnnualOrder: d36AddressProcedure
     .input(
       z.object({
+        requestId: d03RequestIdSchema,
+        d03RetryToken: z.string().max(2000).optional(),
         productKey: z.enum(["midaniang-classic-rice-gift", "midaniang-family-rice-gift"]),
         skuId: z.string().trim().min(1).max(80),
         quantity: z.number().int().min(1).max(10),
-        receiverName: z.string().trim().min(1).max(64),
+        receiverName: d36ReceiverNameSchema,
         receiverPhone: mibanReceiverPhoneSchema,
-        receiverAddress: z.string().trim().min(5).max(500),
+        receiverAddress: d36ReceiverAddressSchema,
+        addressId: d36AddressIdSchema.optional(),
+        addressConfirmed: z.boolean().optional(),
         userNote: z.string().trim().max(500).optional(),
         invoiceRequest: mibanInvoiceRequestSchema.optional(),
         cnyAmount: z.number().finite().min(0),
         paymentAssets: z.array(z.object({ assetCode: z.string(), amount: z.string() })).min(1).max(36),
         paymentQuoteToken: z.string().trim().min(1).max(16000),
         benefitsQuoteToken: z.string().trim().min(1).max(16000).optional(),
+        shippingPolicyAcknowledged: z.boolean().optional(),
       })
     )
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input, ctx }) => runMibanD03Payment(ctx, input, "annual", async d03Session => {
+      assertMibanD01NewTradeProtocol(input);
       await assertAiWalletOperationEnabled("version:proj_hzxm2t", "order_debit");
-      const product = getMibanLimitedProduct(input.productKey);
+      const product = await getResolvedMibanLimitedProduct(input.productKey);
       if (!product || product.brand !== "米大娘" || product.status !== "on_sale") {
         throw new TRPCError({ code: "NOT_FOUND", message: "该米大娘商品暂不可购买全年计划" });
       }
+      assertMibanProductShippingForCheckout(product, input.receiverAddress, input.shippingPolicyAcknowledged);
       const sku = getMibanLimitedProductSku(product, input.skuId);
       if (!sku || !sku.active) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "商品规格不可购买" });
@@ -4776,6 +4509,8 @@ export const mibanLimitedProductRouter = router({
       const monthlyCny = monthlyCents / 100;
       const userId = ctx.user!.id;
       const benefitItems = [{ productKey: product.key, skuId: sku.id, quantity: input.quantity }];
+      await preflightMibanD01NewTrade(ctx, userId, input.paymentQuoteToken, mibanD01TrustedGroups(benefitItems, [product]));
+      await readyD08Benefits();
       const benefitQuote = await getMibanBenefitQuote(userId, benefitItems, "annual");
       const totalCny = benefitQuote.result.totalCents / 100;
       const periodTotals = splitMibanBenefitPeriodCents(benefitQuote.result.totalCents, MIDANIANG_ANNUAL_MONTHS);
@@ -4795,10 +4530,12 @@ export const mibanLimitedProductRouter = router({
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "当前汇率暂不可用，请稍后再试" });
       }
       // 必须在钱包事务开始前使用既有初始化流程；不绕过库存状态或在事务内执行DDL。
-      await ensureMibanWalletPaymentInfrastructure(
+      await readyD08WalletPayment(
         payment.deductions.some(row => row.assetCode !== "CNY" && row.assetCode !== "USDT")
       );
-      if (input.invoiceRequest) await ensureMibanOrderInvoiceInfrastructure();
+      await readyD08Merchant();
+      await readyD08Phase2();
+      if (input.invoiceRequest) await readyD08OrderInvoice();
       const periodPayments = splitMibanPaymentDeductionsByTotals(payment.deductions, periodTotals.map(cents => cents / 100));
       const scheduledShipDates = getMidaniangAnnualShipDates(new Date());
       const subscriptionGroupId = `SUB${randomUUID().replace(/-/g, "").slice(0, 29)}`;
@@ -4817,146 +4554,135 @@ export const mibanLimitedProductRouter = router({
         orderNos.push(orderNo);
       }
 
-      const reservedOrderNos = new Set<string>();
-      let orderCreated = false;
-      try {
-        // 每月独立预占月数量并保留对应订单号，取消时可单独回补月库存。
-        // try覆盖整个预占循环，中途库存不足也会释放此前成功预占的所有月份。
-        for (const orderNo of orderNos) {
-          const reserved = await reserveLimitedSkuStock(product.key, sku.id, input.quantity, userId, orderNo);
-          if (reserved) reservedOrderNos.add(orderNo);
-        }
-        const [commissionLine] = await snapshotLimitedCommissionLines([{
-          productKey: product.key, skuId: sku.id, quantity: input.quantity,
-          brand: product.brand, category: product.category, commissionBaseCny: monthlyCny,
-        }]);
-        const commissionBaseCny = Number(commissionLine?.commissionBaseCny ?? 0);
-        const commissionTrigger = commissionBaseCny > 0
-          ? await getCommissionTriggerSnapshotForBuyer(userId)
-          : "not_eligible";
-        const productLine = {
-          kind: "limited_product" as const,
-          productKey: product.key, skuId: sku.id,
-          name: product.detail.title, skuName: sku.name,
-          image: sku.image || product.detail.productImage,
-          quantity: input.quantity, quantityPerOrder: sku.quantityPerOrder,
-          unitLabel: sku.unitLabel, netContentText: sku.netContentText,
-          unitPriceCny: sku.priceCny, lineTotalCny: monthlyCny,
-          // 12单各自快照下单时的资格和月金额，绝不能每单计入全年金额。
-          commissionEligible: commissionLine?.commissionEligible === true,
-          commissionBaseCny, colorHex: product.card.theme.accent,
-        };
+      const inventoryConnection = await readyD08LimitedProductManagementTables();
+      await (inventoryConnection as any).end();
+      const [commissionLine] = await snapshotLimitedCommissionLines([{
+        productKey: product.key, skuId: sku.id, quantity: input.quantity,
+        brand: product.brand, category: product.category, commissionBaseCny: monthlyCny,
+      }]);
+      const commissionBaseCny = Number(commissionLine?.commissionBaseCny ?? 0);
+      const commissionTrigger = commissionBaseCny > 0
+        ? await getCommissionTriggerSnapshotForBuyer(userId)
+        : "not_eligible";
+      const productLine = {
+        kind: "limited_product" as const,
+        productKey: product.key, skuId: sku.id,
+        name: product.detail.title, skuName: sku.name,
+        image: sku.image || product.detail.productImage,
+        quantity: input.quantity, quantityPerOrder: sku.quantityPerOrder,
+        unitLabel: sku.unitLabel, netContentText: sku.netContentText,
+        unitPriceCny: sku.priceCny, lineTotalCny: monthlyCny,
+        // 12单各自快照下单时的资格和月金额，绝不能每单计入全年金额。
+        commissionEligible: commissionLine?.commissionEligible === true,
+        commissionBaseCny, colorHex: product.card.theme.accent,
+        ...mibanProductBasicsOrderSnapshot(product),
+      };
 
-        const orders = await withGlobalWalletTransaction(userId, async transaction => {
-          await assertMibanBenefitQuote(transaction, userId, benefitItems, "annual", input.benefitsQuoteToken ?? benefitQuote.quoteToken, benefitQuote.result);
-          const createdOrders: Array<{ orderId: number; orderNo: string; deductions: MibanPaymentDeduction[] }> = [];
-          for (let index = 0; index < MIDANIANG_ANNUAL_MONTHS; index++) {
-            const orderNo = orderNos[index];
-            const deductions = periodPayments[index];
-            const amounts = mibanFundingDeductionAmounts(deductions);
-            const orderId = await createOrder({
-              orderNo, userId,
-              recipeName: `${product.detail.title} · ${sku.name}`,
-              ingredients: JSON.stringify([{ ...productLine,
-                lineTotalCny: periodTotals[index] / 100,
-                originalLineTotalCny: monthlyCny,
-                benefitSnapshot: { ...mibanBenefitLineSnapshot(benefitQuote.result, product.key, sku.id, periodTotals[index]),
-                  originalCny: monthlyCny, savedCny: (monthlyCents - periodTotals[index]) / 100 },
-              }]) as any,
-              totalWeightJin: String(input.quantity) as any,
-              totalPrice: (periodTotals[index] / 100).toFixed(2),
-              receiverName: input.receiverName, receiverPhone: input.receiverPhone,
-              receiverAddress: input.receiverAddress, userNote: input.userNote || undefined,
-              productImg: sku.image || product.detail.productImage,
-              walletDeductCny: amounts.cnyAmount,
-              walletDeductUsdt: amounts.usdtAmount,
-              usdtCnyRateAtOrder: payment.usdtCnyRate,
-              commissionTrigger, subscriptionGroupId,
-              subscriptionMonths: MIDANIANG_ANNUAL_MONTHS,
-              subscriptionIndex: index + 1,
-              scheduledShipDate: scheduledShipDates[index],
-            }, transaction);
-            if (input.invoiceRequest) await insertMibanOrderInvoiceRequest({ transaction, orderId, userId, invoiceRequest: input.invoiceRequest });
-            if (reservedOrderNos.has(orderNo)) {
-              await linkLimitedStockDeductionToOrder(product.key, sku.id, orderNo, orderId, transaction);
-            }
-            createdOrders.push({ orderId, orderNo, deductions });
-          }
-          // 仅扣一次全年原币合计；按实际月价在各币原生精度内确定性分摊并保存月订单快照。
-          await debitMibanWalletPayment({ transaction, userId, payment, orders: createdOrders });
-          await recordMibanBenefitUse(transaction, userId, subscriptionGroupId, benefitQuote.result,
-            createdOrders.map((order, index) => ({ orderId: order.orderId, totalCents: periodTotals[index] })));
-          return createdOrders;
-        });
-        // 钱包事务提交后才返回实际创建成功的订单ID/编号。
-        orderCreated = true;
-        return {
-          orderId: orders[0].orderId, orderNo: orders[0].orderNo,
-          orderIds: orders.map(order => order.orderId), orderNos: orders.map(order => order.orderNo),
+      const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
+        await assertRootPaymentSessionInTransaction(transaction, ctx);
+        const priorReceipt = await d03Session.begin(transaction);
+        if (priorReceipt) return priorReceipt;
+        await assertD36CheckoutAddressInTransaction(transaction, { userId, openId: ctx.user!.openId }, input);
+        await assertMibanD01CurrentPaymentQuoteInTransaction(transaction, userId, input.paymentQuoteToken);
+        for (const group of mibanD01TrustedGroups(benefitItems, [product]).sort((a,b) => a.seriesKey.localeCompare(b.seriesKey)))
+          await assertMibanNewTradeSellerInTransaction(transaction, group.seriesKey, group.productKeys);
+        await assertD08RootCheckoutReady(transaction, userId, "annual", [product.key], payment.deductions.map(row => row.assetCode));
+        await assertMibanProductBasicsCheckout(transaction, [product], input.receiverAddress, input.shippingPolicyAcknowledged);
+        await assertMibanBenefitQuote(transaction, userId, benefitItems, "annual", input.benefitsQuoteToken, benefitQuote.result);
+        const createdOrders: Array<{ orderId: number; orderNo: string; deductions: MibanPaymentDeduction[] }> = [];
+        for (let index = 0; index < MIDANIANG_ANNUAL_MONTHS; index++) {
+          const orderNo = orderNos[index];
+          const deductions = periodPayments[index];
+          const amounts = mibanFundingDeductionAmounts(deductions);
+          const orderId = await createOrder({
+            orderNo, userId,
+            recipeName: `${product.detail.title} · ${sku.name}`,
+            ingredients: JSON.stringify([{ ...productLine,
+              lineTotalCny: periodTotals[index] / 100,
+              originalLineTotalCny: monthlyCny,
+              benefitSnapshot: { ...mibanBenefitLineSnapshot(benefitQuote.result, product.key, sku.id, periodTotals[index]),
+                originalCny: monthlyCny, savedCny: (monthlyCents - periodTotals[index]) / 100 },
+            }]) as any,
+            totalWeightJin: String(input.quantity) as any,
+            totalPrice: (periodTotals[index] / 100).toFixed(2),
+            receiverName: input.receiverName, receiverPhone: input.receiverPhone,
+            receiverAddress: input.receiverAddress, userNote: input.userNote || undefined,
+            productImg: sku.image || product.detail.productImage,
+            walletDeductCny: amounts.cnyAmount,
+            walletDeductUsdt: amounts.usdtAmount,
+            usdtCnyRateAtOrder: payment.usdtCnyRate,
+            commissionTrigger, subscriptionGroupId,
+            subscriptionMonths: MIDANIANG_ANNUAL_MONTHS,
+            subscriptionIndex: index + 1,
+            scheduledShipDate: scheduledShipDates[index],
+          }, transaction);
+          if (input.invoiceRequest) await insertMibanOrderInvoiceRequest({ transaction, orderId, userId, invoiceRequest: input.invoiceRequest });
+          const stockReservations = await reserveMibanLimitedSkuLinesInTransaction(transaction,
+            [{ productKey: product.key, skuId: sku.id, quantity: input.quantity }], bumpMibanStockVersionInTransaction);
+          await recordMibanLimitedStockDeductionsInTransaction(transaction, stockReservations, orderId, userId, orderNo);
+          await recordMibanOrderStockEvidenceInTransaction(transaction, orderId,
+            [{ productKey: product.key, skuId: sku.id, quantity: input.quantity }], userId);
+          createdOrders.push({ orderId, orderNo, deductions });
+        }
+        // 仅扣一次全年原币合计；按实际月价在各币原生精度内确定性分摊并保存月订单快照。
+        await debitMibanWalletPayment({ transaction, userId, payment, orders: createdOrders });
+        await recordMibanBenefitUse(transaction, userId, subscriptionGroupId, benefitQuote.result,
+          createdOrders.map((order, index) => ({ orderId: order.orderId, totalCents: periodTotals[index] })));
+        await completeMibanD12PaidOrdersInTransaction(transaction,
+          createdOrders.map(created => ({ orderId: String(created.orderId), canonicalEvidence: true })), userId);
+        return d03Session.finish(transaction, {
+          orderId: createdOrders[0].orderId, orderNo: createdOrders[0].orderNo,
+          orderIds: createdOrders.map(order => order.orderId), orderNos: createdOrders.map(order => order.orderNo),
           totalCny, deductCny: Number(funding.cnyAmount), deductUsdt: Number(funding.usdtAmount),
           walletPayments: payment.deductions,
           subscriptionMonths: MIDANIANG_ANNUAL_MONTHS, subscriptionGroupId,
           orderCount: MIDANIANG_ANNUAL_MONTHS, monthlyQuantity: input.quantity,
           monthlyCny, scheduledShipDates, periodTotalsCny: periodTotals.map(cents => cents / 100), benefits: benefitQuote.result,
-        };
-      } catch (error) {
-        if (!orderCreated) {
-          let releaseError: unknown;
-          // 即使某个月释放失败，也继续尝试其余月份；不因首个错误跳过剩余库存。
-          for (const orderNo of Array.from(reservedOrderNos)) {
-            try {
-              await releaseLimitedSkuStock(
-                product.key, sku.id, input.quantity, "order_rollback", null, userId,
-                `全年计划创建或支付失败，回滚月预留库存 #${orderNo}`
-              );
-            } catch (stockError) {
-              if (!releaseError) releaseError = stockError;
-            }
-          }
-          if (releaseError) {
-            throw new TRPCError({
-              code: "INTERNAL_SERVER_ERROR",
-              message: "全年计划未成功，部分预留库存释放失败，请联系管理员核对",
-              cause: releaseError,
-            });
-          }
-        }
-        throw error;
-      }
-    }),
+        });
+      }));
+      return receipt;
+    }, rootPaymentConnectionFactory(ctx), db => admitMibanD03NewPayment(db, ctx.user!.id, input,
+      [{ productKey: input.productKey, skuId: input.skuId, quantity: input.quantity }], "annual"), true)),
 
-  createOrder: protectedProcedure
+  createOrder: d36AddressProcedure
     .input(
       z.object({
+        requestId: d03RequestIdSchema,
+        d03RetryToken: z.string().max(2000).optional(),
         productKey: z.string().min(1).max(80),
         skuId: z.string().min(1).max(80),
         quantity: z.number().int().min(1).max(20),
-        receiverName: z.string().trim().min(1).max(64),
+        receiverName: d36ReceiverNameSchema,
         receiverPhone: mibanReceiverPhoneSchema,
-        receiverAddress: z.string().trim().min(5).max(500),
+        receiverAddress: d36ReceiverAddressSchema,
+        addressId: d36AddressIdSchema.optional(),
+        addressConfirmed: z.boolean().optional(),
         userNote: z.string().trim().max(500).optional(),
         invoiceRequest: mibanInvoiceRequestSchema.optional(),
         cnyAmount: z.number().finite().min(0),
         paymentAssets: z.array(z.object({ assetCode: z.string(), amount: z.string() })).min(1).max(36).optional(),
         paymentQuoteToken: z.string().max(16000).optional(),
         benefitsQuoteToken: z.string().trim().min(1).max(16000).optional(),
+        shippingPolicyAcknowledged: z.boolean().optional(),
       })
     )
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input, ctx }) => runMibanD03Payment(ctx, input, "single", async d03Session => {
+      assertMibanD01NewTradeProtocol(input);
       await assertAiWalletOperationEnabled(
         "version:proj_hzxm2t",
         "order_debit"
       );
 
-      const product = getMibanLimitedProduct(input.productKey);
+      const product = await getResolvedMibanLimitedProduct(input.productKey);
       if (!product || product.status !== "on_sale") {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "该商品暂未上架或已结束销售",
         });
       }
+      assertMibanProductShippingForCheckout(product, input.receiverAddress, input.shippingPolicyAcknowledged);
       const sku = getMibanLimitedProductSku(product, input.skuId);
-      if (!sku) {
+      if (!sku || !sku.active) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "商品规格不可购买",
@@ -4972,14 +4698,19 @@ export const mibanLimitedProductRouter = router({
       const userId = ctx.user!.id;
       const originalTotalCny = Number((sku.priceCny * input.quantity).toFixed(2));
       const benefitItems = [{ productKey: product.key, skuId: sku.id, quantity: input.quantity }];
+      await preflightMibanD01NewTrade(ctx, userId, input.paymentQuoteToken, mibanD01TrustedGroups(benefitItems, [product]));
+      await readyD08Benefits();
       const benefitQuote = await getMibanBenefitQuote(userId, benefitItems);
       const totalCny = benefitQuote.result.totalCents / 100;
       if (!Number.isFinite(totalCny) || totalCny <= 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "订单金额必须大于0且有效" });
       }
       const payment = prepareMibanWalletPayment({ userId, totalCny, paymentAssets: input.paymentAssets, paymentQuoteToken: input.paymentQuoteToken });
-      if (payment) await ensureMibanWalletPaymentInfrastructure(payment.deductions.some(row => row.assetCode !== "CNY" && row.assetCode !== "USDT"));
-      if (input.invoiceRequest) await ensureMibanOrderInvoiceInfrastructure();
+      if (!payment) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "新交易必须使用签名钱包报价" });
+      if (payment) await readyD08WalletPayment(payment.deductions.some(row => row.assetCode !== "CNY" && row.assetCode !== "USDT"));
+      await readyD08Merchant();
+      await readyD08Phase2();
+      if (input.invoiceRequest) await readyD08OrderInvoice();
       const funding = payment ? mibanFundingDeductionAmounts(payment.deductions) : null;
       const cnyBalance = (await getGlobalWalletFundingBalance(userId, "CNY")).available;
       const usdtBalance = (await getGlobalWalletFundingBalance(userId, "USDT")).available;
@@ -5011,105 +4742,89 @@ export const mibanLimitedProductRouter = router({
       }
       // 条件更新保证多个用户同时提交时不会超卖；未设置库存（-1）的 SKU 仍可沿用原有不限量行为。
       const orderNo = await createUniqueMibanOrderNo();
-      const stockReserved = await reserveLimitedSkuStock(
-        product.key,
-        sku.id,
-        input.quantity,
-        userId,
-        orderNo
-      );
-      let orderCreated = false;
-      try {
-        const [commissionLine] = await snapshotLimitedCommissionLines([
-          {
-            productKey: product.key,
-            skuId: sku.id,
-            quantity: input.quantity,
-            brand: product.brand,
-            category: product.category,
-            commissionBaseCny: originalTotalCny,
-          },
-        ]);
-        const commissionBaseCny = Number(
-          commissionLine?.commissionBaseCny ?? 0
-        );
-        const commissionTrigger =
-          commissionBaseCny > 0
-            ? await getCommissionTriggerSnapshotForBuyer(userId)
-            : "not_eligible";
-        const productLine = {
-          kind: "limited_product" as const,
+      const inventoryConnection = await readyD08LimitedProductManagementTables();
+      await (inventoryConnection as any).end();
+      const [commissionLine] = await snapshotLimitedCommissionLines([
+        {
           productKey: product.key,
           skuId: sku.id,
-          name: product.detail.title,
-          skuName: sku.name,
           quantity: input.quantity,
-          quantityPerOrder: sku.quantityPerOrder,
-          unitLabel: sku.unitLabel,
-          netContentText: sku.netContentText,
-          ...(sku.fruitCountPerUnit ? { fruitCountPerUnit: sku.fruitCountPerUnit } : {}),
-          unitPriceCny: sku.priceCny,
-          lineTotalCny: totalCny,
-          originalLineTotalCny: originalTotalCny,
-          benefitSnapshot: mibanBenefitLineSnapshot(benefitQuote.result, product.key, sku.id),
-          // 资格和金额均以本次成交快照为准；之后修改开关或售价不会追溯影响旧订单。
-          commissionEligible: commissionLine?.commissionEligible === true,
-          commissionBaseCny,
-          colorHex: product.card.theme.accent,
-        };
+          brand: product.brand,
+          category: product.category,
+          commissionBaseCny: originalTotalCny,
+        },
+      ]);
+      const commissionBaseCny = Number(
+        commissionLine?.commissionBaseCny ?? 0
+      );
+      const commissionTrigger =
+        commissionBaseCny > 0
+          ? await getCommissionTriggerSnapshotForBuyer(userId)
+          : "not_eligible";
+      const productLine = {
+        kind: "limited_product" as const,
+        productKey: product.key,
+        skuId: sku.id,
+        name: product.detail.title,
+        skuName: sku.name,
+        quantity: input.quantity,
+        quantityPerOrder: sku.quantityPerOrder,
+        unitLabel: sku.unitLabel,
+        netContentText: sku.netContentText,
+        ...(sku.fruitCountPerUnit ? { fruitCountPerUnit: sku.fruitCountPerUnit } : {}),
+        unitPriceCny: sku.priceCny,
+        lineTotalCny: totalCny,
+        originalLineTotalCny: originalTotalCny,
+        benefitSnapshot: mibanBenefitLineSnapshot(benefitQuote.result, product.key, sku.id),
+        // 资格和金额均以本次成交快照为准；之后修改开关或售价不会追溯影响旧订单。
+        commissionEligible: commissionLine?.commissionEligible === true,
+        commissionBaseCny,
+        colorHex: product.card.theme.accent,
+        ...mibanProductBasicsOrderSnapshot(product),
+      };
 
-        const orderId = await withGlobalWalletTransaction(userId, async transaction => {
-          await assertMibanBenefitQuote(transaction, userId, benefitItems, "once", input.benefitsQuoteToken ?? benefitQuote.quoteToken, benefitQuote.result);
-          const createdOrderId = await createOrder({
-            orderNo,
-            userId,
-            recipeName: `${product.detail.title} · ${sku.name}`,
-            ingredients: JSON.stringify([productLine]) as any,
-            // 旧表字段必须非空；限时商品的数量以 ingredients 中 quantity + unitLabel 为准。
-            totalWeightJin: String(input.quantity) as any,
-            totalPrice: String(totalCny) as any,
-            receiverName: input.receiverName,
-            receiverPhone: input.receiverPhone,
-            receiverAddress: input.receiverAddress,
-            userNote: input.userNote || undefined,
-            productImg: sku.image || product.detail.productImage,
-            walletDeductCny: String(deductCny) as any,
-            walletDeductUsdt: String(deductUsdt) as any,
-            usdtCnyRateAtOrder: String(usdtRate) as any,
-            commissionTrigger,
-          }, transaction);
-          if (input.invoiceRequest) await insertMibanOrderInvoiceRequest({ transaction, orderId: createdOrderId, userId, invoiceRequest: input.invoiceRequest });
-          if (stockReserved) {
-            await linkLimitedStockDeductionToOrder(
-              product.key,
-              sku.id,
-              orderNo,
-              createdOrderId,
-              transaction
-            );
-          }
-          if (payment) await debitMibanWalletPayment({ transaction, userId, payment, orders: [{ orderId: createdOrderId, deductions: payment.deductions }] });
-          else await debitGlobalWallet({
-            transaction,
-            userId,
-            cnyAmount: deductCny,
-            usdtAmount: deductUsdt,
-            note: `米伴精选商品订单扣款 #${orderNo}`,
-            usdtDescription: `米伴精选商品订单扣款 #${orderNo} (-${deductUsdt.toFixed(6)} USDT ≈ ¥${(deductUsdt * usdtRate).toFixed(2)})`,
-            relatedId: createdOrderId,
-          });
-          await recordMibanBenefitUse(transaction, userId, orderNo, benefitQuote.result,
-            [{ orderId: createdOrderId, totalCents: benefitQuote.result.totalCents }]);
-          return createdOrderId;
-        });
-        // 只有钱包事务成功提交后，才保留本次预占库存。
-        orderCreated = true;
-
-        console.log(
-          `[Miban] 限时商品订单创建并扣款成功: orderId=${orderId}, product=${product.key}, sku=${sku.id}`
-        );
-        return {
-          orderId,
+      const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
+        await assertRootPaymentSessionInTransaction(transaction, ctx);
+        const priorReceipt = await d03Session.begin(transaction);
+        if (priorReceipt) return priorReceipt;
+        await assertD36CheckoutAddressInTransaction(transaction, { userId, openId: ctx.user!.openId }, input);
+        await assertMibanD01CurrentPaymentQuoteInTransaction(transaction, userId, input.paymentQuoteToken);
+        for (const group of mibanD01TrustedGroups(benefitItems, [product]).sort((a,b) => a.seriesKey.localeCompare(b.seriesKey)))
+          await assertMibanNewTradeSellerInTransaction(transaction, group.seriesKey, group.productKeys);
+        await assertD08RootCheckoutReady(transaction, userId, "single", [product.key], payment.deductions.map(row => row.assetCode));
+        await assertMibanProductBasicsCheckout(transaction, [product], input.receiverAddress, input.shippingPolicyAcknowledged);
+        await assertMibanBenefitQuote(transaction, userId, benefitItems, "once", input.benefitsQuoteToken, benefitQuote.result);
+        const createdOrderId = await createOrder({
+          orderNo,
+          userId,
+          recipeName: `${product.detail.title} · ${sku.name}`,
+          ingredients: JSON.stringify([productLine]) as any,
+          // 旧表字段必须非空；限时商品的数量以 ingredients 中 quantity + unitLabel 为准。
+          totalWeightJin: String(input.quantity) as any,
+          totalPrice: String(totalCny) as any,
+          receiverName: input.receiverName,
+          receiverPhone: input.receiverPhone,
+          receiverAddress: input.receiverAddress,
+          userNote: input.userNote || undefined,
+          productImg: sku.image || product.detail.productImage,
+          walletDeductCny: funding!.cnyAmount as any,
+          walletDeductUsdt: funding!.usdtAmount as any,
+          usdtCnyRateAtOrder: String(usdtRate) as any,
+          commissionTrigger,
+        }, transaction);
+        if (input.invoiceRequest) await insertMibanOrderInvoiceRequest({ transaction, orderId: createdOrderId, userId, invoiceRequest: input.invoiceRequest });
+        const stockReservations = await reserveMibanLimitedSkuLinesInTransaction(transaction,
+          [{ productKey: product.key, skuId: sku.id, quantity: input.quantity }], bumpMibanStockVersionInTransaction);
+        await recordMibanLimitedStockDeductionsInTransaction(transaction, stockReservations, createdOrderId, userId, orderNo);
+        await recordMibanOrderStockEvidenceInTransaction(transaction, createdOrderId,
+          [{ productKey: product.key, skuId: sku.id, quantity: input.quantity }], userId);
+        await debitMibanWalletPayment({ transaction, userId, payment, orders: [{ orderId: createdOrderId, deductions: payment.deductions }] });
+        await recordMibanBenefitUse(transaction, userId, orderNo, benefitQuote.result,
+          [{ orderId: createdOrderId, totalCents: benefitQuote.result.totalCents }]);
+        await completeMibanD12PaidOrdersInTransaction(transaction,
+          [{ orderId: String(createdOrderId), canonicalEvidence: true }], userId);
+        return d03Session.finish(transaction, {
+          orderId: createdOrderId,
           orderNo,
           totalCny,
           deductCny,
@@ -5119,28 +4834,19 @@ export const mibanLimitedProductRouter = router({
           quantity: input.quantity,
           unitLabel: sku.unitLabel,
           benefits: benefitQuote.result,
-        };
-      } catch (error) {
-        // 订单、库存关联及两币扣款均已回滚，提交前的任何失败都释放预占库存。
-        if (stockReserved && !orderCreated) {
-          await releaseLimitedSkuStock(
-            product.key,
-            sku.id,
-            input.quantity,
-            "order_rollback",
-            null,
-            userId,
-            "订单创建或支付失败，回滚预留库存"
-          );
-        }
-        throw error;
-      }
-    }),
+        });
+      }));
+      console.log(`[Miban] 限时商品订单创建并扣款成功: orderId=${receipt.orderId}, product=${product.key}, sku=${sku.id}`);
+      return receipt;
+    }, rootPaymentConnectionFactory(ctx), db => admitMibanD03NewPayment(db, ctx.user!.id, input,
+      [{ productKey: input.productKey, skuId: input.skuId, quantity: input.quantity }], "once"), true)),
 
   // 全车统一支付、按精选结算组创建独立订单。旧单商品和普通订阅接口保持不变。
-  createCartOrder: protectedProcedure
+  createCartOrder: d36AddressProcedure
     .input(
       z.object({
+        requestId: d03RequestIdSchema,
+        d03RetryToken: z.string().max(2000).optional(),
         items: z
           .array(
             z.object({
@@ -5151,18 +4857,23 @@ export const mibanLimitedProductRouter = router({
           )
           .min(1)
           .max(10),
-        receiverName: z.string().trim().min(1).max(64),
+        receiverName: d36ReceiverNameSchema,
         receiverPhone: mibanReceiverPhoneSchema,
-        receiverAddress: z.string().trim().min(5).max(500),
+        receiverAddress: d36ReceiverAddressSchema,
+        addressId: d36AddressIdSchema.optional(),
+        addressConfirmed: z.boolean().optional(),
         userNote: z.string().trim().max(500).optional(),
         invoiceRequest: mibanInvoiceRequestSchema.optional(),
         cnyAmount: z.number().finite().min(0),
         paymentAssets: z.array(z.object({ assetCode: z.string(), amount: z.string() })).min(1).max(36).optional(),
         paymentQuoteToken: z.string().max(16000).optional(),
         benefitsQuoteToken: z.string().trim().min(1).max(16000).optional(),
+        cartAllocationQuoteToken: z.string().trim().min(1).max(4000),
+        shippingPolicyAcknowledged: z.boolean().optional(),
       })
     )
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input, ctx }) => runMibanD03Payment(ctx, input, "cart", async d03Session => {
+      assertMibanD01NewTradeProtocol(input);
       await assertAiWalletOperationEnabled(
         "version:proj_hzxm2t",
         "order_debit"
@@ -5180,6 +4891,7 @@ export const mibanLimitedProductRouter = router({
       const groupedLines = new Map<string, typeof resolvedLines>();
       let totalCents = 0;
 
+      const catalog = await getResolvedMibanLimitedProducts();
       for (const item of input.items) {
         const itemKey = `${item.productKey}:${item.skuId}`;
         if (seen.has(itemKey)) {
@@ -5189,13 +4901,14 @@ export const mibanLimitedProductRouter = router({
           });
         }
         seen.add(itemKey);
-        const product = getMibanLimitedProduct(item.productKey);
+        const product = catalog.find(product => product.key === item.productKey);
         if (!product || product.status !== "on_sale") {
           throw new TRPCError({
             code: "NOT_FOUND",
             message: "购物车中有商品暂未上架或已结束销售",
           });
         }
+        assertMibanProductShippingForCheckout(product, input.receiverAddress, input.shippingPolicyAcknowledged);
         const sku = getMibanLimitedProductSku(product, item.skuId);
         if (!sku || !sku.active) {
           throw new TRPCError({
@@ -5231,6 +4944,8 @@ export const mibanLimitedProductRouter = router({
       }
 
       const userId = ctx.user!.id;
+      await preflightMibanD01NewTrade(ctx, userId, input.paymentQuoteToken, mibanD01TrustedGroups(input.items, catalog));
+      await readyD08Benefits();
       const benefitQuote = await getMibanBenefitQuote(userId, input.items);
       for (const line of resolvedLines) {
         const priced = benefitQuote.result.lines.find(item => item.productKey === line.productKey && item.skuId === line.skuId);
@@ -5242,8 +4957,12 @@ export const mibanLimitedProductRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "订单金额必须大于0且有效" });
       }
       const payment = prepareMibanWalletPayment({ userId, totalCny, paymentAssets: input.paymentAssets, paymentQuoteToken: input.paymentQuoteToken });
-      if (payment) await ensureMibanWalletPaymentInfrastructure(payment.deductions.some(row => row.assetCode !== "CNY" && row.assetCode !== "USDT"));
-      if (input.invoiceRequest) await ensureMibanOrderInvoiceInfrastructure();
+      if (!payment) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "新交易必须使用签名钱包报价" });
+      const d20AllocationInput = { items: input.items, paymentAssets: input.paymentAssets!, paymentQuoteToken: input.paymentQuoteToken!, benefitsQuoteToken: input.benefitsQuoteToken! };
+      if (payment) await readyD08WalletPayment(payment.deductions.some(row => row.assetCode !== "CNY" && row.assetCode !== "USDT"));
+      await readyD08Merchant();
+      await readyD08Phase2();
+      if (input.invoiceRequest) await readyD08OrderInvoice();
       const funding = payment ? mibanFundingDeductionAmounts(payment.deductions) : null;
       const cnyBalance = (await getGlobalWalletFundingBalance(userId, "CNY")).available;
       const usdtBalance = (await getGlobalWalletFundingBalance(userId, "USDT")).available;
@@ -5268,10 +4987,10 @@ export const mibanLimitedProductRouter = router({
       const remainingCnyForUsdt = Number((totalCny - deductCny).toFixed(2));
       let deductUsdt = funding ? Number(funding.usdtAmount) : Number((remainingCnyForUsdt / usdtRate).toFixed(8));
       if (!payment && groupedLines.size > 1 && remainingCnyForUsdt > 0) {
-        const step = 10n ** 10n;
+        const step = BigInt("10000000000");
         const numerator = paymentDecimalUnits(remainingCnyForUsdt.toFixed(2)) * PAYMENT_SCALE;
         const denominator = paymentDecimalUnits(usdtRate.toFixed(4)) * step;
-        deductUsdt = Number(paymentUnitsText((numerator + denominator - 1n) / denominator * step));
+        deductUsdt = Number(paymentUnitsText((numerator + denominator - BigInt(1)) / denominator * step));
       }
       if (deductUsdt > 0 && deductUsdt > usdtBalance) {
         throw new TRPCError({
@@ -5298,7 +5017,7 @@ export const mibanLimitedProductRouter = router({
       const walletPayments = payment?.deductions ?? legacyDeductions;
       const allocatedOrderNos = new Set<string>();
       const groups = [];
-      for (const [checkoutGroupKey, lines] of groupedLines) {
+      for (const [checkoutGroupKey, lines] of Array.from(groupedLines.entries())) {
         let orderNo = "";
         for (let attempt = 0; attempt < 32; attempt++) {
           const candidate = await createUniqueMibanOrderNo();
@@ -5313,10 +5032,10 @@ export const mibanLimitedProductRouter = router({
           totalQuantity: lines.reduce((sum, line) => sum + line.quantity, 0),
         });
       }
-      if (!payment && groups.length > 1) await ensureMibanWalletPaymentInfrastructure(false);
+      if (!payment && groups.length > 1) await readyD08WalletPayment(false);
       const groupDeductions = !payment && groups.length === 1 ? [walletPayments]
         : splitMibanPaymentDeductionsByTotals(walletPayments, groups.map(group => group.totalCny));
-      // 现有库存接口一次锁定全车。先用首单号预占；钱包事务内重标记各组预占号再关联。
+      // 全车在同一钱包事务按稳定 SKU 顺序取锁，每个子订单写真实扣减流水。
       const checkoutNo = groups[0].orderNo;
       const stockLines = resolvedLines.map(
         ({ productKey, skuId, quantity }) => ({
@@ -5325,140 +5044,136 @@ export const mibanLimitedProductRouter = router({
           quantity,
         })
       );
-      // 先统一锁定全部规格，再一次性扣减；任一行失败会回滚整车库存预占。
-      const managedStockLines = await reserveLimitedSkuStocks(
-        stockLines,
-        userId,
-        checkoutNo
+      const inventoryConnection = await readyD08LimitedProductManagementTables();
+      await (inventoryConnection as any).end();
+      const commissionLines = await snapshotLimitedCommissionLines(
+        resolvedLines.map(line => ({
+          productKey: line.productKey,
+          skuId: line.skuId,
+          quantity: line.quantity,
+          brand: line.product.brand,
+          category: line.product.category,
+          commissionBaseCny: line.originalLineTotalCny,
+        }))
       );
-      let orderCreated = false;
-      try {
-        const commissionLines = await snapshotLimitedCommissionLines(
-          resolvedLines.map(line => ({
-            productKey: line.productKey,
-            skuId: line.skuId,
-            quantity: line.quantity,
-            brand: line.product.brand,
-            category: line.product.category,
-            commissionBaseCny: line.originalLineTotalCny,
-          }))
+      const commissionBySku = new Map(
+        commissionLines.map(line => [
+          `${line.productKey}:${line.skuId}`,
+          line,
+        ])
+      );
+      const productLines = resolvedLines.map(line => {
+        const commissionLine = commissionBySku.get(
+          `${line.productKey}:${line.skuId}`
         );
-        const commissionBySku = new Map(
-          commissionLines.map(line => [
-            `${line.productKey}:${line.skuId}`,
-            line,
-          ])
-        );
-        const productLines = resolvedLines.map(line => {
-          const commissionLine = commissionBySku.get(
-            `${line.productKey}:${line.skuId}`
-          );
-          return {
-            kind: "limited_product" as const,
-            productKey: line.productKey,
-            skuId: line.skuId,
-            name: line.product.detail.title,
-            skuName: line.sku.name,
-            image: line.sku.image || line.product.detail.productImage,
-            quantity: line.quantity,
-            quantityPerOrder: line.sku.quantityPerOrder,
-            unitLabel: line.sku.unitLabel,
-            netContentText: line.sku.netContentText,
-            ...(line.sku.fruitCountPerUnit ? { fruitCountPerUnit: line.sku.fruitCountPerUnit } : {}),
-            unitPriceCny: line.sku.priceCny,
-            lineTotalCny: line.lineTotalCny,
-            originalLineTotalCny: line.originalLineTotalCny,
-            benefitSnapshot: mibanBenefitLineSnapshot(benefitQuote.result, line.productKey, line.skuId),
-            commissionEligible: commissionLine?.commissionEligible === true,
-            commissionBaseCny: Number(commissionLine?.commissionBaseCny ?? 0),
-            colorHex: line.product.card.theme.accent,
-          };
+        return {
+          kind: "limited_product" as const,
+          productKey: line.productKey,
+          skuId: line.skuId,
+          name: line.product.detail.title,
+          skuName: line.sku.name,
+          image: line.sku.image || line.product.detail.productImage,
+          quantity: line.quantity,
+          quantityPerOrder: line.sku.quantityPerOrder,
+          unitLabel: line.sku.unitLabel,
+          netContentText: line.sku.netContentText,
+          ...(line.sku.fruitCountPerUnit ? { fruitCountPerUnit: line.sku.fruitCountPerUnit } : {}),
+          unitPriceCny: line.sku.priceCny,
+          lineTotalCny: line.lineTotalCny,
+          originalLineTotalCny: line.originalLineTotalCny,
+          benefitSnapshot: mibanBenefitLineSnapshot(benefitQuote.result, line.productKey, line.skuId),
+          commissionEligible: commissionLine?.commissionEligible === true,
+          commissionBaseCny: Number(commissionLine?.commissionBaseCny ?? 0),
+          colorHex: line.product.card.theme.accent,
+          ...mibanProductBasicsOrderSnapshot(line.product),
+        };
+      });
+      const productLineBySku = new Map(productLines.map(line => [`${line.productKey}:${line.skuId}`, line]));
+      const preparedGroups: Array<typeof groups[number] & { productLines: typeof productLines; commissionTrigger: string; deductions: typeof groupDeductions[number]; deductCny: number; deductUsdt: number }> = [];
+      for (let index = 0; index < groups.length; index++) {
+        const group = groups[index];
+        const lines = group.lines.map(line => productLineBySku.get(`${line.productKey}:${line.skuId}`)!);
+        const commissionBaseCny = Number(lines.reduce((sum, line) => sum + line.commissionBaseCny, 0).toFixed(2));
+        const commissionTrigger = commissionBaseCny > 0 ? await getCommissionTriggerSnapshotForBuyer(userId) : "not_eligible";
+        const deductions = groupDeductions[index];
+        const amounts = mibanFundingDeductionAmounts(deductions);
+        preparedGroups.push({ ...group, productLines: lines, commissionTrigger, deductions,
+          deductCny: Number(amounts.cnyAmount), deductUsdt: Number(amounts.usdtAmount),
         });
-        const productLineBySku = new Map(productLines.map(line => [`${line.productKey}:${line.skuId}`, line]));
-        const preparedGroups = [];
-        for (let index = 0; index < groups.length; index++) {
-          const group = groups[index];
-          const lines = group.lines.map(line => productLineBySku.get(`${line.productKey}:${line.skuId}`)!);
-          const commissionBaseCny = Number(lines.reduce((sum, line) => sum + line.commissionBaseCny, 0).toFixed(2));
-          const commissionTrigger = commissionBaseCny > 0 ? await getCommissionTriggerSnapshotForBuyer(userId) : "not_eligible";
-          const deductions = groupDeductions[index];
-          const amounts = mibanFundingDeductionAmounts(deductions);
-          const groupKeys = new Set(group.lines.map(line => `${line.productKey}:${line.skuId}`));
-          preparedGroups.push({ ...group, productLines: lines, commissionTrigger, deductions,
-            deductCny: Number(amounts.cnyAmount), deductUsdt: Number(amounts.usdtAmount),
-            managedStockLines: managedStockLines.filter(line => groupKeys.has(`${line.productKey}:${line.skuId}`)),
+      }
+      const totalQuantity = resolvedLines.reduce(
+        (sum, line) => sum + line.quantity,
+        0
+      );
+      const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
+        await assertRootPaymentSessionInTransaction(transaction, ctx);
+        const priorReceipt = await d03Session.begin(transaction);
+        if (priorReceipt) return priorReceipt;
+        await assertD36CheckoutAddressInTransaction(transaction, { userId, openId: ctx.user!.openId }, input);
+        await assertMibanD01CurrentPaymentQuoteInTransaction(transaction, userId, input.paymentQuoteToken);
+        for (const group of mibanD01TrustedGroups(input.items, catalog).sort((a,b) => a.seriesKey.localeCompare(b.seriesKey)))
+          await assertMibanNewTradeSellerInTransaction(transaction, group.seriesKey, group.productKeys);
+        await assertD08RootCheckoutReady(transaction, userId, "cart", resolvedLines.map(line => line.product.key), payment.deductions.map(row => row.assetCode));
+        await assertMibanProductBasicsCheckout(transaction, resolvedLines.map(line => line.product), input.receiverAddress, input.shippingPolicyAcknowledged);
+        const d20CurrentBenefits = await assertMibanBenefitQuote(transaction, userId, input.items, "once", input.benefitsQuoteToken, benefitQuote.result);
+        const d20CurrentCatalog = await getResolvedMibanLimitedProducts(transaction);
+        const d20Composition = buildMibanD20AllocationComposition(d20AllocationInput, d20CurrentBenefits, d20CurrentCatalog, payment.deductions);
+        assertMibanD20AllocationQuote(input.cartAllocationQuoteToken, userId, d20AllocationInput, d20Composition, process.env.JWT_SECRET ?? "");
+        if (d20Composition.groups.length !== preparedGroups.length || d20Composition.groups.some((quoted, index) => {
+          const prepared = preparedGroups[index];
+          return quoted.checkoutGroupKey !== prepared.checkoutGroupKey ||
+            paymentDecimalUnits(quoted.totalCny) !== paymentDecimalUnits(prepared.totalCny) ||
+            JSON.stringify(quoted.deductions) !== JSON.stringify(prepared.deductions);
+        })) throw new TRPCError({ code: "CONFLICT", message: "子单分组或原币份额已更新，请重新确认" });
+        // All supplier/merchant snapshots must lock before SKU locks. A refund holds merchant -> order -> SKU.
+        const createdOrders = [];
+        for (const group of preparedGroups) {
+          const firstLine = group.lines[0];
+          const orderId = await createOrder({
+            orderNo: group.orderNo, userId,
+            recipeName: group.lines.length === 1
+              ? `${firstLine.product.detail.title} · ${firstLine.sku.name}`
+              : `${firstLine.product.brand}精选 · ${firstLine.product.detail.title}等${group.lines.length}款`,
+            ingredients: JSON.stringify(group.productLines) as any,
+            // 每单只包含本组数量、商品金额和奖金资格；取消沿用现有订单级链路。
+            totalWeightJin: String(group.totalQuantity) as any,
+            totalPrice: String(group.totalCny) as any,
+            receiverName: input.receiverName, receiverPhone: input.receiverPhone,
+            receiverAddress: input.receiverAddress, userNote: input.userNote || undefined,
+            productImg: firstLine.sku.image || firstLine.product.detail.productImage,
+            walletDeductCny: mibanFundingDeductionAmounts(group.deductions).cnyAmount as any,
+            walletDeductUsdt: mibanFundingDeductionAmounts(group.deductions).usdtAmount as any,
+            usdtCnyRateAtOrder: String(payment?.usdtCnyRate ?? usdtRate) as any,
+            commissionTrigger: group.commissionTrigger,
+          }, transaction);
+          if (input.invoiceRequest) await insertMibanOrderInvoiceRequest({ transaction, orderId, userId, invoiceRequest: input.invoiceRequest });
+          createdOrders.push({ orderId, orderNo: group.orderNo,
+            checkoutGroupKey: group.checkoutGroupKey, groupLabel: group.groupLabel,
+            totalCny: group.totalCny, deductCny: group.deductCny, deductUsdt: group.deductUsdt,
+            walletPayments: group.deductions, itemCount: group.lines.length,
+            totalQuantity: group.totalQuantity, lines: group.productLines,
           });
         }
-        const totalQuantity = resolvedLines.reduce(
-          (sum, line) => sum + line.quantity,
-          0
-        );
-        const orders = await withGlobalWalletTransaction(userId, async transaction => {
-          await assertMibanBenefitQuote(transaction, userId, input.items, "once", input.benefitsQuoteToken ?? benefitQuote.quoteToken, benefitQuote.result);
-          const createdOrders = [];
-          for (const group of preparedGroups) {
-            const firstLine = group.lines[0];
-            const orderId = await createOrder({
-              orderNo: group.orderNo, userId,
-              recipeName: group.lines.length === 1
-                ? `${firstLine.product.detail.title} · ${firstLine.sku.name}`
-                : `${firstLine.product.brand}精选 · ${firstLine.product.detail.title}等${group.lines.length}款`,
-              ingredients: JSON.stringify(group.productLines) as any,
-              // 每单只包含本组数量、商品金额和奖金资格；取消沿用现有订单级链路。
-              totalWeightJin: String(group.totalQuantity) as any,
-              totalPrice: String(group.totalCny) as any,
-              receiverName: input.receiverName, receiverPhone: input.receiverPhone,
-              receiverAddress: input.receiverAddress, userNote: input.userNote || undefined,
-              productImg: firstLine.sku.image || firstLine.product.detail.productImage,
-              walletDeductCny: mibanFundingDeductionAmounts(group.deductions).cnyAmount as any,
-              walletDeductUsdt: mibanFundingDeductionAmounts(group.deductions).usdtAmount as any,
-              usdtCnyRateAtOrder: String(payment?.usdtCnyRate ?? usdtRate) as any,
-              commissionTrigger: group.commissionTrigger,
-            }, transaction);
-            if (input.invoiceRequest) await insertMibanOrderInvoiceRequest({ transaction, orderId, userId, invoiceRequest: input.invoiceRequest });
-            if (group.reservationOrderNo !== checkoutNo) {
-              for (const line of group.managedStockLines) {
-                const [updated] = await transaction.execute(
-                  `UPDATE miban_limited_stock_movements SET note = ?
-                   WHERE product_key = ? AND sku_id = ? AND event_type = 'order_deduct'
-                     AND order_id IS NULL AND note = ?`,
-                  [`用户合单扣减库存 #${group.reservationOrderNo}`, line.productKey, line.skuId, `用户合单扣减库存 #${checkoutNo}`]
-                );
-                if (Number((updated as any)?.affectedRows ?? 0) !== 1) throw new Error(`子订单 ${group.orderNo} 的库存预占归属关联失败`);
-              }
-            }
-            await linkLimitedStockDeductionsToOrder(group.managedStockLines, group.reservationOrderNo, orderId, transaction);
-            createdOrders.push({ orderId, orderNo: group.orderNo,
-              checkoutGroupKey: group.checkoutGroupKey, groupLabel: group.groupLabel,
-              totalCny: group.totalCny, deductCny: group.deductCny, deductUsdt: group.deductUsdt,
-              walletPayments: group.deductions, itemCount: group.lines.length,
-              totalQuantity: group.totalQuantity, lines: group.productLines,
-            });
-          }
-          const snapshots = createdOrders.map(order => ({ orderId: order.orderId, deductions: order.walletPayments }));
-          if (payment) await debitMibanWalletPayment({ transaction, userId, payment, orders: snapshots });
-          else if (groups.length > 1) await debitMibanLegacyCartWalletPayment({ transaction, userId, deductions: legacyDeductions, orders: snapshots });
-          else await debitGlobalWallet({
-            transaction,
-            userId,
-            cnyAmount: deductCny,
-            usdtAmount: deductUsdt,
-            note: `米伴精选合单扣款 #${checkoutNo}`,
-            usdtDescription: `米伴精选合单扣款 #${checkoutNo} (-${deductUsdt.toFixed(6)} USDT ≈ ¥${(deductUsdt * usdtRate).toFixed(2)})`,
-            relatedId: createdOrders[0].orderId,
-          });
-          await recordMibanBenefitUse(transaction, userId, checkoutNo, benefitQuote.result,
-            createdOrders.map(order => ({ orderId: order.orderId, totalCents: Math.round(order.totalCny * 100) })));
-          return createdOrders;
-        });
-        // 提交后才视为成功创建，失败时订单和扣款一起回滚并释放全部库存。
-        orderCreated = true;
-        return {
-          orderId: orders[0].orderId,
-          orderNo: orders[0].orderNo,
+        // Now take every SKU lock in stable order and deduct on this same physical transaction.
+        const stockReservations = await reserveMibanLimitedSkuLinesInTransaction(transaction, stockLines, bumpMibanStockVersionInTransaction);
+        for (const order of createdOrders) {
+          const groupSkuKeys = new Set(order.lines.map(line => `${line.productKey}:${line.skuId}`));
+          await recordMibanLimitedStockDeductionsInTransaction(transaction,
+            stockReservations.filter(line => groupSkuKeys.has(`${line.productKey}:${line.skuId}`)), order.orderId, userId, order.orderNo);
+          await recordMibanOrderStockEvidenceInTransaction(transaction, order.orderId, order.lines, userId);
+        }
+        const snapshots = createdOrders.map(order => ({ orderId: order.orderId, deductions: order.walletPayments }));
+        await debitMibanWalletPayment({ transaction, userId, payment, orders: snapshots });
+        await recordMibanBenefitUse(transaction, userId, checkoutNo, benefitQuote.result,
+          createdOrders.map(order => ({ orderId: order.orderId, totalCents: Math.round(order.totalCny * 100) })));
+        await completeMibanD12PaidOrdersInTransaction(transaction,
+          createdOrders.map(created => ({ orderId: String(created.orderId), canonicalEvidence: true })), userId);
+        return d03Session.finish(transaction, {
+          orderId: createdOrders[0].orderId,
+          orderNo: createdOrders[0].orderNo,
           checkoutNo,
           benefits: benefitQuote.result,
-          orders,
+          orders: createdOrders,
           totalCny,
           deductCny,
           deductUsdt,
@@ -5468,156 +5183,16 @@ export const mibanLimitedProductRouter = router({
           itemCount: resolvedLines.length,
           totalQuantity,
           lines: productLines,
-        };
-      } catch (error) {
-        // 钱包事务提交前失败，订单、库存关联和扣款均已回滚。
-        if (!orderCreated) {
-          await releaseLimitedSkuStocks(
-            managedStockLines,
-            "order_rollback",
-            null,
-            userId,
-            "合单订单创建或支付失败，回滚预留库存"
-          );
-        }
-        throw error;
-      }
-    }),
+        });
+      }));
+      return receipt;
+    }, rootPaymentConnectionFactory(ctx), db => admitMibanD03NewPayment(db, ctx.user!.id, input, input.items, "once"), true)),
+
+
 });
 
-// ─── 售后申请路由 ───────────────────────────────────────────────────────────────────────────────
-export const mibanAftersaleRouter = router({
-  // 用户提交售后申请
-  submit: protectedProcedure
-    .input(
-      z.object({
-        orderId: z.number(),
-        orderNo: z.string(),
-        type: z.enum(["refund", "exchange", "complaint"]),
-        reason: z.string().min(1, "请填写问题描述"),
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      const conn = await getDbConnection();
-      if (!conn)
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "DB not available",
-        });
-      try {
-        await (conn as any).execute(
-          `INSERT INTO miban_aftersale_requests (order_id, order_no, user_id, type, reason, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'pending', NOW(), NOW())`,
-          [input.orderId, input.orderNo, ctx.user!.id, input.type, input.reason]
-        );
-        return { success: true };
-      } finally {
-        try {
-          await (conn as any).end();
-        } catch {}
-      }
-    }),
-
-  // 用户查询自己的售后申请
-  myRequests: protectedProcedure.query(async ({ ctx }) => {
-    const conn = await getDbConnection();
-    if (!conn) return [];
-    try {
-      const [rows]: any = await (conn as any).execute(
-        "SELECT * FROM miban_aftersale_requests WHERE user_id = ? ORDER BY created_at DESC",
-        [ctx.user!.id]
-      );
-      return Array.isArray(rows)
-        ? rows.map((r: any) => ({
-            id: r.id,
-            orderId: r.order_id,
-            orderNo: r.order_no,
-            type: r.type,
-            reason: r.reason,
-            status: r.status,
-            adminReply: r.admin_reply,
-            refundAmount: r.refund_amount,
-            createdAt: r.created_at,
-          }))
-        : [];
-    } finally {
-      try {
-        await (conn as any).end();
-      } catch {}
-    }
-  }),
-
-  // 管理员查询所有售后申请
-  allRequests: mibanAdminProcedure.query(async () => {
-    const conn = await getDbConnection();
-    if (!conn) return [];
-    try {
-      const [rows]: any = await (conn as any).execute(
-        `SELECT a.*, u.name as userName
-         FROM miban_aftersale_requests a
-         LEFT JOIN users u ON a.user_id = u.id
-         ORDER BY a.created_at DESC`
-      );
-      return Array.isArray(rows)
-        ? rows.map((r: any) => ({
-            id: r.id,
-            orderId: r.order_id,
-            orderNo: r.order_no,
-            userId: r.user_id,
-            userName: r.userName,
-            type: r.type,
-            reason: r.reason,
-            status: r.status,
-            adminReply: r.admin_reply,
-            refundAmount: r.refund_amount,
-            createdAt: r.created_at,
-          }))
-        : [];
-    } finally {
-      try {
-        await (conn as any).end();
-      } catch {}
-    }
-  }),
-
-  // 管理员处理售后申请
-  process: mibanAdminProcedure
-    .input(
-      z.object({
-        id: z.number(),
-        status: z.enum(["approved", "rejected", "completed"]),
-        adminReply: z.string().optional(),
-        refundAmount: z.number().optional(),
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      const conn = await getDbConnection();
-      if (!conn)
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "DB not available",
-        });
-      try {
-        await (conn as any).execute(
-          `UPDATE miban_aftersale_requests
-           SET status = ?, admin_reply = ?, refund_amount = ?, admin_id = ?, processed_at = NOW(), updated_at = NOW()
-           WHERE id = ?`,
-          [
-            input.status,
-            input.adminReply ?? null,
-            input.refundAmount ?? null,
-            ctx.user!.id,
-            input.id,
-          ]
-        );
-        return { success: true };
-      } finally {
-        try {
-          await (conn as any).end();
-        } catch {}
-      }
-    }),
-});
+// 售后唯一实现由 D 的真实退款服务提供，不保留手填金额/伪完成入口。
+export { mibanAftersaleRouter } from "./miban-aftersale";
 
 export const mibanInviteRouter = router({
   myInfo: protectedProcedure.query(({ ctx }) =>
@@ -5950,8 +5525,7 @@ export const mibanAdminUserRouter = router({
       // recharge_orders 关联的实际到账金额为准。三源按用户/时间/金额去重，严格对应用户端流水口径。
       if (input.includeAllWalletEvents) {
         // 首次查询时创建第二阶段的独立多资产账本表；该步骤不会写入任何用户余额或流水。
-        await ensureMultiAssetWalletInfrastructure();
-        await ensureLedger37WalletInfrastructure();
+        await assertD08RequestTablesReady(conn as any, ["ai_wallet_asset_balances", "ai_wallet_asset_entries"]);
         const hasManualActions = await hasWalletManualFreezeActions(conn);
         const manualActionUnion = hasManualActions ? `UNION ALL
           SELECT
@@ -6411,79 +5985,8 @@ export const mibanAdminCommissionRouter = router({
     }),
 });
 
-export const mibanCartRouter = router({
-  list: publicProcedure
-    .input(z.object({ sessionId: z.string().optional() }))
-    .query(async ({ input, ctx }) => {
-      const db = await getDb();
-      const userId = ctx.user?.id ?? null;
-      const sessionId = input.sessionId ?? null;
-      if (!userId && !sessionId) return [];
-      const cond = userId
-        ? eq(mibanCartItems.userId, userId)
-        : eq(mibanCartItems.sessionId, sessionId!);
-      return db!
-        .select()
-        .from(mibanCartItems)
-        .where(cond)
-        .orderBy(mibanCartItems.createdAt);
-    }),
-  addBatch: publicProcedure
-    .input(
-      z.object({
-        sessionId: z.string().optional(),
-        recipeName: z.string().optional(),
-        recipeId: z.string().optional(),
-        items: z.array(
-          z.object({
-            riceId: z.string(),
-            riceName: z.string(),
-            weightJin: z.number().positive(),
-            pricePerJin: z.number().positive(),
-            ratio: z.number().int().min(0).max(100),
-          })
-        ),
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
-      const userId = ctx.user?.id ?? null;
-      const sessionId = input.sessionId ?? null;
-      const rows = input.items.map(item => ({
-        userId,
-        sessionId,
-        riceId: item.riceId,
-        riceName: item.riceName,
-        weightJin: String(item.weightJin),
-        pricePerJin: String(item.pricePerJin),
-        ratio: item.ratio,
-        recipeId: input.recipeId ?? null,
-        recipeName: input.recipeName ?? null,
-      }));
-      await db!.insert(mibanCartItems).values(rows);
-      return { success: true, count: rows.length };
-    }),
-  remove: publicProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
-      const db = await getDb();
-      await db!.delete(mibanCartItems).where(eq(mibanCartItems.id, input.id));
-      return { success: true };
-    }),
-  clear: publicProcedure
-    .input(z.object({ sessionId: z.string().optional() }))
-    .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
-      const userId = ctx.user?.id ?? null;
-      const sessionId = input.sessionId ?? null;
-      if (!userId && !sessionId) return { success: false };
-      const cond = userId
-        ? eq(mibanCartItems.userId, userId)
-        : eq(mibanCartItems.sessionId, sessionId!);
-      await db!.delete(mibanCartItems).where(cond);
-      return { success: true };
-    }),
-});
+// D41: keep old export compatible, without leaving the unscoped legacy router reachable.
+export const mibanCartRouter = mibanD41CartRouter;
 
 // ─── 管理员身份切换路由（仅 super_admin 可用）────────────────────────────────
 // 固定的三个账号（方便在不同身份视角间切换）
@@ -6521,7 +6024,7 @@ export const mibanImpersonateRouter = router({
   // 切换到指定用户（返回该用户的 session token，前端用 saveToken 写入存储后刷新页面）
   switchTo: mibanAdminProcedure
     .input(z.object({ username: z.string() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const allowed = MIBAN_SWITCH_ACCOUNTS.map(a => a.username);
       if (!allowed.includes(input.username)) {
         throw new TRPCError({
@@ -6537,11 +6040,10 @@ export const mibanImpersonateRouter = router({
         .where(eq(users.username, input.username))
         .limit(1);
       if (!u) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
-      const token = await sdk.createSessionToken(u.id.toString(), {
-        expiresInMs: ONE_YEAR_MS,
-        name: u.name || u.username || "",
-      });
-      return { token, userId: u.id, name: u.name, username: u.username };
+      const token = await sdk.createSupportSessionToken(ctx.req, u.id.toString());
+        await sdk.preserveNativeReturn(ctx.req, ctx.res);
+      ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: 1800000 });
+      return { token: "", supportReadonly: true, userId: u.id, name: u.name, username: u.username };
     }),
 
   // 获取完整切换列表，仅系统管理员可使用。
@@ -6574,7 +6076,7 @@ export const mibanImpersonateRouter = router({
   // 切换到任意受控账号，仅系统管理员可使用。
   switchToAny: mibanAdminProcedure
     .input(z.object({ username: z.string() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       if (!ALL_SWITCH_USERNAMES.includes(input.username)) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -6589,11 +6091,10 @@ export const mibanImpersonateRouter = router({
         .where(eq(users.username, input.username))
         .limit(1);
       if (!u) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
-      const token = await sdk.createSessionToken(u.id.toString(), {
-        expiresInMs: ONE_YEAR_MS,
-        name: u.name || u.username || "",
-      });
-      return { token, userId: u.id, name: u.name, username: u.username };
+      const token = await sdk.createSupportSessionToken(ctx.req, u.id.toString());
+        await sdk.preserveNativeReturn(ctx.req, ctx.res);
+      ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: 1800000 });
+      return { token: "", supportReadonly: true, userId: u.id, name: u.name, username: u.username };
     }),
 });
 
@@ -6782,275 +6283,41 @@ export const mibanInventoryRouter = router({
 
 // ─── 收货地址路由 ─────────────────────────────────────────────────────────────
 export const mibanAddressRouter = router({
-  // 查询当前用户的地址列表
-  list: protectedProcedure.query(async ({ ctx }) => {
+  confirmCheckout: d36AddressProcedure.input(z.object({
+    receiverName: d36ReceiverNameSchema, receiverPhone: mibanReceiverPhoneSchema,
+    receiverAddress: d36ReceiverAddressSchema, addressId: d36AddressIdSchema.optional(),
+    addressConfirmed: z.literal(true),
+  })).query(async ({ ctx, input }) => {
+    await withGlobalWalletTransaction(ctx.user!.id, transaction => assertD36CheckoutAddressInTransaction(transaction,
+      { userId: ctx.user!.id, openId: ctx.user!.openId }, input));
+    return { supported: true as const, version: 1 };
+  }),
+  list: d36AddressProcedure.query(async ({ ctx }) => {
     const conn = await getDbConnection();
-    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-    const userId = (ctx.user as any)?.openId ?? (ctx.user as any)?.id;
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "收货地址暂不可用，请稍后重试" });
+    const userId = ctx.user!.openId || String(ctx.user!.id);
     const [rows]: any = await (conn as any).execute(
-      "SELECT * FROM `miban_addresses` WHERE user_id = ? ORDER BY is_default DESC, created_at DESC",
+      "SELECT *, CAST(id AS CHAR) AS id FROM miban_addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC",
       [userId]
     );
     return (Array.isArray(rows) ? rows : []) as any[];
   }),
-
-  // 新增地址
-  add: protectedProcedure
-    .input(
-      z.object({
-        name: z.string().min(1).max(50),
-        phone: mibanReceiverPhoneSchema,
-        province: z.string().min(1).max(30),
-        city: z.string().min(1).max(30),
-        district: z.string().max(30).optional(),
-        detail: z.string().min(1).max(200),
-        label: z.string().max(20).optional(),
-        isDefault: z.boolean().optional(),
-      })
-    )
-    .mutation(async ({ ctx, input }) => {
-      const conn = await getDbConnection();
-      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const userId = (ctx.user as any)?.openId ?? (ctx.user as any)?.id;
-      if (input.isDefault) {
-        await (conn as any).execute(
-          "UPDATE `miban_addresses` SET is_default = 0 WHERE user_id = ?",
-          [userId]
-        );
-      }
-      await (conn as any).execute(
-        `INSERT INTO \`miban_addresses\` (user_id, name, phone, province, city, district, detail, label, is_default)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          userId,
-          input.name,
-          input.phone,
-          input.province,
-          input.city,
-          input.district ?? "",
-          input.detail,
-          input.label ?? "家",
-          input.isDefault ? 1 : 0,
-        ]
-      );
-      return { success: true };
-    }),
-
-  // 更新地址
-  update: protectedProcedure
-    .input(
-      z.object({
-        id: z.number(),
-        name: z.string().min(1).max(50),
-        phone: mibanReceiverPhoneSchema,
-        province: z.string().min(1).max(30),
-        city: z.string().min(1).max(30),
-        district: z.string().max(30).optional(),
-        detail: z.string().min(1).max(200),
-        label: z.string().max(20).optional(),
-        isDefault: z.boolean().optional(),
-      })
-    )
-    .mutation(async ({ ctx, input }) => {
-      const conn = await getDbConnection();
-      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const userId = (ctx.user as any)?.openId ?? (ctx.user as any)?.id;
-      if (input.isDefault) {
-        await (conn as any).execute(
-          "UPDATE `miban_addresses` SET is_default = 0 WHERE user_id = ?",
-          [userId]
-        );
-      }
-      await (conn as any).execute(
-        `UPDATE \`miban_addresses\` SET name=?, phone=?, province=?, city=?, district=?, detail=?, label=?, is_default=?
-         WHERE id=? AND user_id=?`,
-        [
-          input.name,
-          input.phone,
-          input.province,
-          input.city,
-          input.district ?? "",
-          input.detail,
-          input.label ?? "家",
-          input.isDefault ? 1 : 0,
-          input.id,
-          userId,
-        ]
-      );
-      return { success: true };
-    }),
-
-  // 删除地址
-  delete: protectedProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ ctx, input }) => {
-      const conn = await getDbConnection();
-      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const userId = (ctx.user as any)?.openId ?? (ctx.user as any)?.id;
-      await (conn as any).execute(
-        "DELETE FROM `miban_addresses` WHERE id=? AND user_id=?",
-        [input.id, userId]
-      );
-      return { success: true };
-    }),
-
-  // 设为默认地址
-  setDefault: protectedProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ ctx, input }) => {
-      const conn = await getDbConnection();
-      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const userId = (ctx.user as any)?.openId ?? (ctx.user as any)?.id;
-      await (conn as any).execute(
-        "UPDATE `miban_addresses` SET is_default = 0 WHERE user_id = ?",
-        [userId]
-      );
-      await (conn as any).execute(
-        "UPDATE `miban_addresses` SET is_default = 1 WHERE id=? AND user_id=?",
-        [input.id, userId]
-      );
-      return { success: true };
-    }),
+  add: d36AddressProcedure.input(d36AddressFieldsSchema).mutation(({ ctx, input }) =>
+    withGlobalWalletTransaction(ctx.user!.id, transaction => addD36AddressInTransaction(transaction,
+      { userId: ctx.user!.id, openId: ctx.user!.openId }, input))),
+  update: d36AddressProcedure.input(d36AddressFieldsSchema.extend({ id: d36AddressIdSchema })).mutation(({ ctx, input }) =>
+    withGlobalWalletTransaction(ctx.user!.id, transaction => updateD36AddressInTransaction(transaction,
+      { userId: ctx.user!.id, openId: ctx.user!.openId }, input.id, input))),
+  delete: d36AddressProcedure.input(z.object({ id: d36AddressIdSchema })).mutation(({ ctx, input }) =>
+    withGlobalWalletTransaction(ctx.user!.id, transaction => deleteD36AddressInTransaction(transaction,
+      { userId: ctx.user!.id, openId: ctx.user!.openId }, input.id))),
+  setDefault: d36AddressProcedure.input(z.object({ id: d36AddressIdSchema })).mutation(({ ctx, input }) =>
+    withGlobalWalletTransaction(ctx.user!.id, transaction => setD36DefaultInTransaction(transaction,
+      { userId: ctx.user!.id, openId: ctx.user!.openId }, input.id))),
 });
 
-// ─── 米伴评价路由 ──────────────────────────────────────────────────────────────
-export const mibanReviewRouter = router({
-  // 提交评价（确认收货后才能评价，每单只能评价一次）
-  submit: protectedProcedure
-    .input(
-      z.object({
-        orderId: z.number(),
-        rating: z.number().min(1).max(5),
-        content: z.string().max(500).optional(),
-        images: z.array(z.string()).max(6).optional(), // base64图片数组，最多6张
-        isAnonymous: z.boolean().optional(),
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const userId = ctx.user!.id;
-
-      // 验证订单归属且已确认收货
-      const [order] = await db
-        .select()
-        .from(mibanOrders)
-        .where(
-          and(eq(mibanOrders.id, input.orderId), eq(mibanOrders.userId, userId))
-        )
-        .limit(1);
-      if (!order)
-        throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
-      if (order.status !== "delivered")
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "请先确认收货后再评价",
-        });
-
-      // 检查是否已评价
-      const [existing] = await db
-        .select({ id: mibanReviews.id })
-        .from(mibanReviews)
-        .where(eq(mibanReviews.orderId, input.orderId))
-        .limit(1);
-      if (existing)
-        throw new TRPCError({ code: "BAD_REQUEST", message: "该订单已评价" });
-
-      // 上传图片到COS
-      let imageUrls: string[] = [];
-      if (input.images && input.images.length > 0) {
-        const { uploadImageToCOS } = await import("./cos-upload");
-        imageUrls = await Promise.all(
-          input.images.map(imgData =>
-            uploadImageToCOS(imgData, "miban-reviews" as any)
-          )
-        );
-      }
-
-      await db.insert(mibanReviews).values({
-        orderId: input.orderId,
-        orderNo: order.orderNo,
-        userId,
-        productKey: "tiangui-pear",
-        rating: input.rating,
-        content: input.content ?? null,
-        images: imageUrls,
-        isAnonymous: input.isAnonymous ? 1 : 0,
-      });
-
-      return { success: true };
-    }),
-
-  // 查询商品评价列表（公开接口，无需登录）
-  list: publicProcedure
-    .input(
-      z.object({
-        productKey: z.string().default("tiangui-pear"),
-        limit: z.number().min(1).max(50).default(20),
-        offset: z.number().min(0).default(0),
-      })
-    )
-    .query(async ({ input }) => {
-      const conn = await getDbConnection();
-      if (!conn) return { reviews: [], total: 0, avgRating: 0 };
-      try {
-        const [rows]: any = await (conn as any).execute(
-          `SELECT r.id, r.rating, r.content, r.images, r.is_anonymous, r.createdAt,
-                  u.name as userName
-           FROM miban_reviews r
-           LEFT JOIN users u ON u.id = r.user_id
-           WHERE r.product_key = ?
-           ORDER BY r.createdAt DESC
-           LIMIT ? OFFSET ?`,
-          [input.productKey, input.limit, input.offset]
-        );
-        const [countRows]: any = await (conn as any).execute(
-          `SELECT COUNT(*) as total, AVG(rating) as avgRating FROM miban_reviews WHERE product_key = ?`,
-          [input.productKey]
-        );
-        const total = Number(countRows?.[0]?.total ?? 0);
-        const avgRating = parseFloat(countRows?.[0]?.avgRating ?? "0") || 0;
-        const reviews = (Array.isArray(rows) ? rows : []).map((r: any) => ({
-          id: r.id,
-          rating: r.rating,
-          content: r.content ?? "",
-          images: (() => {
-            try {
-              return JSON.parse(r.images ?? "[]");
-            } catch {
-              return [];
-            }
-          })(),
-          isAnonymous: r.is_anonymous === 1,
-          userName: r.is_anonymous ? "匿名用户" : (r.userName ?? "用户"),
-          createdAt: r.createdAt,
-        }));
-        return { reviews, total, avgRating: Math.round(avgRating * 10) / 10 };
-      } catch (e) {
-        console.error("[mibanReview.list]", e);
-        return { reviews: [], total: 0, avgRating: 0 };
-      }
-    }),
-
-  // 查询当前用户某订单是否已评价
-  myReview: protectedProcedure
-    .input(z.object({ orderId: z.number() }))
-    .query(async ({ input, ctx }) => {
-      const db = await getDb();
-      if (!db) return null;
-      const [review] = await db
-        .select()
-        .from(mibanReviews)
-        .where(
-          and(
-            eq(mibanReviews.orderId, input.orderId),
-            eq(mibanReviews.userId, ctx.user!.id)
-          )
-        )
-        .limit(1);
-      return review ?? null;
-    }),
-});
+// D33: reuse the sole persisted review table; all former unsafe paths are replaced.
+export const mibanReviewRouter = createD33ReviewRouter();
 
 // ─── 米伴商品收藏路由 ──────────────────────────────────────────────────────────
 export const mibanFavoriteRouter = router({
@@ -7100,7 +6367,7 @@ export const mibanFavoriteRouter = router({
     .input(z.object({ productKey: z.string() }))
     .query(async ({ input, ctx }) => {
       const db = await getDb();
-      if (!db) return { favorited: false };
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "收藏状态暂时无法读取，请重试" });
       const [existing] = await db
         .select({ id: mibanFavorites.id })
         .from(mibanFavorites)
@@ -7117,7 +6384,7 @@ export const mibanFavoriteRouter = router({
   // 查询当前用户的收藏列表
   myList: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
-    if (!db) return [];
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "收藏列表暂时无法读取，请重试" });
     return db
       .select()
       .from(mibanFavorites)
@@ -7185,7 +6452,7 @@ export const mibanPearRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      if (!ctx.user?.isAdmin) throw new Error("无权限");
+      if (!ctx.user || !("isAdmin" in ctx.user) || ctx.user.isAdmin !== true) throw new Error("无权限");
       const conn = await getDbConnection();
       if (!conn) throw new Error("数据库连接失败");
       try {

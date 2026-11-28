@@ -12,6 +12,8 @@ import {
 } from "../../../../shared/miban-benefits";
 import { getMibanLimitedProduct } from "../../../../shared/miban-limited-products";
 
+import { MibanD23BenefitsExplanation, MibanD23RuleExplanation } from "./miban-architecture-d23-benefits-explanation";
+
 export type MyBenefitRule = Omit<Rule, "note">;
 // The actual protected endpoint accepts storefront only; user identity comes from the server session.
 const trpc = appTrpc as unknown as {
@@ -43,6 +45,7 @@ export function MyBenefitsList({ rules, userId }: { rules: MyBenefitRule[]; user
       </div>
       <p className="mt-1 font-semibold text-[#0D7A3E]">{kindNames[rule.kind]} · {valueText(rule)}</p>
       <p className="break-words text-gray-500">适用：{myBenefitScopeText(rule)}</p>
+      <MibanD23RuleExplanation rule={rule} scopeLabel={myBenefitScopeText(rule)} />
       <p className="text-gray-500">有效期：{rule.starts || "即日起"} 至 {rule.ends || "长期有效"}</p>
       <p className="text-gray-500">{rule.unlimited ? `不限次数 · 已用${rule.uses}次` : `可用${Math.max(0, rule.maxUses - rule.uses)}次 · 已用${rule.uses}/${rule.maxUses}次`}</p>
     </li>)}
@@ -108,6 +111,7 @@ export default function MyBenefits() {
     </button>
     {expanded && <div id="my-miban-benefits-list" className="border-t border-gray-100 px-3 pb-3 pt-2">
       <p className="mb-2 text-[11px] leading-5 text-gray-400">仅限米伴限时商城，结算自动选用最优优惠；不影响米种DIY或其他商城。</p>
+      <MibanD23BenefitsExplanation />
       {message ? <div role="alert" className="py-3 text-center text-[12px] text-gray-500">{message}<button type="button" disabled={checking} onClick={() => { void reload(); }} className="ml-2 font-semibold text-[#0D7A3E] underline">重试</button></div>
         : !ownedRules ? <p role="status" className="py-4 text-center text-[12px] text-gray-400">正在读取本人优惠…</p>
         : <MyBenefitsList rules={ownedRules} userId={owner} />}

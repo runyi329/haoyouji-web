@@ -1,3 +1,5 @@
+import { D33PublicReviews } from "./miban-architecture-d33-reviews";
+import { useMibanProductCatalog } from "./useMibanProductCatalog";
 import { useLocation } from 'wouter';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { trpc } from '@/lib/trpc';
@@ -8,6 +10,7 @@ import MoutaiWalletPayment from './MoutaiWalletPayment';
  * identity. No query-string role, mock identity, cart mutation or order write. */
 export default function MoutaiFeitianDetail() {
   const [, setLocation] = useLocation();
+  const catalog = useMibanProductCatalog();
   const { user, loading, refresh } = useAuth();
   const isAdmin = !!user && (['super_admin', 'admin', 'parent'].includes(user.role) || (user as any).mibanRole === 'parent');
   const cryptoPrices = trpc.getCryptoPrices.useQuery(undefined, {
@@ -26,7 +29,10 @@ export default function MoutaiFeitianDetail() {
       <button type="button" onClick={() => setLocation('/p/proj_hzxm2t/limited')} className="mt-5 rounded-[8px] bg-[#9E2528] px-5 py-2.5 text-white">返回精选商品</button>
     </div>;
   }
-  return <MoutaiDetailView
+  return <><MoutaiDetailView
+    product={catalog.getProduct("moutai-feitian")}
+    catalogReady={catalog.ready}
+    catalogRevision={catalog.paymentRevision}
     identity={user && isAdmin ? { verified: true, name: user.name || user.username || '管理员', role: user.role, mibanRole: (user as any).mibanRole, mode: 'readonly-admin-preview' } : null}
     identityLoading={loading}
     onRetryIdentity={() => { void refresh(); }}
@@ -34,5 +40,5 @@ export default function MoutaiFeitianDetail() {
     usdtCnyRate={usdtCnyRate}
     fxAsOf={fxAsOf}
     renderPayment={(total) => <MoutaiWalletPayment totalCny={total} />}
-  />;
+  /><D33PublicReviews productKey="moutai-feitian" /></>;
 }

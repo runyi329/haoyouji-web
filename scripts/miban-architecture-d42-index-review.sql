@@ -1,0 +1,19 @@
+-- D42 REVIEW ONLY. NOT a migration; do not execute automatically or include in request preflight.
+-- No production query plan / slow log has been obtained. A performance benefit is NOT proven.
+-- Requires: authorized environment and rollback/release readiness; SHOW INDEX/column collations;
+-- measured Query_time/Lock_time/Rows_examined/Rows_sent; EXPLAIN FORMAT=JSON before/after;
+-- representative isolated cardinalities and repeated tests including writes; approved DDL window.
+-- Execute approved DDL OUTSIDE business transactions. No FORCE INDEX or guessed time-zone rewrite.
+-- Proven query structure: server/miban-operations-health.ts refundSection:
+-- WHERE category='refund_review' AND audience='platform' AND status='open'
+-- ORDER BY updated_at DESC,task_key LIMIT <1..50> OFFSET <bounded page>.
+-- Existing idx_mb_ops_tasks_supplier(supplier_id,audience,status,updated_at) does not match
+-- the leading category filter when supplier_id is absent. Candidate is not "necessary" until plan proves it.
+-- MySQL 8 mixed-direction index supports the observed ORDER BY; examine exact-version support first.
+-- Authorized reviewer may approve the following single candidate, never blindly run it:
+-- ALTER TABLE miban_operation_tasks ADD INDEX idx_mb_d42_tasks_review (category,audience,status,updated_at DESC,task_key ASC);
+-- Candidate rollback only after checking other versions/users do not depend on the approved index:
+-- ALTER TABLE miban_operation_tasks DROP INDEX idx_mb_d42_tasks_review;
+-- No new analytics date index: UNIX_TIMESTAMP(createdAt) and joins require actual plan/cardinality.
+-- Retain existing supplier scope(supplier_id,order_id), outbox(status,next_attempt_at,event_key)
+-- and SKU primary keys; do not duplicate them. Full collection authorization locks are NOT narrowed here.

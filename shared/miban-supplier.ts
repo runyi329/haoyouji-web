@@ -1,5 +1,7 @@
+import { d26CsvCell } from "./miban-architecture-d26-export";
 import { mibanLimitedBrands } from "./miban-limited-brand-config";
-import { mibanLimitedProducts } from "./miban-limited-products";
+import { mibanLimitedProducts, type LimitedProduct } from "./miban-limited-products";
+import type { ProductPermissions } from "./miban-supplier-product-permissions";
 
 export type SupplierSeriesDTO = {
   key: string;
@@ -14,6 +16,7 @@ export type SupplierDTO = {
   active: boolean;
   seriesKeys: string[];
   members: { userId: number; name: string | null; username: string }[];
+  productPermissions?: ProductPermissions;
 };
 export type SupplierOrderStatus =
   | "pending"
@@ -96,7 +99,7 @@ export type SupplierHistoryDTO = {
   unresolvedCount: number;
 };
 
-export function supplierCatalog(): {
+export function supplierCatalog(resolvedProducts: readonly LimitedProduct[] = mibanLimitedProducts): {
   series: SupplierSeriesDTO[];
   products: SupplierProductDTO[];
 } {
@@ -105,13 +108,16 @@ export function supplierCatalog(): {
       key: series.slug,
       title: series.title,
       brand: series.brand,
-      productCount: mibanLimitedProducts.filter(
-        product => product.brand === series.brand
+      productCount: resolvedProducts.filter(
+        product => mibanLimitedProducts.find(base => base.key === product.key)?.brand === series.brand
       ).length,
     })),
-    products: mibanLimitedProducts.flatMap(product => {
+    products: resolvedProducts.flatMap(product => {
+      // Resolved labels/prices/specs are authoritative; editable content never supplies identity/scope.
+      const base = mibanLimitedProducts.find(base => base.key === product.key);
+      if (!base) return [];
       const matches = mibanLimitedBrands.filter(
-        series => series.brand === product.brand
+        series => series.brand === base.brand
       );
       if (matches.length !== 1) return [];
       return [
@@ -156,10 +162,34 @@ export type SupplierScopeResolution =
   | { kind: "denied"; reason: "malformed" | "unknown" | "mixed" }
   | { kind: "series"; seriesKey: string };
 
+/** Identity is fixed by the static product key/brand map. The optional catalog must come
+ * from a trusted server-side reader, never from request ingredients or product snapshots. */
+function supplierItemIdentity(
+  line: Record<string, unknown>,
+  resolvedProducts: readonly LimitedProduct[]
+) {
+  if (typeof line.productKey !== "string" || typeof line.skuId !== "string")
+    return null;
+  const bases = mibanLimitedProducts.filter(base => base.key === line.productKey);
+  const products = resolvedProducts.filter(product => product.key === line.productKey);
+  if (bases.length !== 1 || products.length !== 1) return null;
+  const series = mibanLimitedBrands.filter(series => series.brand === bases[0].brand);
+  const skus = products[0].skus.filter(sku => sku.id === line.skuId);
+  if (series.length !== 1 || skus.length !== 1) return null;
+  return { product: products[0], sku: skus[0], seriesKey: series[0].slug };
+}
+function orderQuantity(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+    ? value
+    : 0;
+}
+
 /** Only exact productKey -> static product -> unique brand slug mapping is authoritative.
+ * Default remains static/strict. Resolved SKU membership does not assert saleability or stock.
  * Never use recipeName, client-supplied brand, checkoutGroupKey or name matching. */
 export function resolveSupplierOrderScope(
-  ingredients: unknown
+  ingredients: unknown,
+  resolvedProducts: readonly LimitedProduct[] = mibanLimitedProducts
 ): SupplierScopeResolution {
   const lines = records(ingredients);
   if (!lines) return { kind: "denied", reason: "malformed" };
@@ -170,22 +200,10 @@ export function resolveSupplierOrderScope(
     return { kind: "denied", reason: "mixed" };
   const keys = new Set<string>();
   for (const line of limited) {
-    const products = mibanLimitedProducts.filter(
-      product => product.key === line.productKey
-    );
-    if (products.length !== 1) return { kind: "denied", reason: "unknown" };
-    if (
-      typeof line.skuId !== "string" ||
-      !products[0].skus.some(sku => sku.id === line.skuId) ||
-      !Number.isSafeInteger(Number(line.quantity)) ||
-      Number(line.quantity) <= 0
-    )
+    const identity = supplierItemIdentity(line, resolvedProducts);
+    if (!identity || !orderQuantity(line.quantity))
       return { kind: "denied", reason: "unknown" };
-    const matches = mibanLimitedBrands.filter(
-      series => series.brand === products[0].brand
-    );
-    if (matches.length !== 1) return { kind: "denied", reason: "unknown" };
-    keys.add(matches[0].slug);
+    keys.add(identity.seriesKey);
   }
   return keys.size === 1
     ? { kind: "series", seriesKey: Array.from(keys)[0] }
@@ -211,7 +229,8 @@ function centsText(value: bigint): string {
 
 /** DTO allowlist: no wallet, commission, adminNote or other ingredient properties. */
 export function parseSupplierOrderItems(
-  ingredients: unknown
+  ingredients: unknown,
+  resolvedProducts: readonly LimitedProduct[] = mibanLimitedProducts
 ): SupplierOrderItemDTO[] {
   return (records(ingredients) ?? []).flatMap(line => {
     if (
@@ -220,12 +239,10 @@ export function parseSupplierOrderItems(
       typeof line.skuId !== "string"
     )
       return [];
-    const product = mibanLimitedProducts.find(
-      product => product.key === line.productKey
-    );
-    const sku = product?.skus.find(sku => sku.id === line.skuId);
-    const quantity = positiveInteger(line.quantity, 0);
-    if (!product || !sku || !quantity) return [];
+    const identity = supplierItemIdentity(line, resolvedProducts);
+    const quantity = orderQuantity(line.quantity);
+    if (!identity || !quantity) return [];
+    const { product, sku } = identity;
     return [
       {
         productKey: product.key,
@@ -285,7 +302,8 @@ export type SupplierOrderSource = {
   shippedAt?: unknown;
 };
 export function toSupplierOrderDTO(
-  order: SupplierOrderSource
+  order: SupplierOrderSource,
+  resolvedProducts: readonly LimitedProduct[] = mibanLimitedProducts
 ): SupplierOrderDTO {
   return {
     id: order.id,
@@ -301,7 +319,7 @@ export function toSupplierOrderDTO(
     trackingNo: order.trackingNo ?? null,
     trackingCompany: order.trackingCompany ?? null,
     shippedAt: order.shippedAt ? supplierTimestamp(order.shippedAt) : null,
-    items: parseSupplierOrderItems(order.ingredients),
+    items: parseSupplierOrderItems(order.ingredients, resolvedProducts),
   };
 }
 
@@ -382,11 +400,7 @@ export function supplierStats(
   };
 }
 export function supplierCsvCell(value: unknown): string {
-  let cell = String(value ?? "");
-  // Defend spreadsheet formula execution even behind whitespace/control characters.
-  if (/^[\s\u0000-\u001f]*[=+@-]/.test(cell) || /^[\t\r\n]/.test(cell))
-    cell = `'${cell}`;
-  return `"${cell.replace(/"/g, '""')}"`;
+  return d26CsvCell(value, { nullText: "", forceText: true });
 }
 export function supplierOrdersCsv(orders: readonly SupplierOrderDTO[]): string {
   const rows: unknown[][] = [

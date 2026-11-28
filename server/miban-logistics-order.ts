@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { d28ShipmentVersion } from "./miban-architecture-d28-version";
 import { getShipmentLogistics, subscribeShipmentLogistics, getLogisticsConfigurationStatus } from "./miban-logistics";
 import type { LogisticsDetails } from "../shared/miban-logistics";
 
@@ -9,6 +10,7 @@ export type LogisticsOrder = {
   trackingCompany: string | null;
   trackingNo: string | null;
   receiverPhone: string | null;
+  logisticsAuditId?: string | null;
 };
 
 export function createOrderLogisticsReader(dependencies: {
@@ -16,6 +18,7 @@ export function createOrderLogisticsReader(dependencies: {
   queryShipment: typeof getShipmentLogistics;
   subscribeShipment: typeof subscribeShipmentLogistics;
   subscriptionEnabled(): boolean;
+  enqueueOwned?(userId: number, orderId: number): Promise<void>;
 }) {
   return async (userId: number, orderId: number): Promise<LogisticsDetails> => {
     // Never allow arbitrary carrier/waybill/phone from a customer's browser.
@@ -28,6 +31,7 @@ export function createOrderLogisticsReader(dependencies: {
       trackingCompany: order.trackingCompany ?? "",
       trackingNo: order.trackingNo ?? "",
       phone: order.receiverPhone ?? undefined,
+      ...(order.logisticsAuditId ? { shipmentVersion: d28ShipmentVersion(String(order.id), order.trackingCompany ?? "", order.trackingNo ?? "", order.logisticsAuditId) } : {}),
     };
     if (!shipment.trackingNo || order.status === "cancelled" || !["shipped", "delivered"].includes(order.status)) {
       return {
@@ -39,10 +43,11 @@ export function createOrderLogisticsReader(dependencies: {
       };
     }
     const details = await dependencies.queryShipment(shipment);
-    // Lazy catch-up for old shipped orders and a failed/missed post-commit subscription.
-    // Failed subscription must never change customer order/receipt or wallet settlement.
+    // Runtime injects D28 durable ownership-checked enqueue, never a provider promise.
+    // Legacy isolated/custom callers keep their original subscribe dependency contract.
     if (dependencies.subscriptionEnabled() && order.status === "shipped" && details.state !== "3") {
-      void dependencies.subscribeShipment(shipment).catch(() => {
+      if (dependencies.enqueueOwned) await dependencies.enqueueOwned(userId, orderId);
+      else void dependencies.subscribeShipment(shipment).catch(() => {
         console.warn("[MibanLogistics] 订阅暂未完成，后续打开详情会重试");
       });
     }
@@ -50,7 +55,7 @@ export function createOrderLogisticsReader(dependencies: {
   };
 }
 
-const projection = "id,userId,status,trackingCompany,trackingNo,receiverPhone";
+const projection = "id,userId,status,trackingCompany,trackingNo,receiverPhone,(SELECT CAST(a.id AS CHAR) FROM miban_supplier_audit a WHERE a.order_id=miban_orders.id AND a.action IN ('ship','correct_tracking') ORDER BY a.id DESC LIMIT 1) AS logisticsAuditId";
 const readMyLogistics = createOrderLogisticsReader({
   async findOwnedOrder(userId, orderId) {
     // Keep the injectable reader independent of legacy database import-time initialization.
@@ -63,6 +68,10 @@ const readMyLogistics = createOrderLogisticsReader({
   queryShipment: getShipmentLogistics,
   subscribeShipment: subscribeShipmentLogistics,
   subscriptionEnabled: () => getLogisticsConfigurationStatus().subscriptionEnabled,
+  enqueueOwned: async (userId, orderId) => {
+    const { mibanD28Service } = await import("./miban-architecture-d28-router");
+    await mibanD28Service.enqueueOwned({ id: userId }, String(orderId));
+  },
 });
 
 export const getMyOrderLogistics = readMyLogistics;
@@ -80,5 +89,6 @@ export async function subscribeFulfilledOrder(orderNo: string): Promise<void> {
     trackingCompany: order.trackingCompany ?? "",
     trackingNo: order.trackingNo,
     phone: order.receiverPhone ?? undefined,
+    ...(order.logisticsAuditId ? { shipmentVersion: d28ShipmentVersion(String(order.id), order.trackingCompany ?? "", order.trackingNo ?? "", order.logisticsAuditId) } : {}),
   });
 }

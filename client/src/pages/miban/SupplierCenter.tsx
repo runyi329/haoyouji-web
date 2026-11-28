@@ -1,3 +1,6 @@
+import { D33SupplierReviews } from "./miban-architecture-d33-reviews";
+import MibanArchitectureD40Disclosure from "./MibanArchitectureD40Disclosure";
+import MibanArchitectureD40RightsPanel from "./MibanArchitectureD40RightsPanel";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "wouter";
 import {
@@ -8,6 +11,7 @@ import {
   Download,
   Eye,
   Loader2,
+  MessageSquare,
   Package,
   Search,
   ShieldCheck,
@@ -19,6 +23,21 @@ import {
 import { trpc } from "@/lib/trpc";
 import { MibanImage } from "./MibanImage";
 import FulfillmentPanel from "./FulfillmentPanel";
+import SupplierProductManagement from "./SupplierProductManagement";
+import MibanAftersalePanel, { MibanAftersaleItemsPanel } from "./MibanAftersalePanel";
+import MerchantProfileEditor from "./MerchantProfileEditor";
+import MibanD06Panel from "./miban-architecture-d06-panel";
+import MibanSettlementPanel from "./MibanSettlementPanel";
+import MibanSettlementStatementsPanel from "./MibanSettlementStatementsPanel";
+import MibanSupplierAnalyticsPanel from "./MibanSupplierAnalyticsPanel";
+import SupplierInventoryPanel from "./SupplierInventoryPanel";
+import D30DispatchPanel from "./miban-architecture-d30-DispatchPanel";
+import MibanD18Panel from "./miban-architecture-d18-panel";
+import MibanOperationsPanel from "./MibanOperationsPanel";
+import MibanD28LogisticsPanel from "./miban-architecture-d28-panel";
+import MibanNotificationInbox from "./MibanNotificationInbox";
+import { MibanOperationFocusNotice, resolveMibanOperationFocus, type MibanOperationFocus } from "./mibanOperationFocus";
+import type { MibanOperationLink } from "@shared/miban-operations";
 import { fulfillmentCandidateFromOrder } from "./fulfillmentModel";
 import type {
   SupplierDTO,
@@ -28,9 +47,9 @@ import type {
 const supplierApi = trpc.supplier;
 const BASE = "/p/proj_hzxm2t";
 const inputClass =
-  "w-full min-w-0 max-w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-orange-400 disabled:opacity-50";
+  "w-full min-h-11 min-w-0 max-w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-[16px] outline-none focus:border-orange-400 disabled:opacity-50";
 const buttonClass =
-  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#FF6900] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#FF6900] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50";
 const cardClass = "min-w-0 rounded-2xl border border-gray-100 bg-white p-4";
 const statuses = [
   { key: "all", label: "全部" },
@@ -38,7 +57,7 @@ const statuses = [
   { key: "confirmed", label: "已确认" },
   { key: "packing", label: "配货中" },
   { key: "shipped", label: "已发货" },
-  { key: "delivered", label: "已收货" },
+  { key: "delivered", label: "已确认收货" },
   { key: "cancelled", label: "已取消" },
 ] as const;
 type SupplierStatus = (typeof statuses)[number]["key"];
@@ -48,7 +67,7 @@ type Filters = {
   keyword?: string;
   status?: SupplierStatus;
 };
-type Tab = "overview" | "products" | "orders";
+type Tab = "overview" | "products" | "orders" | "aftersale" | "profile" | "settlement" | "tasks" | "notifications";
 
 function Notice({
   children,
@@ -161,6 +180,7 @@ function OrderCard({
           </p>
         </div>
       </div>
+      {supplierId && <MibanArchitectureD40Disclosure key={`d40:${supplierId}:${order.id}`} supplierId={String(supplierId)} orderIds={[String(order.id)]} />}
       {(order.trackingNo || order.trackingCompany) && (
         <div className="rounded-xl bg-orange-50/50 p-3 text-xs leading-5">
           <p className="break-words text-gray-600">
@@ -199,6 +219,7 @@ function OrderCard({
           </span>
         )}
       </div>
+      <D30DispatchPanel key={`d30-order:${supplierId ?? "platform"}:${order.id}`} orderId={String(order.id)} supplierId={supplierId} readOnly={readonly} />
       {shippingOpen && canShip && (
         <FulfillmentPanel
           orders={[fulfillmentCandidateFromOrder(order)!]}
@@ -217,19 +238,26 @@ function OrderCard({
 function SupplierWorkspace({
   supplier,
   isAdmin,
+  authorizationReady,
+  actorId,
 }: {
   supplier: SupplierDTO;
   isAdmin: boolean;
+  authorizationReady: boolean;
+  actorId: number;
 }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [readonlyReview, setReadonlyReview] = useState(true);
   const readonly = isAdmin ? readonlyReview : !supplier.active;
+  const [settlementView, setSettlementView] = useState<"orders" | "period">("orders");
+  const [aftersaleItemOrderId, setAftersaleItemOrderId] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [keyword, setKeyword] = useState("");
   const [filters, setFilters] = useState<Filters>({ status: "all" });
   const [filterError, setFilterError] = useState("");
   const [notice, setNotice] = useState("");
+  const [operationFocus, setOperationFocus] = useState<MibanOperationFocus | null>(null);
   const [exportError, setExportError] = useState("");
   const [exporting, setExporting] = useState(false);
   const queryInput = { supplierId: supplier.id, filters };
@@ -261,6 +289,7 @@ function SupplierWorkspace({
     void workspace.refetch();
   }
   async function exportCsv() {
+    if (operationFocus) { setExportError("当前已定位单笔订单；请先点击查看全部，再按筛选范围导出。"); return; }
     if (exporting) return;
     setExporting(true);
     setExportError("");
@@ -288,7 +317,19 @@ function SupplierWorkspace({
       setExporting(false);
     }
   }
+  const serviceStatus = trpc.mibanD10.myStatus.useQuery({ supplierId: String(supplier.id) }, { enabled: authorizationReady, retry: false });
+  const limitedService = !isAdmin && (serviceStatus.error || !serviceStatus.data || serviceStatus.data.stopped);
   const data = workspace.data;
+  const profileReady = authorizationReady && workspace.isSuccess && !workspace.error && !workspace.isFetching && data?.supplier.id === supplier.id && (isAdmin || (supplier.active && data.supplier.active === true));
+  const visibleOrders = (data?.orders ?? []).filter(order => !operationFocus || operationFocus.tab !== "orders" || order.id === operationFocus.orderId);
+  function navigateOperation(link: MibanOperationLink) {
+    if (!profileReady) return;
+    const focus = resolveMibanOperationFocus(link, isAdmin ? "platform" : "supplier", supplier.id);
+    if (!focus) return;
+    setDateFrom(""); setDateTo(""); setKeyword(""); setFilters({ status: "all" }); setFilterError("");
+    if (focus.tab === "aftersale") setAftersaleItemOrderId(String(focus.orderId));
+    setOperationFocus(focus); setTab(focus.tab);
+  }
   return (
     <div className="min-w-0 space-y-4">
       {isAdmin && (
@@ -311,6 +352,7 @@ function SupplierWorkspace({
           </label>
         </div>
       )}
+      {limitedService && <Notice>已停止新销售或服务权限待核对。仅可处理本人范围与期限内的旧单；原卖家不变，不表示平台已自动接管。{serviceStatus.error?.message}</Notice>}
       {!supplier.active && (
         <Notice>当前供货商已停用。展示与操作权限以服务端校验为准。</Notice>
       )}
@@ -320,8 +362,13 @@ function SupplierWorkspace({
             { key: "overview", label: "销售概览", icon: BarChart3 },
             { key: "products", label: "商品目录", icon: Package },
             { key: "orders", label: "供货订单", icon: ClipboardList },
+            { key: "aftersale", label: "售后处理", icon: MessageSquare },
+            { key: "profile", label: "经营档案", icon: ShieldCheck },
+            { key: "settlement", label: "应结账本", icon: BarChart3 },
+            { key: "tasks", label: "统一待办", icon: ClipboardList },
+            { key: "notifications", label: "站内通知", icon: MessageSquare },
           ] as const
-        ).map(item => (
+        ).filter(item => !limitedService || ["orders", "aftersale", "settlement"].includes(item.key)).map(item => (
           <button
             type="button"
             key={item.key}
@@ -333,7 +380,7 @@ function SupplierWorkspace({
           </button>
         ))}
       </div>
-      {tab !== "products" && (
+      {(!limitedService && tab === "overview" || tab === "orders") && (
         <form onSubmit={applyFilters} className={`${cardClass} space-y-3`}>
           <p className="text-xs font-semibold text-gray-600">
             日期与订单关键词筛选
@@ -346,7 +393,7 @@ function SupplierWorkspace({
                 aria-label="开始日期"
                 value={dateFrom}
                 onChange={event => setDateFrom(event.target.value)}
-                className={`${inputClass} mt-1 appearance-none px-2 text-xs`}
+                className={`${inputClass} mt-1 appearance-none px-2`}
                 style={{ minWidth: 0 }}
               />
             </label>
@@ -357,7 +404,7 @@ function SupplierWorkspace({
                 aria-label="结束日期"
                 value={dateTo}
                 onChange={event => setDateTo(event.target.value)}
-                className={`${inputClass} mt-1 appearance-none px-2 text-xs`}
+                className={`${inputClass} mt-1 appearance-none px-2`}
                 style={{ minWidth: 0 }}
               />
             </label>
@@ -368,7 +415,7 @@ function SupplierWorkspace({
               value={keyword}
               maxLength={100}
               onChange={event => setKeyword(event.target.value)}
-              placeholder="订单号 / 收货人 / 下单人"
+              placeholder="订单号 / 商品名称"
               aria-label="订单关键词"
               className={`${inputClass} pl-9`}
             />
@@ -409,7 +456,37 @@ function SupplierWorkspace({
           </div>
         </form>
       )}
-      {workspace.error ? (
+      {tab === "aftersale" && <MibanAftersalePanel
+        key={`aftersale:${supplier.id}`}
+        mode="supplier"
+        supplierId={supplier.id}
+        ready={workspace.isSuccess && !workspace.error && !workspace.isFetching && (isAdmin || (supplier.active && data?.supplier.active === true))}
+        readonly={isAdmin || readonly}
+        onChanged={changed}
+        focusedOrderId={operationFocus?.tab === "aftersale" ? operationFocus.orderId : undefined}
+        focusedCaseId={operationFocus?.tab === "aftersale" ? operationFocus.caseId : undefined}
+        onClearFocus={() => setOperationFocus(null)}
+      />}
+      {tab === "aftersale" && <div className={`${cardClass} space-y-3`}>
+        <label className="block text-xs leading-6">已发货商品售后 / 同款补发订单<select aria-label="商家已发货售后订单" value={aftersaleItemOrderId} disabled={!profileReady} className={inputClass} onChange={event => setAftersaleItemOrderId(event.target.value)}>
+          <option value="">请选择当前商家的具体已发货订单</option>
+          {profileReady && data?.orders.filter(order => ["shipped", "delivered"].includes(order.status)).map(order => <option key={order.id} value={String(order.id)}>{order.orderNo} · {order.userName || order.userUsername || "买家"}</option>)}
+        </select></label>
+        {profileReady && data?.orders.some(order => String(order.id) === aftersaleItemOrderId && ["shipped", "delivered"].includes(order.status)) ? <MibanAftersaleItemsPanel key={`items:${actorId}:${supplier.id}:${aftersaleItemOrderId}`} actorId={actorId} ready={profileReady} supplierId={supplier.id} mode="supplier" orderId={aftersaleItemOrderId} readOnly={isAdmin || readonly} onChanged={changed} /> : <Notice>只处理明确选择的当前商家订单；缺真实逐行付款证据的历史订单须由平台核对。</Notice>}
+      </div>}
+      {tab === "settlement" && <div className="min-w-0 space-y-3">
+        <div className="grid grid-cols-2 gap-2" aria-label="商家结算视图">
+          <button type="button" className={buttonClass} aria-pressed={settlementView === "orders"} onClick={() => setSettlementView("orders")}>逐单应结账本</button>
+          <button type="button" className={buttonClass} aria-pressed={settlementView === "period"} onClick={() => setSettlementView("period")}>周期冻结对账单</button>
+        </div>
+        {settlementView === "orders" ? <MibanSettlementPanel key={`settlement:${actorId}:${supplier.id}`} mode={isAdmin ? "platform" : "supplier"} actorId={actorId} supplierId={supplier.id} ready={profileReady} readonly onChanged={changed} /> : <MibanSettlementStatementsPanel key={`statements:${actorId}:${supplier.id}`} mode={isAdmin ? "platform" : "supplier"} actorId={actorId} supplierId={supplier.id} ready={profileReady} readOnly={isAdmin || readonly} />}
+      </div>}
+      {tab === "tasks" && !limitedService && <MibanOperationsPanel key={`tasks:${actorId}:${supplier.id}`} mode={isAdmin ? "platform" : "supplier"} actorId={actorId} supplierId={supplier.id} ready={profileReady} readonly={isAdmin || readonly} onNavigate={navigateOperation} onChanged={changed} />}
+      {tab === "tasks" && profileReady && !limitedService && <MibanD28LogisticsPanel key={`d28:${actorId}:${supplier.id}`} supplierId={String(supplier.id)} readonly={readonly} />}
+      {tab === "notifications" && !limitedService && <MibanNotificationInbox key={`notifications:${actorId}:${supplier.id}`} mode={isAdmin ? "platform" : "supplier"} actorId={actorId} supplierId={supplier.id} ready={profileReady} readonly={isAdmin || readonly} onNavigate={navigateOperation} />}
+      {tab === "notifications" && profileReady && !isAdmin && !limitedService && <MibanArchitectureD40RightsPanel key={`d40-rights:${actorId}:${supplier.id}`} mode="supplier" supplierId={String(supplier.id)} />}
+      {tab === "products" && workspace.error && <Notice error>供货商工作台读取失败：{workspace.error.message}。商品操作暂不可用，已有编辑草稿保留。</Notice>}
+      {workspace.error && tab !== "products" ? (
         <div className="space-y-3">
           <Notice error>
             供货商工作台读取失败：{workspace.error.message}
@@ -423,7 +500,7 @@ function SupplierWorkspace({
             重新读取
           </button>
         </div>
-      ) : workspace.isLoading ? (
+      ) : workspace.isLoading && tab !== "products" ? (
         <p
           role="status"
           className="flex items-center justify-center gap-2 py-12 text-sm text-gray-400"
@@ -432,7 +509,7 @@ function SupplierWorkspace({
           加载真实供货数据…
         </p>
       ) : (
-        data && (
+        (data || tab === "products") && (
           <>
             {workspace.isFetching && (
               <p role="status" className="text-xs text-gray-400">
@@ -440,8 +517,17 @@ function SupplierWorkspace({
               </p>
             )}
             {notice && <Notice>{notice}</Notice>}
-            {tab === "overview" && (
+            {tab === "profile" && !limitedService && (profileReady ? (
               <>
+                <MerchantProfileEditor key={`profile:${supplier.id}`} supplierId={supplier.id} mode="self" />
+                <MibanD06Panel key={`d06:${actorId}:${supplier.id}`} supplierId={String(supplier.id)} mode="self" />
+              </>
+            ) : (
+              <Notice>正在确认当前供货商授权与经营档案读取权限，确认完成前不展示档案。</Notice>
+            ))}
+            {tab === "overview" && data && !limitedService && (
+              <>
+                <MibanSupplierAnalyticsPanel key={`analytics:${actorId}:${supplier.id}`} actorId={String(actorId)} supplierId={String(supplier.id)} ready={profileReady} readOnly />
                 <div className="rounded-2xl bg-[#FF6900] p-5 text-white">
                   <p className="text-xs text-orange-100">
                     销售额 · 服务端统计 · 当前筛选范围
@@ -482,12 +568,13 @@ function SupplierWorkspace({
                 </Notice>
               </>
             )}
-            {tab === "products" && (
-              <>
-                <Notice>
-                  仅可读取当前供货商的商品与规格目录。价格、库存和在售状态不可在此修改。
-                </Notice>
-                {data.products.length === 0 ? (
+            {tab === "products" && !limitedService && (
+              <SupplierProductManagement
+                supplierId={supplier.id}
+                ready={supplier.active === true && workspace.isSuccess && !workspace.error && !workspace.isFetching && data?.supplier.active === true}
+                products={data?.products ?? []}
+              >
+                {!data?.products.length ? (
                   <Empty text="当前供货商暂无已归属商品，请联系管理员配置精选系列。" />
                 ) : (
                   data.products.map(product => (
@@ -556,59 +643,64 @@ function SupplierWorkspace({
                     </article>
                   ))
                 )}
-              </>
+              </SupplierProductManagement>
             )}
-            {tab === "orders" && (
+            {tab === "products" && !limitedService && <SupplierInventoryPanel key={`inventory:${actorId}:${supplier.id}`} actorId={String(actorId)} supplierId={String(supplier.id)} ready={profileReady} readOnly={isAdmin || readonly} admin={isAdmin} />}
+            {tab === "products" && !limitedService && <D33SupplierReviews key={`d33-reviews:${actorId}:${supplier.id}`} actorId={String(actorId)} supplierId={String(supplier.id)} ready={profileReady} readOnly={isAdmin || readonly} />}
+            {tab === "products" && !limitedService && <MibanD18Panel key={`d18-inventory:${actorId}:${supplier.id}`} actorId={String(actorId)} supplierId={String(supplier.id)} ready={profileReady} readOnly={isAdmin || readonly} />}
+            {tab === "orders" && data && (
               <>
+                <MibanOperationFocusNotice orderId={operationFocus?.tab === "orders" ? operationFocus.orderId : undefined} onClear={() => setOperationFocus(null)} />
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs text-gray-500">
-                    当前订单 {data.orders.length} 笔 · 统计{" "}
+                    当前订单 {visibleOrders.length} 笔 · 统计{" "}
                     {data.stats.orderCount} 笔
                   </p>
                   <button
                     type="button"
-                    disabled={exporting || workspace.isFetching}
+                    disabled={exporting || workspace.isFetching || operationFocus !== null}
                     onClick={() => void exportCsv()}
                     className="flex shrink-0 items-center gap-1 rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-semibold text-orange-600"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    {exporting ? "导出中…" : "导出 CSV"}
+                    {exporting ? "导出中…" : "导出脱敏 CSV"}
                   </button>
                 </div>
                 <p className="text-[11px] leading-5 text-gray-400">
                   导出由供货商专用接口按当前供货商与筛选条件生成，不调用全站订单接口。
                 </p>
                 {exportError && <Notice error>{exportError}</Notice>}
+                <MibanArchitectureD40Disclosure key={`d40-export:${actorId}:${supplier.id}:${JSON.stringify(filters)}`} supplierId={String(supplier.id)} orderIds={visibleOrders.map(o => String(o.id))} allowExport />
                 {readonly ? (
                   <Notice>
-                    当前为只读模式。管理员可在上方主动启用物流操作；停用只禁止商家操作，管理员仍可接手处理订单。
+                    当前为只读模式。管理员可按本人平台职责人工介入；商家停新单不会恢复销售全权，也不表示旧单已经自动接管。
                   </Notice>
                 ) : (
                   <FulfillmentPanel
-                    key={`fulfillment:${supplier.id}:${JSON.stringify(filters)}`}
-                    orders={data.orders.map(
+                    key={`fulfillment:${supplier.id}:${JSON.stringify(filters)}:${operationFocus?.orderId ?? "all"}`}
+                    orders={visibleOrders.map(
                       order => fulfillmentCandidateFromOrder(order)!
                     )}
                     supplierId={isAdmin ? undefined : supplier.id}
-                    scopeKey={`supplier:${supplier.id}:${JSON.stringify(filters)}`}
+                    scopeKey={`supplier:${supplier.id}:${JSON.stringify(filters)}:${operationFocus?.orderId ?? "all"}`}
                     onChanged={changed}
                   />
                 )}
-                {data.orders.length === 0 ? (
+                {visibleOrders.length === 0 ? (
                   <Empty text="当前筛选范围内没有供货订单，可调整日期、状态或关键词。" />
                 ) : (
-                  data.orders.map(order => (
+                  visibleOrders.map(order => (
                     <OrderCard
                       key={order.id}
                       order={order}
-                      supplierId={isAdmin ? undefined : supplier.id}
+                      supplierId={supplier.id}
                       readonly={readonly}
                       onChanged={changed}
                     />
                   ))
                 )}
                 <Notice>
-                  已取消、已收货订单只读。本中心不提供取消、退款、删除或任何钱包、佣金操作。
+                  已取消、已收货订单只读。订单页不提供取消、删除或钱包、佣金操作。未发货整单退款仅在售后页按真实申请处理。
                 </Notice>
               </>
             )}
@@ -655,10 +747,11 @@ export default function SupplierCenter() {
             供货商中心
           </h1>
           <p className="mt-0.5 text-[11px] text-gray-400">
-            独立供货授权 · 销售与物流工作台
+            独立供货授权 · 销售、物流与售后工作台
           </p>
         </div>
       </div>
+      {me.data?.id && !me.error && !me.isFetching && <Link href={`${BASE}/supervision`} className="flex min-h-11 items-center rounded-xl bg-orange-50 p-3 text-sm font-semibold text-orange-600">本人商家告知与申诉（原停用商家仍可申诉）</Link>}
       {me.error ? (
         <Notice error>本人账户读取失败：{me.error.message}</Notice>
       ) : me.isLoading ? (
@@ -761,6 +854,8 @@ export default function SupplierCenter() {
                     key={`${me.data.id}-${selected.id}`}
                     supplier={selected}
                     isAdmin={access.data.isAdmin}
+                    authorizationReady={validAccess && !me.isFetching && !access.isFetching}
+                    actorId={me.data.id}
                   />
                 ) : (
                   <Empty text="请先选择一个已授权供货商，再查看真实销售、商品及订单数据。" />

@@ -1,6 +1,7 @@
+import { normalizeD29Correction, type D29CorrectionFields, type D29CorrectionAudit } from "./miban-architecture-d29-correction";
 // The root tRPC namespace is supplier.fulfillmentPreview / supplier.fulfillmentApply.
 export type FulfillmentMode = "ship" | "correct";
-export type FulfillmentRow = {
+export type FulfillmentRow = D29CorrectionFields & {
   orderNo: string;
   trackingCompany: string;
   trackingNo: string;
@@ -20,6 +21,7 @@ export type FulfillmentOrderDTO = {
   trackingCompany: string | null;
   trackingNo: string | null;
   shippedAt: string | null;
+  latestCorrection?: D29CorrectionAudit | null;
 };
 export type FulfillmentPreviewRow = FulfillmentRow & {
   index: number;
@@ -42,6 +44,7 @@ export type FulfillmentApplyResult = {
   index: number;
   orderNo: string;
   success: boolean;
+  outcome?: "unknown" | "failed";
   error?: string;
 };
 export type FulfillmentApplyOutput = {
@@ -125,5 +128,6 @@ export function normalizeFulfillmentRow(row: FulfillmentRow): FulfillmentRow {
     orderNo: row.orderNo.trim(),
     trackingCompany: normalizeTrackingCompany(row.trackingCompany),
     trackingNo: normalizeTrackingNo(row.trackingNo),
+    ...normalizeD29Correction(row),
   };
 }

@@ -1,3 +1,5 @@
+import { D29CorrectionEditor, D29LatestCorrection } from "./miban-architecture-d29-correction";
+import { D29_CORRECTION_NOTICE, D29_CSV_COMPATIBILITY } from "@shared/miban-architecture-d29-correction";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { MIBAN_D31_SINGLE_PACKAGE_NOTICE } from "@shared/miban-architecture-d31";
+import { D27LogisticsCapability } from "./miban-architecture-d27-capability";
 import {
   applyFulfillmentBatches,
   FULFILLMENT_CARRIERS,
@@ -275,11 +279,7 @@ export default function FulfillmentPanel({
     setProgress(0);
     try {
       const rows = await previewFulfillmentBatches(
-        checked.map(({ orderNo, trackingCompany, trackingNo }) => ({
-          orderNo,
-          trackingCompany,
-          trackingNo,
-        })),
+        checked.map(({ error: _error, line: _line, ...row }) => row),
         async rows => {
           if (token !== generation.current)
             throw new Error("身份/筛选已改变，本轮预览已失效");
@@ -319,6 +319,7 @@ export default function FulfillmentPanel({
       trackingCompany: row.trackingCompany,
       trackingNo: row.trackingNo,
       revision: row.revision!,
+      correctionReason: row.correctionReason, correctionKind: row.correctionKind, platformReviewNote: row.platformReviewNote,
     }));
     const result = await applyFulfillmentBatches(
       rows,
@@ -418,9 +419,11 @@ export default function FulfillmentPanel({
           <p className="break-words rounded-xl bg-orange-50 p-3 text-[11px] leading-5 text-orange-700">
             {mode === "ship"
               ? "正常发货不覆盖已有运单；取消、已收货不可发货。"
-              : "仅更正已发货订单，保留首次发货与自动收货时间。"}{" "}
+              : D29_CORRECTION_NOTICE}{" "}
             最多500笔，分100笔服务端预览并核验版本；确认后才真正提交。
+            {MIBAN_D31_SINGLE_PACKAGE_NOTICE}
           </p>
+          <D27LogisticsCapability />
           {!single && (
             <>
               <p className="text-[11px] leading-5 text-gray-500">
@@ -608,7 +611,7 @@ export default function FulfillmentPanel({
                   导入 XLSX / UTF-8 CSV
                 </button>
                 <p className="text-[11px] leading-5 text-gray-400">
-                  CSV最大1MB，XLSX最大5MB，仅一张工作表、最多500行。按表头匹配，不按固定列。拒绝公式、科学计数或丢失精度的长数字、宏及不安全压缩包；单号务必设置文本。
+                  {D29_CSV_COMPATIBILITY} CSV最大1MB，XLSX最大5MB，仅一张工作表、最多500行。按表头匹配，不按固定列。拒绝公式、科学计数或丢失精度的长数字、宏及不安全压缩包；单号务必设置文本。
                 </p>
                 <label className="block min-w-0 text-xs text-gray-500">
                   或粘贴带表头CSV
@@ -742,6 +745,11 @@ export default function FulfillmentPanel({
                           className={`${inputClass} mt-1 font-mono`}
                         />
                       </label>
+                      <D27LogisticsCapability company={row.trackingCompany} trackingNo={row.trackingNo} />
+                      {mode === "correct" && <>
+                        <D29CorrectionEditor row={row} disabled={locked} onChange={fields => setPlan(drafts.map((draft, i) => i === index ? { ...draft, ...fields, error: undefined } : draft))} />
+                        <D29LatestCorrection orderNo={row.orderNo} supplierId={supplierId} />
+                      </>}
                       {row.error && (
                         <p role="alert" className="break-words text-red-600">
                           {row.error}
@@ -832,6 +840,8 @@ export default function FulfillmentPanel({
                       新：{row.trackingCompany} ·{" "}
                       <span className="break-all">{row.trackingNo}</span>
                     </p>
+                    {mode === "correct" && <p className="break-words text-orange-700">本次原因：{row.correctionReason} · 类型：{row.correctionKind ?? "entry_error"}{row.platformReviewNote ? ` · 平台复核：${row.platformReviewNote}` : ""}</p>}
+                    {mode === "correct" && row.order?.latestCorrection && <p className="break-words text-gray-500">最近纠正：{row.order.latestCorrection.reason ?? "历史原因未留存，待核对"}</p>}
                     <p
                       className={
                         row.ok ? "text-green-700" : "break-words text-red-600"
@@ -860,7 +870,7 @@ export default function FulfillmentPanel({
                 <span className="min-w-0 break-words">
                   我已按订单号逐笔核对服务端客户、地址、旧新物流，确认本次是「
                   {mode === "ship" ? "正常发货" : "更正已发货物流"}
-                  」。粘贴单号与对应客户一致。
+                  」。粘贴单号与对应客户一致。{mode === "correct" ? "已核对具体原因；期限不重置，真实重寄不覆盖首发运单。" : ""}
                 </span>
               </label>
               <button

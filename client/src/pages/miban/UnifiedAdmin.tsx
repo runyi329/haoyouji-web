@@ -1,3 +1,4 @@
+import { D26_TEXT_IMPORT_GUIDANCE } from "@shared/miban-architecture-d26-export";
 import { MibanImage } from "./MibanImage";
 // @ts-nocheck
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -11,11 +12,29 @@ import InventoryPanel from "./InventoryPanel";
 import LimitedProductsPanel from "./LimitedProductsPanel";
 import SupplierAdminPanel from "./SupplierAdminPanel";
 import FulfillmentPanel from "./FulfillmentPanel";
+import MibanAftersalePanel from "./MibanAftersalePanel";
+import { D05ProblemsPanel } from "./miban-architecture-d05-problems";
+import MibanAdminSettlementWorkspace from "./MibanAdminSettlementWorkspace";
+import MibanOperationsPanel from "./MibanOperationsPanel";
+import MibanD28LogisticsPanel from "./miban-architecture-d28-panel";
+import MibanNotificationInbox from "./MibanNotificationInbox";
+import MibanAdminPhase3Workspace from "./MibanAdminPhase3Workspace";
+import MibanLegacyReconciliationPanel from "./MibanLegacyReconciliationPanel";
+import MibanOperationsHealthPanel from "./MibanOperationsHealthPanel";
+import MibanArchitectureD34Panel from "./mibanArchitecture-d34-Panel";
+import MibanArchitectureD22Panel from "./miban-architecture-d22-panel";
+import MibanArchitectureD08ReleasePanel from "./miban-architecture-d08-release-panel";
+import { MibanArchitectureD04ReceiptExtension } from "./MibanArchitectureD04Receipt";
+import type { MibanHealthNavigation } from "@shared/miban-operations-health";
+import { MibanOperationFocusNotice, resolveMibanOperationFocus, type MibanOperationFocus } from "./mibanOperationFocus";
+import type { MibanOperationLink } from "@shared/miban-operations";
 import { fulfillmentCandidateFromOrder, type FulfillmentCandidate } from "./fulfillmentModel";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { formatMibanPaymentSummary, getMibanOrderWalletPaymentSummary } from "@shared/miban-wallet-payment";
 import { MibanOrderInvoiceDetails } from "./MibanOrderInvoiceDetails";
 import { MibanOrderBenefitsDetails } from "./MibanOrderBenefitsDetails";
+import { D17OrderArchive } from "./MibanArchitecture-d17-Archive";
+import MibanSellerInfo from "./MibanSellerInfo";
 import {
   Package,
   Wheat,
@@ -178,7 +197,7 @@ const ORDER_STATUS_OPTIONS = [
   { value: "confirmed", label: "已确认" },
   { value: "packing", label: "打包中" },
   { value: "shipped", label: "已发货" },
-  { value: "delivered", label: "已送达" },
+  { value: "delivered", label: "已确认收货" },
   { value: "cancelled", label: "已取消" },
 ];
 const STATUS_COLORS: Record<string, string> = {
@@ -190,7 +209,7 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: "text-red-500 bg-red-50",
 };
 
-function OrdersPanel() {
+function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; onClearFocus?: () => void }) {
   const { data: orders, isLoading, refetch } = mtrpc.order.allOrders.useQuery(undefined, {
     refetchOnWindowFocus: true, refetchInterval: 60_000,
     refetchIntervalInBackground: false, staleTime: 15_000,
@@ -277,10 +296,11 @@ function OrdersPanel() {
 
   // 导出CSV
   const utils = mtrpc.useUtils();
-  async function handleExport() {
+  async function handleExport(mode: "human" | "machine_logistics" = "human") {
     setExportLoading(true);
     try {
       const result = await utils.order.exportOrders.fetch({
+        mode,
         status: filterStatus === "all" ? undefined : filterStatus,
         startDate: filterStartDate || undefined,
         endDate: filterEndDate || undefined,
@@ -295,16 +315,17 @@ function OrdersPanel() {
         return;
       }
       const bom = "\uFEFF";
-      const blob = new Blob([bom + result.csv], {
+      const blob = new Blob([result.csv.startsWith(bom) ? result.csv : bom + result.csv], {
         type: "text/csv;charset=utf-8;",
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `米伴订单_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `米伴订单_${mode}_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       toast.success(`已导出 ${result.count} 笔订单`);
+      toast.info(D26_TEXT_IMPORT_GUIDANCE, { duration: 12000 });
     } catch (e: any) {
       toast.error(e.message ?? "导出失败");
     } finally {
@@ -371,7 +392,7 @@ function OrdersPanel() {
     );
 
   // 先应用搜索和高级筛选，顶部各状态统计与列表共用同一筛选口径。
-  const safeOrders = orders ?? [];
+  const safeOrders = (orders ?? []).filter((order: { id: number }) => focusedOrderId === undefined || order.id === focusedOrderId);
 
   // 日期筛选与卡片上的北京时间一致，起止日期均包含当天完整时间。
   let dateFilteredOrders = safeOrders;
@@ -535,7 +556,7 @@ function OrdersPanel() {
     },
     {
       key: "delivered",
-      label: "已送达",
+      label: "已确认收货",
       count: countDelivered,
       color: "#6b7280",
       bg: "#f5f5f5",
@@ -570,6 +591,7 @@ function OrdersPanel() {
 
   return (
     <div className="min-w-0 space-y-2">
+      <MibanOperationFocusNotice orderId={focusedOrderId} onClear={onClearFocus} />
       <div id="admin-fulfillment" className="min-w-0"><FulfillmentPanel
         key={fulfillmentScope}
         orders={fulfillmentCandidates}
@@ -657,7 +679,7 @@ function OrdersPanel() {
         </button>
         {/* 导出按鈕 */}
         <button
-          onClick={handleExport}
+          onClick={() => void handleExport("human")}
           disabled={exportLoading}
           className="flex-shrink-0 p-2.5 rounded-xl border border-gray-200 bg-white text-gray-500 hover:border-orange-300 hover:text-orange-500 transition-colors"
           title="导出 CSV"
@@ -667,6 +689,12 @@ function OrdersPanel() {
           ) : (
             <Download className="w-3.5 h-3.5" />
           )}
+        </button>
+        <button type="button" disabled={exportLoading}
+          onClick={() => void handleExport("machine_logistics")}
+          className="flex-shrink-0 rounded-xl border border-gray-200 p-2 text-xs"
+          title="机器物流固定CSV，不用于表格软件往返；编辑回传请用履约中心的文本XLSX">
+          机器物流CSV
         </button>
         {/* 上传快递单号按鈕 */}
         <button
@@ -1095,6 +1123,8 @@ function OrdersPanel() {
 
             <MibanOrderInvoiceDetails invoiceRequest={order.invoiceRequest} />
             <MibanOrderBenefitsDetails order={order} />
+            <D17OrderArchive key={`d17-admin-order:${order.id}`} orderId={String(order.id)} />
+            <MibanSellerInfo orderId={order.id} className="mt-2 border-t border-gray-100 pt-2.5" />
 
             <div className="mt-2 flex items-stretch justify-between gap-2 border-t border-gray-100 pt-2.5">
               <div className="min-w-0 flex-1 space-y-1 text-[11px] leading-4">
@@ -4977,7 +5007,14 @@ type AdminTabKey =
   | "aftersale"
   | "teamOrders"
   | "benefits"
-  | "suppliers";
+  | "suppliers"
+  | "settlement"
+  | "tasks"
+  | "notifications"
+  | "legacyEvidence"
+  | "operationsHealth"
+  | "architectureD08Release"
+  | "accountD22";
 
 // ─── 待结算佣金面板 ─────────────────────────────────────────────────────
 function PendingCommissionsPanel() {
@@ -5158,226 +5195,6 @@ function PendingCommissionsPanel() {
   );
 }
 
-// ─── 售后管理面板 ────────────────────────────────────────────────────────────
-const AFTERSALE_TYPE_LABELS: Record<string, string> = {
-  refund: "退款",
-  exchange: "换货",
-  complaint: "投诉",
-};
-const AFTERSALE_STATUS_COLORS: Record<string, string> = {
-  pending: "text-amber-600 bg-amber-50",
-  approved: "text-blue-600 bg-blue-50",
-  rejected: "text-red-500 bg-red-50",
-  completed: "text-green-600 bg-green-50",
-};
-const AFTERSALE_STATUS_LABELS: Record<string, string> = {
-  pending: "待处理",
-  approved: "已审批",
-  rejected: "已拒绝",
-  completed: "已完成",
-};
-
-function AftersalePanel() {
-  const {
-    data: requests,
-    isLoading,
-    refetch,
-  } = mtrpc.aftersale.allRequests.useQuery();
-  const processMut = mtrpc.aftersale.process.useMutation({
-    onSuccess: () => {
-      toast.success("处理成功");
-      refetch();
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [expandedId, setExpandedId] = useState<number | null>(null);
-  const [replyInputs, setReplyInputs] = useState<Record<number, string>>({});
-  const [refundInputs, setRefundInputs] = useState<Record<number, string>>({});
-
-  const filtered = (requests ?? []).filter(
-    (r: any) => filterStatus === "all" || r.status === filterStatus
-  );
-  const countPending = (requests ?? []).filter(
-    (r: any) => r.status === "pending"
-  ).length;
-
-  return (
-    <div className="space-y-3">
-      {/* 汇总卡片 */}
-      <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-[11px] text-gray-400">售后申请总数</p>
-            <p className="text-[22px] font-bold text-black">
-              {(requests ?? []).length}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-[11px] text-gray-400">待处理</p>
-            <p className="text-[22px] font-bold" style={{ color: "#FF6900" }}>
-              {countPending}
-            </p>
-          </div>
-        </div>
-      </div>
-      {/* 状态筛选 */}
-      <div
-        className="flex gap-1.5 overflow-x-auto pb-0.5"
-        style={{ scrollbarWidth: "none" }}
-      >
-        {["all", "pending", "approved", "rejected", "completed"].map(s => (
-          <button
-            key={s}
-            onClick={() => setFilterStatus(s)}
-            className="flex-shrink-0 text-[11px] font-medium px-3 py-1.5 rounded-full border transition-colors"
-            style={{
-              background: filterStatus === s ? "#FF6900" : "#fff",
-              color: filterStatus === s ? "#fff" : "#6b7280",
-              borderColor: filterStatus === s ? "#FF6900" : "#e5e7eb",
-            }}
-          >
-            {s === "all" ? "全部" : AFTERSALE_STATUS_LABELS[s]}
-          </button>
-        ))}
-      </div>
-      {/* 列表 */}
-      {isLoading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-24 bg-gray-100 rounded-xl animate-pulse"
-            />
-          ))}
-        </div>
-      ) : !filtered.length ? (
-        <div className="text-center py-16 text-gray-300 text-[13px]">
-          暂无售后申请
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {(filtered as any[]).map((r: any) => (
-            <div
-              key={r.id}
-              className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden"
-            >
-              <div
-                className="px-4 py-3 cursor-pointer"
-                onClick={() => setExpandedId(expandedId === r.id ? null : r.id)}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-orange-50 text-orange-600">
-                        {AFTERSALE_TYPE_LABELS[r.type] ?? r.type}
-                      </span>
-                      <span
-                        className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${AFTERSALE_STATUS_COLORS[r.status] ?? "text-gray-500 bg-gray-100"}`}
-                      >
-                        {AFTERSALE_STATUS_LABELS[r.status] ?? r.status}
-                      </span>
-                    </div>
-                    <p className="text-[12px] font-semibold text-black truncate">
-                      {r.orderNo}
-                    </p>
-                    <p className="text-[11px] text-gray-400 truncate">
-                      {r.reason}
-                    </p>
-                  </div>
-                  <div className="text-right flex-shrink-0">
-                    <p className="text-[11px] text-gray-400">
-                      {r.userName ?? "用户"}
-                    </p>
-                    <p className="text-[10px] text-gray-300">
-                      {new Date(r.createdAt).toLocaleDateString("zh-CN")}
-                    </p>
-                  </div>
-                </div>
-              </div>
-              {/* 展开处理区 */}
-              {expandedId === r.id && (
-                <div className="border-t border-gray-50 px-4 py-3 bg-gray-50/50 space-y-2">
-                  {r.adminReply && (
-                    <p className="text-[11px] text-gray-500">
-                      审批回复：{r.adminReply}
-                    </p>
-                  )}
-                  <input
-                    value={replyInputs[r.id] ?? ""}
-                    onChange={e =>
-                      setReplyInputs(p => ({ ...p, [r.id]: e.target.value }))
-                    }
-                    placeholder="回复内容（可选）"
-                    className="w-full text-[11px] border border-gray-200 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:border-orange-300"
-                  />
-                  <input
-                    type="number"
-                    value={refundInputs[r.id] ?? ""}
-                    onChange={e =>
-                      setRefundInputs(p => ({ ...p, [r.id]: e.target.value }))
-                    }
-                    placeholder="退款金额（可选）"
-                    className="w-full text-[11px] border border-gray-200 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:border-orange-300"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() =>
-                        processMut.mutate({
-                          id: r.id,
-                          status: "approved",
-                          adminReply: replyInputs[r.id] || undefined,
-                          refundAmount: refundInputs[r.id]
-                            ? Number(refundInputs[r.id])
-                            : undefined,
-                        })
-                      }
-                      disabled={processMut.isPending}
-                      className="flex-1 text-[12px] font-semibold py-2 rounded-xl text-white disabled:opacity-40"
-                      style={{ background: "#FF6900" }}
-                    >
-                      审批
-                    </button>
-                    <button
-                      onClick={() =>
-                        processMut.mutate({
-                          id: r.id,
-                          status: "completed",
-                          adminReply: replyInputs[r.id] || undefined,
-                          refundAmount: refundInputs[r.id]
-                            ? Number(refundInputs[r.id])
-                            : undefined,
-                        })
-                      }
-                      disabled={processMut.isPending}
-                      className="flex-1 text-[12px] font-semibold py-2 rounded-xl text-white disabled:opacity-40 bg-green-500"
-                    >
-                      完成
-                    </button>
-                    <button
-                      onClick={() =>
-                        processMut.mutate({
-                          id: r.id,
-                          status: "rejected",
-                          adminReply: replyInputs[r.id] || undefined,
-                        })
-                      }
-                      disabled={processMut.isPending}
-                      className="flex-1 text-[12px] font-semibold py-2 rounded-xl border border-red-200 text-red-500 disabled:opacity-40"
-                    >
-                      拒绝
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ─── 团队订单面板（业务员视图） ─────────────────────────────────────────────────
 function TeamOrdersPanel() {
   const { data: orders, isLoading } = mtrpc.order.teamOrders.useQuery();
@@ -5440,7 +5257,7 @@ function TeamOrdersPanel() {
           ["pending", "待处理"],
           ["confirmed", "已确认"],
           ["shipped", "已发货"],
-          ["delivered", "已送达"],
+          ["delivered", "已确认收货"],
           ["cancelled", "已取消"],
         ].map(([k, l]) => (
           <button
@@ -5529,13 +5346,18 @@ export default function UnifiedAdmin() {
   const isMibanAdmin = username === "jiang";
   const isMibanAgent = mibanRole === "parent";
   const isBenefitsAdmin = validIdentity && user?.role === "super_admin";
+  const isAftersaleAdmin = validIdentity && identity.data?.role === "super_admin";
   const [benefitsLocked, setBenefitsLocked] = useState(false);
+  const [operationFocus, setOperationFocus] = useState<(MibanOperationFocus & { actorId: number }) | null>(null);
+  const focusedOperation = validIdentity && operationFocus?.actorId === identity.data?.id ? operationFocus : null;
   // Supplier capability must never grant access to unrelated legacy administration.
   const adminTabs: Array<{ key: AdminTabKey; label: string }> = isMibanAdmin
     ? [
         { key: "orders", label: "订单管理" },
         { key: "pending", label: "待结算" },
-        { key: "aftersale", label: "售后" },
+        ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
+        ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
+        ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
         { key: "rice", label: "米库管理" },
         { key: "inventory", label: "库存管理" },
         { key: "limitedProducts", label: "限时商品" },
@@ -5545,6 +5367,10 @@ export default function UnifiedAdmin() {
         ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }, { key: "suppliers" as const, label: "供货商管理" }] : []),
       ]
     : [
+        ...(isAftersaleAdmin ? [{ key: "orders" as const, label: "订单管理" }] : []),
+        ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
+        ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
+        ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
         ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "优惠设置" }] : []),
         ...(isMibanAgent ? [
           { key: "team" as const, label: "团队业绩" },
@@ -5564,6 +5390,29 @@ export default function UnifiedAdmin() {
     const params = new URLSearchParams(search);
     params.set("tab", tab);
     setLocation(`${location.split("?")[0]}?${params.toString()}`, { replace: true });
+  }
+  function navigateOperation(link: MibanOperationLink) {
+    if (!isAftersaleAdmin || benefitsLocked) return;
+    const focus = resolveMibanOperationFocus(link, "platform");
+    if (!focus) return;
+    setOperationFocus({ ...focus, actorId: identity.data!.id });
+    changeTab(focus.tab);
+  }
+  function navigateHealth(link: MibanHealthNavigation) {
+    if (!validIdentity || identity.isFetching || identity.data?.role !== "super_admin" || benefitsLocked) return;
+    if (link.target === "logistics_setup") { setLocation("/p/proj_hzxm2t/admin/logistics"); return; }
+    if (link.target === "operations_refund_review") { changeTab("tasks"); return; }
+    if (link.target === "merchant_profile") {
+      if (!/^[1-9]\d{0,19}$/.test(link.supplierId)) return;
+      changeTab("suppliers"); toast.info(`请在供货商管理中明确核验商家 ID ${link.supplierId}`); return;
+    }
+    if (link.target === "admin_order") {
+      if (!/^[1-9]\d{0,19}$/.test(link.orderId)) return;
+      const id = BigInt(link.orderId);
+      if (id > BigInt(Number.MAX_SAFE_INTEGER)) { changeTab("legacyEvidence"); toast.info("此ID超出原订单入口安全范围，请在历史核对中使用原始字符串ID。"); return; }
+      setOperationFocus({ actorId: identity.data.id, tab: "orders", orderId: Number(id), caseId: null });
+      changeTab("orders");
+    }
   }
 
   if (!isAuthenticated) {
@@ -5594,9 +5443,21 @@ export default function UnifiedAdmin() {
         {requestedTab === "suppliers" && supplierAccess.error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-xs text-red-600">供货商管理权限读取失败：{supplierAccess.error.message}</p>}
         {requestedTab === "suppliers" && !supplierAccess.isLoading && !supplierAccess.error && !isSupplierAdmin && <p role="alert" className="mb-4 rounded-xl bg-orange-50 p-3 text-xs text-orange-700">当前身份没有供货商管理权限，请联系管理员或切换到本人已授权的供货商中心。</p>}
         {activeTab === "fulfillment" && isSupplierAdmin && validIdentity && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载物流中心…</p>}><AdminFulfillmentCenter key={`fulfillment:${identity.data?.id}`} actorId={identity.data!.id} /></Suspense>}
-        {activeTab === "orders" && validIdentity && <OrdersPanel key={`orders:${identity.data?.id}`} />}
+        {activeTab === "orders" && validIdentity && <OrdersPanel key={`orders:${identity.data?.id}:${focusedOperation?.orderId ?? "all"}`} focusedOrderId={focusedOperation?.tab === "orders" ? focusedOperation.orderId : undefined} onClearFocus={() => setOperationFocus(null)} />}
         {activeTab === "pending" && <PendingCommissionsPanel />}
-        {activeTab === "aftersale" && <AftersalePanel />}
+        {activeTab === "aftersale" && isAftersaleAdmin && <MibanArchitectureD04ReceiptExtension key={`receipt-extension:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
+        {activeTab === "aftersale" && isAftersaleAdmin && <MibanAftersalePanel key={`aftersale:${identity.data?.id}:${focusedOperation?.caseId ?? "all"}`} mode="platform" focusedOrderId={focusedOperation?.tab === "aftersale" ? focusedOperation.orderId : undefined} focusedCaseId={focusedOperation?.tab === "aftersale" ? focusedOperation.caseId : undefined} onClearFocus={() => setOperationFocus(null)} />}
+        {activeTab === "aftersale" && isAftersaleAdmin && <D05ProblemsPanel key={`d05-platform:${identity.data?.id}`} platform />}
+        {activeTab === "aftersale" && isAftersaleAdmin && <MibanAdminPhase3Workspace key={`aftersale-items:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} mode="aftersale" focusedOrderId={focusedOperation?.tab === "aftersale" ? focusedOperation.orderId : undefined} />}
+        {activeTab === "settlement" && isAftersaleAdmin && <MibanAdminSettlementWorkspace key={`settlement:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
+        {activeTab === "tasks" && isAftersaleAdmin && validIdentity && !identity.isFetching && <MibanD28LogisticsPanel key={`d28:${identity.data?.id}`} />}
+        {activeTab === "tasks" && isAftersaleAdmin && <MibanOperationsPanel key={`tasks:${identity.data?.id}`} mode="platform" actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} onNavigate={navigateOperation} />}
+        {activeTab === "notifications" && isAftersaleAdmin && <MibanNotificationInbox key={`notifications:${identity.data?.id}`} mode="platform" actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} onNavigate={navigateOperation} />}
+        {activeTab === "legacyEvidence" && isAftersaleAdmin && <MibanLegacyReconciliationPanel key={`legacy:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} supplierId={null} readOnly={false} />}
+        {activeTab === "operationsHealth" && isAftersaleAdmin && <MibanArchitectureD34Panel key={`d34:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
+        {activeTab === "operationsHealth" && isAftersaleAdmin && <MibanOperationsHealthPanel key={`health:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} supplierId={null} readOnly onNavigate={navigateHealth} />}
+        {activeTab === "accountD22" && isAftersaleAdmin && <MibanArchitectureD22Panel key={`d22:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
+        {activeTab === "architectureD08Release" && isAftersaleAdmin && <MibanArchitectureD08ReleasePanel actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
         {activeTab === "rice" && <RicePanel />}
         {activeTab === "inventory" && <InventoryPanel />}
         {activeTab === "limitedProducts" && <LimitedProductsPanel />}
@@ -5604,7 +5465,9 @@ export default function UnifiedAdmin() {
         {activeTab === "users" && <UsersPanel />}
         {activeTab === "benefits" && isBenefitsAdmin && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载优惠设置…</p>}><BenefitsAdmin embedded onLockChange={setBenefitsLocked} /></Suspense>}
         {activeTab === "teamManage" && <SalesPanel />}
+        {activeTab === "suppliers" && isAftersaleAdmin && <Link href={`/p/proj_hzxm2t/supervision`} className="flex min-h-11 items-center rounded-xl bg-orange-50 p-3 text-sm font-semibold text-orange-600">商家监督案件 · 告知、申诉与独立恢复</Link>}
         {activeTab === "suppliers" && isSupplierAdmin && <SupplierAdminPanel />}
+        {activeTab === "suppliers" && isAftersaleAdmin && <MibanAdminPhase3Workspace key={`inventory-access:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} mode="inventory" />}
         {(activeTab === "team" || activeTab === "commission" || activeTab === "referrals") && <AgentTeamPanel />}
         {activeTab === "teamOrders" && <TeamOrdersPanel />}
       </div>

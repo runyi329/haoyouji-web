@@ -1,3 +1,4 @@
+import { d26CsvCell } from "@shared/miban-architecture-d26-export";
 import type { CellValue } from "exceljs";
 import {
   validateFulfillmentDrafts,
@@ -97,6 +98,14 @@ function parseRecords(records: RecordRow[]): FulfillmentDraft[] {
   const order = find(["订单号", "orderNo"]),
     company = find(["快递公司", "物流公司", "trackingCompany"]),
     tracking = find(["快递单号", "物流单号", "运单号", "trackingNo"]);
+  const optional = (names: string[]) => {
+    const found = headers.flatMap((header, index) => names.map(normalizeHeader).includes(header) ? [index] : []);
+    if (found.length > 1) throw new Error("更正可选列不能重复");
+    return found[0];
+  };
+  const reason = optional(["更正原因", "correctionReason"]);
+  const kind = optional(["更正类型", "correctionKind"]);
+  const review = optional(["平台复核说明", "platformReviewNote"]);
   // Apostrophe is the deliberate CSV text marker, not a spreadsheet formula.
   const identifier = (value = "") =>
     /^'\d+$/.test(value) ? value.slice(1) : value;
@@ -108,6 +117,9 @@ function parseRecords(records: RecordRow[]): FulfillmentDraft[] {
         orderNo: identifier(record.cells[order]),
         trackingCompany: record.cells[company] ?? "",
         trackingNo: identifier(record.cells[tracking]),
+        ...(reason !== undefined ? { correctionReason: record.cells[reason] ?? "" } : {}),
+        ...(kind !== undefined ? { correctionKind: (record.cells[kind] || "entry_error") as "entry_error" | "high_risk" | "reship" } : {}),
+        ...(review !== undefined ? { platformReviewNote: record.cells[review] ?? "" } : {}),
         error:
           record.cells.length !== headers.length
             ? "列数与表头不一致"
@@ -133,14 +145,10 @@ export function splitUnfilledFulfillmentRows(
   };
 }
 export function fulfillmentCsvCell(value: string): string {
-  let text = value;
-  if (
-    /^[\s\u0000-\u001f]*[=+@-]/.test(text) ||
-    /^[\t\r\n]/.test(text) ||
-    /^\d+$/.test(text)
-  )
-    text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
+  // Keep existing all-digit text markers for the established human logistics roundtrip parser.
+  return d26CsvCell(value, { forceText: true, nullText: "" }) === `"${value}"` && /^\d+$/.test(value)
+    ? d26CsvCell("'" + value, { nullText: "" })
+    : d26CsvCell(value, { forceText: true, nullText: "" });
 }
 const HEADERS = [
   "订单号",
@@ -186,7 +194,7 @@ export function fulfillmentFailuresCsv(
 ): string {
   const candidates = new Map(orders.map(order => [order.orderNo, order]));
   return tableCsv([
-    ["订单号", "收货人", "快递公司", "快递单号", "处理状态", "错误"],
+    ["订单号", "收货人", "快递公司", "快递单号", "处理状态", "错误", "更正原因", "更正类型", "平台复核说明"],
     ...outcomes
       .filter(row => row.state !== "success")
       .map(row => [
@@ -198,6 +206,7 @@ export function fulfillmentFailuresCsv(
           ? "失败（可重新预览）"
           : "结果不明（人工核验，禁止自动重试）",
         row.error ?? "服务端拒绝",
+        row.correctionReason ?? "", row.correctionKind ?? "", row.platformReviewNote ?? "",
       ]),
   ]);
 }

@@ -4,115 +4,38 @@
  */
 import { getLedgerDb } from "./db";
 import { sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 
-let _tablesCreated = false;
-
-export async function ensureDietTables() {
-  if (_tablesCreated) return;
-  const db = await getLedgerDb();
-  if (!db) return;
-
-  // 减肥档案表（每个学员独立一条，按 ledgerId+userId 唯一）
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS diet_member_config (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      ledgerId INT NOT NULL,
-      userId INT NOT NULL,
-      nickname VARCHAR(50) COMMENT '学员昵称',
-      initialWeight DECIMAL(5,1) COMMENT '初始体重(斤)',
-      targetWeight DECIMAL(5,1) COMMENT '目标体重(斤)',
-      currentWeight DECIMAL(5,1) COMMENT '当前体重(斤)',
-      height DECIMAL(5,1) COMMENT '身高(cm)',
-      gender ENUM('male','female') DEFAULT 'female',
-      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY uk_ledger_user (ledgerId, userId)
-    )
-  `);
-
-  // 体重打卡记录表
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS diet_weight_records (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      ledgerId INT NOT NULL,
-      userId INT NOT NULL,
-      weight DECIMAL(5,1) NOT NULL COMMENT '体重(斤)',
-      note VARCHAR(200) COMMENT '备注',
-      recordDate DATE NOT NULL,
-      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      INDEX idx_ledger_user_date (ledgerId, userId, recordDate)
-    )
-  `);
-
-  // 卡路里消耗记录表
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS diet_calorie_records (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      ledgerId INT NOT NULL,
-      userId INT NOT NULL,
-      calories INT NOT NULL COMMENT '卡路里(kcal)',
-      activityType VARCHAR(50) COMMENT '运动类型',
-      note VARCHAR(200) COMMENT '备注',
-      recordDate DATE NOT NULL,
-      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      INDEX idx_ledger_user_date (ledgerId, userId, recordDate)
-    )
-  `);
-
-  // 三餐照片+AI分析记录表
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS diet_meal_records (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      ledgerId INT NOT NULL,
-      userId INT NOT NULL,
-      mealType ENUM('breakfast','lunch','dinner','snack') NOT NULL,
-      imageUrl VARCHAR(500) NOT NULL,
-      aiAnalysis TEXT COMMENT 'AI分析结果JSON',
-      recordDate DATE NOT NULL,
-      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      INDEX idx_ledger_user_date (ledgerId, userId, recordDate)
-    )
-  `);
-
-  // 三围/BMI记录表
-  await db.execute(sql`
-    CREATE TABLE IF NOT EXISTS diet_measurement_records (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      ledgerId INT NOT NULL,
-      userId INT NOT NULL,
-      measureType ENUM('measurement','bmi') NOT NULL COMMENT '记录类型：三围/BMI',
-      chest DECIMAL(5,1) COMMENT '胸围(cm)',
-      waist DECIMAL(5,1) COMMENT '腰围(cm)',
-      hip DECIMAL(5,1) COMMENT '臀围(cm)',
-      height DECIMAL(5,1) COMMENT '身高(cm，BMI用)',
-      weight DECIMAL(5,1) COMMENT '体重(kg，BMI用)',
-      bmi DECIMAL(4,1) COMMENT 'BMI值',
-      imageUrl VARCHAR(500) COMMENT '照片URL',
-      note VARCHAR(200) COMMENT '备注',
-      recordDate DATE NOT NULL,
-      createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      INDEX idx_ledger_user_date (ledgerId, userId, recordDate)
-    )
-  `);
-  _tablesCreated = true;
-  // 迁移：为体重记录表添加 weightUnit 和 imageUrl 字段
+// SELECT-only readiness; no process-local success flag and no request/startup DDL.
+async function assertDietTablesReady(db: NonNullable<Awaited<ReturnType<typeof getLedgerDb>>>) {
   try {
-    await db.execute(sql`ALTER TABLE diet_weight_records ADD COLUMN weightUnit ENUM('jin','kg') NOT NULL DEFAULT 'jin' COMMENT '单位：斤/公斤'`);
-  } catch (e: any) { if (!String(e).includes('Duplicate column')) console.warn('[diet] weightUnit迁移跳过:', e?.message); }
-  try {
-    await db.execute(sql`ALTER TABLE diet_weight_records ADD COLUMN imageUrl VARCHAR(500) NULL COMMENT '照片URL'`);
-  } catch (e: any) { if (!String(e).includes('Duplicate column')) console.warn('[diet] imageUrl迁移跳过:', e?.message); }
-  console.log("[diet] 减肥账本数据表初始化完成");
+    await db.execute(sql`SELECT id, ledgerId, userId, nickname, initialWeight, targetWeight, currentWeight, height, gender, createdAt, updatedAt FROM diet_member_config LIMIT 0`);
+    await db.execute(sql`SELECT id, ledgerId, userId, weight, weightUnit, imageUrl, note, recordDate, createdAt FROM diet_weight_records LIMIT 0`);
+    await db.execute(sql`SELECT id, ledgerId, userId, calories, activityType, note, recordDate, createdAt FROM diet_calorie_records LIMIT 0`);
+    await db.execute(sql`SELECT id, ledgerId, userId, mealType, imageUrl, aiAnalysis, recordDate, createdAt FROM diet_meal_records LIMIT 0`);
+    await db.execute(sql`SELECT id, ledgerId, userId, measureType, chest, waist, hip, height, weight, bmi, imageUrl, note, recordDate, createdAt FROM diet_measurement_records LIMIT 0`);
+  } catch (cause) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: '减肥账本数据结构未就绪，请由获授权维护流程核查；请求不会自动建表或迁移',
+      cause,
+    });
+  }
 }
 
-ensureDietTables().catch(console.error);
+/** Compatibility export: verifies readiness only, never creates or repairs tables. */
+export async function ensureDietTables() {
+  const db = await getLedgerDb();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
+}
 
 // ========== 学员档案（教练可为任意学员设置） ==========
 
 export async function getMemberConfig(ledgerId: number, userId: number) {
   const db = await getLedgerDb();
-  if (!db) return null;
-  await ensureDietTables();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
   const rows = await db.execute(sql`
     SELECT * FROM diet_member_config WHERE ledgerId = ${ledgerId} AND userId = ${userId} LIMIT 1
   `);
@@ -131,7 +54,7 @@ export async function saveMemberConfig(ledgerId: number, userId: number, config:
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
-  await ensureDietTables();
+  await assertDietTablesReady(db);
   await db.execute(sql`
     INSERT INTO diet_member_config (ledgerId, userId, nickname, initialWeight, targetWeight, currentWeight, height, gender)
     VALUES (
@@ -157,7 +80,7 @@ export async function saveMemberConfig(ledgerId: number, userId: number, config:
 export async function setMemberConfig(ledgerId: number, userId: number, config: any) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
-  await ensureDietTables();
+  await assertDietTablesReady(db);
   const existing = await getMemberConfig(ledgerId, userId);
   if (existing) {
     await db.execute(sql`
@@ -194,8 +117,8 @@ export async function getMemberFullConfig(ledgerId: number, userId: number) {
 // 获取账本内所有学员的档案（教练用）
 export async function getAllMemberConfigs(ledgerId: number) {
   const db = await getLedgerDb();
-  if (!db) return [];
-  await ensureDietTables();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
   const rows = await db.execute(sql`
     SELECT c.*, 
       (SELECT weight FROM diet_weight_records WHERE ledgerId = c.ledgerId AND userId = c.userId ORDER BY recordDate DESC LIMIT 1) as latestWeight,
@@ -220,7 +143,7 @@ export async function addWeightRecord(data: {
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
-  await ensureDietTables();
+  await assertDietTablesReady(db);
   const result = await db.execute(sql`
     INSERT INTO diet_weight_records (ledgerId, userId, weight, weightUnit, imageUrl, note, recordDate)
     VALUES (${data.ledgerId}, ${data.userId}, ${data.weight}, ${data.weightUnit ?? 'jin'}, ${data.imageUrl ?? null}, ${data.note ?? null}, ${data.recordDate})
@@ -251,7 +174,7 @@ export async function addMeasurementRecord(data: {
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
-  await ensureDietTables();
+  await assertDietTablesReady(db);
   const result = await db.execute(sql`
     INSERT INTO diet_measurement_records (ledgerId, userId, measureType, chest, waist, hip, height, weight, bmi, imageUrl, note, recordDate)
     VALUES (
@@ -266,8 +189,8 @@ export async function addMeasurementRecord(data: {
 
 export async function getMeasurementRecords(ledgerId: number, userId: number, days: number = 30) {
   const db = await getLedgerDb();
-  if (!db) return [];
-  await ensureDietTables();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
   const rows = await db.execute(sql`
     SELECT * FROM diet_measurement_records
     WHERE ledgerId = ${ledgerId} AND userId = ${userId}
@@ -279,8 +202,8 @@ export async function getMeasurementRecords(ledgerId: number, userId: number, da
 
 export async function getWeightRecords(ledgerId: number, userId: number, days: number = 30) {
   const db = await getLedgerDb();
-  if (!db) return [];
-  await ensureDietTables();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
   const rows = await db.execute(sql`
     SELECT id, weight, note, recordDate, createdAt
     FROM diet_weight_records
@@ -303,7 +226,7 @@ export async function addCalorieRecord(data: {
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
-  await ensureDietTables();
+  await assertDietTablesReady(db);
   const result = await db.execute(sql`
     INSERT INTO diet_calorie_records (ledgerId, userId, calories, activityType, note, recordDate)
     VALUES (${data.ledgerId}, ${data.userId}, ${data.calories}, ${data.activityType ?? null}, ${data.note ?? null}, ${data.recordDate})
@@ -313,8 +236,8 @@ export async function addCalorieRecord(data: {
 
 export async function getCalorieSummaryByDate(ledgerId: number, userId: number, days: number = 30) {
   const db = await getLedgerDb();
-  if (!db) return [];
-  await ensureDietTables();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
   const rows = await db.execute(sql`
     SELECT recordDate, SUM(calories) as totalCalories
     FROM diet_calorie_records
@@ -338,7 +261,7 @@ export async function addMealRecord(data: {
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
-  await ensureDietTables();
+  await assertDietTablesReady(db);
   const result = await db.execute(sql`
     INSERT INTO diet_meal_records (ledgerId, userId, mealType, imageUrl, aiAnalysis, recordDate)
     VALUES (${data.ledgerId}, ${data.userId}, ${data.mealType}, ${data.imageUrl}, ${data.aiAnalysis ?? null}, ${data.recordDate})
@@ -348,8 +271,8 @@ export async function addMealRecord(data: {
 
 export async function getMealRecords(ledgerId: number, userId: number, date?: string) {
   const db = await getLedgerDb();
-  if (!db) return [];
-  await ensureDietTables();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
   let rows;
   if (date) {
     rows = await db.execute(sql`
@@ -382,8 +305,8 @@ export async function updateMealAiAnalysis(mealId: number, aiAnalysis: string) {
 
 export async function getDietStats(ledgerId: number, userId: number) {
   const db = await getLedgerDb();
-  if (!db) return null;
-  await ensureDietTables();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
 
   const config = await getMemberConfig(ledgerId, userId);
   const weightRows = await db.execute(sql`

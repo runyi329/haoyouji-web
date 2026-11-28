@@ -1082,7 +1082,13 @@ export async function initDatabase() {
             \`order_id\` INT NOT NULL COMMENT '关联订单ID',
             \`order_no\` VARCHAR(32) NOT NULL COMMENT '订单号',
             \`user_id\` INT NOT NULL COMMENT '评价用户ID',
-            \`product_key\` VARCHAR(64) NOT NULL DEFAULT 'tiangui-pear' COMMENT '商品标识',
+            \`product_key\` VARCHAR(80) NOT NULL COMMENT '可信冻结商品行标识',
+            \`line_key\` VARCHAR(192) COLLATE utf8mb4_bin DEFAULT NULL,
+            \`sku_id\` VARCHAR(80) COLLATE utf8mb4_bin DEFAULT NULL,
+            \`supplier_id\` INT DEFAULT NULL,
+            \`source_hash\` VARCHAR(64) DEFAULT NULL,
+            \`target_json\` JSON DEFAULT NULL,
+            \`created_at_ms\` BIGINT DEFAULT NULL,
             \`rating\` TINYINT NOT NULL COMMENT '星级1-5',
             \`content\` TEXT DEFAULT NULL COMMENT '评价文字',
             \`images\` JSON DEFAULT NULL COMMENT '评价图片URL数组',
@@ -1090,7 +1096,7 @@ export async function initDatabase() {
             \`createdAt\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             \`updatedAt\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (\`id\`),
-            UNIQUE KEY \`uq_order_review\` (\`order_id\`),
+            UNIQUE KEY \`uq_d33_order_line\` (\`order_id\`,\`line_key\`),
             KEY \`idx_user_id\` (\`user_id\`),
             KEY \`idx_product_key\` (\`product_key\`)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci

@@ -1,0 +1,13 @@
+import { z } from "zod";
+export const d34Id = z.string().regex(/^[1-9]\d{0,19}$/).refine(v => BigInt(v) <= BigInt("18446744073709551615"));
+export const d34Version = z.string().regex(/^(0|[1-9]\d{0,19})$/).refine(v => BigInt(v) <= BigInt("18446744073709551615"));
+export const d34RunSchema = z.object({ limit: z.number().int().min(1).max(100).default(30), requestId: z.string().uuid().transform(v => v.toLowerCase()) }).strict();
+export const d34DutySchema = z.object({ primaryId: d34Id, backupId: d34Id, expectedVersion: d34Version, maxDelayMinutes: z.number().int().min(1).max(10080), reviewMinutes: z.number().int().min(1).max(10080), requestId: z.string().uuid().transform(v => v.toLowerCase()), note: z.string().trim().min(1).max(500) }).strict().refine(v => v.primaryId !== v.backupId, "主备必须是不同本人");
+export const d34ClaimSchema = z.object({ expectedVersion: d34Version, requestId: z.string().uuid().transform(v => v.toLowerCase()), note: z.string().trim().min(1).max(500) }).strict();
+export const d34MessageSchema = z.object({ notificationId: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const d34RecoverSchema = z.object({ eventKey: z.string().regex(/^d34:[a-f0-9]{64}$/), requestId: z.string().uuid().transform(v => v.toLowerCase()), note: z.string().trim().min(1).max(500) }).strict();
+export type D34Resource = { kind: "inventory" | "qualification" | "logistics"; supplierId: string | null; orderId: string | null; eventId: string; evidenceHash: string; title: string };
+export type D34Cycle = { runId: string; status: "success" | "failed" | "running" | "abandoned" | "unknown"; startedAt: number; endedAt: number | null; durationMs: number | null; errorCode: string | null; result: unknown };
+export type D34Duty = { version: string; primaryId: string; backupId: string; primaryActive: boolean; backupActive: boolean; assigneeId: string | null; lastReviewedAt: number | null; maxDelayMinutes: number; reviewMinutes: number; overdue: boolean };
+export type D34Status = { observedAt: number; deployment: "unknown"; latest: D34Cycle | null; lastSuccessAt: number | null; leaseUntil: number | null; duty: D34Duty | null; unread: string; exhausted: string; oldestPendingAt: number | null };
+export type D34Message = { id: string; eventKey: string; title: string; kind: D34Resource["kind"]; supplierId: string | null; orderId: string | null; createdAt: number; readAt: number | null; delivery: "inbox_stored"; externalDelivery: "not_enabled"; current: boolean };

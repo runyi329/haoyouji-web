@@ -68,7 +68,7 @@ const row = (
 function context(actor: SupplierActor | null): TrpcContext {
   return {
     user: actor as TrpcContext["user"],
-    realUser: null,
+    realUser: actor as TrpcContext["user"],
     isViewingAs: false,
     isGuest: false,
     req: {} as TrpcContext["req"],
@@ -79,8 +79,29 @@ const member = { id: 10, role: "parent" },
   admin = { id: 99, role: "super_admin" };
 function fixture() {
   let state = {
+    users: [{ id: 10, role: "parent" }, { id: 99, role: "super_admin" }],
+    basics: [] as { product_key: string; version: number; override_json: string }[],
+    aftersaleCases: [] as { id: number; order_id: number; status: string; refund_status?: string; wallet_payments_json?: string }[],
+    itemAftersaleCases: [] as any[],
+    legacyAftersales: [] as { id: number; order_id: number; status: string }[],
     suppliers: [{ id: 1, name: "供货商", active: 1 }],
-    members: [{ supplierId: 1, userId: 10, active: 1 }],
+    members: [{ id: 1, supplierId: 1, userId: 10, active: 1 }],
+    // Explicit current employee grant, bound to the retained membership row.
+    // Unrelated abilities stay false; real guards still check active membership/supplier.
+    capabilities: [{
+      supplierId: 1, userId: 10, member_id: "1", version: "1",
+      responsibility: "employee", job_title: "履约人员",
+      capabilities_json: JSON.stringify({ fulfillment: true, fullAddress: true,
+        aftersale: false, editBasics: false, inventory: false, export: false, financeConfirm: false }),
+      updated_at_ms: Date.parse("2026-11-23T02:00:00Z"),
+    }],
+    exitPlans: [] as { supplierId: number; version: number; plan_json: string; stopped_at_ms: number; updated_at_ms: number }[],
+    sellers: [] as { order_id: number; supplier_id: number }[],
+    logisticsWork: [] as { work_key: string; order_id: string; shipment_version: string;
+      observation: string; status: string; attempts: number; next_attempt_at: unknown;
+      last_code: null; callback_received_at: null; created_at: unknown; updated_at: unknown }[],
+    operationTasks: [] as { order_id: string; category: string; task_key: string;
+      status: string; version: number; updated_at: unknown }[],
     orders: [
       order(100),
       order(101),
@@ -124,6 +145,12 @@ function fixture() {
       execute: vi.fn(async (sql, values = []) => {
         log.push({ connection: id, sql, values });
         const result = (rows: unknown) => [rows, []];
+        if (/^SELECT (id,role|role) FROM users WHERE id=/.test(sql)) return result(state.users.filter(user => user.id === values[0]));
+        if (sql.startsWith("SELECT product_key,version,override_json FROM miban_product_basics")) return result(state.basics);
+        if (sql === "SELECT id,type,status,refund_status,user_id,order_id,supplier_id,version,active_order_id,wallet_payments_json FROM miban_aftersale_cases WHERE order_id=? ORDER BY id FOR UPDATE") return result(state.aftersaleCases.filter(row => String(row.order_id) === String(values[0])));
+        if (sql === "SELECT id,status,refund_status,user_id,order_id,wallet_payments_json FROM miban_aftersale_cases WHERE order_id=? ORDER BY id FOR UPDATE") return result(state.aftersaleCases.filter(row => row.order_id === values[0]));
+        if (sql === "SELECT * FROM miban_aftersale_item_cases WHERE order_id=? ORDER BY id FOR UPDATE") return result(state.itemAftersaleCases.filter(row => String(row.order_id) === String(values[0])));
+        if (sql === "SELECT id,status FROM miban_aftersale_requests WHERE order_id=? ORDER BY id FOR UPDATE") return result(state.legacyAftersales.filter(row => row.order_id === values[0]));
         if (sql.includes("GET_LOCK")) {
           if (failLock) return result([{ acquired: 0 }]);
           while (heldBy !== null)
@@ -140,12 +167,51 @@ function fixture() {
           if (failRelease) throw new Error("release unavailable");
           return result([{ released: 1 }]);
         }
+        if (sql === "SELECT id,active FROM miban_suppliers WHERE id=? FOR UPDATE" ||
+            sql === "SELECT CAST(id AS CHAR) AS id,name,active FROM miban_suppliers WHERE id=? FOR UPDATE")
+          return result(state.suppliers.filter(s => String(s.id) === String(values[0])).map(s => ({ ...s,
+            id: sql.includes("CAST") ? String(s.id) : s.id })));
+        if (sql === "SELECT CAST(id AS CHAR) AS memberId,active FROM miban_supplier_members WHERE supplier_id=? AND user_id=? FOR UPDATE")
+          return result(state.members.filter(m => String(m.supplierId) === String(values[0]) && String(m.userId) === String(values[1]))
+            .map(m => ({ memberId: String(m.id), active: m.active })));
+        if (sql === "SELECT CAST(version AS CHAR) AS version,member_id,responsibility,job_title,capabilities_json,updated_at_ms FROM miban_d11_member_capabilities WHERE supplier_id=? AND user_id=? FOR UPDATE")
+          return result(state.capabilities.filter(g => String(g.supplierId) === String(values[0]) && String(g.userId) === String(values[1])).map(g => ({ ...g })));
+        if (sql === "SELECT version,plan_json,stopped_at_ms,updated_at_ms FROM miban_d10_exit_plans WHERE supplier_id=? FOR UPDATE")
+          return result(state.exitPlans.filter(p => String(p.supplierId) === String(values[0])).map(p => ({ ...p })));
+        // D28 reads the actual shipment/audit just written in this transaction.
+        if (sql === "SELECT CAST(id AS CHAR) AS id,orderNo,status,trackingCompany,trackingNo,receiverPhone FROM miban_orders WHERE id=? FOR UPDATE")
+          return result(state.orders.filter(o => String(o.id) === String(values[0])).map(o => ({ ...o, id: String(o.id) })));
+        if (sql === "SELECT CAST(supplier_id AS CHAR) AS supplier_id,series_key FROM miban_supplier_order_scope WHERE order_id=? FOR UPDATE")
+          return result(state.scopes.filter(s => String(s.orderId) === String(values[0])).map(s => ({
+            supplier_id: s.supplierId === null ? null : String(s.supplierId), series_key: s.seriesKey })));
+        if (sql === "SELECT CAST(supplier_id AS CHAR) AS supplier_id FROM miban_order_sellers WHERE order_id=? FOR UPDATE")
+          return result(state.sellers.filter(s => String(s.order_id) === String(values[0])).map(s => ({ supplier_id: String(s.supplier_id) })));
+        if (sql === "SELECT CAST(id AS CHAR) AS id FROM miban_supplier_audit WHERE order_id=? AND action IN ('ship','correct_tracking') ORDER BY id DESC LIMIT 1 FOR UPDATE")
+          return result(state.audits.filter(a => String(a.values[2]) === String(values[0]) && ["ship", "correct_tracking"].includes(String(a.values[3])))
+            .slice(-1).map(a => ({ id: String(a.id) })));
+        if (sql === "UPDATE miban_d28_logistics_work SET status='superseded',updated_at=? WHERE order_id=? AND shipment_version<>? AND status<>'superseded'") {
+          const rows = state.logisticsWork.filter(w => w.order_id === String(values[1]) && w.shipment_version !== values[2] && w.status !== "superseded");
+          rows.forEach(w => Object.assign(w, { status: "superseded", updated_at: values[0] }));
+          return result({ affectedRows: rows.length });
+        }
+        if (sql === "UPDATE miban_operation_tasks SET status='resolved',version=version+1,updated_at=? WHERE order_id=? AND category='logistics_exception' AND task_key LIKE 'd28:%' AND task_key<>? AND status<>'resolved'") {
+          const rows = state.operationTasks.filter(t => t.order_id === String(values[1]) && t.category === "logistics_exception" && t.task_key.startsWith("d28:") && t.task_key !== values[2] && t.status !== "resolved");
+          rows.forEach(t => Object.assign(t, { status: "resolved", version: t.version + 1, updated_at: values[0] }));
+          return result({ affectedRows: rows.length });
+        }
+        if (sql === "INSERT IGNORE INTO miban_d28_logistics_work (work_key,order_id,shipment_version,observation,status,attempts,next_attempt_at,last_code,callback_received_at,created_at,updated_at) VALUES (?,?,?,'unknown','awaiting_enable',0,?,NULL,NULL,?,?)") {
+          if (state.logisticsWork.some(w => w.work_key === values[0])) return result({ affectedRows: 0 });
+          state.logisticsWork.push({ work_key: String(values[0]), order_id: String(values[1]), shipment_version: String(values[2]),
+            observation: "unknown", status: "awaiting_enable", attempts: 0, next_attempt_at: values[3],
+            last_code: null, callback_received_at: null, created_at: values[4], updated_at: values[5] });
+          return result({ affectedRows: 1 });
+        }
         if (sql.startsWith("SELECT id,name,active FROM miban_suppliers"))
           return result(state.suppliers.filter(s => s.id === values[0]));
         if (sql.startsWith("SELECT active FROM miban_supplier_members"))
           return result(
             state.members.filter(
-              m => m.supplierId === values[0] && m.userId === values[1]
+              m => String(m.supplierId) === String(values[0]) && String(m.userId) === String(values[1])
             )
           );
         if (sql.startsWith("SELECT o.id,o.orderNo"))
@@ -209,10 +275,13 @@ function fixture() {
     connections.push(db);
     return db;
   };
-  const service = createFulfillmentService(factory, authorizeSupplier);
+  // Separate actual phase2 business bridge verifies these transaction boundaries.
+  const phase2 = { prepare: vi.fn(async () => {}), sync: vi.fn(async () => {}) };
+  const service = createFulfillmentService(factory, authorizeSupplier, phase2);
   return {
     factory,
     service,
+    phase2,
     log,
     connections,
     get state() {
@@ -804,5 +873,29 @@ describe("legacy entry points cannot bypass unified revision", () => {
     expect(source.slice(importStart, importEnd)).not.toContain(
       ".update(mibanOrders)"
     );
+  });
+});
+
+// These run the real D dispute guard against the same retained order lock.
+// Explicit fake SQL rows model disputes; no no-op guard or broad fallback.
+describe("real aftersale guard in legacy fulfillment fixture", () => {
+  it.each(["pending", "completed", "refunded-without-proof"])("new %s after clean preview rejects shipment and commits no mutation", async status => {
+    const m = fixture(); const preview = await plan(m);
+    m.state.aftersaleCases.push({ id: 1, order_id: 100, status: status === "refunded-without-proof" ? "refunded" : status, refund_status: "refunded", wallet_payments_json: "[]" });
+    const before = structuredClone(m.state);
+    const result = await m.service.apply(member, { supplierId: 1, mode: "ship", rows: preview.rows.map(row => ({ ...row, revision: row.revision! })) });
+    expect(result.results[0].success).toBe(false); expect(result.results[0].error).toContain("售后争议");
+    expect(m.state).toEqual(before); expect(m.connections.at(-1)!.commit).not.toHaveBeenCalled();
+    const lastId = m.connections.length - 1;
+    const queries = m.log.filter(query => query.connection === lastId);
+    expect(queries.findIndex(query => query.sql.includes("miban_orders o") && query.sql.includes("FOR UPDATE"))).toBeLessThan(queries.findIndex(query => query.sql.includes("FROM miban_aftersale_cases")));
+    expect(queries.some(query => query.sql.startsWith("UPDATE miban_orders") || query.sql.startsWith("INSERT INTO miban_supplier_audit"))).toBe(false);
+  });
+  it.each(["pending", "completed", "approved"])("legacy %s is not a refund proof and blocks actual platform shipment", async status => {
+    const m = fixture(); const preview = await m.service.preview(admin, { mode: "ship", rows: [row()] });
+    m.state.legacyAftersales.push({ id: 1, order_id: 100, status });
+    const before = structuredClone(m.state);
+    const result = await m.service.apply(admin, { mode: "ship", rows: preview.rows.map(row => ({ ...row, revision: row.revision! })) });
+    expect(result.results[0].success).toBe(false); expect(result.results[0].error).toContain("售后争议"); expect(m.state).toEqual(before);
   });
 });

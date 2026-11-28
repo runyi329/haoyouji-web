@@ -1,3 +1,4 @@
+import { d29CorrectionError, d29SameCorrection, normalizeD29Correction } from "@shared/miban-architecture-d29-correction";
 import {
   FULFILLMENT_CARRIERS,
   normalizeTrackingCompany,
@@ -9,6 +10,7 @@ import {
   type FulfillmentApplyRow,
   type FulfillmentApplyOutput,
 } from "@shared/miban-fulfillment";
+import { mibanD31SingleWaybillError } from "@shared/miban-architecture-d31";
 export { FULFILLMENT_CARRIERS };
 export type {
   FulfillmentMode,
@@ -79,9 +81,13 @@ export function validateFulfillmentDrafts(
     const trackingCompany = normalizeFulfillmentCarrier(row.trackingCompany);
     const trackingNo = normalizeTrackingNo(row.trackingNo);
     const errors: string[] = row.error ? [row.error] : [];
+    const correctionError = mode ? d29CorrectionError(mode, row) : undefined;
+    if (correctionError) errors.push(correctionError);
     if (!orderNo) errors.push("缺少订单号");
     if (!trackingCompany) errors.push("缺少快递公司");
     if (!trackingNo) errors.push("缺少快递单号");
+    const packageError = mibanD31SingleWaybillError(trackingNo);
+    if (packageError) errors.push(packageError);
     if (
       orderNo.length > 32 ||
       trackingCompany.length > 32 ||
@@ -117,6 +123,7 @@ export function validateFulfillmentDrafts(
     }
     return {
       ...row,
+      ...normalizeD29Correction(row),
       orderNo,
       trackingCompany,
       trackingNo,
@@ -130,10 +137,8 @@ export function onlyFailedFulfillmentRows(
   // Ambiguous network/missing responses require manual verification, never automatic replay.
   return outcomes
     .filter(row => row.state === "failed")
-    .map(({ orderNo, trackingCompany, trackingNo }) => ({
-      orderNo,
-      trackingCompany,
-      trackingNo,
+    .map(({ orderNo, trackingCompany, trackingNo, ...fields }) => ({
+      orderNo, trackingCompany, trackingNo, ...normalizeD29Correction(fields),
     }));
 }
 export async function previewFulfillmentBatches(
@@ -156,7 +161,7 @@ export async function previewFulfillmentBatches(
           result &&
           normalizeFulfillmentCarrier(result.trackingCompany) ===
             normalizeFulfillmentCarrier(row.trackingCompany) &&
-          result.trackingNo === row.trackingNo;
+          result.trackingNo === row.trackingNo && d29SameCorrection(result, row);
         output.push(
           result && planMatches
             ? {
@@ -209,7 +214,8 @@ export async function applyFulfillmentBatches(
           orderNo: row.orderNo,
           trackingCompany: row.trackingCompany,
           trackingNo: row.trackingNo,
-          state: !result ? "unknown" : result.success ? "success" : "failed",
+          ...normalizeD29Correction(row),
+          state: !result || result.outcome === "unknown" ? "unknown" : result.success ? "success" : "failed",
           error: !result
             ? "服务端未返回唯一结果，需人工核验，禁止自动重试"
             : result.error,
@@ -221,6 +227,7 @@ export async function applyFulfillmentBatches(
           orderNo: row.orderNo,
           trackingCompany: row.trackingCompany,
           trackingNo: row.trackingNo,
+          ...normalizeD29Correction(row),
           state: "unknown",
           error: `请求结果不明，需人工核验，不自动重试：${reason instanceof Error ? reason.message : "网络错误"}`,
         })
@@ -236,7 +243,7 @@ export function isFulfillmentOrderQuery(queryKey: readonly unknown[]): boolean {
     return false;
   const path = route.join(".");
   return (
-    /(?:^|\.)supplier\.(workspace|orders|stats|exportOrders)$/.test(path) ||
+    /(?:^|\.)supplier\.(workspace|orders|stats|exportOrders|fulfillmentLatestCorrection)$/.test(path) ||
     /(?:^|\.)order\.(allOrders|myOrders|teamOrders|exportOrders|detail|getOrder|stats)$/.test(
       path
     )

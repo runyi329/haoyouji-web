@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import MibanArchitectureD10Panel from "./miban-architecture-d10-panel";
+import MibanArchitectureD11PermissionEditor from "./MibanArchitectureD11PermissionEditor";
+import MibanArchitectureD40RightsPanel from "./MibanArchitectureD40RightsPanel";
+import { MibanArchitectureD40Policy } from "./MibanArchitectureD40Disclosure";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import {
   AlertCircle,
@@ -14,6 +18,15 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import type { SupplierDTO } from "@shared/miban-supplier";
+import MerchantProfileEditor from "./MerchantProfileEditor";
+import MibanD06Panel from "./miban-architecture-d06-panel";
+import {
+  defaultSupplierProductPermissions,
+  type SupplierProductPermissions,
+} from "@shared/miban-supplier-product-permissions";
+
+export { defaultSupplierProductPermissions } from "@shared/miban-supplier-product-permissions";
+export type { SupplierProductPermissions } from "@shared/miban-supplier-product-permissions";
 
 // Supplier permissions are independent of sales rank and global account roles.
 export const supplierApi = trpc.supplier;
@@ -24,17 +37,19 @@ type SupplierForm = {
   active: boolean;
   seriesKeys: string[];
   userIds: number[];
+  productPermissions: SupplierProductPermissions;
 };
 const emptyForm = (): SupplierForm => ({
   name: "",
   active: true,
   seriesKeys: [],
   userIds: [],
+  productPermissions: defaultSupplierProductPermissions(),
 });
 export const supplierInputClass =
-  "w-full min-w-0 max-w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-orange-400 disabled:opacity-50";
+  "w-full min-h-11 min-w-0 max-w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-[16px] outline-none focus:border-orange-400 disabled:opacity-50";
 export const supplierButtonClass =
-  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#FF6900] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#FF6900] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50";
 export const supplierCardClass =
   "min-w-0 rounded-2xl border border-gray-100 bg-white p-4";
 
@@ -82,16 +97,20 @@ export default function SupplierAdminPanel() {
     retry: false,
   });
   const [editing, setEditing] = useState(false);
+  const [futureProductsConfirmed, setFutureProductsConfirmed] = useState(false);
   const [form, setForm] = useState<SupplierForm>(emptyForm);
   const [knownMembers, setKnownMembers] = useState<MemberOption[]>([]);
   const [searchText, setSearchText] = useState("");
   const [keyword, setKeyword] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  const [profileSupplierId, setProfileSupplierId] = useState<number | null>(null);
+  const [capabilitySupplierId, setCapabilitySupplierId] = useState<string | null>(null);
   const [historySupplier, setHistorySupplier] = useState<SupplierDTO | null>(
     null
   );
   const [historyIds, setHistoryIds] = useState<number[]>([]);
+  const saveGuard = useRef(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setKeyword(searchText.trim()), 300);
     return () => window.clearTimeout(timer);
@@ -108,14 +127,16 @@ export default function SupplierAdminPanel() {
   const save = supplierApi.adminSave.useMutation({
     onSuccess: async () => {
       setEditing(false);
-      setNotice("供货商设置已保存。员工下次读取授权后即可进入供货商中心。");
+      setNotice("供货商名单已保存。新成员默认无操作能力，请另外显式配置个人岗位；移除/重新加入不会继承旧能力。");
       await Promise.all([
         utils.supplier.adminCatalog.invalidate(),
         utils.supplier.access.invalidate(),
         utils.supplier.workspace.invalidate(),
+        utils.productBasics.managementCatalog.invalidate(),
       ]);
     },
     onError: error => setFormError(error.message),
+    onSettled: () => { saveGuard.current = false; },
   });
   const assign = supplierApi.adminAssignHistory.useMutation({
     onSuccess: async result => {
@@ -132,8 +153,9 @@ export default function SupplierAdminPanel() {
   });
 
   function openEditor(supplier?: SupplierDTO) {
-    if (save.isPending || assign.isPending) return;
+    if (saveGuard.current || save.isPending || assign.isPending) return;
     setHistorySupplier(null);
+    setFutureProductsConfirmed(false);
     setForm(
       supplier
         ? {
@@ -142,6 +164,9 @@ export default function SupplierAdminPanel() {
             active: supplier.active,
             seriesKeys: [...supplier.seriesKeys],
             userIds: supplier.members.map(member => member.userId),
+            productPermissions: supplier.productPermissions
+              ? { ...supplier.productPermissions, productKeys: [...supplier.productPermissions.productKeys] }
+              : defaultSupplierProductPermissions(),
           }
         : emptyForm()
     );
@@ -159,15 +184,26 @@ export default function SupplierAdminPanel() {
     setEditing(true);
   }
   function submit() {
-    if (save.isPending) return;
+    if (saveGuard.current || save.isPending || !canAdmin || catalog.error || catalog.isFetching || !catalog.data) return;
     const name = form.name.trim();
     if (!name) return setFormError("请填写供货商姓名或名称。");
     if (!form.seriesKeys.length)
       return setFormError("请至少选择一个精选系列。");
     if (!form.userIds.length) return setFormError("请至少选择一名已注册员工。");
+    if (form.productPermissions.scopeMode === "products") {
+      if (!catalog.data.products) return setFormError("真实商品目录尚未就绪，不能保存指定商品权限。");
+      const allowedKeys = new Set(catalog.data.products.filter(product => form.seriesKeys.includes(product.seriesKey)).map(product => product.productKey));
+      if (form.productPermissions.productKeys.some(key => !allowedKeys.has(key)))
+        return setFormError("指定商品已不在当前分配品类中，请重新选择。");
+      if ((form.productPermissions.canEditBasics || form.productPermissions.canManageListing) && !form.productPermissions.productKeys.length)
+        return setFormError("开启商品操作权限时，请至少选择一个已分配品类中的商品。");
+    }
     setFormError("");
-    save.mutate({ ...form, name });
+    saveGuard.current = true;
+    if (form.productPermissions.scopeMode === "series" && (form.productPermissions.canEditBasics || form.productPermissions.canManageListing) && !futureProductsConfirmed) { saveGuard.current = false; return setFormError("整类授权包含未来新增商品，请显式确认。"); }
+    save.mutate({ ...form, name, confirmFutureProducts: futureProductsConfirmed });
   }
+  const scopedProducts = (catalog.data?.products ?? []).filter(product => form.seriesKeys.includes(product.seriesKey));
   const memberOptions = Array.from(
     new Map(
       [...knownMembers, ...(users.data ?? [])].map(member => [
@@ -284,6 +320,15 @@ export default function SupplierAdminPanel() {
               </span>
             </p>
             <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={save.isPending || assign.isPending} onClick={() => setCapabilitySupplierId(String(supplier.id))} className="min-h-11 rounded-lg border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600">个人岗位 / 负责人</button>
+              <button
+                type="button"
+                disabled={save.isPending || assign.isPending}
+                onClick={() => setProfileSupplierId(supplier.id)}
+                className="rounded-lg border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600"
+              >
+                经营档案核验
+              </button>
               <button
                 type="button"
                 disabled={save.isPending || assign.isPending}
@@ -307,9 +352,15 @@ export default function SupplierAdminPanel() {
                 审核历史订单
               </button>
             </div>
+            <MibanArchitectureD10Panel key={supplier.id} supplierId={String(supplier.id)} />
           </div>
         ))
       )}
+      {capabilitySupplierId !== null && <MibanArchitectureD11PermissionEditor key={capabilitySupplierId} supplierId={capabilitySupplierId} onClose={() => setCapabilitySupplierId(null)} />}
+      {profileSupplierId !== null && <MerchantProfileEditor key={profileSupplierId} supplierId={profileSupplierId} onClose={() => setProfileSupplierId(null)} />}
+      {profileSupplierId !== null && <MibanD06Panel key={`d06:${profileSupplierId}`} supplierId={String(profileSupplierId)} mode="admin" />}
+      <MibanArchitectureD40RightsPanel mode="platform" />
+      {profileSupplierId !== null && <MibanArchitectureD40Policy key={`d40-policy:${profileSupplierId}`} supplierId={String(profileSupplierId)} />}
       {editing && (
         <div className={`${supplierCardClass} space-y-4 border-orange-200`}>
           <div className="flex items-center justify-between">
@@ -340,7 +391,7 @@ export default function SupplierAdminPanel() {
                 className={`${supplierInputClass} mt-2`}
               />
             </label>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={form.active}
@@ -364,12 +415,11 @@ export default function SupplierAdminPanel() {
                     <input
                       type="checkbox"
                       checked={form.seriesKeys.includes(series.key)}
-                      onChange={() =>
-                        setForm({
-                          ...form,
-                          seriesKeys: toggleValue(form.seriesKeys, series.key),
-                        })
-                      }
+                      onChange={() => {
+                        const seriesKeys = toggleValue(form.seriesKeys, series.key);
+                        const productKeys = new Set((catalog.data?.products ?? []).filter(product => seriesKeys.includes(product.seriesKey)).map(product => product.productKey));
+                        setForm({ ...form, seriesKeys, productPermissions: { ...form.productPermissions, productKeys: form.productPermissions.productKeys.filter(key => productKeys.has(key)) } });
+                      }}
                       className="mt-1 shrink-0 accent-orange-500"
                     />
                     <span className="min-w-0 break-words">
@@ -382,6 +432,36 @@ export default function SupplierAdminPanel() {
                 ))}
               </div>
             </div>
+            <section className="min-w-0 space-y-3 rounded-xl border border-orange-100 p-3">
+              <h4 className="text-sm font-semibold">商品操作权限（独立授权）</h4>
+              <p className="text-xs leading-5 text-gray-500">两个开关默认关闭；只控制当前分配品类内的商品，不扩大订单、库存或奖金操作权限。停用主体或移除员工后授权失效。</p>
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-orange-500" checked={form.productPermissions.canEditBasics} onChange={event => setForm({ ...form, productPermissions: { ...form.productPermissions, canEditBasics: event.target.checked } })} />
+                允许编辑商品基础资料 / 套餐 / 价格
+              </label>
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-orange-500" checked={form.productPermissions.canManageListing} onChange={event => setForm({ ...form, productPermissions: { ...form.productPermissions, canManageListing: event.target.checked } })} />
+                允许按 SKU 上架 / 下架
+              </label>
+              <label className="block text-xs font-medium">权限商品范围
+                <select aria-label="权限商品范围" value={form.productPermissions.scopeMode} className={`${supplierInputClass} mt-2`} onChange={event => {
+                  const scopeMode = event.target.value;
+                  if (scopeMode === "series" || scopeMode === "products") setForm({ ...form, productPermissions: { ...form.productPermissions, scopeMode, productKeys: scopeMode === "series" ? [] : form.productPermissions.productKeys } });
+                }}>
+                  <option value="series">已分配品类全部商品（包含未来新增）</option>
+                  <option value="products">仅指定商品（不继承未来新增）</option>
+                </select>
+              </label>
+              {form.productPermissions.scopeMode === "series" && <label className="flex min-h-11 items-start gap-2 text-xs leading-5"><input type="checkbox" checked={futureProductsConfirmed} onChange={event => setFutureProductsConfirmed(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-orange-500" />我明确确认整类授权继承未来新增商品；否则只授权指定商品。</label>}
+              {form.productPermissions.scopeMode === "products" && <div className="space-y-2">
+                <p className="text-xs leading-5 text-gray-500">只可选择上方已分配品类中的真实商品；移除品类会同步移除其商品选择。</p>
+                {scopedProducts.map(product => <label key={product.productKey} className="flex min-h-11 items-start gap-2 rounded-xl bg-gray-50 p-3 text-sm">
+                  <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-orange-500" checked={form.productPermissions.productKeys.includes(product.productKey)} onChange={() => setForm({ ...form, productPermissions: { ...form.productPermissions, productKeys: toggleValue(form.productPermissions.productKeys, product.productKey) } })} />
+                  <span className="min-w-0 break-words">{product.name}<span className="mt-1 block text-xs text-gray-400">{catalog.data?.series.find(series => series.key === product.seriesKey)?.title ?? product.seriesKey}</span></span>
+                </label>)}
+                {!scopedProducts.length && <SupplierNotice message="当前已分配品类暂无可选真实商品。请先选择品类或等待目录加载。" />}
+              </div>}
+            </section>
             <div>
               <p className="mb-2 text-xs font-medium">
                 搜索真实用户，多选员工{" "}
@@ -452,7 +532,7 @@ export default function SupplierAdminPanel() {
           <button
             type="button"
             onClick={submit}
-            disabled={save.isPending || !catalog.data}
+            disabled={save.isPending || !catalog.data || !!catalog.error || catalog.isFetching}
             className={`${supplierButtonClass} w-full`}
           >
             {save.isPending ? (

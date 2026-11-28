@@ -1,3 +1,5 @@
+import type { MibanD23Explanation } from "./miban-architecture-d23";
+
 export const MIBAN_BENEFITS_STOREFRONT = "miban-limited" as const;
 export type BenefitStorefront = typeof MIBAN_BENEFITS_STOREFRONT;
 export type Scope = "all" | "category" | "series" | "product" | "sku";
@@ -164,6 +166,8 @@ export type BenefitResult = {
   lines: BenefitResultLine[];
   consumedRuleIds: string[];
   couponId?: string;
+  /** D23 signed explanation of the actual rule version; absent on old snapshots. */
+  explanation?: MibanD23Explanation;
   summary: string;
 };
 export type BenefitQuote = {

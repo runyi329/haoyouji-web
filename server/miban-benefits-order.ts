@@ -22,6 +22,7 @@ export function mibanBenefitLineSnapshot(result: BenefitResult, productKey: stri
     paidCny: amount / 100,
     savedCny: (line.originalCents - amount) / 100,
     summary: result.summary,
+    ...(result.explanation ? { explanation: result.explanation } : {}),
     ruleId: line.ruleId ?? null,
     ruleName: line.ruleName ?? null,
   };

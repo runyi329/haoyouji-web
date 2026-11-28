@@ -47,6 +47,6 @@ describe("approved Wangka public brand entrance (offline)", () => {
     expect(mibanLimitedProducts.filter(product => product.brand === "旺咔")).toEqual([]);
     const page = source("../client/src/pages/miban/LimitedBrandProducts.tsx");
     expect(page).toContain("图片为精选陈列展示，具体商品与规格确认后开放购买。");
-    expect(page).toContain("enabled: !localPreviewMode && mibanLimitedProducts.some");
+    expect(page).toContain("enabled: !localPreviewMode && catalog.products.some");
   });
 });

@@ -6,6 +6,8 @@ import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { ENV } from "./env";
+import { d07SecurityConfig } from "../miban-architecture-d07-security";
+import { d07SessionService, d07ParseSession, d07RequestSessions, d07ActorSessions, type D07Session } from "../miban-architecture-d07-sessions";
 
 // Utility function
 const isNonEmptyString = (value: unknown): value is string =>
@@ -15,6 +17,7 @@ export type SessionPayload = {
   userId: string;
   appId: string;
   name: string;
+  session?: D07Session;
 };
 
 type CachedUser = {
@@ -71,7 +74,7 @@ class SDKServer {
     cached.lastSignedInWriteAt = now;
     // 活跃标记是辅助信息，不应阻塞受保护页面的读取路径。
     void db.updateUserLastSignedIn(userId, new Date(now)).catch((error) => {
-      console.warn('[Auth] Failed to refresh last signed-in timestamp:', String(error));
+      console.warn('[Auth] Failed to refresh last signed-in timestamp');
     });
   }
 
@@ -85,10 +88,7 @@ class SDKServer {
   }
 
   private getSessionSecret() {
-    // ENV.cookieSecret 在模块加载时读取，若 .env 未在此之前加载则为空
-    // 此处直接读 process.env.JWT_SECRET 作为兜底，确保热重启后也能正确获取
-    const secret = ENV.cookieSecret || process.env.JWT_SECRET || "haoyouji-dev-fallback-secret-2026";
-    return new TextEncoder().encode(secret);
+    return new TextEncoder().encode(d07SecurityConfig().secret);
   }
 
   /**
@@ -98,13 +98,18 @@ class SDKServer {
    */
   async createSessionToken(
     userId: string,
-    options: { expiresInMs?: number; name?: string } = {}
+    options: { expiresInMs?: number; name?: string; password?: string } = {}
   ): Promise<string> {
+    d07SecurityConfig(); // reject key/bypass failures BEFORE session persistence
+    const session = options.password !== undefined
+      ? await d07SessionService.issuePassword(userId, options.password, (await import("../auth")).verifyPassword, options.expiresInMs)
+      : await d07SessionService.issueNative(userId, options.expiresInMs);
     return this.signSession(
       {
         userId,
         appId: "local-app",
         name: options.name || "",
+        session,
       },
       options
     );
@@ -114,26 +119,50 @@ class SDKServer {
     payload: SessionPayload,
     options: { expiresInMs?: number } = {}
   ): Promise<string> {
-    const issuedAt = Date.now();
-    const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
-    const expirationSeconds = Math.floor((issuedAt + expiresInMs) / 1000);
-    const secretKey = this.getSessionSecret();
-
-    return new SignJWT({
-      userId: payload.userId,
-      appId: payload.appId,
-      name: payload.name,
-    })
+    if (!payload.session || !d07ParseSession(payload.session)) throw new Error("D07: persistent session required");
+    return new SignJWT({ ...payload.session, appId: payload.appId, name: payload.name })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-      .setExpirationTime(expirationSeconds)
-      .sign(secretKey);
+      .setIssuedAt(Math.floor(payload.session.issuedAtMs / 1000))
+      .setExpirationTime(Math.floor(payload.session.expiresAtMs / 1000))
+      .sign(this.getSessionSecret());
+  }
+
+  async createParentLoginToken(req: Request, targetUserId: string, password: string): Promise<string> {
+    const parent = d07RequestSessions.get(req);
+    if (!parent) throw ForbiddenError("Invalid session cookie");
+    const session = await d07SessionService.issueParentLogin(parent, targetUserId, password, (await import("../auth")).verifyPassword);
+    return this.signSession({ userId: session.userId, appId: "local-app", name: "", session });
+  }
+
+  async createSupportSessionToken(req: Request, targetUserId: string): Promise<string> {
+    const parent = d07RequestSessions.get(req);
+    if (!parent) throw ForbiddenError("Invalid session cookie");
+    const session = await d07SessionService.issueSupport(parent, targetUserId);
+    return this.signSession({ userId: session.userId, appId: "local-app", name: "", session });
+  }
+
+  async preserveNativeReturn(req: Request, res: import("express").Response): Promise<void> {
+    const originalToken = this.parseCookies(req.headers.cookie).get(COOKIE_NAME);
+    const original = await this.verifySession(originalToken);
+    if (!original || original.mode !== "native" || original.sessionId !== d07RequestSessions.get(req)?.sessionId) throw ForbiddenError("Invalid session cookie");
+    res.cookie("d07_native_return", originalToken, { ...(await import("./cookies")).getSessionCookieOptions(req), maxAge: 1800000 });
+  }
+
+  async returnFromSupport(req: Request, originalUserId: string): Promise<string> {
+    const session = d07RequestSessions.get(req);
+    if (!session) throw ForbiddenError("Invalid session cookie");
+    const originalToken = this.parseCookies(req.headers.cookie).get("d07_native_return");
+    const proof = await this.verifySession(originalToken);
+    if (!proof) throw ForbiddenError("Invalid session cookie");
+    const native = await d07SessionService.returnFromSupport(session, originalUserId, proof);
+    if (!native) throw ForbiddenError("Invalid session cookie");
+    return this.signSession({ userId: native.userId, appId: "local-app", name: "", session: native });
   }
 
   async verifySession(
     cookieValue: string | undefined | null
-  ): Promise<{ userId: string; appId: string; name: string } | null> {
+  ): Promise<(D07Session & { appId: string; name: string }) | null> {
     if (!cookieValue) {
-      console.warn("[Auth] Missing session cookie");
       return null;
     }
 
@@ -143,56 +172,55 @@ class SDKServer {
         algorithms: ["HS256"],
       });
       const { userId, appId, name } = payload as Record<string, unknown>;
+      const session = d07ParseSession(payload);
 
       if (
         !isNonEmptyString(userId) ||
         !isNonEmptyString(appId) ||
-        typeof name !== 'string'
+        typeof name !== 'string' || !session
       ) {
-        console.warn("[Auth] Session payload missing required fields", { userId, appId, name });
+        console.warn("[Auth] Session payload invalid");
         return null;
       }
 
       return {
+        ...session!,
         userId,
         appId,
         name,
       };
     } catch (error) {
-      console.error("[Auth] Session verification failed", String(error));
+      console.warn("[Auth] Session verification failed");
       return null;
     }
   }
 
   async authenticateRequest(req: Request): Promise<User> {
-    // 优先从 Authorization header 读取 token
-    // 前端始终会从 localStorage 发送最新登录用户的 token
-    // 解决微信浏览器中 Cookie 残留旧用户 token 的问题
-    let sessionCookie: string | undefined;
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      sessionCookie = authHeader.substring(7); // 移除 "Bearer " 前缀
-    }
-    
-    // 如果 Authorization header 中没有 token，回退到 Cookie
-    if (!sessionCookie) {
-      const cookies = this.parseCookies(req.headers.cookie);
-      sessionCookie = cookies.get(COOKIE_NAME);
-    }
-    
+    // Browser sessions are server-only. Explicit Bearer is retained for existing API clients;
+    // an old versionless JWT is rejected, never upgraded into an unmarked native session.
+    const cookies = this.parseCookies(req.headers.cookie);
+    let sessionCookie = cookies.get(COOKIE_NAME);
+    if (!sessionCookie && req.headers.authorization?.startsWith("Bearer ")) sessionCookie = req.headers.authorization.slice(7);
     const session = await this.verifySession(sessionCookie);
 
     if (!session) {
       throw ForbiddenError("Invalid session cookie");
     }
 
-    const sessionUserId = parseInt(session.userId, 10);
+    try { await d07SessionService.validate(session); }
+    catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "FORBIDDEN") throw ForbiddenError("Invalid session cookie");
+      throw error;
+    }
+    d07RequestSessions.set(req, session);
+    const sessionUserId = Number(session.userId);
+    if (!Number.isSafeInteger(sessionUserId) || sessionUserId <= 0) throw ForbiddenError("Invalid session cookie");
     let user: User | undefined;
     try {
       user = await db.getUserById(sessionUserId);
       if (user) this.cacheUser(user);
     } catch (e: any) {
-      console.error('[Auth] User lookup failed:', e.message);
+      console.error('[Auth] User lookup unavailable');
       throw e;
     }
 
@@ -200,7 +228,8 @@ class SDKServer {
       throw ForbiddenError("User not found");
     }
 
-    this.refreshLastSignedIn(user.id);
+    if (session.mode === "native") this.refreshLastSignedIn(user.id);
+    d07ActorSessions.set(user, session);
 
     return user;
   }

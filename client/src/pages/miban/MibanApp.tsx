@@ -1,3 +1,4 @@
+import { D35IdentityBoundary } from "@/components/miban-architecture-d35-identity-boundary";
 /**
  * MibanApp - 米伴子项目入口组件
  * 挂载于 /p/proj_hzxm2t 路由下
@@ -17,6 +18,7 @@ const RiceEncyclopedia = lazy(() => import("./RiceEncyclopedia"));
 const RiceDetail = lazy(() => import("./RiceDetail"));
 const DiyWorkshop = lazy(() => import("./DiyWorkshop"));
 const LimitedSale = lazy(() => import("./LimitedSale"));
+const MibanDiscoveryD38 = lazy(() => import("./MibanDiscovery-d38"));
 const AiHealth = lazy(() => import("./AiHealth"));
 const PresetRecipes = lazy(() => import("./PresetRecipes"));
 const MyRecipes = lazy(() => import("./MyRecipes"));
@@ -24,6 +26,8 @@ const MyOrders = lazy(() => import("./MyOrders"));
 const UnifiedAdmin = lazy(() => import("./UnifiedAdmin"));
 const BenefitsAdmin = lazy(() => import("../../benefits/BenefitsAdmin"));
 const SupplierCenter = lazy(() => import("./SupplierCenter"));
+const MibanD13Workspace = lazy(() => import("./miban-architecture-d13-workspace"));
+const MibanD13PublicNotices = lazy(() => import("./miban-architecture-d13-public-notices"));
 const LogisticsSetup = lazy(() => import("./LogisticsSetup"));
 const MibanWallet = lazy(() => import("./MibanWallet"));
 const JoinPage = lazy(() => import("./JoinPage"));
@@ -37,9 +41,14 @@ const MidaniangSelection = lazy(() => import("./MidaniangSelection"));
 const MidaniangSelectionDetail = lazy(() => import("./MidaniangSelectionDetail"));
 const MoutaiFeitianDetail = lazy(() => import("./MoutaiFeitianDetail"));
 
+const MibanD06RulesPage = lazy(() => import("./miban-architecture-d06-rules-page"));
 const BASE = "/p/proj_hzxm2t";
 
 export default function MibanApp() {
+  return <D35IdentityBoundary><D35MibanContent /></D35IdentityBoundary>;
+}
+
+function D35MibanContent() {
   const [location] = useLocation();
   const queryClient = useQueryClient();
   const utils = trpc.useUtils();
@@ -52,15 +61,9 @@ export default function MibanApp() {
     let mounted = true;
     setReady(false);
     setIdentityError(false);
-    // Supplier is a root router; the existing miban-prefix personal scope does
-    // not match it. Clear its actual keys before exposing the next identity.
-    const isSupplierQuery = ({ queryKey }: { queryKey: readonly unknown[] }) => {
-      const route = queryKey[0];
-      return Array.isArray(route) && (route[0] === "supplier" || route[0] === "benefits");
-    };
+    // One cancel/remove barrier covers supplier, benefits, aftersale and private
+    // merchant data before exposing the next identity; public seller is retained.
     void (async () => {
-      await queryClient.cancelQueries({ predicate: isSupplierQuery });
-      queryClient.removeQueries({ predicate: isSupplierQuery });
       await prepareMibanPersonalQueries(queryClient, fetchCurrentUser.current);
     })()
       .then(() => { if (mounted) setReady(true); })
@@ -82,6 +85,12 @@ export default function MibanApp() {
   // 精确商品路由必须在通用 /limited/:productKey 之前匹配。
   const cleanPath = location.split("?")[0];
   // 优惠页与统一后台保留自身导航，不重复叠加商城顶部与底部导航。
+  if (cleanPath === `${BASE}/supervision`) {
+    return <Suspense fallback={<MibanPageLoading />}><MibanD13Workspace /></Suspense>;
+  }
+  if (cleanPath === `${BASE}/supervision-notices`) {
+    return <Suspense fallback={<MibanPageLoading />}><MibanD13PublicNotices /></Suspense>;
+  }
   if (cleanPath === `${BASE}/admin/benefits`) {
     return <Suspense fallback={<MibanPageLoading />}><BenefitsAdmin /></Suspense>;
   }
@@ -102,6 +111,7 @@ export default function MibanApp() {
         {/* 顶部 NavBar 占位 52px，底部 Tab 占位 64px */}
         <div style={{ paddingTop: "52px", paddingBottom: "64px" }}>
           <Suspense fallback={<MibanPageLoading />}><Switch>
+            <Route path={`${BASE}/rules`} component={MibanD06RulesPage} />
             <Route
               path={`${BASE}/pear/tiangui`}
               component={TianguiPearDetail}
@@ -150,6 +160,7 @@ export default function MibanApp() {
             <Route path={`${BASE}/rice/:id`} component={RiceDetail} />
             <Route path={`${BASE}/rice`} component={RiceEncyclopedia} />
             <Route path={`${BASE}/encyclopedia`} component={RiceEncyclopedia} />
+            <Route path={`${BASE}/discover`} component={MibanDiscoveryD38} />
             <Route path={`${BASE}/limited`} component={LimitedSale} />
             <Route path={`${BASE}/diy`} component={DiyWorkshop} />
             <Route path={`${BASE}/ai-health`} component={AiHealth} />

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { mtrpc } from "./mibanTrpc";
+import { D27LogisticsCapability } from "./miban-architecture-d27-capability";
+import { D27LogisticsEvidencePanel } from "./miban-architecture-d27-evidence-panel";
 import {
   Truck,
   ArrowLeft,
@@ -128,6 +130,8 @@ function AdminLogisticsStatus() {
       <h1 className="flex items-center gap-2 text-lg font-bold"><Truck className="h-5 w-5 shrink-0 text-orange-500" />物流服务状态</h1>
       <p className="mt-1 text-xs leading-5 text-gray-500">仅系统管理员可见。查看配置和最近请求记录，不以配置状态判断接口可用性或账户欠费。</p>
     </header>
+    <D27LogisticsCapability />
+    <D27LogisticsEvidencePanel />
     <section className="min-w-0 rounded-xl border border-orange-100 bg-orange-50 p-3 text-xs leading-5 text-orange-800">
       <p className="font-semibold">继续沿用 Excel 发货流程</p>
       <p className="mt-1">发货信息保存与物流 API 请求是两件事。Excel 发货已保存成功时，接口查询或订阅失败不代表发货保存失败；无需因为物流接口反馈重新导入或重复发货。</p>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { D02_BENEFIT_FUNDING_NOTICE, D02_BENEFIT_FUNDING_SHORT } from "@shared/miban-architecture-d02-policy";
 import {
   ArrowLeft,
   ArrowRight,
@@ -520,7 +521,7 @@ export default function BenefitEditor({
                 aria-label="内部备注"
                 value={note}
                 maxLength={200}
-                placeholder="例如：回馈老客户，由平台承担优惠"
+                placeholder="例如：回馈老客户，承担以经核对合同为准"
                 onChange={e => {
                   setNote(e.target.value);
                   setDirty(true);
@@ -532,7 +533,7 @@ export default function BenefitEditor({
           <section className="policy-note">
             <ShieldCheck size={18} />
             <p>
-              默认平台承担优惠，不改变供货商结算协议。叠加方式固定为“同范围不叠加，自动择优”。
+              {D02_BENEFIT_FUNDING_NOTICE} 叠加方式固定为“同范围不叠加，自动择优”。
             </p>
           </section>
         </div>
@@ -585,7 +586,7 @@ export default function BenefitEditor({
               </div>
               <div>
                 <dt>费用承担</dt>
-                <dd>平台承担</dd>
+                <dd>{D02_BENEFIT_FUNDING_SHORT}</dd>
               </div>
               <div>
                 <dt>优惠组合</dt>

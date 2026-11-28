@@ -1,3 +1,4 @@
+import { D40_PRIVACY_NOTICE } from "@shared/miban-architecture-d40-privacy";
 import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
 
@@ -67,6 +68,10 @@ export default function PrivacyPolicy() {
               <li>在法定情形下的共享：我们可能会根据法律法规规定、诉讼争议解决需要，或按行政、司法机关依法提出的要求，对外共享您的个人信息。</li>
               <li>与关联公司间共享：为便于我们基于统一的账号体系向您提供一致化服务以及便于您进行统一管理，您的个人信息可能会在我们和我们的关联公司之间共享。</li>
             </ul>
+
+            <h3 className="text-lg font-semibold text-gray-900 mt-6 mb-3">米伴订单资料接收与本人申请</h3>
+            <p className="text-gray-700 leading-relaxed mb-4">{D40_PRIVACY_NOTICE}</p>
+            <p className="mb-4"><Link href="/miban/privacy-rights" className="text-orange-600 underline">登录本人账户：更正 / 删除申请与进度</Link></p>
 
             <h3 className="text-lg font-semibold text-gray-900 mt-6 mb-3">3.2 转让</h3>
             <p className="text-gray-700 leading-relaxed mb-4">

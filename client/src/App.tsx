@@ -1,3 +1,4 @@
+import { D07SupportSessionBanner } from "@/components/miban-architecture-d07-session-security";
 import { lazy, Suspense, useEffect } from "react";
 // App v2.1 - 强制重新构建
 import { Toaster } from "@/components/ui/sonner";
@@ -289,6 +290,7 @@ const NodeGrowthGuide = lazy(() => import("./pages/NodeGrowthGuide"));
 const PartnershipDashboardManage = lazy(() => import("./pages/PartnershipDashboardManage"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const MibanArchitectureD40RightsPage = lazy(() => import("./pages/miban/MibanArchitectureD40RightsPanel").then(m => ({ default: m.MibanArchitectureD40RightsPage })));
 const UserAgreement = lazy(() => import("./pages/UserAgreement"));
 const ProductStore = lazy(() => import("./pages/ProductStore"));
 const ProductDetail = lazy(() => import("./pages/ProductDetail"));
@@ -501,6 +503,7 @@ function Router() {
         <Route path="/" component={lazy(() => import("./pages/HomeEntry"))} />
         {/* 脉动Dashboard */}        <Route path="/login" component={Login} />
         <Route path="/privacy-policy" component={PrivacyPolicy} />
+        <Route path="/miban/privacy-rights" component={MibanArchitectureD40RightsPage} />
         <Route path="/user-agreement" component={UserAgreement} />
         
         {/* 后台管理 */}
@@ -1035,6 +1038,7 @@ function App() {
             <VersionGuard />
             <Router />
             <SuperViewBanner />
+            <D07SupportSessionBanner />
             <AutoPageTag />
             </CenterToastProvider>
 

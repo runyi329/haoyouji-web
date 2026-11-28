@@ -1,3 +1,5 @@
+import { useD03PaymentRecovery, D03PaymentRecoveryPanel } from "./miban-architecture-d03-recovery";
+import { D33PublicReviews } from "./miban-architecture-d33-reviews";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useRoute, useSearch } from "wouter";
 import {
@@ -16,7 +18,8 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { getMibanLimitedProduct } from "../../../../shared/miban-limited-products";
+import { useMibanProductCatalog } from "./useMibanProductCatalog";
+import { getMibanProductShippingError, MibanProductBasicsInfo, MibanProductShippingConfirmation } from "./MibanProductBasicsInfo";
 import { midaniangSelectionCatalog } from "../../../../shared/midaniang-selection-catalog";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { getMibanLimitedBrandByName } from "../../../../shared/miban-limited-brand-config";
@@ -27,6 +30,8 @@ import { MibanBenefitsQuoteSummary, useMibanBenefitsQuote } from "./useMibanBene
 import { cnyToU } from "./useMibanUsdtCnyRate";
 import { MibanPaymentConfirmation, MibanWalletAvailableSummary, useMibanMixedPayment } from "./MibanMixedPayment";
 import { MibanCheckoutConfirmationDetails } from "./MibanCheckoutConfirmationDetails";
+import { MibanArchitectureD36AddressConfirmation } from "./MibanArchitectureD36AddressConfirmation";
+import { getD36ReceiverError } from "../../../../shared/miban-architecture-d36-address";
 import { MibanCheckoutPaymentAmount } from "./MibanCheckoutPaymentAmount";
 import { formatMibanPaymentSummary, formatMibanUsdtAmount, type MibanPaymentDeduction } from "../../../../shared/miban-wallet-payment";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
@@ -154,7 +159,8 @@ export default function HerbalifeRedGinsengDetail() {
   const annualPlanUnavailable = requestedAnnualPlan && !supportsAnnualPlan;
   const checkoutPathBase = `/p/proj_hzxm2t/limited/${productKey}/buy`;
   const isCheckoutPage = location.split("?")[0] === checkoutPathBase;
-  const currentProduct = getMibanLimitedProduct(productKey);
+  const catalog = useMibanProductCatalog();
+  const currentProduct = catalog.getProduct(productKey);
   const localPreviewMode = import.meta.env.DEV;
   const annualPaymentBlocked = isAnnualPlan && localPreviewMode;
   const currentBrand = getMibanLimitedBrandByName(currentProduct?.brand ?? "");
@@ -168,6 +174,8 @@ export default function HerbalifeRedGinsengDetail() {
   const { addItem: addCartItem } = useLimitedProductCart();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [selectedSkuId, setSelectedSkuId] = useState(() => checkoutSkuId ?? "");
+  const [selectionInvalidated, setSelectionInvalidated] = useState(false);
+  const [shippingPolicyAcknowledged, setShippingPolicyAcknowledged] = useState(false);
   const [quantity, setQuantity] = useState(() => normalizePurchaseQuantity(checkoutQuery.get("quantity")));
   const [showAddressPicker, setShowAddressPicker] = useState(false);
   const [saveToBook, setSaveToBook] = useState(false);
@@ -175,6 +183,10 @@ export default function HerbalifeRedGinsengDetail() {
     null
   );
   const [showWalletPayment, setShowWalletPayment] = useState(false);
+  const [d36AddressConfirmed, setD36AddressConfirmed] = useState(false);
+  const d36ConfirmedRef = useRef(false);
+  d36ConfirmedRef.current = d36AddressConfirmed;
+  useEffect(() => { if (!showWalletPayment) setD36AddressConfirmed(false); }, [showWalletPayment]);
   const [receiverName, setReceiverName] = useState("");
   const [receiverPhone, setReceiverPhone] = useState("");
   const [checkoutAttempted, setCheckoutAttempted] = useState(false);
@@ -198,6 +210,7 @@ export default function HerbalifeRedGinsengDetail() {
   const [preparingPayment, setPreparingPayment] = useState(false);
   const paymentAttemptRef = useRef(0);
   const submissionGuardRef = useRef(false);
+  const d03Recovery = useD03PaymentRecovery(user?.id, isAnnualPlan ? "annual" : "single");
 
   const { data: availability, isLoading: availabilityLoading } =
     mtrpc.limitedProduct.publicAvailability.useQuery(undefined, {
@@ -221,9 +234,9 @@ export default function HerbalifeRedGinsengDetail() {
             true)
     ) ?? [];
   const defaultSku = activeSkus.find(sku => sku.featured) ?? activeSkus[0];
-  const activeSkuId = selectedSkuId || defaultSku?.id || "";
+  const activeSkuId = selectedSkuId || (selectionInvalidated ? "" : defaultSku?.id || "");
   const selectedSku = currentProduct
-    ? activeSkus.find(sku => sku.id === activeSkuId)
+    ? activeSkus.find(sku => sku.id === activeSkuId) ?? defaultSku
     : undefined;
   const maxQuantity = isAnnualPlan
     ? Math.min(10, selectedSku?.maxPurchaseQty ?? 10)
@@ -257,13 +270,16 @@ export default function HerbalifeRedGinsengDetail() {
     currentProduct?.key === "lingchuang-amino-sugar-hyaluronate";
   const checkoutProductImage =
     selectedSku?.image ?? currentProduct?.detail.productImage;
-  const isOnSale = currentProduct?.status === "on_sale" && !!selectedSku;
+  const selectedSkuValid = !!activeSkuId && selectedSku?.id === activeSkuId && !selectionInvalidated;
+  const runtimeSkuOnSale = !!currentProduct && !!selectedSku && availabilityBySku.get(`${currentProduct.key}:${selectedSku.id}`)?.isOnSale === true;
+  const isOnSale = catalog.ready && currentProduct?.status === "on_sale" && selectedSkuValid && (localPreviewMode ? !selectedSku?.productBasics?.isNew : !availabilityLoading && runtimeSkuOnSale);
   const monthlyPrice = selectedSku ? selectedSku.priceCny * purchaseQuantity : 0;
   const totalQuantity = purchaseQuantity * (isAnnualPlan ? ANNUAL_SUBSCRIPTION_MONTHS : 1);
   const totalPrice = monthlyPrice * (isAnnualPlan ? ANNUAL_SUBSCRIPTION_MONTHS : 1);
   const benefits = useMibanBenefitsQuote({
     items: selectedSku ? [{ productKey, skuId: selectedSku.id, quantity: purchaseQuantity }] : [],
     mode: isAnnualPlan ? "annual" : "once",
+    catalogRevision: catalog.paymentRevision,
     enabled: isCheckoutPage && isAuthenticated && !authLoading && isOnSale && !isPreviewProduct && !annualPlanUnavailable && !orderSuccess,
     userId: user?.id,
   });
@@ -286,7 +302,10 @@ export default function HerbalifeRedGinsengDetail() {
       ]
         .filter(Boolean)
         .join("");
+  const requiresShippingAcknowledgement = currentProduct?.productBasics?.shipping.mode === "collect";
+  const shippingError = getMibanProductShippingError(currentProduct, { province: receiverProvince, receiverAddress }, shippingPolicyAcknowledged);
   const checkoutScope = JSON.stringify([
+    catalog.paymentRevision, currentProduct?.productBasics, shippingPolicyAcknowledged, receiverProvince,
     isCheckoutPage, showWalletPayment, isAuthenticated, user?.id, productKey, activeSkuId, requestedAnnualPlan, purchaseQuantity,
     totalPrice, payableTotalCny, receiverName, receiverPhone, receiverAddress, userNote, saveToBook,
     invoiceDraft,
@@ -300,8 +319,7 @@ export default function HerbalifeRedGinsengDetail() {
   const addAddressMutation = mtrpc.address.add.useMutation({
     onError: (error: unknown) => toast.warning(`订单已支付成功，但地址簿保存失败：${formatMibanCheckoutError(error, "请稍后到地址簿保存")}`),
   });
-  const { data: favoriteData, refetch: refetchFavorite } =
-    mtrpc.favorite.isFavorited.useQuery(
+  const favoriteQuery = mtrpc.favorite.isFavorited.useQuery(
       { productKey },
       {
         enabled:
@@ -310,6 +328,7 @@ export default function HerbalifeRedGinsengDetail() {
           Boolean(currentProduct?.orderPolicy.allowFavorite),
       }
     );
+  const { data: favoriteData, refetch: refetchFavorite } = favoriteQuery;
   const favoriteMutation = mtrpc.favorite.toggle.useMutation({
     onSuccess: () => refetchFavorite(),
     onSettled: () => setFavoritePending(false),
@@ -324,8 +343,8 @@ export default function HerbalifeRedGinsengDetail() {
   const hasAvailablePaymentWallet = benefits.ready && walletPayment.ready && Number(walletPayment.availableValueCny) >= payableTotalCny;
   const paymentSummary = walletPayment.paymentSummary;
 
-  const createOrder = mtrpc.limitedProduct.createOrder.useMutation({
-    onSuccess: (data: any) => {
+  const d03createOrderSuccess = (data: any) => {
+    d03Recovery.confirmed(data);
       setShowWalletPayment(false);
       setOrderSuccess({
         orderNo: data.orderNo,
@@ -343,8 +362,11 @@ export default function HerbalifeRedGinsengDetail() {
       trpcUtils.recharge.getCnyBalanceSummary.invalidate();
       trpcUtils.recharge.getMultiAssetBalances.invalidate();
       mibanUtils.order.walletPaymentQuote.invalidate();
-    },
+  };
+  const createOrder = mtrpc.limitedProduct.createOrder.useMutation({
+    onSuccess: d03createOrderSuccess,
     onError: (error: { message?: string }) => {
+      d03Recovery.failed(error);
       const message = formatMibanCheckoutError(error);
       toast.error(message);
       if (/优惠.*(变更|过期|失效|次数)|商品报价已变更/.test(message)) {
@@ -358,8 +380,8 @@ export default function HerbalifeRedGinsengDetail() {
     },
   });
 
-  const createAnnualOrder = mtrpc.limitedProduct.createAnnualOrder.useMutation({
-    onSuccess: (data: any) => {
+  const d03createAnnualOrderSuccess = (data: any) => {
+    d03Recovery.confirmed(data);
       setShowWalletPayment(false);
       trpcUtils.recharge.getBalance.invalidate();
       trpcUtils.recharge.getCnyBalance.invalidate();
@@ -406,8 +428,11 @@ export default function HerbalifeRedGinsengDetail() {
           scheduledShipDates: data.scheduledShipDates,
         },
       });
-    },
+  };
+  const createAnnualOrder = mtrpc.limitedProduct.createAnnualOrder.useMutation({
+    onSuccess: d03createAnnualOrderSuccess,
     onError: (error: { message?: string }) => {
+      d03Recovery.failed(error);
       const message = formatMibanCheckoutError(error);
       toast.error(message);
       if (/优惠.*(变更|过期|失效|次数)|商品报价已变更/.test(message)) {
@@ -421,12 +446,28 @@ export default function HerbalifeRedGinsengDetail() {
     },
   });
   const orderPending = createOrder.isPending || createAnnualOrder.isPending;
-  const checkoutBusy = orderPending || preparingPayment;
+  const checkoutBusy = orderPending || preparingPayment || d03Recovery.blocked;
 
   useEffect(() => {
     setSelectedSkuId(checkoutSkuId ?? "");
+    setSelectionInvalidated(false);
     setQuantity(normalizePurchaseQuantity(new URLSearchParams(queryString).get("quantity")));
   }, [productKey, queryString, checkoutSkuId]);
+
+  useEffect(() => {
+    if (!selectedSkuId && !selectionInvalidated && defaultSku) setSelectedSkuId(defaultSku.id);
+  }, [selectedSkuId, selectionInvalidated, defaultSku?.id]);
+
+  useEffect(() => {
+    if (catalog.hasCatalog && selectedSkuId && !activeSkus.some(sku => sku.id === selectedSkuId)) {
+      setSelectedSkuId("");
+      setSelectionInvalidated(true);
+    }
+  }, [catalog.hasCatalog, catalog.revision, selectedSkuId, activeSkus.map(sku => sku.id).join("|")]);
+
+  useEffect(() => {
+    setShippingPolicyAcknowledged(false);
+  }, [productKey, catalog.revision]);
 
   useEffect(() => {
     if (quantity !== purchaseQuantity) {
@@ -443,7 +484,7 @@ export default function HerbalifeRedGinsengDetail() {
     // 新商品/规格/计划/checkout重置；地址变化和本次失败重试不清空填写。
     setInvoiceDraft(createMibanInvoiceDraft());
     setInvoiceErrors({});
-  }, [productKey, activeSkuId, requestedAnnualPlan, purchaseQuantity, isCheckoutPage, walletPayment.cancelPendingPayment]);
+  }, [catalog.paymentRevision, productKey, activeSkuId, requestedAnnualPlan, purchaseQuantity, isCheckoutPage, walletPayment.cancelPendingPayment]);
 
   useEffect(() => () => {
     paymentAttemptRef.current++;
@@ -456,17 +497,20 @@ export default function HerbalifeRedGinsengDetail() {
   if (!currentProduct || !selectedSku) {
     return (
       <div className="min-h-screen bg-white px-5 pt-10 text-center text-sm text-gray-400">
-        商品暂不可用
+        商品暂不可用，新付款已暂停。<a className="ml-2 underline" href="/p/proj_hzxm2t/my-orders">查看本人历史订单与平台问题</a>
+        <D03PaymentRecoveryPanel kind="detail" recovery={d03Recovery} retryDisabledReason="当前商品资料不可核验，只能查询原结果并由平台核对；不可换号重付" onConfirmed={() => navigate("/p/proj_hzxm2t/my-orders")} onRetry={() => toast.info("当前商品资料不可核验，请平台按原请求核对；不可换号重付")} />
       </div>
     );
   }
 
   const validateShipping = () => {
     setCheckoutAttempted(true);
-    const message = receiverPhoneError ||
+    const d36AddressError = getD36ReceiverError(receiverName, receiverPhone, receiverAddress);
+    if (d36AddressError) { toast.error(d36AddressError); return false; }
+    const message = !catalog.ready ? catalog.statusMessage : receiverPhoneError ||
       (!receiverName.trim() ? "请填写收货人姓名" :
         !receiverProvince || (!isMunicipality && !receiverCity) || !receiverDetail.trim()
-          ? "请补全收货地址后再付款" : null);
+          ? "请补全收货地址后再付款" : shippingError);
     if (message) toast.error(message);
     return !message;
   };
@@ -521,6 +565,7 @@ export default function HerbalifeRedGinsengDetail() {
       navigate("/login");
       return;
     }
+    if (favoriteQuery.isError || favoriteQuery.data === undefined || favoriteQuery.isFetching) { void refetchFavorite(); return; }
     setFavoritePending(true);
     favoriteMutation.mutate({
       productKey: currentProduct.key,
@@ -600,7 +645,7 @@ export default function HerbalifeRedGinsengDetail() {
   };
 
   const handleOpenWalletPayment = () => {
-    if (checkoutBusy || !benefits.ready) return;
+    if (checkoutBusy || !benefits.ready || !isOnSale) return;
     if (annualPlanUnavailable) {
       toast.error("此商品不支持全年计划，请选择普通购买");
       return;
@@ -620,6 +665,7 @@ export default function HerbalifeRedGinsengDetail() {
   };
 
   const handleConfirmWalletPayment = async () => {
+    if (!d36AddressConfirmed) { toast.error("请完整核对收货信息并确认后再付款"); return; }
     // DEV 热预览连接生产旧后端：在准备报价前阻断年付，且绝不降级到 createOrder。
     if (annualPaymentBlocked) {
       toast.info(ANNUAL_PREVIEW_NOTICE);
@@ -643,10 +689,16 @@ export default function HerbalifeRedGinsengDetail() {
     }
     const attempt = ++paymentAttemptRef.current;
     const scope = checkoutScope;
+    let d03Draft;
+    try { d03Draft = d03Recovery.draft(isAnnualPlan ? "annual" : "single", { productKey: currentProduct.key, skuId: selectedSku.id, quantity: purchaseQuantity, receiverName: receiverName.trim(), receiverPhone: normalizeMibanReceiverPhone(receiverPhone), receiverAddress: receiverAddress.trim(), userNote: userNote.trim(), invoice: invoice.invoiceRequest, shippingPolicyAcknowledged }); } catch (error) { toast.error(formatMibanCheckoutError(error)); return; }
     submissionGuardRef.current = true;
     setPreparingPayment(true);
     let submitted = false;
     try {
+      const d36Capability = await mibanUtils.address.confirmCheckout.fetch({ receiverName, receiverPhone: normalizeMibanReceiverPhone(receiverPhone), receiverAddress, addressConfirmed: true }, { staleTime: 0, retry: false });
+      if (d36Capability?.supported !== true || d36Capability?.version !== 1 || !d36ConfirmedRef.current) {
+        toast.error("收货地址完整确认尚未启用或已撤销，未提交付款"); return;
+      }
       // 优惠先于币价核验；过期/金额/使用范围变更时本次点击止步，让新净价进入钱包hook后再确认。
       const benefitsQuote = await benefits.refreshForConfirmation();
       if (!benefitsQuote || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
@@ -669,7 +721,7 @@ export default function HerbalifeRedGinsengDetail() {
         }
       }
       const preparedPayment = await walletPayment.preparePayment();
-      if (!preparedPayment || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      if (!d36ConfirmedRef.current || !preparedPayment || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
       // 可选地址保存与付款分离：只有订单成功后才保存，失败重试不新增重复地址。
       const addressToSave = saveToBook && currentProduct.orderPolicy.allowAddressBook ? {
         name: receiverName.trim(),
@@ -682,10 +734,12 @@ export default function HerbalifeRedGinsengDetail() {
         isDefault: false,
       } : null;
       const input = {
+        requestId: d03Draft.requestId,
         productKey: currentProduct.key,
         skuId: selectedSku.id,
         // 年付接口的 quantity 是每月份数，12个月拆单由服务端原子完成。
         quantity: purchaseQuantity,
+        addressConfirmed: d36AddressConfirmed,
         receiverName: receiverName.trim(),
         receiverPhone: normalizeMibanReceiverPhone(receiverPhone),
         receiverAddress: receiverAddress.trim(),
@@ -694,6 +748,7 @@ export default function HerbalifeRedGinsengDetail() {
         paymentAssets: preparedPayment.paymentAssets,
         paymentQuoteToken: preparedPayment.paymentQuoteToken,
         benefitsQuoteToken: benefitsQuote.quoteToken,
+        shippingPolicyAcknowledged: requiresShippingAcknowledgement ? shippingPolicyAcknowledged : false,
         ...(invoice.invoiceRequest ? { invoiceRequest: invoice.invoiceRequest } : {}),
       };
       const callbacks = {
@@ -702,6 +757,7 @@ export default function HerbalifeRedGinsengDetail() {
         },
         onSettled: () => { submissionGuardRef.current = false; },
       };
+      d03Recovery.submit(d03Draft.requestId, input);
       if (isAnnualPlan) {
         createAnnualOrder.mutate(input, callbacks);
       } else {
@@ -723,6 +779,14 @@ export default function HerbalifeRedGinsengDetail() {
       className="min-h-screen bg-white pb-44"
       style={{ maxWidth: 480, margin: "0 auto" }}
     >
+      <D03PaymentRecoveryPanel kind="detail" recovery={d03Recovery} retryDisabledReason={d03Recovery.attempt?.kind === "annual" && annualPaymentBlocked ? "当前全年计划不可核验，只可查询原结果；请平台按原请求核对，不换号重付" : undefined} onConfirmed={() => {
+        setShowWalletPayment(false);
+        navigate("/p/proj_hzxm2t/my-orders");
+      }} onRetry={(payload, kind) => {
+        if (kind === "annual") { if (annualPaymentBlocked) { toast.info(ANNUAL_PREVIEW_NOTICE); return; } createAnnualOrder.mutate(payload); }
+        else if (kind === "single") createOrder.mutate(payload);
+        else toast.info("请回购物车按原号恢复");
+      }} />
       <div
         className="sticky top-0 z-30 flex h-12 items-center justify-between px-4"
         style={{
@@ -893,12 +957,13 @@ export default function HerbalifeRedGinsengDetail() {
         </div>
         <div className="space-y-2.5">
           {activeSkus.map(sku => {
-            const selected = sku.id === selectedSku.id;
+            const selected = selectedSkuValid && sku.id === activeSkuId;
             return (
               <button
                 key={sku.id}
                 onClick={() => {
                   setSelectedSkuId(sku.id);
+                  setSelectionInvalidated(false);
                   setQuantity(isAnnualPlan ? normalizePurchaseQuantity(purchaseQuantity, Math.min(10, sku.maxPurchaseQty)) : 1);
                 }}
                 disabled={checkoutBusy}
@@ -1166,7 +1231,7 @@ export default function HerbalifeRedGinsengDetail() {
           ))}
         </div>
         <div className="mt-4 space-y-2.5">
-          {currentProduct.detail.notices.map(notice => (
+          {currentProduct.detail.notices.filter(notice => !/^(产地|产区|原产地|产区资料|执行标准|产品标准|标准|储存|储存方式|储存条件|贮存|贮存条件|保存方式|保质期|生产商|生产厂家|生产企业|制造商|发货地|发货地点|发货地址|发货地区)$/.test(notice.label)).map(notice => (
             <p
               key={notice.label}
               className="text-[12px] leading-relaxed text-gray-500"
@@ -1177,8 +1242,13 @@ export default function HerbalifeRedGinsengDetail() {
               {notice.text}
             </p>
           ))}
+          <MibanProductBasicsInfo product={currentProduct} className="space-y-2.5 text-[12px] leading-relaxed text-gray-500" labelClassName="font-semibold text-gray-700" />
         </div>
+        {!catalog.ready && <p role="status" className="mt-3 text-[12px] text-gray-500">{catalog.statusMessage}</p>}
+        {selectionInvalidated && <p role="alert" className="mt-3 text-[12px] text-gray-500">原规格已停用，请重新选择规格后购买</p>}
       </section>
+
+      <D33PublicReviews key={currentProduct.key} productKey={currentProduct.key} />
 
       <div
         className="fixed left-0 right-0 z-[60] mx-auto flex gap-2.5 border-t border-gray-100 px-4 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.08)]"
@@ -1193,6 +1263,8 @@ export default function HerbalifeRedGinsengDetail() {
         {currentProduct.orderPolicy.allowFavorite && !isPreviewProduct && (
           <button
             onClick={handleFavorite}
+            aria-busy={favoriteQuery.isFetching}
+            aria-label={favoriteQuery.isError ? "收藏状态读取失败，点击重试" : "商品收藏"}
             disabled={favoritePending}
             className="flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-xl active:scale-95 disabled:opacity-60"
             style={{
@@ -1212,7 +1284,7 @@ export default function HerbalifeRedGinsengDetail() {
               className="text-[10px] font-medium"
               style={{ color: favoriteData?.favorited ? accent : "#777" }}
             >
-              {favoriteData?.favorited ? "已收藏" : "收藏"}
+              {isAuthenticated && favoriteQuery.isError ? "重试收藏" : isAuthenticated && favoriteQuery.data === undefined ? "读取中" : favoriteData?.favorited ? "已收藏" : "收藏"}
             </span>
           </button>
         )}
@@ -1328,9 +1400,10 @@ export default function HerbalifeRedGinsengDetail() {
                   <legend className="mb-2 text-[13px] font-bold text-gray-800">选择{skuSelectionLabel}</legend>
                   {activeSkus.map(sku => (
                     <label key={sku.id} className="flex items-center gap-2 rounded-xl border px-3 py-2.5" style={{ borderColor: selectedSku.id === sku.id ? accent : "#e5e7eb" }}>
-                      <input type="radio" name="limited-checkout-sku" checked={selectedSku.id === sku.id} onChange={() => {
+                      <input type="radio" name="limited-checkout-sku" checked={selectedSkuValid && activeSkuId === sku.id} onChange={() => {
                         cancelWalletPayment();
                         setSelectedSkuId(sku.id);
+                  setSelectionInvalidated(false);
                         setQuantity(normalizePurchaseQuantity(purchaseQuantity, isAnnualPlan ? Math.min(10, sku.maxPurchaseQty) : sku.maxPurchaseQty));
                       }} className="h-4 w-4" style={{ accentColor: accent }} />
                       <span className="flex-1 text-[12px] font-semibold text-gray-800">{sku.name}</span>
@@ -1586,6 +1659,7 @@ export default function HerbalifeRedGinsengDetail() {
                   </button>
                 )}
               </div>
+              <MibanProductShippingConfirmation products={[currentProduct]} acknowledged={shippingPolicyAcknowledged} onAcknowledgedChange={setShippingPolicyAcknowledged} disabled={checkoutBusy} accent={accent} className="mt-4 rounded-2xl border border-gray-100 bg-white p-4 text-gray-500" error={receiverProvince ? shippingError : null} />
               <MibanInvoiceRequestForm userId={user?.id}
                 draft={invoiceDraft}
                 onChange={next => {
@@ -1608,7 +1682,7 @@ export default function HerbalifeRedGinsengDetail() {
             >
               <button
                 onClick={handleOpenWalletPayment}
-                disabled={checkoutBusy || !benefits.ready || annualPlanUnavailable}
+                disabled={checkoutBusy || !benefits.ready || !isOnSale || !!shippingError || annualPlanUnavailable}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-extrabold text-white disabled:bg-gray-300"
                 style={{
                   background: !checkoutBusy && benefits.ready && !annualPlanUnavailable ? accent : undefined,
@@ -1683,10 +1757,12 @@ export default function HerbalifeRedGinsengDetail() {
                 invoiceDraft={invoiceDraft}
                 userNote={userNote}
               />
+              <MibanArchitectureD36AddressConfirmation name={receiverName} phone={normalizeMibanReceiverPhone(receiverPhone)} address={receiverAddress} confirmed={d36AddressConfirmed} onChange={setD36AddressConfirmed} />
+              <MibanProductShippingConfirmation products={[currentProduct]} acknowledged={shippingPolicyAcknowledged} accent={accent} className="mt-4 text-gray-500" error={shippingError} />
               <button
                 type="button"
                 onClick={handleConfirmWalletPayment}
-                disabled={!combinedPaymentAvailable || checkoutBusy || annualPaymentBlocked || annualPlanUnavailable}
+                disabled={!d36AddressConfirmed || !combinedPaymentAvailable || !isOnSale || !!shippingError || checkoutBusy || annualPaymentBlocked || annualPlanUnavailable}
                 className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 break-all rounded-xl px-3 py-3 text-[13px] font-extrabold text-white disabled:bg-gray-300"
                 style={{
                   background: combinedPaymentAvailable && !checkoutBusy && !annualPaymentBlocked && !annualPlanUnavailable ? accent : undefined,

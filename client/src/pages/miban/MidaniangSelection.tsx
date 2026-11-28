@@ -1,3 +1,5 @@
+import { useMibanProductCatalog } from "./useMibanProductCatalog";
+import { resolveMidaniangDisplay } from "./mibanProductCatalogView";
 import { useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
@@ -13,6 +15,7 @@ export default function MidaniangSelection() {
   const [merchantIntroductionOpen, setMerchantIntroductionOpen] =
     useState(false);
   const usdtCnyRate = useMibanUsdtCnyRate();
+  const catalog = useMibanProductCatalog();
 
   return (
     <main
@@ -90,7 +93,9 @@ export default function MidaniangSelection() {
 
       <section aria-label="米大娘精选资料列表" className="px-4">
         <div className="space-y-3" data-testid="midaniang-product-list">
-          {midaniangSelectionCatalog.map((item, index) => {
+          {midaniangSelectionCatalog.map((template, index) => {
+            const item = resolveMidaniangDisplay(template, catalog.getProduct(template.productKey));
+            const unitLabel = catalog.getProduct(template.productKey)?.skus.find(sku => sku.id === template.skuId)?.unitLabel ?? "盒";
             const priceU = cnyToU(item.priceCny, usdtCnyRate);
             return (
               <div
@@ -193,7 +198,7 @@ export default function MidaniangSelection() {
                           <span className="text-[20px] font-medium leading-6">
                             {priceU.toFixed(2)}
                           </span>
-                          <span className="text-[10px]">USDT /盒</span>
+                          <span className="text-[10px]">USDT /{unitLabel}</span>
                         </p>
                         <p
                           className="mt-1 text-[10px] leading-4 text-[#777b70]"

@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { mtrpc } from "./mibanTrpc";
 import { MibanImage } from "./MibanImage";
 import { WangkaBrandCard } from "./WangkaBrandCard";
+import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-architecture-d38-discovery";
+import { MibanChannelNoticeD09 } from "./MibanChannelNotice-d09";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import {
   LINGCHUANG_THEME,
@@ -374,6 +376,7 @@ function AttentionCount({
   return (
     <span
       data-testid={`${brandSlug}-attention`}
+      title={MIBAN_D38_ATTENTION_EXPLANATION}
       data-view-count={
         viewCount === undefined ? "unavailable" : String(viewCount)
       }
@@ -737,6 +740,11 @@ export default function LimitedSale() {
       className="min-h-screen pb-8"
       style={{ background: HERBALIFE_THEME.canvas }}
     >
+      <MibanChannelNoticeD09 />
+      <div className="mx-auto max-w-[480px] px-5 pt-3">
+        <Link href="/p/proj_hzxm2t/discover" className="inline-flex min-h-11 items-center text-sm font-medium text-orange-700 focus-visible:outline">搜索商品名称、品牌或类别</Link>
+        <p className="text-[11px] leading-5 text-gray-500">{MIBAN_D38_ATTENTION_EXPLANATION}</p>
+      </div>
       <section
         className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-4 px-5 pt-6 md:grid-cols-2"
         aria-label="精选系列"

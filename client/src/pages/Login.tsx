@@ -131,8 +131,8 @@ export default function Login() {
     clearTransientIdentityState();
     queryClient.clear();
 
-    if (token) {
-      await saveToken(token);
+    await saveToken(token || "");
+    {
       // 取消先前后台请求留下的“会话失效”延迟跳转，避免其覆盖刚登录成功的会话。
       window.dispatchEvent(new Event("haoyouji:session-restored"));
     }
@@ -168,11 +168,7 @@ export default function Login() {
 
   const loginMutation = trpc.auth.loginWithPassword.useMutation({
     onSuccess: async (data) => {
-      if (rememberMe) {
-        await saveCredentials(loginUsername, loginPassword);
-      } else {
-        await clearCredentials();
-      }
+      await clearCredentials(); // D07: never retain reusable passwords in IndexedDB
       // 记住该账号生效版本的登录页皮肤，供下次（即使从微信搜索进入、网址不带参数）自动还原
       try {
         if (data.loginUi === "yaban" || data.loginUi === "maidong") {
@@ -449,7 +445,7 @@ export default function Login() {
                       </svg>
                     )}
                   </button>
-                  <p className="text-xs text-gray-500">保存登录信息，下次直接登录</p>
+                  <p className="text-xs text-gray-500">安全Cookie保持登录；不保存密码</p>
                 </div>
               </div>
             )}

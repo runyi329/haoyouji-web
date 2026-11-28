@@ -15,17 +15,27 @@ import {
   tuoquetangImage,
 } from "./miban-limited-brand-config";
 import { midaniangSelectionAssets } from "./midaniang-selection-assets";
+import type { ProductBasicInformation, ProductShippingPolicy } from "./miban-product-basics";
+import type { D19PhysicalQuota } from "./miban-architecture-d19-physical-quota";
 
 export type LimitedProductSku = {
   id: string;
+  /** 新增规格只能从本商品既有模板SKU继承图片；身份一经保存不可变。 */
+  sourceSkuId?: string;
+  /** D19: only declarations/review evidence, NEVER a second quantity ledger. */
+  physicalQuota?: D19PhysicalQuota;
+  /** 新SKU首次保存不可售，库存运营由独立库存状态表明确配置。 */
+  productBasics?: { isNew: true; sourceSkuId: string };
   name: string;
   subtitle: string;
   priceCny: number;
   marketPriceCny?: number;
   featured?: boolean;
   quantityPerOrder: number;
-  unitLabel: "盒" | "瓶" | "套" | "箱";
+  unitLabel: "盒" | "瓶" | "套" | "箱" | "袋" | "包" | "支" | "个" | "份" | "件";
   netContentText: string;
+  packagingText?: string;
+  compositionText?: string;
   /** 鲜果每个售卖单位的准确颗数，下单时快照保存，不由价格/重量反推。 */
   fruitCountPerUnit?: number;
   maxPurchaseQty: number;
@@ -43,6 +53,16 @@ export type LimitedProductSku = {
 export type LimitedProduct = {
   key: string;
   status: "draft" | "on_sale" | "off_sale";
+  /** 只读解析后的基础资料版本，报价指纹必须包含version与shipping。 */
+  productBasics?: {
+    version: number;
+    information: ProductBasicInformation;
+    /** Explicit removal tombstones suppress erroneous template fallbacks. */
+    removeInformation?: (keyof ProductBasicInformation)[];
+    shipping: ProductShippingPolicy;
+    shippingText: string;
+    addedSkuIds: string[];
+  };
   /** 可在正式前台展示资料页，但仍保持draft，绝不初始化库存或开放购买。 */
   publicPreview?: boolean;
   brand: string;

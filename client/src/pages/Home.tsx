@@ -1691,22 +1691,20 @@ export default function Home() {
     let hiddenTime = 0;
     
     // 记录当前页面加载时的用户token
-    const currentToken = localStorage.getItem('auth-token') || '';
+    const currentToken = String(user?.id || '');
     
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         hiddenTime = Date.now();
       } else if (document.visibilityState === 'visible') {
         // 检查token是否变化（用户切换了）
-        const newToken = localStorage.getItem('auth-token') || '';
+        const newToken = String(user?.id || '');
         const tokenChanged = newToken !== currentToken;
         const wasHiddenLong = hiddenTime > 0 && (Date.now() - hiddenTime) > 30000; // 30秒以上才触发刷新（避免HMR热更新误触发）
         
         if (tokenChanged || wasHiddenLong) {
           // 强制同步Cookie
-          if (newToken) {
-            document.cookie = `app_session_id=${newToken}; path=/; max-age=${365 * 24 * 60 * 60}`;
-          }
+          // Server owns HttpOnly session; never mirror it from local storage.
           // 用带时间戳的URL强制导航，彻底绕过Safari的所有缓存
           const baseUrl = window.location.pathname;
           window.location.replace(baseUrl + '?_t=' + Date.now());
@@ -1719,10 +1717,8 @@ export default function Home() {
     // pageshow: 处理bfcache恢复场景（只同步Cookie，不触发跳转，避免Safari误判重复跳转）
     const handlePageShow = (e: PageTransitionEvent) => {
       if (e.persisted) {
-        const newToken = localStorage.getItem('auth-token') || '';
-        if (newToken) {
-          document.cookie = `app_session_id=${newToken}; path=/; max-age=${365 * 24 * 60 * 60}`;
-        }
+        const newToken = String(user?.id || '');
+        void utils.auth.me.invalidate();
         // 不再执行 window.location.replace，避免 Safari 将 bfcache 恢复触发的多次 replace 误判为重复跳转
       }
     };

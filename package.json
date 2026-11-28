@@ -10,6 +10,9 @@
     "check": "node scripts/check-focus.mjs",
     "check:all": "tsc --noEmit",
     "check:baseline": "node scripts/check-focus.mjs --generate",
+    "quality:d43:verify": "node scripts/miban-architecture-d43-quality.mjs verify",
+    "quality:d43:capture-server": "node scripts/miban-architecture-d43-quality.mjs capture-server",
+    "quality:d43:capture-types": "node scripts/miban-architecture-d43-quality.mjs capture-types",
     "format": "prettier --write .",
     "test": "vitest run",
     "db:push": "drizzle-kit generate && drizzle-kit migrate"

@@ -70,7 +70,7 @@ export default function SuperViewUserList() {
         </button>
         <div className="flex-1">
           <div className="text-base font-bold">超级视角</div>
-          <div className="text-xs text-red-200">选择用户，以其身份进入账户</div>
+          <div className="text-xs text-red-200">保留真实操作者，仅核对身份；交易须本人登录</div>
         </div>
       </div>
 

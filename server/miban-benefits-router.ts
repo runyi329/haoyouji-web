@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { protectedProcedure, router } from "./_core/trpc";
+import { router } from "./_core/trpc";
+import { mibanProtectedProcedure as protectedProcedure } from "./miban-execution-identity";
 import { MIBAN_BENEFITS_STOREFRONT } from "../shared/miban-benefits";
 import {
   getMibanBenefitsCatalog,

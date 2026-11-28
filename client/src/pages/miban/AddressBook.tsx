@@ -1,10 +1,15 @@
 // @ts-nocheck
-import { useState } from "react";
+import { getD35ReadState } from "@shared/miban-architecture-d35-read-state";
+import { D35ReadStatus } from "@/components/miban-architecture-d35-read-status";
+import { useId, useState } from "react";
+import { D37LiveStatus } from "@/components/miban-architecture-d37-accessibility";
 import { mtrpc } from "./mibanTrpc";
 import { toast } from "sonner";
 import { MapPin, Plus, Pencil, Trash2, Check, ChevronRight } from "lucide-react";
 import { provinces, getCities, getDistricts, withCurrentRegionOption } from "./regionData";
 import { normalizeMibanReceiverPhone, getMibanReceiverPhoneError, formatMibanCheckoutError } from "../../../../shared/miban-shipping";
+
+import { validateD36Address } from "../../../../shared/miban-architecture-d36-address";
 
 const QUICK_LABELS = ["家", "公司", "父母家"];
 const LABEL_ICON: Record<string, string | null> = { "家": null, "公司": null, "父母家": null };
@@ -17,6 +22,8 @@ interface AddressFormProps {
 }
 
 function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
+  const fieldId = useId();
+  const [validationMessage, setValidationMessage] = useState("");
   const [name, setName] = useState(initial?.name ?? "");
   const [phone, setPhone] = useState(initial?.phone ?? "");
   const [saveAttempted, setSaveAttempted] = useState(false);
@@ -42,20 +49,24 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
   const handleSave = () => {
     if (saving) return;
     setSaveAttempted(true);
-    const message = phoneError || (!name.trim() ? "请填写收货人姓名" :
-      !province || (!isMunicipality && !city) || !detail.trim() ? "请补全收货地址" : null);
-    if (message) { toast.error(message); return; }
-    onSave({ name, phone: normalizeMibanReceiverPhone(phone), province, city: effectiveCity, district, detail, label: finalLabel, isDefault });
+    const result = validateD36Address({ name, phone, province, city: effectiveCity, district, detail, label: finalLabel, isDefault }, initial);
+    setValidationMessage(result.success ? "" : result.message);
+    if (!result.success) { toast.error(result.message); return; }
+    onSave(result.address);
   };
 
   return (
-    <div className="space-y-3">
+    <div className="miban-architecture-d37 space-y-3" aria-busy={saving}>
+      <D37LiveStatus>{saving ? "地址保存中" : ""}</D37LiveStatus>
+      {validationMessage && <p role="alert" className="text-[12px] text-red-500">{validationMessage}</p>}
       {/* 标签选择 */}
       <div className="space-y-2">
         <div className="flex gap-2 overflow-x-auto">
           {QUICK_LABELS.map(l => (
             <button
               key={l}
+              type="button"
+              aria-pressed={label === l && !customLabel.trim()}
               onClick={() => { setLabel(l); setCustomLabel(""); }}
               className="flex-shrink-0 px-3 py-1.5 rounded-full text-[12px] font-medium transition-all"
               style={{
@@ -67,6 +78,9 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
             </button>
           ))}
           <button
+              type="button"
+              aria-expanded={showCustomInput}
+              aria-controls={`${fieldId}-custom-label`}
               onClick={() => { setShowCustomInput(v => !v); if (showCustomInput) setCustomLabel(""); }}
               className="flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-medium transition-all"
               style={{
@@ -79,7 +93,9 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
             </button>
         </div>
         {showCustomInput && (
+          <label className="block text-[12px] text-gray-600" htmlFor={`${fieldId}-custom-label`}>自定义地址标签
           <input
+            id={`${fieldId}-custom-label`}
             value={customLabel}
             onChange={e => setCustomLabel(e.target.value)}
             placeholder="输入标签名（如：张三的家）"
@@ -88,26 +104,37 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
             className="w-full border border-gray-200 rounded-xl px-3 py-2 text-[13px] outline-none"
             style={{ borderColor: "#FF6900" }}
           />
+          </label>
         )}
       </div>
 
       {/* 姓名 + 手机 */}
       <div className="flex gap-2">
+        <label className="w-0 flex-1 min-w-0 text-[12px] text-gray-600" htmlFor={`${fieldId}-name`}>收货人姓名
         <input
+          id={`${fieldId}-name`} autoComplete="name"
           value={name} onChange={e => setName(e.target.value)}
           placeholder="收货人姓名"
-          className="w-0 flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none"
+          className="w-full min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-[16px]"
         />
+        </label>
+        <label className="w-0 flex-1 min-w-0 text-[12px] text-gray-600" htmlFor={`${fieldId}-phone`}>手机号码
         <input
+          id={`${fieldId}-phone`} autoComplete="tel" inputMode="tel"
+          aria-invalid={Boolean((phone || saveAttempted) && phoneError)}
+          aria-describedby={(phone || saveAttempted) && phoneError ? `${fieldId}-phone-error` : undefined}
           value={phone} onChange={e => setPhone(e.target.value)}
           placeholder="手机号码" type="tel"
-          className="w-0 flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none"
+          className="w-full min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-[16px]"
         />
+        </label>
       </div>
-      {(phone || saveAttempted) && phoneError && <p role="alert" className="text-[12px] text-red-500">{phoneError}</p>}
+      {(phone || saveAttempted) && phoneError && <p id={`${fieldId}-phone-error`} role="alert" className="text-[12px] text-red-500">{phoneError}</p>}
 
       {/* 省市区三级联动 */}
+      <label className="block text-[12px] text-gray-600" htmlFor={`${fieldId}-province`}>省/直辖市/自治区</label>
       <select
+        id={`${fieldId}-province`} autoComplete="address-level1"
         value={province}
         onChange={e => { setProvince(e.target.value); setCity(""); setDistrict(""); }}
         className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none bg-white"
@@ -119,27 +146,35 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
       {/* 直辖市及港澳跳过市级，直接选区县 */}
       {!isMunicipality ? (
         <div className="flex gap-2">
+          <label className="w-0 flex-1 min-w-0 text-[12px] text-gray-600" htmlFor={`${fieldId}-city`}>市/地区
           <select
+            id={`${fieldId}-city`} autoComplete="address-level2"
             value={city}
             onChange={e => { setCity(e.target.value); setDistrict(""); }}
             disabled={!province}
-            className="w-0 flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none bg-white disabled:opacity-40"
+            className="w-full min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-[16px] bg-white disabled:opacity-40"
           >
             <option value="">选择市/地区</option>
             {withCurrentRegionOption(getCities(province), city).map(c => <option key={c} value={c}>{c}</option>)}
           </select>
+          </label>
+          <label className="w-0 flex-1 min-w-0 text-[12px] text-gray-600" htmlFor={`${fieldId}-district`}>区/县
           <select
+            id={`${fieldId}-district`} autoComplete="address-level3"
             value={district}
             onChange={e => setDistrict(e.target.value)}
             disabled={!city}
-            className="w-0 flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none bg-white disabled:opacity-40"
+            className="w-full min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-[16px] bg-white disabled:opacity-40"
           >
             <option value="">选择区/县</option>
             {withCurrentRegionOption(getDistricts(province, city), district).map(d => <option key={d} value={d}>{d}</option>)}
           </select>
+          </label>
         </div>
       ) : (
+        <label className="block text-[12px] text-gray-600" htmlFor={`${fieldId}-district`}>区/县
         <select
+          id={`${fieldId}-district`} autoComplete="address-level3"
           value={district}
           onChange={e => setDistrict(e.target.value)}
           disabled={!province}
@@ -148,10 +183,13 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
           <option value="">选择区/县</option>
           {withCurrentRegionOption(getDistricts(province, province), district).map(d => <option key={d} value={d}>{d}</option>)}
         </select>
+        </label>
       )}
 
       {/* 详细地址 */}
+      <label className="block text-[12px] text-gray-600" htmlFor={`${fieldId}-detail`}>详细地址</label>
       <input
+        id={`${fieldId}-detail`} autoComplete="street-address"
         value={detail} onChange={e => setDetail(e.target.value)}
         placeholder="详细地址（街道、楼栋、门牌号）"
         className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none"
@@ -159,6 +197,8 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
 
       {/* 设为默认 */}
       <button
+        type="button"
+        aria-pressed={isDefault}
         onClick={() => setIsDefault(v => !v)}
         className="flex items-center gap-2 text-[13px] text-gray-600"
       >
@@ -201,12 +241,14 @@ function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, onSelec
   selectable?: boolean;
   onSelect?: (addr: any) => void;
 }) {
+  const ContentTag = selectable ? "button" : "div";
   return (
-    <div
-      className={`bg-white rounded-2xl p-4 shadow-sm border transition-all ${selectable ? "cursor-pointer active:scale-[0.99]" : ""} ${addr.is_default ? "border-orange-200" : "border-gray-100"}`}
-      onClick={selectable ? () => onSelect?.(addr) : undefined}
-    >
-      <div className="flex items-start justify-between gap-3">
+    <div className={`miban-architecture-d37 bg-white rounded-2xl p-4 shadow-sm border transition-all ${addr.is_default ? "border-orange-200" : "border-gray-100"}`}>
+      <ContentTag
+        type={selectable ? "button" : undefined}
+        onClick={selectable ? () => onSelect?.(addr) : undefined}
+        className={`flex w-full items-start justify-between gap-3 text-left ${selectable ? "cursor-pointer active:scale-[0.99]" : ""}`}
+      >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[14px] font-bold text-black">{addr.name}</span>
@@ -226,8 +268,8 @@ function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, onSelec
             {addr.province}{addr.city !== addr.province ? addr.city : ""}{addr.district} {addr.detail}
           </p>
         </div>
-        {selectable && <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0 mt-1" />}
-      </div>
+        {selectable && <ChevronRight aria-hidden="true" className="w-4 h-4 text-gray-300 flex-shrink-0 mt-1" />}
+      </ContentTag>
 
       {selectable && (
         <button
@@ -276,29 +318,34 @@ export default function AddressBook({
   onSelect?: (addr: any) => void;
 }) {
   const utils = mtrpc.useUtils();
-  const { data: addresses, isLoading } = mtrpc.address.list.useQuery();
+  const addressQuery = mtrpc.address.list.useQuery();
+  const { data: addresses, isLoading } = addressQuery;
+  const addressState = getD35ReadState(addressQuery, addresses?.length === 0);
   const addMut = mtrpc.address.add.useMutation({
-    onSuccess: () => { utils.address.list.invalidate(); toast.success("地址已保存"); setShowForm(false); },
-    onError: (e) => toast.error(formatMibanCheckoutError(e, "地址保存失败，请稍后再试")),
+    onSuccess: () => { utils.address.list.invalidate(); toast.success("地址已保存"); setAnnouncement("地址已保存"); setShowForm(false); },
+    onError: (e) => { const message = formatMibanCheckoutError(e, "地址保存失败，请稍后再试"); setAnnouncement(message); toast.error(message); },
   });
   const updateMut = mtrpc.address.update.useMutation({
-    onSuccess: () => { utils.address.list.invalidate(); toast.success("地址已更新"); setEditAddr(null); },
-    onError: (e) => toast.error(formatMibanCheckoutError(e, "地址更新失败，请稍后再试")),
+    onSuccess: () => { utils.address.list.invalidate(); toast.success("地址已更新"); setAnnouncement("地址已更新"); setEditAddr(null); },
+    onError: (e) => { const message = formatMibanCheckoutError(e, "地址更新失败，请稍后再试"); setAnnouncement(message); toast.error(message); },
   });
   const deleteMut = mtrpc.address.delete.useMutation({
-    onSuccess: () => { utils.address.list.invalidate(); toast.success("地址已删除"); },
-    onError: (e) => toast.error(formatMibanCheckoutError(e, "地址删除失败，请稍后再试")),
+    onSuccess: () => { utils.address.list.invalidate(); toast.success("地址已删除"); setAnnouncement("地址已删除"); },
+    onError: (e) => { const message = formatMibanCheckoutError(e, "地址删除失败，请稍后再试"); setAnnouncement(message); toast.error(message); },
   });
   const setDefaultMut = mtrpc.address.setDefault.useMutation({
-    onSuccess: () => { utils.address.list.invalidate(); toast.success("已设为默认地址"); },
-    onError: (e) => toast.error(formatMibanCheckoutError(e, "默认地址设置失败，请稍后再试")),
+    onSuccess: () => { utils.address.list.invalidate(); toast.success("已设为默认地址"); setAnnouncement("已设为默认地址"); },
+    onError: (e) => { const message = formatMibanCheckoutError(e, "默认地址设置失败，请稍后再试"); setAnnouncement(message); toast.error(message); },
   });
 
+  const [announcement, setAnnouncement] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editAddr, setEditAddr] = useState<any>(null);
 
   if (isLoading) return (
-    <div className="space-y-3">
+    <div className="miban-architecture-d37 space-y-3" aria-busy="true">
+      <D37LiveStatus>收货地址加载中</D37LiveStatus>
+      <D35ReadStatus query={addressQuery} label="地址列表" />
       {[1,2].map(i => <div key={i} className="h-24 bg-gray-100 rounded-2xl animate-pulse" />)}
     </div>
   );
@@ -306,28 +353,30 @@ export default function AddressBook({
   const list = addresses ?? [];
 
   return (
-    <div className="space-y-3">
+    <div className="miban-architecture-d37 space-y-3">
+      <D37LiveStatus>{announcement}</D37LiveStatus>
+      <D35ReadStatus query={addressQuery} label="地址列表" empty={addresses?.length === 0} />
       {/* 选择模式标题 */}
       {mode === "select" && (
         <p className="text-[13px] font-semibold text-black mb-1">选择收货地址</p>
       )}
 
       {/* 地址列表 */}
-      {list.length === 0 && !showForm && (
+      {addressState.kind === "empty" && !showForm && (
         <div className="flex flex-col items-center py-10 text-center">
           <MapPin className="w-10 h-10 mb-3 text-gray-200" />
           <p className="text-[13px] text-gray-400 mb-4">还没有保存的地址</p>
         </div>
       )}
 
-      {list.map((addr: any) => (
+      {addressState.canUseForAction && list.map((addr: any) => (
         <div key={addr.id}>
           {editAddr?.id === addr.id ? (
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-orange-200">
               <p className="text-[13px] font-semibold text-black mb-3">编辑地址</p>
               <AddressForm
                 initial={editAddr}
-                onSave={(data) => updateMut.mutate({ id: addr.id, ...data })}
+                onSave={(data) => updateMut.mutate({ id: String(addr.id), ...data })}
                 onCancel={() => setEditAddr(null)}
                 saving={updateMut.isPending}
               />
@@ -335,13 +384,13 @@ export default function AddressBook({
           ) : (
             <AddressCard
               addr={addr}
-              selectable={mode === "select"}
-              onSelect={onSelect}
+              selectable={mode === "select" && addressState.canUseForAction}
+              onSelect={addressState.canUseForAction ? onSelect : undefined}
               onEdit={() => setEditAddr(addr)}
               onDelete={() => {
-                if (confirm("确认删除这个地址？")) deleteMut.mutate({ id: addr.id });
+                if (confirm(addr.is_default === 1 ? "确认删除默认地址？删除后不会自动替换，请在下次付款前重新选择并确认收货地址。" : "确认删除这个地址？")) deleteMut.mutate({ id: String(addr.id) });
               }}
-              onSetDefault={() => setDefaultMut.mutate({ id: addr.id })}
+              onSetDefault={() => setDefaultMut.mutate({ id: String(addr.id) })}
             />
           )}
         </div>

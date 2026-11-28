@@ -1,9 +1,12 @@
+import { useMibanProductCatalog } from "./useMibanProductCatalog";
+import { useMibanChannelD09 } from "./useMibanChannel-d09";
+import { MibanChannelNoticeD09 } from "./MibanChannelNotice-d09";
+import { MIBAN_D09_OPERATING_SPACE_ID } from "@shared/miban-architecture-d09-channels";
 import { MibanImage } from "./MibanImage";
 import { useMemo } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowLeft, ChevronRight, PackageOpen } from "lucide-react";
 import {
-  mibanLimitedProducts,
   type LimitedProduct,
 } from "../../../../shared/miban-limited-products";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
@@ -26,16 +29,18 @@ function getActiveSku(
 }
 
 export default function LimitedBrandProducts() {
+  const catalog = useMibanProductCatalog();
   const [location] = useLocation();
   const usdtCnyRate = useMibanUsdtCnyRate();
   const path = location.split("?")[0];
   const localPreviewMode = import.meta.env.DEV;
   const brandSlug = path.split("/").filter(Boolean).pop() ?? "";
   const brand = getMibanLimitedBrandBySlug(brandSlug);
+  const channel = useMibanChannelD09(`${MIBAN_D09_OPERATING_SPACE_ID}:brand:${brandSlug}`);
   const { data: availability, isLoading: availabilityLoading } =
     mtrpc.limitedProduct.publicAvailability.useQuery(undefined, {
       // 本地热预览不触发真实数据库的SKU初始化；生产始终读取运营库存状态。
-      enabled: !localPreviewMode && mibanLimitedProducts.some(product => product.brand === brand?.brand),
+      enabled: !localPreviewMode && catalog.products.some(product => product.brand === brand?.brand),
     });
   const availabilityBySku = useMemo(
     () =>
@@ -51,7 +56,7 @@ export default function LimitedBrandProducts() {
   const theme = brand?.theme ?? HERBALIFE_THEME;
   const brandProducts = useMemo(
     () =>
-      mibanLimitedProducts.filter(
+      catalog.products.filter(
         product =>
           product.brand === brand?.brand &&
           (product.status === "on_sale" ||
@@ -67,7 +72,7 @@ export default function LimitedBrandProducts() {
             )
           )
       ),
-    [availabilityBySku, availabilityLoading, brand?.brand, localPreviewMode]
+    [catalog.products, availabilityBySku, availabilityLoading, brand?.brand, localPreviewMode]
   );
 
   if (!brand || (brand.status !== "on_sale" && !localPreviewMode)) {
@@ -102,12 +107,17 @@ export default function LimitedBrandProducts() {
       </header>
 
       {brandSlug === "wangka" && <ChongbanSectionTabs active="shop" />}
+      <MibanChannelNoticeD09 />
 
       <section
         className="mx-auto mt-3 w-[calc(100%-2rem)] max-w-[480px]"
         aria-label={`${brand.title}商品`}
       >
-        {brandProducts.length > 0 ? (
+        {!channel.ready ? (
+          <p role="status" className="px-2 py-6 text-center text-sm" style={{ color: theme.muted }}>
+            {channel.message || "展示频道校验未完成，暂不可按此频道购买"}
+          </p>
+        ) : brandProducts.length > 0 ? (
           <div className="space-y-3">
             {brandProducts.map((product, imageIndex) => {
               const sku = getActiveSku(

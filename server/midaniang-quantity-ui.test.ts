@@ -14,6 +14,7 @@ import {
 } from "../shared/midaniang-selection-catalog";
 import { midaniangSelectionAssets } from "../shared/midaniang-selection-assets";
 import {
+  mibanLimitedProducts,
   getMibanLimitedProduct,
   getMibanLimitedProductSku,
 } from "../shared/miban-limited-products";
@@ -40,10 +41,14 @@ const hookSlots = vi.hoisted(() => ({
   cursor: 0,
   values: [] as unknown[],
 }));
+vi.mock("../client/src/pages/miban/useMibanProductCatalog", () => ({
+  useMibanProductCatalog: () => ({ products: mibanLimitedProducts, getProduct: getMibanLimitedProduct, ready: true, hasCatalog: true, revision: "isolated-v0", paymentRevision: "isolated-v0:ready", statusMessage: "" }),
+}));
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof import("react")>("react");
   return {
     ...actual,
+    useEffect(callback: () => unknown, deps?: unknown[]) { if (!hookSlots.enabled) return actual.useEffect(callback as any, deps); callback(); },
     useState(initial?: unknown) {
       if (!hookSlots.enabled) return actual.useState(initial);
       const index = hookSlots.cursor++;

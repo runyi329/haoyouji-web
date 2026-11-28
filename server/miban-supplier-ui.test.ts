@@ -10,9 +10,12 @@ describe("supplier UI keeps narrow authority and mobile image loading", () => {
     expect(source).toContain('lazy(() => import("./SupplierCenter"))');
     expect(source).toContain('path={`${BASE}/supplier`} component={SupplierCenter}');
     expect(source).toContain("prepareMibanPersonalQueries");
-    expect(source).toContain('Array.isArray(route) && (route[0] === "supplier" || route[0] === "benefits")');
-    expect(source).toContain("cancelQueries({ predicate: isSupplierQuery })");
-    expect(source).toContain("removeQueries({ predicate: isSupplierQuery })");
+    const scope = readFileSync(new URL("../client/src/lib/miban-wallet-query-scope.ts", import.meta.url), "utf8");
+    for (const namespace of ["supplier", "benefits", "aftersale", "mibanMerchant"])
+      expect(scope).toContain(`"${namespace}"`);
+    expect(scope).toContain("cancelQueries({ predicate: isMibanPersonalQuery })");
+    expect(scope).toContain("removeQueries({");
+    expect(scope).toContain("isMibanPersonalQuery(query) && !isAuthMeQuery(query)");
   });
   it("uses only the actual root supplier namespace and a verified current identity", () => {
     for (const name of ["SupplierAdminPanel", "SupplierCenter"]) {

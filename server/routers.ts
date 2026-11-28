@@ -1,3 +1,21 @@
+import { createMibanRootEntries as createMibanD12ApplicationEntries, assertMibanRootRegistration as assertMibanD12RootRegistration } from "./_core/miban-root-entries";
+import { mibanD13SupervisionRouter } from "./miban-architecture-d13";
+import { mibanD15Router } from "./miban-architecture-d15-router";
+import { mibanD17ArchiveRouter } from "./miban-architecture-d17-router";
+import { mibanD18Router } from "./miban-architecture-d18-router";
+import { createMibanD22Router } from "./miban-architecture-d22";
+import { d27LogisticsEvidenceRouter } from "./miban-architecture-d27-logistics-router";
+import { mibanD28Router } from "./miban-architecture-d28-router";
+import { mibanD30DispatchRouter } from "./miban-architecture-d30";
+import { createMibanD32CommunicationRouter, ensureMibanD32CommunicationInfrastructure } from "./miban-architecture-d32-communication";
+import { syncMibanOrderOperationsInTransaction } from "./miban-platform-phase2-hooks";
+import { createMibanD38DiscoveryRouter } from "./miban-architecture-d38-router";
+import { mibanD39ReorderRouter } from "./miban-architecture-d39-router";
+import { d07SessionService, d07RequireRequestSession } from "./miban-architecture-d07-sessions";
+import { mibanD10Router } from "./miban-architecture-d10-router";
+import { mibanD11CapabilitiesRouter } from "./miban-architecture-d11-router";
+import { mibanD40PrivacyRouter } from "./miban-architecture-d40-router";
+import { createD43RootTaskLifecycle } from "./miban-architecture-d43-startup";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { filterAShareCompletedRows, getAShareCompletedCutoff, isValidAShareTradeDate, summarizeAShareCompletedDays } from "@shared/a-share-completed-days";
 import { getStockComparison } from "./stock-comparison";
@@ -21,9 +39,33 @@ import { getWalletFlowCurrency } from "@shared/wallet-flow-currency";
 import { listWalletManualFundingFreezeEvents } from "./db-wallet-manual-freezes";
 import { getBeijingLedgerRecordToday, getLedgerRecordDateError } from "@shared/ledger-record-date";
 import { validateStockLotDownsideAutoDropPercent } from "@shared/stock-lot-downside";
+import { mibanD41CartRouter } from "./miban-architecture-d41-router";
 import { mibanSupplierRouter, mibanRiceRouter, mibanPresetRouter, mibanHealthRouter, mibanDiyRouter, mibanRecipeRouter, mibanOrderRouter, mibanLimitedProductRouter, mibanInviteRouter, mibanAgentRouter, mibanAdminUserRouter, mibanAdminCommissionRouter, mibanCartRouter, savedRecipesRouter, mibanImpersonateRouter, mibanInventoryRouter, mibanAddressRouter, mibanReviewRouter, mibanFavoriteRouter, mibanPearRouter, mibanAftersaleRouter } from "./miban";
 import { mibanTeamRouter } from "./miban-teams";
 import { mibanBenefitsRouter } from "./miban-benefits-router";
+import { mibanProductBasicsRouter } from "./miban-product-basics-router";
+import { mibanD09ChannelsRouter } from "./miban-architecture-d09-router";
+import { mibanMerchantRouter } from "./miban-merchant";
+import { mibanD06Router } from "./miban-architecture-d06-router";
+import { mibanSettlementRouter } from "./miban-settlement";
+import { mibanD02FundingFeedbackRouter } from "./miban-architecture-d02-feedback";
+import { mibanOperationsRouter } from "./miban-operations";
+import { mibanD21Router } from "./miban-architecture-d21";
+import { createMibanAftersaleItemsRouter } from "./miban-aftersale-items";
+import { mibanD05ProblemsRouter } from "./miban-architecture-d05-problems";
+import { mibanSettlementStatementsRouter } from "./miban-settlement-statements";
+import { mibanArchitectureD24Router } from "./miban-architecture-d24";
+import { createMibanLegacyReconciliationRouter } from "./miban-legacy-reconciliation";
+import { mibanInventoryRouter as mibanSupplierStockRouter } from "./miban-inventory-router";
+import { mibanD16Router } from "./miban-architecture-d16-router";
+import { createMibanOperationsHealthRouter } from "./miban-operations-health";
+import { createMibanD34Router } from "./miban-architecture-d34-router";
+import { createMibanSupplierAnalyticsRouter } from "./miban-supplier-analytics";
+import { createMibanD04ReceiptRouter } from "./miban-architecture-d04-receipt";
+import { applyMibanAftersaleInventoryBridgeInTransaction } from "./miban-platform-phase3-bridge";
+import { readMibanAftersaleHealthInTransaction, readMibanInventoryHealthInTransaction } from "./miban-platform-phase3-health-providers";
+import { readyD08Phase2 } from "./miban-architecture-d08-runtime";
+import { createD08ReleaseRouter } from "./miban-architecture-d08-router";
 import { createHash, createHmac } from "crypto";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -2707,41 +2749,6 @@ async function fetchAndCacheDeribitStrikes(currency: 'BTC' | 'ETH'): Promise<voi
   }
 }
 
-// 服务器启动时预热（延迟3秒等待数据库连接就绪）
-setTimeout(async () => {
-  if (process.env.FAST_PREVIEW === 'true') return;
-  console.log('[Deribit] 开始预热到期日和行权价缓存...');
-  await fetchAndCacheDeribitExpiries('BTC');
-  await fetchAndCacheDeribitExpiries('ETH');
-  await fetchAndCacheDeribitStrikes('BTC');
-  await fetchAndCacheDeribitStrikes('ETH');
-  console.log('[Deribit] 预热完成');
-}, 3000);
-
-// 每天北京时间凌晨 00:00（UTC 16:00）自动刷新
-(function scheduleDeribitDailyRefresh() {
-  if (process.env.FAST_PREVIEW === 'true') return;
-  const now = new Date();
-  const nextRefresh = new Date(now);
-  nextRefresh.setUTCHours(16, 0, 0, 0);
-  if (nextRefresh <= now) nextRefresh.setUTCDate(nextRefresh.getUTCDate() + 1);
-  const msUntilNext = nextRefresh.getTime() - now.getTime();
-  setTimeout(async () => {
-    console.log('[Deribit] 每日定时刷新开始...');
-    await fetchAndCacheDeribitExpiries('BTC');
-    await fetchAndCacheDeribitExpiries('ETH');
-    await fetchAndCacheDeribitStrikes('BTC');
-    await fetchAndCacheDeribitStrikes('ETH');
-    setInterval(async () => {
-      await fetchAndCacheDeribitExpiries('BTC');
-      await fetchAndCacheDeribitExpiries('ETH');
-      await fetchAndCacheDeribitStrikes('BTC');
-      await fetchAndCacheDeribitStrikes('ETH');
-    }, 24 * 60 * 60 * 1000);
-  }, msUntilNext);
-  console.log(`[Deribit] 下次到期日刷新将在 ${nextRefresh.toISOString()} (北京时间凌晨00:00)`);
-})();
-
 // Manus 聊天功能（管理员发送消息/文件给用户）
 const manusRouter = router({
   // 管理员发送消息（文字或文件）
@@ -3322,6 +3329,8 @@ async function ensureLedger37PauseSettlementActionTable() {
     (conn as any).release?.();
   }
 }
+
+const mibanD12ApplicationEntries = createMibanD12ApplicationEntries();
 
 export const appRouter = router({
   workLog: router({
@@ -4664,7 +4673,7 @@ ${klinesSummary}
         } catch (e) {
           if (e instanceof TRPCError) throw e;
           console.error('[getMyManualBalances] error:', e);
-          return [];
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '钱包流水暂时无法读取，请重试', cause: e });
         }
       }),
 
@@ -5560,18 +5569,19 @@ ${klinesSummary}
   
   auth: router({
     me: publicProcedure.query(async opts => {
-      console.log('[auth.me] 返回用户信息:', opts.ctx.user ? `用户ID: ${opts.ctx.user.id}, 用户名: ${opts.ctx.user.username}` : 'null');
+      const safeUser = opts.ctx.user ? { ...opts.ctx.user, passwordHash: null } : null;
+      if (opts.ctx.supportSession) return safeUser; // reviewed support read: no skin lookup side effects
       if (!opts.ctx.user) return opts.ctx.user;
       // 临时快速预览不等待皮肤版本解析；真实身份与业务数据不变，发布前撤销此分支。
-      if (process.env.FAST_PREVIEW === 'true') return opts.ctx.user;
+      if (process.env.FAST_PREVIEW === 'true') return safeUser;
       // 附带用户生效版本（皮肤）信息，供前端登录后分发与切换器使用
       try {
         const { resolveUserVersion } = await import('./version-resolver');
         const version = await resolveUserVersion(opts.ctx.user.id);
-        return { ...opts.ctx.user, version };
+        return { ...safeUser!, version };
       } catch (e) {
         console.warn('[auth.me] resolveUserVersion failed:', e instanceof Error ? e.message : e);
-        return opts.ctx.user;
+        return safeUser;
       }
     }),
     // viewAs 身份代入状态查询：返回当前是否处于身份代入模式，以及真实用户在指定账本中的角色
@@ -5595,62 +5605,28 @@ ${klinesSummary}
         }
         return {
           isViewingAs: isViewingAs ?? false,
+          supportSession: opts.ctx.supportSession ?? false,
           realUser: (isViewingAs && realUser) ? { id: realUser.id, username: realUser.username, name: realUser.name, avatar: realUser.avatar } : null,
           viewAsUser: (isViewingAs && user) ? { id: user.id, username: user.username, name: user.name, avatar: user.avatar } : null,
           realUserLedgerRole,
         };
       }),
     
-    logout: publicProcedure.mutation(({ ctx }) => {
-      const cookieOptions = getSessionCookieOptions(ctx.req);
-      console.log("[Logout] Clearing cookie with options:", {
-        cookieName: COOKIE_NAME,
-        cookieOptions,
-        host: ctx.req.headers.host,
-        protocol: ctx.req.protocol,
-        forwardedProto: ctx.req.headers['x-forwarded-proto']
-      });
-      
-      // 方法1: 使用clearCookie
-      ctx.res.clearCookie(COOKIE_NAME, cookieOptions);
-      
-      // 方法2: 设置过期的cookie来强制覆盖
-      ctx.res.cookie(COOKIE_NAME, '', {
-        ...cookieOptions,
-        maxAge: 0,
-        expires: new Date(0)
-      });
-      
-      // 方法3: 清除所有可能的domain变体（处理代理环境）
-      const host = ctx.req.headers.host;
-      if (host) {
-        const hostname = host.split(':')[0];
-        // 清除当前域名的cookie
-        ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, domain: hostname });
-        ctx.res.cookie(COOKIE_NAME, '', {
-          ...cookieOptions,
-          domain: hostname,
-          maxAge: 0,
-          expires: new Date(0)
-        });
-        
-        // 如果是子域名，也清除父域名的cookie
-        const parts = hostname.split('.');
-        if (parts.length > 2) {
-          const parentDomain = parts.slice(-2).join('.');
-          ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, domain: `.${parentDomain}` });
-          ctx.res.cookie(COOKIE_NAME, '', {
-            ...cookieOptions,
-            domain: `.${parentDomain}`,
-            maxAge: 0,
-            expires: new Date(0)
-          });
-        }
-      }
-      
+    logout: publicProcedure.mutation(async ({ ctx }) => {
+      if (ctx.realUser || ctx.user) await d07SessionService.revokeDevice(d07RequireRequestSession(ctx.req));
+      ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
+      ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
       return { success: true } as const;
     }),
-    
+    logoutAllDevices: protectedProcedure.mutation(async ({ ctx }) => {
+      const result = await d07SessionService.logoutAll(d07RequireRequestSession(ctx.req));
+      ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
+      ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+      return result;
+    }),
+    listDevices: protectedProcedure.query(({ ctx }) => d07SessionService.listDevices(d07RequireRequestSession(ctx.req))),
+    revokeDevice: protectedProcedure.input(z.object({ sessionId: z.string().uuid() })).mutation(({ ctx, input }) => d07SessionService.revokeDevice(d07RequireRequestSession(ctx.req), input.sessionId)),
+
     // 用户名密码登录
     loginWithPassword: publicProcedure
       .input(z.object({
@@ -5676,6 +5652,7 @@ ${klinesSummary}
         
         // 创建session token
         const sessionToken = await sdk.createSessionToken(user.id.toString(), {
+          password: input.password,
           expiresInMs: ONE_YEAR_MS,
           name: user.name || user.username || "",
         });
@@ -5684,7 +5661,7 @@ ${klinesSummary}
         const cookieOptions = getSessionCookieOptions(ctx.req);
                 ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: ONE_YEAR_MS,
+          maxAge: 86400000,
         });
         // 解析该用户的生效版本，用于前端记住登录页皮肤（失败不影响登录）
         let loginUi = "maidong";
@@ -5697,7 +5674,7 @@ ${klinesSummary}
         }
         return {
           success: true,
-          token: sessionToken,  // 返回token供前端存储到localStorage
+          token: "",  // D07 HttpOnly session; never persist browser token
           loginUi,  // 该用户生效版本对应的登录页皮肤（maidong/yaban），供前端记住
           user: {
             id: user.id,
@@ -5817,6 +5794,7 @@ ${klinesSummary}
         
         // 自动登录
         const sessionToken = await sdk.createSessionToken(user.id.toString(), {
+          password: input.password,
           expiresInMs: ONE_YEAR_MS,
           name: user.name || user.username || "",
         });
@@ -5824,12 +5802,12 @@ ${klinesSummary}
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: ONE_YEAR_MS,
+          maxAge: 86400000,
         });
         
         return {
           success: true,
-          token: sessionToken,  // 返回token供前端存储到localStorage
+          token: "",  // D07 HttpOnly session; never persist browser token
           user: {
             id: user.id,
             username: user.username,
@@ -5900,7 +5878,8 @@ ${klinesSummary}
     
     // 游客模式登录（开发专用）
     guestLogin: publicProcedure
-      .mutation(async ({ ctx }) => {        
+      .mutation(async ({ ctx }) => {
+        if (process.env.NODE_ENV === "production") throw new TRPCError({ code: "FORBIDDEN", message: "生产环境不开放开发游客登录" });        
         // 使用专门的游客用户ID（guest_dev）
         const guestUserId = 5070293;
         
@@ -5920,12 +5899,12 @@ ${klinesSummary}
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: ONE_YEAR_MS,
+          maxAge: 86400000,
         });
         
         return {
           success: true,
-          token: sessionToken,  // 返回token供前端存储到localStorage
+          token: "",  // D07 HttpOnly session; never persist browser token
           user: {
             id: user.id,
             username: user.username,
@@ -5942,21 +5921,12 @@ ${klinesSummary}
         newPassword: z.string().min(6),
       }))
       .mutation(async ({ ctx, input }) => {
-        const user = await db.getUserById(ctx.user.id);
-        if (!user || !user.passwordHash) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "无法修改密码" });
-        }
-        
-        const { verifyPassword } = await import("./auth");
-        const isValid = await verifyPassword(input.currentPassword, user.passwordHash);
-        if (!isValid) {
-          throw new TRPCError({ code: "UNAUTHORIZED", message: "当前密码错误" });
-        }
-        
         const newHash = await hashPassword(input.newPassword);
-        await db.updateUserPassword(ctx.user.id, newHash);
-        
-        return { success: true };
+        const { verifyPassword } = await import("./auth");
+        const result = await d07SessionService.changePassword(d07RequireRequestSession(ctx.req), input.currentPassword, newHash, verifyPassword);
+        ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
+      ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+        return result;
       }),
     
     // 一键登录（管理员和家长功能）
@@ -5966,178 +5936,38 @@ ${klinesSummary}
         password: z.string().optional(), // 宝宝切换回家长时需要提供家长密码
       }))
       .mutation(async ({ ctx, input }) => {
-        // 超级管理员可以登录任何账户
-        if (ctx.user.role === "super_admin") {
-          const targetUser = await db.getUserById(input.targetUserId);
-          if (!targetUser) {
-            throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
-          }
-          
-          const { sdk } = await import("./_core/sdk");
-          const sessionToken = await sdk.createSessionToken(targetUser.id.toString(), {
-            name: targetUser.name || targetUser.username || "",
-            expiresInMs: 24 * 60 * 60 * 1000,
-          });
-          
-          const cookieOptions = getSessionCookieOptions(ctx.req);
-          ctx.res.cookie(COOKIE_NAME, sessionToken, {
-            ...cookieOptions,
-            maxAge: 24 * 60 * 60 * 1000,
-          });
-          
-          return { 
-            success: true,
-            sessionToken,  // 返回新token，供前端更新localStorage
-            user: {
-              id: targetUser.id,
-              username: targetUser.username,
-              name: targetUser.name,
-              role: targetUser.role,
-            },
-          };
-        }
-        
-        // 家长只能切换到自己管理的宝宝账户
-        if (ctx.user.role === "parent") {
-          const targetUser = await db.getUserById(input.targetUserId);
-          if (!targetUser) {
-            throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
-          }
-          
-          if (targetUser.role !== "baby") {
-            throw new TRPCError({ code: "FORBIDDEN", message: "只能切换到宝宝账户" });
-          }
-          
-          const kids = await db.getKidsByParent(ctx.user.id);
-          const isMyKid = kids.some(kid => kid.userId === input.targetUserId);
-          
-          if (!isMyKid) {
-            throw new TRPCError({ code: "FORBIDDEN", message: "只能切换到自己管理的宝宝账户" });
-          }
-          
-          const { sdk } = await import("./_core/sdk");
-          const sessionToken = await sdk.createSessionToken(targetUser.id.toString(), {
-            name: targetUser.name || targetUser.username || "",
-            expiresInMs: 24 * 60 * 60 * 1000,
-          });
-          
-          const cookieOptions = getSessionCookieOptions(ctx.req);
-          ctx.res.cookie(COOKIE_NAME, sessionToken, {
-            ...cookieOptions,
-            maxAge: 24 * 60 * 60 * 1000,
-          });
-          
-          return { 
-            success: true,
-            sessionToken,  // 返回新token，供前端更新localStorage
-            user: {
-              id: targetUser.id,
-              username: targetUser.username,
-              name: targetUser.name,
-              role: targetUser.role,
-            },
-          };
-        }
-        
-        // 宝宝可以切换回家长账户（需要验证家长密码）
+        const native = d07RequireRequestSession(ctx.req);
+        if (native.mode !== "native") throw new TRPCError({ code: "FORBIDDEN", message: "支持会话请先返回本人" });
+        const targetUser = await db.getUserById(input.targetUserId);
+        if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
+        let sessionToken: string;
         if (ctx.user.role === "baby") {
-          const targetUser = await db.getUserById(input.targetUserId);
-          if (!targetUser) {
-            throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
-          }
-          
-          if (targetUser.role !== "parent") {
-            throw new TRPCError({ code: "FORBIDDEN", message: "只能切换到家长账户" });
-          }
-          
-          // 验证当前宝宝是否属于目标家长
-          const kids = await db.getKidsByParent(input.targetUserId);
-          const isMyParent = kids.some(kid => kid.userId === ctx.user.id);
-          
-          if (!isMyParent) {
-            throw new TRPCError({ code: "FORBIDDEN", message: "只能切换到自己的家长账户" });
-          }
-          
-          // 验证家长密码
-          if (!input.password) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "请输入家长密码" });
-          }
-          
-          const { verifyPassword } = await import("./auth");
-          if (!targetUser.passwordHash) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "家长账户未设置密码" });
-          }
-          const isPasswordValid = await verifyPassword(input.password, targetUser.passwordHash);
-          
-          if (!isPasswordValid) {
-            throw new TRPCError({ code: "UNAUTHORIZED", message: "家长密码错误" });
-          }
-          
-          const { sdk } = await import("./_core/sdk");
-          const sessionToken = await sdk.createSessionToken(targetUser.id.toString(), {
-            name: targetUser.name || targetUser.username || "",
-            expiresInMs: 24 * 60 * 60 * 1000,
-          });
-          
-          const cookieOptions = getSessionCookieOptions(ctx.req);
-          ctx.res.cookie(COOKIE_NAME, sessionToken, {
-            ...cookieOptions,
-            maxAge: 24 * 60 * 60 * 1000,
-          });
-          
-          return { 
-            success: true,
-            sessionToken,  // 返回新token，供前端更新localStorage
-            user: {
-              id: targetUser.id,
-              username: targetUser.username,
-              name: targetUser.name,
-              role: targetUser.role,
-            },
-          };
+          if (targetUser.role !== "parent" || !input.password) throw new TRPCError({ code: "FORBIDDEN", message: "需要本人家长密码重新登录" });
+          const kids = await db.getKidsByParent(targetUser.id);
+          if (!kids.some(kid => kid.userId === ctx.user.id)) throw new TRPCError({ code: "FORBIDDEN", message: "只能登录自己的家长账户" });
+          sessionToken = await sdk.createParentLoginToken(ctx.req, targetUser.id.toString(), input.password);
+        } else {
+          // Actor role and parent/child ownership are re-read inside the issuing transaction.
+          sessionToken = await sdk.createSupportSessionToken(ctx.req, targetUser.id.toString());
+          await sdk.preserveNativeReturn(ctx.req, ctx.res);
         }
-        
-        throw new TRPCError({ code: "FORBIDDEN", message: "无权使用一键登录功能" });
+        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: ctx.user.role === "baby" ? 86400000 : 1800000 });
+        return { success: true, sessionToken: "", supportReadonly: ctx.user.role !== "baby", user: { id: targetUser.id, username: targetUser.username, name: targetUser.name, role: targetUser.role } };
       }),
     
     // 超级视角返回：允许当前用户切换回指定的超管账户
     // 通过 originalUserId + 验证目标用户是 super_admin 来保证安全
-    superViewReturn: protectedProcedure
+    superViewReturn: publicProcedure
       .input(z.object({
         originalUserId: z.number(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const targetUser = await db.getUserById(input.originalUserId);
-        if (!targetUser) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
-        }
-        // 只允许返回到超管账户
-        if (targetUser.role !== "super_admin") {
-          throw new TRPCError({ code: "FORBIDDEN", message: "目标账户不是超级管理员" });
-        }
-        
-        const { sdk } = await import("./_core/sdk");
-        const sessionToken = await sdk.createSessionToken(targetUser.id.toString(), {
-          name: targetUser.name || targetUser.username || "",
-          expiresInMs: 24 * 60 * 60 * 1000,
-        });
-        
-        const cookieOptions = getSessionCookieOptions(ctx.req);
-        ctx.res.cookie(COOKIE_NAME, sessionToken, {
-          ...cookieOptions,
-          maxAge: 24 * 60 * 60 * 1000,
-        });
-        
-        return { 
-          success: true,
-          sessionToken,
-          user: {
-            id: targetUser.id,
-            username: targetUser.username,
-            name: targetUser.name,
-            role: targetUser.role,
-          },
-        };
+        const nativeToken = await sdk.returnFromSupport(ctx.req, input.originalUserId.toString());
+        ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+        const actual = await db.getUserById(input.originalUserId);
+        if (!actual) throw new TRPCError({ code: "NOT_FOUND", message: "真实操作者不存在" });
+        ctx.res.cookie(COOKIE_NAME, nativeToken, { ...getSessionCookieOptions(ctx.req), maxAge: 86400000 });
+        return { success: true, sessionToken: "", user: { id: actual.id, username: actual.username, name: actual.name, role: actual.role } };
       }),
 
     // 获取当前用户的功能权限
@@ -6313,7 +6143,7 @@ ${klinesSummary}
         }
         
         const passwordHash = await hashPassword(input.newPassword);
-        await db.updateUserPassword(input.userId, passwordHash);
+        await d07SessionService.resetPassword(d07RequireRequestSession(ctx.req), input.userId.toString(), passwordHash);
         return { success: true };
       }),
     
@@ -8238,6 +8068,7 @@ ${klinesSummary}
         
         // 创建session token
         const sessionToken = await sdk.createSessionToken(user.id.toString(), {
+          password: input.password,
           expiresInMs: ONE_YEAR_MS,
           name: user.name || user.username || '',
         });
@@ -8246,7 +8077,7 @@ ${klinesSummary}
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: ONE_YEAR_MS,
+          maxAge: 86400000,
         });
         
         return {
@@ -17642,7 +17473,7 @@ ${klinesSummary}
           try {
             const detail = await import('./ordinary-tag-detail-config');
             return await detail.saveOrdinaryTagMemberDetailConfig({ ledgerId: input.ledgerId, targetUserId: input.targetUserId, scopedOrdinaryCategoryId: input.scopedOrdinaryCategoryId, balances: input.balances, actorUserId: ctx.realUser.id }, connection);
-          } finally { connection.release(); }
+          } finally { if ("release" in connection && typeof connection.release === "function") connection.release(); else await connection.end(); }
         }
         await requireLedger52Creator(ctx.user.id, input.ledgerId);
         // 验证操作者是owner或admin
@@ -17715,7 +17546,7 @@ ${klinesSummary}
         try {
           const clear = await import('./ordinary-tag-clear-config');
           return await clear.getOrdinaryTagClearImpact({ ...input, actorUserId: ctx.realUser.id }, { connection, readOnly: true });
-        } finally { connection.release(); }
+        } finally { if ("release" in connection && typeof connection.release === "function") connection.release(); else await connection.end(); }
       }),
     adminClearOrdinaryTagMemberConfig: protectedProcedure
       .input(z.object({ ledgerId: z.literal(37), categoryId: z.number().int().positive(), targetUserId: z.number().int().positive(), impactHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict())
@@ -17728,7 +17559,7 @@ ${klinesSummary}
         try {
           const clear = await import('./ordinary-tag-clear-config');
           return await clear.clearOrdinaryTagMemberConfig({ ...input, actorUserId: ctx.realUser.id, impactHash: input.impactHash }, { connection, readOnly: false });
-        } finally { connection.release(); }
+        } finally { if ("release" in connection && typeof connection.release === "function") connection.release(); else await connection.end(); }
       }),
     getMyOrdinaryTagObservationOverview: protectedProcedure
       .input(z.object({ ledgerId: z.literal(37), viewAsUserId: z.number().int().positive().optional() }))
@@ -41350,6 +41181,42 @@ ${input.recentTrend ? `- 近期走势：${input.recentTrend}` : ''}
       return { success: true };
     }),
   benefits: mibanBenefitsRouter,
+  productBasics: mibanProductBasicsRouter,
+  mibanChannelsD09: mibanD09ChannelsRouter,
+  mibanMerchant: mibanMerchantRouter,
+  mibanD06: mibanD06Router,
+  mibanSettlement: mibanSettlementRouter,
+  mibanD02FundingFeedback: mibanD02FundingFeedbackRouter,
+  mibanOperations: mibanOperationsRouter,
+  mibanD05Problems: mibanD05ProblemsRouter,
+  ...mibanD12ApplicationEntries,
+  mibanArchitectureD24: mibanArchitectureD24Router,
+  mibanD16: mibanD16Router,
+  mibanD04Receipt: createMibanD04ReceiptRouter(),
+  mibanArchitectureD08: createD08ReleaseRouter(),
+  mibanD10: mibanD10Router,
+  supplierCapabilities: mibanD11CapabilitiesRouter,
+  mibanD13Supervision: mibanD13SupervisionRouter,
+  productBasicsD15: mibanD15Router,
+  mibanD17Archive: mibanD17ArchiveRouter,
+  mibanD18: mibanD18Router,
+  mibanD21: mibanD21Router,
+  mibanD22: createMibanD22Router(),
+  mibanD27Logistics: d27LogisticsEvidenceRouter,
+  mibanD28: mibanD28Router,
+  mibanD30Dispatch: mibanD30DispatchRouter,
+  mibanD34: createMibanD34Router(),
+  mibanDiscoveryD38: createMibanD38DiscoveryRouter(),
+  mibanReorder: mibanD39ReorderRouter,
+  mibanPrivacy: mibanD40PrivacyRouter,
+  mibanD32Communication: createMibanD32CommunicationRouter({
+    prepare: () => readyD08Phase2(),
+    onClosed: async (db, input) => {
+      const id = Number(input.orderId);
+      if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "原运营接口订单ID范围待核对，未终结" });
+      await syncMibanOrderOperationsInTransaction(db, id, input.actorId, `d32:${input.eventId}`, "aftersale_updated");
+    },
+  }),
   supplier: mibanSupplierRouter,
   rice: mibanRiceRouter,
   preset: mibanPresetRouter,
@@ -41362,7 +41229,7 @@ ${input.recentTrend ? `- 近期走势：${input.recentTrend}` : ''}
   agent: mibanAgentRouter,
   adminUser: mibanAdminUserRouter,
   adminCommission: mibanAdminCommissionRouter,
-  cart: mibanCartRouter,
+  cart: mibanD41CartRouter,
   savedRecipes: savedRecipesRouter,
   inventory: mibanInventoryRouter,
   address: mibanAddressRouter,
@@ -41405,8 +41272,10 @@ ${input.recentTrend ? `- 近期走势：${input.recentTrend}` : ''}
         const [u] = await dbConn.select({ id: users.id, name: users.name, username: users.username })
           .from(users).where(eq(users.username, input.username)).limit(1);
         if (!u) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
-        const token = await sdk.createSessionToken(u.id.toString(), { expiresInMs: ONE_YEAR_MS, name: u.name || u.username || "" });
-        return { token, userId: u.id, name: u.name, username: u.username };
+        const token = await sdk.createSupportSessionToken(ctx.req, u.id.toString());
+        await sdk.preserveNativeReturn(ctx.req, ctx.res);
+        ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: 1800000 });
+        return { token: "", supportReadonly: true, userId: u.id, name: u.name, username: u.username };
       }),
     // 兼容旧接口（前端备用）
     fullSwitchList: protectedProcedure.query(async ({ ctx }) => {
@@ -41441,8 +41310,10 @@ ${input.recentTrend ? `- 近期走势：${input.recentTrend}` : ''}
         const [u] = await dbConn.select({ id: users.id, name: users.name, username: users.username })
           .from(users).where(eq(users.username, input.username)).limit(1);
         if (!u) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
-        const token = await sdk.createSessionToken(u.id.toString(), { expiresInMs: ONE_YEAR_MS, name: u.name || u.username || "" });
-        return { token, userId: u.id, name: u.name, username: u.username };
+        const token = await sdk.createSupportSessionToken(ctx.req, u.id.toString());
+        await sdk.preserveNativeReturn(ctx.req, ctx.res);
+        ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: 1800000 });
+        return { token: "", supportReadonly: true, userId: u.id, name: u.name, username: u.username };
       }),
   }),
 
@@ -42982,6 +42853,7 @@ ${input.actualQty && input.actualQty > 0 ? `实际持仓：${input.actualQty} ET
       }
     }),
 });
+assertMibanD12RootRegistration(appRouter, mibanD12ApplicationEntries);
 export type AppRouter = typeof appRouter;
 
 // 服务端定时刷新数字币价格（每5分钟）
@@ -43038,12 +42910,6 @@ async function refreshCryptoPricesServer() {
     }
   } catch { /* 数据库连接失败时静默 */ }
 }
-
-// 延迟15秒后首次执行，之后每5分钟刷新一次
-setTimeout(() => {
-  refreshCryptoPricesServer();
-  setInterval(refreshCryptoPricesServer, 5 * 60 * 1000);
-}, 15_000);
 
 // ===== AF 赚费每分钟检查，满整小时结算一次 =====
 async function runAfFundingRateSettlement() {
@@ -43115,8 +42981,14 @@ async function runAfFundingRateSettlement() {
     console.error('[AF赚费] 定时任务失败:', e);
   }
 }
-// 延迟60秒后首次执行，之后每分钟检查一次
-setTimeout(() => {
-  runAfFundingRateSettlement();
-  setInterval(runAfFundingRateSettlement, 60 * 1000);
-}, 60_000);
+// D43: creation is inert; only the explicit application listen lifecycle starts existing jobs.
+const d43RootTaskLifecycle = createD43RootTaskLifecycle({
+  refreshDeribitExpiries: fetchAndCacheDeribitExpiries,
+  refreshDeribitStrikes: fetchAndCacheDeribitStrikes,
+  refreshCryptoPrices: refreshCryptoPricesServer,
+  settleExistingAfFundingRate: runAfFundingRateSettlement,
+  restoreExistingAiTimers: dbAIEmployee.restoreActiveTimers,
+  stopExistingAiTimers: dbAIEmployee.stopD43RestoredAiTimers,
+});
+export function startD43RootBackgroundTasks() { return d43RootTaskLifecycle.start(); }
+export function stopD43RootBackgroundTasks() { d43RootTaskLifecycle.stop(); }

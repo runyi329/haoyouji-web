@@ -12,118 +12,19 @@ import { isAIFeatureEnabled } from './ai-monitor';
 import { TRPCError } from '@trpc/server';
 import { getBeijingLedgerRecordToday, getLedgerRecordDateError } from '../shared/ledger-record-date';
 
-// ==================== 数据库迁移 ====================
-
-let _aiEmployeeTablesMigrated = false;
-
-async function ensureAIEmployeeTables() {
-  if (_aiEmployeeTablesMigrated) return;
+// Schema is prepared only by a separately authorized maintenance process.
+// Request readiness is SELECT-only, uses the current connection and is never cached.
+async function assertAIConversationReady(conn: NonNullable<Awaited<ReturnType<typeof getDbConnection>>>) {
   try {
-    const conn = await getDbConnection();
-    if (!conn) return;
-
-    // 创建 AI 分身任务表
-    await conn.execute(`
-      CREATE TABLE IF NOT EXISTS ai_employee_tasks (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        ledger_id INT NOT NULL COMMENT '账本ID',
-        user_id INT NOT NULL COMMENT '创建者用户ID',
-        task_description TEXT NOT NULL COMMENT '用户原始任务描述',
-        parsed_plan JSON COMMENT '解析后的任务方案',
-        status ENUM('draft','pending','running','paused','stopped','completed') NOT NULL DEFAULT 'pending' COMMENT '任务状态',
-        schedule_type VARCHAR(30) DEFAULT 'once' COMMENT '执行频率(once/every_minute/every_5_minutes/every_10_minutes/every_30_minutes/every_hour/daily/weekly/monthly)',
-        schedule_detail VARCHAR(255) COMMENT '执行时间详情（如每天几点、每月几号等）',
-        last_executed_at TIMESTAMP NULL COMMENT '上次执行时间',
-        next_execute_at TIMESTAMP NULL COMMENT '下次执行时间',
-        execution_count INT DEFAULT 0 COMMENT '已执行次数',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        INDEX idx_ledger_user (ledger_id, user_id),
-        INDEX idx_status (status),
-        INDEX idx_next_execute (next_execute_at)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-      COMMENT='AI分身任务表'
-    `);
-
-    // 创建 AI 分身任务执行日志表
-    await conn.execute(`
-      CREATE TABLE IF NOT EXISTS ai_employee_task_logs (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        task_id INT NOT NULL COMMENT '任务ID',
-        ledger_id INT NOT NULL COMMENT '账本ID',
-        action_type VARCHAR(50) NOT NULL COMMENT '操作类型（add_transaction等）',
-        action_detail JSON COMMENT '操作详情',
-        result_status ENUM('success','failed') NOT NULL COMMENT '执行结果',
-        result_message TEXT COMMENT '结果消息',
-        record_id INT COMMENT '关联的记账记录ID',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_task_id (task_id),
-        INDEX idx_ledger_id (ledger_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-      COMMENT='AI分身任务执行日志'
-    `);
-
-    // 修复旧表：如果schedule_type是ENUM类型，改为VARCHAR(30)
-    try {
-      const [cols] = await conn.execute(
-        `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS 
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ai_employee_tasks' AND COLUMN_NAME = 'schedule_type'`
-      ) as any;
-      const colType: string = cols?.[0]?.COLUMN_TYPE || '';
-      if (colType.toLowerCase().startsWith('enum')) {
-        await conn.execute(
-          `ALTER TABLE ai_employee_tasks MODIFY COLUMN schedule_type VARCHAR(30) DEFAULT 'once' COMMENT '执行频率(once/every_minute/every_5_minutes/every_10_minutes/every_30_minutes/every_hour/daily/weekly/monthly)'`
-        );
-        console.log('[AI Employee] 已将schedule_type从ENUM改为VARCHAR(30)');
-      }
-    } catch (alterErr: any) {
-      console.error('[AI Employee] ALTER TABLE schedule_type失败:', alterErr.message);
-    }
-
-    console.log('[AI Employee] 任务表迁移完成');
-  } catch (e: any) {
-    // 表已存在时忽略
-    if (!e.message?.includes('already exists')) {
-      console.error('[AI Employee] 迁移错误:', e.message);
-    }
+    await conn.execute('SELECT id, ledger_id, user_id, role, content, action_data, created_at FROM ai_employee_conversations LIMIT 0');
+  } catch (cause) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: 'AI分身对话数据结构未就绪，请由获授权维护流程核查；请求不会自动建表或迁移',
+      cause,
+    });
   }
-  _aiEmployeeTablesMigrated = true;
 }
-
-// 模块加载时执行迁移
-ensureAIEmployeeTables().catch(console.error);
-
-// ==================== 对话历史表迁移 ====================
-
-let _aiConversationTableMigrated = false;
-async function ensureAIConversationTable() {
-  if (_aiConversationTableMigrated) return;
-  try {
-    const conn = await getDbConnection();
-    if (!conn) return;
-    await conn.execute(`
-      CREATE TABLE IF NOT EXISTS ai_employee_conversations (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        ledger_id INT NOT NULL COMMENT '账本ID',
-        user_id INT NOT NULL COMMENT '用户ID',
-        role ENUM('user','assistant') NOT NULL COMMENT '角色',
-        content TEXT NOT NULL COMMENT '消息内容',
-        action_data JSON COMMENT '待执行的动作数据（assistant消息才有）',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_ledger_user (ledger_id, user_id),
-        INDEX idx_created (created_at)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-      COMMENT='AI分身对话历史'
-    `);
-    console.log('[AI Employee] 对话历史表迁移完成');
-  } catch (e: any) {
-    if (!e.message?.includes('already exists')) {
-      console.error('[AI Employee] 对话历史表迁移错误:', e.message);
-    }
-  }
-  _aiConversationTableMigrated = true;
-}
-ensureAIConversationTable().catch(console.error);
 
 // ==================== AI分身专用提示词 ====================
 
@@ -872,10 +773,10 @@ export async function restoreActiveTimers() {
   }
 }
 
-// 服务启动时自动恢复定时任务
-setTimeout(() => {
-  restoreActiveTimers().catch(console.error);
-}, 5000); // 延迟5秒等待数据库连接就绪
+// D43: restoreActiveTimers is invoked by explicit application startup, never by import.
+export function stopD43RestoredAiTimers() {
+  for (const taskId of Array.from(activeTimers.keys())) stopTaskTimer(taskId);
+}
 
 // ==================== 多轮对话 API ====================
 
@@ -886,9 +787,9 @@ export async function getAIConversationHistory(
   ledgerId: number,
   userId: number
 ): Promise<Array<{ role: string; content: string; action_data: any; created_at: string }>> {
-  await ensureAIConversationTable();
   const conn = await getDbConnection();
-  if (!conn) return [];
+  if (!conn) throw new Error("Database connection failed");
+  await assertAIConversationReady(conn);
 
   const [rows] = await conn.execute(
     `SELECT role, content, action_data, created_at 
@@ -909,9 +810,9 @@ export async function clearAIConversationHistory(
   ledgerId: number,
   userId: number
 ): Promise<void> {
-  await ensureAIConversationTable();
   const conn = await getDbConnection();
-  if (!conn) return;
+  if (!conn) throw new Error("Database connection failed");
+  await assertAIConversationReady(conn);
 
   await conn.execute(
     'DELETE FROM ai_employee_conversations WHERE ledger_id = ? AND user_id = ?',
@@ -931,7 +832,6 @@ export async function chatWithAIEmployee(
   action: any;
   taskCreated?: { taskId: number; summary: string };
 }> {
-  await ensureAIConversationTable();
   const featureEnabled = await isAIFeatureEnabled('ai_employee');
   if (!featureEnabled) throw new Error('AI 员工功能已关闭');
 
@@ -940,6 +840,7 @@ export async function chatWithAIEmployee(
 
   const conn = await getDbConnection();
   if (!conn) throw new Error("Database connection failed");
+  await assertAIConversationReady(conn);
 
   // 验证成员
   const [memberRows] = await conn.execute(

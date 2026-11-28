@@ -59,7 +59,7 @@ function parseViewCount(value: unknown): number {
       (typeof value === "number" &&
         Number.isSafeInteger(value) &&
         value >= 0) ||
-      (typeof value === "bigint" && value >= 0n)
+      (typeof value === "bigint" && value >= BigInt(0))
     )
   ) {
     throw new Error("Invalid stored brand attention count");
@@ -136,7 +136,8 @@ export async function readBrandAttention(
  */
 export async function recordBrandAttention(
   connection: BrandAttentionConnection,
-  input: RecordBrandAttentionInput
+  input: RecordBrandAttentionInput,
+  authorize?: (tx: BrandAttentionConnection) => Promise<void>
 ): Promise<RecordBrandAttentionResult> {
   assertBrandAttentionInput(input);
   const brandSlug = input.brandSlug as BrandAttentionSlug;
@@ -144,6 +145,8 @@ export async function recordBrandAttention(
 
   await connection.beginTransaction();
   try {
+    // D41: current identity and rate budget checked before even an idempotent replay.
+    if (authorize) await authorize(connection);
     // CURRENT_TIMESTAMP is deliberately used for TIMESTAMP: MySQL stores the
     // instant in UTC regardless of session timezone. UTC_TIMESTAMP() assigned
     // to TIMESTAMP in a non-UTC session would incorrectly shift that instant.

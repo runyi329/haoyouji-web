@@ -1,6 +1,7 @@
 import { MibanImage } from "./MibanImage";
 // @ts-nocheck
 import { Link } from "wouter";
+import { D37Dialog, D37LiveStatus } from "@/components/miban-architecture-d37-accessibility";
 import { useRef, useState, useEffect, useCallback } from "react";
 
 import { trpc } from "@/lib/trpc";
@@ -187,34 +188,8 @@ function NutritionDrawer({ rice, onClose }: { rice: RiceType; onClose: () => voi
   ];
 
   return (
-    <>
-      {/* 遮罩 */}
-      <div
-        className="fixed inset-0 bg-black/40 z-40"
-        style={{ backdropFilter: "blur(4px)" }}
-        onClick={onClose}
-      />
-      {/* 弹窗居中 */}
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center px-3"
-        onClick={onClose}
-      >
-        <div
-          className="relative w-full max-w-[420px] rounded-2xl"
-          style={{
-            background: "#ffffff",
-            animation: "scaleIn 200ms cubic-bezier(0.23,1,0.32,1) both",
-            boxShadow: "0 20px 60px rgba(0,0,0,0.18), 0 4px 16px rgba(0,0,0,0.08)",
-          }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* 关闭按钮 */}
-          <button
-            onClick={onClose}
-            className="absolute top-3 right-3 z-10 w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center active:bg-gray-200 transition-colors"
-          >
-            <span className="text-gray-400 text-[13px] leading-none">✕</span>
-          </button>
+    <D37Dialog open onClose={onClose} title={`${rice.name}营养资料`} description="营养资料仅供参考，可返回米伴首页或查看百科。" className="max-w-[420px] p-0">
+        <div className="relative w-full rounded-2xl bg-white">
 
           {/* 有实验室信息图时：展示全屏图片 */}
           {labImg ? (
@@ -330,27 +305,12 @@ function NutritionDrawer({ rice, onClose }: { rice: RiceType; onClose: () => voi
             <p className="text-[9px] text-gray-300 text-center mb-3">
               数据来源：中国食物成分表（第6版）· 仅供参考
             </p>
-            <Link href="/p/proj_hzxm2t/encyclopedia">
-              <button
-                className="w-full py-2.5 rounded-xl text-[13px] font-semibold text-gray-700 border border-gray-200 active:bg-gray-50 transition-colors"
-                onClick={onClose}
-              >
-                查看完整百科 →
-              </button>
-            </Link>
+            <Link href="/p/proj_hzxm2t/rice" className="flex w-full items-center justify-center py-2.5 rounded-xl text-[13px] font-semibold text-gray-700 border border-gray-200 active:bg-gray-50 transition-colors" onClick={onClose}>查看完整百科 →</Link>
           </div>
           </>
           )}
         </div>
-      </div>
-
-      <style>{`
-        @keyframes scaleIn {
-          from { opacity: 0; transform: scale(0.93); }
-          to   { opacity: 1; transform: scale(1); }
-        }
-      `}</style>
-    </>
+    </D37Dialog>
   );
 }
 
@@ -400,16 +360,8 @@ function RecipeDrawer({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <>
-      <div
-        className="fixed inset-0 bg-black/40 z-40"
-        style={{ backdropFilter: "blur(2px)" }}
-        onClick={onClose}
-      />
-      <div
-        className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-3xl"
-        style={{ animation: "slideUp 240ms cubic-bezier(0.23,1,0.32,1) both", maxHeight: "75vh", overflowY: "auto" }}
-      >
+    <D37Dialog open onClose={onClose} title="我的配方" description="查看已保存配方；再次购买仍需确认。" className="max-h-[75dvh] p-0">
+      <div className="bg-white rounded-2xl">
         <div className="flex justify-center pt-3 pb-1">
           <div className="w-10 h-1 rounded-full bg-gray-200" />
         </div>
@@ -438,15 +390,7 @@ function RecipeDrawer({ onClose }: { onClose: () => void }) {
             <div className="flex flex-col items-center py-10 text-center">
               <BookOpen className="w-10 h-10 mb-3 text-gray-200" />
               <p className="text-[13px] text-gray-400 mb-5">还没有保存任何配方</p>
-              <Link href="/p/proj_hzxm2t/diy">
-                <button
-                  className="px-6 py-3 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-transform"
-                  style={{ background: "#FF6900" }}
-                  onClick={onClose}
-                >
-                  去捐米工坊创建
-                </button>
-              </Link>
+              <Link href="/p/proj_hzxm2t/diy" className="inline-flex items-center px-6 py-3 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-transform" style={{ background: "#FF6900" }} onClick={onClose}>去捐米工坊创建</Link>
             </div>
           ) : (
             <div className="space-y-3 pt-4">
@@ -465,17 +409,9 @@ function RecipeDrawer({ onClose }: { onClose: () => void }) {
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <Link href={`/diy?recipe=${recipe.id}`}>
-                          <button
-                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-white active:scale-95 transition-transform"
-                            style={{ background: "#FF6900" }}
-                            onClick={onClose}
-                          >
-                            <ShoppingCart className="w-3 h-3" />
-                            再次购买
-                          </button>
-                        </Link>
+                        <Link href={`/p/proj_hzxm2t/diy?recipe=${recipe.id}`} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-white active:scale-95 transition-transform" style={{ background: "#FF6900" }} onClick={onClose}><ShoppingCart className="w-3 h-3" />再次购买</Link>
                         <button
+                          aria-label={`删除配方${recipe.name}`}
                           onClick={() => deleteMutation.mutate({ id: recipe.id })}
                           className="p-1.5 text-gray-300 active:text-red-500 transition-colors"
                         >
@@ -519,7 +455,7 @@ function RecipeDrawer({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </div>
-    </>
+    </D37Dialog>
   );
 }
 
@@ -566,7 +502,8 @@ export default function Home() {
     : homeRiceList.filter((r) => r.categories.includes(activeFilter));
 
   return (
-    <div className="min-h-screen bg-white pb-20">
+    <div className="miban-architecture-d37 min-h-screen bg-white pb-20">
+      <D37LiveStatus>{catalogLoading ? "米种资料加载中" : `显示 ${homeRiceList.length} 种米种`}</D37LiveStatus>
 
       {/* ── Hero 区 ────────────────────────────────────── */}
       <section className="px-5 pt-8 pb-8">
@@ -576,14 +513,7 @@ export default function Home() {
         <h1 className="text-[32px] font-bold text-black leading-[1.1] tracking-tight mb-8">
           我的饭碗我做主
         </h1>
-        <Link href="/p/proj_hzxm2t/diy">
-          <button
-            className="w-full py-[15px] rounded-xl text-[15px] font-bold text-white tracking-wide active:scale-[0.98] transition-transform"
-            style={{ background: "#FF6900" }}
-          >
-            点单
-          </button>
-        </Link>
+        <Link href="/p/proj_hzxm2t/diy" className="flex w-full items-center justify-center py-[15px] rounded-xl text-[15px] font-bold text-white tracking-wide active:scale-[0.98] transition-transform" style={{ background: "#FF6900" }}>点单</Link>
       </section>
 
       {/* ── 大米卡片三列网格 ────────────────── */}
@@ -593,8 +523,13 @@ export default function Home() {
             ? Array.from({ length: 12 }).map((_, i) => ({ id: `sk-${i}`, name: "", origin: "", img: "", color: "" }))
             : homeRiceList
           ).map((rice) => (
-            <div
+            <button
               key={rice.id}
+              type="button"
+              disabled={!rice.name}
+              aria-label={rice.name ? `查看${rice.name}营养资料` : "米种资料加载中"}
+              aria-haspopup="dialog"
+              className="text-left"
               onClick={() => { const r = homeRiceList.find(x => x.id === rice.id); if (r) setActiveRice(r); }}
               style={{
                 borderRadius: 16,
@@ -628,7 +563,7 @@ export default function Home() {
                   </div>
                 </>
               )}
-            </div>
+            </button>
           ))}
         </div>
       </section>
@@ -664,6 +599,8 @@ export default function Home() {
           boxShadow: "0 4px 16px rgba(0,0,0,0.18)",
         }}
         aria-label="我的配方"
+        aria-haspopup="dialog"
+        aria-expanded={showRecipes}
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
           <path d="M4 9h16a1 1 0 0 1 .97 1.24l-1.6 6.4A2 2 0 0 1 17.44 18H6.56a2 2 0 0 1-1.93-1.36L3.03 10.24A1 1 0 0 1 4 9z" fill="white" opacity="0.9"/>

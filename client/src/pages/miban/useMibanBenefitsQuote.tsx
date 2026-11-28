@@ -8,6 +8,8 @@ import {
   type BenefitResult,
 } from "../../../../shared/miban-benefits";
 
+import { MibanD23BenefitsExplanation } from "./miban-architecture-d23-benefits-explanation";
+
 export type BenefitsQuoteInput = {
   storefront: typeof MIBAN_BENEFITS_STOREFRONT;
   items: BenefitCartItem[];
@@ -34,6 +36,7 @@ export function benefitsResultHash(result: BenefitResult): string {
     totalCents: result.totalCents,
     savedCents: result.savedCents,
     summary: result.summary,
+    explanation: result.explanation ?? null,
     consumedRuleIds: [...result.consumedRuleIds].sort(),
     couponId: result.couponId ?? null,
     lines: [...result.lines].sort((a, b) => a.productKey.localeCompare(b.productKey) || a.skuId.localeCompare(b.skuId))
@@ -87,8 +90,9 @@ export function benefitsNeedReconfirmation(displayed: BenefitQuote, fresh: Benef
 }
 
 type Snapshot = { owner: string; scope: string; quote: BenefitQuote };
-export function useMibanBenefitsQuote({ items, mode = "once", enabled, userId }: {
+export function useMibanBenefitsQuote({ items, mode = "once", enabled, userId, catalogRevision }: {
   items: BenefitCartItem[];
+  catalogRevision?: string;
   mode?: "once" | "annual";
   enabled: boolean;
   userId: number | string | null | undefined;
@@ -97,7 +101,7 @@ export function useMibanBenefitsQuote({ items, mode = "once", enabled, userId }:
   const input = useMemo<BenefitsQuoteInput>(() => ({ storefront: MIBAN_BENEFITS_STOREFRONT, items, mode }), [itemKey, mode]);
   const owner = userId == null ? "" : String(userId);
   const active = enabled && !!owner && items.length > 0 && items.every(item => !!item.productKey && !!item.skuId && Number.isSafeInteger(item.quantity) && item.quantity > 0);
-  const scope = JSON.stringify([owner, input]);
+  const scope = JSON.stringify([owner, input, catalogRevision]);
   const query = trpc.benefits.quote.useQuery(input, {
     enabled: active,
     retry: false,
@@ -215,7 +219,7 @@ export function MibanBenefitsQuoteSummary({ benefits, originalCny, accent = "#0D
 }) {
   const result = benefits.displayQuote?.result;
   return <div data-benefits-quote-summary aria-busy={benefits.loading} className="min-h-[64px] min-w-0 py-2 text-[11px] leading-5">
-    <p className="text-gray-400">商品原价 ¥{(result ? result.originalCents / 100 : originalCny).toFixed(2)}</p>
+    <p className="text-gray-400">商品原价 ¥{(result ? result.originalCents / 100 : originalCny).toFixed(2)}（仅指本次优惠前计价基数，不是历史成交价或促销比较价承诺）</p>
     <p className="truncate" title={result?.summary} style={{ color: result?.savedCents ? accent : "#6b7280" }}>
       {result ? result.savedCents > 0 ? `已自动选用：${result.summary} / 已优惠¥${(result.savedCents / 100).toFixed(2)}` : "正常售价，暂无可用优惠" : "正在查询本人优惠…"}
     </p>
@@ -223,5 +227,6 @@ export function MibanBenefitsQuoteSummary({ benefits, originalCny, accent = "#0D
       <span className="truncate">{benefits.error ?? benefits.notice ?? (benefits.loading ? "正在核验优惠报价，暂不可付款" : "付款前再次核验优惠")}</span>
       {benefits.error && <button type="button" onClick={benefits.retry} className="shrink-0 font-semibold underline" style={{ color: accent }}>重试</button>}
     </p>
+    <MibanD23BenefitsExplanation explanation={result?.explanation} />
   </div>;
 }

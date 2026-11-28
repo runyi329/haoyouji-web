@@ -1,3 +1,9 @@
+import { useD03PaymentRecovery, D03PaymentRecoveryPanel } from "./miban-architecture-d03-recovery";
+import { useMibanProductCatalog } from "./useMibanProductCatalog";
+import { resolveLimitedCartItems } from "./mibanProductCatalogView";
+import { mibanD39CartItems } from "./miban-architecture-d39-cart";
+import type { MibanD39ReorderDraft } from "@shared/miban-architecture-d39-reorder";
+import { getMibanProductShippingError, MibanProductShippingConfirmation } from "./MibanProductBasicsInfo";
 import { MibanImage } from "./MibanImage";
 import {
   createContext,
@@ -27,7 +33,8 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { mtrpc } from "./mibanTrpc";
 import AddressBook from "./AddressBook";
 import { cnyToU } from "./useMibanUsdtCnyRate";
-import { MibanBenefitsQuoteSummary, useMibanBenefitsQuote } from "./useMibanBenefitsQuote";
+import { MibanBenefitsQuoteSummary, useMibanBenefitsQuote, benefitsResultHash, benefitsRevisionFingerprint } from "./useMibanBenefitsQuote";
+import { MibanD20CartAllocationDetails, useMibanD20CartAllocation } from "./miban-architecture-d20-cart-allocation";
 import {
   normalizeMibanReceiverPhone,
   getMibanReceiverPhoneError,
@@ -39,6 +46,8 @@ import {
   useMibanMixedPayment,
 } from "./MibanMixedPayment";
 import { MibanCheckoutConfirmationDetails } from "./MibanCheckoutConfirmationDetails";
+import { MibanArchitectureD36AddressConfirmation } from "./MibanArchitectureD36AddressConfirmation";
+import { getD36ReceiverError } from "../../../../shared/miban-architecture-d36-address";
 import { MibanCheckoutPaymentAmount } from "./MibanCheckoutPaymentAmount";
 import {
   PAYMENT_SCALE,
@@ -122,6 +131,8 @@ type LimitedCartContextValue = {
   setQuantity: (key: string, quantity: number) => void;
   removeItem: (key: string) => void;
   clearCart: () => void;
+  replaceWithD39Draft: (draft: MibanD39ReorderDraft, ownerId: string) => boolean;
+  d39ReorderEpoch: number;
 };
 
 const LimitedCartContext = createContext<LimitedCartContextValue | null>(null);
@@ -202,7 +213,19 @@ export function LimitedProductCartProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [items, setItems] = useState<LimitedCartItem[]>(readStoredCart);
+  const [storedItems, setItems] = useState<LimitedCartItem[]>(readStoredCart);
+  const catalog = useMibanProductCatalog();
+  const { user: d39User } = useAuth();
+  const d39Owner = useRef<string | null>(null);
+  d39Owner.current = d39User ? String(d39User.id) : null;
+  const [d39ReorderEpoch, setD39ReorderEpoch] = useState(0);
+  const items = useMemo(() => resolveLimitedCartItems(storedItems, catalog.products, catalog.hasCatalog), [storedItems, catalog.products, catalog.hasCatalog]);
+  useEffect(() => {
+    if (catalog.hasCatalog) setItems(current => {
+      const next = resolveLimitedCartItems(current, catalog.products, true);
+      return JSON.stringify(current) === JSON.stringify(next) ? current : next;
+    });
+  }, [catalog.hasCatalog, catalog.products]);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -219,7 +242,10 @@ export function LimitedProductCartProvider({
   );
   const totalCny = useMemo(() => cartTotalCny(items), [items]);
 
-  const addItem = useCallback((nextItem: AddCartItem) => {
+  const addItem = useCallback((input: AddCartItem) => {
+    if (!catalog.ready) { toast.error(catalog.statusMessage); return false; }
+    const nextItem = resolveLimitedCartItems([{ ...input, quantity: input.quantity ?? 1 }], catalog.products, true)[0];
+    if (!nextItem || catalog.getProduct(input.productKey)?.skus.find(sku => sku.id === input.skuId)?.productBasics?.isNew && import.meta.env.DEV) return false;
     const quantity = Math.max(
       1,
       Math.min(nextItem.quantity ?? 1, nextItem.maxPurchaseQty)
@@ -251,7 +277,7 @@ export function LimitedProductCartProvider({
         : `${nextItem.skuName} 已加入购物车`
     );
     return true;
-  }, []);
+  }, [catalog.ready, catalog.statusMessage, catalog.products, catalog.getProduct]);
 
   const setQuantity = useCallback((key: string, quantity: number) => {
     setItems(current =>
@@ -276,6 +302,16 @@ export function LimitedProductCartProvider({
   }, []);
 
   const clearCart = useCallback(() => setItems([]), []);
+  const replaceWithD39Draft = useCallback((draft: MibanD39ReorderDraft, ownerId: string) => {
+    if (!d39Owner.current || d39Owner.current !== ownerId) { toast.error("当前账户已变化，请重新复购"); return false; }
+    try {
+      const next = mibanD39CartItems(draft, catalog.products, catalog.ready);
+      setItems(next); // existing STORAGE_KEY effect is the only cart persistence source
+      setD39ReorderEpoch(epoch => epoch + 1);
+      setOpen(true); // not checkout, no quote or payment submission
+      return true;
+    } catch (error) { toast.error(error instanceof Error ? error.message : "草稿核验失败"); return false; }
+  }, [catalog.products, catalog.ready]);
 
   const value = useMemo<LimitedCartContextValue>(
     () => ({
@@ -289,6 +325,8 @@ export function LimitedProductCartProvider({
       setQuantity,
       removeItem,
       clearCart,
+      replaceWithD39Draft,
+      d39ReorderEpoch,
     }),
     [
       addItem,
@@ -299,6 +337,8 @@ export function LimitedProductCartProvider({
       removeItem,
       setQuantity,
       totalCny,
+      replaceWithD39Draft,
+      d39ReorderEpoch,
     ]
   );
 
@@ -384,16 +424,21 @@ function LimitedProductCartOverlay() {
     itemCount,
     totalCny,
     open,
+    openCart,
     closeCart,
     setQuantity,
     removeItem,
     clearCart,
+    d39ReorderEpoch,
   } = useLimitedProductCart();
   const [location, navigate] = useLocation();
   const { isAuthenticated, loading: authLoading, user } = useAuth();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [showAddressBook, setShowAddressBook] = useState(false);
   const [selectedAddress, setSelectedAddress] = useState<any>(null);
+  const [d39RequiresAddressSelection, setD39RequiresAddressSelection] = useState(false);
+  const [shippingPolicyAcknowledged, setShippingPolicyAcknowledged] = useState(false);
+  const catalog = useMibanProductCatalog();
   const receiverPhoneError = selectedAddress
     ? getMibanReceiverPhoneError(selectedAddress.phone ?? "")
     : null;
@@ -407,8 +452,13 @@ function LimitedProductCartOverlay() {
   }, [user?.id]);
   const [preparingPayment, setPreparingPayment] = useState(false);
   const [showWalletPayment, setShowWalletPayment] = useState(false);
+  const [d36AddressConfirmed, setD36AddressConfirmed] = useState(false);
+  const d36ConfirmedRef = useRef(false);
+  d36ConfirmedRef.current = d36AddressConfirmed;
+  useEffect(() => { if (!showWalletPayment) setD36AddressConfirmed(false); }, [showWalletPayment]);
   const paymentAttemptRef = useRef(0);
   const submissionGuardRef = useRef(false);
+  const d03Recovery = useD03PaymentRecovery(user?.id, "cart");
   const [success, setSuccess] = useState<CartCheckoutReceipt | null>(null);
   // 分组仅用于展示；提交仍发送整车原始商品，由服务端按精选生成独立订单。
   const groups = useMemo(() => {
@@ -454,19 +504,34 @@ function LimitedProductCartOverlay() {
     }
     return success.orderNo ? [success] : [];
   }, [success]);
-  const validBenefitCart = items.length > 0 && items.every(item => {
-    const product = getMibanLimitedProduct(item.productKey);
-    const sku = product ? getMibanLimitedProductSku(product, item.skuId) : undefined;
+  const checkoutProducts = Array.from(new Map(items.map(item => [item.productKey, catalog.getProduct(item.productKey)])).values()).filter((product): product is NonNullable<typeof product> => !!product);
+  const requiresShippingAcknowledgement = checkoutProducts.some(product => product.productBasics?.shipping.mode === "collect");
+  const shippingError = checkoutProducts.map(product => getMibanProductShippingError(product, { province: selectedAddress?.province, receiverAddress: formatAddress(selectedAddress) }, shippingPolicyAcknowledged)).find(Boolean) ?? null;
+  const validBenefitCart = catalog.ready && items.length > 0 && items.every(item => {
+    const product = catalog.getProduct(item.productKey);
+    const sku = product?.skus.find(candidate => candidate.id === item.skuId);
     return product?.status === "on_sale" && sku?.active && item.quantity <= sku.maxPurchaseQty;
   });
   const benefits = useMibanBenefitsQuote({
     items: items.map(item => ({ productKey: item.productKey, skuId: item.skuId, quantity: item.quantity })),
     mode: "once",
+    catalogRevision: catalog.paymentRevision,
     enabled: open && checkoutOpen && isAuthenticated && !authLoading && validBenefitCart && !success,
     userId: user?.id,
   });
   const payableTotalCny = benefits.totalCny;
   const payment = useMibanMixedPayment(payableTotalCny, open && isAuthenticated);
+  const d20QuoteInput = benefits.quote && payment.paymentQuoteToken && payment.paymentAssets.length ? {
+    items: items.map(item => ({ productKey: item.productKey, skuId: item.skuId, quantity: item.quantity })),
+    benefitsQuoteToken: benefits.quote.quoteToken, paymentQuoteToken: payment.paymentQuoteToken, paymentAssets: payment.paymentAssets,
+  } : null;
+  const d20BenefitRevision = benefits.quote ? JSON.stringify([benefitsResultHash(benefits.quote.result), benefitsRevisionFingerprint(benefits.quote)]) : "unknown";
+  const cartAllocation = useMibanD20CartAllocation(d20QuoteInput, user?.id == null ? "" : String(user.id),
+    open && checkoutOpen && isAuthenticated && !success, JSON.stringify([d20BenefitRevision, payment.paymentAssets]),
+    JSON.stringify([catalog.paymentRevision, items.map(item => [item.productKey, item.skuId, item.quantity])]));
+  // A held expired wallet can START fresh verification, never authorize its old
+  // token. Other missing/error/loading D20 states still block both entry points.
+  const canCheckCartAllocation = cartAllocation.ready || (payment.quoteExpired && cartAllocation.canRevalidate);
   const usdtCnyRate = payment.usdtCnyRate;
   const { data: addresses } = mtrpc.address.list.useQuery(undefined, {
     enabled: open && checkoutOpen && isAuthenticated,
@@ -476,6 +541,7 @@ function LimitedProductCartOverlay() {
   const paymentInitialized = useRef(false);
   const cartItemsScope = JSON.stringify(items.map(item => [item.productKey, item.skuId, item.quantity, item.priceCny]));
   const checkoutScope = JSON.stringify([
+    catalog.paymentRevision, checkoutProducts.map(product => product.productBasics), shippingPolicyAcknowledged, selectedAddress?.province,
     open, checkoutOpen, showWalletPayment, location, isAuthenticated, user?.id, cartItemsScope, totalCny, payableTotalCny,
     selectedAddress?.id, selectedAddress?.name, selectedAddress?.phone,
     formatAddress(selectedAddress), userNote, invoiceDraft,
@@ -489,7 +555,9 @@ function LimitedProductCartOverlay() {
     payment.cancelPendingPayment();
     setPreparingPayment(false);
     setShowWalletPayment(false);
-  }, [open, checkoutOpen, cartItemsScope, payment.cancelPendingPayment]);
+  }, [catalog.paymentRevision, open, checkoutOpen, cartItemsScope, payment.cancelPendingPayment]);
+
+  useEffect(() => { setShippingPolicyAcknowledged(false); }, [catalog.revision, cartItemsScope, open, checkoutOpen]);
 
   useEffect(() => {
     if (!open || !checkoutOpen) {
@@ -511,11 +579,21 @@ function LimitedProductCartOverlay() {
   }, [open]);
 
   useEffect(() => {
-    if (!checkoutOpen || selectedAddress || !addresses?.length) return;
+    if (d39ReorderEpoch > 0) {
+      setSelectedAddress(null); setD39RequiresAddressSelection(true);
+      setCheckoutOpen(false); setShowWalletPayment(false); setSuccess(null);
+      setUserNote(""); setInvoiceDraft(createMibanInvoiceDraft());
+      setShippingPolicyAcknowledged(false); payment.cancelPendingPayment();
+      paymentInitialized.current = false;
+    }
+  }, [d39ReorderEpoch, user?.id]);
+
+  useEffect(() => {
+    if (d39RequiresAddressSelection || !checkoutOpen || selectedAddress || !addresses?.length) return;
     setSelectedAddress(
       addresses.find((address: any) => address.is_default === 1) ?? addresses[0]
     );
-  }, [addresses, checkoutOpen, selectedAddress]);
+  }, [addresses, checkoutOpen, selectedAddress, d39RequiresAddressSelection]);
 
   useEffect(() => {
     if (!addresses || !selectedAddress) return;
@@ -538,8 +616,10 @@ function LimitedProductCartOverlay() {
     }
   }, [checkoutOpen, items.length, success]);
 
-  const createOrder = mtrpc.limitedProduct.createCartOrder.useMutation({
-    onSuccess: (data: any) => {
+  const d03createOrderSuccess = (data: any) => {
+    d03Recovery.confirmed(data);
+      openCart();
+      setCheckoutOpen(true);
       clearCart();
       utils.recharge.getBalance.invalidate();
       utils.recharge.getCnyBalance.invalidate();
@@ -549,8 +629,11 @@ function LimitedProductCartOverlay() {
       mibanUtils.order.walletPaymentQuote.invalidate();
       setShowWalletPayment(false);
       setSuccess(data);
-    },
+  };
+  const createOrder = mtrpc.limitedProduct.createCartOrder.useMutation({
+    onSuccess: d03createOrderSuccess,
     onError: (error: { message?: string }) => {
+      d03Recovery.failed(error);
       const message = formatMibanCheckoutError(error);
       toast.error(message);
       if (/优惠.*(变更|过期|失效|次数)|商品报价已变更/.test(message)) {
@@ -560,10 +643,10 @@ function LimitedProductCartOverlay() {
     },
     onSettled: () => { submissionGuardRef.current = false; },
   });
-  const checkoutBusy = createOrder.isPending || preparingPayment;
+  const checkoutBusy = createOrder.isPending || preparingPayment || d03Recovery.blocked;
 
   const handleCheckout = () => {
-    if (authLoading || checkoutBusy || submissionGuardRef.current) return;
+    if (!validBenefitCart || authLoading || checkoutBusy || submissionGuardRef.current) return;
     if (!isAuthenticated) {
       closeCart();
       toast.message("请先登录后再结算购物车");
@@ -586,11 +669,14 @@ function LimitedProductCartOverlay() {
   };
 
   const handleOpenWalletPayment = () => {
-    if (checkoutBusy || submissionGuardRef.current || !benefits.ready || !open || !checkoutOpen || !items.length) return;
+    if (!validBenefitCart || checkoutBusy || submissionGuardRef.current || !benefits.ready || !canCheckCartAllocation || !open || !checkoutOpen || !items.length) return;
     if (!selectedAddress) {
       toast.error("请先选择收货地址");
       return;
     }
+    const d36AddressError = getD36ReceiverError(selectedAddress.name, selectedAddress.phone, formatAddress(selectedAddress));
+    if (d36AddressError) { toast.error(d36AddressError); return; }
+    if (shippingError) { toast.error(shippingError); return; }
     if (receiverPhoneError) {
       toast.error(receiverPhoneError);
       return;
@@ -609,11 +695,15 @@ function LimitedProductCartOverlay() {
   };
 
   const handlePay = async () => {
-    if (checkoutBusy || submissionGuardRef.current || !benefits.ready || !open || !checkoutOpen || !showWalletPayment || !isAuthenticated || !items.length) return;
+    if (!d36AddressConfirmed) { toast.error("请完整核对收货信息并确认后再付款"); return; }
+    if (!validBenefitCart || checkoutBusy || submissionGuardRef.current || !benefits.ready || !canCheckCartAllocation || !open || !checkoutOpen || !showWalletPayment || !isAuthenticated || !items.length) return;
     if (!selectedAddress) {
       toast.error("请先选择收货地址");
       return;
     }
+    const d36AddressError = getD36ReceiverError(selectedAddress.name, selectedAddress.phone, formatAddress(selectedAddress));
+    if (d36AddressError) { toast.error(d36AddressError); return; }
+    if (shippingError) { toast.error(shippingError); return; }
     if (receiverPhoneError) {
       toast.error(receiverPhoneError);
       return;
@@ -638,16 +728,25 @@ function LimitedProductCartOverlay() {
         skuId: item.skuId,
         quantity: item.quantity,
       })),
+      addressId: String(selectedAddress.id),
+      addressConfirmed: d36AddressConfirmed,
       receiverName: selectedAddress.name,
       receiverPhone: normalizeMibanReceiverPhone(selectedAddress.phone),
       receiverAddress: formatAddress(selectedAddress),
+      shippingPolicyAcknowledged: requiresShippingAcknowledgement ? shippingPolicyAcknowledged : false,
       userNote: userNote.trim() || undefined,
       ...(invoice.invoiceRequest ? { invoiceRequest: invoice.invoiceRequest } : {}),
     };
+    let d03Draft;
+    try { d03Draft = d03Recovery.draft("cart", orderInput); } catch (error) { toast.error(formatMibanCheckoutError(error)); return; }
     submissionGuardRef.current = true;
     setPreparingPayment(true);
     let submitted = false;
     try {
+      const d36Capability = await mibanUtils.address.confirmCheckout.fetch({ receiverName: selectedAddress.name, receiverPhone: normalizeMibanReceiverPhone(selectedAddress.phone), receiverAddress: formatAddress(selectedAddress), addressId: String(selectedAddress.id), addressConfirmed: true }, { staleTime: 0, retry: false });
+      if (d36Capability?.supported !== true || d36Capability?.version !== 1 || !d36ConfirmedRef.current) {
+        toast.error("收货地址完整确认尚未启用或已撤销，未提交付款"); return;
+      }
       const benefitsQuote = await benefits.refreshForConfirmation();
       if (!benefitsQuote || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
       if (invoice.invoiceRequest) {
@@ -668,9 +767,14 @@ function LimitedProductCartOverlay() {
         }
       }
       const preparedPayment = await payment.preparePayment();
-      if (!preparedPayment || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      if (!d36ConfirmedRef.current || !preparedPayment || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      const allocationQuote = await cartAllocation.prepareForConfirmation({ items: orderInput.items,
+        paymentAssets: preparedPayment.paymentAssets, paymentQuoteToken: preparedPayment.paymentQuoteToken, benefitsQuoteToken: benefitsQuote.quoteToken });
+      if (!d36ConfirmedRef.current || !allocationQuote || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
       submittedGroups.current = groups;
-      createOrder.mutate({ ...orderInput, ...preparedPayment, benefitsQuoteToken: benefitsQuote.quoteToken });
+      const payload = { ...orderInput, ...preparedPayment, benefitsQuoteToken: benefitsQuote.quoteToken, cartAllocationQuoteToken: allocationQuote.cartAllocationQuoteToken, requestId: d03Draft.requestId };
+      d03Recovery.submit(d03Draft.requestId, payload);
+      createOrder.mutate(payload);
       submitted = true;
     } catch (error) {
       toast.error(formatMibanCheckoutError(error));
@@ -682,11 +786,16 @@ function LimitedProductCartOverlay() {
     }
   };
 
-  if (!open) return null;
+  const d03Panel = <D03PaymentRecoveryPanel kind="cart" recovery={d03Recovery} onConfirmed={data => d03createOrderSuccess(data)} onRetry={(payload, kind) => {
+    if (kind !== "cart") { toast.info("请回原商品付款页按原号恢复"); return; }
+    createOrder.mutate(payload);
+  }} />;
+  if (!open) return d03Recovery.blocked ? <div className="fixed bottom-4 left-3 right-3 z-[100]">{d03Panel}</div> : null;
 
   if (checkoutOpen) {
     return (
       <div className="fixed inset-0 z-[90] bg-white">
+        {d03Panel}
         <div className="mx-auto flex h-full w-full min-w-0 max-w-[480px] flex-col bg-white">
           <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-4 py-3.5">
             <button
@@ -864,7 +973,7 @@ function LimitedProductCartOverlay() {
                         </h3>
                         <div className="flex min-w-0 max-w-full items-start gap-1.5 text-[10px] text-gray-400">
                           <span className="shrink-0">
-                            小计 · {group.itemCount}件
+                            优惠前小计 · {group.itemCount}件
                           </span>
                           <UsdtPrimaryPrice
                             cnyAmount={group.totalCny}
@@ -988,6 +1097,7 @@ function LimitedProductCartOverlay() {
                 </div>
               </section>
 
+              <MibanProductShippingConfirmation products={checkoutProducts} acknowledged={shippingPolicyAcknowledged} onAcknowledgedChange={setShippingPolicyAcknowledged} disabled={checkoutBusy} className="mt-3 rounded-[4px] bg-white p-4 text-gray-500 shadow-sm" error={selectedAddress ? shippingError : null} />
               <MibanInvoiceRequestForm userId={user?.id}
                 draft={invoiceDraft}
                 onChange={next => {
@@ -1000,6 +1110,9 @@ function LimitedProductCartOverlay() {
                 accent="#0D7A3E"
                 className="mt-3 shadow-sm"
               />
+              <div className="mt-3 rounded-[4px] bg-white p-4 shadow-sm">
+                <MibanD20CartAllocationDetails allocation={cartAllocation} />
+              </div>
               <div className="mt-3 rounded-[4px] bg-white p-4 shadow-sm">
                 <MibanWalletAvailableSummary
                   payment={payment}
@@ -1034,7 +1147,7 @@ function LimitedProductCartOverlay() {
               <button
                 type="button"
                 onClick={handleOpenWalletPayment}
-                disabled={!benefits.ready || !payment.canPay || checkoutBusy}
+                disabled={!validBenefitCart || !!shippingError || !benefits.ready || !payment.canPay || !canCheckCartAllocation || checkoutBusy}
                 className="flex min-h-13 w-full items-center justify-center break-all rounded-[4px] bg-[#0D7A3E] px-3 py-3 text-[13px] font-extrabold text-white disabled:bg-gray-300"
               >
                 {checkoutBusy ? (
@@ -1075,6 +1188,7 @@ function LimitedProductCartOverlay() {
                   <MibanBenefitsQuoteSummary benefits={benefits} originalCny={totalCny} />
                   <MibanPaymentConfirmation payment={payment} disabled={checkoutBusy} accent="#0D7A3E" />
                 </MibanCheckoutPaymentAmount>
+                <div className="mt-3"><MibanD20CartAllocationDetails allocation={cartAllocation} /></div>
                 <MibanCheckoutConfirmationDetails
                   items={items.map(item => ({ name: item.productName, specification: `${item.skuName} · ${item.netContentText}`, quantity: `${item.quantity}${item.unitLabel}` }))}
                   deliverySchedule={groups.length > 1 ? `按精选生成 ${groups.length} 张订单，统一付款后分开发货` : undefined}
@@ -1084,10 +1198,12 @@ function LimitedProductCartOverlay() {
                   invoiceDraft={invoiceDraft}
                   userNote={userNote}
                 />
+                <MibanArchitectureD36AddressConfirmation name={selectedAddress.name} phone={normalizeMibanReceiverPhone(selectedAddress.phone)} address={formatAddress(selectedAddress)} confirmed={d36AddressConfirmed} onChange={setD36AddressConfirmed} />
+                <MibanProductShippingConfirmation products={checkoutProducts} acknowledged={shippingPolicyAcknowledged} className="mt-4 text-gray-500" error={shippingError} />
                 <button
                   type="button"
                   onClick={handlePay}
-                  disabled={!benefits.ready || !payment.canPay || checkoutBusy}
+                  disabled={!d36AddressConfirmed || !validBenefitCart || !!shippingError || !benefits.ready || !payment.canPay || !canCheckCartAllocation || checkoutBusy}
                   className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 break-all rounded-[4px] bg-[#0D7A3E] px-3 py-3 text-[13px] font-extrabold text-white disabled:bg-gray-300"
                 >
                   {checkoutBusy ? <><Loader2 className="h-4 w-4 animate-spin" />{preparingPayment ? "正在核验付款信息…" : "正在提交订单…"}</> : `确认支付 · ${payment.paymentSummary.replace(" U", " USDT")}`}
@@ -1137,6 +1253,7 @@ function LimitedProductCartOverlay() {
         className="max-h-[82vh] w-full min-w-0 max-w-[480px] rounded-t-3xl bg-white shadow-2xl"
         onClick={event => event.stopPropagation()}
       >
+        {d03Panel}
         <div className="flex min-w-0 items-center justify-between gap-3 border-b border-gray-100 px-4 py-4">
           <div className="min-w-0 flex-1">
             <h2 className="text-[18px] font-extrabold text-gray-900">
@@ -1292,9 +1409,11 @@ function LimitedProductCartOverlay() {
                   />
                 </span>
               </div>
+              {!catalog.ready && <p role="status" className="mb-2 text-[11px] text-gray-500">{catalog.statusMessage}</p>}
               <button
                 type="button"
                 onClick={handleCheckout}
+                disabled={!validBenefitCart || checkoutBusy}
                 className="h-13 w-full rounded-xl bg-[#0D7A3E] text-[15px] font-extrabold text-white"
               >
                 统一买单

@@ -54,338 +54,9 @@ const LEDGER_RECORD_ENCRYPT_FIELDS = ['description'];
 // 报销历史需要加密的字段
 const REIMBURSEMENT_ENCRYPT_FIELDS = ['notes'];
 
-// ========== 软删除自动迁移 ==========
-let _softDeleteMigrated = false;
-async function ensureSoftDeleteColumns() {
-  if (_softDeleteMigrated) return;
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    // 尝试添加列，如果已存在则忽略
-    await db.execute(sql`ALTER TABLE ledger_records ADD COLUMN deleted_at TIMESTAMP NULL DEFAULT NULL`);
-  } catch (e: any) {
-    // 列已存在时忽略错误
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureSoftDeleteColumns] deleted_at error:', e.message);
-    }
-  }
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    await db.execute(sql`ALTER TABLE ledger_records ADD COLUMN deleted_by INT NULL DEFAULT NULL`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureSoftDeleteColumns] deleted_by error:', e.message);
-    }
-  }
-  _softDeleteMigrated = true;
-}
-// 在模块加载时执行迁移
-ensureSoftDeleteColumns().catch(console.error);
-
-// ========== 修复 permission 字段类型（确保是 ENUM 而非短 VARCHAR）==========
-let _permissionFieldsMigrated = false;
-async function ensurePermissionFieldTypes() {
-  if (_permissionFieldsMigrated) return;
-  const conn = await getDbConnection();
-  if (!conn) { _permissionFieldsMigrated = true; return; }
-  // 修复 ledger_members 的权限字段类型
-  const memberFields = [
-    { col: 'permission_view', def: `ENUM('all','own','none') NOT NULL DEFAULT 'all'` },
-    { col: 'permission_add', def: `ENUM('all','own','none') NOT NULL DEFAULT 'all'` },
-    { col: 'permission_edit', def: `ENUM('all','own','none') NOT NULL DEFAULT 'own'` },
-    { col: 'permission_delete', def: `ENUM('all','own','none') NOT NULL DEFAULT 'own'` },
-  ];
-  for (const f of memberFields) {
-    try {
-      await conn.execute(`ALTER TABLE ledger_members MODIFY COLUMN \`${f.col}\` ${f.def}`);
-      console.log(`[ensurePermissionFieldTypes] ${f.col} 类型已修复`);
-    } catch (e: any) {
-      // 如果已经是正确类型则忽略
-      if (!e.message?.includes('already') && !e.message?.includes('Duplicate')) {
-        console.error(`[ensurePermissionFieldTypes] ${f.col} error:`, e.message);
-      }
-    }
-  }
-  // 修复 ledgers 的默认权限字段类型
-  const ledgerFields = [
-    { col: 'default_permission_view', def: `ENUM('all','own','none') NOT NULL DEFAULT 'all'` },
-    { col: 'default_permission_add', def: `ENUM('all','own','none') NOT NULL DEFAULT 'all'` },
-    { col: 'default_permission_edit', def: `ENUM('all','own','none') NOT NULL DEFAULT 'own'` },
-    { col: 'default_permission_delete', def: `ENUM('all','own','none') NOT NULL DEFAULT 'own'` },
-  ];
-  for (const f of ledgerFields) {
-    try {
-      await conn.execute(`ALTER TABLE ledgers MODIFY COLUMN \`${f.col}\` ${f.def}`);
-      console.log(`[ensurePermissionFieldTypes] ledgers.${f.col} 类型已修复`);
-    } catch (e: any) {
-      if (!e.message?.includes('already') && !e.message?.includes('Duplicate')) {
-        console.error(`[ensurePermissionFieldTypes] ledgers.${f.col} error:`, e.message);
-      }
-    }
-  }
-  _permissionFieldsMigrated = true;
-}
-ensurePermissionFieldTypes().catch(console.error);
-
-// ========== 备份权限字段迁移 ==========
-let _backupPermissionMigrated = false;
-async function ensureBackupPermissionColumn() {
-  if (_backupPermissionMigrated) return;
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    // 添加 permission_backup 字段
-    await db.execute(sql`ALTER TABLE ledger_members ADD COLUMN permission_backup ENUM('allow','none') NOT NULL DEFAULT 'allow'`);
-    console.log('[ensureBackupPermissionColumn] permission_backup 字段添加成功');
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureBackupPermissionColumn] error:', e.message);
-    }
-  }
-  _backupPermissionMigrated = true;
-}
-// 在模块加载时执行迁移
-ensureBackupPermissionColumn().catch(console.error);
-
-// ========== 删除ledger_members的UNIQUE KEY约束（支持同一用户拥有real和ai两条记录） ==========
-let _uniqueKeyDropped = false;
-async function dropUniqueKeyConstraint() {
-  if (_uniqueKeyDropped) return;
-  try {
-    const conn = await getDbConnection();
-    if (!conn) return;
-    await conn.execute('ALTER TABLE ledger_members DROP INDEX unique_ledger_user');
-    console.log('[dropUniqueKeyConstraint] unique_ledger_user 索引已删除');
-  } catch (e: any) {
-    // 索引不存在时忽略错误
-    if (!e.message?.includes("check that it exists") && !e.message?.includes("Can't DROP")) {
-      console.error('[dropUniqueKeyConstraint] error:', e.message);
-    }
-  }
-  _uniqueKeyDropped = true;
-}
-// 在模块加载时执行迁移
-dropUniqueKeyConstraint().catch(console.error);
-
-// ========== 清理重复AI分身记录 ==========
-let _duplicateAICleaned = false;
-async function cleanDuplicateAIMembers() {
-  if (_duplicateAICleaned) return;
-  try {
-    const conn = await getDbConnection();
-    if (!conn) return;
-    // 查找所有重复的AI分身（同一个ledgerId+userId有多条member_type='ai'的记录）
-    const [duplicates] = await conn.execute(
-      `SELECT ledgerId, userId, COUNT(*) as cnt, MIN(id) as keepId 
-       FROM ledger_members 
-       WHERE member_type = 'ai' 
-       GROUP BY ledgerId, userId 
-       HAVING cnt > 1`
-    ) as any;
-    
-    if (duplicates && duplicates.length > 0) {
-      for (const dup of duplicates) {
-        await conn.execute(
-          'DELETE FROM ledger_members WHERE ledgerId = ? AND userId = ? AND member_type = ? AND id != ?',
-          [dup.ledgerId, dup.userId, 'ai', dup.keepId]
-        );
-        console.log(`[cleanDuplicateAI] 清理账本${dup.ledgerId}用户${dup.userId}的${dup.cnt - 1}条重复AI分身`);
-      }
-    }
-    // 额外清理userId=0的孤立AI分身（旧版本遗留数据）
-    const [legacyAI] = await conn.execute(
-      `SELECT id, ledgerId FROM ledger_members WHERE member_type = 'ai' AND userId = 0`
-    ) as any;
-    if (legacyAI && legacyAI.length > 0) {
-      const legacyIds = legacyAI.map((r: any) => r.id);
-      await conn.execute(
-        `DELETE FROM ledger_members WHERE id IN (${legacyIds.join(',')})`
-      );
-      console.log(`[cleanDuplicateAI] 清理${legacyAI.length}条userId=0的旧版AI分身`);
-    }
-  } catch (e: any) {
-    console.error('[cleanDuplicateAI] error:', e.message);
-  }
-  _duplicateAICleaned = true;
-}
-cleanDuplicateAIMembers().catch(console.error);
-
-// ========== ledger_members role 枚举扩展：加入 funder ==========
-let _funderRoleMigrated = false;
-async function ensureFunderRole() {
-  if (_funderRoleMigrated) return;
-  try {
-    const conn = await getDbConnection();
-    if (!conn) return;
-    // MySQL 修改 ENUM 需要 MODIFY COLUMN，包含所有已有值
-    await conn.execute(
-      `ALTER TABLE ledger_members MODIFY COLUMN role ENUM('owner','admin','member','funder') NOT NULL DEFAULT 'member'`
-    );
-    console.log('[ensureFunderRole] role 枚举已扩展为包含 funder');
-  } catch (e: any) {
-    // 如果已经包含 funder 则忽略
-    if (!e.message?.includes('funder')) {
-      console.error('[ensureFunderRole] error:', e.message);
-    }
-  }
-  _funderRoleMigrated = true;
-}
-ensureFunderRole().catch(console.error);
-
-// ========== 账本功能字段迁移 ==========
-let _ledgerFeaturesMigrated = false;
-async function ensureLedgerFeaturesColumns() {
-  if (_ledgerFeaturesMigrated) return;
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    // 添加 enable_reimbursement 字段
-    await db.execute(sql`ALTER TABLE ledgers ADD COLUMN enable_reimbursement TINYINT DEFAULT 1 NOT NULL COMMENT '是否启用报销功能（1=启用，0=禁用）'`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureLedgerFeaturesColumns] enable_reimbursement error:', e.message);
-    }
-  }
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    // 添加 enable_pending 字段
-    await db.execute(sql`ALTER TABLE ledgers ADD COLUMN enable_pending TINYINT DEFAULT 0 NOT NULL COMMENT '是否启用待结功能（1=启用，0=禁用）'`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureLedgerFeaturesColumns] enable_pending error:', e.message);
-    }
-  }
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    // 添加 pending_type 字段
-    await db.execute(sql`ALTER TABLE ledger_records ADD COLUMN pending_type ENUM('receivable', 'payable') DEFAULT NULL COMMENT '待结类型（receivable=代收，payable=代付，NULL=无）'`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureLedgerFeaturesColumns] pending_type error:', e.message);
-    }
-  }
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    // 添加 pending_include_stats 字段
-    await db.execute(sql`ALTER TABLE ledger_records ADD COLUMN pending_include_stats TINYINT DEFAULT 1 COMMENT '待结账目是否计入统计（0=仅显示不计入，1=显示并计入）'`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureLedgerFeaturesColumns] pending_include_stats error:', e.message);
-    }
-  }
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    // 添加 pending_default_include_stats 字段（账本级别默认统计模式）
-    await db.execute(sql`ALTER TABLE ledgers ADD COLUMN pending_default_include_stats TINYINT DEFAULT 1 NOT NULL COMMENT '待结默认统计模式（0=仅显示不计入，1=显示并计入）'`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureLedgerFeaturesColumns] pending_default_include_stats error:', e.message);
-    }
-  }
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    // 创建索引
-    await db.execute(sql`CREATE INDEX idx_pending_type ON ledger_records(pending_type)`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate key')) {
-      console.error('[ensureLedgerFeaturesColumns] idx_pending_type error:', e.message);
-    }
-  }
-  _ledgerFeaturesMigrated = true;
-  console.log('[ensureLedgerFeaturesColumns] 账本功能字段迁移完成');
-}
-// 在模块加载时执行迁移
-ensureLedgerFeaturesColumns().catch(console.error);
-
-// ========== AB型意见本字段迁移（统一到ledger_categories + ledger_records）==========
-let _opinionBookMigrated = false;
-async function ensureOpinionBookColumns() {
-  if (_opinionBookMigrated) return;
-  const db = await getLedgerDb();
-  if (!db) return;
-
-  // 1. 将 ledger_categories.type 从 ENUM 改为 VARCHAR(20)，彻底消除枚举约束
-  //    这样 'branch' 类型就不会因枚举限制而写入失败
-  try {
-    await db.execute(sql`ALTER TABLE ledger_categories MODIFY COLUMN type VARCHAR(20) NOT NULL DEFAULT 'expense'`);
-    console.log('[ensureOpinionBookColumns] ledger_categories.type 已改为 VARCHAR(20)');
-  } catch (e: any) {
-    // 如果已经是 VARCHAR 就不会报错，其他错误才记录
-    if (!e.message?.includes('already exists') && !e.message?.includes('Nothing to change')) {
-      console.error('[ensureOpinionBookColumns] type varchar error:', e.message);
-    }
-  }
-
-  // 2. 修正旧数据：把 opinion_book 账本下所有 type='expense'/'income' 的分类改为 type='branch'
-  //    这些是用旧的 addCategory 接口创建的，需要一次性修正
-  try {
-    const conn = await getDbConnection();
-    if (conn) {
-      const [result] = await conn.execute(
-        `UPDATE ledger_categories lc
-         INNER JOIN ledgers l ON l.id = lc.ledgerId
-         SET lc.type = 'branch'
-         WHERE l.type = 'opinion_book'
-           AND lc.type IN ('expense', 'income')
-           AND (lc.isDefault = 0 OR lc.isDefault IS NULL)`
-      ) as any;
-      console.log(`[ensureOpinionBookColumns] 旧分店数据修正完成，共修正 ${result?.affectedRows || 0} 条`);
-    }
-  } catch (e: any) {
-    console.error('[ensureOpinionBookColumns] 分店数据修正失败:', e.message);
-  }
-
-  // 2. ledger_records 新增 rating 字段（评分 1-5）
-  try {
-    await db.execute(sql`ALTER TABLE ledger_records ADD COLUMN rating TINYINT NULL DEFAULT NULL COMMENT 'AB型意见本评分 1-5'`);
-    console.log('[ensureOpinionBookColumns] ledger_records.rating 字段已添加');
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureOpinionBookColumns] rating error:', e.message);
-    }
-  }
-
-  // 3. ledger_records 新增 guest_name 字段（访客昵称）
-  try {
-    await db.execute(sql`ALTER TABLE ledger_records ADD COLUMN guest_name VARCHAR(50) NULL DEFAULT NULL COMMENT 'AB型意见本访客昵称'`);
-    console.log('[ensureOpinionBookColumns] ledger_records.guest_name 字段已添加');
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureOpinionBookColumns] guest_name error:', e.message);
-    }
-  }
-
-  // 4. ledger_records 新增 guest_ip 字段（访客IP，防刷）
-  try {
-    await db.execute(sql`ALTER TABLE ledger_records ADD COLUMN guest_ip VARCHAR(45) NULL DEFAULT NULL COMMENT 'AB型意见本访客IP'`);
-    console.log('[ensureOpinionBookColumns] ledger_records.guest_ip 字段已添加');
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureOpinionBookColumns] guest_ip error:', e.message);
-    }
-  }
-
-  // 5. ledger_records 新增 is_read 字段（是否已读）
-  try {
-    await db.execute(sql`ALTER TABLE ledger_records ADD COLUMN is_read TINYINT DEFAULT 0 COMMENT 'AB型意见本是否已读（0=未读，1=已读）'`);
-    console.log('[ensureOpinionBookColumns] ledger_records.is_read 字段已添加');
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureOpinionBookColumns] is_read error:', e.message);
-    }
-  }
-
-  _opinionBookMigrated = true;
-  console.log('[ensureOpinionBookColumns] AB型意见本字段迁移完成');
-}
-// 在模块加载时执行迁移
-ensureOpinionBookColumns().catch(console.error);
+// QAS-01: historical import-time maintenance is quarantined as non-executable
+// review material in scripts/legacy-ledger-maintenance-review.ts. It is not
+// called by module import, server listen, requests or background scheduling.
 
 /**
  * 获取用户的所有账本（包括自己创建的和参与的）
@@ -5514,14 +5185,7 @@ export async function getLedgerSecretKey(ledgerId: number, userId: number) {
     throw new Error('仅52号账本创建人可以查看账本密钥');
   }
 
-  // 确保secret_key列存在
-  try {
-    await db.execute(sql`ALTER TABLE ledgers ADD COLUMN secret_key VARCHAR(130) NULL DEFAULT NULL`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[getLedgerSecretKey] add column error:', e.message);
-    }
-  }
+  // QAS-01: secret_key 必须由获授权的离线迁移预先准备；请求不执行 DDL。
 
   // 查询现有密钥
   const result = await db.execute(sql`SELECT secret_key FROM ledgers WHERE id = ${ledgerId}`);
@@ -5551,14 +5215,7 @@ export async function joinLedgerBySecretKey(secretKey: string, userId: number) {
   const db = await getLedgerDb();
   if (!db) throw new Error("Ledger database connection failed");
 
-  // 确保secret_key列存在
-  try {
-    await db.execute(sql`ALTER TABLE ledgers ADD COLUMN secret_key VARCHAR(130) NULL DEFAULT NULL`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      // ignore
-    }
-  }
+  // QAS-01: secret_key 必须由获授权的离线迁移预先准备；请求不执行 DDL。
 
   // 通过密钥查找账本
   const result = await db.execute(sql`SELECT id, name FROM ledgers WHERE secret_key = ${secretKey}`);
@@ -6036,50 +5693,28 @@ export async function getRecordLogCount(
 
 // ========== 账本分组功能 ==========
 
-// 自动建表迁移：ledger_groups 和 ledgers.group_id 字段
-let _ledgerGroupsMigrated = false;
-async function ensureLedgerGroupsTable() {
-  if (_ledgerGroupsMigrated) return;
+// QAS-01: requests only check readiness. Offline DDL belongs to an explicitly
+// approved maintenance process; import/listen/request must never create schema.
+async function assertLedgerGroupsReady(conn: { execute: (...args: any[]) => Promise<any> }) {
   try {
-    const conn = await getDbConnection();
-    if (!conn) return;
-    // 创建 ledger_groups 表
-    await conn.execute(`
-      CREATE TABLE IF NOT EXISTS ledger_groups (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        user_id INT NOT NULL,
-        name VARCHAR(100) NOT NULL,
-        sort_order INT NOT NULL DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        INDEX idx_user_id (user_id)
-      )
-    `);
-  } catch (e: any) {
-    console.error('[ensureLedgerGroupsTable] 创建 ledger_groups 表失败:', e.message);
+    await conn.execute('SELECT id, user_id, name, sort_order, created_at FROM ledger_groups LIMIT 0');
+    await conn.execute('SELECT id, group_id FROM ledgers LIMIT 0');
+  } catch (cause) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: '账本分组结构未就绪，请由获授权的维护人员离线审查；请求不会自动迁移',
+      cause,
+    });
   }
-  try {
-    const conn = await getDbConnection();
-    if (!conn) return;
-    // 给 ledgers 表添加 group_id 字段
-    await conn.execute(`ALTER TABLE ledgers ADD COLUMN group_id INT NULL DEFAULT NULL`);
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureLedgerGroupsTable] 添加 group_id 字段失败:', e.message);
-    }
-  }
-  _ledgerGroupsMigrated = true;
-  console.log('[ensureLedgerGroupsTable] 账本分组迁移完成');
 }
-ensureLedgerGroupsTable().catch(console.error);
 
 /**
  * 获取用户的所有账本分组
  */
 export async function getLedgerGroups(userId: number) {
-  await ensureLedgerGroupsTable();
   const conn = await getDbConnection();
-  if (!conn) return [];
+  if (!conn) throw new Error('数据库连接失败');
+  await assertLedgerGroupsReady(conn);
   const [rows] = await conn.execute(
     `SELECT id, user_id as userId, name, sort_order as sortOrder, created_at as createdAt
      FROM ledger_groups WHERE user_id = ? ORDER BY sort_order ASC, id ASC`,
@@ -6092,9 +5727,9 @@ export async function getLedgerGroups(userId: number) {
  * 创建账本分组
  */
 export async function createLedgerGroup(userId: number, name: string) {
-  await ensureLedgerGroupsTable();
   const conn = await getDbConnection();
   if (!conn) throw new Error('数据库连接失败');
+  await assertLedgerGroupsReady(conn);
   // 获取当前最大 sort_order
   const [maxRows] = await conn.execute(
     `SELECT COALESCE(MAX(sort_order), -1) as maxOrder FROM ledger_groups WHERE user_id = ?`,
@@ -6112,9 +5747,9 @@ export async function createLedgerGroup(userId: number, name: string) {
  * 更新账本分组名称
  */
 export async function updateLedgerGroup(userId: number, groupId: number, name: string) {
-  await ensureLedgerGroupsTable();
   const conn = await getDbConnection();
   if (!conn) throw new Error('数据库连接失败');
+  await assertLedgerGroupsReady(conn);
   await conn.execute(
     `UPDATE ledger_groups SET name = ? WHERE id = ? AND user_id = ?`,
     [name, groupId, userId]
@@ -6126,9 +5761,9 @@ export async function updateLedgerGroup(userId: number, groupId: number, name: s
  * 删除账本分组（账本移出分组，不删除账本）
  */
 export async function deleteLedgerGroup(userId: number, groupId: number) {
-  await ensureLedgerGroupsTable();
   const conn = await getDbConnection();
   if (!conn) throw new Error('数据库连接失败');
+  await assertLedgerGroupsReady(conn);
   // 先将该分组下的所有账本的 group_id 置为 NULL
   await conn.execute(
     `UPDATE ledgers SET group_id = NULL WHERE group_id = ?`,
@@ -6147,9 +5782,9 @@ export async function deleteLedgerGroup(userId: number, groupId: number) {
  * groupId 为 null 时表示移出分组
  */
 export async function assignLedgerToGroup(userId: number, ledgerId: number, groupId: number | null) {
-  await ensureLedgerGroupsTable();
   const conn = await getDbConnection();
   if (!conn) throw new Error('数据库连接失败');
+  await assertLedgerGroupsReady(conn);
   // 验证分组属于该用户
   if (groupId !== null) {
     const [groupRows] = await conn.execute(
@@ -6179,9 +5814,9 @@ export async function assignLedgerToGroup(userId: number, ledgerId: number, grou
  * 获取用户账本列表（含分组信息）
  */
 export async function getLedgerGroupsWithLedgers(userId: number) {
-  await ensureLedgerGroupsTable();
   const conn = await getDbConnection();
-  if (!conn) return { groups: [], ungroupedLedgerIds: [] };
+  if (!conn) throw new Error('数据库连接失败');
+  await assertLedgerGroupsReady(conn);
   // 获取所有分组
   const [groupRows] = await conn.execute(
     `SELECT id, name, sort_order as sortOrder FROM ledger_groups WHERE user_id = ? ORDER BY sort_order ASC, id ASC`,
@@ -6368,107 +6003,9 @@ export async function getUserMembership(ledgerId: number, userId: number) {
   return rows[0] ?? null;
 }
 
-// ========== funder_asset_orders.display_config 字段迁移 ==========
-let _displayConfigMigrated = false;
-async function ensureDisplayConfigColumn() {
-  if (_displayConfigMigrated) return;
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    await db.execute(sql`ALTER TABLE funder_asset_orders ADD COLUMN display_config JSON NULL COMMENT '字段展示配置，控制前端卡片各字段的显示/隐藏'`);
-    console.log('[ensureDisplayConfigColumn] display_config 字段添加成功');
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureDisplayConfigColumn] error:', e.message);
-    }
-  }
-  _displayConfigMigrated = true;
-}
-ensureDisplayConfigColumn().catch(console.error);
-
-// ========== funder_asset_orders.commission_share 字段迁移 ==========
-let _commissionShareMigrated = false;
-async function ensureCommissionShareColumn() {
-  if (_commissionShareMigrated) return;
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    await db.execute(sql`ALTER TABLE funder_asset_orders ADD COLUMN commission_share VARCHAR(200) NULL DEFAULT NULL COMMENT '佣金分成说明'`);
-    console.log('[ensureCommissionShareColumn] commission_share 字段添加成功');
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureCommissionShareColumn] error:', e.message);
-    }
-  }
-  _commissionShareMigrated = true;
-}
-ensureCommissionShareColumn().catch(console.error);
-
-// ========== 一次性修复：恢复2026-05-27因跨账本bug被误删的账目 ==========
-// 背景：删除37号账本的分类时，因缺少ledgerId过滤，导致其他账本中
-//       使用相同categoryId的账目也被软删除。
-// 修复逻辑：37号账本以外的所有账本，5月27日被软删的账目全部恢复。
-//           lomg分类只存在于37号账本，其他账本不受影响。
-let _may27RestoreDone = false;
-async function restoreMay27MisDeletedRecords() {
-  if (_may27RestoreDone) return;
-  try {
-    const conn = await getDbConnection();
-    if (!conn) return;
-
-    // 先检查是否有需要恢复的数据
-    const [preview] = await conn.execute(`
-      SELECT COUNT(*) as cnt
-      FROM ledger_records
-      WHERE deleted_at IS NOT NULL
-        AND DATE(deleted_at) = '2026-05-27'
-        AND ledger_id != 37
-    `) as any[];
-
-    const count = preview?.[0]?.cnt || 0;
-    if (count === 0) {
-      console.log('[restoreMay27] 无需恢复的账目，跳过');
-      _may27RestoreDone = true;
-      return;
-    }
-
-    console.log(`[restoreMay27] 发现 ${count} 条被误删账目（37号账本以外），开始恢复...`);
-
-    // 恢复：37号账本以外所有5月27日被软删的账目（全部是误删）
-    const [result] = await conn.execute(`
-      UPDATE ledger_records
-      SET deleted_at = NULL, deleted_by = NULL
-      WHERE deleted_at IS NOT NULL
-        AND DATE(deleted_at) = '2026-05-27'
-        AND ledger_id != 37
-    `) as any[];
-
-    console.log(`[restoreMay27] ✅ 恢复完成，共恢复 ${result?.affectedRows || 0} 条被误删账目`);
-  } catch (e: any) {
-    console.error('[restoreMay27] 恢复失败:', e.message);
-  }
-  _may27RestoreDone = true;
-}
-restoreMay27MisDeletedRecords().catch(console.error);
-
-// ========== funder_asset_orders.asset_type 字段迁移 ==========
-let _assetTypeMigrated = false;
-async function ensureAssetTypeColumn() {
-  if (_assetTypeMigrated) return;
-  try {
-    const db = await getLedgerDb();
-    if (!db) return;
-    await db.execute(sql`ALTER TABLE funder_asset_orders ADD COLUMN asset_type VARCHAR(20) NULL DEFAULT NULL COMMENT '资产类型：stock=股票, crypto=数字币, NULL=未设置'`);
-    console.log('[ensureAssetTypeColumn] asset_type 字段添加成功');
-  } catch (e: any) {
-    if (!e.message?.includes('Duplicate column')) {
-      console.error('[ensureAssetTypeColumn] error:', e.message);
-    }
-  }
-  _assetTypeMigrated = true;
-}
-ensureAssetTypeColumn().catch(console.error);
-
+// QAS-01: historical import-time maintenance is quarantined as non-executable
+// review material in scripts/legacy-ledger-maintenance-review.ts. It is not
+// called by module import, server listen, requests or background scheduling.
 
 // ========== AF 波比自动继承：新人加入时继承直接邀请人的完整波比配置 ==========
 /**

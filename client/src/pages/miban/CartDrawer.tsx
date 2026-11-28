@@ -4,10 +4,13 @@ import { ShoppingCart, X, Trash2, ChevronRight, Package, Heart, Check, MapPin, P
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { mtrpc } from "./mibanTrpc";
+import { D41CartClaim } from "./miban-architecture-d41-cart-claim";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { MibanPaymentConfirmation, MibanWalletAvailableSummary, useMibanMixedPayment } from "./MibanMixedPayment";
 import MibanInvoiceRequestForm, { createMibanInvoiceDraft, validateMibanInvoiceRequest, MIBAN_INVOICE_UNAVAILABLE_NOTICE, type MibanInvoiceDraft, type MibanInvoiceErrors } from "./MibanInvoiceRequestForm";
 import { MibanCheckoutConfirmationDetails } from "./MibanCheckoutConfirmationDetails";
+import { MibanArchitectureD36AddressConfirmation } from "./MibanArchitectureD36AddressConfirmation";
+import { getD36ReceiverError } from "../../../../shared/miban-architecture-d36-address";
 import { MibanCheckoutPaymentAmount } from "./MibanCheckoutPaymentAmount";
 import { normalizeMibanReceiverPhone, getMibanReceiverPhoneError, formatMibanCheckoutError } from "../../../../shared/miban-shipping";
 import { formatMibanPaymentSummary, type MibanPaymentDeduction } from "../../../../shared/miban-wallet-payment";
@@ -34,7 +37,7 @@ function groupItems(items: CartItem[]) {
 }
 
 type CartItem = {
-  id: number;
+  id: string;
   riceId: string;
   riceName: string;
   weightJin: string;
@@ -60,6 +63,10 @@ export default function CartDrawer() {
   const [userNote, setUserNote] = useState("");
   const [pendingPrice, setPendingPrice] = useState(0);
   const [showWalletPayment, setShowWalletPayment] = useState(false);
+  const [d36AddressConfirmed, setD36AddressConfirmed] = useState(false);
+  const d36ConfirmedRef = useRef(false);
+  d36ConfirmedRef.current = d36AddressConfirmed;
+  useEffect(() => { if (!showWalletPayment) setD36AddressConfirmed(false); }, [showWalletPayment]);
   const [invoiceDraft, setInvoiceDraft] = useState<MibanInvoiceDraft>(createMibanInvoiceDraft);
   const [invoiceErrors, setInvoiceErrors] = useState<MibanInvoiceErrors>({});
   // 发票资料按当前账号隔离；切换账号不得保留上一个用户的草稿。
@@ -105,7 +112,7 @@ export default function CartDrawer() {
     onSettled: () => { submitGuard.current = false; },
   });
   const cartList = mtrpc.cart.list.useQuery(
-    { sessionId },
+    { sessionId, cacheScope: isAuthenticated && user?.id ? String(user.id) : "anonymous" },
     { refetchOnWindowFocus: true, refetchInterval: open ? 5000 : false }
   );
   const removeItem = mtrpc.cart.remove.useMutation({
@@ -172,6 +179,8 @@ export default function CartDrawer() {
 
   const validateCheckout = () => {
     setCheckoutAttempted(true);
+    const d36AddressError = getD36ReceiverError(receiverName, receiverPhone, receiverAddress);
+    if (d36AddressError) { toast.error(d36AddressError); return null; }
     const message = receiverPhoneError || (!receiverName.trim() ? "请填写收货人姓名" : !receiverAddress.trim() ? "请补全收货地址后再付款" : !items.length ? "购物车已为空" : null);
     if (message) { toast.error(message); return null; }
     const invoice = validateMibanInvoiceRequest(invoiceDraft);
@@ -180,73 +189,17 @@ export default function CartDrawer() {
     return invoice;
   };
   const handleOpenWalletPayment = () => {
-    if (checkoutBusy || submitGuard.current || !showOrderDialog || !isAuthenticated) return;
-    if (!validateCheckout()) return;
-    if (!walletPayment.canPay) { toast.error(walletPayment.statusMessage); return; }
-    walletOpenRef.current = true;
-    setShowWalletPayment(true);
+    toast.info("旧商品新单已关闭，未准备报价、未扣款；请到可信精选商品重新选购。历史订单仍可提交平台问题。");
+    return;
   };
   const handleConfirmWalletPayment = async () => {
-    if (checkoutBusy || submitGuard.current || !walletOpenRef.current || !showOrderDialog || !isAuthenticated || !walletPayment.canPay) return;
-    const invoice = validateCheckout();
-    if (!invoice) { cancelWalletPayment(); return; }
-    const attempt = ++paymentAttemptRef.current;
-    const scope = checkoutScope;
-    const stillCurrent = () => mountedRef.current && walletOpenRef.current && submitGuard.current && attempt === paymentAttemptRef.current && scope === latestCheckoutScope.current;
-    submitGuard.current = true;
-    setPreparingPayment(true);
-    let submitted = false;
-    try {
-      if (invoiceDraft.enabled) {
-        let support: unknown;
-        try {
-          support = await mibanUtils.limitedProduct.invoiceSupport.fetch(undefined, { staleTime: 0, retry: false });
-        } catch {
-          if (stillCurrent()) toast.info(MIBAN_INVOICE_UNAVAILABLE_NOTICE);
-          return;
-        }
-        if (!stillCurrent()) return;
-        const capability = support as { supported?: unknown; version?: unknown } | null;
-        if (capability?.supported !== true || typeof capability.version !== "number" || !Number.isFinite(capability.version) || capability.version < 1) {
-          toast.info(MIBAN_INVOICE_UNAVAILABLE_NOTICE);
-          return;
-        }
-      }
-      const preparedPayment = await walletPayment.preparePayment();
-      if (!preparedPayment || !stillCurrent()) return;
-      setPendingPrice(totalPrice);
-      // 将购物车全部商品合并为一个订单，保持原有配米及库存契约。
-      const allIngredients = items.map((item) => {
-        const numId = item.riceId.startsWith("db_") ? parseInt(item.riceId.slice(3), 10) : 0;
-        return { riceId: numId, name: item.riceName, percentage: item.ratio, colorHex: "#C8A87A", weightJin: Number(item.weightJin) };
-      });
-      createOrder.mutate({
-        recipeName: items[0]?.recipeName ?? "购物车订单",
-        ingredients: allIngredients,
-        totalWeightJin: totalWeight,
-        totalPrice,
-        receiverName: receiverName.trim(),
-        receiverPhone: normalizeMibanReceiverPhone(receiverPhone),
-        receiverAddress: receiverAddress.trim(),
-        userNote: userNote.trim() || undefined,
-        ...(invoice.invoiceRequest ? { invoiceRequest: invoice.invoiceRequest } : {}),
-        cnyAmount: preparedPayment.cnyAmount,
-        paymentAssets: preparedPayment.paymentAssets,
-        paymentQuoteToken: preparedPayment.paymentQuoteToken,
-      });
-      submitted = true;
-    } catch (error) {
-      if (stillCurrent()) toast.error(formatMibanCheckoutError(error));
-    } finally {
-      if (attempt === paymentAttemptRef.current) {
-        if (!submitted) submitGuard.current = false;
-        if (mountedRef.current) setPreparingPayment(false);
-      }
-    }
+    toast.info("旧商品新单已关闭，未准备报价、未扣款；请到可信精选商品重新选购。历史订单仍可提交平台问题。");
+    return;
   };
 
   return (
     <>
+      <D41CartClaim userId={isAuthenticated && user?.id ? String(user.id) : null} onClaimed={() => cartList.refetch()} />
       {/* ─── 购物车图标按钮 ─────────────────────────────────────── */}
       <button
         onClick={() => setOpen(true)}
@@ -504,6 +457,7 @@ export default function CartDrawer() {
         </div>
       )}
 
+      <p role="status" className="px-4 py-3 text-xs text-orange-700">此旧商品入口的新成交已关闭；不影响历史订单非资金问题受理。<a className="ml-2 underline" href="/p/proj_hzxm2t/limited">前往可信精选商品重新选购</a></p>
       {showWalletPayment && (
         <div data-miban-checkout="true" role="dialog" aria-modal="true" aria-label="钱包支付确认" className="fixed inset-0 bg-black/60 z-[90] flex items-end justify-center" onClick={cancelWalletPayment}>
           <div className="w-full max-w-[480px] bg-white rounded-[4px] p-6 pb-10 max-h-[90vh] overflow-y-auto" onClick={event => event.stopPropagation()}>
@@ -515,8 +469,9 @@ export default function CartDrawer() {
               <MibanPaymentConfirmation payment={walletPayment} disabled={checkoutBusy} />
             </MibanCheckoutPaymentAmount>
             <MibanCheckoutConfirmationDetails items={groups.map(([, rows]) => ({ name: rows[0]?.recipeName ?? "自定义配方", specification: rows.map(row => `${row.riceName} ${row.ratio}%`).join(" + "), quantity: `${rows.reduce((sum, row) => sum + Number(row.weightJin), 0).toFixed(1)}斤` }))} receiverName={receiverName} receiverPhone={normalizeMibanReceiverPhone(receiverPhone)} receiverAddress={receiverAddress} invoiceDraft={invoiceDraft} userNote={userNote} />
+            <MibanArchitectureD36AddressConfirmation name={receiverName} phone={normalizeMibanReceiverPhone(receiverPhone)} address={receiverAddress} confirmed={d36AddressConfirmed} onChange={setD36AddressConfirmed} />
             <button disabled={createOrder.isPending} onClick={cancelWalletPayment} className="mt-4 w-full rounded-[4px] border border-gray-200 py-3 text-[13px] text-gray-600">返回修改订单</button>
-            <button disabled={checkoutBusy || !walletPayment.canPay} onClick={handleConfirmWalletPayment} className="mt-3 flex w-full items-center justify-center gap-2 rounded-[4px] bg-[#FF6900] px-3 py-4 text-[13px] font-bold text-white disabled:opacity-50">
+            <button disabled={!d36AddressConfirmed || checkoutBusy || !walletPayment.canPay} onClick={handleConfirmWalletPayment} className="mt-3 flex w-full items-center justify-center gap-2 rounded-[4px] bg-[#FF6900] px-3 py-4 text-[13px] font-bold text-white disabled:opacity-50">
               {checkoutBusy ? <><Loader2 size={16} className="animate-spin" />{preparingPayment ? "正在核验支付" : "提交中…"}</> : "确认支付"}
             </button>
           </div>

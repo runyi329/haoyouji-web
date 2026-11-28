@@ -1,3 +1,9 @@
+import { recordMibanOrderStockEvidenceInTransaction, recordMibanRestockedOrderAuditInTransaction } from "./miban-platform-phase3-stock-audit";
+import { bumpMibanStockVersionInTransaction } from "./miban-inventory-version";
+import { readMibanOrderFinancialEvidenceInTransaction } from "./miban-order-financial-evidence";
+import { reserveMibanLimitedSkuLinesInTransaction, recordMibanLimitedStockDeductionsInTransaction, restockMibanLimitedOrderInTransaction } from "./miban-inventory-safety";
+import { ensureMibanMerchantInfrastructure } from "./miban-merchant";
+import { assertMibanProductShipping, resolveMibanProductBasics } from "../shared/miban-product-basics";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -9,6 +15,19 @@ import { splitMibanPaymentDeductionsByTotals } from "../shared/miban-cart-checko
 import { calculateBenefits, status, type BenefitCartItem, type BenefitResult, type Rule } from "../shared/miban-benefits";
 import { mibanBenefitLineSnapshot } from "./miban-benefits-order";
 
+// Keep newly wired root guards real. In particular, the production root factory
+// must retain its NETWORK_FAIL_CLOSED policy instead of granting isolated writes.
+import { rootPaymentConnectionFactory, assertRootPaymentSessionInTransaction } from "./_core/miban-root-execution";
+import { runMibanD03Payment } from "./miban-architecture-d03-payment";
+import { assertMibanD01NewTradeProtocol, assertMibanD01NewOrderScope, assertMibanD01CurrentPaymentQuoteInTransaction } from "./miban-architecture-d01-new-trade";
+import { readyD08Benefits, readyD08WalletPayment, readyD08Merchant, readyD08Phase2, readyD08OrderInvoice, readyD08LimitedProductManagementTables, assertD08RootCheckoutReady } from "./miban-architecture-d08-runtime";
+import { assertMibanNewTradeSellerInTransaction } from "./miban-merchant";
+import { assertD36CheckoutAddressInTransaction } from "./miban-architecture-d36-address";
+import { buildMibanD20AllocationComposition, assertMibanD20AllocationQuote } from "./miban-architecture-d20-cart-allocation";
+import { completeMibanD12PaidOrdersInTransaction } from "./miban-architecture-d12-paid-orders";
+import { resolveSupplierOrderScope } from "../shared/miban-supplier";
+import { getDbTransactionConnection } from "./db";
+
 // Only safe payment primitives are imported. No miban module, routers, SDK, real DB or DDL.
 const mocks = vi.hoisted(() => ({ connection: vi.fn(), transaction: vi.fn(), infrastructure: vi.fn(), verify: vi.fn() }));
 vi.mock("./db", () => ({ getDbConnection: mocks.connection, getDbTransactionConnection: mocks.transaction }));
@@ -19,6 +38,15 @@ import {
   cancelMibanOrderWithWalletRefund, debitMibanLegacyCartWalletPayment, debitMibanWalletPayment,
   mibanFundingDeductionAmounts, prepareMibanWalletPayment,
 } from "./miban-wallet-payment-service";
+
+const checkoutSource = readFileSync(new URL("./miban-product-basics-checkout.ts", import.meta.url), "utf8");
+const checkoutAst = ts.createSourceFile("miban-product-basics-checkout.ts", checkoutSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+// Execute the actual checkout guards; only their catalog dependency is injected for isolation.
+const basicsCheckoutDeclarations = ["assertMibanProductShippingForCheckout", "assertMibanProductBasicsCheckout", "mibanProductBasicsOrderSnapshot"].map(name => {
+  const node = checkoutAst.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  if (!node) throw new Error(`Missing real basics checkout helper: ${name}`);
+  return node.getText(checkoutAst).replace(/^export\s+/, "");
+}).join("\n");
 
 const source = readFileSync(new URL("./miban.ts", import.meta.url), "utf8");
 const ast = ts.createSourceFile("miban.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -32,13 +60,13 @@ function visit(node: ts.Node) {
 }
 visit(ast);
 if (!handler) throw new Error("createCartOrder mutation missing");
-const functionNames = ["reserveLimitedSkuStocks", "linkLimitedStockDeductionsToOrder", "releaseLimitedSkuStocks", "restockLimitedOrderIfManaged", "readLimitedProductLines", "getLimitedOrderCommissionBaseCny"];
+const functionNames = ["readLimitedProductLines", "getLimitedOrderCommissionBaseCny", "admitMibanD03NewPayment", "preflightMibanD01NewTrade", "mibanD01TrustedGroups"];
 const declarations = functionNames.map(name => {
   const declaration = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
   if (!declaration) throw new Error(`Target function missing: ${name}`);
   return declaration.getText(ast);
 }).join("\n");
-const isolatedJs = ts.transpileModule(`${declarations}\nreturn { checkout: (${handler.getText(ast)}), restockLimitedOrderIfManaged, getLimitedOrderCommissionBaseCny };`, {
+const isolatedJs = ts.transpileModule(`${basicsCheckoutDeclarations}\n${declarations}\nreturn { checkout: (${handler.getText(ast)}), getLimitedOrderCommissionBaseCny };`, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
 }).outputText;
 const add = (a: string, b: string) => paymentUnitsText(paymentDecimalUnits(a) + paymentDecimalUnits(b));
@@ -48,8 +76,8 @@ const deduction = (assetCode: string, amount: string, priceCny: string, priceUsd
 });
 const fixture = (key: string, price: number, group: string | undefined, brand: string, eligible = true) => ({
   key, status: "on_sale", checkoutGroupKey: group, brand, category: eligible ? "eligible" : "excluded",
-  detail: { title: `${brand}商品`, productImage: `${key}.png` }, card: { theme: { accent: "#123456" } },
-  skus: [{ id: "sku", name: `${brand}规格`, active: true, priceCny: price, maxPurchaseQty: 10, unitLabel: "件", netContentText: "1件" }],
+  detail: { title: `${brand}商品`, productImage: `${key}.png`, notices: [], logistics: [] }, card: { title: `${brand}商品`, theme: { accent: "#123456" } },
+  skus: [{ id: "sku", name: `${brand}规格`, subtitle: "隔离测试套餐", quantityPerOrder: 1, active: true, priceCny: price, maxPurchaseQty: 10, unitLabel: "件", netContentText: "1件" }],
 });
 
 const benefitRule = (id: string, overrides: Partial<Rule> = {}): Rule => ({
@@ -64,8 +92,8 @@ class Harness {
     user: { id: 1, balance: "1000", cny_balance: "1000" },
     balances: { ETH: { available_balance: "10", frozen_balance: "8" }, BTC: { available_balance: "10", frozen_balance: "4" } },
     manual: [], holds: [], uses: [], snapshots: [], entries: [], history: [], orders: [], commissions: [],
-    benefitRules: [], benefitUses: [],
-    stock: { "a:sku": 100, "b:sku": 100, "c:sku": 100 }, movements: [],
+    basics: [], benefitRules: [], benefitUses: [],
+    stockVersions: {}, stock: { "a:sku": 100, "b:sku": 100, "c:sku": 100 }, movements: [],
   };
   products: any = { a: fixture("a", 228, "group-a", "品牌甲"), b: fixture("b", 59, "group-b", "品牌乙", false), c: fixture("c", 45, "group-a", "品牌甲") };
   trace: string[] = [];
@@ -80,6 +108,7 @@ class Harness {
   debitCalls = 0;
   legacyCalls = 0;
   reserveCalls = 0;
+  basicsInTransaction: any;
   infrastructureCalls: boolean[] = [];
 
   connection() {
@@ -97,19 +126,25 @@ class Harness {
         const sql = rawSql.replace(/\s+/g, " ").trim(); h.trace.push(sql);
         const b = book ?? h.state;
         if (h.fail === "snapshot" && sql.startsWith("INSERT INTO miban_order_wallet_payments") && b.snapshots.length >= 3) throw new Error("snapshot failure");
-        if (h.fail === "remark" && sql.startsWith("UPDATE miban_limited_stock_movements SET note")) return [{ affectedRows: 0 }];
-        if (h.fail === "link" && sql.startsWith("UPDATE miban_limited_stock_movements SET order_id") && args[1] === "b") return [{ affectedRows: 0 }];
+        if (h.fail === "remark" && sql.startsWith("INSERT INTO miban_limited_stock_movements") && args[0] === "b") throw new Error("movement note failure");
+        if (h.fail === "link" && sql.startsWith("INSERT INTO miban_limited_stock_movements") && args[0] === "b") throw new Error("movement order_id failure");
         if (h.fail === "inventory-write" && sql.startsWith("UPDATE miban_limited_sku_state") && args[1] === "b") throw new Error("inventory failure");
+        if (sql.includes("FROM miban_product_basics")) {
+          expect(sql).toMatch(/^SELECT /); expect(args).toEqual(["miban-limited"]);
+          return [b.basics.map((row: any) => ({ ...row }))];
+        }
         if (sql.includes("FROM users")) return [[b.user]];
         if (sql.includes("SELECT is_active, stock_qty")) {
           const key = `${args[0]}:${args[1]}`;
           return [b.stock[key] === undefined ? [] : [{ stock_qty: b.stock[key], is_active: 1 }]];
         }
+        if (sql.startsWith("SELECT id, userId, status FROM miban_orders")) return [b.orders.filter((r: any) => r.id === args[0])];
+        if (sql.startsWith("SELECT product_key, sku_id, delta_qty FROM miban_limited_stock_movements")) return [b.movements.filter((r: any) => r.order_id === args[0] && r.event_type === "order_deduct")];
         if (sql.startsWith("SELECT stock_qty")) return [[{ stock_qty: b.stock[`${args[0]}:${args[1]}`] }]];
-        if (sql.startsWith("UPDATE miban_limited_sku_state")) { b.stock[`${args[1]}:${args[2]}`] = args[0]; return [{ affectedRows: 1 }]; }
+        if (sql.startsWith("UPDATE miban_limited_sku_state")) { const key = `${args[1]}:${args[2]}`; if (b.stock[key] !== args[3]) return [{ affectedRows: 0 }]; b.stock[key] = args[0]; return [{ affectedRows: 1 }]; }
         if (sql.startsWith("INSERT INTO miban_limited_stock_movements")) {
-          if (sql.includes("'order_deduct'")) b.movements.push({ product_key: args[0], sku_id: args[1], event_type: "order_deduct", delta_qty: args[2], note: args[6], order_id: null });
-          else b.movements.push({ product_key: args[0], sku_id: args[1], event_type: args[2], delta_qty: args[3], order_id: args[6], note: args[8] });
+          if (sql.includes("'order_deduct'")) b.movements.push({ product_key: args[0], sku_id: args[1], event_type: "order_deduct", delta_qty: args[2], note: args[7], order_id: args[5] });
+          else b.movements.push({ product_key: args[0], sku_id: args[1], event_type: "cancel_restock", delta_qty: args[2], order_id: args[5], note: args[7] });
           return [{ insertId: b.movements.length }];
         }
         if (sql.startsWith("UPDATE miban_limited_stock_movements SET note")) {
@@ -138,19 +173,27 @@ class Harness {
           if (!r || paymentDecimalUnits(add(r.available_balance, args[0])) < 0n) return [{ affectedRows: 0 }];
           r.available_balance = add(r.available_balance, args[0]); return [{ affectedRows: 1 }];
         }
-        if (sql.startsWith("INSERT INTO ai_wallet_asset_entries")) { b.entries.push(args); return [{ insertId: b.entries.length }]; }
-        if (sql.startsWith("INSERT INTO af_manual_balances")) { b.manual.push({ amount: args[2], note: args[3] }); return [{ insertId: b.manual.length }]; }
+        if (sql.startsWith("INSERT INTO ai_wallet_asset_entries")) { b.entries.push(args); return [{ insertId: String(b.entries.length) }]; }
+        if (sql.startsWith("INSERT INTO af_manual_balances")) { b.manual.push({ id: String(b.manual.length + 1), ledger_id: args[0], user_id: args[1], amount: args[2], note: args[3], created_at: "2026-11-28T00:00:00Z" }); return [{ insertId: String(b.manual.length) }]; }
         if (sql.startsWith("INSERT INTO balance_history")) { b.history.push(args); return [{ insertId: b.history.length }]; }
         if (sql.startsWith("INSERT INTO miban_order_wallet_payments")) {
-          b.snapshots.push({ id: b.snapshots.length + 1, order_id: args[0], user_id: args[1], asset_code: args[2], amount: args[3], price_cny: args[4], price_usdt: args[5], cny_value: args[6], quoted_at: args[7], refunded: 0 });
+          b.snapshots.push({ id: b.snapshots.length + 1, order_id: args[0], user_id: args[1], asset_code: args[2], amount: args[3], price_cny: args[4], price_usdt: args[5], cny_value: args[6], quoted_at: args[7], payment_entry_id: args[8], refund_entry_id: null, refunded: 0 });
           return [{ insertId: b.snapshots.length }];
         }
         if (sql.startsWith("SELECT * FROM miban_order_wallet_payments")) return [b.snapshots.filter((r: any) => args.includes(r.order_id))];
-        if (sql.startsWith("UPDATE miban_order_wallet_payments")) { const r = b.snapshots.find((r: any) => r.id === args[2]); if (!r || r.refunded) return [{ affectedRows: 0 }]; r.refunded = 1; return [{ affectedRows: 1 }]; }
+        if (sql.startsWith("UPDATE miban_order_wallet_payments")) { const r = b.snapshots.find((r: any) => r.id === args[2]); if (!r || r.refunded) return [{ affectedRows: 0 }]; r.refunded = 1; r.refund_entry_id = args[0]; r.refunded_at = "2026-11-28T00:00:00Z"; r.refunded_by = args[1]; return [{ affectedRows: 1 }]; }
         if (sql.startsWith("SELECT * FROM miban_orders")) return [b.orders.filter((r: any) => r.id === args[0])];
         if (sql.startsWith("SELECT id, status FROM miban_commissions")) return [b.commissions.filter((r: any) => r.order_id === args[0])];
         if (sql.startsWith("UPDATE miban_commissions")) { b.commissions.forEach((r: any) => { if (r.order_id === args[0] && r.status === "pending") r.status = "cancelled"; }); return [{ affectedRows: 1 }]; }
         if (sql.startsWith("UPDATE miban_orders")) { const r = b.orders.find((r: any) => r.id === args[0]); if (!r || r.status !== args[1]) return [{ affectedRows: 0 }]; r.status = "cancelled"; return [{ affectedRows: 1 }]; }
+        if (sql === "INSERT IGNORE INTO miban_inventory_versions (product_key,sku_id,version) VALUES (?,?,0)") { b.stockVersions[`${args[0]}:${args[1]}`] ??= "0"; return [{ affectedRows: 1 }]; }
+        if (sql === "SELECT CAST(version AS CHAR) AS version FROM miban_inventory_versions WHERE product_key=? AND sku_id=? FOR UPDATE") return [[{ version: b.stockVersions[`${args[0]}:${args[1]}`] ?? "0" }]];
+        if (sql === "UPDATE miban_inventory_versions SET version=? WHERE product_key=? AND sku_id=? AND version=?") { const key = `${args[1]}:${args[2]}`; if (b.stockVersions[key] !== args[3]) return [{ affectedRows: 0 }]; b.stockVersions[key] = args[0]; return [{ affectedRows: 1 }]; }
+        if (sql === "SELECT * FROM miban_order_financial_evidence WHERE order_id=? FOR SHARE") return [[]]; // This legacy fixture deliberately has no frozen line evidence.
+        if (sql === "SELECT execution_id FROM miban_aftersale_item_refund_executions WHERE order_id = ? LIMIT 1 FOR SHARE") return [[]]; // Explicitly no partial execution.
+        if (sql === "SELECT userId,ingredients FROM miban_orders WHERE id=? LIMIT 1 FOR UPDATE") return [b.orders.filter((row: any) => String(row.id) === String(args[0]))];
+        if (sql === "SELECT delta_qty FROM miban_limited_stock_movements WHERE event_type='order_deduct' AND order_id=? AND product_key=? AND sku_id=? FOR UPDATE") return [b.movements.filter((row: any) => row.event_type === "order_deduct" && row.order_id === args[0] && row.product_key === args[1] && row.sku_id === args[2])];
+        if (sql === "SELECT CAST(s.supplier_id AS CHAR) AS scopeSupplierId,CAST(v.supplier_id AS CHAR) AS sellerSupplierId FROM miban_supplier_order_scope s LEFT JOIN miban_order_sellers v ON v.order_id=s.order_id WHERE s.order_id=? FOR SHARE") return [[{ scopeSupplierId: null, sellerSupplierId: null }]]; // Explicit unassigned legacy fixture, never fabricated supplier audit.
         throw new Error(`Unexpected isolated SQL: ${sql}`);
       },
     };
@@ -159,7 +202,9 @@ class Harness {
 
   benefitResult(items: BenefitCartItem[], book = this.state): BenefitResult {
     return calculateBenefits(book.benefitRules, items.map(item => {
-      const product = this.products[item.productKey];
+      const base = this.products[item.productKey];
+      const row = book.basics.find((r: any) => r.product_key === item.productKey);
+      const product = base && resolveMibanProductBasics(base, row ? JSON.parse(row.override_json) : undefined, row?.version ?? 0);
       const sku = product?.skus.find((row: any) => row.id === item.skuId);
       if (!product || !sku || !sku.active || product.status !== "on_sale") throw new Error("商品规格不可购买");
       return { ...item, priceCny: sku.priceCny, activityPriceCny: sku.priceCny,
@@ -175,8 +220,39 @@ class Harness {
     });
     const dependencies = {
       TRPCError, PAYMENT_SCALE, paymentDecimalUnits, paymentUnitsText, splitMibanPaymentDeductionsByTotals,
+      runMibanD03Payment, rootPaymentConnectionFactory, assertRootPaymentSessionInTransaction,
+      assertMibanD01NewTradeProtocol, assertMibanD01NewOrderScope, assertMibanD01CurrentPaymentQuoteInTransaction,
+      readyD08Benefits, readyD08WalletPayment, readyD08Merchant, readyD08Phase2, readyD08OrderInvoice,
+      readyD08LimitedProductManagementTables, assertD08RootCheckoutReady,
+      assertMibanNewTradeSellerInTransaction, assertD36CheckoutAddressInTransaction,
+      buildMibanD20AllocationComposition, assertMibanD20AllocationQuote, completeMibanD12PaidOrdersInTransaction,
+      resolveSupplierOrderScope, getDbTransactionConnection,
+      reserveMibanLimitedSkuLinesInTransaction, recordMibanLimitedStockDeductionsInTransaction, bumpMibanStockVersionInTransaction, recordMibanOrderStockEvidenceInTransaction, recordMibanRestockedOrderAuditInTransaction,
+      // Scoped legacy adapter: assert owner/order and real wallet writes on the supplied
+      // executor, then return the real read-only missing-evidence DTO. It does not
+      // pretend to capture verified A evidence or replace the production helper.
+      captureMibanOrderFinancialEvidenceInTransaction: async (tx: any, orderId: number, actorId: number) => {
+        const order = tx.book.orders.find((row: any) => row.id === orderId);
+        if (!order || order.userId !== actorId || tx.book.manual.length === 0) throw new Error("Legacy capture adapter missing actual paid owner/order");
+        return readMibanOrderFinancialEvidenceInTransaction(tx, orderId);
+      },
+      ensureMibanPlatformPhase2Infrastructure: vi.fn(async () => {}),
+      snapshotMibanPaidOrderInTransaction: vi.fn(async () => {}),
+      recordMibanCreatedOrderInTransaction: vi.fn(async () => {}),
+      syncMibanOrderOperationsInTransaction: vi.fn(async () => {}),
+      ensureMibanMerchantInfrastructure: () => ensureMibanMerchantInfrastructure(async () => ({
+        execute: async (sql: string) => { expect(sql).toMatch(/^CREATE TABLE IF NOT EXISTS /); expect(this.trace.filter(event => event === "begin").length).toBe(this.trace.filter(event => event === "commit" || event === "rollback").length); return [{}]; },
+        beginTransaction: async () => { throw new Error("DDL must not enter a transaction"); }, commit: async () => { throw new Error("DDL must not commit wallet transaction"); }, rollback: async () => {}, release: () => {},
+      })),
       assertAiWalletOperationEnabled: vi.fn().mockResolvedValue(undefined),
-      getMibanLimitedProduct: (key: string) => this.products[key],
+      assertMibanProductShipping,
+      getResolvedMibanLimitedProducts: async (executor = this.connection(), locking = false) => {
+        const [rows] = await executor.execute(`SELECT product_key,version,override_json FROM miban_product_basics WHERE storefront=? ORDER BY product_key${locking ? " FOR UPDATE" : ""}`, ["miban-limited"]);
+        return Object.values(this.products).map((base: any) => {
+          const row = rows.find((r: any) => r.product_key === base.key);
+          return resolveMibanProductBasics(base, row ? JSON.parse(row.override_json) : undefined, row?.version ?? 0);
+        });
+      },
       getMibanLimitedProductSku: (product: any, id: string) => product.skus.find((sku: any) => sku.id === id),
       getMibanBenefitQuote: async (userId: number, items: BenefitCartItem[], mode = "once") => {
         expect(userId).toBe(1); expect(mode).toBe("once");
@@ -223,6 +299,7 @@ class Harness {
       withGlobalWalletTransaction: async (userId: number, work: any) => withGlobalWalletTransaction(userId, async tx => {
         if (this.expireInTransaction) this.quote.expiresAt = new Date(Date.now() - 1).toISOString();
         if (this.fail === "benefit-quote-change") { tx.book.benefitRules[0].value = 7; tx.book.benefitRules[0].version++; }
+        if (this.basicsInTransaction) tx.book.basics = [{ product_key: "b", version: (tx.book.basics[0]?.version ?? 0) + 1, override_json: JSON.stringify(this.basicsInTransaction) }];
         return work(tx);
       }),
       createOrder: async (order: any, tx: any) => {
@@ -248,9 +325,11 @@ class Harness {
   }
   async cancel(orderId: number) {
     const targets = this.targets();
-    const result = await withGlobalWalletTransaction(1, transaction => cancelMibanOrderWithWalletRefund({ transaction, userId: 1, orderId, actorUserId: 9 }));
-    const restocked = await targets.restockLimitedOrderIfManaged(result.order, 9, "isolated cancellation");
-    return { ...result, restocked };
+    return withGlobalWalletTransaction(1, async transaction => {
+      const result = await cancelMibanOrderWithWalletRefund({ transaction, userId: 1, orderId, actorUserId: 9 });
+      const restocked = await restockMibanLimitedOrderInTransaction(transaction, result.order, 9, "isolated cancellation");
+      return { ...result, restocked };
+    });
   }
 }
 
@@ -272,7 +351,7 @@ describe("AST-isolated cross-brand shared checkout", () => {
       expect(lines[0].productKey).toBe(order.id === result.orderId ? "a" : "b");
       expect(h.targets().getLimitedOrderCommissionBaseCny(order)).toBe(order.id === result.orderId ? 228 : 0);
       const movements = h.state.movements.filter((r: any) => r.order_id === order.id);
-      expect(movements).toHaveLength(1); expect(movements[0].note).toBe(`用户合单扣减库存 #${order.orderNo}`);
+      expect(movements).toHaveLength(1); expect(movements[0].note).toBe(`用户下单扣减库存 #${order.orderNo}`);
     }
     expect(result.orders[0].walletPayments.find((r: any) => r.assetCode === "ETH").amount).not.toBe("1.05");
     for (const original of result.walletPayments) {
@@ -284,6 +363,10 @@ describe("AST-isolated cross-brand shared checkout", () => {
       }
     }
     expect(h.trace.some(sql => /CREATE TABLE|ALTER TABLE/.test(sql))).toBe(false);
+    expect(h.trace.filter(event => event === "begin")).toHaveLength(1);
+    expect(h.trace.filter(event => event === "commit")).toHaveLength(1);
+    expect(h.reserveCalls).toBe(0);
+    expect(h.trace.indexOf("begin")).toBeLessThan(h.trace.findIndex(sql => sql.startsWith("UPDATE miban_limited_sku_state")));
     expect(mocks.connection).not.toHaveBeenCalled();
   });
 
@@ -313,8 +396,12 @@ describe("AST-isolated cross-brand shared checkout", () => {
     expect(h.state.manual).toEqual([]); expect(h.state.entries).toEqual([]);
     expect(h.state.stock).toMatchObject({ "a:sku": 100, "b:sku": 100 });
     expect(h.state.balances.ETH.available_balance).toBe("10");
-    expect(h.state.movements.filter((r: any) => r.event_type === "order_rollback")).toHaveLength(2);
-    expect(h.state.movements.filter((r: any) => r.event_type === "order_deduct").every((r: any) => r.order_id === null)).toBe(true);
+    expect(h.state.movements).toEqual([]);
+    expect(h.trace.filter(event => event === "begin")).toHaveLength(1);
+    expect(h.trace.filter(event => event === "rollback")).toHaveLength(1);
+    expect(h.trace).not.toContain("commit");
+    expect(h.reserveCalls).toBe(0); // No independent inventory connection or compensating commit.
+    expect(h.trace.some(sql => sql.includes("order_rollback") || sql.startsWith("UPDATE miban_limited_stock_movements"))).toBe(false);
   });
 
   it("checks all balances before any debit, rolling back both orders and releasing stocks if crypto availability changed", async () => {
@@ -489,7 +576,9 @@ describe("AST-isolated cross-brand shared checkout", () => {
     expect(h.state.benefitUses).toEqual([]); expect(h.state.benefitRules).toEqual(before);
     expect(h.state.balances.ETH).toEqual({ available_balance: "10", frozen_balance: "8" });
     expect(h.state.stock).toMatchObject({ "a:sku": 100, "b:sku": 100 });
-    expect(h.state.movements.filter((row: any) => row.event_type === "order_rollback")).toHaveLength(2);
+    expect(h.state.movements).toEqual([]);
+    expect(h.trace.filter(event => event === "begin")).toHaveLength(1);
+    expect(h.trace).not.toContain("commit"); expect(h.reserveCalls).toBe(0);
   });
 
   it("recalculates benefits under the user lock and rejects changed rules before creating or charging orders", async () => {
@@ -505,6 +594,44 @@ describe("AST-isolated cross-brand shared checkout", () => {
     const result = await h.checkout(h.input([deduction("CNY", "229.6", "1")]));
     expect(result.orders).toHaveLength(2); expect(h.state.stock).toMatchObject({ "a:sku": 0, "b:sku": 0 });
     expect(h.state.benefitRules[0].uses).toBe(1);
+  });
+
+  it.each([
+    ["改价", { skus: [{ ...fixture("b", 59, "group-b", "品牌乙").skus[0], priceCny: 60 }] }],
+    ["改名字", { name: "乙商品新标题" }],
+    ["改规格", { skus: [{ ...fixture("b", 59, "group-b", "品牌乙").skus[0], name: "新规格", netContentText: "新包装" }] }],
+    ["改发货地", { information: { dispatchLocation: "浙江省杭州市" } }],
+    ["改运费", { shipping: { mode: "collect", coverage: "all", provinces: [] } }],
+    ["改地区", { shipping: { mode: "free", coverage: "only", provinces: ["浙江省"] } }],
+  ])("用户锁内%s：真实基础资料校验阻止全部订单/扣款/核销，释放整单库存", async (_label, patch) => {
+    const h = new Harness(); h.basicsInTransaction = patch;
+    h.state.benefitRules = [benefitRule("cash", { kind: "cash", value: 30, maxUses: 1 })];
+    const before = structuredClone(h.state.benefitRules);
+    await expect(h.checkout(h.input([deduction("CNY", "257", "1")]))).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(h.debitCalls).toBe(0); expect(h.legacyCalls).toBe(0);
+    expect(h.state.orders).toEqual([]); expect(h.state.snapshots).toEqual([]);
+    expect(h.state.entries).toEqual([]); expect(h.state.manual).toEqual([]); expect(h.state.uses).toEqual([]);
+    expect(h.state.benefitRules).toEqual(before); expect(h.state.benefitUses).toEqual([]);
+    expect(h.state.stock).toMatchObject({ "a:sku": 100, "b:sku": 100 });
+    expect(h.state.movements).toEqual([]);
+    expect(h.trace.filter(event => event === "begin")).toHaveLength(1);
+    expect(h.trace).not.toContain("commit"); expect(h.reserveCalls).toBe(0);
+  });
+
+  it("到付与省级配送限制在预占前真实校验，确认到付后只扣商品款", async () => {
+    const h = new Harness();
+    h.state.basics = [{ product_key: "b", version: 1, override_json: JSON.stringify({ shipping: { mode: "collect", coverage: "only", provinces: ["浙江省"] } }) }];
+    const input: any = h.input([deduction("CNY", "287", "1")]);
+    input.receiverAddress = "浙江省杭州市离线测试地址";
+    await expect(h.checkout(input)).rejects.toThrow("已知晓运费到付"); expect(h.reserveCalls).toBe(0);
+    input.shippingPolicyAcknowledged = true; input.receiverAddress = "广东省广州市离线测试地址";
+    await expect(h.checkout(input)).rejects.toThrow("暂不配送"); expect(h.reserveCalls).toBe(0);
+    input.receiverAddress = "浙江省杭州市离线测试地址";
+    const result = await h.checkout(input); expect(result.totalCny).toBe(287);
+    expect(h.state.manual).toHaveLength(1); expect(h.state.manual[0].amount).toBe("-287");
+    const line = JSON.parse(h.state.orders.find((o: any) => JSON.parse(o.ingredients)[0].productKey === "b").ingredients)[0];
+    expect(line).toMatchObject({ productBasicsVersion: 1, shippingPolicySnapshot: { mode: "collect", coverage: "only", provinces: ["浙江省"] } });
+    expect(line.shippingPolicySnapshot.text).toContain("运费收货时向承运商另付");
   });
 
   it("rejects fractional legacy CNY cents in cross-group input rather than silently changing the requested quantity", async () => {

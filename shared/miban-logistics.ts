@@ -24,6 +24,8 @@ export interface LogisticsDetails {
     | "abort"
     | "error";
   canRetryAt: string | null;
+  /** Legacy active means vendor accepted; this additive field distinguishes durable callback evidence. */
+  subscriptionEvidence?: "unknown" | "awaiting_verified_callback" | "verified_callback_received";
 }
 
 /** Carrier delivery/collection are not the buyer's explicit order confirmation. */

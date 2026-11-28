@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { D37Dialog, D37LiveStatus } from "./miban-architecture-d37-accessibility";
 import html2canvas from "html2canvas-pro";
 import { Download, LoaderCircle, Share2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -44,6 +44,11 @@ interface OrderCardImageDownloadProps {
   triggerMode?: "button" | "long-press";
   /** 长按判定时长，默认600毫秒。 */
   longPressDelayMs?: number;
+  /** D39 applies privacy only to the styled export clone, before rasterization. */
+  prepareExportClone?: (root: HTMLElement) => void;
+  /** Private self-save must never open native sharing. */
+  downloadOnly?: boolean;
+  onPreviewClosed?: () => void;
 }
 
 type ImagePreview = {
@@ -346,7 +351,8 @@ function createExactSnapshotContainer(
   fullContentHorizontalBleed: number,
   exportBackground?: string,
   watermarkOpacity = 0.07,
-  fullContentBottomPadding?: number
+  fullContentBottomPadding?: number,
+  prepareExportClone?: (root: HTMLElement) => void
 ) {
   const rect = target.getBoundingClientRect();
   const sourceFullHeight = Math.max(rect.height, target.scrollHeight);
@@ -377,6 +383,7 @@ function createExactSnapshotContainer(
   );
   const hasCollapsedExportContent = exportHiddenElements.length > 0;
   exportHiddenElements.forEach(element => element.remove());
+  prepareExportClone?.(clonedTarget);
 
   // 仅展开显式标记的说明区：屏幕布局保持不变，离屏长图不截断滚动内容。
   if (measureAfterAssets) {
@@ -529,7 +536,8 @@ type SaveResult = "shared" | "downloaded" | "cancelled";
 
 async function shareOrDownloadImage(
   blob: Blob,
-  filename: string
+  filename: string,
+  downloadOnly = false
 ): Promise<SaveResult> {
   const file = new File([blob], filename, { type: "image/png" });
   const shareData: ShareData = {
@@ -537,7 +545,7 @@ async function shareOrDownloadImage(
     title: filename.replace(/\.png$/i, ""),
   };
 
-  if (navigator.share) {
+  if (!downloadOnly && navigator.share) {
     try {
       const canShareFile =
         typeof navigator.canShare !== "function" ||
@@ -588,16 +596,22 @@ export function OrderCardImageDownload({
   buttonLabel,
   triggerMode = "button",
   longPressDelayMs = 600,
+  prepareExportClone,
+  downloadOnly = false,
+  onPreviewClosed,
 }: OrderCardImageDownloadProps) {
+  const [announcement, setAnnouncement] = useState("");
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<ImagePreview | null>(null);
+  const previewOpenerRef = useRef<HTMLElement | null>(null);
 
   const closePreview = () => {
     setPreview(current => {
       if (current?.url) URL.revokeObjectURL(current.url);
       return null;
     });
+    onPreviewClosed?.();
   };
 
   useEffect(
@@ -611,6 +625,8 @@ export function OrderCardImageDownload({
     const target = targetRef.current;
     if (!target || generating) return;
 
+    previewOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setAnnouncement("图片生成中");
     setGenerating(true);
     const timestamp = formatBeijingTime(new Date());
     // 全部账本/订单图片使用R1标识，绝不读取或暴露当时登录的保存者。
@@ -633,7 +649,8 @@ export function OrderCardImageDownload({
         fullContentHorizontalBleed,
         exportBackground,
         watermarkOpacity,
-        fullContentBottomPadding
+        fullContentBottomPadding,
+        prepareExportClone
       );
       snapshotContainer = snapshot.container;
       prepareSnapshotImages(snapshot.clonedTarget);
@@ -668,13 +685,15 @@ export function OrderCardImageDownload({
       const compactTime = timestamp.replace(/[-:]/g, "").replace(" ", "-");
       const filename = `${sanitizeFilename(filenamePrefix || "快照")}-${sanitizeFilename(String(orderNo || "快照"))}-${compactTime}.png`;
       const url = URL.createObjectURL(blob);
+      setAnnouncement("图片预览已生成");
       setPreview(current => {
         if (current?.url) URL.revokeObjectURL(current.url);
         return { blob, url, filename };
       });
     } catch (error) {
       console.error("生成订单图片预览失败", error);
-      toast.error(`图片生成失败：${getErrorMessage(error)}`);
+      const message = `图片生成失败：${getErrorMessage(error)}`;
+      setAnnouncement(message); toast.error(message);
     } finally {
       snapshotContainer?.remove();
       setGenerating(false);
@@ -691,6 +710,7 @@ export function OrderCardImageDownload({
     targetRef,
     watermarkMode,
     watermarkOpacity,
+    prepareExportClone,
   ]);
 
   const handleGeneratePreview = (
@@ -780,17 +800,15 @@ export function OrderCardImageDownload({
     if (!preview || saving) return;
     setSaving(true);
     try {
-      const result = await shareOrDownloadImage(preview.blob, preview.filename);
-      if (result === "cancelled") return;
-      toast.success(
-        result === "shared"
-          ? "已打开系统分享"
-          : "图片已下载，请在下载内容中保存到相册"
-      );
+      const result = await shareOrDownloadImage(preview.blob, preview.filename, downloadOnly);
+      if (result === "cancelled") { setAnnouncement("已取消系统分享，仍可保存图片"); return; }
+      const message = result === "shared" ? "已打开系统分享" : "图片已下载，请在下载内容中保存到相册";
+      setAnnouncement(message); toast.success(message);
       closePreview();
     } catch (error) {
       console.error("保存订单图片失败", error);
-      toast.error(`图片保存失败：${getErrorMessage(error)}`);
+      const message = `图片保存失败：${getErrorMessage(error)}`;
+      setAnnouncement(message); toast.error(message);
     } finally {
       setSaving(false);
     }
@@ -798,15 +816,8 @@ export function OrderCardImageDownload({
 
   const previewModal =
     preview && typeof document !== "undefined"
-      ? createPortal(
-          <div
-            className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/65 px-4 py-6"
-            onClick={closePreview}
-          >
-            <div
-              className="flex max-h-[92vh] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-              onClick={event => event.stopPropagation()}
-            >
+      ? <D37Dialog open returnFocusRef={previewOpenerRef} title={previewTitle} description={previewHint} busy={saving} onClose={closePreview} showCloseButton={false} className="flex max-h-[92dvh] max-w-[440px] flex-col overflow-hidden p-0">
+            <div className="flex min-h-0 flex-col">
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                 <div>
                   <div className="text-base font-semibold text-slate-800">
@@ -819,7 +830,8 @@ export function OrderCardImageDownload({
                 <button
                   type="button"
                   onClick={closePreview}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500"
+                  disabled={saving}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-500"
                   aria-label="关闭图片预览"
                 >
                   <X className="h-4 w-4" />
@@ -861,17 +873,17 @@ export function OrderCardImageDownload({
                   ) : (
                     <Share2 className="h-4 w-4" />
                   )}
-                  {saving ? "保存中" : "保存／分享"}
+                  {saving ? "保存中" : downloadOnly ? "仅下载完整自存图" : "保存／分享"}
                 </button>
               </div>
+              <D37LiveStatus>{saving ? "图片保存中" : announcement}</D37LiveStatus>
             </div>
-          </div>,
-          document.body
-        )
+        </D37Dialog>
       : null;
 
   return (
     <>
+      <D37LiveStatus>{generating ? "图片生成中" : saving ? "图片保存中" : announcement}</D37LiveStatus>
       {triggerMode !== "long-press" && (
         <button
           type="button"
@@ -880,10 +892,10 @@ export function OrderCardImageDownload({
           data-card-export-hide="true"
           className={
             buttonLabel
-              ? "inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium transition active:scale-95 disabled:opacity-60"
+              ? "miban-architecture-d37 inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium transition active:scale-95 disabled:opacity-60"
               : variant === "bare"
-                ? "inline-flex h-5 w-5 shrink-0 items-center justify-center transition active:scale-95 disabled:opacity-60"
-                : "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-60"
+                ? "miban-architecture-d37 inline-flex h-11 w-11 shrink-0 items-center justify-center transition active:scale-95 disabled:opacity-60"
+                : "miban-architecture-d37 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-60"
           }
           style={
             buttonLabel || variant !== "bare"
@@ -896,6 +908,8 @@ export function OrderCardImageDownload({
           }
           title={buttonLabel || "预览并保存图片"}
           aria-label={buttonLabel || previewTitle}
+          aria-haspopup="dialog"
+          aria-busy={generating}
         >
           {generating ? (
             <LoaderCircle className="h-3.5 w-3.5 animate-spin" />

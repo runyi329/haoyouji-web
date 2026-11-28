@@ -2,14 +2,19 @@ import type { CreateExpressContextOptions } from "@trpc/server/adapters/express"
 import type { User } from "../../drizzle/schema";
 import { sdk } from "./sdk";
 import { HttpError } from "@shared/_core/errors";
+import { d07RequestSessions } from "../miban-architecture-d07-sessions";
 
+// Database role values flow through as runtime strings; every operation still
+// makes its actual current-role decision in existing guards, not this DTO.
+export type RuntimeContextUser = Omit<User, "role"> & { role: string };
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
   res: CreateExpressContextOptions["res"];
-  user: User | null;
-  realUser: User | null; // 管理员真实身份（viewAs模式下与user不同）
+  user: RuntimeContextUser | null;
+  realUser: RuntimeContextUser | null; // 管理员真实身份（viewAs模式下与user不同）
   isViewingAs: boolean;  // 是否处于身份代入模式
   isGuest: boolean;
+  supportSession?: boolean;
 };
 
 export async function createContext(
@@ -31,9 +36,8 @@ export async function createContext(
       user = null;
     } else {
       console.error("[Auth] Authentication context unavailable", {
-        path: opts.req.path,
+        event: "authentication_unavailable",
         method: opts.req.method,
-        error: error instanceof Error ? error.message : String(error),
       });
       throw new Error("Authentication service temporarily unavailable");
     }
@@ -54,43 +58,32 @@ export async function createContext(
     const configuredUser = Number.isInteger(configuredUserId) && configuredUserId > 0
       ? await sdk.getCachedUserById(configuredUserId)
       : undefined;
-    user = configuredUser ?? {
-      id: 28,
-      openId: 'dev_mock_user',
-      username: 'hyy329',
-      passwordHash: '',
-      name: 'hyy329',
-      email: null,
-      loginMethod: 'password' as const,
-      role: 'parent' as const,
-      mibanRole: 'parent' as const,
-      familyId: null,
-      avatar: null,
-      points: 0,
-      sharingEnabled: 0,
-      isLocked: 0,
-      failedLoginAttempts: 0,
-      lastFailedLogin: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      lastSignedIn: new Date(),
-    };
+    user = configuredUser ?? null;
   }
 
   const GUEST_USER_ID = 5070293;
-  const isGuest = user?.id === GUEST_USER_ID;
+
 
   // ===== viewAs 身份代入逻辑 =====
   // 只有 super_admin / admin / parent 才允许身份代入
   // 前端切换视角时，通过请求头 x-view-as-user-id 传入目标用户ID
   let realUser: User | null = user;
   let isViewingAs = false;
+  const signedSession = d07RequestSessions.get(opts.req);
+  const supportSession = signedSession?.mode === "support_readonly";
+  if (supportSession && user) {
+    const target = await sdk.getCachedUserById(Number(signedSession.targetUserId));
+    if (!target) throw new Error("Support target unavailable");
+    user = target;
+    isViewingAs = true;
+  }
 
   const viewAsHeader = opts.req.headers['x-view-as-user-id'];
   const viewAsUserIdRaw = Array.isArray(viewAsHeader) ? viewAsHeader[0] : viewAsHeader;
   const viewAsUserId = viewAsUserIdRaw ? parseInt(viewAsUserIdRaw, 10) : null;
 
   if (
+    !supportSession &&
     user &&
     viewAsUserId &&
     !isNaN(viewAsUserId) &&
@@ -114,6 +107,7 @@ export async function createContext(
     user,
     realUser,
     isViewingAs,
-    isGuest,
+    isGuest: user?.id === GUEST_USER_ID,
+    supportSession,
   };
 }

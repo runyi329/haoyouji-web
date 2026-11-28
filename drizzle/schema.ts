@@ -1,5 +1,13 @@
+export { d07AuthVersions, d07AuthDevices } from "../server/miban-architecture-d07-schema";
 import { mysqlTable, mysqlSchema, AnyMySqlColumn, int, varchar, text, mysqlEnum, timestamp, index, uniqueIndex, json, longtext, date, decimal, tinyint, datetime, bigint, smallint, boolean } from "drizzle-orm/mysql-core"
 import { sql } from "drizzle-orm"
+export { mibanProductBasics, mibanProductBasicsRequests, mibanProductBasicsAudits } from "./miban-product-basics-schema";
+export * from "../server/miban-merchant-schema";
+export * from "../server/miban-architecture-d13-schema";
+export * from "../server/miban-aftersale-schema";
+export * from "../server/miban-settlement-schema";
+export * from "../server/miban-operations-schema";
+export * from "../server/miban-architecture-d04-receipt-schema";
 
 export const addition20Challenges = mysqlTable("addition20_challenges", {
 	id: int().autoincrement().notNull(),
@@ -2390,6 +2398,7 @@ export const mibanUserRecipes = mysqlTable("miban_user_recipes", {
 });
 
 // ─── 订单表 ──────────────────────────────────────────────────────────────────
+export { mibanD28LogisticsWork } from "./miban-architecture-d28-schema";
 export const mibanOrders = mysqlTable("miban_orders", {
   id: int("id").autoincrement().primaryKey(),
   orderNo: varchar("orderNo", { length: 32 }).notNull().unique(),
@@ -2419,7 +2428,9 @@ export const mibanOrders = mysqlTable("miban_orders", {
   usdtCnyRateAtOrder: decimal("usdtCnyRateAtOrder", { precision: 10, scale: 4 }).default("0"),
   shippedAt: timestamp("shippedAt", { mode: 'string' }),                          // 发货时间
   autoConfirmAt: timestamp("autoConfirmAt", { mode: 'string' }),                    // 自动确认收货时间（发货后30天）
-  confirmedAt: timestamp("confirmedAt", { mode: 'string' }),                        // 用户主动确认收货时间
+  confirmedAt: timestamp("confirmedAt", { mode: 'string' }),                        // 站内确认时间，非承运商签收
+  receiptSource: varchar("receiptSource", { length: 16 }), // 新确认buyer/expiry；历史NULL不猜
+  receiptConfirmedAtMs: bigint("receiptConfirmedAtMs", { mode: "number", unsigned: true }),
   commissionTrigger: varchar("commission_trigger", { length: 32 }),  // 佣金触发时机快照：order_placed/order_confirmed
   // 订阅计划字段
   subscriptionGroupId: varchar("subscriptionGroupId", { length: 32 }),   // 订阅组ID（同组多期订单共享）
@@ -2466,7 +2477,13 @@ export const mibanReviews = mysqlTable("miban_reviews", {
   orderId: int("order_id").notNull(),             // 关联订单ID
   orderNo: varchar("order_no", { length: 32 }).notNull(),
   userId: int("user_id").notNull(),               // 评价用户ID
-  productKey: varchar("product_key", { length: 64 }).notNull().default("tiangui-pear"), // 商品标识
+  productKey: varchar("product_key", { length: 80 }).notNull(), // D33: only verified frozen line identity
+  lineKey: varchar("line_key", { length: 192 }),
+  skuId: varchar("sku_id", { length: 80 }),
+  supplierId: int("supplier_id"),
+  sourceHash: varchar("source_hash", { length: 64 }),
+  targetJson: json("target_json"),
+  createdAtMs: bigint("created_at_ms", { mode: "number" }),
   rating: tinyint("rating").notNull(),            // 星级 1-5
   content: text("content"),                       // 评价文字
   images: json("images").$type<string[]>().default([]), // 评价图片URL数组
@@ -2474,6 +2491,7 @@ export const mibanReviews = mysqlTable("miban_reviews", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => ({
+  orderLineUnique: uniqueIndex("uq_d33_order_line").on(table.orderId, table.lineKey),
   orderIdx: index("miban_reviews_order_idx").on(table.orderId),
   userIdx: index("miban_reviews_user_idx").on(table.userId),
   productIdx: index("miban_reviews_product_idx").on(table.productKey),
@@ -2699,3 +2717,44 @@ export const mibanSupplierAudit = mysqlTable("miban_supplier_audit", {
 }, table => ({ supplierTimeIdx: index("miban_supplier_audit_supplier_idx").on(table.supplierId, table.createdAt),
   orderIdx: index("miban_supplier_audit_order_idx").on(table.orderId),
   actorTimeIdx: index("miban_supplier_audit_actor_idx").on(table.actorId, table.createdAt) }));
+
+export { mibanSupplierProductPermissions } from "./miban-supplier-product-permissions-schema";
+export { mibanProductListingRequests, mibanProductListingAudits } from "./miban-product-management-schema";
+// Pure sidecar schemas only: no service imports or automatic migration.
+export { mibanAftersaleItemCases, mibanAftersaleItemEvents } from "../server/miban-aftersale-items-schema";
+export { mibanD05Problems, mibanD05ProblemEvents } from "./miban-architecture-d05-problems-schema";
+export { mibanOrderFinancialEvidence, mibanAftersaleItemRefundExecutions } from "../server/miban-order-financial-evidence-schema";
+export { mibanSettlementStatements, mibanSettlementStatementRevisions, mibanSettlementStatementOrders, mibanSettlementStatementEvents } from "../server/miban-settlement-statements-schema";
+export { mibanLegacyReconciliationCases, mibanLegacyReconciliationEvidence, mibanLegacyReconciliationAudits, mibanLegacyReconciliationClaims } from "../server/miban-legacy-reconciliation-schema";
+export { mibanInventoryPermissions, mibanInventoryVersions, mibanInventoryRules, mibanInventoryRequests, mibanInventoryAudits, mibanInventoryAftersaleMovements } from "../server/miban-inventory-schema";
+
+// D41: existing miban_cart_items stays the only cart item source.
+export { mibanD41CartSessions, mibanD41PublicBudgets } from "../server/miban-architecture-d41-schema";
+export { mibanD32Communications } from "./miban-architecture-d32-communication-schema";
+
+export { mibanD25Tasks, mibanD25Events } from "../server/miban-architecture-d25-schema";
+
+// D24 independent external evidence; no migration or production execution implied.
+export { mibanArchitectureD24Proofs, mibanArchitectureD24Events } from "../server/miban-architecture-d24-schema";
+
+export { mibanD22Observations, mibanD22Cases, mibanD22Events } from "../server/miban-architecture-d22-schema";
+export { mibanD18Responsibility, mibanD18Watch, mibanD18Events } from "../server/miban-architecture-d18-schema";
+export { mibanD16StockReadiness } from "../server/miban-architecture-d16-schema";
+
+export { mibanD15Proposals, mibanD15Requests, mibanD15SkuChecks } from "../server/miban-architecture-d15-schema";
+
+export { mibanD10ExitPlans, mibanD10ExitEvents } from "../server/miban-architecture-d10-schema";
+
+export { mibanD03PaymentRequests, mibanD03PaymentOrders, mibanD03PaymentAttempts } from "../server/miban-architecture-d03-schema";
+export { mibanD06Invitations, mibanD06Changes, mibanD06RuleHeads, mibanD06Rules, mibanD06Acceptances, mibanD06OfflineAgreements, mibanD06Opinions, mibanD06Requests, mibanD06Events } from "../server/miban-architecture-d06-schema";
+export * from "../server/miban-architecture-d08-schema";
+export { mibanD11MemberCapabilities, mibanD11CapabilityRequests, mibanD11CapabilityAudits } from "./miban-architecture-d11-schema";
+export * from "../server/miban-architecture-d21-schema";
+export { mibanD27LogisticsEvidenceEvents } from "./miban-architecture-d27-logistics-schema";
+export * from "./miban-architecture-d30-schema";
+export * from "../server/miban-architecture-d33-schema";
+export * from "./miban-architecture-d34-schema";
+export { mibanD38Subscriptions, mibanD38Requests } from "../server/miban-architecture-d38-schema";
+export { mibanD40Policies, mibanD40Tickets, mibanD40Requests, mibanD40TicketEvents, mibanD40AccessLogs } from "./miban-architecture-d40-schema";
+
+// Unified integration: pure schema definitions only, no service/DDL execution.

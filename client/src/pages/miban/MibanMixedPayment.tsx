@@ -167,7 +167,7 @@ export function useMibanMixedPayment(totalCnyInput: number, enabled = true): Mib
   const value = (row: MibanPaymentAsset) => valueCny(row, snapshotAt);
   const refreshing = Boolean(requestMode || busy.current || (!quote && quoteQuery.isFetching));
   // ready 是固定快照的操作资格，不是旧 token 的提交资格；提交必须经过 preparePayment。
-  const ready = enabled && Boolean(quote) && !refreshing && !requestError;
+  const ready = enabled && Boolean(quote) && !refreshing && !requestError && !quoteQuery.isError;
   const eligibilityKey = (quote?.assets ?? []).map(row => `${row.assetCode}:${reason(row) ?? "ready"}`).join("|");
   const heldRows = useMemo(() => (quote?.assets ?? [])
     .filter(row => supportedCodes.includes(row.assetCode) &&

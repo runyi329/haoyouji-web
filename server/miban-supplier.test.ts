@@ -3,6 +3,15 @@ import type { TrpcContext } from "./_core/context";
 import { readFileSync } from "node:fs";
 import { transpileModule, ModuleKind, ScriptTarget } from "typescript";
 import { TRPCError } from "@trpc/server";
+import { mibanLimitedProducts } from "../shared/miban-limited-products";
+import { getResolvedMibanLimitedProducts } from "./miban-product-basics";
+import { snapshotMibanOrderSeller } from "./miban-merchant";
+import { assertMibanNewTradeSellerInTransaction } from "./miban-merchant";
+import { assertMibanD01NewOrderScope } from "./miban-architecture-d01-new-trade";
+import { freezeD30OrderIngredientsInTransaction } from "./miban-architecture-d30";
+import { MIBAN_D11_CAPABILITIES_DDL } from "../drizzle/miban-architecture-d11-schema";
+import { emptyD11Capabilities, type D11Capabilities } from "../shared/miban-architecture-d11-capabilities";
+import { toProductBasicsSku } from "../shared/miban-product-basics";
 import {
   supplierCatalog,
   resolveSupplierOrderScope,
@@ -22,12 +31,22 @@ import {
   type SupplierTransactionConnection,
 } from "./miban-supplier";
 vi.mock("./db", () => ({
+  getDbConnection: vi.fn(() => {
+    throw new Error("REAL DB FORBIDDEN");
+  }),
   getDbTransactionConnection: vi.fn(() => {
     throw new Error("REAL DB FORBIDDEN");
   }),
   getActiveZidingLoginBlock: vi.fn(async () => null),
   setCurrentIsGuest: vi.fn(),
 }));
+// Router has no phase2 dependency parameter: retain actual fulfillment logic and
+// inject only its new table boundary. The independent business bridge proves it.
+vi.mock("./miban-fulfillment", async importOriginal => {
+  const actual = await importOriginal<typeof import("./miban-fulfillment")>();
+  return { ...actual, createFulfillmentService: (...args: Parameters<typeof actual.createFulfillmentService>) =>
+    actual.createFulfillmentService(args[0], args[1], { prepare: vi.fn(async () => {}), sync: vi.fn(async () => {}) }) };
+});
 
 const catalog = supplierCatalog();
 const first = catalog.products[0];
@@ -49,6 +68,7 @@ export function order(id = 100, overrides: Partial<Order> = {}): Order {
   return {
     id,
     orderNo: `AA${id}`,
+    userId: 50,
     createdAt: "2026-11-23 10:00:00",
     status: "pending",
     totalPrice: "10.10",
@@ -65,8 +85,18 @@ export function order(id = 100, overrides: Partial<Order> = {}): Order {
 }
 type Order = SupplierOrderSource & { autoConfirmAt: string | null };
 type State = {
+  users: { id: number; role: string }[];
+  sellers: { orderId: number; supplierId: number | null; sellerJson: string }[];
+  itemAftersaleCases: any[];
+  aftersaleCases: { id: number; order_id: number; status: string; refund_status?: string; wallet_payments_json?: string }[];
+  legacyAftersales: { id: number; order_id: number; status: string }[];
   suppliers: { id: number; name: string; active: number }[];
-  members: { supplierId: number; userId: number; active: number }[];
+  members: { id: string; supplierId: number; userId: number; active: number }[];
+  capabilities: { supplierId: string; userId: string; member_id: string; version: string; responsibility: string; job_title: string; capabilities_json: string; updated_at_ms: number; operator_id: number }[];
+  capabilityAudits: unknown[][];
+  exitPlans: { supplierId: string; version: number; plan_json: string; stopped_at_ms: number; updated_at_ms: number }[];
+  logisticsWork: { work_key: string; order_id: string; shipment_version: string; observation: string; status: string; attempts: number; next_attempt_at: number; last_code: string | null; callback_received_at: number | null; created_at: number; updated_at: number }[];
+  operationTasks: { task_key: string; order_id: string; category: string; status: string; version: number; updated_at: number }[];
   series: { seriesKey: string; supplierId: number | null }[];
   scopes: {
     orderId: number;
@@ -76,17 +106,30 @@ type State = {
   }[];
   orders: Order[];
   audits: unknown[][];
+  permissions: { supplierId: number; can_edit_basics: number; can_manage_listing: number; scope_mode: string; product_keys_json: string; operator_id: number }[];
+  basics: { product_key: string; version: number; override_json: string }[];
 };
 export function mockDatabase() {
   let state: State = {
+    users: [{ id: 10, role: "parent" }, { id: 20, role: "parent" }, { id: 99, role: "super_admin" }],
+    itemAftersaleCases: [], aftersaleCases: [], legacyAftersales: [], sellers: [],
     suppliers: [
       { id: 1, name: "供货商一", active: 1 },
       { id: 2, name: "供货商二", active: 1 },
     ],
     members: [
-      { supplierId: 1, userId: 10, active: 1 },
-      { supplierId: 2, userId: 20, active: 1 },
+      { id: "1", supplierId: 1, userId: 10, active: 1 },
+      { id: "2", supplierId: 2, userId: 20, active: 1 },
     ],
+    // Existing identities are fulfillment staff, not owners or all-capability users.
+    // The real D11 guard still checks the current role, active supplier/member and member_id.
+    capabilities: [ ["1", "10", "1"], ["2", "20", "2"] ].map(([supplierId, userId, member_id]) => ({
+      supplierId, userId, member_id, version: "1", responsibility: "employee", job_title: "隔离夹具履约员工",
+      capabilities_json: JSON.stringify({ ...emptyD11Capabilities(), fulfillment: true } satisfies D11Capabilities),
+      operator_id: 99, updated_at_ms: Date.now() - 1000,
+    })),
+    capabilityAudits: [], exitPlans: [],
+    logisticsWork: [], operationTasks: [],
     series: catalog.series.map(series => ({
       seriesKey: series.key,
       supplierId:
@@ -105,10 +148,15 @@ export function mockDatabase() {
       order(200, { ingredients: JSON.stringify([line(other)]) }),
     ],
     audits: [],
+    permissions: [],
+    basics: [],
   };
   let snapshot: State | undefined;
   const sqlLog: { sql: string; values: unknown[] }[] = [];
-  let failAudit = false;
+  let permissionsTableMissing = true;
+  let failAudit = false, failSeller = false;
+  const preparedD11Ddl = new Set<string>();
+  const knownD11Ddl = MIBAN_D11_CAPABILITIES_DDL.map(ddl => ddl.replace(/\s+/g, " ").trim());
   const db: SupplierTransactionConnection = {
     beginTransaction: vi.fn(async () => {
       snapshot = structuredClone(state);
@@ -125,6 +173,86 @@ export function mockDatabase() {
       const sql = raw.replace(/\s+/g, " ").trim();
       sqlLog.push({ sql, values });
       const result = (rows: unknown) => [rows, []];
+      if (knownD11Ddl.includes(sql)) { preparedD11Ddl.add(sql); return result({ affectedRows: 0 }); }
+      if (sql === "SELECT CAST(id AS CHAR) AS id,name,active FROM miban_suppliers WHERE id=? FOR UPDATE")
+        return result(state.suppliers.filter(row => String(row.id) === String(values[0])).map(row => ({ ...row, id: String(row.id) })));
+      if (sql === "SELECT version,plan_json,stopped_at_ms,updated_at_ms FROM miban_d10_exit_plans WHERE supplier_id=? FOR UPDATE")
+        return result(state.exitPlans.filter(row => row.supplierId === String(values[0])));
+      if (sql === "SELECT CAST(id AS CHAR) AS memberId,active FROM miban_supplier_members WHERE supplier_id=? AND user_id=? FOR UPDATE")
+        return result(state.members.filter(row => String(row.supplierId) === String(values[0]) && String(row.userId) === String(values[1])).map(row => ({ memberId: row.id, active: row.active })));
+      if (sql === "SELECT CAST(id AS CHAR) AS memberId,CAST(user_id AS CHAR) AS userId,active FROM miban_supplier_members WHERE supplier_id=? ORDER BY user_id FOR UPDATE")
+        return result(state.members.filter(row => String(row.supplierId) === String(values[0])).sort((a, b) => a.userId - b.userId).map(row => ({ memberId: row.id, userId: String(row.userId), active: row.active })));
+      if (sql === "SELECT CAST(version AS CHAR) AS version,member_id,responsibility,job_title,capabilities_json,updated_at_ms FROM miban_d11_member_capabilities WHERE supplier_id=? AND user_id=? FOR UPDATE")
+        return result(state.capabilities.filter(row => row.supplierId === String(values[0]) && row.userId === String(values[1])));
+      if (sql === "UPDATE miban_d11_member_capabilities SET version=?,responsibility='employee',job_title=?,capabilities_json=?,operator_id=?,updated_at_ms=? WHERE supplier_id=? AND user_id=?") {
+        const row = state.capabilities.find(row => row.supplierId === String(values[5]) && row.userId === String(values[6]));
+        if (!row) return result({ affectedRows: 0 });
+        Object.assign(row, { version: String(values[0]), responsibility: "employee", job_title: String(values[1]), capabilities_json: String(values[2]), operator_id: Number(values[3]), updated_at_ms: Number(values[4]) });
+        return result({ affectedRows: 1 });
+      }
+      if (sql.startsWith("INSERT INTO miban_d11_capability_audits ")) { state.capabilityAudits.push(values); return result({ affectedRows: 1 }); }
+      if (sql === "SELECT CAST(id AS CHAR) AS id,orderNo,status,trackingCompany,trackingNo,receiverPhone FROM miban_orders WHERE id=? FOR UPDATE")
+        return result(state.orders.filter(row => String(row.id) === String(values[0])).map(row => ({ id: String(row.id), orderNo: row.orderNo, status: row.status, trackingCompany: row.trackingCompany, trackingNo: row.trackingNo, receiverPhone: row.receiverPhone })));
+      if (sql === "SELECT CAST(supplier_id AS CHAR) AS supplier_id,series_key FROM miban_supplier_order_scope WHERE order_id=? FOR UPDATE")
+        return result(state.scopes.filter(row => String(row.orderId) === String(values[0])).map(row => ({ supplier_id: row.supplierId === null ? null : String(row.supplierId), series_key: row.seriesKey })));
+      if (sql === "SELECT CAST(supplier_id AS CHAR) AS supplier_id FROM miban_order_sellers WHERE order_id=? FOR UPDATE")
+        return result(state.sellers.filter(row => String(row.orderId) === String(values[0])).map(row => ({ supplier_id: row.supplierId === null ? null : String(row.supplierId) })));
+      if (sql === "SELECT CAST(id AS CHAR) AS id FROM miban_supplier_audit WHERE order_id=? AND action IN ('ship','correct_tracking') ORDER BY id DESC LIMIT 1 FOR UPDATE")
+        return result(state.audits.map((row, index) => ({ row, id: String(index + 1) })).filter(({ row }) => String(row[2]) === String(values[0]) && ["ship", "correct_tracking"].includes(String(row[3]))).slice(-1).map(({ id }) => ({ id })));
+      if (sql === "UPDATE miban_d28_logistics_work SET status='superseded',updated_at=? WHERE order_id=? AND shipment_version<>? AND status<>'superseded'") {
+        const found = state.logisticsWork.filter(row => row.order_id === String(values[1]) && row.shipment_version !== values[2] && row.status !== "superseded");
+        found.forEach(row => { row.status = "superseded"; row.updated_at = Number(values[0]); });
+        return result({ affectedRows: found.length });
+      }
+      if (sql === "UPDATE miban_operation_tasks SET status='resolved',version=version+1,updated_at=? WHERE order_id=? AND category='logistics_exception' AND task_key LIKE 'd28:%' AND task_key<>? AND status<>'resolved'") {
+        const found = state.operationTasks.filter(row => row.order_id === String(values[1]) && row.category === "logistics_exception" && row.task_key.startsWith("d28:") && row.task_key !== values[2] && row.status !== "resolved");
+        found.forEach(row => { row.status = "resolved"; row.version++; row.updated_at = Number(values[0]); });
+        return result({ affectedRows: found.length });
+      }
+      if (sql === "INSERT IGNORE INTO miban_d28_logistics_work (work_key,order_id,shipment_version,observation,status,attempts,next_attempt_at,last_code,callback_received_at,created_at,updated_at) VALUES (?,?,?,'unknown','awaiting_enable',0,?,NULL,NULL,?,?)") {
+        if (state.logisticsWork.some(row => row.work_key === values[0])) return result({ affectedRows: 0 });
+        state.logisticsWork.push({ work_key: String(values[0]), order_id: String(values[1]), shipment_version: String(values[2]), observation: "unknown", status: "awaiting_enable", attempts: 0, next_attempt_at: Number(values[3]), last_code: null, callback_received_at: null, created_at: Number(values[4]), updated_at: Number(values[5]) });
+        return result({ affectedRows: 1 });
+      }
+      if (/^SELECT (id,role|role) FROM users WHERE id=/.test(sql)) return result(state.users.filter(user => user.id === values[0]));
+      if (sql === "SELECT id,status,refund_status,user_id,order_id,wallet_payments_json FROM miban_aftersale_cases WHERE order_id=? ORDER BY id FOR UPDATE") return result(state.aftersaleCases.filter(row => row.order_id === values[0]));
+      if (sql === "SELECT id,type,status,refund_status,user_id,order_id,supplier_id,version,active_order_id,wallet_payments_json FROM miban_aftersale_cases WHERE order_id=? ORDER BY id FOR UPDATE") return result(state.aftersaleCases.filter(row => row.order_id === values[0]));
+      if (sql === "SELECT * FROM miban_aftersale_item_cases WHERE order_id=? ORDER BY id FOR UPDATE") return result(state.itemAftersaleCases.filter(row => String(row.order_id) === String(values[0])));
+        if (sql === "SELECT id,status FROM miban_aftersale_requests WHERE order_id=? ORDER BY id FOR UPDATE") return result(state.legacyAftersales.filter(row => row.order_id === values[0]));
+      if (sql.startsWith("SELECT supplier_id AS supplierId,series_key AS seriesKey FROM miban_supplier_order_scope")) return result(state.scopes.filter(row => row.orderId === values[0]));
+      if (sql.startsWith("SELECT id,active FROM miban_suppliers")) return result(state.suppliers.filter(row => String(row.id) === String(values[0])));
+      if (sql === "SELECT series_key AS seriesKey,CAST(supplier_id AS CHAR) AS supplierId FROM miban_supplier_series ORDER BY series_key FOR UPDATE")
+        return result(state.series.map(row => ({ seriesKey: row.seriesKey, supplierId: row.supplierId === null ? null : String(row.supplierId) })));
+      if (sql === "SELECT CAST(id AS CHAR) AS id,active FROM miban_suppliers ORDER BY id FOR UPDATE")
+        return result(state.suppliers.map(row => ({ id: String(row.id), active: row.active })));
+      if (sql === "SELECT supplier_id AS supplierId FROM miban_supplier_series WHERE series_key=? FOR UPDATE")
+        return result(state.series.filter(row => row.seriesKey === values[0]).map(row => ({ supplierId: row.supplierId })));
+      if (sql === "SELECT active FROM miban_suppliers WHERE id=? FOR UPDATE") return result(state.suppliers.filter(row => String(row.id) === String(values[0])));
+      // No admission evidence was configured by the legacy test. Absence is not approval.
+      if (sql === "SELECT supplier_id FROM miban_d06_invitations WHERE supplier_id=? FOR UPDATE") return result([]);
+      if (sql.startsWith("SELECT version,profile_json AS profileJson")) return result([{ version: 1, profileJson: JSON.stringify({
+        legalName: "隔离测试真实销售商", entityType: "company", unifiedCreditCode: "91350100M000100Y43", businessAddress: "隔离测试经营地址",
+        qualifications: [], qualificationsNotApplicableReason: "隔离测试目录无需特别经营资质", reviewStatus: "approved", reviewNote: "测试核验",
+        aftersalesContact: { name: "隔离售后", phone: "13800000000", email: "fixture@example.test", serviceHours: "09:00-18:00" },
+      }), reviewedBy: 99, reviewedAt: Date.now() }]);
+      if (sql.startsWith("INSERT INTO miban_order_sellers")) {
+        if (failSeller) throw new Error("seller insert failure");
+        if (state.sellers.some(row => row.orderId === values[0])) throw new Error("duplicate immutable seller");
+        state.sellers.push({ orderId: Number(values[0]), supplierId: values[1] == null ? null : Number(values[1]), sellerJson: String(values[2]) }); return result({ affectedRows: 1 });
+      }
+      if (sql.startsWith("SELECT product_key,version,override_json FROM miban_product_basics")) return result(state.basics);
+      if (sql.startsWith("SELECT can_edit_basics,can_manage_listing,scope_mode,product_keys_json")) {
+        if (permissionsTableMissing) throw Object.assign(new Error("missing permission table"), { code: "ER_NO_SUCH_TABLE" });
+        return result(state.permissions.filter(row => row.supplierId === values[0]));
+      }
+      if (sql.startsWith("INSERT INTO miban_supplier_product_permissions")) {
+        if (permissionsTableMissing) throw Object.assign(new Error("missing permission table"), { code: "ER_NO_SUCH_TABLE" });
+        const row = { supplierId: Number(values[0]), can_edit_basics: Number(values[2]), can_manage_listing: Number(values[3]), scope_mode: String(values[4]), product_keys_json: String(values[5]), operator_id: Number(values[6]) };
+        const existing = state.permissions.find(row => row.supplierId === values[0]);
+        if (existing) Object.assign(existing, row);
+        else state.permissions.push(row);
+        return result({ affectedRows: 1 });
+      }
       if (sql.startsWith("SELECT GET_LOCK")) return result([{ acquired: 1 }]);
       if (sql.startsWith("SELECT RELEASE_LOCK"))
         return result([{ released: 1 }]);
@@ -166,7 +294,7 @@ export function mockDatabase() {
       if (sql.startsWith("SELECT active FROM miban_supplier_members"))
         return result(
           state.members.filter(
-            m => m.supplierId === values[0] && m.userId === values[1]
+            m => String(m.supplierId) === String(values[0]) && String(m.userId) === String(values[1])
           )
         );
       if (sql.startsWith("SELECT m.user_id AS userId"))
@@ -333,6 +461,7 @@ export function mockDatabase() {
         if (existing) existing.active = 1;
         else
           state.members.push({
+            id: String(Math.max(0, ...state.members.map(row => Number(row.id))) + 1),
             supplierId: Number(values[0]),
             userId: Number(values[1]),
             active: 1,
@@ -361,17 +490,18 @@ export function mockDatabase() {
     get state() {
       return state;
     },
+    preparedD11Ddl,
+    enablePermissionsTable: () => { permissionsTableMissing = false; },
     sqlLog,
-    setFailAudit: () => {
-      failAudit = true;
-    },
+    setFailAudit: (value = true) => { failAudit = value; },
+    setFailSeller: (value = true) => { failSeller = value; },
     factory: async () => db,
   };
 }
 export function ctx(id: number | null, role = "parent"): TrpcContext {
   return {
     user: id === null ? null : ({ id, role } as TrpcContext["user"]),
-    realUser: null,
+    realUser: id === null ? null : ({ id, role } as TrpcContext["user"]),
     isViewingAs: false,
     isGuest: false,
     req: {} as TrpcContext["req"],
@@ -448,6 +578,7 @@ async function fulfillBatch(
 beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv("DEV_BYPASS_AUTH", "false");
+  vi.stubEnv("MIBAN_FULFILLMENT_SECRET", "fictional-isolated-test-signing-key-not-a-credential");
 });
 
 describe("supplier pure allowlist, scopes, dates, totals and CSV", () => {
@@ -577,6 +708,90 @@ describe("supplier pure allowlist, scopes, dates, totals and CSV", () => {
 });
 
 describe("supplier tRPC authorization and transactions (mock DB only)", () => {
+  it("old adminSave preserves permissions and never forces new table DDL; missing table DTO defaults deny", async () => {
+    const m = mockDatabase();
+    const ensure = vi.fn(async () => { m.enablePermissionsTable(); });
+    const admin = createMibanSupplierRouter(m.factory, { ensureProductPermissionsInfrastructure: ensure }).createCaller(ctx(99, "super_admin"));
+    const oldInput = { id: 1, name: "one", active: true, seriesKeys: [first.seriesKey], userIds: [10] };
+    const defaultDto = await admin.adminSave(oldInput);
+    expect(defaultDto.productPermissions).toEqual({ canEditBasics: false, canManageListing: false, scopeMode: "series", productKeys: [] });
+    expect(ensure).not.toHaveBeenCalled();
+    m.enablePermissionsTable();
+    m.state.permissions.push({ supplierId: 1, can_edit_basics: 1, can_manage_listing: 0, scope_mode: "products", product_keys_json: JSON.stringify([first.productKey]), operator_id: 99 });
+    expect((await admin.adminSave(oldInput)).productPermissions).toEqual({ canEditBasics: true, canManageListing: false, scopeMode: "products", productKeys: [first.productKey] });
+    expect(ensure).not.toHaveBeenCalled();
+    expect(m.sqlLog.every(query => !/CREATE TABLE|ALTER TABLE|INSERT INTO miban_supplier_product_permissions/.test(query.sql))).toBe(true);
+  });
+  it("explicit permission save ensures before transaction, locks series->supplier->members->permissions, audits and can revoke", async () => {
+    const m = mockDatabase();
+    const ensure = vi.fn(async () => {
+      expect(m.sqlLog.every(query => query.sql === "SELECT id,role FROM users WHERE id=? LIMIT 1 FOR SHARE")).toBe(true);
+      expect(m.db.commit).toHaveBeenCalledTimes(1);
+      m.enablePermissionsTable();
+    });
+    const admin = createMibanSupplierRouter(m.factory, { ensureProductPermissionsInfrastructure: ensure }).createCaller(ctx(99, "super_admin"));
+    const productPermissions = { canEditBasics: true, canManageListing: false, scopeMode: "products" as const, productKeys: [first.productKey] };
+    const input = { id: 1, name: "one", active: true, seriesKeys: [first.seriesKey], userIds: [10], productPermissions };
+    const saved = await admin.adminSave(input);
+    expect(saved.productPermissions).toEqual(productPermissions);
+    expect(ensure).toHaveBeenCalledTimes(1);
+    const locks = m.sqlLog.filter(query => query.sql.includes("FOR UPDATE"));
+    expect(locks.map(query => query.sql)).toEqual([
+      expect.stringContaining("miban_supplier_series ORDER BY series_key FOR UPDATE"),
+      expect.stringContaining("miban_suppliers WHERE id=? FOR UPDATE"),
+      expect.stringContaining("miban_supplier_members WHERE supplier_id=? ORDER BY user_id FOR UPDATE"),
+      expect.stringContaining("miban_supplier_product_permissions WHERE supplier_id=? AND storefront=? FOR UPDATE"),
+    ]);
+    expect(JSON.parse(String(m.state.audits.at(-1)![5])).productPermissions).toEqual(productPermissions);
+    ensure.mockImplementation(async () => { m.enablePermissionsTable(); });
+    const revoked = await admin.adminSave({ ...input, productPermissions: { ...productPermissions, canEditBasics: false } });
+    expect(revoked.productPermissions?.canEditBasics).toBe(false);
+    expect(m.state.scopes.map(scope => scope.supplierId)).toEqual([1, 2]);
+  });
+  it("invalid or out-of-series products are rejected before ensure/transaction; ctx.realUser never grants admin access", async () => {
+    const m = mockDatabase();
+    const ensure = vi.fn(async () => { m.enablePermissionsTable(); });
+    const router = createMibanSupplierRouter(m.factory, { ensureProductPermissionsInfrastructure: ensure });
+    const admin = router.createCaller(ctx(99, "super_admin"));
+    const input = { id: 1, name: "one", active: true, seriesKeys: [first.seriesKey], userIds: [10] };
+    for (const productKeys of [["unknown-product"], [other.productKey]])
+      await expect(admin.adminSave({ ...input, productPermissions: { canEditBasics: true, canManageListing: true, scopeMode: "products", productKeys } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const viewing = ctx(10);
+    viewing.realUser = ctx(99, "super_admin").user;
+    await expect(router.createCaller(viewing).adminSave({ ...input, productPermissions: { canEditBasics: true, canManageListing: true, scopeMode: "series", productKeys: [] } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(ensure).not.toHaveBeenCalled();
+    expect(m.sqlLog.every(query => query.sql === "SELECT id,role FROM users WHERE id=? LIMIT 1 FOR SHARE")).toBe(true);
+    expect(m.db.beginTransaction).toHaveBeenCalledTimes(2);
+    expect(m.state.audits).toEqual([]); expect(m.state.permissions).toEqual([]);
+  });
+  it("adminCatalog and workspace use persisted resolved name and SKU prices, while product identity and order ownership remain unchanged", async () => {
+    const m = mockDatabase();
+    const base = mibanLimitedProducts.find(product => product.key === first.productKey)!;
+    const skus = base.skus.map(sku => ({ ...toProductBasicsSku(sku), priceCny: 123.45 }));
+    m.state.basics.push({ product_key: first.productKey, version: 1, override_json: JSON.stringify({ name: "已保存的实际商品名称", skus }) });
+    const admin = createMibanSupplierRouter(m.factory).createCaller(ctx(99, "super_admin"));
+    const adminCatalog = await admin.adminCatalog();
+    expect(adminCatalog.products.find(product => product.productKey === first.productKey)).toMatchObject({ name: "已保存的实际商品名称", seriesKey: first.seriesKey });
+    expect(adminCatalog.products.find(product => product.productKey === first.productKey)?.skus[0].priceCny).toBe(123.45);
+    const workspace = await createMibanSupplierRouter(m.factory).createCaller(ctx(10)).workspace({ supplierId: 1 });
+    expect(workspace.products.find(product => product.productKey === first.productKey)?.name).toBe("已保存的实际商品名称");
+    expect(workspace.products.find(product => product.productKey === first.productKey)?.skus[0].priceCny).toBe(123.45);
+    expect(workspace.products.every(product => product.seriesKey === first.seriesKey)).toBe(true);
+    expect(workspace.orders.map(order => order.id)).toEqual([100]);
+    expect(workspace.orders[0].items[0].name).toBe(first.name);
+    expect(workspace.supplier.productPermissions?.canEditBasics).toBe(false);
+  });
+  it("failed supplier audit rolls back new permission grants and member/subject edits without changing historical ownership", async () => {
+    const m = mockDatabase();
+    m.setFailAudit();
+    const admin = createMibanSupplierRouter(m.factory, { ensureProductPermissionsInfrastructure: async () => { m.enablePermissionsTable(); } }).createCaller(ctx(99, "super_admin"));
+    await expect(admin.adminSave({ id: 1, name: "must rollback", active: true, seriesKeys: [first.seriesKey], userIds: [], productPermissions: { canEditBasics: true, canManageListing: true, scopeMode: "series", productKeys: [] } })).rejects.toThrow("audit unavailable");
+    expect(m.state.permissions).toEqual([]);
+    expect(m.state.suppliers[0].name).toBe("供货商一");
+    expect(m.state.members[0].active).toBe(1);
+    expect(m.state.scopes.map(scope => scope.supplierId)).toEqual([1, 2]);
+    expect(m.db.rollback).toHaveBeenCalledOnce();
+  });
   it("module import does not create connections or tables", async () => {
     const { getDbTransactionConnection } = await import("./db");
     expect(getDbTransactionConnection).not.toHaveBeenCalled();
@@ -1121,8 +1336,13 @@ describe("supplier tRPC authorization and transactions (mock DB only)", () => {
       "mibanOrders",
       "resolveSupplierOrderScope",
       "snapshotMibanSupplierOrderScope",
+      "getResolvedMibanLimitedProducts",
+      "snapshotMibanOrderSeller",
       "TRPCError",
       "console",
+      "assertMibanD01NewOrderScope",
+      "assertMibanNewTradeSellerInTransaction",
+      "freezeD30OrderIngredientsInTransaction",
       `${isolated}\nreturn createOrder;`
     )(
       mockDrizzle,
@@ -1130,8 +1350,13 @@ describe("supplier tRPC authorization and transactions (mock DB only)", () => {
       {},
       resolveSupplierOrderScope,
       snapshotMibanSupplierOrderScope,
+      getResolvedMibanLimitedProducts,
+      snapshotMibanOrderSeller,
       TRPCError,
-      { log: vi.fn(), error: vi.fn() }
+      { log: vi.fn(), error: vi.fn() },
+      assertMibanD01NewOrderScope,
+      assertMibanNewTradeSellerInTransaction,
+      freezeD30OrderIngredientsInTransaction
     ) as (
       data: Order,
       transaction?: SupplierTransactionConnection
@@ -1145,6 +1370,19 @@ describe("supplier tRPC authorization and transactions (mock DB only)", () => {
     expect(m.state.orders.some(o => o.id === 333)).toBe(false);
     expect(m.state.scopes.some(s => s.orderId === 333)).toBe(false);
     expect(m.db.rollback).toHaveBeenCalledTimes(1);
+    expect(m.db.commit).not.toHaveBeenCalled(); expect(m.state.sellers).toEqual([]);
+    m.setFailAudit(false);
+    await withSupplierTransaction(m.factory, db => createOrder(order(334), db as SupplierTransactionConnection));
+    expect(m.state.sellers).toHaveLength(1);
+    expect(JSON.parse(m.state.sellers[0].sellerJson)).toMatchObject({ supplierId: 1, status: "verified", source: "order_snapshot", legalName: "隔离测试真实销售商" });
+    const scopeIndex = m.sqlLog.findIndex(query => query.sql.startsWith("INSERT INTO miban_supplier_order_scope") && query.values[0] === 334);
+    const sellerIndex = m.sqlLog.findIndex(query => query.sql.startsWith("INSERT INTO miban_order_sellers") && query.values[0] === 334);
+    expect(scopeIndex).toBeGreaterThanOrEqual(0); expect(sellerIndex).toBeGreaterThan(scopeIndex);
+    expect(m.db.commit).toHaveBeenCalledTimes(1);
+    const beforeSellerFailure = structuredClone(m.state);
+    m.setFailSeller();
+    await expect(withSupplierTransaction(m.factory, db => createOrder(order(335), db as SupplierTransactionConnection))).rejects.toThrow("seller insert failure");
+    expect(m.state).toEqual(beforeSellerFailure); expect(m.db.rollback).toHaveBeenCalledTimes(2); expect(m.db.commit).toHaveBeenCalledTimes(1);
   });
   it("new-order snapshot for paused supplier remains unassigned", async () => {
     const m = mockDatabase();

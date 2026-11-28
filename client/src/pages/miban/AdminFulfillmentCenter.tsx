@@ -108,7 +108,7 @@ export default function AdminFulfillmentCenter({
               ["confirmed", "已确认"],
               ["packing", "配货中"],
               ["shipped", "已发货"],
-              ["delivered", "已收货"],
+              ["delivered", "已确认收货"],
               ["cancelled", "已取消"],
             ].map(([key, label]) => (
               <option key={key} value={key}>

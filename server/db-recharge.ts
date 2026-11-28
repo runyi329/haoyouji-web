@@ -1748,6 +1748,7 @@ async function writeUserBalance(
 // 基准流水，不能再次叠加。仅合并尚未写入 users.balance 的业务扣款、退款和手动调账。
 export async function getUserBalance(userId: number, ledgerId?: number): Promise<number> {
   const db = await getDb();
+  if (!db) throw new Error("钱包余额暂时无法读取，请重试");
   
   const result = await db.execute(
     sql`SELECT
@@ -1759,9 +1760,10 @@ export async function getUserBalance(userId: number, ledgerId?: number): Promise
   ) as any;
   
   const row = result[0]?.[0] ?? result[0];
-  const userBalance = parseFloat(row?.userBalance?.toString() || '0');
-  const manual = parseFloat(row?.manual?.toString() || '0');
-  
+  if (!row || row.userBalance == null || row.manual == null) throw new Error("本人钱包余额待核对");
+  const userBalance = Number(row.userBalance);
+  const manual = Number(row.manual);
+  if (![userBalance, manual, userBalance + manual].every(Number.isFinite)) throw new Error("本人钱包余额待核对");
   return userBalance + manual;
 }
 
@@ -2638,26 +2640,23 @@ export async function deleteFeeRule(id: number): Promise<{ success: boolean }> {
 /** 获取用户 CNY 余额（users.cny_balance + af_manual_balances 中 [CNY] 标记的记录） */
 export async function getUserCnyBalance(userId: number): Promise<number> {
   const conn = await getDbConnection();
-  if (!conn) return 0;
-  // 统一读取与人民币调账写入相同的 users.cny_balance 字段，失败则降级为 0。
-  let baseCny = 0;
-  try {
-    const [baseRows] = await conn.execute(
-      `SELECT COALESCE(cny_balance, 0) AS baseCny FROM users WHERE id = ?`,
-      [userId]
-    ) as any;
-    const baseRow = Array.isArray(baseRows) ? baseRows[0] : baseRows;
-    baseCny = parseFloat(baseRow?.baseCny?.toString() || '0');
-  } catch (_e) {
-    // cny_balance 字段不存在，忽略
-  }
+  if (!conn) throw new Error('人民币余额暂时无法读取，请重试');
+  // 与调账写入共用真实字段；缺字段、无用户或驱动失败不得冒充零。
+  const [baseRows] = await conn.execute(
+    `SELECT COALESCE(cny_balance, 0) AS baseCny FROM users WHERE id = ?`, [userId]
+  ) as any;
+  const baseRow = Array.isArray(baseRows) ? baseRows[0] : baseRows;
+  if (!baseRow || baseRow.baseCny == null) throw new Error('人民币余额待核对');
+  const baseCny = Number(baseRow.baseCny);
   // 查询 af_manual_balances 中 [CNY] 记录
   const [manualRows] = await conn.execute(
     `SELECT COALESCE(SUM(amount), 0) AS manualCny FROM af_manual_balances WHERE user_id = ? AND note LIKE '[CNY]%'`,
     [userId]
   ) as any;
   const manualRow = Array.isArray(manualRows) ? manualRows[0] : manualRows;
-  const manual = parseFloat(manualRow?.manualCny?.toString() || '0');
+  if (!manualRow || manualRow.manualCny == null) throw new Error('人民币余额待核对');
+  const manual = Number(manualRow.manualCny);
+  if (!Number.isFinite(baseCny) || !Number.isFinite(manual) || !Number.isFinite(baseCny + manual)) throw new Error('人民币余额待核对');
   return baseCny + manual;
 }
 
@@ -2681,7 +2680,7 @@ export async function getUserCnyBalanceBreakdown(userId: number) {
  */
 export async function getUserCnyHistory(userId: number, limit = 50, offset = 0, flowFilter: 'all' | 'in' | 'out' = 'all', historicalSources: HistoricalPrincipalSource[] = []): Promise<any[]> {
   const conn = await getDbConnection();
-  if (!conn) return [];
+  if (!conn) throw new Error("人民币流水暂时无法读取，请重试");
   // 该生产 MySQL 对 server-side prepared statement 的 `LIMIT ?` 兼容性有问题，
   // 会返回 ER_WRONG_ARGUMENTS / mysqld_stmt_execute。先钳制为安全整数后内联，
   // 保持 userId 继续使用参数绑定，避免快照等只读查询整体失败。

@@ -1,3 +1,5 @@
+import { mibanD21AllLinkedOrdersCancelled } from "../shared/miban-architecture-d21";
+import { readyD08Benefits } from "./miban-architecture-d08-runtime";
 import {
   createHash,
   createHmac,
@@ -10,7 +12,8 @@ import { getDbConnection } from "./db";
 import { withGlobalWalletTransaction } from "./wallet-funding-guard";
 import { ENV } from "./_core/env";
 import { MIBAN_BENEFITS_DDL } from "./miban-benefits-schema";
-import { mibanLimitedProducts } from "../shared/miban-limited-products";
+import { getResolvedMibanLimitedProducts } from "./miban-product-basics";
+import { isD19PhysicalQuotaSellable } from "../shared/miban-architecture-d19-physical-quota";
 import { getMibanLimitedBrandByName } from "../shared/miban-limited-brand-config";
 import {
   MIBAN_BENEFITS_STOREFRONT as STORE,
@@ -31,6 +34,7 @@ import {
   type BenefitQuote,
 } from "../shared/miban-benefits";
 
+import { buildMibanD23Explanation } from "../shared/miban-architecture-d23";
 export type BenefitSqlExecutor = {
   execute(sql: string, values?: any[]): Promise<any>;
 };
@@ -134,6 +138,8 @@ export async function readMibanBenefitsCatalog(
   db: BenefitSqlExecutor,
   locking = false
 ): Promise<CatalogProduct[]> {
+  // 与下单和后台保存采用同一锁序：商品资料先于库存/优惠规则。
+  const products = await getResolvedMibanLimitedProducts(db, locking);
   let states: any[];
   try {
     states = await rows(
@@ -145,7 +151,7 @@ export async function readMibanBenefitsCatalog(
     states = [];
   }
   const byId = new Map(states.map(s => [`${s.product_key}:${s.sku_id}`, s]));
-  return mibanLimitedProducts
+  return products
     .filter(p => p.status !== "draft" || p.publicPreview)
     .map(p => ({
       id: `limited:${p.key}`,
@@ -154,6 +160,7 @@ export async function readMibanBenefitsCatalog(
       category: p.category,
       series: getMibanLimitedBrandByName(p.brand)?.title ?? p.brand,
       brand: p.brand,
+      productBasicsVersion: p.productBasics?.version ?? 0,
       skus: p.skus.map(s => {
         const state = byId.get(`${p.key}:${s.id}`);
         const stock = state ? Number(state.stock_qty) : null;
@@ -169,7 +176,7 @@ export async function readMibanBenefitsCatalog(
           price: s.priceCny,
           activity: s.priceCny,
           active,
-          available: active && stock !== null && (stock < 0 || stock > 0),
+          available: active && stock !== null && isD19PhysicalQuotaSellable(s, stock),
           stock,
           unitLabel: s.unitLabel,
           maxPurchaseQty: s.maxPurchaseQty,
@@ -189,7 +196,7 @@ export async function getMibanBenefitsRules(
 ): Promise<Rule[]> {
   storefront(store);
   owner(userId);
-  await ensureMibanBenefitsInfrastructure();
+  await readyD08Benefits();
   return readConnection(db => readRules(db, userId));
 }
 export async function getMyMibanBenefits(
@@ -208,7 +215,7 @@ export async function getMibanBenefitsAudits(
 ): Promise<Audit[]> {
   storefront(store);
   owner(userId);
-  await ensureMibanBenefitsInfrastructure();
+  await readyD08Benefits();
   offset = Math.max(0, Math.floor(offset));
   limit = Math.min(500, Math.max(1, Math.floor(limit)));
   return readConnection(async db =>
@@ -253,7 +260,7 @@ export async function getMibanBenefitsUsers(input: {
   limit: number;
 }> {
   storefront(input.storefront);
-  await ensureMibanBenefitsInfrastructure();
+  await readyD08Benefits();
   const offset = Math.max(0, Math.floor(input.offset)),
     limit = Math.min(100, Math.max(1, Math.floor(input.limit)));
   const today = beijingDate(),
@@ -462,7 +469,7 @@ export async function saveMibanBenefitRule(
   const parsed = mibanBenefitRuleInputSchema.parse(input.rule); // strip untrusted identity/counters/state/created
   if (parsed.id && count !== 1) bad("编辑时不能批量发放");
   if (!isCoupon(parsed) && count !== 1) bad("只有单次优惠券可批量发放");
-  await ensureMibanBenefitsInfrastructure();
+  await readyD08Benefits();
   return withGlobalWalletTransaction(input.userId, async db => {
     const requestHash = hash({ rule: parsed, count });
     const request = (
@@ -577,7 +584,7 @@ export async function setMibanBenefitState(
     !["active", "paused", "revoked"].includes(input.next)
   )
     bad("请填写有效的操作原因");
-  await ensureMibanBenefitsInfrastructure();
+  await readyD08Benefits();
   return withGlobalWalletTransaction(input.userId, async db => {
     const before = (await readRules(db, input.userId, true)).find(
       r => r.id === input.ruleId
@@ -688,6 +695,7 @@ function catalogFingerprint(catalog: CatalogProduct[]) {
       category: p.category,
       series: p.series,
       brand: p.brand,
+      productBasicsVersion: (p as CatalogProduct & { productBasicsVersion?: number }).productBasicsVersion ?? 0,
       skus: p.skus.map(s => ({
         id: s.id,
         name: s.name,
@@ -755,7 +763,8 @@ function parseToken(token: string): QuotePayload {
 function calculateCurrent(
   rules: Rule[],
   lines: BenefitPricingLine[],
-  mode: BenefitMode
+  mode: BenefitMode,
+  catalog: CatalogProduct[] = []
 ) {
   const eligible =
     mode === "annual"
@@ -775,7 +784,8 @@ function calculateCurrent(
   const result = calculateBenefits(eligible, lines);
   if (result.totalCents < (mode === "annual" ? 12 : 1))
     bad("不支持零元结算，年付每月须至少一分");
-  return result;
+  // Description joins the signed hash and is re-generated from locked rules at debit.
+  return { ...result, explanation: buildMibanD23Explanation(rules, lines, result, catalog) };
 }
 export async function getMibanBenefitQuote(
   userId: number,
@@ -784,14 +794,15 @@ export async function getMibanBenefitQuote(
 ): Promise<BenefitQuote> {
   owner(userId);
   const cart = canonicalCart(items);
-  await ensureMibanBenefitsInfrastructure();
+  // Read-only quote: migrations/mutation preflight prepare storage, never a query.
   return readConnection(async db => {
     const rules = await readRules(db, userId),
       catalog = await readMibanBenefitsCatalog(db);
     const result = calculateCurrent(
         rules,
         buildPricing(catalog, cart, mode, true),
-        mode
+        mode,
+        catalog
       ),
       expiresAt = Date.now() + 5 * 60_000;
     const payload: QuotePayload = {
@@ -841,7 +852,8 @@ export async function assertMibanBenefitQuote(
     result = calculateCurrent(
       rules,
       buildPricing(catalog, cart, mode, false),
-      mode
+      mode,
+      catalog
     );
   } catch (e) {
     if (e instanceof TRPCError && e.code === "BAD_REQUEST") return conflict();
@@ -947,6 +959,7 @@ export async function recordMibanBenefitUse(
       version: before.version + 1,
       state: isCoupon(before) ? "used" : before.state,
     };
+    // Existing immutable usage is the single policy fact source; no new policy table.
     const snapshot = { rule: before, result, orders: sortedOrders };
     const [insert] = await transaction.execute(
       "INSERT INTO miban_benefit_usages (storefront,user_id,checkout_key,rule_id,snapshot_json) VALUES (?,?,?,?,?)",
@@ -1020,7 +1033,7 @@ export async function restoreMibanBenefitsForCancelledOrder(
       throw new Error("优惠核销订单关联异常，已停止恢复");
     if (linked.some(o => Number(o.userId) !== userId || !o.status))
       throw new Error("优惠核销订单归属异常，已停止恢复");
-    if (linked.some(o => o.status !== "cancelled")) continue;
+    if (!mibanD21AllLinkedOrdersCancelled(linked)) continue;
     const before = (await readRules(transaction, userId, true)).find(
       r => r.id === usage.rule_id
     );

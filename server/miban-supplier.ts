@@ -1,8 +1,20 @@
+import { filterMibanD10AnyServiceOrdersInTransaction } from "./miban-architecture-d10";
+import { assertD11CapabilityInTransaction, readD11CapabilitiesInTransaction, ensureD11CapabilitiesInfrastructure, revokeD11RemovedMembersInTransaction } from "./miban-architecture-d11-capabilities";
+import { filterD11Receiver } from "../shared/miban-architecture-d11-capabilities";
+import { maskD40OrderList } from "../shared/miban-architecture-d40-privacy";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import type { Connection, PoolConnection } from "mysql2/promise";
 import { getDbTransactionConnection } from "./db";
-import { protectedProcedure, router } from "./_core/trpc";
+import { router } from "./_core/trpc";
+import { mibanProtectedProcedure as protectedProcedure, readCurrentMibanActor } from "./miban-execution-identity";
+import { getResolvedMibanLimitedProducts } from "./miban-product-basics";
+import { productPermissionsSchema, validateSupplierProductPermissionsScope } from "../shared/miban-supplier-product-permissions";
+import {
+  ensureMibanSupplierProductPermissionsInfrastructure,
+  getSupplierProductPermissions,
+  saveSupplierProductPermissions,
+} from "./miban-supplier-product-permissions";
 import {
   createFulfillmentService,
   fulfillmentPreviewSchema,
@@ -92,6 +104,9 @@ function bad(message: string): never {
 function requireAdmin(actor: SupplierActor): void {
   if (actor.role !== "super_admin") forbidden();
 }
+async function requireCurrentAdmin(db: SupplierSqlExecutor, actor: SupplierActor): Promise<void> {
+  requireAdmin(await readCurrentMibanActor(db, actor));
+}
 async function audit(
   db: SupplierSqlExecutor,
   actorId: number,
@@ -141,6 +156,7 @@ async function supplierDTO(
     active: Boolean(supplier.active),
     seriesKeys: series.map(row => row.seriesKey),
     members,
+    productPermissions: await getSupplierProductPermissions(db, supplier.id),
   };
 }
 /** Supplier and membership row locks are held until operation completes; adminSave takes the same locks. */
@@ -149,13 +165,14 @@ export async function authorizeSupplier(
   actor: SupplierActor,
   supplierId: number
 ): Promise<SupplierRow> {
+  const current = await readCurrentMibanActor(db, actor);
   const [supplier] = await rows<SupplierRow>(
     db,
     `SELECT id,name,active FROM miban_suppliers WHERE id=? FOR UPDATE`,
     [supplierId]
   );
   if (!supplier) forbidden();
-  if (actor.role === "super_admin") return supplier;
+  if (current.role === "super_admin") return supplier;
   if (!supplier.active) forbidden();
   const [membership] = await rows<{ active: number }>(
     db,
@@ -174,8 +191,11 @@ export async function snapshotMibanSupplierOrderScope(
   ingredients: unknown,
   actorId: number
 ): Promise<void> {
-  const scope = resolveSupplierOrderScope(ingredients);
-  if (scope.kind === "none") return;
+  // Ordinary orders need no supplier reads. Dynamic limited SKU identity is resolved only
+  // from the existing transaction's server catalog, never from ingredient snapshots.
+  if (resolveSupplierOrderScope(ingredients).kind === "none") return;
+  const resolvedProducts = await getResolvedMibanLimitedProducts(db);
+  const scope = resolveSupplierOrderScope(ingredients, resolvedProducts);
   if (scope.kind !== "series")
     bad("精选订单包含无法确定归属的商品，不能创建供货商订单快照");
   await db.execute(
@@ -265,6 +285,8 @@ const saveSchema = z.object({
     .array(idSchema)
     .max(200)
     .refine(ids => new Set(ids).size === ids.length, "成员不能重复"),
+  productPermissions: productPermissionsSchema.optional(),
+  confirmFutureProducts: z.boolean().optional(),
 });
 // DB uses Beijing business wall time. Return strings at SQL boundary instead of mysql2
 // Date decoding in the Node host timezone (which may be UTC in containers).
@@ -277,8 +299,10 @@ async function workspace(
   input: z.infer<typeof supplierWorkspaceSchema>
 ): Promise<SupplierWorkspaceDTO> {
   const supplier = await authorizeSupplier(db, actor, input.supplierId);
+  const personal = await readD11CapabilitiesInTransaction(db, actor, String(input.supplierId));
   const dto = await supplierDTO(db, supplier);
-  const catalog = supplierCatalog();
+  const resolvedProducts = await getResolvedMibanLimitedProducts(db);
+  const catalog = supplierCatalog(resolvedProducts);
   const orders = await rows<OrderRow & { seriesKey: string }>(
     db,
     `SELECT ${orderProjection},u.name AS userName,u.username AS userUsername,s.series_key AS seriesKey FROM miban_supplier_order_scope s JOIN miban_orders o ON o.id=s.order_id LEFT JOIN users u ON u.id=o.userId WHERE s.supplier_id=? ORDER BY o.createdAt DESC,o.id DESC`,
@@ -286,11 +310,12 @@ async function workspace(
   );
   const allowed = orders
     .filter(order => {
-      const scope = resolveSupplierOrderScope(order.ingredients);
+      const scope = resolveSupplierOrderScope(order.ingredients, resolvedProducts);
       return scope.kind === "series" && scope.seriesKey === order.seriesKey;
     })
-    .map(toSupplierOrderDTO);
-  const filtered = filterSupplierOrders(allowed, input.filters);
+    .map(order => maskD40OrderList(filterD11Receiver(toSupplierOrderDTO(order, resolvedProducts), personal.capabilities.fullAddress)));
+  const scoped = (await readCurrentMibanActor(db, actor)).role === "super_admin" ? allowed : await filterMibanD10AnyServiceOrdersInTransaction(db, actor, String(input.supplierId), allowed, order => String(order.id));
+  const filtered = filterSupplierOrders(scoped, input.filters);
   return {
     supplier: dto,
     series: catalog.series.filter(series =>
@@ -310,6 +335,7 @@ export async function shipSupplierOrder(
   input: z.infer<typeof supplierShipSchema>
 ): Promise<{ success: true }> {
   const supplier = await authorizeSupplier(db, actor, input.supplierId);
+  await assertD11CapabilityInTransaction(db, actor, String(input.supplierId), "fulfillment");
   if (actor.role !== "super_admin" && !supplier.active) forbidden();
   const [order] = await rows<OrderRow>(
     db,
@@ -322,7 +348,10 @@ export async function shipSupplierOrder(
     [input.orderId]
   );
   if (!order || !scope || scope.supplierId !== input.supplierId) forbidden();
-  const resolved = resolveSupplierOrderScope(order.ingredients);
+  const resolved = resolveSupplierOrderScope(
+    order.ingredients,
+    await getResolvedMibanLimitedProducts(db)
+  );
   if (resolved.kind !== "series" || resolved.seriesKey !== scope.seriesKey)
     forbidden();
   // Legacy callers lack an order version; do not auto-preview (which would defeat consent/concurrency).
@@ -331,10 +360,13 @@ export async function shipSupplierOrder(
 
 /** Injectable factory is solely for isolated tests; production router uses existing lazy DB connector. */
 export function createMibanSupplierRouter(
-  factory: SupplierConnectionFactory = defaultConnection
+  factory: SupplierConnectionFactory = defaultConnection,
+  dependencies: { ensureProductPermissionsInfrastructure?: () => Promise<void> } = {}
 ) {
   const admin = protectedProcedure.use(async ({ ctx, next }) => {
-    requireAdmin(ctx.user);
+    // Preflight closes before next(): never retain an outer user lock while
+    // a resolver opens its own transaction. Every admin resolver locks again.
+    await withSupplierTransaction(factory, db => requireCurrentAdmin(db, ctx.user));
     return next({ ctx });
   });
   const transaction = <T>(operation: (db: SupplierSqlExecutor) => Promise<T>) =>
@@ -343,7 +375,7 @@ export function createMibanSupplierRouter(
   return router({
     access: protectedProcedure.query(({ ctx }) =>
       transaction(async db => {
-        const actor: SupplierActor = ctx.user;
+        const actor = await readCurrentMibanActor(db, ctx.user);
         const isAdmin = actor.role === "super_admin";
         const suppliers = await rows<SupplierRow>(
           db,
@@ -360,23 +392,28 @@ export function createMibanSupplierRouter(
         };
       })
     ),
-    adminCatalog: admin.query(() =>
-      transaction(async db => ({
-        series: supplierCatalog().series,
-        suppliers: await Promise.all(
-          (
-            await rows<SupplierRow>(
-              db,
-              `SELECT id,name,active FROM miban_suppliers ORDER BY id`
-            )
-          ).map(supplier => supplierDTO(db, supplier))
-        ),
-      }))
+    adminCatalog: admin.query(({ ctx }) =>
+      transaction(async db => {
+        await requireCurrentAdmin(db, ctx.user);
+        const catalog = supplierCatalog(await getResolvedMibanLimitedProducts(db));
+        return {
+          ...catalog,
+          suppliers: await Promise.all(
+            (
+              await rows<SupplierRow>(
+                db,
+                `SELECT id,name,active FROM miban_suppliers ORDER BY id`
+              )
+            ).map(supplier => supplierDTO(db, supplier))
+          ),
+        };
+      })
     ),
     adminSearchUsers: admin
       .input(z.object({ keyword: z.string().trim().min(1).max(100) }))
-      .query(({ input }) =>
-        transaction(db => {
+      .query(({ input, ctx }) =>
+        transaction(async db => {
+          await requireCurrentAdmin(db, ctx.user);
           // Literal substring search; %/_ cannot turn into broad wildcards. No wallet/rank projection.
           const keyword = `%${input.keyword.replace(/[!%_]/g, char => `!${char}`)}%`;
           return rows<{ id: number; name: string | null; username: string }>(
@@ -386,8 +423,19 @@ export function createMibanSupplierRouter(
           );
         })
       ),
-    adminSave: admin.input(saveSchema).mutation(({ input, ctx }) =>
-      transaction(async db => {
+    adminSave: admin.input(saveSchema).mutation(async ({ input, ctx }) => {
+      // D11: the middleware preflight has committed/released before empty-table DDL.
+      // No existing-member full-power migration; retained active grants alone persist.
+      if (input.productPermissions?.scopeMode === "series" && (input.productPermissions.canEditBasics || input.productPermissions.canManageListing) && input.confirmFutureProducts !== true) bad("整类授权会继承未来新增商品，必须显式确认");
+      await ensureD11CapabilitiesInfrastructure(factory);
+      // Old clients omit this field: preserve existing grants and do not force new infrastructure.
+      if (input.productPermissions !== undefined) {
+        try { validateSupplierProductPermissionsScope(input.productPermissions, input.seriesKeys); }
+        catch (error) { bad(error instanceof Error ? error.message : "商品授权输入无效"); }
+        await (dependencies.ensureProductPermissionsInfrastructure ?? ensureMibanSupplierProductPermissionsInfrastructure)();
+      }
+      return transaction(async db => {
+        await requireCurrentAdmin(db, ctx.user);
         // Global stable series-lock order serializes conflicts, snapshots and history allocations.
         const allKeys = supplierCatalog()
           .series.map(series => series.key)
@@ -464,6 +512,7 @@ export function createMibanSupplierRouter(
           `SELECT user_id FROM miban_supplier_members WHERE supplier_id=? ORDER BY user_id FOR UPDATE`,
           [supplierId]
         );
+        await revokeD11RemovedMembersInTransaction(db, ctx.user, String(supplierId), input.userIds.map(String));
         await db.execute(
           `UPDATE miban_supplier_members SET active=0 WHERE supplier_id=?`,
           [supplierId]
@@ -482,6 +531,8 @@ export function createMibanSupplierRouter(
             `UPDATE miban_supplier_series SET supplier_id=? WHERE series_key=?`,
             [supplierId, key]
           );
+        if (input.productPermissions !== undefined)
+          await saveSupplierProductPermissions(db, ctx.user.id, supplierId, input.productPermissions, input.seriesKeys);
         // NEVER UPDATE order_scope here. Administrator must explicitly confirm each unassigned order.
         const after = await supplierDTO(db, {
           id: supplierId,
@@ -498,18 +549,20 @@ export function createMibanSupplierRouter(
           after
         );
         return after;
-      })
-    ),
+      });
+    }),
     adminHistory: admin
       .input(z.object({ supplierId: idSchema }))
       .query(({ input, ctx }) =>
         transaction(async db => {
+          await requireCurrentAdmin(db, ctx.user);
           const supplier = await authorizeSupplier(
             db,
             ctx.user,
             input.supplierId
           );
           const dto = await supplierDTO(db, supplier);
+          const resolvedProducts = await getResolvedMibanLimitedProducts(db);
           const unassigned = await rows<
             OrderRow & { snapshotSeriesKey: string | null }
           >(
@@ -519,7 +572,7 @@ export function createMibanSupplierRouter(
           const candidates: SupplierHistoryDTO["candidates"] = [];
           let unresolvedCount = 0;
           for (const order of unassigned) {
-            const scope = resolveSupplierOrderScope(order.ingredients);
+            const scope = resolveSupplierOrderScope(order.ingredients, resolvedProducts);
             if (scope.kind === "denied") {
               unresolvedCount++;
               continue;
@@ -533,7 +586,7 @@ export function createMibanSupplierRouter(
               continue;
             }
             if (!dto.seriesKeys.includes(scope.seriesKey)) continue;
-            const dtoOrder = toSupplierOrderDTO(order);
+            const dtoOrder = toSupplierOrderDTO(order, resolvedProducts);
             candidates.push({
               id: order.id,
               orderNo: order.orderNo,
@@ -559,6 +612,8 @@ export function createMibanSupplierRouter(
       )
       .mutation(({ input, ctx }) =>
         transaction(async db => {
+          await requireCurrentAdmin(db, ctx.user);
+          const resolvedProducts = await getResolvedMibanLimitedProducts(db);
           const series = await rows<SeriesRow>(
             db,
             `SELECT series_key AS seriesKey,supplier_id AS supplierId FROM miban_supplier_series ORDER BY series_key FOR UPDATE`
@@ -577,7 +632,7 @@ export function createMibanSupplierRouter(
               [orderId]
             );
             if (!order) bad("订单不存在");
-            const resolved = resolveSupplierOrderScope(order.ingredients);
+            const resolved = resolveSupplierOrderScope(order.ingredients, resolvedProducts);
             if (
               resolved.kind !== "series" ||
               !series.some(
@@ -632,13 +687,18 @@ export function createMibanSupplierRouter(
     exportOrders: protectedProcedure
       .input(supplierWorkspaceSchema)
       .query(({ input, ctx }) =>
-        transaction(async db => ({
-          csv: supplierOrdersCsv((await workspace(db, ctx.user, input)).orders),
-        }))
+        transaction(async db => {
+          await assertD11CapabilityInTransaction(db, ctx.user, String(input.supplierId), "export");
+          // Masked metadata only. Full receiver export exclusively uses audited mibanPrivacy.export.
+          return { csv: supplierOrdersCsv((await workspace(db, ctx.user, input)).orders) };
+        })
       ),
     fulfillmentPreview: protectedProcedure
       .input(fulfillmentPreviewSchema)
       .mutation(({ input, ctx }) => fulfillment.preview(ctx.user, input)),
+    fulfillmentLatestCorrection: protectedProcedure
+      .input(z.object({ supplierId: idSchema.optional(), orderNo: z.string().trim().min(1).max(32) }))
+      .query(({ input, ctx }) => fulfillment.latestCorrection(ctx.user, input)),
     fulfillmentApply: protectedProcedure
       .input(fulfillmentApplySchema)
       .mutation(({ input, ctx }) => fulfillment.apply(ctx.user, input)),
@@ -670,6 +730,7 @@ export function createMibanSupplierRouter(
             ctx.user,
             input.supplierId
           );
+          await assertD11CapabilityInTransaction(db, ctx.user, String(input.supplierId), "fulfillment");
           if ((ctx.user as SupplierActor).role !== "super_admin" && !supplier.active) forbidden();
         });
         rejectLegacyFulfillment();

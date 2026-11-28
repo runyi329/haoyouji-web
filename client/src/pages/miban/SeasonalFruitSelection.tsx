@@ -1,3 +1,4 @@
+import { useMibanProductCatalog } from "./useMibanProductCatalog";
 import { MibanImage } from "./MibanImage";
 import { Link } from "wouter";
 import { ArrowLeft, ChevronRight, MapPin } from "lucide-react";
@@ -45,6 +46,10 @@ export default function SeasonalFruitSelection() {
     refetchInterval: 60_000,
   });
   const usdtCnyRate = useMibanUsdtCnyRate();
+  const catalog = useMibanProductCatalog();
+  const majiayou = catalog.getProduct("guangfeng-majiayou");
+  const majiayouSkus = majiayou?.skus.filter(sku => sku.active) ?? [];
+  const majiayouMinPrice = majiayouSkus.length ? Math.min(...majiayouSkus.map(sku => sku.priceCny)) : null;
   const pearMinPrice =
     pearSpecs && pearSpecs.length > 0
       ? Math.min(
@@ -54,7 +59,7 @@ export default function SeasonalFruitSelection() {
         )
       : 88;
   const pearExpired = Date.now() >= PEAR_DEADLINE;
-  const majiayouStartingPriceU = cnyToU(19.9, usdtCnyRate);
+  const majiayouStartingPriceU = majiayouMinPrice == null ? null : cnyToU(majiayouMinPrice, usdtCnyRate);
 
   return (
     <div className="min-h-screen bg-[#FAF9F5] pb-8">
@@ -105,7 +110,7 @@ export default function SeasonalFruitSelection() {
                     />
                   </div>
                   <h3 className="mt-1 text-[17px] font-extrabold leading-5 text-[#2E3C30]">
-                    广丰马家柚
+                    {majiayou?.card.title ?? "广丰马家柚"}
                   </h3>
                   <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[#718064]">
                     江西上饶广丰 · 厚皮玫红果肉 · 果实以当季实物为准
@@ -119,7 +124,7 @@ export default function SeasonalFruitSelection() {
                 <div className="mt-3 flex items-end justify-between gap-2">
                   <div className="tabular-nums leading-none">
                     <div className="text-[20px] font-extrabold tracking-[-0.04em] text-[#C65A42]">
-                      {majiayouStartingPriceU.toFixed(2)}
+                      {majiayouStartingPriceU?.toFixed(2) ?? "--"}
                       <span className="ml-0.5 text-[9px] font-bold tracking-normal">
                         USDT
                       </span>
@@ -128,7 +133,7 @@ export default function SeasonalFruitSelection() {
                       </span>
                     </div>
                     <div className="mt-1 text-[10px] font-medium text-[#A39C8C]">
-                      ≈ ¥19.90
+                      ≈ ¥{majiayouMinPrice?.toFixed(2) ?? "--"}
                     </div>
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#F2F4E8] px-2.5 py-1.5 text-[10px] font-bold text-[#52652B]">

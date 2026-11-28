@@ -32,7 +32,7 @@ function reportStartupIssue(kind: string, error: unknown) {
     const payload = JSON.stringify({
       message: `[${kind}] ${normalized.message}`.slice(0, 300),
       stack: normalized.stack?.slice(0, 500),
-      url: window.location.href,
+      url: window.location.pathname,
       userAgent: navigator.userAgent,
       timestamp: new Date().toISOString(),
     });
@@ -148,25 +148,26 @@ const trpcEndpoint = typeof window === "undefined"
   ? "/api/trpc"
   : new URL("/api/trpc", window.location.origin).toString();
 
-const trpcFetch: typeof globalThis.fetch = (input, init) => {
-  // iOS / 微信 WebView 在进程恢复瞬间可能暂时拒绝 localStorage；此时继续
-  // 使用 HttpOnly Cookie 认证，而不是让 fetch 在请求发出前直接失败。
-  let rawToken: string | null = null;
-  try {
-    rawToken = localStorage.getItem('auth-token');
-  } catch (error) {
-    console.warn('[Auth] Unable to read local token; falling back to cookie session.', error);
-  }
-  // 只接受标准 JWT 格式（三段 base64url，不含控制字符/换行）
-  const JWT_RE = /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]*$/;
-  const token = rawToken && JWT_RE.test(rawToken.trim()) ? rawToken.trim() : null;
+let d07Csrf: string | null = null;
+let d07CsrfLoading: Promise<string> | null = null;
+async function d07GetCsrf(): Promise<string> {
+  if (d07Csrf) return d07Csrf;
+  if (!d07CsrfLoading) d07CsrfLoading = fetch(new URL('/api/auth/d07-csrf', window.location.origin), { credentials: 'include', cache: 'no-store' })
+    .then(async response => {
+      if (!response.ok) throw new Error('会话安全验证暂不可用，请从HTTPS正式入口进入');
+      const data = await response.json();
+      if (typeof data.csrf !== 'string') throw new Error('会话安全验证暂不可用');
+      d07Csrf = data.csrf;
+      setTimeout(() => { d07Csrf = null; }, 3600000);
+      return data.csrf;
+    }).finally(() => { d07CsrfLoading = null; });
+  return d07CsrfLoading;
+}
+const trpcFetch: typeof globalThis.fetch = async (input, init) => {
+  // D07: HttpOnly host-only cookie is the browser credential. No JS token mirror.
   const headers = new Headers(init?.headers);
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-    try {
-      document.cookie = `app_session_id=${token}; path=/; max-age=${365 * 24 * 60 * 60}; SameSite=Lax`;
-    } catch (e) {}
-  }
+  headers.delete('Authorization');
+  if (!["GET", "HEAD"].includes((init?.method || "GET").toUpperCase())) headers.set("x-d07-csrf", await d07GetCsrf());
   // 账本页切换到钱包/明细页时，旧页面的卸载清理可能会先移除 sessionStorage。
   // 因此优先使用 URL 中显式携带的 viewAs，确保 /wallet?viewAs=... 请求仍以被查看成员身份读取；
   // 服务端会再次校验真实管理员角色和目标用户，前端参数不能提升权限。
@@ -191,13 +192,6 @@ const trpcFetch: typeof globalThis.fetch = (input, init) => {
   // 不参与认证或授权；服务端仍会校验其归属的真实登录用户。
   try {
     let sessionOwnerId: string | null = null;
-    if (token) {
-      const payloadPart = token.split('.')[1];
-      const encodedPayload = payloadPart ? payloadPart.replace(/-/g, '+').replace(/_/g, '/') : '';
-      const payload = encodedPayload ? JSON.parse(atob(encodedPayload.padEnd(Math.ceil(encodedPayload.length / 4) * 4, '='))) : null;
-      const userId = Number(payload?.userId ?? payload?.sub ?? 0);
-      if (Number.isInteger(userId) && userId > 0) sessionOwnerId = String(userId);
-    }
     if (!sessionOwnerId && viewAsUserId && /^\d+$/.test(viewAsUserId)) sessionOwnerId = viewAsUserId;
     const informationSession = sessionOwnerId
       ? sessionStorage.getItem(`haoyouji-information-collection-session:${sessionOwnerId}`)
@@ -298,11 +292,8 @@ async function bootstrap() {
     restoreToken().catch(() => null),
     new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2_500)),
   ]);
-  if (recovered) {
-    console.log('[Auth] Token 恢复成功，无需重新登录');
-  } else {
-    console.log('[Auth] 未找到有效 token，需要登录');
-  }
+  void recovered; // auth.me, not JavaScript token presence, determines login state.
+
 
   try {
     createRoot(document.getElementById("root")!).render(

@@ -4,13 +4,19 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  mibanLimitedProducts,
   getMibanLimitedProduct,
   getMibanLimitedProductSku,
 } from "../shared/miban-limited-products";
 import {
   formatMibanPaymentSummary,
+  buildMibanPaymentPlan,
   type MibanWalletPaymentQuote,
 } from "../shared/miban-wallet-payment";
+import { buildMibanD20AllocationComposition, signMibanD20AllocationQuote } from "./miban-architecture-d20-cart-allocation";
+import type { MibanD20CartAllocationInput } from "../shared/miban-architecture-d20-cart-allocation";
+import { mtrpc } from "../client/src/pages/miban/mibanTrpc";
+import { trpc } from "../client/src/lib/trpc";
 import {
   calculateBenefits,
   MIBAN_BENEFITS_STOREFRONT,
@@ -24,6 +30,7 @@ import type { BenefitsQuoteInput } from "../client/src/pages/miban/useMibanBenef
 const boundary = vi.hoisted(() => ({
   active: null as any,
   context: null as any,
+  catalogProducts: null as any,
   mutationOptions: null as any,
   pending: false,
   authenticated: true,
@@ -106,6 +113,7 @@ vi.mock("../client/src/pages/miban/mibanTrpc", () => ({
 }));
 vi.mock("../client/src/lib/trpc", () => ({
   trpc: {
+    productBasics: { catalog: { useQuery: () => ({ data: { products: boundary.catalogProducts ?? mibanLimitedProducts, revision: "isolated-catalog-v0" }, isPending: false, isFetching: false, isError: false }) } },
     benefits: { quote: { useQuery: boundary.benefitsQuoteQuery } },
     auth: {
       me: {
@@ -152,6 +160,25 @@ import {
   type LimitedCartItem,
 } from "../client/src/pages/miban/LimitedProductCart";
 
+// Extend only the original external-RPC boundary. D03 storage, D20 hook/math,
+// D36 address validation and every real checkout component remain unmocked.
+const originalMibanUtils = mtrpc.useUtils;
+const originalRootUtils = trpc.useUtils;
+async function fixtureCartAllocation(input: MibanD20CartAllocationInput) {
+  const benefit = boundary.benefitsData ?? fixtureBenefitsQuote();
+  const wallet = input.paymentQuoteToken === boundary.freshQuote?.quoteToken ? boundary.freshQuote : boundary.quote;
+  const plan = buildMibanPaymentPlan(benefit.result.totalCents / 100, wallet, input.paymentAssets.map(row => row.assetCode), input.paymentAssets.find(row => row.assetCode === "CNY")?.amount, Date.now());
+  if (!plan.canPay || JSON.stringify(plan.paymentAssets) !== JSON.stringify(input.paymentAssets)) throw new Error("隔离分账fixture未匹配真实支付计划");
+  const composition = buildMibanD20AllocationComposition(input, benefit.result, boundary.catalogProducts ?? mibanLimitedProducts, plan.deductions);
+  return signMibanD20AllocationQuote(boundary.userId!, input, composition, Date.now() + 60_000, "isolated-d20-test-signing-key-only");
+}
+function fixtureD03Receipt<T extends object>(receipt: T): T & { ownerUserId: string; requestId: string } {
+  const requestId = boundary.mutate.mock.calls.at(-1)?.[0]?.requestId;
+  if (!requestId || !boundary.userId) throw new Error("隔离回执必须对应实际提交和本人账号");
+  // Only add the required RPC envelope. Do not invent/modify child orders, totals,
+  // native payments or mutate the caller's response fixture.
+  return { ...receipt, ownerUserId: String(boundary.userId), requestId };
+}
 const STORAGE_KEY = "miban-limited-product-cart-v1";
 const NOW = Date.parse("2026-11-22T04:00:00.000Z");
 function fixtureBenefitsQuote(
@@ -387,6 +414,12 @@ function openWallet(cart: ReturnType<typeof setupCart>) {
   }
   const element = cart.render();
   expect(walletPopup(element)).toBeDefined();
+  const addressConfirmation = findElement(element, node => typeof node.type === "function" && node.type.name === "MibanArchitectureD36AddressConfirmation");
+  if (addressConfirmation && !addressConfirmation.props.confirmed) {
+    const input = findElement(componentTree(addressConfirmation), node => node.type === "input" && node.props.type === "checkbox");
+    if (input && !input.props.disabled) input.props.onChange({ target: { checked: true } });
+    return cart.render();
+  }
   return element;
 }
 function paymentConfirmButton(cart: ReturnType<typeof setupCart>) {
@@ -629,11 +662,34 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   vi.stubGlobal("React", React);
   const storage = new Map<string, string>();
+  const events = new EventTarget();
   vi.stubGlobal("window", {
     localStorage: {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),
     },
+  });
+  Object.assign(window, {
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    dispatchEvent: events.dispatchEvent.bind(events),
+  });
+  mtrpc.useUtils = () => {
+    const utils = originalMibanUtils();
+    Object.assign(utils.address ?? (utils.address = {}), {
+      confirmCheckout: { fetch: async () => ({ supported: true, version: 1 }) },
+    });
+    Object.assign(utils.limitedProduct ?? (utils.limitedProduct = {}), {
+      cartAllocationQuote: { fetch: fixtureCartAllocation },
+      paymentResult: { fetch: async () => { throw new Error("恢复查询不属于旧首次付款fixture"); } },
+    });
+    return utils;
+  };
+  trpc.useUtils = () => Object.assign(originalRootUtils(), {
+    client: { limitedProduct: {
+      invoiceFavorites: { query: async () => [] },
+      rememberInvoice: { mutate: async () => ({ saved: true }) },
+    } },
   });
   boundary.fetch.mockReset().mockImplementation(() => {
     throw new Error("Unit tests must never call network");
@@ -641,6 +697,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", boundary.fetch);
   boundary.active = null;
   boundary.context = null;
+  boundary.catalogProducts = null;
   boundary.pending = false;
   boundary.authenticated = true;
   boundary.userId = 28;
@@ -776,6 +833,9 @@ describe("cross-brand cart provider and grouped confirmation (no network)", () =
         { ...aloe(), priceCny: 0.07, quantity: 9 },
       ])
     );
+    boundary.catalogProducts = structuredClone(mibanLimitedProducts);
+    boundary.catalogProducts.find((product: any) => product.key === rice().productKey).skus.find((sku: any) => sku.id === rice().skuId).priceCny = 0.29;
+    boundary.catalogProducts.find((product: any) => product.key === aloe().productKey).skus.find((sku: any) => sku.id === aloe().skuId).priceCny = 0.07;
     const cart = setupCart();
     expect(cart.context().totalCny).toBe(1.5);
     const markup = html(cart.open());
@@ -860,6 +920,7 @@ describe("cross-brand cart provider and grouped confirmation (no network)", () =
         "receiverName",
         "receiverPhone",
         "receiverAddress",
+        "shippingPolicyAcknowledged",
         "userNote",
         "cnyAmount",
         "paymentAssets",
@@ -1979,7 +2040,7 @@ describe("truthful aggregate success / native per-order snapshots", () => {
         },
       ],
     };
-    boundary.mutationOptions.onSuccess(response);
+    boundary.mutationOptions.onSuccess(fixtureD03Receipt(response));
     const markup = html(cart.render());
     expect(cart.context().items).toEqual([]);
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toEqual([]);
@@ -2003,10 +2064,10 @@ describe("truthful aggregate success / native per-order snapshots", () => {
   });
   it("continues shopping in the shared selections mall rather than one fixed brand", async () => {
     const cart = await paidCart();
-    boundary.mutationOptions.onSuccess({
+    boundary.mutationOptions.onSuccess(fixtureD03Receipt({
       totalCny: 371,
       orders: [{ orderNo: "UNIT-PAID-ONE" }, { orderNo: "UNIT-PAID-TWO" }],
-    });
+    }));
     const continueShopping = findElement(
       cart.render(),
       node =>
@@ -2018,7 +2079,7 @@ describe("truthful aggregate success / native per-order snapshots", () => {
   });
   it("uses response child totals rather than reconstructing them from submitted cart", async () => {
     const cart = await paidCart();
-    boundary.mutationOptions.onSuccess({
+    boundary.mutationOptions.onSuccess(fixtureD03Receipt({
       totalCny: 370,
       orders: [
         {
@@ -2028,7 +2089,7 @@ describe("truthful aggregate success / native per-order snapshots", () => {
           totalCny: 370,
         },
       ],
-    });
+    }));
     const markup = html(cart.render());
     expect(markup).toContain("已生成 1 张订单");
     expect(markup).toContain("服务端精选名");
@@ -2041,7 +2102,7 @@ describe("truthful aggregate success / native per-order snapshots", () => {
   });
   it("supports legacy orderNo-only response as one order without invented totals/payment", async () => {
     const cart = await paidCart();
-    boundary.mutationOptions.onSuccess({ orderNo: "UNIT-LEGACY" });
+    boundary.mutationOptions.onSuccess(fixtureD03Receipt({ orderNo: "UNIT-LEGACY" }));
     const markup = html(cart.render());
     expect(markup).toContain("已生成 1 张订单");
     expect(markup.match(/aria-label="子订单/g)).toHaveLength(1);
@@ -2055,7 +2116,7 @@ describe("truthful aggregate success / native per-order snapshots", () => {
     "does not fabricate successful orders from incomplete response %j",
     async response => {
       const cart = await paidCart();
-      boundary.mutationOptions.onSuccess(response);
+      boundary.mutationOptions.onSuccess(fixtureD03Receipt(response));
       const markup = html(cart.render());
       expect(markup).toContain("订单结果待核对");
       expect(markup).not.toContain("统一付款成功");
@@ -2071,7 +2132,7 @@ describe("truthful aggregate success / native per-order snapshots", () => {
       walletPayments: [{ assetCode: "USDT", amount: "53.01234567" }],
     };
     const original = JSON.stringify(response);
-    boundary.mutationOptions.onSuccess(response);
+    boundary.mutationOptions.onSuccess(fixtureD03Receipt(response));
     expect(html(cart.render())).toContain("53.01 U");
     expect(JSON.stringify(response)).toBe(original);
   });
@@ -2141,6 +2202,7 @@ describe("AST contract / mobile layout guardrails", () => {
         "receiverName",
         "receiverPhone",
         "receiverAddress",
+        "shippingPolicyAcknowledged",
         "userNote",
       ].sort()
     );

@@ -1,0 +1,23 @@
+/* Only legacy Miban interactive surfaces wired by D37; image/canvas styles stay unchanged. */
+.miban-architecture-d37 :is(button, a, input, select, textarea):focus-visible,
+.miban-architecture-d37:focus-visible {
+  outline: 2px solid #c24f00 !important;
+  outline-offset: 3px;
+}
+.miban-architecture-d37 :is(input, select, textarea) {
+  font-size: 16px !important;
+  min-height: 44px;
+}
+.miban-architecture-d37 :is(button, a) {
+  min-height: 44px;
+}
+.miban-architecture-d37 button {
+  min-width: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .miban-architecture-d37,
+  .miban-architecture-d37 * {
+    animation: none !important;
+    transition-duration: 0s !important;
+  }
+}

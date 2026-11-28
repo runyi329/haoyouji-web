@@ -1,3 +1,4 @@
+import { mibanLimitedProducts, getMibanLimitedProduct } from "../shared/miban-limited-products";
 import React, { type ReactElement, type SyntheticEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
@@ -16,6 +17,9 @@ import { midaniangSelectionAssets } from "../shared/midaniang-selection-assets";
 // transport are isolated. No app/server/router/DB bootstrap or HTTP is executed.
 // Temporary image entries below exist only in this test's in-memory module export;
 // the production manifest is never written or substituted with fixture content.
+vi.mock("../client/src/pages/miban/useMibanProductCatalog", () => ({
+  useMibanProductCatalog: () => ({ products: mibanLimitedProducts, getProduct: getMibanLimitedProduct, ready: true, hasCatalog: true, revision: "isolated-v0", paymentRevision: "isolated-v0:ready" }),
+}));
 const boundary = vi.hoisted(() => ({
   state: null as null | { useState: (initial: unknown) => unknown },
   attention: undefined as undefined | { brandSlug: string; viewCount: number }[],
@@ -534,7 +538,7 @@ describe("lazy routes keep identity, wallet and cart business protections", () =
     expect(payload.properties.filter(ts.isSpreadAssignment).map(node => node.expression.getText(file))).toEqual(["orderInput", "preparedPayment"]);
     const input = walk(file, node => ts.isVariableDeclaration(node) && node.name.getText(file) === "orderInput")[0] as ts.VariableDeclaration;
     const inputFields = (input.initializer as ts.ObjectLiteralExpression).properties.filter(ts.isPropertyAssignment);
-    expect(inputFields.map(node => node.name.getText(file)).sort()).toEqual(["items", "receiverName", "receiverPhone", "receiverAddress", "userNote"].sort());
+    expect(inputFields.map(node => node.name.getText(file)).sort()).toEqual(["items", "receiverName", "receiverPhone", "receiverAddress", "shippingPolicyAcknowledged", "userNote"].sort());
     const handlePay = walk(file, node => ts.isVariableDeclaration(node) && node.name.getText(file) === "handlePay")[0];
     const pay = handlePay.getText(file);
     expect(pay).toContain("await payment.preparePayment()");
@@ -543,11 +547,11 @@ describe("lazy routes keep identity, wallet and cart business protections", () =
     expect(pay.indexOf("await payment.preparePayment()")).toBeLessThan(pay.indexOf("if (!preparedPayment ||"));
     expect(pay.indexOf("if (!preparedPayment ||")).toBeLessThan(pay.indexOf("createOrder.mutate"));
     expect(source).toContain("const checkoutBusy = createOrder.isPending || preparingPayment");
-    for (const guard of ["if (checkoutBusy || submissionGuardRef.current || !benefits.ready", "if (!selectedAddress)", "if (receiverPhoneError)", "if (!payment.canPay)"]) {
+    for (const guard of ["if (!validBenefitCart || checkoutBusy || submissionGuardRef.current || !benefits.ready", "if (!selectedAddress)", "if (receiverPhoneError)", "if (!payment.canPay)"]) {
       expect(pay).toContain(guard);
       expect(pay.indexOf(guard)).toBeLessThan(pay.indexOf("createOrder.mutate"));
     }
-    expect(source).toContain("if (authLoading || checkoutBusy || submissionGuardRef.current) return");
+    expect(source).toContain("if (!validBenefitCart || authLoading || checkoutBusy || submissionGuardRef.current) return");
     expect(source).toContain("if (!isAuthenticated)");
     expect(source).toContain("const payableTotalCny = benefits.totalCny");
     expect(source).toContain("useMibanMixedPayment(payableTotalCny, open && isAuthenticated)");

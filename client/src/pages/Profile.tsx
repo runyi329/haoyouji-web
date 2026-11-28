@@ -1,3 +1,4 @@
+import { D07SessionSecurity } from "@/components/miban-architecture-d07-session-security";
 import React, { useRef, useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
@@ -280,7 +281,8 @@ export default function Profile() {
   // 修改密码mutation
   const changePasswordMutation = trpc.auth.changePassword.useMutation({
     onSuccess: () => {
-      toast.success("密码修改成功");
+      toast.success("密码修改成功，已退出所有设备，请重新登录");
+      void import("@/lib/tokenStorage").then(async ({ clearToken }) => { await clearToken(); window.location.assign("/login"); });
       setIsPasswordDialogOpen(false);
       setPasswordForm({
         currentPassword: "",
@@ -666,6 +668,8 @@ export default function Profile() {
           </div>
         </div>
       </div>
+
+      <D07SessionSecurity />
 
       {/* 帮助与支持 */}
       <div className="px-4 mt-3">

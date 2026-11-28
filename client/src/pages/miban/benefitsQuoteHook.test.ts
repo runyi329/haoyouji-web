@@ -77,6 +77,7 @@ let enabled = true;
 let owner: string | undefined = "28";
 let quantity = 2;
 let productKey = "product";
+let catalogRevision = "catalog1";
 let query: { data?: BenefitQuote; isFetching: boolean; isError: boolean; refetch: ReturnType<typeof vi.fn> };
 const deferred = () => {
   let resolve!: (value: QueryReply) => void;
@@ -85,7 +86,7 @@ const deferred = () => {
 };
 const flush = async () => { for (let step = 0; step < 10; step++) await Promise.resolve(); };
 function createHarness() {
-  const harness = hookHarness(() => useMibanBenefitsQuote({ items: [{ productKey, skuId: "sku", quantity }], mode: "once", enabled, userId: owner }));
+  const harness = hookHarness(() => useMibanBenefitsQuote({ items: [{ productKey, skuId: "sku", quantity }], mode: "once", enabled, userId: owner, catalogRevision }));
   harnesses.push(harness);
   return harness;
 }
@@ -98,7 +99,7 @@ async function readyHarness() {
 }
 beforeEach(() => {
   vi.useFakeTimers(); vi.setSystemTime(NOW);
-  enabled = true; owner = "28"; quantity = 2; productKey = "product";
+  enabled = true; owner = "28"; quantity = 2; productKey = "product"; catalogRevision = "catalog1";
   query = { data: makeQuote(), isFetching: false, isError: false, refetch: vi.fn().mockResolvedValue({ data: makeQuote(), isError: false }) };
   boundary.quoteQuery.mockReset().mockImplementation(() => query);
 });
@@ -196,6 +197,20 @@ describe("real benefits hook async checkout gate (isolated hook/query boundary o
     harness.render();
     expect(harness.render().notice).toContain("再次确认");
     expect(oldClosure.isCurrent(verified!)).toBe(false);
+  });
+  it("catalog shipping/version revision discards async confirmation even when price and items are unchanged", async () => {
+    const harness = await readyHarness();
+    const old = harness.render();
+    const verified = await old.refreshForConfirmation();
+    const request = deferred(); query.refetch.mockReturnValueOnce(request.promise).mockResolvedValue({ data: makeQuote() });
+    const confirmation = harness.render().refreshForConfirmation();
+    catalogRevision = "catalog2-shipping-change";
+    expect(harness.render().ready).toBe(false);
+    expect(old.isCurrent(verified!)).toBe(false);
+    request.resolve({ data: makeQuote() });
+    expect(await confirmation).toBeNull();
+    harness.render(); await flush();
+    expect(harness.render().ready).toBe(true);
   });
   it("backend rejection refresh never triggers another confirmation or order", async () => {
     const harness = await readyHarness();

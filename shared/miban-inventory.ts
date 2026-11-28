@@ -1,0 +1,33 @@
+import { z } from "zod";
+export const MIBAN_INVENTORY_STOREFRONT = "miban-limited" as const;
+export const inventoryIdSchema = z.string().regex(/^[1-9][0-9]{0,19}$/).refine(v => BigInt(v) <= BigInt("18446744073709551615"), "ID超出范围");
+export const inventoryVersionSchema = z.string().regex(/^(0|[1-9][0-9]{0,19})$/).refine(v => BigInt(v) <= BigInt("18446744073709551615"), "版本超出范围");
+export const inventoryKeySchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/);
+const uuid = z.string().uuid().transform(v => v.toLowerCase());
+const note = z.string().trim().min(1).max(500);
+export const inventoryPermissionsSchema = z.object({ canManageInventory: z.boolean(), scopeMode: z.enum(["series", "products"]), productKeys: z.array(inventoryKeySchema).max(500).refine(v => new Set(v).size === v.length) }).strict();
+export type MibanInventoryPermissions = z.infer<typeof inventoryPermissionsSchema>;
+export const defaultMibanInventoryPermissions = (): MibanInventoryPermissions => ({ canManageInventory: false, scopeMode: "products", productKeys: [] });
+export const inventoryScopeSchema = z.object({ storefront: z.literal(MIBAN_INVENTORY_STOREFRONT), supplierId: inventoryIdSchema }).strict();
+const sku = { storefront: z.literal(MIBAN_INVENTORY_STOREFRONT), supplierId: inventoryIdSchema, productKey: inventoryKeySchema, skuId: inventoryKeySchema };
+export const inventoryStockInputSchema = z.object({ ...sku, stockQty: z.number().int().min(-1).max(1000000), expectedStockQty: z.number().int().min(-1).max(2147483647), expectedVersion: inventoryVersionSchema, requestId: uuid, note }).strict();
+export const inventoryRuleInputSchema = z.object({ ...sku, threshold: z.number().int().min(0).max(1000000).nullable(), expectedVersion: inventoryVersionSchema, requestId: uuid, note }).strict();
+export const inventoryGrantInputSchema = z.object({ ...inventoryScopeSchema.shape, permissions: inventoryPermissionsSchema, expectedVersion: inventoryVersionSchema, requestId: uuid, note, confirmFutureProducts: z.boolean().optional() }).strict();
+export const inventoryAuditsInputSchema = z.object({ ...inventoryScopeSchema.shape, productKey: inventoryKeySchema.optional(), skuId: inventoryKeySchema.optional(), beforeId: inventoryIdSchema.optional(), limit: z.number().int().min(1).max(100).default(30) }).strict();
+export type MibanInventoryStockInput = z.infer<typeof inventoryStockInputSchema>;
+export type MibanInventoryRuleInput = z.infer<typeof inventoryRuleInputSchema>;
+export type MibanInventoryGrantInput = z.infer<typeof inventoryGrantInputSchema>;
+export type MibanInventoryScope = z.infer<typeof inventoryScopeSchema>;
+export type MibanInventoryAuditInput = z.infer<typeof inventoryAuditsInputSchema>;
+export type MibanInventoryLowState = "unknown" | "unconfigured" | "unlimited" | "sold_out" | "low" | "normal";
+export function mibanInventoryLowState(stock: number | null, threshold: number | null): MibanInventoryLowState {
+  if (stock === null || !Number.isSafeInteger(stock) || stock < -1 || stock > 2147483647 || (threshold !== null && (!Number.isSafeInteger(threshold) || threshold < 0 || threshold > 1000000))) return "unknown";
+  if (stock === -1) return "unlimited";
+  if (stock === 0) return "sold_out";
+  if (threshold === null) return "unconfigured";
+  return stock <= threshold ? "low" : "normal";
+}
+export type MibanInventorySku = { productKey: string; productName: string; skuId: string; skuName: string; stockQty: number | null; stockVersion: string; threshold: number | null; ruleVersion: string; lowState: MibanInventoryLowState; isActive: boolean; baseActive: boolean; canManageInventory: boolean };
+export type MibanInventoryCatalog = { actorId: string; supplierId: string; skus: MibanInventorySku[]; observedAt: number };
+export type MibanInventoryAudit = { id: string; supplierId: string; productKey: string | null; skuId: string | null; eventType: string; before: unknown; after: unknown; note: string; observedAt: number };
+export type MibanInventoryCommandResult = { success: true; version: string; stockQty?: number; threshold?: number | null };

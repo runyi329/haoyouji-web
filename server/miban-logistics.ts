@@ -4,7 +4,9 @@ import { chmod, mkdir, open, readFile, rename, rm, stat } from "node:fs/promises
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AdminLogisticsFeedback, AdminLogisticsHealth, LogisticsDetails, LogisticsRecord } from "../shared/miban-logistics";
+import type { MibanShipmentCacheOnly } from "../shared/miban-operations-health";
 import { getLogisticsStateLabel } from "../shared/miban-logistics";
+import { D27_TRACKING_PATTERN, getD27SubscriptionEvidence } from "../shared/miban-architecture-d27-logistics";
 import {
   getLogisticsFeedbackMapping,
   queryKuaidi100,
@@ -51,6 +53,8 @@ export interface ShipmentLogisticsInput {
   trackingCompany: string;
   trackingNo: string;
   phone?: string;
+  /** D28 immutable shipping/correction audit fingerprint, server derived only. */
+  shipmentVersion?: string;
 }
 export interface LogisticsConfiguration {
   queryConfigured: boolean;
@@ -79,6 +83,8 @@ export interface LogisticsServiceOptions {
 type SubscriptionStatus = LogisticsDetails["subscriptionStatus"];
 interface CacheEntry {
   version: 1;
+  shipmentVersion?: string;
+  callbackReceivedAt?: number | null;
   carrierCode: string;
   trackingNo: string;
   state: string | null;
@@ -107,6 +113,7 @@ interface Shipment {
   id: string;
   phone?: string;
   phoneHash: string;
+  shipmentVersion?: string;
 }
 
 function runtimeConfiguration(): LogisticsConfiguration {
@@ -173,6 +180,7 @@ function normalizedPhone(value: unknown): string | undefined {
 function freshEntry(shipment: Shipment): CacheEntry {
   return {
     version: 1, carrierCode: shipment.carrierCode, trackingNo: shipment.trackingNo,
+    ...(shipment.shipmentVersion ? { shipmentVersion: shipment.shipmentVersion } : {}), callbackReceivedAt: null,
     state: null, records: [], updatedAt: null, source: null,
     lastQueryAttemptAt: null, queryPhoneHash: null, queryError: null, queryCode: null,
     subscription: { status: "disabled", salt: null, lastAttemptAt: null, phoneHash: null, message: null, code: null },
@@ -209,11 +217,18 @@ export function createLogisticsService(options: LogisticsServiceOptions = {}) {
     if (!HEX_ID.test(id)) throw new Error("Invalid shipment cache id");
     return join(storageDir, `${id}${suffix}`);
   }
-  async function readCache(id: string): Promise<CacheEntry | null> {
+  async function readCache(id: string, maxBytes?: number): Promise<CacheEntry | null> {
     let text: string;
     try {
-      const file = await open(filePath(id, ".json"), constants.O_RDONLY | constants.O_NOFOLLOW);
-      try { text = await file.readFile("utf8"); } finally { await file.close(); }
+      const file = await open(filePath(id, ".json"), constants.O_RDONLY | constants.O_NOFOLLOW | (maxBytes === undefined ? 0 : constants.O_NONBLOCK));
+      try {
+        if (maxBytes !== undefined) {
+          const info = await file.stat();
+          if (!info.isFile() || info.size > maxBytes) throw new Error("Invalid logistics cache size");
+        }
+        text = await file.readFile("utf8");
+        if (maxBytes !== undefined && Buffer.byteLength(text, "utf8") > maxBytes) throw new Error("Invalid logistics cache size");
+      } finally { await file.close(); }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;
@@ -221,7 +236,10 @@ export function createLogisticsService(options: LogisticsServiceOptions = {}) {
     // Fail closed on corrupt storage instead of bypassing persisted attempt limits.
     const value: unknown = JSON.parse(text);
     if (!isObject(value) || value.version !== 1 || typeof value.carrierCode !== "string" ||
-        typeof value.trackingNo !== "string" || hash(value.carrierCode + value.trackingNo) !== id ||
+        typeof value.trackingNo !== "string" ||
+        (value.shipmentVersion !== undefined && (typeof value.shipmentVersion !== "string" || !HEX_ID.test(value.shipmentVersion))) ||
+        (value.callbackReceivedAt !== undefined && value.callbackReceivedAt !== null && (typeof value.callbackReceivedAt !== "number" || !Number.isSafeInteger(value.callbackReceivedAt) || value.callbackReceivedAt < 0)) ||
+        hash(value.carrierCode + value.trackingNo + (value.shipmentVersion ? ":d28:" + value.shipmentVersion : "")) !== id ||
         !isObject(value.subscription) || !["disabled", "pending", "active", "shutdown", "abort", "error"].includes(String(value.subscription.status)) ||
         (value.state !== null && (typeof value.state !== "string" || !/^\d{1,4}$/.test(value.state))) ||
         parseRecords(value.records) === null ||
@@ -402,14 +420,16 @@ export function createLogisticsService(options: LogisticsServiceOptions = {}) {
     const trackingCompany = typeof input.trackingCompany === "string" ? input.trackingCompany.trim() : "";
     const trackingNo = typeof input.trackingNo === "string" ? input.trackingNo.trim() : "";
     const carrierCode = provider.resolveCarrierCode(trackingCompany);
-    const message = !trackingNo ? "暂无运单号，请联系商家核对发货信息" : !/^[A-Za-z0-9-]{1,64}$/.test(trackingNo) ?
-      "运单号格式不正确，请联系商家核对" : !carrierCode ? "暂不支持该快递公司，请联系商家核对" : null;
+    const message = !trackingNo ? "暂无运单号，请联系商家核对发货信息" : !D27_TRACKING_PATTERN.test(trackingNo) ?
+      "运单号格式不正确或超出站内6—32字符查件范围，请人工查件或联系商家核对" : !carrierCode ? "暂不支持该快递公司，请联系商家核对" : null;
     if (message || !carrierCode) return {
       trackingCompany, trackingNo, carrierCode, state: null, stateLabel: getLogisticsStateLabel(null), records: [],
       updatedAt: null, source: null, stale: true, message, subscriptionStatus: "disabled", canRetryAt: null,
     };
     const phone = normalizedPhone(input.phone);
-    return { trackingCompany, trackingNo, carrierCode, id: hash(carrierCode + trackingNo), ...(phone ? { phone } : {}), phoneHash: hash(phone ?? "") };
+    if (input.shipmentVersion !== undefined && !HEX_ID.test(input.shipmentVersion)) throw new Error("Invalid shipment version");
+    const shipmentVersion = input.shipmentVersion;
+    return { trackingCompany, trackingNo, carrierCode, id: hash(carrierCode + trackingNo + (shipmentVersion ? ":d28:" + shipmentVersion : "")), ...(shipmentVersion ? { shipmentVersion } : {}), ...(phone ? { phone } : {}), phoneHash: hash(phone ?? "") };
   }
   function details(shipment: Shipment, entry: CacheEntry, messageOverride?: string): LogisticsDetails {
     const time = now();
@@ -425,6 +445,7 @@ export function createLogisticsService(options: LogisticsServiceOptions = {}) {
       stale: entry.state !== "3" && (!entry.updatedAt || Boolean(entry.queryError) || time - Date.parse(entry.updatedAt) >= LOGISTICS_MIN_INTERVAL_MS),
       message: messageOverride ?? entry.queryError ?? (enabled ? entry.subscription.message : null),
       subscriptionStatus: enabled ? entry.subscription.status : "disabled",
+      subscriptionEvidence: getD27SubscriptionEvidence(entry.subscription.status, Boolean(entry.lastCallbackDigest) && ["active", "shutdown"].includes(entry.subscription.status)),
       canRetryAt: retries.length ? new Date(Math.max(...retries)).toISOString() : null,
     };
   }
@@ -517,6 +538,8 @@ export function createLogisticsService(options: LogisticsServiceOptions = {}) {
       const feedback = getLogisticsFeedbackMapping("subscription", result.ok && result.code === "200" ? "200" : result.ok || result.code === "200" ? "INVALID_RESPONSE" : result.code);
       await recordFeedback("subscription", feedback.code, shipment);
       subscription.code = feedback.code;
+      // Legacy active remains compatible: accepted/duplicate is only awaiting verified callback.
+      // subscriptionEvidence is authoritative for the interface; never claim delivery here.
       subscription.status = feedback.code === "200" || feedback.code === "501" ? "active" : "error";
       subscription.message = feedback.message;
       await writeCache(shipment.id, entry);
@@ -562,6 +585,7 @@ export function createLogisticsService(options: LogisticsServiceOptions = {}) {
           entry.subscription.message = null;
         }
       }
+      entry.callbackReceivedAt = now();
       entry.lastCallbackDigest = digest;
       entry.callbackDigests = [...entry.callbackDigests.slice(-127), digest];
       await writeCache(input.id, entry);
@@ -571,14 +595,59 @@ export function createLogisticsService(options: LogisticsServiceOptions = {}) {
     });
   }
 
-  return { getShipmentLogistics, subscribeShipmentLogistics, acceptLogisticsCallback, getLogisticsConfigurationStatus, getLogisticsServiceHealth };
+  /** Caller authorizes before private IO. No mkdir, locks, writes, provider or subscription. */
+  async function getShipmentLogisticsCacheOnly(input: Pick<ShipmentLogisticsInput, "trackingCompany" | "trackingNo" | "shipmentVersion">): Promise<MibanShipmentCacheOnly> {
+    if (input.shipmentVersion) return (await getShipmentD28Evidence({ ...input, shipmentVersion: input.shipmentVersion })).cache;
+    const observedAt = now();
+    const trackingNo = typeof input.trackingNo === "string" ? input.trackingNo.trim() : "";
+    const carrierCode = typeof input.trackingCompany === "string" ? resolveCarrierCode(input.trackingCompany.trim()) : null;
+    const empty: MibanShipmentCacheOnly = {
+      state: "unknown", observedAt, sourceAt: null, source: null, stale: true,
+      carrierCode, trackingNoMasked: /^[A-Za-z0-9-]{1,64}$/.test(trackingNo) ? `****${trackingNo.slice(-4)}` : null,
+      carrierState: null, carrierStateLabel: getLogisticsStateLabel(null), exception: false,
+    };
+    if (!carrierCode || !/^[A-Za-z0-9-]{1,64}$/.test(trackingNo)) return empty;
+    try {
+      const entry = await readCache(hash(carrierCode + trackingNo), 1024 * 1024);
+      if (!entry || entry.carrierCode !== carrierCode || entry.trackingNo !== trackingNo || !entry.source || !entry.updatedAt || !entry.records.length || entry.state === null) return empty;
+      const sourceAt = Date.parse(entry.updatedAt);
+      if (sourceAt > observedAt) return empty;
+      const stale = entry.state !== "3" && (Boolean(entry.queryError) || observedAt - sourceAt >= LOGISTICS_MIN_INTERVAL_MS);
+      return { ...empty, state: "known", sourceAt, source: entry.source, stale,
+        carrierState: entry.state, carrierStateLabel: getLogisticsStateLabel(entry.state),
+        exception: !stale && ["2", "13", "14"].includes(entry.state) };
+    } catch { return { ...empty, state: "error" }; }
+  }
+
+  /** D28 trusted current-version cache only. Never reads a legacy or another version's file. */
+  async function getShipmentD28Evidence(input: ShipmentLogisticsInput & { shipmentVersion: string }): Promise<import("../shared/miban-architecture-d28").D28CacheEvidence> {
+    const shipment = inputShipment(input), observedAt = now();
+    const empty: import("../shared/miban-architecture-d28").D28CacheEvidence = {
+      cache: { state: "unknown", observedAt, sourceAt: null, source: null, stale: true, carrierCode: "carrierCode" in shipment ? shipment.carrierCode : null, trackingNoMasked: null, carrierState: null, carrierStateLabel: getLogisticsStateLabel(null), exception: false },
+      queryCode: null, subscriptionCode: null, subscriptionStatus: "disabled", callbackReceivedAt: null,
+    };
+    if (!("id" in shipment) || !HEX_ID.test(input.shipmentVersion)) return empty;
+    try {
+      const entry = await readCache(shipment.id, 1024 * 1024);
+      if (!entry || entry.shipmentVersion !== input.shipmentVersion) return empty;
+      const evidence = { ...empty, queryCode: entry.queryCode ?? null, subscriptionCode: entry.subscription.code ?? null, subscriptionStatus: entry.subscription.status, callbackReceivedAt: entry.callbackReceivedAt ?? null };
+      if (!entry.source || !entry.updatedAt || !entry.records.length || entry.state === null) return evidence;
+      const sourceAt = Date.parse(entry.updatedAt);
+      if (!Number.isSafeInteger(sourceAt) || sourceAt > observedAt) return evidence;
+      const stale = entry.state !== "3" && (Boolean(entry.queryError) || observedAt - sourceAt >= LOGISTICS_MIN_INTERVAL_MS);
+      return { ...evidence, cache: { ...evidence.cache, state: "known", sourceAt, source: entry.source, stale, trackingNoMasked: `****${entry.trackingNo.slice(-4)}`, carrierState: entry.state, carrierStateLabel: getLogisticsStateLabel(entry.state), exception: !stale && ["2", "4", "6", "13", "14"].includes(entry.state) } };
+    } catch { return { ...empty, cache: { ...empty.cache, state: "error" } }; }
+  }
+  return { getShipmentLogistics, subscribeShipmentLogistics, acceptLogisticsCallback, getLogisticsConfigurationStatus, getLogisticsServiceHealth, getShipmentLogisticsCacheOnly, getShipmentD28Evidence };
 }
 
 // Lazy singleton: importing this module performs no request, filesystem write, or credential lookup.
 let runtimeService: ReturnType<typeof createLogisticsService> | undefined;
 const runtime = () => runtimeService ??= createLogisticsService();
+export const getShipmentD28Evidence = (input: ShipmentLogisticsInput & { shipmentVersion: string }) => runtime().getShipmentD28Evidence(input);
 export const getShipmentLogistics = (input: ShipmentLogisticsInput) => runtime().getShipmentLogistics(input);
 export const subscribeShipmentLogistics = (input: ShipmentLogisticsInput) => runtime().subscribeShipmentLogistics(input);
 export const acceptLogisticsCallback = (input: { id: string; param: string; sign: string }) => runtime().acceptLogisticsCallback(input);
 export const getLogisticsConfigurationStatus = () => runtime().getLogisticsConfigurationStatus();
 export const getLogisticsServiceHealth = (): Promise<AdminLogisticsHealth> => runtime().getLogisticsServiceHealth();
+export const getShipmentLogisticsCacheOnly = (input: Pick<ShipmentLogisticsInput, "trackingCompany" | "trackingNo" | "shipmentVersion">): Promise<MibanShipmentCacheOnly> => runtime().getShipmentLogisticsCacheOnly(input);

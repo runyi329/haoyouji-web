@@ -56,6 +56,7 @@ class Harness {
           b.snapshots.push({ id: b.snapshots.length + 1, order_id: args[0], user_id: args[1], asset_code: args[2], amount: args[3], price_cny: args[4], price_usdt: args[5], cny_value: args[6], quoted_at: args[7], refunded: 0 });
           return [{ insertId: b.snapshots.length }];
         }
+        if(sql.startsWith("SELECT execution_id FROM miban_aftersale_item_refund_executions"))return [[]];
         if (sql.startsWith("SELECT * FROM miban_order_wallet_payments")) return [b.snapshots.filter((r: any) => args.includes(r.order_id)).sort((a: any, c: any) => a.asset_code.localeCompare(c.asset_code))];
         if (sql.startsWith("UPDATE miban_order_wallet_payments")) { const r = b.snapshots.find((r: any) => r.id === args[2]); if (!r || r.refunded) return [{ affectedRows: 0 }]; r.refunded = 1; return [{ affectedRows: 1 }]; }
         if (sql.startsWith("SELECT * FROM miban_orders")) return [b.orders[args[0]] ? [b.orders[args[0]]] : []];
@@ -249,8 +250,14 @@ describe("readonly compatibility and trusted plans", () => {
     expect(source.match(/if \(payment\) await debitMibanWalletPayment/g)).toHaveLength(3);
     expect(source.match(/else await debitGlobalWallet/g)).toHaveLength(3);
     expect(source).toContain("walletPaymentQuote: protectedProcedure.query");
+    expect(source).toContain('import { mibanProtectedProcedure as protectedProcedure } from "./miban-execution-identity"');
     expect(source).toContain("if (Number((claimed as any).affectedRows) !== 1) continue");
-    expect(source).toContain("sql`${mibanOrders.status} <> 'cancelled'`");
+    const inventory = readFileSync(new URL("./miban-inventory-safety.ts", import.meta.url), "utf8");
+    expect(source).toContain("await updateMibanAdminOrderStatusInTransaction(conn as any, id, status, adminNote)");
+    expect(inventory).toContain('const allowed: Record<string, string[]> = { pending: ["pending", "confirmed"], confirmed: ["confirmed", "packing"], packing: ["packing"] }');
+    expect(inventory).toContain("WHERE id = ? AND status = ?");
+    expect(inventory).toContain('args.push(orderId, order.status)');
+    expect(inventory).toContain('if (Number(updated?.affectedRows) !== 1) conflict');
     expect(source).not.toContain("if (deductUsdt > 0.000001)");
   });
 });

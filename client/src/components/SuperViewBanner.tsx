@@ -64,7 +64,7 @@ export function SuperViewBanner() {
         boxShadow: "0 -2px 8px rgba(0,0,0,0.15)",
       }}
     >
-      <span>超级视角模式中</span>
+      <span role="status">只读支持模式 · 保留真实操作者 · 交易请本人登录</span>
       <button
         onClick={handleReturn}
         disabled={switchBackMutation.isPending}

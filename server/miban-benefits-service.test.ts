@@ -75,6 +75,7 @@ function dbRow(r: Rule) {
 }
 class FakeDB {
   calls: Array<{ sql: string; values: any[] }> = [];
+  basics: any[] = [];
   rules: any[] = [];
   requests: any[] = [];
   usages: any[] = [];
@@ -132,6 +133,11 @@ class FakeDB {
           .filter(r => r.user_id === values[1] && values[0] === STORE)
           .map(r => ({ ...r })),
       ];
+    if (sql.includes("FROM miban_product_basics")) {
+      expect(sql.trim()).toMatch(/^SELECT /);
+      expect(values).toEqual([STORE]);
+      return [this.basics.map(row => ({ ...row }))];
+    }
     if (sql.includes("FROM miban_limited_sku_state"))
       return [this.states.map(s => ({ ...s }))];
     if (sql.includes("SELECT * FROM miban_benefit_requests"))

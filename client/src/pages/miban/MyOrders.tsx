@@ -1,3 +1,4 @@
+import { D35ReadStatus } from "@/components/miban-architecture-d35-read-status";
 import { MibanImage } from "./MibanImage";
 // @ts-nocheck
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -9,6 +10,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import {
+  Bell,
   Package,
   BookOpen,
   Heart,
@@ -32,14 +34,25 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { D37Dialog, D37LiveStatus } from "@/components/miban-architecture-d37-accessibility";
 import AddressBook from "./AddressBook";
 import LogisticsDetails from "./LogisticsDetails";
-import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
+import { MibanD39OrderImageDownload } from "@/components/miban-architecture-d39-OrderImageDownload";
+import { MibanD39ReorderButton } from "./miban-architecture-d39-ReorderButton";
 import { getMibanOrderWalletPaymentSummary } from "@shared/miban-wallet-payment";
 import type { mibanOrders } from "../../../../drizzle/schema";
 import { MibanOrderInvoiceDetails, type MibanInvoiceRequest } from "./MibanOrderInvoiceDetails";
 import { MibanOrderBenefitsDetails } from "./MibanOrderBenefitsDetails";
+import { D17OrderArchive } from "./MibanArchitecture-d17-Archive";
 import MyBenefits from "./MyBenefits";
+import MibanAftersalePanel, { MibanAftersaleApplication, MibanAftersaleItemsPanel } from "./MibanAftersalePanel";
+import { D05ProblemForm, D05ProblemsPanel, D05CasesIndex } from "./miban-architecture-d05-problems";
+import { canOpenAftersale, canRequestUnshippedRefund } from "./mibanAftersaleState";
+import { MibanSellerInfo } from "./MibanSellerInfo";
+import D30DispatchPanel from "./miban-architecture-d30-DispatchPanel";
+import MibanNotificationInbox from "./MibanNotificationInbox";
+import { MibanArchitectureD04ReceiptSource } from "./MibanArchitectureD04Receipt";
+import { MibanOperationFocusNotice, resolveMibanOperationFocus } from "./mibanOperationFocus";
 type OrderItem = Omit<typeof mibanOrders.$inferSelect, "ingredients"> & {
   ingredients: (typeof mibanOrders.$inferSelect)["ingredients"] | string | null;
   trackingNumber?: string | null;
@@ -61,7 +74,7 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
   confirmed: { label: "已确认", color: "text-white bg-blue-600" },
   packing: { label: "打包中", color: "text-white bg-purple-600" },
   shipped: { label: "已发货", color: "text-white bg-green-600" },
-  delivered: { label: "已送达", color: "text-white bg-gray-600" },
+  delivered: { label: "已确认收货", color: "text-white bg-gray-600" },
   cancelled: { label: "已取消", color: "text-white bg-red-600" },
 };
 
@@ -69,7 +82,7 @@ const PERSONAL_ORDER_STATUS_TABS = [
   { value: "all", label: "全部" },
   { value: "pending", label: "待发货" },
   { value: "shipped", label: "已发货" },
-  { value: "delivered", label: "已收货" },
+  { value: "delivered", label: "已确认收货" },
   { value: "cancelled", label: "已取消" },
 ] as const;
 
@@ -123,43 +136,34 @@ function getPersonalOrderSearchText(order: Record<string, any>) {
 }
 
 // ─── 我的订单 Tab ─────────────────────────────────────────────────────────────
-function OrdersTab() {
+function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; onClearFocus?: () => void }) {
   const { isAuthenticated, user } = useAuth();
   const [, navigate] = useLocation();
   const orderCardRefs = useRef(new Map<number, { current: HTMLDivElement | null }>());
+  const d05Search = useSearch();
+  const [d05IndexFocus, setD05IndexFocus] = useState<{ id: string; orderNo: string; source: "items" | "current" | "legacy" } | null>(null);
   const getOrderCardRef = (orderId: number) => {
     if (!orderCardRefs.current.has(orderId)) orderCardRefs.current.set(orderId, { current: null });
     return orderCardRefs.current.get(orderId)!;
   };
-  const {
-    data: orders,
-    isLoading,
-    isError,
-    refetch: refetchOrders,
-  } = mtrpc.order.myOrders.useQuery(undefined, { enabled: isAuthenticated });
+  const ordersQuery = mtrpc.order.myOrders.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: orders, isLoading, isError, refetch: refetchOrders } = ordersQuery;
   const confirmMutation = mtrpc.order.confirmReceipt.useMutation({
     onSuccess: () => {
-      toast.success("确认收货成功！");
+      toast.success("确认收货成功！"); setAnnouncement("确认收货成功！");
       refetchOrders();
     },
-    onError: (e: any) => toast.error(e.message ?? "操作失败"),
+    onError: (e: any) => { setAnnouncement(e.message ?? "操作失败"); toast.error(e.message ?? "操作失败"); },
   });
   const updateAddressMutation = mtrpc.order.updateAddress.useMutation({
     onSuccess: () => {
-      toast.success("地址修改成功！");
+      toast.success("地址修改成功！"); setAnnouncement("地址修改成功！");
       refetchOrders();
       setEditAddressOrderId(null);
     },
-    onError: (e: any) => toast.error(e.message ?? "修改失败"),
+    onError: (e: any) => { setAnnouncement(e.message ?? "修改失败"); toast.error(e.message ?? "修改失败"); },
   });
-  // 售后申请
-  const aftersaleMut = mtrpc.aftersale.submit.useMutation({
-    onSuccess: () => {
-      toast.success("售后申请已提交，客服将尽快处理");
-      setAftersaleOrderId(null);
-    },
-    onError: (e: any) => toast.error(e.message ?? "申请失败"),
-  });
+  const [announcement, setAnnouncement] = useState("");
   const [now, setNow] = useState(Date.now());
   const [showPrivacy, setShowPrivacy] = useState(true);
   const [editAddressOrderId, setEditAddressOrderId] = useState<number | null>(
@@ -168,13 +172,15 @@ function OrdersTab() {
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
   const [editAddress, setEditAddress] = useState("");
-  // 售后申请弹窗
-  const [aftersaleOrderId, setAftersaleOrderId] = useState<number | null>(null);
-  const [aftersaleOrderNo, setAftersaleOrderNo] = useState<string>("");
-  const [aftersaleType, setAftersaleType] = useState<
-    "refund" | "exchange" | "complaint"
-  >("refund");
-  const [aftersaleReason, setAftersaleReason] = useState<string>("");
+  const [aftersaleOrder, setAftersaleOrder] = useState<{ id: number; orderNo: string; status: string } | null>(null);
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id || isError) { setD05IndexFocus(null); return; }
+    const params = new URLSearchParams(d05Search);
+    const id = params.get("d05OrderId"), source = params.get("d05Source");
+    if (!id || !["items", "current", "legacy"].includes(source ?? "")) return;
+    const owned = orders?.find((order: { id: number; userId: number }) => String(order.id) === id && order.userId === user.id);
+    if (owned) setD05IndexFocus({ id, orderNo: owned.orderNo, source: source as "items" | "current" | "legacy" });
+  }, [d05Search, orders, user?.id, isAuthenticated, isError]);
   // ⚠️ 必须在所有条件性 return 之前声明，否则违反 React hooks 规则
   const [expandedLogistics, setExpandedLogistics] = useState<Set<number>>(new Set());
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
@@ -196,18 +202,19 @@ function OrdersTab() {
 
   if (isLoading)
     return (
-      <div className="space-y-3">
+      <div className="miban-architecture-d37 space-y-3" aria-busy="true">
+        <D37LiveStatus>订单加载中</D37LiveStatus>
         {Array.from({ length: 3 }).map((_, i) => (
           <Skeleton key={i} className="h-28 rounded-2xl" />
         ))}
       </div>
     );
 
-  if (isError && !orders)
+  if (isError || orders === undefined)
     return (
       <div className="flex flex-col items-center py-16 text-center">
         <Package className="w-10 h-10 mb-3 text-gray-300" />
-        <p className="text-[13px] text-gray-500 mb-5">订单加载失败，请重试</p>
+        <p role="alert" className="text-[13px] text-gray-500 mb-5">订单加载失败，请重试</p>
         <button
           onClick={() => refetchOrders()}
           className="px-6 py-3 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-transform"
@@ -219,7 +226,7 @@ function OrdersTab() {
     );
 
   // 只统计本人接口返回的订单；订阅每一期都是一笔，不以折叠卡片数或商品件数计数。
-  const allOrders = orders ?? [];
+  const allOrders = (orders ?? []).filter((order: OrderItem) => focusedOrderId === undefined || order.id === focusedOrderId);
   const searchTerms = normalizeOrderKeyword(searchText).trim().split(/\s+/).filter(Boolean);
   const hasSearch = searchTerms.length > 0;
   const matchingOrders = hasSearch ? allOrders.filter((order: OrderItem) => {
@@ -301,7 +308,7 @@ function OrdersTab() {
       (shippedAt ? shippedAt + 30 * 24 * 60 * 60 * 1000 : null);
     const msLeft = confirmDeadline ? Math.max(0, confirmDeadline - now) : 0;
     const totalMinutes = Math.floor(msLeft / (1000 * 60));
-    const daysLeft = Math.min(30, Math.floor(totalMinutes / (60 * 24)));
+    const daysLeft = Math.floor(totalMinutes / (60 * 24));
     const hoursLeft = Math.floor((totalMinutes % (60 * 24)) / 60);
     const minsLeft = totalMinutes % 60;
     const countdownText =
@@ -311,7 +318,7 @@ function OrdersTab() {
           : hoursLeft > 0
             ? `${hoursLeft}小时${minsLeft}分后自动确认`
             : `${minsLeft}分钟后自动确认`
-            : "即将自动确认收货";
+            : "收货期限已到；存在争议或核对异常时不会自动确认";
     const ingredients: any[] = (() => {
       try {
         return JSON.parse(order.ingredients as string ?? "[]");
@@ -347,24 +354,17 @@ function OrdersTab() {
     const singleLine = limitedProductLines.length === 1 ? limitedProductLines[0] : null;
     const singleQuantity = Number(singleLine?.quantity ?? 0);
     const singleUnit = singleLine?.unitLabel || "件";
-    // 再来一单只进入商品/下单页面，用户仍需重新确认数量、地址与支付。
-    const reorderHref = singleLine?.productKey
-      ? `/p/proj_hzxm2t/limited/${encodeURIComponent(singleLine.productKey)}${singleLine.skuId ? `?sku=${encodeURIComponent(singleLine.skuId)}` : ""}`
-      : isLimitedProduct ? "/p/proj_hzxm2t/limited"
-      : String(order.recipeName ?? "").includes("天桂梨") ? "/p/proj_hzxm2t/pear/tiangui"
-      : "/p/proj_hzxm2t/diy";
+    // D39只重建待复核草稿，不沿用地址或再次付款。
     const renderReorderButton = () => (
-      <button
-        data-card-export-hide="true"
-        onClick={() => navigate(reorderHref)}
+      <MibanD39ReorderButton
+        orderIds={[String(order.id)]}
         className="flex h-7 items-center justify-center rounded-[3px] bg-emerald-600 px-2.5 text-[11px] font-semibold text-white max-[360px]:px-1.5"
-      >
-        再来一单
-      </button>
+      />
     );
     const renderSaveImageButton = () => (
       <span data-card-export-hide="true" className="inline-flex shrink-0 [&>button]:rounded-[3px] [&>button]:text-[11px] [&>button]:px-1.5 [&>button]:gap-0.5 [&>button>svg]:h-3 [&>button>svg]:w-3 [&>button]:!bg-violet-600 [&>button]:!text-white [&>button]:!border-0">
-        <OrderCardImageDownload
+        <MibanD39OrderImageDownload
+          privateFields={{ receiverName: order.receiverName || "未填写收货人", receiverPhone: order.receiverPhone || "", receiverAddress: dedupeAddress(order.receiverAddress || "") || "未填写收货地址", userNote: order.userNote || "" }}
           targetRef={getOrderCardRef(order.id)}
           currentUser={user}
           orderNo={order.orderNo || order.id}
@@ -586,8 +586,8 @@ function OrdersTab() {
                 </button>
               </span>
               <span className="min-w-0 break-words text-right font-semibold text-gray-700">
-                {order.receiverName || "未填写收货人"}
-                {order.receiverPhone && <span className="ml-2">
+                <span data-d39-private="receiverName">{order.receiverName || "未填写收货人"}</span>
+                {order.receiverPhone && <span data-d39-private="receiverPhone" className="ml-2">
                   {showPrivacy
                     ? (order.receiverPhone ?? "").replace(
                         /(\d{3})\d{4}(\d{4})/,
@@ -599,7 +599,7 @@ function OrdersTab() {
             </div>
             <div className="grid grid-cols-[58px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-4">
               <span className="font-medium text-gray-400">收货地址</span>
-              <span className="min-w-0 break-words text-right font-semibold text-gray-700">
+              <span data-d39-private="receiverAddress" className="min-w-0 break-words text-right font-semibold text-gray-700">
                 {showPrivacy
                   ? (() => {
                       const a = dedupeAddress(order.receiverAddress ?? "");
@@ -612,7 +612,7 @@ function OrdersTab() {
             {order.userNote && (
               <div className="grid grid-cols-[58px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-4">
                 <span className="font-medium text-gray-400">订单备注</span>
-                <span className="min-w-0 break-words text-right font-medium text-amber-700">{order.userNote}</span>
+                <span data-d39-private="userNote" className="min-w-0 break-words text-right font-medium text-amber-700">{order.userNote}</span>
               </div>
             )}
           </div>
@@ -632,14 +632,19 @@ function OrdersTab() {
             </div>
           </div>
 
+          <div data-d39-export-exclude="true">
+          <MibanSellerInfo orderId={order.id} />
+          {user?.id === order.userId && <D30DispatchPanel key={`d30-buyer:${user.id}:${order.id}`} orderId={String(order.id)} />}
           <MibanOrderBenefitsDetails order={order} />
+          <D17OrderArchive key={`d17-order:${order.id}`} orderId={String(order.id)} />
           <MibanOrderInvoiceDetails invoiceRequest={order.invoiceRequest} />
+          </div>
 
           <div className="flex items-stretch justify-between gap-2 border-t border-gray-100 pt-2.5">
             <div className="min-w-0 flex-1 space-y-1 text-[11px] leading-4">
               <div className="grid grid-cols-[48px_minmax(0,1fr)] items-start gap-x-2">
                 <span className="font-medium text-gray-400">订单号</span>
-                <span className="min-w-0 break-all text-right font-semibold text-gray-600">{order.orderNo || `#${order.id}`}</span>
+                <span data-d39-private="orderNo" className="min-w-0 break-all text-right font-semibold text-gray-600">{order.orderNo || `#${order.id}`}</span>
               </div>
               <div className="grid grid-cols-[48px_minmax(0,1fr)] items-start gap-x-2">
                 <span className="font-medium text-gray-400">下单人</span>
@@ -649,7 +654,7 @@ function OrdersTab() {
                   ) : (
                     <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-400"><User className="h-2.5 w-2.5" /></span>
                   )}
-                  <span className="min-w-0 break-words text-right">
+                  <span data-d39-private="ordererName" className="min-w-0 break-words text-right">
                     {ordererName}
                     {ordererUsername && ordererUsername !== ordererName && (
                       <span className="font-normal text-gray-400">{`（${ordererUsername}）`}</span>
@@ -672,6 +677,7 @@ function OrdersTab() {
             )}
           </div>
 
+          <MibanArchitectureD04ReceiptSource order={order} />
           {/* ── 物流信息 ── */}
           {hasTracking ? (
             <div data-card-export-hide="true" className="min-w-0 border-t border-gray-100 pt-2">
@@ -791,8 +797,8 @@ function OrdersTab() {
             </div>
           )}
 
-          {/* ── 去评价（已送达状态；静态限时商品首发暂不开评价） ── */}
-          {order.status === "delivered" && !isLimitedProduct && (
+          {/* D33: server resolves frozen product lines; old unknown orders remain read-only history. */}
+          {order.status === "delivered" && (
             <div data-card-export-hide="true" className="pt-2 border-t border-gray-100 flex justify-end">
               <button
                 onClick={() => {
@@ -805,22 +811,21 @@ function OrdersTab() {
               </button>
             </div>
           )}
-          {/* ── 申请售后（已发货/已送达状态） ── */}
+          <div data-card-export-hide="true" className="border-t border-gray-100 pt-2">
+            <details><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-orange-700">向平台提交非资金问题（所有本人订单）</summary>
+              <D05ProblemForm key={`d05-order:${user?.id}:${order.id}`} orderId={String(order.id)} />
+            </details>
+          </div>
+          {/* 售后独立一行，360px 下不挤压原地址 / 再购 / 保存图片按钮。 */}
+          {canOpenAftersale(order.status) && (
+            <div data-card-export-hide="true" className="border-t border-gray-100 pt-2">
+              <button type="button" onClick={() => setAftersaleOrder({ id: order.id, orderNo: order.orderNo ?? "", status: order.status })} className="flex min-h-11 w-full items-center justify-center rounded-xl border border-orange-200 px-3 py-2 text-sm font-semibold text-orange-700">
+                {canRequestUnshippedRefund(order.status) ? "申请未发货整单退款" : "原资金 / 实物售后入口"}
+              </button>
+            </div>
+          )}
           {order.status !== "pending" && (
             <div data-card-export-hide="true" className="flex items-center justify-end gap-1.5 pt-1">
-              {(order.status === "shipped" || order.status === "delivered") && (
-                <button
-                  onClick={() => {
-                    setAftersaleOrderId(order.id);
-                    setAftersaleOrderNo(order.orderNo ?? "");
-                    setAftersaleType("refund");
-                    setAftersaleReason("");
-                  }}
-                  className="flex h-7 items-center justify-center rounded-[3px] bg-slate-600 px-2.5 text-[11px] font-semibold text-white"
-                >
-                  申请售后
-                </button>
-              )}
               {renderReorderButton()}
               {renderSaveImageButton()}
             </div>
@@ -831,7 +836,10 @@ function OrdersTab() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="miban-architecture-d37 space-y-4">
+      <D37LiveStatus>{announcement || `当前筛选 ${filteredOrders.length} 笔订单`}</D37LiveStatus>
+      <D35ReadStatus query={ordersQuery} label="本人订单" empty={orders?.length === 0} />
+      <MibanOperationFocusNotice orderId={focusedOrderId} onClear={onClearFocus} />
       <div role="tablist" aria-label="订单状态筛选" className="grid grid-cols-5 gap-1">
         {PERSONAL_ORDER_STATUS_TABS.map(tab => {
           const selected = statusFilter === tab.value;
@@ -840,10 +848,23 @@ function OrdersTab() {
               key={tab.value}
               type="button"
               role="tab"
+              id={`d37-order-tab-${tab.value}`}
+              tabIndex={selected ? 0 : -1}
+              aria-controls="d37-personal-order-results"
               aria-selected={selected}
+              onKeyDown={event => {
+                const keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
+                if (!keys.includes(event.key)) return;
+                event.preventDefault();
+                const index = PERSONAL_ORDER_STATUS_TABS.findIndex(item => item.value === tab.value);
+                const next = event.key === "Home" ? 0 : event.key === "End" ? PERSONAL_ORDER_STATUS_TABS.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + PERSONAL_ORDER_STATUS_TABS.length) % PERSONAL_ORDER_STATUS_TABS.length;
+                const nextValue = PERSONAL_ORDER_STATUS_TABS[next].value;
+                setAnnouncement(""); setStatusFilter(nextValue);
+                document.getElementById(`d37-order-tab-${nextValue}`)?.focus();
+              }}
               aria-label={`${tab.label}，${statusCounts[tab.value]}笔订单`}
               data-order-status-filter={tab.value}
-              onClick={() => setStatusFilter(tab.value)}
+              onClick={() => { setAnnouncement(""); setStatusFilter(tab.value); }}
               className={`flex min-w-0 flex-col items-center gap-0.5 rounded-[3px] py-2 transition-colors ${selected ? "bg-orange-600 text-white" : "bg-white text-gray-500"}`}
             >
               <span className={`text-[18px] font-bold leading-5 ${selected ? "text-white" : "text-gray-700"}`}>{statusCounts[tab.value]}</span>
@@ -852,31 +873,32 @@ function OrdersTab() {
           );
         })}
       </div>
+      <label htmlFor="d37-personal-order-search" className="sr-only">搜索订单关键词</label>
       <div role="search" className="flex items-center gap-2 rounded-[3px] border border-gray-200 bg-white px-3 py-2">
         <Search className="h-4 w-4 shrink-0 text-gray-400" />
         <input
+          id="d37-personal-order-search"
           type="search"
           aria-label="搜索订单关键词"
           placeholder="搜索订单内任意关键词"
           value={searchText}
-          onChange={event => setSearchText(event.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-[12px] text-gray-700 outline-none placeholder:text-gray-400 [&::-webkit-search-cancel-button]:hidden"
+          onChange={event => { setAnnouncement(""); setSearchText(event.target.value); }}
+          className="min-w-0 flex-1 bg-transparent text-[16px] text-gray-700 outline-none placeholder:text-gray-400 [&::-webkit-search-cancel-button]:hidden"
         />
         {searchText && (
-          <button type="button" aria-label="清空订单搜索" onClick={() => setSearchText("")} className="flex h-6 w-6 shrink-0 items-center justify-center text-gray-400">
+          <button type="button" aria-label="清空订单搜索" onClick={() => { setAnnouncement(""); setSearchText(""); }} className="flex h-6 w-6 shrink-0 items-center justify-center text-gray-400">
             <X className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
       {hasSearch && <p className="text-[11px] text-gray-400">当前筛选 {filteredOrders.length} 笔订单</p>}
+      <div id="d37-personal-order-results" role="tabpanel" aria-labelledby={`d37-order-tab-${statusFilter}`}>
       {filteredOrders.length === 0 && (
         <div className="flex flex-col items-center py-12 text-center">
           <Package className="mb-3 h-10 w-10 text-gray-200" />
-          <p className="text-[13px] text-gray-400">{!allOrders.length ? "还没有订单记录" : hasSearch ? "没有匹配的订单，试试其他关键词或状态" : "暂无对应状态订单"}</p>
+          <p className="text-[13px] text-gray-400">{isError ? "更新失败；仅显示上次核验的订单筛选结果，请重试" : !allOrders.length ? "还没有订单记录" : hasSearch ? "没有匹配的订单，试试其他关键词或状态" : "暂无对应状态订单"}</p>
           {!allOrders.length && (
-            <Link href="/p/proj_hzxm2t/diy">
-              <button className="mt-5 rounded-[3px] bg-orange-600 px-5 py-2 text-[13px] font-semibold text-white">去 DIY 工坊下单</button>
-            </Link>
+            <Link href="/p/proj_hzxm2t/diy" className="mt-5 inline-flex items-center rounded-[3px] bg-orange-600 px-5 py-2 text-[13px] font-semibold text-white">去 DIY 工坊下单</Link>
           )}
         </div>
       )}
@@ -976,6 +998,9 @@ function OrdersTab() {
                   进度 {completedCount}/{groupOrders.length}
                 </span>
                 <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  aria-controls={`d37-subscription-${groupId}`}
                   onClick={() =>
                     setExpandedGroups(prev => {
                       const next = new Set(prev);
@@ -995,7 +1020,7 @@ function OrdersTab() {
             </div>
             {/* 展开的子订单列表 */}
             {isExpanded && (
-              <div className="divide-y divide-gray-100">
+              <div id={`d37-subscription-${groupId}`} className="divide-y divide-gray-100">
                 {groupOrders.map(o => renderOrderCard(o, true))}
               </div>
             )}
@@ -1003,60 +1028,60 @@ function OrdersTab() {
         );
       })}
 
+      </div>
       {/* 修改地址弹窗 */}
       {editAddressOrderId !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          style={{ background: "rgba(0,0,0,0.4)" }}
-          onClick={() => setEditAddressOrderId(null)}
-        >
-          <div
-            className="w-full max-w-md bg-white rounded-t-3xl p-5 pb-8 space-y-4"
-            onClick={e => e.stopPropagation()}
-          >
+        <D37Dialog open title="修改收货地址" description="核对收货人、手机和完整地址后确认修改。" busy={updateAddressMutation.isPending} onClose={() => setEditAddressOrderId(null)} showCloseButton={false} className="space-y-4">
+          <div className="space-y-4">
             <div className="flex items-center justify-between mb-1">
               <h3 className="text-[16px] font-bold text-black">修改收货地址</h3>
               <button
+                type="button"
+                aria-label="关闭修改收货地址"
+                disabled={updateAddressMutation.isPending}
                 onClick={() => setEditAddressOrderId(null)}
-                className="text-gray-400 text-[20px] leading-none"
+                className="flex h-11 w-11 items-center justify-center text-gray-400 text-[20px] leading-none"
               >
                 ×
               </button>
             </div>
             <div className="space-y-3">
               <div>
-                <label className="text-[12px] text-gray-500 mb-1 block">
+                <label htmlFor="d37-order-edit-name" className="text-[12px] text-gray-500 mb-1 block">
                   收货人
                 </label>
                 <input
+                  id="d37-order-edit-name" autoComplete="name"
                   value={editName}
                   onChange={e => setEditName(e.target.value)}
                   placeholder="姓名"
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none focus:border-orange-400"
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[16px] outline-none focus:border-orange-400"
                 />
               </div>
               <div>
-                <label className="text-[12px] text-gray-500 mb-1 block">
+                <label htmlFor="d37-order-edit-phone" className="text-[12px] text-gray-500 mb-1 block">
                   手机号
                 </label>
                 <input
+                  id="d37-order-edit-phone" autoComplete="tel" inputMode="tel"
                   value={editPhone}
                   onChange={e => setEditPhone(e.target.value)}
                   placeholder="手机号"
                   type="tel"
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none focus:border-orange-400"
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[16px] outline-none focus:border-orange-400"
                 />
               </div>
               <div>
-                <label className="text-[12px] text-gray-500 mb-1 block">
+                <label htmlFor="d37-order-edit-address" className="text-[12px] text-gray-500 mb-1 block">
                   收货地址
                 </label>
                 <textarea
+                  id="d37-order-edit-address" autoComplete="street-address"
                   value={editAddress}
                   onChange={e => setEditAddress(e.target.value)}
                   placeholder="请输入完整收货地址"
                   rows={3}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[14px] outline-none focus:border-orange-400 resize-none"
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[16px] outline-none focus:border-orange-400 resize-none"
                 />
               </div>
             </div>
@@ -1080,95 +1105,26 @@ function OrdersTab() {
             >
               {updateAddressMutation.isPending ? "提交中..." : "确认修改"}
             </button>
+            <D37LiveStatus>{updateAddressMutation.isPending ? "地址修改提交中" : announcement}</D37LiveStatus>
           </div>
-        </div>
+        </D37Dialog>
       )}
-      {/* 售后申请弹窗 */}
-      {aftersaleOrderId !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          style={{ background: "rgba(0,0,0,0.5)" }}
-          onClick={() => setAftersaleOrderId(null)}
-        >
-          <div
-            className="w-full max-w-md bg-white rounded-t-3xl p-5 pb-8 space-y-4"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-1">
-              <h3 className="text-[16px] font-bold text-black">申请售后</h3>
-              <button
-                onClick={() => setAftersaleOrderId(null)}
-                className="text-gray-400 text-[20px] leading-none"
-              >
-                ×
-              </button>
-            </div>
-            <p className="text-[12px] text-gray-400">
-              订单号：{aftersaleOrderNo}
-            </p>
-            {/* 售后类型 */}
-            <div>
-              <label className="text-[12px] text-gray-500 mb-2 block">
-                售后类型
-              </label>
-              <div className="flex gap-2">
-                {(
-                  [
-                    ["refund", "退款"],
-                    ["exchange", "换货"],
-                    ["complaint", "投诉"],
-                  ] as const
-                ).map(([k, l]) => (
-                  <button
-                    key={k}
-                    onClick={() => setAftersaleType(k)}
-                    className="flex-1 py-2 rounded-xl text-[13px] font-medium border transition-colors"
-                    style={{
-                      background: aftersaleType === k ? "#FF6900" : "#fff",
-                      color: aftersaleType === k ? "#fff" : "#6b7280",
-                      borderColor: aftersaleType === k ? "#FF6900" : "#e5e7eb",
-                    }}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {/* 原因 */}
-            <div>
-              <label className="text-[12px] text-gray-500 mb-1 block">
-                问题描述
-              </label>
-              <textarea
-                value={aftersaleReason}
-                onChange={e => setAftersaleReason(e.target.value)}
-                placeholder="请详细描述您遇到的问题，以便我们尽快处理"
-                rows={4}
-                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-[13px] outline-none focus:border-orange-400 resize-none"
-              />
-            </div>
-            <button
-              onClick={() => {
-                if (!aftersaleReason.trim()) {
-                  toast.error("请填写问题描述");
-                  return;
-                }
-                aftersaleMut.mutate({
-                  orderId: aftersaleOrderId,
-                  orderNo: aftersaleOrderNo,
-                  type: aftersaleType,
-                  reason: aftersaleReason,
-                });
-              }}
-              disabled={aftersaleMut.isPending}
-              className="w-full py-3 rounded-xl text-[15px] font-bold text-white active:scale-95 transition-transform disabled:opacity-50"
-              style={{ background: "#FF6900" }}
-            >
-              {aftersaleMut.isPending ? "提交中..." : "提交申请"}
-            </button>
-          </div>
+      {d05IndexFocus && user?.id && !isError && orders?.some((order: { id: number; userId: number }) => String(order.id) === d05IndexFocus.id && order.userId === user.id) && <div role="dialog" aria-modal="true" aria-label="原案件处理入口" className="fixed inset-0 z-50 overflow-y-auto bg-black/40 px-3 py-6">
+        <div className="mx-auto w-full min-w-0 max-w-[480px] space-y-3 rounded-2xl bg-[#F8F6F3] p-3">
+          <button type="button" className="flex min-h-11 w-full items-center justify-end text-sm" onClick={() => setD05IndexFocus(null)}>返回订单</button>
+          {d05IndexFocus.source === "items" ? <MibanAftersaleItemsPanel key={`d05-original-items:${user.id}:${d05IndexFocus.id}`} actorId={user.id} ready={isAuthenticated && !isError} mode="buyer" orderId={d05IndexFocus.id} orderNo={d05IndexFocus.orderNo} readOnly={false} onChanged={() => void refetchOrders()} /> : Number.isSafeInteger(Number(d05IndexFocus.id)) ? <MibanAftersalePanel key={`d05-original-old:${user.id}:${d05IndexFocus.id}`} mode="buyer" focusedOrderId={Number(d05IndexFocus.id)} /> : <p role="alert">旧处理入口ID范围待平台核对</p>}
         </div>
-      )}
+      </div>}
+      {aftersaleOrder && user?.id && orders?.some((order: { id: number; userId: number }) => order.id === aftersaleOrder.id && order.userId === user.id) && (["shipped", "delivered"].includes(aftersaleOrder.status) ? <div role="dialog" aria-modal="true" aria-label="已发货商品售后" className="fixed inset-0 z-50 overflow-y-auto bg-black/40 px-3 py-6">
+        <div className="mx-auto w-full min-w-0 max-w-[480px] space-y-3 rounded-2xl bg-[#F8F6F3] p-3">
+          <button type="button" aria-label="关闭已发货售后" className="flex min-h-11 w-full items-center justify-end gap-2 text-sm text-gray-600" onClick={() => setAftersaleOrder(null)}>返回订单<X className="h-4 w-4" /></button>
+          <MibanAftersaleItemsPanel key={`buyer-items:${user.id}:${aftersaleOrder.id}`} actorId={user.id} ready={isAuthenticated && !isError} mode="buyer" orderId={String(aftersaleOrder.id)} orderNo={aftersaleOrder.orderNo} readOnly={false} onChanged={() => void refetchOrders()} />
+        </div>
+      </div> : <MibanAftersaleApplication key={aftersaleOrder.id} order={aftersaleOrder} onClose={() => setAftersaleOrder(null)} onSubmitted={() => {
+        toast.success("售后申请已提交，到账以真实退款记录为准");
+        setAftersaleOrder(null);
+        void refetchOrders();
+      }} />)}
     </div>
   );
 }
@@ -1176,11 +1132,8 @@ function OrdersTab() {
 // ─── 我的配方 Tab ─────────────────────────────────────────────────────────────
 function RecipesTab() {
   const { isAuthenticated } = useAuth();
-  const {
-    data: recipes,
-    isLoading,
-    refetch,
-  } = mtrpc.recipe.list.useQuery(undefined, { enabled: isAuthenticated });
+  const recipesQuery = mtrpc.recipe.list.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: recipes, isLoading, refetch } = recipesQuery;
   const deleteMutation = mtrpc.recipe.delete.useMutation({
     onSuccess: () => {
       toast.success("配方已删除");
@@ -1198,11 +1151,14 @@ function RecipesTab() {
       </div>
     );
 
+  if (recipesQuery.isError && recipes === undefined) return <D35ReadStatus query={recipesQuery} label="配方" />;
+
   if (!recipes?.length)
     return (
       <div className="flex flex-col items-center py-16 text-center">
         <BookOpen className="w-10 h-10 mb-3 text-gray-200" />
-        <p className="text-[13px] text-gray-400 mb-5">还没有保存任何配方</p>
+        <D35ReadStatus query={recipesQuery} label="配方" empty={recipes?.length === 0} />
+        <p className="text-[13px] text-gray-400 mb-5">{recipesQuery.isError ? "上次核验未保存配方" : "还没有保存任何配方"}</p>
         <Link href="/p/proj_hzxm2t/diy">
           <button
             className="px-6 py-3 rounded-xl text-[13px] font-semibold text-white active:scale-95 transition-transform"
@@ -1216,6 +1172,7 @@ function RecipesTab() {
 
   return (
     <div className="space-y-3">
+      <D35ReadStatus query={recipesQuery} label="配方" />
       {(recipes ?? []).map((recipe: any) => {
         const ingredients: any[] = (() => {
           try {
@@ -1310,8 +1267,8 @@ function FavoritesTab() {
   const [subTab, setSubTab] = useState<"rice" | "recipe">("rice");
 
   // 商品收藏
-  const { data: favProducts, refetch: refetchFavProducts } =
-    mtrpc.favorite.myList.useQuery(undefined, { enabled: isAuthenticated });
+  const productsQuery = mtrpc.favorite.myList.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: favProducts, refetch: refetchFavProducts } = productsQuery;
   const toggleFav = mtrpc.favorite.toggle.useMutation({
     onSuccess: () => {
       refetchFavProducts();
@@ -1320,11 +1277,8 @@ function FavoritesTab() {
   });
 
   // 配方收藏
-  const {
-    data: savedRecipes,
-    isLoading: savedLoading,
-    refetch: refetchSaved,
-  } = mtrpc.savedRecipes.list.useQuery(undefined, { enabled: isAuthenticated });
+  const savedQuery = mtrpc.savedRecipes.list.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: savedRecipes, isLoading: savedLoading, refetch: refetchSaved } = savedQuery;
   const deleteSaved = mtrpc.savedRecipes.delete.useMutation({
     onSuccess: () => {
       toast.success("已取消斖藏");
@@ -1334,11 +1288,8 @@ function FavoritesTab() {
   });
 
   // 我的配方（DIY保存）
-  const {
-    data: myRecipes,
-    isLoading: recipesLoading,
-    refetch: refetchRecipes,
-  } = mtrpc.recipe.list.useQuery(undefined, { enabled: isAuthenticated });
+  const ownRecipesQuery = mtrpc.recipe.list.useQuery(undefined, { enabled: isAuthenticated });
+  const { data: myRecipes, isLoading: recipesLoading, refetch: refetchRecipes } = ownRecipesQuery;
   const deleteRecipe = mtrpc.recipe.delete.useMutation({
     onSuccess: () => {
       toast.success("配方已删除");
@@ -1384,14 +1335,15 @@ function FavoritesTab() {
             <h3 className="text-[13px] font-bold text-gray-500 mb-2">
               收藏商品
             </h3>
-            {!favProducts || favProducts.length === 0 ? (
+            <D35ReadStatus query={productsQuery} label="收藏商品" empty={favProducts?.length === 0} />
+            {favProducts?.length === 0 && !productsQuery.isError ? (
               <div className="bg-white rounded-2xl p-5 text-center">
                 <Heart className="w-8 h-8 mb-2 text-gray-200 mx-auto" />
                 <p className="text-[12px] text-gray-400">还没有收藏任何商品</p>
               </div>
             ) : (
               <div className="space-y-2">
-                {favProducts.map((item: any) => (
+                {(favProducts ?? []).map((item: any) => (
                   <div
                     key={item.id}
                     className="bg-white rounded-2xl p-3 flex items-center gap-3 shadow-sm"
@@ -1458,6 +1410,8 @@ function FavoritesTab() {
               ))}
             </div>
           )}
+          <D35ReadStatus query={ownRecipesQuery} label="本人配方" empty={myRecipes?.length === 0} />
+          <D35ReadStatus query={savedQuery} label="收藏配方" empty={savedRecipes?.length === 0} />
           {/* DIY保存的配方 */}
           {(myRecipes ?? []).map((recipe: any) => {
             const ingredients: any[] = (() => {
@@ -1605,7 +1559,8 @@ function FavoritesTab() {
               </div>
             );
           })}
-          {!recipesLoading &&
+          {!ownRecipesQuery.isError && !savedQuery.isError && myRecipes !== undefined && savedRecipes !== undefined &&
+            !recipesLoading &&
             !savedLoading &&
             !myRecipes?.length &&
             !savedRecipes?.length && (
@@ -1624,95 +1579,8 @@ function FavoritesTab() {
 
 // ─── 我的钱包 Tab ─────────────────────────────────────────────────────────────
 // ─── 我的售后 Tab ─────────────────────────────────────────────────────────────
-const MY_AFTERSALE_STATUS_LABELS: Record<string, string> = {
-  pending: "待处理",
-  approved: "已审批",
-  rejected: "已拒绝",
-  completed: "已完成",
-};
-const MY_AFTERSALE_STATUS_COLORS: Record<string, string> = {
-  pending: "text-amber-600 bg-amber-50",
-  approved: "text-blue-600 bg-blue-50",
-  rejected: "text-red-500 bg-red-50",
-  completed: "text-green-600 bg-green-50",
-};
-const MY_AFTERSALE_TYPE_LABELS: Record<string, string> = {
-  refund: "退款",
-  exchange: "换货",
-  complaint: "投诉",
-};
-
 function MyAftersaleTab() {
-  const { isAuthenticated } = useAuth();
-  const { data: requests, isLoading } = mtrpc.aftersale.myRequests.useQuery(
-    undefined,
-    { enabled: isAuthenticated }
-  );
-
-  if (isLoading)
-    return (
-      <div className="space-y-3">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-20 bg-gray-100 rounded-xl animate-pulse" />
-        ))}
-      </div>
-    );
-
-  if (!requests?.length)
-    return (
-      <div className="flex flex-col items-center py-16 text-center">
-        <ShoppingCart className="w-10 h-10 mb-3 text-gray-200" />
-        <p className="text-[13px] text-gray-400 mb-2">暂无售后申请记录</p>
-        <p className="text-[11px] text-gray-300">
-          在已发货/已送达的订单中点"申请售后"
-        </p>
-      </div>
-    );
-
-  return (
-    <div className="space-y-3">
-      {(requests as any[]).map((r: any) => (
-        <div
-          key={r.id}
-          className="bg-white border border-gray-100 rounded-2xl px-4 py-3 shadow-sm"
-        >
-          <div className="flex items-start justify-between gap-2 mb-2">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-orange-50 text-orange-600">
-                  {MY_AFTERSALE_TYPE_LABELS[r.type] ?? r.type}
-                </span>
-                <span
-                  className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${MY_AFTERSALE_STATUS_COLORS[r.status] ?? "text-gray-500 bg-gray-100"}`}
-                >
-                  {MY_AFTERSALE_STATUS_LABELS[r.status] ?? r.status}
-                </span>
-              </div>
-              <p className="text-[12px] font-semibold text-black font-mono">
-                {r.orderNo}
-              </p>
-              <p className="text-[11px] text-gray-500 mt-0.5">{r.reason}</p>
-            </div>
-            <p className="text-[10px] text-gray-300 flex-shrink-0">
-              {new Date(r.createdAt).toLocaleDateString("zh-CN")}
-            </p>
-          </div>
-          {r.adminReply && (
-            <div className="bg-blue-50 rounded-xl px-3 py-2">
-              <p className="text-[11px] text-blue-600">
-                客服回复：{r.adminReply}
-              </p>
-            </div>
-          )}
-          {r.refundAmount && (
-            <p className="text-[11px] text-green-600 mt-1">
-              退款金额：¥{Number(r.refundAmount).toFixed(2)}
-            </p>
-          )}
-        </div>
-      ))}
-    </div>
-  );
+  return <div className="space-y-4"><D05ProblemsPanel /><D05CasesIndex /><MibanAftersalePanel mode="buyer" /></div>;
 }
 
 function TeamTab() {
@@ -1955,7 +1823,8 @@ type TabKey =
   | "favorites"
   | "team"
   | "address"
-  | "aftersale";
+  | "aftersale"
+  | "notifications";
 
 export default function MyOrders() {
   const { isAuthenticated, user } = useAuth();
@@ -1964,6 +1833,8 @@ export default function MyOrders() {
   const requestedTab = new URLSearchParams(search).get("tab");
   const initialTab = (requestedTab === "wallet" ? "orders" : requestedTab as TabKey) || "orders";
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
+  const [notificationFocus, setNotificationFocus] = useState<{ actorId: number; orderId: number } | null>(null);
+  const focusedOrderId = notificationFocus?.actorId === user?.id ? notificationFocus?.orderId : undefined;
   // 钱包已独立，兼容以前的收藏链接与充值回跳。
   useEffect(() => {
     if (requestedTab === "wallet") setLocation("/p/proj_hzxm2t/wallet", { replace: true });
@@ -2018,6 +1889,7 @@ export default function MyOrders() {
       label: "售后",
       icon: <ShoppingCart className="w-4 h-4" />,
     },
+    { key: "notifications", label: "消息", icon: <Bell className="w-4 h-4" /> },
     {
       key: "address" as TabKey,
       label: "地址",
@@ -2052,10 +1924,11 @@ export default function MyOrders() {
       {/* Tab 内容 */}
       <div className="px-4 py-4 pb-24">
         <MyBenefits />
-        {activeTab === "orders" && <OrdersTab />}
+        {activeTab === "orders" && <OrdersTab key={`buyer-orders:${user?.id}:${focusedOrderId ?? "all"}`} focusedOrderId={focusedOrderId} onClearFocus={() => setNotificationFocus(null)} />}
         {activeTab === "favorites" && <FavoritesTab />}
         {activeTab === "team" && showTeamTab && <TeamTab />}
-        {activeTab === "aftersale" && <MyAftersaleTab />}
+        {activeTab === "aftersale" && <MyAftersaleTab key={`d05-my-cases:${user?.id}`} />}
+        {activeTab === "notifications" && <MibanNotificationInbox key={`buyer-notifications:${user?.id}`} mode="self" actorId={user?.id ?? null} ready={isAuthenticated && !!user?.id} onNavigate={link => { const focus = resolveMibanOperationFocus(link, "self"); if (!focus || !isAuthenticated || !user?.id) return; setNotificationFocus({ actorId: user.id, orderId: focus.orderId }); setActiveTab("orders"); }} />}
         {activeTab === "address" && <AddressBook mode="manage" />}
       </div>
     </div>

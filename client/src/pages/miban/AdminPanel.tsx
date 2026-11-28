@@ -14,7 +14,7 @@ const ORDER_STATUS_OPTIONS = [
   { value: "pending", label: "待处理" },
   { value: "processing", label: "处理中" },
   { value: "shipped", label: "已发货" },
-  { value: "delivered", label: "已送达" },
+  { value: "delivered", label: "已确认收货" },
   { value: "cancelled", label: "已取消" },
 ];
 

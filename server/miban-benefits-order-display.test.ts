@@ -36,8 +36,12 @@ describe("refund and historical benefit boundaries", () => {
   it("prevents shipped/delivered orders reverting to pre-shipment statuses", () => {
     const start = source.indexOf("async function updateOrderStatus(");
     const operation = source.slice(start, source.indexOf("async function getAllCommissionConfigs", start));
-    expect(operation).toContain('["pending", "confirmed", "packing"].includes(status)');
-    expect(operation).toContain("NOT IN ('shipped', 'delivered')");
-    expect(operation).toContain("<> 'cancelled'");
+    expect(operation).toContain("await updateMibanAdminOrderStatusInTransaction(conn as any, id, status, adminNote)");
+    const inventory = readFileSync(new URL("./miban-inventory-safety.ts", import.meta.url), "utf8");
+    expect(inventory).toContain('["pending", "confirmed", "packing"].includes(status)');
+    expect(inventory).toContain('const order = await lockMibanOrderInTransaction(transaction, orderId)');
+    expect(inventory).toContain('pending: ["pending", "confirmed"], confirmed: ["confirmed", "packing"], packing: ["packing"]');
+    expect(inventory).toContain('if (!allowed[String(order.status)]?.includes(status)) conflict');
+    expect(inventory).toContain("WHERE id = ? AND status = ?");
   });
 });

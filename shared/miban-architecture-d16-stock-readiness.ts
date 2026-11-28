@@ -1,0 +1,17 @@
+import { z } from "zod";
+import { inventoryIdSchema, inventoryVersionSchema, inventoryKeySchema, inventoryScopeSchema } from "./miban-inventory";
+export const d16EpochSchema = z.number().int().positive().max(8640000000000000);
+const text = z.string().trim().min(1).max(500);
+export const d16SkuScopeSchema = inventoryScopeSchema.extend({ productKey: inventoryKeySchema, skuId: inventoryKeySchema }).strict();
+const command = { ...d16SkuScopeSchema.shape, expectedEvidenceVersion: inventoryVersionSchema, requestId: z.string().uuid().transform(v => v.toLowerCase()), note: text };
+export const d16CountInputSchema = z.object({ ...command, countedAtMs: d16EpochSchema, sellableQty: z.number().int().min(0).max(1000000), expectedStockQty: z.number().int().min(-1).max(2147483647), expectedStockVersion: inventoryVersionSchema, evidenceVersion: text, evidenceRef: text, channelMode: z.enum(["exclusive", "non_overlapping_quota"]), channelExplanation: text, confirmedPhysicalCount: z.literal(true) }).strict();
+export const d16PermitInputSchema = z.object({ ...command, permitted: z.boolean(), evidenceVersion: text, evidenceRef: text }).strict();
+export const d16CountEvidenceSchema = z.object({ countedAtMs: d16EpochSchema, recordedAtMs: d16EpochSchema, sellableQty: z.number().int().min(0).max(1000000), responsibleId: inventoryIdSchema, evidenceVersion: text, evidenceRef: text, channelMode: z.enum(["exclusive", "non_overlapping_quota"]), channelExplanation: text, specificationHash: z.string().regex(/^[a-f0-9]{64}$/), stockVersion: inventoryVersionSchema }).strict();
+export const d16PermitEvidenceSchema = z.object({ permitted: z.boolean(), recordedAtMs: d16EpochSchema, responsibleId: inventoryIdSchema, evidenceVersion: text, evidenceRef: text, note: text, specificationHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export type D16CountInput = z.infer<typeof d16CountInputSchema>;
+export type D16PermitInput = z.infer<typeof d16PermitInputSchema>;
+export type D16CountEvidence = z.infer<typeof d16CountEvidenceSchema>;
+export type D16PermitEvidence = z.infer<typeof d16PermitEvidenceSchema>;
+export type D16Readiness = { supplierId: string; productKey: string; skuId: string; evidenceVersion: string; status: "pending_check" | "ready_finite" | "ready_unlimited"; reason: string; count: D16CountEvidence | null; permit: D16PermitEvidence | null; stockQty: number | null; stockVersion: string };
+export type D16Catalog = { actorId: string; supplierId: string; canPermitUnlimited: boolean; skus: Array<D16Readiness & { productName: string; skuName: string }> };
+export type D16CommandResult = { success: true; version: string; stockQty: number; readiness: D16Readiness };

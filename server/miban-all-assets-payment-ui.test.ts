@@ -146,11 +146,24 @@ function walk(node: ts.Node, predicate: (node: ts.Node) => boolean): ts.Node[] {
   visit(node);
   return found;
 }
+// D03 adds a distinct same-request recovery callback. This legacy AST suite
+// examines first payment only; never invent a handler for policy-closed pages.
+function isInitialPaymentCall(node: ts.CallExpression, file: ts.SourceFile): boolean {
+  let handler: ts.Node | undefined = node.parent;
+  while (handler && !ts.isArrowFunction(handler) && !ts.isFunctionExpression(handler) && !ts.isFunctionDeclaration(handler)) handler = handler.parent;
+  if (!handler || !ts.isBlock((handler as ts.ArrowFunction).body)) return false;
+  return walk((handler as ts.ArrowFunction).body, item =>
+    ts.isVariableDeclaration(item) && item.name.getText(file) === "preparedPayment" &&
+    !!item.initializer && ts.isAwaitExpression(item.initializer) &&
+    ts.isCallExpression(item.initializer.expression) &&
+    /^(?:payment|walletPayment)\.preparePayment$/.test(item.initializer.expression.expression.getText(file))
+  ).length === 1;
+}
 const source = (name: string) => readFileSync(fileURLToPath(new URL(`../client/src/pages/miban/${name}.tsx`, import.meta.url)), "utf8");
 function orderPayload(name: string): ts.ObjectLiteralExpression {
   const text = source(name);
   const file = ts.createSourceFile(`${name}.tsx`, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const calls = walk(file, node => ts.isCallExpression(node) && node.expression.getText(file) === "createOrder.mutate") as ts.CallExpression[];
+  const calls = (walk(file, node => ts.isCallExpression(node) && node.expression.getText(file) === "createOrder.mutate") as ts.CallExpression[]).filter(call => isInitialPaymentCall(call, file));
   expect(calls).toHaveLength(1);
   let payload = calls[0].arguments[0];
   if (ts.isIdentifier(payload)) {
@@ -164,7 +177,7 @@ function orderPayload(name: string): ts.ObjectLiteralExpression {
 }
 function assertPreparedBeforeCreate(name: string, paymentVariable: string) {
   const file = ts.createSourceFile(`${name}.tsx`, source(name), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const calls = walk(file, node => ts.isCallExpression(node) && node.expression.getText(file) === "createOrder.mutate") as ts.CallExpression[];
+  const calls = (walk(file, node => ts.isCallExpression(node) && node.expression.getText(file) === "createOrder.mutate") as ts.CallExpression[]).filter(call => isInitialPaymentCall(call, file));
   expect(calls).toHaveLength(1);
   const create = calls[0];
   let handler: ts.Node | undefined = create.parent;
@@ -1094,7 +1107,10 @@ describe("all six authorized files: real payload references and regression prote
     const text = source("HerbalifeRedGinsengDetail");
     expect(text).toMatch(/(?:new URLSearchParams\(queryString\)|checkoutQuery)\.get\("sku"\)/);
     expect(text).toContain("? activeSkus.find(sku => sku.id === activeSkuId)");
-    expect(text).not.toContain("activeSkus.find(sku => sku.id === activeSkuId) ?? defaultSku");
+    expect(text).toContain("selectedSku?.id === activeSkuId");
+    expect(text).toContain("!selectionInvalidated");
+    expect(text).toContain("setSelectionInvalidated(true)");
+    expect(text).toContain("catalog.ready");
     const payload = orderPayload("HerbalifeRedGinsengDetail");
     expect(initializer(payload, "skuId")).toBe("selectedSku.id");
     expect(initializer(payload, "productKey")).toBe("currentProduct.key");

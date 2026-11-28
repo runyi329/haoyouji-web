@@ -1,3 +1,10 @@
+import { recordMibanOrderStockEvidenceInTransaction, recordMibanRestockedOrderAuditInTransaction } from "./miban-platform-phase3-stock-audit";
+import { bumpMibanStockVersionInTransaction } from "./miban-inventory-version";
+import { readMibanOrderFinancialEvidenceInTransaction } from "./miban-order-financial-evidence";
+import { reserveMibanLimitedSkuLinesInTransaction, recordMibanLimitedStockDeductionsInTransaction, restockMibanLimitedOrderInTransaction } from "./miban-inventory-safety";
+import { readMibanOrderSellers } from "./miban-merchant";
+import { ensureMibanMerchantInfrastructure } from "./miban-merchant";
+import { assertMibanProductShipping, resolveMibanProductBasics } from "../shared/miban-product-basics";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
@@ -18,6 +25,15 @@ vi.mock("./db", () => ({ getDbConnection: mocks.connection, getDbTransactionConn
 import { debitGlobalWallet, withGlobalWalletTransaction } from "./wallet-funding-guard";
 import { insertMibanOrderInvoiceRequest, readMibanOrderInvoiceRequests } from "./miban-order-invoice";
 
+const checkoutSource = readFileSync(new URL("./miban-product-basics-checkout.ts", import.meta.url), "utf8");
+const checkoutAst = ts.createSourceFile("miban-product-basics-checkout.ts", checkoutSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+// Execute the actual checkout guards; only their catalog dependency is injected for isolation.
+const basicsCheckoutDeclarations = ["assertMibanProductShippingForCheckout", "assertMibanProductBasicsCheckout", "mibanProductBasicsOrderSnapshot"].map(name => {
+  const node = checkoutAst.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  if (!node) throw new Error(`Missing real basics checkout helper: ${name}`);
+  return node.getText(checkoutAst).replace(/^export\s+/, "");
+}).join("\n");
+
 const source = readFileSync(new URL("./miban.ts", import.meta.url), "utf8");
 const ast = ts.createSourceFile("miban.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 function route(routerName: string, routeName: string) {
@@ -32,12 +48,7 @@ function route(routerName: string, routeName: string) {
   }
   throw new Error(`Missing isolated procedure: ${routerName}.${routeName}`);
 }
-const stockHelpers = ["reserveLimitedSkuStock", "reserveLimitedSkuStocks", "linkLimitedStockDeductionToOrder", "linkLimitedStockDeductionsToOrder", "releaseLimitedSkuStock", "releaseLimitedSkuStocks"]
-  .map(name => {
-    const node = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
-    if (!node) throw new Error(`Missing isolated stock helper: ${name}`);
-    return node.getText(ast);
-  }).join("\n");
+const stockHelpers = ""; // Real borrowed-transaction inventory primitives are injected below.
 function evaluate(text: string, bindings: Record<string, unknown>): any {
   const js = ts.transpileModule(text, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const context = vm.createContext(bindings, { codeGeneration: { strings: false, wasm: false } });
@@ -46,15 +57,15 @@ function evaluate(text: string, bindings: Record<string, unknown>): any {
 const personal: MibanInvoiceRequest = { type: "personal", title: "离线测试个人" };
 const company: MibanInvoiceRequest = { type: "company", title: "离线测试公司", taxNo: "非18位-123" };
 const products = {
-  a: { key: "a", brand: "品牌甲", category: "测试", status: "on_sale", checkoutGroupKey: "a", detail: { title: "甲商品", productImage: "test.png" }, card: { theme: { accent: "#000" } } },
-  b: { key: "b", brand: "品牌乙", category: "测试", status: "on_sale", checkoutGroupKey: "b", detail: { title: "乙商品", productImage: "test.png" }, card: { theme: { accent: "#000" } } },
-  "midaniang-classic-rice-gift": { key: "midaniang-classic-rice-gift", brand: "米大娘", category: "测试", status: "on_sale", detail: { title: "年付商品", productImage: "test.png" }, card: { theme: { accent: "#000" } } },
+  a: { key: "a", brand: "品牌甲", category: "测试", status: "on_sale", checkoutGroupKey: "a", detail: { title: "甲商品", productImage: "test.png", notices: [], logistics: [] }, card: { title: "甲商品", theme: { accent: "#000" } } },
+  b: { key: "b", brand: "品牌乙", category: "测试", status: "on_sale", checkoutGroupKey: "b", detail: { title: "乙商品", productImage: "test.png", notices: [], logistics: [] }, card: { title: "乙商品", theme: { accent: "#000" } } },
+  "midaniang-classic-rice-gift": { key: "midaniang-classic-rice-gift", brand: "米大娘", category: "测试", status: "on_sale", detail: { title: "年付商品", productImage: "test.png", notices: [], logistics: [] }, card: { title: "年付商品", theme: { accent: "#000" } } },
 };
 const sku = { id: "sku", active: true, priceCny: 10, maxPurchaseQty: 10, quantityPerOrder: 1, unitLabel: "盒", netContentText: "测试", name: "测试规格" };
 const paths = ["order.create", "limitedProduct.createOrder", "limitedProduct.createAnnualOrder", "limitedProduct.createCartOrder"] as const;
 type CheckoutPath = typeof paths[number];
 class Harness {
-  state: any = { orders: [], invoices: [], manual: [], history: [], stock: { "a:sku": 100, "b:sku": 100, "midaniang-classic-rice-gift:sku": 100 }, movements: [] };
+  state: any = { basics: [], orders: [], invoices: [], manual: [], history: [], stockVersions: {}, stock: { "a:sku": 100, "b:sku": 100, "midaniang-classic-rice-gift:sku": 100 }, movements: [] };
   trace: string[] = [];
   txs: any[] = [];
   failInvoiceAt = 0;
@@ -75,6 +86,10 @@ class Harness {
       async execute(raw: string, args: any[] = []) {
         const sql = raw.replace(/\s+/g, " ").trim(); h.trace.push(sql);
         const b = tx.book;
+        if (sql.includes("FROM miban_product_basics")) {
+          expect(sql).toMatch(/^SELECT /); expect(args).toEqual(["miban-limited"]);
+          return [b.basics.map((row: any) => ({ ...row }))];
+        }
         if (sql.includes("FROM users")) return [[{ id: 1, balance: "1000", cny_balance: "1000" }]];
         if (sql.startsWith("SELECT amount FROM af_manual_balances")) return [b.manual.filter((r: any) => sql.includes("NOT LIKE") ? !r.note.startsWith("[CNY]") : r.note.startsWith("[CNY]"))];
         if (sql.includes("FROM ai_wallet_project_holds")) return [[]];
@@ -89,12 +104,13 @@ class Harness {
         if (sql.startsWith("SELECT stock_qty")) return [[{ stock_qty: b.stock[`${args[0]}:${args[1]}`] }]];
         if (sql.startsWith("UPDATE miban_limited_sku_state")) {
           const key = `${args[1]}:${args[2]}`;
-          b.stock[key] = sql.includes("stock_qty - ?") ? b.stock[key] - args[0] : args[0];
+          if (b.stock[key] !== args[3]) return [{ affectedRows: 0 }];
+          b.stock[key] = args[0];
           return [{ affectedRows: 1 }];
         }
         if (/^INSERT(?: IGNORE)? INTO miban_limited_stock_movements/.test(sql)) {
           const deduction = sql.includes("'order_deduct'");
-          b.movements.push({ product_key: args[0], sku_id: args[1], event_type: deduction ? "order_deduct" : args[2], order_id: deduction ? null : args[6], note: deduction ? args[6] : args[8] });
+          b.movements.push({ product_key: args[0], sku_id: args[1], event_type: deduction ? "order_deduct" : args[2], delta_qty: args[2], order_id: args[5], note: args[7] });
           return [{ insertId: b.movements.length }];
         }
         if (sql.startsWith("UPDATE miban_limited_stock_movements")) {
@@ -102,6 +118,14 @@ class Harness {
           for (const row of rows) if (sql.includes("SET note")) row.note = args[0]; else row.order_id = args[0];
           return [{ affectedRows: rows.length }];
         }
+        if (sql === "INSERT IGNORE INTO miban_inventory_versions (product_key,sku_id,version) VALUES (?,?,0)") { b.stockVersions[`${args[0]}:${args[1]}`] ??= "0"; return [{ affectedRows: 1 }]; }
+        if (sql === "SELECT CAST(version AS CHAR) AS version FROM miban_inventory_versions WHERE product_key=? AND sku_id=? FOR UPDATE") return [[{ version: b.stockVersions[`${args[0]}:${args[1]}`] ?? "0" }]];
+        if (sql === "UPDATE miban_inventory_versions SET version=? WHERE product_key=? AND sku_id=? AND version=?") { const key = `${args[1]}:${args[2]}`; if (b.stockVersions[key] !== args[3]) return [{ affectedRows: 0 }]; b.stockVersions[key] = args[0]; return [{ affectedRows: 1 }]; }
+        if (sql === "SELECT * FROM miban_order_financial_evidence WHERE order_id=? FOR SHARE") return [[]]; // This legacy fixture deliberately has no frozen line evidence.
+        if (sql === "SELECT execution_id FROM miban_aftersale_item_refund_executions WHERE order_id = ? LIMIT 1 FOR SHARE") return [[]]; // Explicitly no partial execution.
+        if (sql === "SELECT userId,ingredients FROM miban_orders WHERE id=? LIMIT 1 FOR UPDATE") return [b.orders.filter((row: any) => String(row.id) === String(args[0]))];
+        if (sql === "SELECT delta_qty FROM miban_limited_stock_movements WHERE event_type='order_deduct' AND order_id=? AND product_key=? AND sku_id=? FOR UPDATE") return [b.movements.filter((row: any) => row.event_type === "order_deduct" && row.order_id === args[0] && row.product_key === args[1] && row.sku_id === args[2])];
+        if (sql === "SELECT CAST(s.supplier_id AS CHAR) AS scopeSupplierId,CAST(v.supplier_id AS CHAR) AS sellerSupplierId FROM miban_supplier_order_scope s LEFT JOIN miban_order_sellers v ON v.order_id=s.order_id WHERE s.order_id=? FOR SHARE") return [[{ scopeSupplierId: null, sellerSupplierId: null }]]; // Explicit unassigned legacy fixture, never fabricated supplier audit.
         throw new Error(`Unexpected isolated SQL: ${sql}`);
       },
     };
@@ -114,8 +138,33 @@ class Harness {
       input(schema: z.ZodType) { return { mutation: (handler: any) => ({ schema, handler }) }; },
       query(handler: any) { return { handler }; },
     };
+    const resolvedProducts = async (executor = h.connection(), locking = false) => {
+      const [rows] = await executor.execute(`SELECT product_key,version,override_json FROM miban_product_basics WHERE storefront=? ORDER BY product_key${locking ? " FOR UPDATE" : ""}`, ["miban-limited"]);
+      return Object.values(products).map(base => {
+        const row = rows.find((r: any) => r.product_key === base.key);
+        return resolveMibanProductBasics({ ...base, skus: [sku] } as any, row ? JSON.parse(row.override_json) : undefined, row?.version ?? 0);
+      });
+    };
     const dependencies = {
-      z, protectedProcedure: procedureBuilder, TRPCError, mibanReceiverPhoneSchema, mibanInvoiceRequestSchema,
+      z, protectedProcedure: procedureBuilder, mibanProtectedProcedure: procedureBuilder, TRPCError,
+      reserveMibanLimitedSkuLinesInTransaction, recordMibanLimitedStockDeductionsInTransaction, bumpMibanStockVersionInTransaction, recordMibanOrderStockEvidenceInTransaction, recordMibanRestockedOrderAuditInTransaction,
+      // Scoped legacy adapter: assert owner/order and real wallet writes on the supplied
+      // executor, then return the real read-only missing-evidence DTO. It does not
+      // pretend to capture verified A evidence or replace the production helper.
+      captureMibanOrderFinancialEvidenceInTransaction: async (tx: any, orderId: number, actorId: number) => {
+        const order = tx.book.orders.find((row: any) => row.id === orderId);
+        if (!order || order.userId !== actorId || tx.book.manual.length === 0) throw new Error("Legacy capture adapter missing actual paid owner/order");
+        return readMibanOrderFinancialEvidenceInTransaction(tx, orderId);
+      },
+      ensureMibanPlatformPhase2Infrastructure: vi.fn(async () => {}),
+      snapshotMibanPaidOrderInTransaction: vi.fn(async () => {}),
+      recordMibanCreatedOrderInTransaction: vi.fn(async () => {}),
+      syncMibanOrderOperationsInTransaction: vi.fn(async () => {}),
+      ensureLimitedProductManagementTables: async () => ({ end: async () => {} }),
+      ensureMibanMerchantInfrastructure: () => ensureMibanMerchantInfrastructure(async () => ({
+        execute: async (sql: string) => { expect(sql).toMatch(/^CREATE TABLE IF NOT EXISTS /); expect(h.trace).not.toContain("begin"); return [{}]; },
+        beginTransaction: async () => { throw new Error("DDL must not begin wallet transaction"); }, commit: async () => { throw new Error("DDL must not commit wallet transaction"); }, rollback: async () => {}, release: () => {},
+      })), mibanReceiverPhoneSchema, mibanInvoiceRequestSchema,
       PAYMENT_SCALE, paymentDecimalUnits, paymentUnitsText, splitMibanPaymentDeductions, splitMibanPaymentDeductionsByTotals,
       MIDANIANG_ANNUAL_MONTHS, getMidaniangAnnualShipDates,
       splitMibanBenefitPeriodCents, mibanBenefitLineSnapshot,
@@ -131,7 +180,9 @@ class Harness {
       recordMibanBenefitUse: async () => {},
       randomUUID: () => "11111111-2222-3333-4444-555555555555", console: { log() {}, warn() {} },
       assertAiWalletOperationEnabled: async () => {},
-      getMibanLimitedProduct: (key: keyof typeof products) => products[key],
+      assertMibanProductShipping,
+      getResolvedMibanLimitedProducts: resolvedProducts,
+      getResolvedMibanLimitedProduct: async (key: string) => (await resolvedProducts()).find(p => p.key === key),
       getMibanLimitedProductSku: (_product: any, id: string) => id === sku.id ? sku : null,
       prepareMibanWalletPayment: ({ paymentAssets }: any) => paymentAssets ? { usdtCnyRate: "10", deductions: paymentAssets.map((r: any) => ({ ...r, priceCny: "1", priceUsdt: "0.1", cnyValue: r.amount })) } : null,
       mibanFundingDeductionAmounts: (rows: any[]) => ({ cnyAmount: rows.find(r => r.assetCode === "CNY")?.amount ?? "0", usdtAmount: rows.find(r => r.assetCode === "USDT")?.amount ?? "0" }),
@@ -157,7 +208,7 @@ class Harness {
       },
     };
     const [routerName, routeName] = path.split(".");
-    return evaluate(`${stockHelpers}\n(${route(routerName === "order" ? "mibanOrderRouter" : "mibanLimitedProductRouter", routeName)});`, dependencies);
+    return evaluate(`${basicsCheckoutDeclarations}\n${stockHelpers}\n(${route(routerName === "order" ? "mibanOrderRouter" : "mibanLimitedProductRouter", routeName)});`, dependencies);
   }
   input(path: CheckoutPath, request?: unknown, months?: number, oneGroup = false, legacy = false): any {
     const base = { receiverName: "离线测试", receiverPhone: "13800138000", receiverAddress: "离线测试地址，不发货", cnyAmount: 10, ...(request === undefined ? {} : { invoiceRequest: request }) };
@@ -204,7 +255,9 @@ describe("actual AST checkout routes / invoice requests / original transaction",
     expect(h.state.orders).toEqual([]); expect(h.state.invoices).toEqual([]); expect(h.state.manual).toEqual([]); expect(h.state.history).toEqual([]);
     expect(h.state.stock).toEqual(stockBefore);
     expect(h.trace).toContain("rollback");
-    expect(h.state.movements.filter((r: any) => r.order_id !== null)).toEqual([]);
+    expect(h.state.movements).toEqual([]);
+    expect(h.trace.filter(event => event === "begin")).toHaveLength(1); expect(h.trace).not.toContain("commit");
+    expect(h.trace.some(sql => sql.includes("order_rollback"))).toBe(false);
     expect(mocks.connection).not.toHaveBeenCalled();
   });
   it.each(paths)("%s rejects invalid personal/company fields at its actual zod boundary, before all side effects", async path => {
@@ -222,7 +275,7 @@ describe("actual AST checkout routes / invoice requests / original transaction",
   it.each(paths)("%s fails invoice infrastructure before inventory reservation or wallet transaction", async path => {
     const h = new Harness(); h.failInfrastructure = true;
     await expect(h.checkout(path, personal)).rejects.toThrow("invoice initialization failure");
-    expect(h.trace).toEqual(["invoice-infrastructure"]); expect(h.state.orders).toEqual([]); expect(h.state.manual).toEqual([]);
+    expect(h.trace.filter(sql => !sql.includes("FROM miban_product_basics"))).toEqual(["invoice-infrastructure"]); expect(h.state.orders).toEqual([]); expect(h.state.manual).toEqual([]);
   });
   it.each(paths)("%s discards personal stale company taxNo", async path => {
     const h = new Harness(); await h.checkout(path, { ...personal, taxNo: "stale\ncompany" });
@@ -266,7 +319,7 @@ describe("actual AST user/admin order read enrichment", () => {
     };
     mocks.connection.mockResolvedValue(conn);
     const query: any = { from: () => query, where: vi.fn(() => query), orderBy: async () => orders };
-    const declarations = ["getUserOrders", "getAllOrders"].map(name => {
+    const declarations = ["readAuthorizedMibanOrderSellers", "getUserOrders", "getAllOrders"].map(name => {
       const node = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
       if (!node) throw new Error(`Missing reader ${name}`);
       return node.getText(ast);
@@ -275,7 +328,7 @@ describe("actual AST user/admin order read enrichment", () => {
       getDb: async () => ({ select: () => query }), getDbConnection: async () => conn,
       mibanOrders: { userId: "userId", createdAt: "createdAt" }, eq: (...args: any[]) => args, desc: (value: any) => value,
       serializeOrder: (order: any) => order, readMibanOrderWalletPayments: async () => new Map(),
-      readMibanOrderInvoiceRequests, mibanLimitedProducts: [], readLimitedProductLines: () => [],
+      readMibanOrderSellers, readMibanOrderInvoiceRequests, mibanLimitedProducts: [], readLimitedProductLines: () => [],
     });
     return { targets, conn, query };
   }

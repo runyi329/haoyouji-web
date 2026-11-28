@@ -1,3 +1,8 @@
+import { D33PublicReviews } from "./miban-architecture-d33-reviews";
+import { getMibanProductBasicInformation } from "@shared/miban-product-basics";
+import { MibanProductBasicsInfo } from "./MibanProductBasicsInfo";
+import { useMibanProductCatalog } from "./useMibanProductCatalog";
+import { resolveMidaniangDisplay } from "./mibanProductCatalogView";
 import { Link, useParams } from "wouter";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
@@ -57,7 +62,11 @@ export default function MidaniangSelectionDetail() {
   const params = useParams<{ selectionKey: string }>();
   const usdtCnyRate = useMibanUsdtCnyRate();
   const listHref = MIDANIANG_SELECTION_PATH;
-  const item = getMidaniangSelection(params.selectionKey);
+  const catalog = useMibanProductCatalog();
+  const template = getMidaniangSelection(params.selectionKey);
+  const product = template ? catalog.getProduct(template.productKey) : undefined;
+  const item = template ? resolveMidaniangDisplay(template, product) : undefined;
+  const unitLabel = product?.skus.find(sku => sku.id === template?.skuId)?.unitLabel ?? "盒";
 
   if (!item) {
     return (
@@ -82,17 +91,21 @@ export default function MidaniangSelectionDetail() {
   }
 
   const isFamily = item.key === "family-rice-gift";
+  const basicInformation = product ? getMibanProductBasicInformation(product) : {};
+  const resolvedSku = product?.skus.find(sku => sku.id === item.skuId);
   const priceU = cnyToU(item.priceCny, usdtCnyRate);
   const faqs = [
     {
       question: "两款礼盒有什么区别？",
-      answer: `经典大米礼盒为经典包装，已确认500g×6、净含量3000g（6斤）；给孩子的一份礼物为绿色家庭分享包装，已确认300g×9包、净含量2700g（5.4斤）。两款USDT参考价均为${priceU.toFixed(2)} USDT /盒（商家原始推荐零售价 ≈ ¥${item.priceCny.toFixed(2)} /盒，按实时汇率折算），包装差异不表示营养或功能差异。`,
+      answer: `${midaniangSelectionCatalog.map(template => {
+        const resolved = resolveMidaniangDisplay(template, catalog.getProduct(template.productKey));
+        const sku = catalog.getProduct(template.productKey)?.skus.find(candidate => candidate.id === template.skuId);
+        return `${resolved.title}为${resolved.specification}；USDT参考价为${cnyToU(resolved.priceCny, usdtCnyRate).toFixed(2)} USDT /${sku?.unitLabel ?? "盒"}（商家原始推荐零售价 ≈ ¥${resolved.priceCny.toFixed(2)} /${sku?.unitLabel ?? "盒"}，按实时汇率折算）`;
+      }).join("；")}，包装差异不表示营养或功能差异。`,
     },
     {
       question: "净含量是多少？",
-      answer: isFamily
-        ? "绿色礼盒为300g×9包，净含量2700g（5.4斤）。实际规格以实物标签为准。"
-        : "经典礼盒为500g×6，净含量3000g（6斤）。配料、日期与其他标示以实物标签为准。",
+      answer: `${item.specification}。${isFamily ? "实际规格以实物标签为准。" : "配料、日期与其他标示以实物标签为准。"}`,
     },
     {
       question: "怎么买？",
@@ -121,8 +134,9 @@ export default function MidaniangSelectionDetail() {
     },
     {
       question: "如何保存，保质期多久？",
-      answer:
-        "保存条件与保质期以包装标签标示为准。开封后密封，避光、干燥、防潮；生产日期和保质期以实物包装标签为准。",
+      answer: basicInformation.storage || basicInformation.shelfLife
+        ? `储存：${basicInformation.storage || "以实物包装标签为准"}；保质期：${basicInformation.shelfLife || "以实物包装标签为准"}。生产日期以实物包装标签为准。`
+        : "保存条件与保质期以包装标签标示为准。开封后密封，避光、干燥、防潮；生产日期和保质期以实物包装标签为准。",
     },
   ];
 
@@ -194,7 +208,7 @@ export default function MidaniangSelectionDetail() {
           data-testid="midaniang-detail-price-u"
         >
           <span className="text-[28px] font-medium">{priceU.toFixed(2)}</span>
-          <span className="text-[12px]">USDT /盒</span>
+          <span className="text-[12px]">USDT /{unitLabel}</span>
         </p>
         <p
           className="mt-1 text-[11px] text-[#777b70]"
@@ -298,14 +312,14 @@ export default function MidaniangSelectionDetail() {
             {[
               ["品牌", "米大娘"],
               ["商品名称", item.title],
-              ["包装", isFamily ? "绿色礼盒 · 家庭分享装" : "经典礼盒"],
-              ["商家产地介绍", "五常龙凤山镇"],
-              ["发货地", "上海 · 米大娘发货中心"],
-              ["参考价", `${priceU.toFixed(2)} USDT /盒`],
+              ["包装", resolvedSku?.name || (isFamily ? "绿色礼盒 · 家庭分享装" : "经典礼盒")],
+              ["产地", product?.productBasics ? (product.productBasics.information.origin || "待完善") : "五常龙凤山镇"],
+              ["发货地", product?.productBasics ? (product.productBasics.information.dispatchLocation || "待完善") : "上海 · 米大娘发货中心"],
+              ["参考价", `${priceU.toFixed(2)} USDT /${unitLabel}`],
               ["规格 / 净含量", item.specification],
               ["配料", "以实物包装标签为准"],
-              ["执行标准", "GB/T 19266（五常大米）"],
-              ["生产日期 / 保质期", "以实物包装标签为准"],
+              ["执行标准", product?.productBasics ? (product.productBasics.information.standard || "待完善") : "GB/T 19266（五常大米）"],
+              ["保质期", product?.productBasics ? (product.productBasics.information.shelfLife || "待完善") : "以实物包装标签为准"],
               ["有机认证 / 检测报告", "商家确认已获有机认证，认证范围与批次检测以实际文件为准"],
             ].map(([label, value]) => (
               <div
@@ -328,13 +342,14 @@ export default function MidaniangSelectionDetail() {
                   {value}
                   {label === "参考价" && (
                     <p className="mt-1 text-[11px] text-[#777b70]">
-                      ≈ ¥{item.priceCny.toFixed(2)} /盒 · 原始推荐零售价
+                      ≈ ¥{item.priceCny.toFixed(2)} /{unitLabel} · 原始推荐零售价
                     </p>
                   )}
                 </dd>
               </div>
             ))}
           </dl>
+          {product && <MibanProductBasicsInfo product={product} omitKeys={["origin", "dispatchLocation", "standard", "shelfLife"]} className="mt-4 space-y-4 text-[12px] leading-6" labelClassName="text-[#676b60]" />}
           <p className="mt-4 text-[11px] leading-6 text-[#676b60]">
             配料、执行标准和日期以实物标签为准，认证信息与批次检测报告以实际文件为准。
           </p>
@@ -360,7 +375,7 @@ export default function MidaniangSelectionDetail() {
           </p>
           <h3 className="mt-5 text-[14px] font-medium">保存与标签</h3>
           <p className="mt-2 text-[13px] leading-7 text-[#676b60]">
-            按包装标示保存；开封后密封、避光、干燥、防潮。生产日期和保质期以实物包装标签为准。
+            {basicInformation.storage || basicInformation.shelfLife ? `储存：${basicInformation.storage || "以实物包装标签为准"}；保质期：${basicInformation.shelfLife || "以实物包装标签为准"}。生产日期以实物包装标签为准。` : "按包装标示保存；开封后密封、避光、干燥、防潮。生产日期和保质期以实物包装标签为准。"}
           </p>
           <h3 className="mt-5 text-[14px] font-medium">儿童与家庭餐桌</h3>
           <p className="mt-2 text-[13px] leading-7 text-[#676b60]">
@@ -407,6 +422,7 @@ export default function MidaniangSelectionDetail() {
             ))}
           </div>
         </section>
+        <D33PublicReviews key={item.key} productKey={item.productKey} skuId={item.skuId} />
         <footer className="border-t border-[#e5e0d5] pt-5 text-[11px] leading-6 text-[#777b70]">
           <p>
             商品信息由商家提供，包装图片为设计展示。规格和标签信息以实物为准，认证信息由商家确认。

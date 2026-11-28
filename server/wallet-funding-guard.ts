@@ -40,6 +40,10 @@ async function lockUser(transaction: any, userId: number) {
   return user;
 }
 
+export type MibanTransactionFailureProof = { rollbackConfirmed:boolean; releaseConfirmed:boolean; commitAttempted:boolean };
+const failureProofs = new WeakMap<object,MibanTransactionFailureProof>();
+export function readMibanTransactionFailureProof(error:unknown):MibanTransactionFailureProof|null {return typeof error==="object"&&error!==null?failureProofs.get(error)??null:null;}
+export function rememberMibanTransactionFailureProof(error:unknown,proof:MibanTransactionFailureProof):void {if(typeof error==="object"&&error!==null)failureProofs.set(error,proof);}
 /** All callers must use this user lock, also used by 37/52 funding freezes and transfers. */
 export async function withGlobalWalletTransaction<T>(
   userId: number,
@@ -48,19 +52,25 @@ export async function withGlobalWalletTransaction<T>(
   const connection = await getDbTransactionConnection();
   if (!connection) throw new Error("数据库连接失败，未执行钱包扣款");
   const transaction = connection as any;
+  let commitAttempted=false; let failed:unknown; let rollbackConfirmed=false;
   try {
     await transaction.beginTransaction();
     // First operation is a current locking read; do not create an older repeatable-read snapshot first.
     await lockUser(transaction, userId);
     const result = await work(transaction);
+    commitAttempted=true;
     await transaction.commit();
     return result;
   } catch (error) {
-    try { await transaction.rollback(); } catch { /* Preserve the original payment error. */ }
+    failed=error;
+    try { await transaction.rollback(); rollbackConfirmed=true; } catch { /* Outcome uncertain: do not record failure or retry. */ }
     throw error;
   } finally {
-    if (typeof transaction.release === "function") transaction.release();
-    else if (typeof transaction.end === "function") await transaction.end();
+    let releaseConfirmed=false;
+    try {if (typeof transaction.release === "function") transaction.release();
+    else if (typeof transaction.end === "function") await transaction.end(); releaseConfirmed=true;}
+    catch(releaseError){if(!failed)throw releaseError;}
+    finally {if(failed)rememberMibanTransactionFailureProof(failed,{rollbackConfirmed,releaseConfirmed,commitAttempted});}
   }
 }
 

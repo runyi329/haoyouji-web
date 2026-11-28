@@ -1,3 +1,5 @@
+import { D33PublicReviews } from "./miban-architecture-d33-reviews";
+import { D35ReadStatus } from "@/components/miban-architecture-d35-read-status";
 /**
  * TianguiPearDetail - 天桂梨产品介绍页
  * 路由：/p/proj_hzxm2t/pear/tiangui
@@ -33,6 +35,8 @@ import {
 import { formatMibanPaymentSummary, type MibanPaymentDeduction } from "../../../../shared/miban-wallet-payment";
 import MibanInvoiceRequestForm, { createMibanInvoiceDraft, validateMibanInvoiceRequest, MIBAN_INVOICE_UNAVAILABLE_NOTICE, type MibanInvoiceDraft, type MibanInvoiceErrors } from "./MibanInvoiceRequestForm";
 import { MibanCheckoutConfirmationDetails } from "./MibanCheckoutConfirmationDetails";
+import { MibanArchitectureD36AddressConfirmation } from "./MibanArchitectureD36AddressConfirmation";
+import { getD36ReceiverError } from "../../../../shared/miban-architecture-d36-address";
 import { MibanCheckoutPaymentAmount } from "./MibanCheckoutPaymentAmount";
 
 const IMGS = {
@@ -71,117 +75,7 @@ const SPECS_FALLBACK = [
 
 // ─── 买家评价展示组件 ──────────────────────────────────────────────────────────
 function ReviewSection() {
-  const { data } = mtrpc.review.list.useQuery({
-    productKey: "tiangui-pear",
-    limit: 10,
-    offset: 0,
-  });
-  const reviews = data?.reviews ?? [];
-  const total = data?.total ?? 0;
-  const avgRating = data?.avgRating ?? 0;
-
-  return (
-    <div className="bg-white px-5 pt-6 pb-8">
-      {/* 标题行 */}
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <div className="text-xl font-extrabold text-gray-900 mb-0.5">
-            买家评价
-          </div>
-          {total > 0 && (
-            <div className="flex items-center gap-1.5">
-              <div className="flex">
-                {[1, 2, 3, 4, 5].map(s => (
-                  <Star
-                    key={s}
-                    className="w-3.5 h-3.5"
-                    fill={s <= Math.round(avgRating) ? "#FF6900" : "none"}
-                    stroke={s <= Math.round(avgRating) ? "#FF6900" : "#d1d5db"}
-                    strokeWidth={1.5}
-                  />
-                ))}
-              </div>
-              <span className="text-[12px] text-gray-400">
-                {avgRating.toFixed(1)} · {total}条评价
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 评价列表 */}
-      {reviews.length === 0 ? (
-        <div className="text-center py-8">
-          <p className="text-[13px] text-gray-300">
-            暂无评价，购买后快来分享吧
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {reviews.map((r: any) => (
-            <div
-              key={r.id}
-              className="border-b border-gray-50 pb-4 last:border-0 last:pb-0"
-            >
-              {/* 用户名 + 星级 + 时间 */}
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-orange-100 flex items-center justify-center">
-                    <span className="text-[11px] font-bold text-orange-500">
-                      {r.userName?.[0] ?? "匿"}
-                    </span>
-                  </div>
-                  <span className="text-[13px] font-semibold text-gray-700">
-                    {r.userName}
-                  </span>
-                </div>
-                <span className="text-[11px] text-gray-300">
-                  {new Date(r.createdAt).toLocaleDateString("zh-CN", {
-                    year: "numeric",
-                    month: "2-digit",
-                    day: "2-digit",
-                  })}
-                </span>
-              </div>
-              {/* 星级 */}
-              <div className="flex mb-2">
-                {[1, 2, 3, 4, 5].map(s => (
-                  <Star
-                    key={s}
-                    className="w-3 h-3"
-                    fill={s <= r.rating ? "#FF6900" : "none"}
-                    stroke={s <= r.rating ? "#FF6900" : "#d1d5db"}
-                    strokeWidth={1.5}
-                  />
-                ))}
-              </div>
-              {/* 评价内容 */}
-              {r.content && (
-                <p className="text-[13px] text-gray-600 leading-relaxed">
-                  {r.content}
-                </p>
-              )}
-              {/* 评价图片 */}
-              {r.images?.length > 0 && (
-                <div className="flex gap-2 mt-2 flex-wrap">
-                  {r.images.map((img: string, i: number) => (
-                    <MibanImage
-                      key={i}
-                      src={img}
-                      alt=""
-                      variant="thumbnail"
-                      loading="lazy"
-                      className="w-16 h-16 rounded-lg object-cover border border-gray-100"
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return <D33PublicReviews productKey="tiangui-pear" />;
 }
 
 export default function TianguiPearDetail() {
@@ -195,6 +89,10 @@ export default function TianguiPearDetail() {
   // 下单相关状态
   const [showOrderDialog, setShowOrderDialog] = useState(false);
   const [showWalletPayment, setShowWalletPayment] = useState(false);
+  const [d36AddressConfirmed, setD36AddressConfirmed] = useState(false);
+  const d36ConfirmedRef = useRef(false);
+  d36ConfirmedRef.current = d36AddressConfirmed;
+  useEffect(() => { if (!showWalletPayment) setD36AddressConfirmed(false); }, [showWalletPayment]);
   const [invoiceDraft, setInvoiceDraft] = useState<MibanInvoiceDraft>(createMibanInvoiceDraft);
   const [invoiceErrors, setInvoiceErrors] = useState<MibanInvoiceErrors>({});
   const [preparingPayment, setPreparingPayment] = useState(false);
@@ -250,12 +148,12 @@ export default function TianguiPearDetail() {
   const isPearExpired = Date.now() >= PEAR_DEADLINE;
 
   // 收藏功能
-  const { data: favData, refetch: refetchFav } =
-    mtrpc.favorite.isFavorited.useQuery(
+  const favoriteQuery = mtrpc.favorite.isFavorited.useQuery(
       { productKey: "tiangui-pear" },
       { enabled: isAuthenticated }
     );
-  const isFavorited = favData?.favorited ?? false;
+  const { data: favData, refetch: refetchFav } = favoriteQuery;
+  const isFavorited = favData?.favorited;
   const toggleFav = mtrpc.favorite.toggle.useMutation({
     onSuccess: () => {
       refetchFav();
@@ -269,6 +167,7 @@ export default function TianguiPearDetail() {
       alert("请先登录后收藏");
       return;
     }
+    if (favoriteQuery.isError || favoriteQuery.data === undefined || favoriteQuery.isFetching) { void refetchFav(); return; }
     toggleFav.mutate({
       productKey: "tiangui-pear",
       productName: "天桂梨",
@@ -349,6 +248,8 @@ export default function TianguiPearDetail() {
 
   const validateCheckout = () => {
     setCheckoutAttempted(true);
+    const d36AddressError = getD36ReceiverError(receiverName, receiverPhone, receiverAddress);
+    if (d36AddressError) { toast.error(d36AddressError); return null; }
     const message = receiverPhoneError || (!receiverName.trim() ? "请填写收货人姓名" :
       !receiverProvince || (!isMunicipality && !receiverCity) || !receiverDetail.trim() ? "请补全收货地址后再付款" : null);
     if (message) { toast.error(message); return null; }
@@ -358,86 +259,12 @@ export default function TianguiPearDetail() {
     return invoice;
   };
   const handleOpenWalletPayment = () => {
-    if (checkoutBusy || submitGuard.current || !showOrderDialog || !isAuthenticated || isPearExpired) return;
-    if (!validateCheckout()) return;
-    if (!walletPayment.canPay) { toast.error(walletPayment.statusMessage); return; }
-    walletOpenRef.current = true;
-    setShowWalletPayment(true);
+    toast.info("旧商品新单已关闭，未准备报价、未扣款；请到可信精选商品重新选购。历史订单仍可提交平台问题。");
+    return;
   };
   const handleConfirmWalletPayment = async () => {
-    if (checkoutBusy || submitGuard.current || !walletOpenRef.current || !showOrderDialog || !isAuthenticated || isPearExpired || !walletPayment.canPay) return;
-    const invoice = validateCheckout();
-    if (!invoice) { cancelWalletPayment(); return; }
-    const attempt = ++paymentAttemptRef.current;
-    const scope = checkoutScope;
-    const stillCurrent = () => mountedRef.current && walletOpenRef.current && submitGuard.current && attempt === paymentAttemptRef.current && scope === latestCheckoutScope.current;
-    const addressToSave = saveToBook ? {
-        name: receiverName.trim(),
-        phone: normalizeMibanReceiverPhone(receiverPhone),
-        province: receiverProvince,
-        city: effectiveReceiverCity,
-        district: receiverDistrict,
-        detail: receiverDetail.trim(),
-        label: "家",
-        isDefault: false,
-      } : null;
-    submitGuard.current = true;
-    setPreparingPayment(true);
-    let submitted = false;
-    try {
-      if (invoiceDraft.enabled) {
-        let support: unknown;
-        try {
-          support = await mibanUtils.limitedProduct.invoiceSupport.fetch(undefined, { staleTime: 0, retry: false });
-        } catch {
-          if (stillCurrent()) toast.info(MIBAN_INVOICE_UNAVAILABLE_NOTICE);
-          return;
-        }
-        if (!stillCurrent()) return;
-        const capability = support as { supported?: unknown; version?: unknown } | null;
-        if (capability?.supported !== true || typeof capability.version !== "number" || !Number.isFinite(capability.version) || capability.version < 1) {
-          toast.info(MIBAN_INVOICE_UNAVAILABLE_NOTICE);
-          return;
-        }
-      }
-      const preparedPayment = await walletPayment.preparePayment();
-      if (!preparedPayment || !stillCurrent()) return;
-    createOrder.mutate({
-      recipeName: `天桂梨 · ${currentSpec.name}${qty > 1 ? ` x${qty}` : ""}`,
-      ingredients: [
-        {
-          riceId: 47,
-          name: "天桂梨",
-          percentage: 100,
-          colorHex: "#C8A87A",
-          weightJin: totalWeightJin,
-        },
-      ],
-      totalWeightJin: totalWeightJin,
-      totalPrice: totalPrice,
-      receiverName: receiverName.trim(),
-      receiverPhone: normalizeMibanReceiverPhone(receiverPhone),
-      receiverAddress: receiverAddress.trim(),
-      userNote: userNote.trim() || undefined,
-      productImg: IMGS.hero,
-      ...(invoice.invoiceRequest ? { invoiceRequest: invoice.invoiceRequest } : {}),
-      cnyAmount: preparedPayment.cnyAmount,
-      paymentAssets: preparedPayment.paymentAssets,
-      paymentQuoteToken: preparedPayment.paymentQuoteToken,
-    }, {
-      onSuccess: () => {
-        if (addressToSave) addAddressMut.mutate(addressToSave);
-      },
-    });
-      submitted = true;
-    } catch (error) {
-      if (stillCurrent()) toast.error(formatMibanCheckoutError(error));
-    } finally {
-      if (attempt === paymentAttemptRef.current) {
-        if (!submitted) submitGuard.current = false;
-        if (mountedRef.current) setPreparingPayment(false);
-      }
-    }
+    toast.info("旧商品新单已关闭，未准备报价、未扣款；请到可信精选商品重新选购。历史订单仍可提交平台问题。");
+    return;
   };
 
   const features = [
@@ -488,7 +315,7 @@ export default function TianguiPearDetail() {
     { title: "48小时内发货", desc: "工作日下单，48小时内安排发货" },
     { title: "江西上饶直发", desc: "产地直发，全程顺丰冷链" },
     { title: "免运费包邮", desc: "全国包邮（偏远地区除外）" },
-    { title: "坏果包赔", desc: "签收24小时内拍照联系客服，超时不受理" },
+    { title: "坏果包赔", desc: "建议签收24小时内拍照联系客服；此额外包赔提示不排除质量救济，时限与证据由平台人工核对，不以自动确认收货推定签收" },
   ];
 
   const tips = [
@@ -648,9 +475,7 @@ export default function TianguiPearDetail() {
             {Math.min(...SPECS.map((s: any) => s.price))}
           </span>
           <span className="text-sm text-gray-400">起</span>
-          <span className="text-sm text-gray-300 line-through">
-            ¥{Math.round(Math.min(...SPECS.map((s: any) => s.price)) * 1.35)}
-          </span>
+          {/* D23: no verified historical comparison price; do not invent one from a multiplier. */}
         </div>
         <p className="text-xs text-gray-300 mb-1">顺丰冷链包邮 · 坏果包赔</p>
         <p className="text-xs text-gray-400 mb-1">
@@ -1125,6 +950,8 @@ export default function TianguiPearDetail() {
       >
         <button
           onClick={handleFavorite}
+          aria-busy={favoriteQuery.isFetching}
+          aria-label={favoriteQuery.isError ? "收藏状态读取失败，点击重试" : "商品收藏"}
           className="w-14 h-14 rounded-xl flex flex-col items-center justify-center gap-0.5 border-none transition-all active:scale-95"
           style={{
             background: isFavorited ? "#FFF0F0" : "#f5f5f5",
@@ -1144,7 +971,7 @@ export default function TianguiPearDetail() {
             className="text-[10px] font-medium"
             style={{ color: isFavorited ? "#FF3B30" : "#888" }}
           >
-            {isFavorited ? "已收藏" : "收藏"}
+            {isAuthenticated && favoriteQuery.isError ? "重试收藏" : isAuthenticated && favoriteQuery.data === undefined ? "读取中" : isFavorited ? "已收藏" : "收藏"}
           </span>
         </button>
         <button
@@ -1511,6 +1338,7 @@ export default function TianguiPearDetail() {
           </div>
         </div>
       )}
+      <p role="status" className="px-4 py-3 text-xs text-orange-700">此旧商品入口的新成交已关闭；不影响历史订单非资金问题受理。<a className="ml-2 underline" href="/p/proj_hzxm2t/limited">前往可信精选商品重新选购</a></p>
       {showWalletPayment && (
         <div data-miban-checkout="true" role="dialog" aria-modal="true" aria-label="钱包支付确认" className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60" onClick={cancelWalletPayment}>
           <div className="max-h-[90vh] w-full max-w-[480px] overflow-y-auto rounded-[4px] bg-white p-6 pb-10" onClick={event => event.stopPropagation()}>
@@ -1522,8 +1350,9 @@ export default function TianguiPearDetail() {
               <MibanPaymentConfirmation payment={walletPayment} disabled={checkoutBusy} />
             </MibanCheckoutPaymentAmount>
             <MibanCheckoutConfirmationDetails items={[{ name: "天桂梨", specification: currentSpec.name, quantity: `${qty}份` }]} receiverName={receiverName} receiverPhone={normalizeMibanReceiverPhone(receiverPhone)} receiverAddress={receiverAddress} invoiceDraft={invoiceDraft} userNote={userNote} />
+            <MibanArchitectureD36AddressConfirmation name={receiverName} phone={normalizeMibanReceiverPhone(receiverPhone)} address={receiverAddress} confirmed={d36AddressConfirmed} onChange={setD36AddressConfirmed} />
             <button disabled={createOrder.isPending} onClick={cancelWalletPayment} className="mt-4 w-full rounded-[4px] border border-gray-200 py-3 text-[13px] text-gray-600">返回修改订单</button>
-            <button disabled={checkoutBusy || !walletPayment.canPay || isPearExpired} onClick={handleConfirmWalletPayment} className="mt-3 flex w-full items-center justify-center gap-2 rounded-[4px] bg-[#FF6900] px-3 py-4 text-[13px] font-bold text-white disabled:opacity-50">
+            <button disabled={!d36AddressConfirmed || checkoutBusy || !walletPayment.canPay || isPearExpired} onClick={handleConfirmWalletPayment} className="mt-3 flex w-full items-center justify-center gap-2 rounded-[4px] bg-[#FF6900] px-3 py-4 text-[13px] font-bold text-white disabled:opacity-50">
               {checkoutBusy ? <><Loader2 size={16} className="animate-spin" />{preparingPayment ? "正在核验支付" : "提交中…"}</> : "确认支付"}
             </button>
           </div>

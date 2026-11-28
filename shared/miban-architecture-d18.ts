@@ -1,0 +1,15 @@
+import { z } from "zod";
+import { inventoryIdSchema, inventoryKeySchema, inventoryScopeSchema, inventoryVersionSchema, type MibanInventoryLowState } from "./miban-inventory";
+const requestId = z.string().uuid().transform(v => v.toLowerCase());
+const note = z.string().trim().min(1).max(500);
+export const d18ScopeSchema = inventoryScopeSchema;
+export const d18RefreshSchema = inventoryScopeSchema.extend({ requestId }).strict();
+export const d18ResponsibilitySchema = inventoryScopeSchema.extend({ ownerId: inventoryIdSchema.nullable(), reviewHours: z.number().int().min(1).max(720), expectedVersion: inventoryVersionSchema, requestId, note }).strict();
+export const d18ActionSchema = inventoryScopeSchema.extend({ productKey: inventoryKeySchema, skuId: inventoryKeySchema, eventKey: z.string().regex(/^[a-f0-9]{64}$/), expectedVersion: inventoryVersionSchema, action: z.enum(["view", "claim", "record"]), requestId, note }).strict();
+export const d18PlatformSchema = z.object({ afterSupplierId: inventoryIdSchema.optional(), limit: z.number().int().min(1).max(30).default(10) }).strict();
+export type D18Responsibility = { ownerId: string | null; ownerActive: boolean; reviewHours: number | null; version: string; lastReviewedAt: number | null };
+export type D18Event = { eventKey: string; kind: "low" | "sold_out" | "recovered"; version: string; assigneeId: string | null; lastViewedAt: number | null; lastHandledAt: number | null; createdAt: number; status: "open" | "recovered" | "superseded" };
+export type D18Item = { seriesKey: string; productKey: string; skuId: string; stockQty: number | null; stockVersion: string; ruleVersion: string; threshold: number | null; state: MibanInventoryLowState; stateSince: number | null; persistenceCurrent: boolean; event: D18Event | null; attention: ("responsibility_unconfigured" | "review_overdue" | "threshold_unconfigured" | "persistent_unconfigured" | "persistent_sold_out" | "inventory_unknown")[] };
+export type D18Workspace = { actorId: string; supplierId: string; observedAt: number; responsibility: D18Responsibility; items: D18Item[]; audits: { id: string; actorId: string; eventType: string; note: string; observedAt: number }[] };
+export type D18Result = { success: true; version: string; eventKey?: string; observedAt: number };
+export type D18NotificationCandidate = { eventKey: string; supplierId: string; recipientId: string | null; audience: "supplier" | "platform"; title: string; target: "inventory"; productKey: string; skuId: string; sourceVersion: string; createdAt: number };

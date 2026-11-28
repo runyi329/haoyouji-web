@@ -3,6 +3,7 @@ import { MibanImage } from "./MibanImage";
 import { useState } from "react";
 import { mtrpc, cosImg } from "./mibanTrpc";
 import { Link } from "wouter";
+import { D37LiveStatus } from "@/components/miban-architecture-d37-accessibility";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Search, Wheat, ArrowRight, Leaf } from "lucide-react";
@@ -43,11 +44,12 @@ export default function RiceEncyclopedia() {
   });
 
   return (
-    <main className="page-enter">
+    <main className="miban-architecture-d37 page-enter">
+      <D37LiveStatus>{isLoading ? "米百科资料加载中" : `当前筛选 ${filtered.length} 种米种`}</D37LiveStatus>
       <section className="bg-white border-b border-border/40">
         <div className="container py-8">
           <div className="flex items-center gap-2 text-muted-foreground text-xs mb-3">
-            <Link href="/" className="hover:text-foreground transition-colors">首页</Link>
+            <Link href="/p/proj_hzxm2t" className="inline-flex items-center hover:text-foreground transition-colors" aria-label="返回米伴首页">米伴首页</Link>
             <span>/</span>
             <span className="text-foreground">米粒百科</span>
           </div>
@@ -61,9 +63,11 @@ export default function RiceEncyclopedia() {
         <div className="flex flex-col sm:flex-row gap-3 mb-6">
           <div className="relative flex-1 max-w-xs">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <label htmlFor="d37-rice-search" className="sr-only">搜索米种名称、产地</label>
             <Input
+              id="d37-rice-search" type="search"
               placeholder="搜索米种名称、产地..."
-              className="pl-9 rounded-xl border-border/60"
+              className="pl-9 rounded-xl border-border/60 text-[16px]"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -72,6 +76,8 @@ export default function RiceEncyclopedia() {
             {CATEGORIES.map((c) => (
               <button
                 key={c.value}
+                type="button"
+                aria-pressed={category === c.value}
                 onClick={() => setCategory(c.value)}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors flex-shrink-0 ${
                   category === c.value ? "bg-black text-white" : "bg-muted/60 text-muted-foreground hover:bg-muted"

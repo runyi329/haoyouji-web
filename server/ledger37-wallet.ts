@@ -390,15 +390,15 @@ async function getFundingBalanceForUpdate(transaction: any, userId: number, asse
 }
 
 export async function getWalletFundingBalanceSummary(userId: number, assetCode: "CNY" | "USDT") {
-  await ensureLedger37WalletInfrastructure();
+  // Read-only: infrastructure is prepared by authorized deployment/write preflight, not reads.
   const conn = await getDbConnection();
-  if (!conn) return { total: 0, frozen: 0, available: 0 };
+  if (!conn) throw new Error("钱包余额暂时无法读取，请重试");
   const [userRows] = await (conn as any).execute(
     "SELECT COALESCE(balance, 0) AS balance, COALESCE(cny_balance, 0) AS cny_balance FROM users WHERE id = ? LIMIT 1",
     [userId],
   );
   const user = rowsOf(userRows)[0];
-  if (!user) return { total: 0, frozen: 0, available: 0 };
+  if (!user) throw new Error("本人钱包账户待核对");
   const where = assetCode === "CNY"
     ? "COALESCE(note, '') LIKE '[CNY]%'"
     : "COALESCE(note, '') NOT LIKE '[CNY]%' AND COALESCE(note, '') NOT LIKE '[BALANCE_BASE]%'";
@@ -410,8 +410,12 @@ export async function getWalletFundingBalanceSummary(userId: number, assetCode: 
     "SELECT COALESCE(SUM(amount - COALESCE(released_amount, 0)), 0) AS frozen FROM ai_wallet_project_holds WHERE user_id = ? AND asset_code = ? AND status = 'active'",
     [userId, assetCode],
   );
-  const total = Number(assetCode === "CNY" ? user.cny_balance : user.balance) + Number(rowsOf(manualRows)[0]?.total || 0);
-  const frozen = Number(rowsOf(holdRows)[0]?.frozen || 0);
+  const manual = rowsOf(manualRows)[0];
+  const hold = rowsOf(holdRows)[0];
+  if (!manual || manual.total == null || !hold || hold.frozen == null) throw new Error("钱包余额待核对");
+  const total = Number(assetCode === "CNY" ? user.cny_balance : user.balance) + Number(manual.total);
+  const frozen = Number(hold.frozen);
+  if (![total, frozen, total - frozen].every(Number.isFinite)) throw new Error("钱包余额待核对");
   return { total, frozen, available: total - frozen };
 }
 
