@@ -112,6 +112,16 @@ function bundleDatabaseFallback(bundle) {
   if (typeof value !== "string" || !value.startsWith("mysql://")) throw new Error("Cannot identify the verified bundle main-database fallback");
   return value;
 }
+function verifiedMainDatabaseUrl(effective, fallback, previousFallback) {
+  const urls = effective.map(env => mainDatabaseUrl(env, fallback));
+  if (!urls.length || new Set(urls).size !== 1) throw new Error("Workers have different main database configurations");
+  // Removing an embedded fallback must not silently promote an unrelated
+  // DATABASE_URL. Stop before secrets, DDL or release switching if targets differ.
+  if (previousFallback !== undefined && effective.some((env, index) => mainDatabaseUrl(env, previousFallback) !== urls[index])) {
+    throw new Error("Production main database target would change; explicit unchanged target configuration is required");
+  }
+  return urls[0];
+}
 function columnSpec(structure, name) {
   const lengths = { name: 100, series_key: 64, source: 32, action: 64 };
   if (lengths[name]) return { type: `varchar(${lengths[name]})`, nullable: false, default: null };
@@ -209,15 +219,15 @@ async function main() {
   // a fallback credential or log an effective connection string.
   const bundle = fs.readFileSync(path.join(releaseDir, "index.js"), "utf8");
   const fallback = bundleDatabaseFallback(bundle);
-  const urls = effective.map(env => mainDatabaseUrl(env, fallback));
-  if (new Set(urls).size !== 1) throw new Error("Workers have different main database configurations");
+  const previousFallback = running.some(item => item.name === "haoyouji-web")
+    ? bundleDatabaseFallback(fs.readFileSync(path.join(appDir, "dist/index.js"), "utf8")) : undefined;
+  const uri = verifiedMainDatabaseUrl(effective, fallback, previousFallback);
   const created = writeDedicatedSecret(envFile, dotenv.parse, effective, overriding);
-  const uri = urls[0];
   const db = await mysql.createConnection({ uri, connectTimeout: 30000, ssl: /(?:localhost|127\.0\.0\.1)/.test(uri) ? false : { rejectUnauthorized: false }, charset: "utf8mb4" });
   try { await ensureAndVerify(db); } finally { await db.end(); }
   console.log(JSON.stringify({ supplierTablesReady: 5, sharedFulfillmentSecretReady: true, dedicatedSecretCreated: created, productionRuntimeVerified: true, namedLockVerified: true, supplierAssignmentsImported: false, orderOrWalletWrites: false }));
 }
-module.exports = { TABLES, STRUCTURES, validateRuntime, mainDatabaseUrl, bundleDatabaseFallback, columnSpec, verifyColumn, writeDedicatedSecret, ensureAndVerify };
+module.exports = { TABLES, STRUCTURES, validateRuntime, mainDatabaseUrl, bundleDatabaseFallback, verifiedMainDatabaseUrl, columnSpec, verifyColumn, writeDedicatedSecret, ensureAndVerify };
 if (require.main === module) main().catch(error => {
   // Database error messages can embed connection details; only emit safe codes.
   const code = typeof error.code === "string" ? error.code : null;

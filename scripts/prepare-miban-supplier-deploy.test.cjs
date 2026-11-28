@@ -69,6 +69,21 @@ test('production entry bundle actually matches the verified credential-free data
  assert.equal(gate.bundleDatabaseFallback(bundle),'');
  assert(!/\bTENCENT_CLOUD_DB_URL\b/.test(bundle));
 });
+test('removing an embedded fallback cannot silently switch the running application database',()=>{
+ assert.throws(()=>gate.verifiedMainDatabaseUrl([{DATABASE_URL:'unrelated-secondary'}],'','previous-main'),/target would change/);
+ assert.throws(()=>gate.verifiedMainDatabaseUrl([{}],'','previous-main'),/configuration is empty/);
+ assert.equal(gate.verifiedMainDatabaseUrl([{ORIGINAL_DATABASE_URL:'same-main',DATABASE_URL:'secondary'}],'','previous-main'),'same-main');
+ assert.equal(gate.verifiedMainDatabaseUrl([{ORIGINAL_DATABASE_URL:'',DATABASE_URL:'same-main'}],'','previous-main'),'same-main');
+ assert.equal(gate.verifiedMainDatabaseUrl([{DATABASE_URL:'same-main'}],'',''),'same-main');
+ assert.throws(()=>gate.verifiedMainDatabaseUrl([{ORIGINAL_DATABASE_URL:'a'},{ORIGINAL_DATABASE_URL:'b'}],'',''),/different main database/);
+});
+test('database continuity is checked before production signing configuration or schema writes',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'prepare-miban-supplier-deploy.cjs'),'utf8');
+ const main=source.slice(source.indexOf('async function main()'));
+ assert(main.indexOf('verifiedMainDatabaseUrl(effective')<main.indexOf('writeDedicatedSecret(envFile'));
+ assert(main.indexOf('verifiedMainDatabaseUrl(effective')<main.indexOf('mysql.createConnection'));
+ assert(main.includes('path.join(appDir, "dist/index.js")'));
+});
 test('production cannot use preview or development database mode',()=>{
  assert.throws(()=>runtime({},[],{FAST_PREVIEW:'true'}),/FAST_PREVIEW/);
  assert.throws(()=>runtime({},[],{USE_DEV_DB:'true'}),/USE_DEV_DB/);
