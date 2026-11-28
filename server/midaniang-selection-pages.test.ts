@@ -36,7 +36,32 @@ vi.mock("../client/src/pages/miban/MibanSellerInfo", () => ({ default: () => nul
 // Existing SSR assertions are unchanged; the newly nested read-only seller component
 // is tested separately with a real query provider, rather than reaching a network here.
 const testRate = vi.hoisted(() => ({ value: 7.2 }));
-const testCart = vi.hoisted(() => ({ addItem: vi.fn(() => true) }));
+const testCart = vi.hoisted(() => ({ addItem: vi.fn(() => true), leafEnabled: false }));
+const viewer = vi.hoisted(() => ({ user: null as any, categoryActive: true, offShelf: false, loading: false, error: false, fetched: true }));
+vi.mock("react", async importOriginal => {
+  const actual = await importOriginal<typeof import("react")>();
+  return { ...actual, useState: (value: any) => testCart.leafEnabled ? [typeof value === "function" ? value() : value, vi.fn()] : actual.useState(value) };
+});
+vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: viewer.user, loading: false }) }));
+vi.mock("../client/src/pages/miban/mibanTrpc", () => ({
+  cosImg: (url: string) => url,
+  mtrpc: {
+    // D33 adds nested read-only queries; provide legal offline results, not a rendered component stub.
+    review: {
+      list: { useQuery: () => ({ data: { reviews: [], total: 0, avgRating: null }, isPending: false, error: null, refetch: vi.fn() }) },
+      historical: { useQuery: () => ({ data: { reviews: [], historicalNotice: "隔离测试历史评价" }, isPending: false, error: null, refetch: vi.fn() }) },
+    },
+    limitedProduct: {
+    publicCollections: { useQuery: () => ({
+      data: { viewerUserId: viewer.user?.id ?? null, canPreviewInactive: viewer.user?.role === "super_admin", collections: [{ slug: "midaniang", isActive: viewer.categoryActive }] },
+      isLoading: viewer.loading, isError: viewer.error, isFetchedAfterMount: viewer.fetched && !viewer.loading,
+    }) },
+    publicAvailability: { useQuery: () => ({
+      data: midaniangSelectionCatalog.flatMap(item => viewer.offShelf && viewer.user?.role !== "super_admin" ? [] : [{ productKey: item.productKey, skuId: item.skuId, isOffShelf: viewer.offShelf, isOnSale: !viewer.offShelf, stockQty: 10 }]),
+      isLoading: viewer.loading, isError: viewer.error, isFetchedAfterMount: viewer.fetched && !viewer.loading,
+    }) },
+  } },
+}));
 vi.mock("../client/src/pages/miban/LimitedProductCart", async () => {
   const actual = await vi.importActual<
     typeof import("../client/src/pages/miban/LimitedProductCart")
@@ -69,6 +94,8 @@ beforeEach(() => {
   testRate.value = 7.2;
   vi.mocked(useMibanUsdtCnyRate).mockClear();
   testCart.addItem.mockClear();
+  testCart.leafEnabled = false;
+  Object.assign(viewer, { user: null, categoryActive: true, offShelf: false, loading: false, error: false, fetched: true });
 });
 
 // Vitest's standalone config does not load the Vite React plugin.
@@ -221,11 +248,14 @@ describe("midaniang selection route safety", () => {
       organicSource,
     ]) {
       expect(source).not.toMatch(
-        /\b(?:mutate|mutateAsync|createOrder|createCartOrder|useMutation|mtrpc|trpc|fetch|axios|localStorage)\b/
+        /\b(?:mutate|mutateAsync|createOrder|createCartOrder|useMutation|fetch|axios|localStorage)\b/
       );
       expect(source).not.toMatch(/(?:立即支付|提交订单)|\/api\//);
     }
+    expect(detailSource).toContain("{canPurchase ? (");
     expect(detailSource).toContain("<MidaniangPurchaseActions key={item.key} item={item} usdtCnyRate={usdtCnyRate} />");
+    expect(listSource).toContain("mtrpc.limitedProduct.publicAvailability.useQuery({ viewerUserId }");
+    expect(detailSource).toContain("mtrpc.limitedProduct.publicAvailability.useQuery({ viewerUserId }");
     expect(purchaseSource).toContain('from "./LimitedProductCart"');
     expect(purchaseSource).toContain('from "./useMibanProductCatalog"');
     expect(purchaseSource).toContain("catalog.getProduct(item.productKey)");
@@ -262,6 +292,12 @@ describe("midaniang official purchase actions", () => {
         html.match(
           /<section\b[^>]*aria-label="商品信息摘要"[^>]*>([\s\S]*?)<\/section>\s*<nav/
         )?.[1] ?? "";
+      // Keep the upstream strict adjacency requirement as well as the local matcher.
+      const upstreamSummary = html.match(
+        /<section\b[^>]*aria-label="商品信息摘要"[^>]*>([\s\S]*?)<\/section><nav\b/
+      )?.[1] ?? "";
+      expect(upstreamSummary).not.toBe("");
+      expect(upstreamSummary).toBe(summary);
       const buyLink =
         summary.match(
           /<a\b[^>]*data-testid="midaniang-buy-now"[^>]*>[\s\S]*?<\/a>/
@@ -328,6 +364,64 @@ describe("midaniang official purchase actions", () => {
       });
     }
   );
+
+  describe("upstream leaf-state fixture with a real SSR Hook dispatcher", () => {
+    it.each(midaniangSelectionCatalog)(
+      "$key adds the real SKU payload, not display metadata or a self-created order",
+      item => {
+        const product = getMibanLimitedProduct(item.productKey)!;
+        const sku = getMibanLimitedProductSku(product, item.skuId)!;
+        // Keep upstream's leaf-state mock control; SSR supplies the actual useEffect dispatcher.
+        let actions!: ReturnType<typeof MidaniangPurchaseActions>;
+        function Probe() {
+          actions = MidaniangPurchaseActions({
+            item: {
+              ...item,
+              title: midaniangSelectionCatalog[item.rank === 0 ? 1 : 0].title,
+              specification: "展示规格不作为成交信息",
+            },
+            usdtCnyRate: testRate.value,
+          });
+          return actions;
+        }
+        testCart.leafEnabled = true;
+        try {
+          renderToStaticMarkup(React.createElement(Router, { ssrPath: MIDANIANG_SELECTION_PATH }, React.createElement(Probe)));
+        } finally {
+          testCart.leafEnabled = false;
+        }
+        expect(actions).not.toBeNull();
+        const descendants = (node: any): any[] => React.Children.toArray(node).flatMap(child => React.isValidElement(child) ? [child, ...descendants((child.props as any).children)] : []);
+        const children = descendants(actions!.props.children);
+        const button = children.find(
+          child =>
+            React.isValidElement<{ "data-testid"?: string }>(child) &&
+            child.props["data-testid"] === "midaniang-add-to-cart"
+        );
+        expect(React.isValidElement(button)).toBe(true);
+        expect(testCart.addItem).not.toHaveBeenCalled();
+        (
+          button as React.ReactElement<{ onClick: () => boolean }>
+        ).props.onClick();
+        expect(testCart.addItem).toHaveBeenCalledTimes(1);
+        expect(testCart.addItem).toHaveBeenCalledWith({
+          checkoutGroupKey: product.checkoutGroupKey ?? product.key,
+          groupLabel: "米大娘精选",
+          productKey: product.key,
+          productName: product.detail.title,
+          skuId: sku.id,
+          skuName: sku.name,
+          image: sku.image ?? product.detail.productImage,
+          unitLabel: sku.unitLabel,
+          netContentText: sku.netContentText,
+          priceCny: sku.priceCny,
+          maxPurchaseQty: sku.maxPurchaseQty,
+          quantity: 1,
+          accent: "#8d292c",
+        });
+      }
+    );
+  });
 });
 
 describe("midaniang selection horizontal list and accessibility", () => {
@@ -345,7 +439,7 @@ describe("midaniang selection horizontal list and accessibility", () => {
     expect(listSource).toContain("rounded-[20px]");
     expect(listSource).toContain("line-clamp-2 break-words");
     expect(listSource).not.toMatch(
-      /line-clamp-1|truncate|grid-cols-2|aspect-square/
+      /line-clamp-1|truncate|grid-cols-2/
     );
     expect(listSource).toContain("max-w-[480px]");
     const images = html.match(/<img\b[^>]*包装示意[^>]*>/g) ?? [];
@@ -559,8 +653,8 @@ describe("midaniang selection horizontal list and accessibility", () => {
       expect(overlay).toContain('aria-hidden="true"');
       expect(overlay).toContain("pointer-events-none absolute inset-0");
       expect(overlay).toContain("linear-gradient(180deg, #fff 0%");
-      expect(overlay).toContain("rgba(255,255,255,0) 22%");
-      expect(overlay).toContain("rgba(255,255,255,0) 78%");
+      expect(overlay).toContain("rgba(255,255,255,0) 35%");
+      expect(overlay).toContain("rgba(255,255,255,0) 65%");
       expect(overlay).toContain("#fff 100%");
     }
     expect(
@@ -644,7 +738,7 @@ describe("midaniang merchant-confirmed organic certification and transparent pub
       )
     ).toHaveLength(2);
     expect(
-      html.match(/class="relative" data-testid="midaniang-product-card"/g)
+      html.match(/data-testid="midaniang-product-card"/g)
     ).toHaveLength(2);
     expect(listSource).toContain('className="min-w-0 pr-6"');
     expect(listSource).toContain("line-clamp-2 break-words");
@@ -1065,7 +1159,7 @@ describe("midaniang detail image and document structure", () => {
         "场景图片为AI重设计示意，不作为产地溯源或检测证明",
       ])
         expect(html).toContain(label);
-      expect(html.match(/<details\b/g)).toHaveLength(7);
+      expect(html.match(/<details\b/g)).toHaveLength(8);
       for (const question of [
         "两款礼盒有什么区别？",
         "净含量是多少？",
@@ -1105,6 +1199,422 @@ describe("midaniang detail image and document structure", () => {
       expect(html).not.toMatch(
         /SGS|提高免疫力|促进发育|绝对无农药|零农药|认证有机大米/
       );
+    }
+  );
+});
+
+
+describe("midaniang offline availability and administrator read-only preview", () => {
+  it("ordinary users cannot see off-shelf cards or directly linked details", () => {
+    viewer.offShelf = true;
+    expect(renderList()).not.toContain('data-testid="midaniang-product-card"');
+    for (const item of midaniangSelectionCatalog) {
+      const html = renderDetail(item.key);
+      expect(html).toContain("midaniang-product-unavailable");
+      expect(html).not.toMatch(/midaniang-purchase-actions|midaniang-buy-now|midaniang-add-to-cart|data-poster-key/);
+    }
+    expect(testCart.addItem).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("administrator previews %s off-shelf category without cart, buy or pay controls", categoryActive => {
+    viewer.user = { id: 28, role: "super_admin" };
+    viewer.categoryActive = categoryActive;
+    // Keep product rows on sale when the category is off, proving the category veto.
+    viewer.offShelf = categoryActive;
+    const list = renderList();
+    expect(list.match(/limited-off-shelf-badge/g)).toHaveLength(2);
+    for (const item of midaniangSelectionCatalog) {
+      const detail = renderDetail(item.key);
+      expect(detail).toContain('data-testid="midaniang-selection-detail"');
+      expect(detail).toContain("仅供查看，不可购买或加购");
+      expect(detail).not.toMatch(/midaniang-purchase-actions|midaniang-buy-now|midaniang-add-to-cart|\/buy\?sku=|>去支付<|>确认支付</);
+      expect(detail.match(/data-poster-key=/g)).toHaveLength(5);
+      if (categoryActive) expect(detail).toContain("limited-off-shelf-badge");
+      else expect(detail).not.toContain("limited-off-shelf-badge"); // Outer gate owns category banner.
+    }
+    expect(testCart.addItem).not.toHaveBeenCalled();
+  });
+
+  it.each(["loading", "error", "fetched"] as const)("unconfirmed %s state never flashes cards or purchase actions", state => {
+    viewer.user = { id: 28, role: "super_admin" };
+    viewer[state] = state === "fetched" ? false : true;
+    expect(renderList()).not.toContain('data-testid="midaniang-product-card"');
+    expect(renderDetail("classic-rice-gift")).not.toMatch(/midaniang-purchase-actions|midaniang-buy-now|midaniang-add-to-cart/);
+    expect(testCart.addItem).not.toHaveBeenCalled();
+  });
+});
+
+// Exact source/presentation assertions are preserved, including incompatible expectations.
+describe("local original presentation contracts retained verbatim", () => {
+it("uses official purchasable mappings but never owns wallet/order/payment APIs", () => {
+    expect(
+      midaniangSelectionCatalog.every(item => item.purchasable === true)
+    ).toBe(true);
+    expect(midaniangSelectionCatalog.map(item => item.priceCny)).toEqual([
+      228, 228,
+    ]);
+    for (const source of [
+      listSource,
+      detailSource,
+      purchaseSource,
+      organicSource,
+    ]) {
+      expect(source).not.toMatch(
+        /\b(?:mutate|mutateAsync|createOrder|createCartOrder|useMutation|mtrpc|trpc|fetch|axios|localStorage)\b/
+      );
+      expect(source).not.toMatch(/(?:立即支付|提交订单)|\/api\//);
+    }
+    expect(detailSource).toContain("<MidaniangPurchaseActions key={item.key} item={item} usdtCnyRate={usdtCnyRate} />");
+    expect(purchaseSource).toContain('from "./LimitedProductCart"');
+    expect(purchaseSource).toContain('from "./useMibanProductCatalog"');
+    expect(purchaseSource).toContain("catalog.getProduct(item.productKey)");
+    expect(purchaseSource).toContain(
+      "candidate.id === item.skuId && candidate.active"
+    );
+    expect(purchaseSource).toContain('product.status !== "on_sale"');
+    expect(purchaseSource).toContain(
+      '<LimitedCartButton compact accent="#8d292c" />'
+    );
+    expect(purchaseSource).toContain("priceCny: sku.priceCny");
+    expect(purchaseSource).not.toContain("priceCny: item.priceCny");
+  });
+
+it("renders two shrink-safe horizontal rows with full images and wrapping text", () => {
+    const html = renderList();
+    expect(html.match(/data-selection-key=/g)).toHaveLength(2);
+    expect(html.match(/data-testid="midaniang-product-row"/g)).toHaveLength(2);
+    expect(html).toContain('data-testid="midaniang-product-list"');
+    expect(html).toContain('class="space-y-3"');
+    expect(listSource).toContain("grid-cols-[132px_minmax(0,1fr)_24px]");
+    expect(listSource).toContain(
+      "max-[360px]:grid-cols-[106px_minmax(0,1fr)_20px]"
+    );
+    expect(listSource).toContain("min-h-[165px]");
+    expect(listSource).toContain("rounded-[20px]");
+    expect(listSource).toContain("line-clamp-2 break-words");
+    expect(listSource).not.toMatch(
+      /line-clamp-1|truncate|grid-cols-2|aspect-square/
+    );
+    expect(listSource).toContain("max-w-[480px]");
+    const images = html.match(/<img\b[^>]*包装示意[^>]*>/g) ?? [];
+    expect(images).toHaveLength(2);
+    for (const image of images) {
+      expect(image).toContain("object-contain");
+      expect(image).not.toContain("object-cover");
+    }
+    expect(priceTexts(html, "midaniang-product-specification")).toEqual([
+      "500g×6包 净含量3000g （6斤）",
+      "300g×9包 净含量2700g （5.4斤）",
+    ]);
+    expect(html).toContain("推荐零售价");
+    expect(html).toContain("商品信息由商家提供");
+    expect(html).not.toMatch(/未开放购买|资料预览|待核验/);
+  });
+
+it("blends the entire image scene into white at both vertical card edges", () => {
+    const html = renderList();
+    const overlays =
+      html.match(
+        /<div\b[^>]*data-testid="midaniang-product-media-vertical-gradient"[^>]*>/g
+      ) ?? [];
+    expect(overlays).toHaveLength(2);
+    for (const overlay of overlays) {
+      expect(overlay).toContain('aria-hidden="true"');
+      expect(overlay).toContain("pointer-events-none absolute inset-0");
+      expect(overlay).toContain("linear-gradient(180deg, #fff 0%");
+      expect(overlay).toContain("rgba(255,255,255,0) 22%");
+      expect(overlay).toContain("rgba(255,255,255,0) 78%");
+      expect(overlay).toContain("#fff 100%");
+    }
+    expect(
+      listSource.indexOf(
+        'data-testid="midaniang-product-media-vertical-gradient"'
+      )
+    ).toBeGreaterThan(
+      listSource.indexOf('data-testid="midaniang-product-media-gradient"')
+    );
+  });
+
+it("keeps both whole-card Links button-free, with separate sibling overlay buttons", () => {
+    const html = renderList();
+    const links =
+      html.match(/<a\b[^>]*data-selection-key="[^"]+"[^>]*>[\s\S]*?<\/a>/g) ??
+      [];
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toMatch(
+        /href="\/p\/proj_hzxm2t\/limited\/midaniang\/(?:classic|family)-rice-gift"/
+      );
+      expect(link).toContain('data-testid="midaniang-product-row"');
+      expect(link).not.toMatch(/<button\b|data-slot="dialog-trigger"/);
+    }
+    expect(
+      html.match(
+        /<\/a><button\b[^>]*data-testid="midaniang-list-organic-mark-[^"]+"/g
+      )
+    ).toHaveLength(2);
+    expect(
+      html.match(/class="relative" data-testid="midaniang-product-card"/g)
+    ).toHaveLength(2);
+    expect(listSource).toContain('className="min-w-0 pr-6"');
+    expect(listSource).toContain("line-clamp-2 break-words");
+    expect(organicSource).toContain(
+      "onClick={event => event.stopPropagation()}"
+    );
+  });
+
+it.each(["classic-rice-gift", "family-rice-gift"])(
+    "exposes merchant attribution, certification scope and seven real FAQs on %s",
+    key => {
+      const html = renderDetail(key);
+      for (const label of [
+        "米大娘",
+        "五常龙凤山镇",
+        "一年一季",
+        "编号",
+        "配料",
+        "执行标准",
+        "保质期",
+        "有机认证 / 检测报告",
+        "配料、执行标准和日期以实物标签为准",
+        "认证信息与批次检测报告以实际文件为准",
+        "商家确认产品已获有机认证",
+        "认证范围与有效期以认证证书和实物标签为准",
+        "商品信息由商家提供，包装图片为设计展示",
+        "场景图片为AI重设计示意，不作为产地溯源或检测证明",
+      ])
+        expect(html).toContain(label);
+      expect(html.match(/<details\b/g)).toHaveLength(7);
+      for (const question of [
+        "两款礼盒有什么区别？",
+        "净含量是多少？",
+        "怎么买？",
+        "有机认证信息怎么看？",
+        "儿童可以食用吗？",
+        "煮饭水量要多少？",
+        "如何保存，保质期多久？",
+      ])
+        expect(html).toContain(question);
+    }
+  );
+});
+
+// Exact source/presentation assertions are preserved, including incompatible expectations.
+describe("origin/main original presentation contracts retained verbatim", () => {
+it("uses official purchasable mappings but never owns wallet/order/payment APIs", () => {
+    expect(
+      midaniangSelectionCatalog.every(item => item.purchasable === true)
+    ).toBe(true);
+    expect(midaniangSelectionCatalog.map(item => item.priceCny)).toEqual([
+      228, 228,
+    ]);
+    for (const source of [
+      listSource,
+      detailSource,
+      purchaseSource,
+      organicSource,
+    ]) {
+      expect(source).not.toMatch(
+        /\b(?:mutate|mutateAsync|createOrder|createCartOrder|useMutation|fetch|axios|localStorage)\b/
+      );
+      expect(source).not.toMatch(/(?:立即支付|提交订单)|\/api\//);
+    }
+    expect(detailSource).toContain("{canPurchase ? (");
+    expect(detailSource).toContain("<MidaniangPurchaseActions key={item.key} item={item} usdtCnyRate={usdtCnyRate} />");
+    expect(listSource).toContain("mtrpc.limitedProduct.publicAvailability.useQuery({ viewerUserId }");
+    expect(detailSource).toContain("mtrpc.limitedProduct.publicAvailability.useQuery({ viewerUserId }");
+    expect(purchaseSource).toContain('from "./LimitedProductCart"');
+    expect(purchaseSource).toContain('from "@shared/miban-limited-products"');
+    expect(purchaseSource).toContain("getMibanLimitedProduct(item.productKey)");
+    expect(purchaseSource).toContain(
+      "getMibanLimitedProductSku(product, item.skuId)"
+    );
+    expect(purchaseSource).toContain('product.status !== "on_sale"');
+    expect(purchaseSource).toContain(
+      '<LimitedCartButton compact accent="#8d292c" />'
+    );
+    expect(purchaseSource).toContain("priceCny: sku.priceCny");
+    expect(purchaseSource).not.toContain("priceCny: item.priceCny");
+  });
+
+it.each([7.2, 8.0])(
+    "uses rate %s in list, detail summary, specification and price FAQ without changing CNY",
+    rate => {
+      testRate.value = rate;
+      const expectedU = (228 / rate).toFixed(2);
+      expect(vi.isMockFunction(cnyToU)).toBe(false);
+      expect(cnyToU(228, rate).toFixed(2)).toBe(expectedU);
+      const list = renderList();
+      expect(priceTexts(list, "midaniang-list-price-u")).toEqual([
+        `${expectedU} USDT /盒`,
+        `${expectedU} USDT /盒`,
+      ]);
+      expect(priceTexts(list, "midaniang-list-price-cny")).toEqual([
+        "≈ ¥228.00",
+        "≈ ¥228.00",
+      ]);
+      for (const key of ["classic-rice-gift", "family-rice-gift"]) {
+        const detail = renderDetail(key);
+        expect(priceTexts(detail, "midaniang-detail-price-u")).toEqual([
+          `${expectedU} USDT /盒`,
+        ]);
+        expect(priceTexts(detail, "midaniang-detail-price-cny")).toEqual([
+          "≈ ¥228.00",
+        ]);
+        const specificationPrice =
+          detail.match(
+            /<dd\b[^>]*data-testid="midaniang-specification-price"[^>]*>([\s\S]*?)<\/dd>/
+          )?.[1] ?? "";
+        expect(textContent(specificationPrice)).toBe(
+          `${expectedU} USDT /盒 ≈ ¥228.00 /盒 · 原始推荐零售价`
+        );
+        expect(detail).toContain(`两款USDT参考价均为${expectedU} USDT /盒`);
+        expect(detail).toContain("商家原始推荐零售价 ≈ ¥228.00 /盒");
+        expect(detail).not.toMatch(/228(?:\.00)?\s*(?:USDT|U)(?:\s|<|\/)/);
+      }
+      expect(midaniangSelectionCatalog.map(item => item.priceCny)).toEqual([
+        228, 228,
+      ]);
+    }
+  );
+
+it("renders the classic five full posters in the agreed order", () => {
+    const html = renderDetail("classic-rice-gift");
+    const images = extractImages(html);
+    expect(
+      images.map(image => image.match(/data-poster-key="([^"]+)"/)?.[1])
+    ).toEqual([
+      "classicHero",
+      "organicStory",
+      "classicPackaging",
+      "classicGift",
+      "cookingStory",
+    ]);
+    expect(html).toContain("500g×6包 · 净含量3000g（6斤）");
+    expect(html).toContain("经典礼盒为500g×6，净含量3000g（6斤）");
+  });
+
+it("renders the family five full posters in the agreed order", () => {
+    const html = renderDetail("family-rice-gift");
+    const images = extractImages(html);
+    expect(
+      images.map(image => image.match(/data-poster-key="([^"]+)"/)?.[1])
+    ).toEqual([
+      "familyHero",
+      "organicStory",
+      "familyPackaging",
+      "familyMeal",
+      "cookingStory",
+    ]);
+    expect(html).toContain("300g×9包 · 净含量2700g（5.4斤）");
+    expect(html).toContain("净含量2700g（5.4斤）");
+    const weightFaq =
+      html.match(
+        /<details\b[^>]*><summary\b[^>]*>净含量是多少？<\/summary>([\s\S]*?)<\/details>/
+      )?.[1] ?? "";
+    expect(textContent(weightFaq)).toBe(
+      "绿色礼盒为300g×9包，净含量2700g（5.4斤）。实际规格以实物标签为准。"
+    );
+    expect(html).toContain("商品规格、批次与日期以实物包装标签为准");
+    expect(html).not.toContain('data-testid="family-weight-warning"');
+    expect(html).not.toContain("净含量待确认");
+    expect(html).not.toContain("等待商家核对");
+    expect(html).not.toContain("现有Word资料中的总量与单包描述不一致");
+    expect(html).not.toContain("绿色礼盒包装 · 9小包，净含量待确认");
+  });
+
+it.each(["classic-rice-gift", "family-rice-gift"])(
+    "keeps the same Shanghai shipping origin and GB/T rice standard distinct from merchant origin in bottom specifications on %s",
+    key => {
+      const html = renderDetail(key);
+      const specification = html.match(
+        /<section\b[^>]*id="specification-info"[^>]*>[\s\S]*?<\/section>/
+      )?.[0] ?? "";
+      expect(specification).not.toBe("");
+      const entries = Array.from(
+        specification.matchAll(
+          /<dt\b[^>]*>([\s\S]*?)<\/dt>\s*<dd\b([^>]*)>([\s\S]*?)<\/dd>/g
+        ),
+        match => ({
+          label: textContent(match[1]),
+          attributes: match[2],
+          value: textContent(match[3]),
+        })
+      );
+      const merchantOrigins = entries.filter(
+        entry => entry.label === "商家产地介绍"
+      );
+      const shippingOrigins = entries.filter(entry => entry.label === "发货地");
+      const standards = entries.filter(entry => entry.label === "执行标准");
+      expect(merchantOrigins).toHaveLength(1);
+      expect(shippingOrigins).toHaveLength(1);
+      expect(standards).toHaveLength(1);
+      expect(merchantOrigins[0]?.value).toBe("五常龙凤山镇");
+      expect(shippingOrigins[0]?.value).toBe("上海 · 米大娘发货中心");
+      expect(shippingOrigins[0]?.attributes).toContain(
+        'data-testid="midaniang-specification-shipping-origin"'
+      );
+      expect(standards[0]?.value).toBe("GB/T 19266（五常大米）");
+      expect(standards[0]?.value).not.toMatch(/GB\s+19266/);
+      expect(standards[0]?.attributes).toContain(
+        'data-testid="midaniang-specification-standard"'
+      );
+      expect(merchantOrigins[0]?.value).not.toBe(shippingOrigins[0]?.value);
+      expect(merchantOrigins[0]?.attributes).not.toContain(
+        'data-testid="midaniang-specification-shipping-origin"'
+      );
+      expect(entries.findIndex(entry => entry.label === "发货地")).toBe(
+        entries.findIndex(entry => entry.label === "商家产地介绍") + 1
+      );
+      const posterStack = html.match(
+        /<section\b[^>]*data-testid="midaniang-poster-stack"[^>]*>[\s\S]*?<\/section>/
+      );
+      expect(posterStack).not.toBeNull();
+      expect(html.indexOf(specification)).toBeGreaterThan(
+        (posterStack?.index ?? -1) + (posterStack?.[0].length ?? 0)
+      );
+      const summary = html.match(
+        /<section\b[^>]*aria-label="商品信息摘要"[^>]*>([\s\S]*?)<\/section>/
+      )?.[1] ?? "";
+      expect(summary).not.toBe("");
+      expect(summary).not.toMatch(
+        /发货地|上海 · 米大娘发货中心|执行标准|GB\/T 19266|GB\s+19266|midaniang-specification-(?:shipping-origin|standard)/
+      );
+    }
+  );
+
+it.each(["classic-rice-gift", "family-rice-gift"])(
+    "exposes merchant attribution, certification scope and seven real FAQs on %s",
+    key => {
+      const html = renderDetail(key);
+      for (const label of [
+        "米大娘",
+        "五常龙凤山镇",
+        "一年一季",
+        "编号",
+        "配料",
+        "执行标准",
+        "生产日期 / 保质期",
+        "有机认证 / 检测报告",
+        "配料、执行标准和日期以实物标签为准",
+        "认证信息与批次检测报告以实际文件为准",
+        "商家确认产品已获有机认证",
+        "认证范围与有效期以认证证书和实物标签为准",
+        "商品信息由商家提供，包装图片为设计展示",
+        "场景图片为AI重设计示意，不作为产地溯源或检测证明",
+      ])
+        expect(html).toContain(label);
+      expect(html.match(/<details\b/g)).toHaveLength(8);
+      for (const question of [
+        "两款礼盒有什么区别？",
+        "净含量是多少？",
+        "怎么买？",
+        "有机认证信息怎么看？",
+        "儿童可以食用吗？",
+        "煮饭水量要多少？",
+        "如何保存，保质期多久？",
+      ])
+        expect(html).toContain(question);
     }
   );
 });

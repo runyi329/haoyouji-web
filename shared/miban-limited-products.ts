@@ -17,6 +17,8 @@ import {
 import { midaniangSelectionAssets } from "./midaniang-selection-assets";
 import type { ProductBasicInformation, ProductShippingPolicy } from "./miban-product-basics";
 import type { D19PhysicalQuota } from "./miban-architecture-d19-physical-quota";
+import { mibanSpanishWineProducts } from "./miban-spanish-wines";
+import { mibanSpanishHamProduct } from "./miban-spanish-ham";
 
 export type LimitedProductSku = {
   id: string;
@@ -32,12 +34,14 @@ export type LimitedProductSku = {
   marketPriceCny?: number;
   featured?: boolean;
   quantityPerOrder: number;
-  unitLabel: "盒" | "瓶" | "套" | "箱" | "袋" | "包" | "支" | "个" | "份" | "件";
+  unitLabel: "盒" | "瓶" | "套" | "箱" | "袋" | "包" | "支" | "个" | "份" | "件" | "只";
   netContentText: string;
   packagingText?: string;
   compositionText?: string;
   /** 鲜果每个售卖单位的准确颗数，下单时快照保存，不由价格/重量反推。 */
   fruitCountPerUnit?: number;
+  /** 酒类每个售卖单位包含的瓶数；购买数量仍以unitLabel为计价与库存单位。 */
+  bottleCountPerUnit?: number;
   maxPurchaseQty: number;
   active: boolean;
   /** 多口味商品在选择规格后展示对应包装图。 */
@@ -90,6 +94,16 @@ export type LimitedProduct = {
     detailImages?: string[];
     /** 商品详情图区域的来源说明；未设置时沿用官方资料的通用说明。 */
     detailImagesCaption?: string;
+    /** 多张独立竖图通过透明异形素材跨接缝连接，不裁切正文图片。 */
+    posterPresentation?: { background: string; connectorImage: string };
+    /** 将准确参数以可读文字呈现，不把年份、规格等仅烘焙进宣传图。 */
+    factSheet?: { title: string; items: Array<{ label: string; value: string }> };
+    /** 商品品鉴/保存建议；与酒庄官方参数分开标注来源性质。 */
+    servingGuide?: {
+      title: string;
+      note?: string;
+      items: Array<{ title: string; description: string }>;
+    };
     /** 无缝衔接的手机端商品故事海报分段，用于承载产地、时令、风味等图文资料。 */
     storySections?: Array<{
       eyebrow: string;
@@ -1353,6 +1367,8 @@ export const mibanLimitedProducts: LimitedProduct[] = [
     orderPolicy: domesticOrderPolicy,
   },
   ...midaniangRiceGiftProducts,
+  ...mibanSpanishWineProducts,
+  mibanSpanishHamProduct,
 ];
 
 export function getMibanLimitedProduct(

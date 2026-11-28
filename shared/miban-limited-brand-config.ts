@@ -1,4 +1,5 @@
 import { HERBALIFE_THEME } from "./herbalife-theme";
+import { mibanCountryCollections } from "./miban-country-collections";
 
 export const TUOQUETANG_THEME = {
   primary: "#0E5A50",
@@ -63,6 +64,19 @@ export const WANGKA_THEME = {
   text: "#653A49",
   muted: "#9C6A74",
   subtle: "#B4969E",
+} as const;
+
+export const SPAIN_THEME = {
+  primary: "#831C25",
+  price: "#A12432",
+  navy: "#522A25",
+  canvas: "#FAF7F0",
+  surface: "#FFFFFF",
+  surfaceMuted: "#F7EFE3",
+  border: "#EADDD0",
+  text: "#522A25",
+  muted: "#806858",
+  subtle: "#B39B88",
 } as const;
 
 export const TUOQUETANG_COS_BASE =
@@ -133,6 +147,15 @@ export const mibanLimitedBrands = [
     status: "on_sale" as const,
     theme: WANGKA_THEME,
   },
+  {
+    slug: "spain",
+    brand: "西班牙",
+    eyebrow: "西班牙原产 · 伊比利亚风味",
+    title: "西班牙精选",
+    description: "甄选西班牙红酒与伊比利亚火腿，品味从产地到餐桌的风味。",
+    status: "on_sale" as const,
+    theme: SPAIN_THEME,
+  },
 ] as const;
 
 export type MibanLimitedBrand = (typeof mibanLimitedBrands)[number];
@@ -149,5 +172,5 @@ export function getMibanLimitedBrandByName(
   return mibanLimitedBrands.find(brand => brand.brand === name);
 }
 
-export const mibanLimitedAttentionSlugs = [...mibanLimitedBrands.map(brand => brand.slug), 'guizhou', 'amway', 'marykay', 'nuskin', 'jianghai'] as const;
+export const mibanLimitedAttentionSlugs = [...mibanLimitedBrands.map(brand => brand.slug), 'guizhou', 'amway', 'marykay', 'nuskin', 'jianghai', ...mibanCountryCollections.map(collection => collection.slug)] as const;
 export type MibanLimitedAttentionSlug = (typeof mibanLimitedAttentionSlugs)[number];

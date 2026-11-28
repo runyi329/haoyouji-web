@@ -93,6 +93,7 @@ class FakeDB {
       stock_qty: 1000,
     }))
   );
+  collectionStates: Array<{ slug: string; is_active: number }> = [];
   snapshot: any;
   releases = 0;
   commits = 0;
@@ -138,6 +139,8 @@ class FakeDB {
       expect(values).toEqual([STORE]);
       return [this.basics.map(row => ({ ...row }))];
     }
+    if (sql.includes("FROM miban_limited_collection_state"))
+      return [this.collectionStates.map(s => ({ ...s }))];
     if (sql.includes("FROM miban_limited_sku_state"))
       return [this.states.map(s => ({ ...s }))];
     if (sql.includes("SELECT * FROM miban_benefit_requests"))
@@ -342,9 +345,11 @@ describe("miban benefits transaction safety (no real DB)", () => {
     expect(
       await assertMibanBenefitQuote(db, 7, cart, "once", quote.quoteToken)
     ).toEqual(quote.result);
-    expect(db.calls.slice(-2).every(c => c.sql.includes("FOR UPDATE"))).toBe(
+    expect(db.calls.slice(-3).every(c => /FOR (UPDATE|SHARE)/.test(c.sql))).toBe(
       true
     );
+    expect(db.calls.some(c => c.sql.includes("miban_limited_sku_state") && c.sql.includes("FOR UPDATE"))).toBe(true);
+    expect(db.calls.some(c => c.sql.includes("miban_limited_collection_state") && c.sql.includes("FOR SHARE"))).toBe(true);
     await expect(
       assertMibanBenefitQuote(db, 8, cart, "once", quote.quoteToken)
     ).rejects.toMatchObject({ code: "CONFLICT" });
@@ -779,6 +784,30 @@ describe("miban benefits transaction safety (no real DB)", () => {
     await fresh.ensureMibanBenefitsInfrastructure();
     expect(db.calls.filter(c => c.sql.startsWith("CREATE TABLE"))).toHaveLength(
       5
+    );
+  });
+});
+
+describe("limited collection visibility in benefit quotes", () => {
+  it("hidden collection products cannot be selected or quoted; SKU state remains unchanged", async () => {
+    const before = JSON.stringify(db.states);
+    db.collectionStates = [{ slug: "midaniang", is_active: 0 }];
+    const catalog = await readMibanBenefitsCatalog(db);
+    expect(catalog.some(p => p.brand === "米大娘")).toBe(false);
+    expect(catalog.some(p => p.brand === "康宝莱")).toBe(true);
+    await expect(getMibanBenefitQuote(7, cart)).rejects.toThrow();
+    expect(JSON.stringify(db.states)).toBe(before);
+  });
+});
+
+describe("local quote lock policy retained alongside collection FOR SHARE policy", () => {
+  it("quote is signed, user/cart/mode-bound, and reserve stock=0 does not invalidate transaction", async () => {
+    db.rules = [dbRow(makeRule())];
+    const quote = await getMibanBenefitQuote(7, cart);
+    db.states.forEach(s => { s.stock_qty = 0; });
+    expect(await assertMibanBenefitQuote(db, 7, cart, "once", quote.quoteToken)).toEqual(quote.result);
+    expect(db.calls.slice(-2).every(c => c.sql.includes("FOR UPDATE"))).toBe(
+      true
     );
   });
 });

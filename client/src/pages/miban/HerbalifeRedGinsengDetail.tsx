@@ -24,15 +24,19 @@ import { midaniangSelectionCatalog } from "../../../../shared/midaniang-selectio
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { getMibanLimitedBrandByName } from "../../../../shared/miban-limited-brand-config";
 import { mtrpc } from "./mibanTrpc";
+import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import AddressBook from "./AddressBook";
 import { getCities, getDistricts, provinces, withCurrentRegionOption } from "./regionData";
 import { MibanBenefitsQuoteSummary, useMibanBenefitsQuote } from "./useMibanBenefitsQuote";
-import { cnyToU } from "./useMibanUsdtCnyRate";
+import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { MibanPaymentConfirmation, MibanWalletAvailableSummary, useMibanMixedPayment } from "./MibanMixedPayment";
 import { MibanCheckoutConfirmationDetails } from "./MibanCheckoutConfirmationDetails";
 import { MibanArchitectureD36AddressConfirmation } from "./MibanArchitectureD36AddressConfirmation";
 import { getD36ReceiverError } from "../../../../shared/miban-architecture-d36-address";
+import { MibanWineInformation } from "./MibanWineInformation";
+import { MibanWinePurchaseSheet, type WinePurchaseAction } from "./MibanWinePurchaseSheet";
 import { MibanCheckoutPaymentAmount } from "./MibanCheckoutPaymentAmount";
+import { MibanConnectedPosters } from "./MibanConnectedPosters";
 import { formatMibanPaymentSummary, formatMibanUsdtAmount, type MibanPaymentDeduction } from "../../../../shared/miban-wallet-payment";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { LimitedCartButton, useLimitedProductCart } from "./LimitedProductCart";
@@ -165,18 +169,25 @@ export default function HerbalifeRedGinsengDetail() {
   const annualPaymentBlocked = isAnnualPlan && localPreviewMode;
   const currentBrand = getMibanLimitedBrandByName(currentProduct?.brand ?? "");
   const theme = currentBrand?.theme ?? HERBALIFE_THEME;
+  const isSpainProduct = currentBrand?.slug === "spain";
+  const isSpainWineProduct = isSpainProduct && currentProduct?.checkoutGroupKey === "spain-wines";
+  const isSpainHamProduct = currentProduct?.key === "spain-iberian-ham";
   const brandPagePath = `/p/proj_hzxm2t/limited/${currentBrand?.slug ?? "herbalife"}${localPreviewMode ? "?preview=1" : ""}`;
   const isPreviewProduct = Boolean(
     currentProduct?.status === "draft" &&
       (localPreviewMode || currentProduct?.publicPreview === true)
   );
   const { isAuthenticated, loading: authLoading, user } = useAuth();
+  const collectionsQuery = useMibanLimitedCollections();
+  const { canPreviewInactive, viewerUserId } = collectionsQuery;
+  const isCollectionActive = collectionsQuery.activeSlugs.has(currentBrand?.slug ?? "");
   const { addItem: addCartItem } = useLimitedProductCart();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [selectedSkuId, setSelectedSkuId] = useState(() => checkoutSkuId ?? "");
   const [selectionInvalidated, setSelectionInvalidated] = useState(false);
   const [shippingPolicyAcknowledged, setShippingPolicyAcknowledged] = useState(false);
   const [quantity, setQuantity] = useState(() => normalizePurchaseQuantity(checkoutQuery.get("quantity")));
+  const [winePurchaseAction, setWinePurchaseAction] = useState<WinePurchaseAction | null>(null);
   const [showAddressPicker, setShowAddressPicker] = useState(false);
   const [saveToBook, setSaveToBook] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState<LimitedOrderSuccess | null>(
@@ -212,13 +223,14 @@ export default function HerbalifeRedGinsengDetail() {
   const submissionGuardRef = useRef(false);
   const d03Recovery = useD03PaymentRecovery(user?.id, isAnnualPlan ? "annual" : "single");
 
-  const { data: availability, isLoading: availabilityLoading } =
-    mtrpc.limitedProduct.publicAvailability.useQuery(undefined, {
+  const { data: availability, isLoading: availabilityLoading, isError: availabilityError, isFetchedAfterMount: availabilityFetchedAfterMount } =
+    mtrpc.limitedProduct.publicAvailability.useQuery({ viewerUserId }, {
       // 本地上架预览不访问真实库存状态，也不会触发SKU运行时初始化。
-      enabled: !localPreviewMode,
+      enabled: !localPreviewMode || canPreviewInactive,
+      staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true, refetchInterval: 15_000,
     });
   const availabilityBySku = new Map<string, any>(
-    (availability ?? []).map((item: any) => [
+    (availabilityError || availabilityFetchedAfterMount === false ? [] : availability ?? []).map((item: any) => [
       `${item.productKey}:${item.skuId}`,
       item,
     ])
@@ -226,14 +238,14 @@ export default function HerbalifeRedGinsengDetail() {
   const activeSkus =
     currentProduct?.skus.filter(
       sku =>
-        sku.active &&
-        (localPreviewMode ||
-          currentProduct.publicPreview === true ||
-          availabilityLoading ||
+        canPreviewInactive || (sku.active &&
+        (localPreviewMode || availabilityLoading ||
           availabilityBySku.get(`${currentProduct.key}:${sku.id}`)?.isOnSale ===
-            true)
+            true))
     ) ?? [];
-  const defaultSku = activeSkus.find(sku => sku.featured) ?? activeSkus[0];
+  const defaultSku = activeSkus.find(sku => sku.featured && (!canPreviewInactive || availabilityBySku.get(`${currentProduct?.key}:${sku.id}`)?.isOnSale === true))
+    ?? activeSkus.find(sku => availabilityBySku.get(`${currentProduct?.key}:${sku.id}`)?.isOnSale === true)
+    ?? activeSkus.find(sku => sku.featured) ?? activeSkus[0];
   const activeSkuId = selectedSkuId || (selectionInvalidated ? "" : defaultSku?.id || "");
   const selectedSku = currentProduct
     ? activeSkus.find(sku => sku.id === activeSkuId) ?? defaultSku
@@ -242,7 +254,7 @@ export default function HerbalifeRedGinsengDetail() {
     ? Math.min(10, selectedSku?.maxPurchaseQty ?? 10)
     : selectedSku?.maxPurchaseQty ?? 1;
   const purchaseQuantity = normalizePurchaseQuantity(quantity, maxQuantity);
-  const checkoutPath = `${checkoutPathBase}?sku=${encodeURIComponent(activeSkuId)}${requestedAnnualPlan ? `&plan=annual&quantity=${purchaseQuantity}` : ""}`;
+  const checkoutPath = `${checkoutPathBase}?sku=${encodeURIComponent(activeSkuId)}${requestedAnnualPlan ? `&plan=annual&quantity=${purchaseQuantity}` : isSpainProduct ? `&quantity=${purchaseQuantity}` : ""}`;
   const skuSelectionLabel =
     currentProduct?.detail.skuSelectionLabel ??
     (activeSkus.length > 1 ? "口味" : "规格");
@@ -272,7 +284,13 @@ export default function HerbalifeRedGinsengDetail() {
     selectedSku?.image ?? currentProduct?.detail.productImage;
   const selectedSkuValid = !!activeSkuId && selectedSku?.id === activeSkuId && !selectionInvalidated;
   const runtimeSkuOnSale = !!currentProduct && !!selectedSku && availabilityBySku.get(`${currentProduct.key}:${selectedSku.id}`)?.isOnSale === true;
-  const isOnSale = catalog.ready && currentProduct?.status === "on_sale" && selectedSkuValid && (localPreviewMode ? !selectedSku?.productBasics?.isNew : !availabilityLoading && runtimeSkuOnSale);
+  // 正式红酒报价须等待SKU运行状态就绪；不让首次上架的公开初始化与优惠报价抢跑。
+  const isOffShelf = collectionsQuery.inactiveSlugs.has(currentBrand?.slug ?? "") ||
+    (canPreviewInactive && (currentProduct?.status !== "on_sale" || selectedSku?.active === false || availabilityBySku.get(`${currentProduct?.key}:${selectedSku?.id}`)?.isOffShelf === true));
+  const isOnSale = catalog.ready && isCollectionActive && !isOffShelf && currentProduct?.status === "on_sale" && selectedSkuValid && selectedSku?.active === true &&
+    !(localPreviewMode && selectedSku?.productBasics?.isNew) &&
+    ((localPreviewMode && !canPreviewInactive) ||
+      (!availabilityLoading && runtimeSkuOnSale));
   const monthlyPrice = selectedSku ? selectedSku.priceCny * purchaseQuantity : 0;
   const totalQuantity = purchaseQuantity * (isAnnualPlan ? ANNUAL_SUBSCRIPTION_MONTHS : 1);
   const totalPrice = monthlyPrice * (isAnnualPlan ? ANNUAL_SUBSCRIPTION_MONTHS : 1);
@@ -306,7 +324,7 @@ export default function HerbalifeRedGinsengDetail() {
   const shippingError = getMibanProductShippingError(currentProduct, { province: receiverProvince, receiverAddress }, shippingPolicyAcknowledged);
   const checkoutScope = JSON.stringify([
     catalog.paymentRevision, currentProduct?.productBasics, shippingPolicyAcknowledged, receiverProvince,
-    isCheckoutPage, showWalletPayment, isAuthenticated, user?.id, productKey, activeSkuId, requestedAnnualPlan, purchaseQuantity,
+    isOnSale, isCheckoutPage, showWalletPayment, isAuthenticated, user?.id, productKey, activeSkuId, requestedAnnualPlan, purchaseQuantity,
     totalPrice, payableTotalCny, receiverName, receiverPhone, receiverAddress, userNote, saveToBook,
     invoiceDraft,
   ]);
@@ -333,8 +351,10 @@ export default function HerbalifeRedGinsengDetail() {
     onSuccess: () => refetchFavorite(),
     onSettled: () => setFavoritePending(false),
   });
-  const walletPayment = useMibanMixedPayment(payableTotalCny, isAuthenticated);
-  const usdtCnyRate = walletPayment.usdtCnyRate;
+  const walletPayment = useMibanMixedPayment(payableTotalCny, isAuthenticated && isOnSale);
+  const publicDisplayRate = useMibanUsdtCnyRate();
+  // 资料页与专区使用同一公开汇率，未登录也能看U价；结算绝不以公开行情代替钱包报价。
+  const usdtCnyRate = isCheckoutPage ? walletPayment.usdtCnyRate : publicDisplayRate;
   const trpcUtils = trpc.useUtils();
   const mibanUtils = mtrpc.useUtils();
   const totalPriceU = cnyToU(payableTotalCny, usdtCnyRate);
@@ -452,6 +472,7 @@ export default function HerbalifeRedGinsengDetail() {
     setSelectedSkuId(checkoutSkuId ?? "");
     setSelectionInvalidated(false);
     setQuantity(normalizePurchaseQuantity(new URLSearchParams(queryString).get("quantity")));
+    setWinePurchaseAction(null);
   }, [productKey, queryString, checkoutSkuId]);
 
   useEffect(() => {
@@ -484,7 +505,7 @@ export default function HerbalifeRedGinsengDetail() {
     // 新商品/规格/计划/checkout重置；地址变化和本次失败重试不清空填写。
     setInvoiceDraft(createMibanInvoiceDraft());
     setInvoiceErrors({});
-  }, [catalog.paymentRevision, productKey, activeSkuId, requestedAnnualPlan, purchaseQuantity, isCheckoutPage, walletPayment.cancelPendingPayment]);
+  }, [catalog.paymentRevision, productKey, activeSkuId, requestedAnnualPlan, purchaseQuantity, isCheckoutPage, isOnSale, walletPayment.cancelPendingPayment]);
 
   useEffect(() => () => {
     paymentAttemptRef.current++;
@@ -494,7 +515,10 @@ export default function HerbalifeRedGinsengDetail() {
     setCurrentSlide(0);
   }, [activeSkuId]);
 
-  if (!currentProduct || !selectedSku) {
+  if (availabilityLoading && (!localPreviewMode || canPreviewInactive)) {
+    return <div role="status" className="flex min-h-screen items-center justify-center gap-2 bg-white text-sm text-gray-400"><Loader2 className="h-4 w-4 animate-spin" />商品加载中…</div>;
+  }
+  if (!currentProduct || !selectedSku || (!canPreviewInactive && currentProduct.status !== "on_sale")) {
     return (
       <div className="min-h-screen bg-white px-5 pt-10 text-center text-sm text-gray-400">
         商品暂不可用，新付款已暂停。<a className="ml-2 underline" href="/p/proj_hzxm2t/my-orders">查看本人历史订单与平台问题</a>
@@ -526,7 +550,7 @@ export default function HerbalifeRedGinsengDetail() {
     if (dx > 40 && currentSlide > 0) setCurrentSlide(value => value - 1);
   };
 
-  const handleBuy = () => {
+  const proceedToCheckout = () => {
     if (!isOnSale || authLoading) return;
     if (!isAuthenticated) {
       navigate(`/login?from=${encodeURIComponent(checkoutPath)}`);
@@ -535,7 +559,16 @@ export default function HerbalifeRedGinsengDetail() {
     navigate(checkoutPath);
   };
 
-  const handleAddToCart = () => {
+  const handleBuy = () => {
+    if (!isOnSale || authLoading || isPreviewProduct || annualPlanUnavailable) return;
+    if (isSpainProduct && !isCheckoutPage) {
+      setWinePurchaseAction("buy");
+      return;
+    }
+    proceedToCheckout();
+  };
+
+  const addSelectedProductToCart = () => {
     if (!isOnSale || isPreviewProduct || requestedAnnualPlan) return;
     addCartItem({
       checkoutGroupKey: currentProduct.checkoutGroupKey ?? currentProduct.key,
@@ -552,6 +585,23 @@ export default function HerbalifeRedGinsengDetail() {
       quantity: purchaseQuantity,
       accent,
     });
+  };
+
+  const handleAddToCart = () => {
+    if (!isOnSale || isPreviewProduct || requestedAnnualPlan) return;
+    if (isSpainProduct && !isCheckoutPage) {
+      setWinePurchaseAction("cart");
+      return;
+    }
+    addSelectedProductToCart();
+  };
+
+  const confirmWinePurchase = () => {
+    if (!isOnSale || isPreviewProduct || checkoutBusy) return;
+    const action = winePurchaseAction;
+    setWinePurchaseAction(null);
+    if (action === "cart") addSelectedProductToCart();
+    else if (action === "buy") proceedToCheckout();
   };
 
   const handleFavorite = () => {
@@ -805,6 +855,7 @@ export default function HerbalifeRedGinsengDetail() {
         <div className="w-9" />
       </div>
 
+      {isOffShelf && <div data-testid="limited-product-off-shelf" className="flex items-center gap-2 border-y border-gray-200 bg-gray-50 px-4 py-2 text-[12px] text-gray-500"><LimitedOffShelfBadge />仅供查看，不可购买或加购</div>}
       <div
         className="relative overflow-hidden"
         style={{ background: theme.canvas }}
@@ -844,6 +895,13 @@ export default function HerbalifeRedGinsengDetail() {
                       : "h-full w-full object-contain p-5"
                 }
               />
+              {isSpainProduct && index === 0 && (
+                <div
+                  aria-hidden="true"
+                  data-testid="spain-detail-hero-blend"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[12%] bg-gradient-to-t from-white to-transparent"
+                />
+              )}
             </div>
           ))}
         </div>
@@ -935,6 +993,7 @@ export default function HerbalifeRedGinsengDetail() {
         </div>
       </section>
 
+      {!isSpainWineProduct && (
       <section className="border-b border-gray-100 px-5 py-5">
         <div className="mb-3 flex items-center justify-between">
           <div>
@@ -948,7 +1007,9 @@ export default function HerbalifeRedGinsengDetail() {
                   ? "不同箱装规格对应不同价格"
                   : isPreviewProduct
                     ? "以下为资料核验规格，暂未开放下单"
-                    : "当前商品提供的现货规格"}
+                    : isSpainHamProduct
+                      ? "切片单包或整只装，按所选数量下单"
+                      : "当前商品提供的现货规格"}
             </p>
           </div>
           <span className="text-[11px] font-semibold" style={{ color: accent }}>
@@ -978,6 +1039,7 @@ export default function HerbalifeRedGinsengDetail() {
                     <span className="text-[14px] font-bold text-gray-900">
                       {sku.name}
                     </span>
+                    {canPreviewInactive && (!sku.active || availabilityBySku.get(`${currentProduct.key}:${sku.id}`)?.isOffShelf === true) && <LimitedOffShelfBadge />}
                     {sku.featured && (
                       <span
                         className="rounded-sm px-1.5 py-0.5 text-[9px] font-bold text-white"
@@ -1000,12 +1062,19 @@ export default function HerbalifeRedGinsengDetail() {
             );
           })}
         </div>
+        {isSpainProduct && (
+          <button type="button" onClick={() => setWinePurchaseAction("buy")} disabled={!isOnSale || checkoutBusy} className="mt-3 flex w-full items-center justify-between gap-3 rounded-[4px] border px-3 py-3 text-left" style={{ borderColor: theme.border }}>
+            <span className="min-w-0"><span className="block text-[12px] font-bold text-gray-800">已选：{selectedSku.name} × {purchaseQuantity}{selectedSku.unitLabel}</span><span className="mt-1 block text-[11px] text-gray-400">点击选择规格与数量</span></span>
+            <span className="shrink-0 text-[12px] font-bold" style={{ color: accent }}>选择</span>
+          </button>
+        )}
       </section>
+      )}
 
       <section className="border-b border-gray-100 bg-white">
         <div className="px-5 pb-3 pt-5">
           <h2 className="text-[17px] font-extrabold text-gray-900">商品详情</h2>
-          <p className="mt-1 text-[11px] text-gray-400">
+          {!currentProduct.detail.posterPresentation && <p className="mt-1 text-[11px] text-gray-400">
             {isPreviewProduct
               ? currentProduct.detail.detailImagesCaption ||
                 "以下为基于真实包装的二次视觉设计，仅供本地设计与信息核验"
@@ -1013,9 +1082,16 @@ export default function HerbalifeRedGinsengDetail() {
                 (detailImages.length > 0
                   ? "以下图文按官方公开商品资料顺序展示"
                   : "以下商品信息整理自品牌公开资料")}
-          </p>
+          </p>}
         </div>
-        {detailImages.length > 0 && (
+        {detailImages.length > 0 && (currentProduct.detail.posterPresentation ? (
+          <MibanConnectedPosters
+            images={detailImages}
+            title={currentProduct.detail.title}
+            background={currentProduct.detail.posterPresentation.background}
+            connectorImage={currentProduct.detail.posterPresentation.connectorImage}
+          />
+        ) : (
           <div
             className={
               isContinuousDetailPoster
@@ -1054,7 +1130,8 @@ export default function HerbalifeRedGinsengDetail() {
               );
             })}
           </div>
-        )}
+        ))}
+        <MibanWineInformation detail={currentProduct.detail} theme={theme} />
         {currentProduct.detail.storySections?.length ? (
           <div className="bg-[#F8F7F2]">
             {currentProduct.detail.storySections.map((story, index) => {
@@ -1201,7 +1278,7 @@ export default function HerbalifeRedGinsengDetail() {
         </section>
       )}
 
-      <section className="border-b border-gray-100 bg-white px-5 py-5">
+      {(currentProduct.detail.logistics.length > 0 || currentProduct.detail.notices.length > 0) && <section className="border-b border-gray-100 bg-white px-5 py-5">
         <h2 className="text-[17px] font-extrabold text-gray-900">
           订单与售后说明
         </h2>
@@ -1244,9 +1321,9 @@ export default function HerbalifeRedGinsengDetail() {
           ))}
           <MibanProductBasicsInfo product={currentProduct} className="space-y-2.5 text-[12px] leading-relaxed text-gray-500" labelClassName="font-semibold text-gray-700" />
         </div>
-        {!catalog.ready && <p role="status" className="mt-3 text-[12px] text-gray-500">{catalog.statusMessage}</p>}
-        {selectionInvalidated && <p role="alert" className="mt-3 text-[12px] text-gray-500">原规格已停用，请重新选择规格后购买</p>}
-      </section>
+      </section>}
+      {!catalog.ready && <p role="status" className="mt-3 text-[12px] text-gray-500">{catalog.statusMessage}</p>}
+      {selectionInvalidated && <p role="alert" className="mt-3 text-[12px] text-gray-500">原规格已停用，请重新选择规格后购买</p>}
 
       <D33PublicReviews key={currentProduct.key} productKey={currentProduct.key} />
 
@@ -1312,11 +1389,35 @@ export default function HerbalifeRedGinsengDetail() {
             background: isOnSale ? accent : undefined,
           }}
         >
-          {isPreviewProduct ? "资料核验中" : isOnSale ? "立即购买" : "暂未开售"}
+          {isOffShelf ? "已下架" : isPreviewProduct ? "资料核验中" : isOnSale ? "立即购买" : "暂未开售"}
         </button>
       </div>
 
-      {isCheckoutPage && !orderSuccess && !isPreviewProduct && (
+      {isSpainProduct && !isCheckoutPage && (
+        <MibanWinePurchaseSheet
+          action={winePurchaseAction}
+          title={currentProduct.detail.title}
+          skus={activeSkus}
+          selectedSku={selectedSku}
+          quantity={purchaseQuantity}
+          maxQuantity={maxQuantity}
+          usdtCnyRate={publicDisplayRate}
+          accent={accent}
+          surface={theme.surfaceMuted}
+          purchaseDisabled={!isOnSale}
+          offShelfSkuIds={canPreviewInactive ? activeSkus.filter(sku => !sku.active || availabilityBySku.get(`${currentProduct.key}:${sku.id}`)?.isOffShelf === true).map(sku => sku.id) : []}
+          busy={checkoutBusy}
+          onClose={() => setWinePurchaseAction(null)}
+          onSelectSku={sku => {
+            setSelectedSkuId(sku.id);
+            setQuantity(normalizePurchaseQuantity(purchaseQuantity, sku.maxPurchaseQty));
+          }}
+          onQuantityChange={value => setQuantity(normalizePurchaseQuantity(value, maxQuantity))}
+          onConfirm={confirmWinePurchase}
+        />
+      )}
+
+      {isCheckoutPage && !orderSuccess && !isPreviewProduct && !isOffShelf && (
         <div data-miban-checkout="true" className="fixed inset-0 z-[70] bg-white">
           <div className="mx-auto flex h-full w-full max-w-[480px] flex-col overflow-hidden bg-white">
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
@@ -1395,7 +1496,7 @@ export default function HerbalifeRedGinsengDetail() {
                 </div>
               )}
 
-              {activeSkus.length > 1 && (
+              {(activeSkus.length > 1 || isSpainProduct) && (
                 <fieldset className="mt-4 space-y-2">
                   <legend className="mb-2 text-[13px] font-bold text-gray-800">选择{skuSelectionLabel}</legend>
                   {activeSkus.map(sku => (
@@ -1407,7 +1508,9 @@ export default function HerbalifeRedGinsengDetail() {
                         setQuantity(normalizePurchaseQuantity(purchaseQuantity, isAnnualPlan ? Math.min(10, sku.maxPurchaseQty) : sku.maxPurchaseQty));
                       }} className="h-4 w-4" style={{ accentColor: accent }} />
                       <span className="flex-1 text-[12px] font-semibold text-gray-800">{sku.name}</span>
-                      <span className="text-[12px] text-gray-500">¥{sku.priceCny.toFixed(2)}/{sku.unitLabel}</span>
+                      {isSpainProduct
+                        ? <Price value={sku.priceCny} usdtCnyRate={usdtCnyRate} color={theme.price} />
+                        : <span className="text-[12px] text-gray-500">¥{sku.priceCny.toFixed(2)}/{sku.unitLabel}</span>}
                     </label>
                   ))}
                 </fieldset>

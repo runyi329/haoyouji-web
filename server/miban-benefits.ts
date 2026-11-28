@@ -15,6 +15,7 @@ import { MIBAN_BENEFITS_DDL } from "./miban-benefits-schema";
 import { getResolvedMibanLimitedProducts } from "./miban-product-basics";
 import { isD19PhysicalQuotaSellable } from "../shared/miban-architecture-d19-physical-quota";
 import { getMibanLimitedBrandByName } from "../shared/miban-limited-brand-config";
+import { readMibanLimitedCollectionStates, isMibanLimitedProductCollectionActive } from "./miban-limited-collections";
 import {
   MIBAN_BENEFITS_STOREFRONT as STORE,
   beijingDate,
@@ -140,6 +141,7 @@ export async function readMibanBenefitsCatalog(
 ): Promise<CatalogProduct[]> {
   // 与下单和后台保存采用同一锁序：商品资料先于库存/优惠规则。
   const products = await getResolvedMibanLimitedProducts(db, locking);
+  const collectionStates = await readMibanLimitedCollectionStates(db, locking);
   let states: any[];
   try {
     states = await rows(
@@ -153,6 +155,7 @@ export async function readMibanBenefitsCatalog(
   const byId = new Map(states.map(s => [`${s.product_key}:${s.sku_id}`, s]));
   return products
     .filter(p => p.status !== "draft" || p.publicPreview)
+    .filter(p => isMibanLimitedProductCollectionActive(p, collectionStates))
     .map(p => ({
       id: `limited:${p.key}`,
       productKey: p.key,

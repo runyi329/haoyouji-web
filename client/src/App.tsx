@@ -216,6 +216,7 @@ const CryptoFundingHistoryPage = lazy(() => import("./pages/CryptoFundingHistory
 const OilPricesPage = lazy(() => import("./pages/OilPricesPage"));
 const OilTradesPage = lazy(() => import("./pages/OilTradesPage"));
 const LedgerAAInitialBalance = lazy(() => import("./pages/LedgerAAInitialBalance"));
+const Ledger37DataManagement = lazy(() => import("./pages/Ledger37DataManagement"));
 const DepositManage = lazy(() => import("./pages/DepositManage"));
 const LedgerAADividendManage = lazy(() => import("./pages/LedgerAADividendManage"));
 const LedgerAIDatabase = lazy(() => import("./pages/LedgerAIDatabase"));
@@ -550,6 +551,7 @@ function Router() {
         {/* 米伴独立应用：必须在 /p/:slug 通配路由之前注册，否则会被 ProjectLanding 拦截 */}
         {/* 所有路径均复用模块级 MibanApp，不在 Router 渲染时重新创建 lazy 组件类型。 */}
         <Route path="/p/proj_hzxm2t/pear/tiangui" component={MibanApp} />
+        <Route path="/p/proj_hzxm2t/limited/official/:productKey" component={MibanApp} />
         <Route path="/p/proj_hzxm2t/limited/midaniang/:selectionKey" component={MibanApp} />
         <Route path="/p/proj_hzxm2t/limited/:productKey/buy" component={MibanApp} />
         <Route path="/p/proj_hzxm2t/limited/herbalife-red-ginseng" component={MibanApp} />
@@ -685,6 +687,7 @@ function Router() {
         <Route path="/ledger/:id/other-coins" component={OtherCoinsPage} />
         <Route path="/work-log" component={WorkLogPage} />
         <Route path="/ledger/:id/aa-initial-balance" component={LedgerAAInitialBalance} />
+        <Route path="/ledger/:id/data-management" component={Ledger37DataManagement} />
         <Route path="/ledger/:id/deposit-manage" component={DepositManage} />
         <Route path="/ledger/:id/aa-dividend-manage" component={LedgerAADividendManage} />
         <Route path="/ledger/:id/ai-database" component={LedgerAIDatabase} />

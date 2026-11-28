@@ -1,12 +1,15 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { mtrpc } from "./mibanTrpc";
 import { MibanImage } from "./MibanImage";
+import { LimitedCollectionCard, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { WangkaBrandCard } from "./WangkaBrandCard";
 import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-architecture-d38-discovery";
 import { MibanChannelNoticeD09 } from "./MibanChannelNotice-d09";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
+import { mibanCountryCollections, getMibanCountryCardImage, type MibanCountryCollection } from "../../../../shared/miban-country-collections";
 import {
   LINGCHUANG_THEME,
   MIDANIANG_THEME,
@@ -39,6 +42,9 @@ const NUSKIN_OFFICIAL_LOGO = "/miban-nuskin/nuskin-official-logo.png";
 
 const JIANGHAI_FRESH_SELECTION_STAGE = "/miban-jianghai/jianghai-fresh-selection-stage-v13.webp";
 
+const SPAIN_SELECTION_STAGE = "/miban-spain/spain-bodega-stage-v1.webp";
+const SPAIN_SELECTION_FLAG = "/miban-spain/spain-flag-r1.webp";
+
 const BRAND_CARD_FRAME_CLASS =
   "relative w-full min-w-0 min-h-[224px] overflow-hidden rounded-[22px] md:aspect-[16/9]";
 const BRAND_CARD_CONTENT_CLASS =
@@ -51,7 +57,8 @@ const BRAND_CARD_CTA_ICON_CLASS = "h-3.5 w-3.5";
 const WINE_TASTING_PREVIEW = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guizhou/brand-card/v1/guizhou-original-stage-bd73885a1d59.webp";
 const MOUTAI_OFFICIAL_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guizhou/brand-card/v1/moutai-original-logo-6f22c1e6e462.webp";
 
-const BRAND_ORDER = mibanLimitedBrands.map(brand => brand.slug);
+// 西班牙沿用已确认的国别卡片，固定在贵州后；不再进入常规品牌排序重复渲染。
+const BRAND_ORDER = mibanLimitedBrands.filter(brand => brand.slug !== "spain").map(brand => brand.slug);
 type BrandSlug = MibanLimitedAttentionSlug;
 type BrandAttention = { brandSlug: string; viewCount: number };
 
@@ -123,6 +130,94 @@ function WineTastingPreviewCard({ onClick, viewCount }: PreviewCardProps) {
   );
 }
 
+function SpainSelectionPreviewCard({ onClick, viewCount }: PreviewCardProps) {
+  return (
+    <article
+      id="brand-spain"
+      className={`${BRAND_CARD_FRAME_CLASS} isolate scroll-mt-[68px]`}
+      data-testid="brand-card-spain"
+      data-brand-slug="spain"
+      style={{
+        background: "#F7EFE3",
+        clipPath: "inset(0 round 22px)",
+        boxShadow: "0 14px 32px rgba(111,31,36,0.14)",
+      }}
+      aria-label="西班牙精选，红酒与伊比利亚火腿酒窖品鉴场景"
+    >
+      <MibanImage
+        variant="card"
+        src={SPAIN_SELECTION_STAGE}
+        alt="西班牙红酒、整条伊比利亚火腿与ALJOMAR包装错落置于暖阳酒窖品鉴台"
+        data-testid="spain-selection-stage"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right"
+        loading="lazy"
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(90deg,rgba(250,244,233,0.99) 0%,rgba(250,244,233,0.96) 26%,rgba(250,244,233,0.84) 39%,rgba(250,244,233,0.32) 52%,rgba(250,244,233,0) 65%)",
+        }}
+      />
+      <div className={BRAND_CARD_CONTENT_CLASS}>
+        <div>
+          <div className="flex items-center gap-2">
+            <MibanImage
+              variant="icon"
+              src={SPAIN_SELECTION_FLAG}
+              alt="圆形西班牙国旗，右上角红金R1标记"
+              data-testid="spain-selection-flag"
+              className="h-[68px] w-[68px] shrink-0 object-contain"
+              loading="lazy"
+            />
+            <p className="text-[11px] font-medium leading-[18px] tracking-[0.04em] text-[#806858]">
+              伊比利亚风味<br />地中海好物
+            </p>
+          </div>
+          <h3 className={`mt-1.5 ${BRAND_CARD_TITLE_CLASS} text-[#831C25]`}>
+            西班牙精选
+          </h3>
+          <p className="mt-1.5 text-[11px] leading-[18px] text-[#806858]">
+            火腿与红酒为主，<br />甄选西班牙风味好物。
+          </p>
+        </div>
+        <Link
+          href="/p/proj_hzxm2t/limited/spain"
+          onClick={onClick}
+          data-testid="brand-cta-spain"
+          className={`mt-3 ${BRAND_CARD_CTA_CLASS} bg-[#831C25] text-white transition-colors hover:bg-[#701720] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#831C25]`}
+        >
+          查看西班牙精选
+          <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
+        </Link>
+      </div>
+      <AttentionCount brandSlug="spain" viewCount={viewCount} />
+    </article>
+  );
+}
+
+/** 完整的已批准3:2国别卡片不裁切；只有图中胶囊入口对应的真实Link能导航和计数。 */
+function CountrySelectionCard({ country, onClick, viewCount }: PreviewCardProps & { country: MibanCountryCollection }) {
+  return <article
+    id={`brand-${country.slug}`}
+    data-testid={`brand-card-${country.slug}`}
+    data-brand-slug={country.slug}
+    aria-label={`${country.title}，${country.description}`}
+    className="relative isolate aspect-[3/2] w-full min-w-0 scroll-mt-[68px] overflow-hidden rounded-[22px]"
+    style={{ background: country.background, boxShadow: "0 14px 32px rgba(80,60,40,0.12)" }}
+  >
+    <MibanImage variant="card" src={getMibanCountryCardImage(country.slug)} alt={`${country.title}，圆形国旗右上角红金R1标记；${country.description}`}
+      className="pointer-events-none absolute inset-0 h-full w-full object-contain" loading="lazy" />
+    <h3 className="sr-only">{country.title}</h3>
+    <Link href={`/p/proj_hzxm2t/limited/${country.slug}`}
+      onClick={onClick} data-testid={`brand-cta-${country.slug}`} aria-label={`查看${country.title}`}
+      className="absolute z-10 cursor-pointer rounded-full active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ left: "4.8%", top: "77%", width: country.ctaWidth, height: "15.5%", outlineColor: country.accent }}
+    ><span className="sr-only">查看{country.title}</span></Link>
+    <AttentionCount brandSlug={country.slug} viewCount={viewCount} />
+  </article>;
+}
+
 function AmwayDailyPreviewCard({ onClick, viewCount }: PreviewCardProps) {
   return (
     <article
@@ -173,15 +268,15 @@ function AmwayDailyPreviewCard({ onClick, viewCount }: PreviewCardProps) {
             洁净日常，<br />舒适相伴。
           </p>
         </div>
-        <button
-          type="button"
+        <Link
+          href="/p/proj_hzxm2t/limited/amway"
           onClick={onClick}
           data-testid="brand-cta-amway"
           className={`mt-3 ${BRAND_CARD_CTA_CLASS} bg-white text-[#243B72] transition-colors hover:bg-[#EDF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.985]`}
         >
           查看日用精选
           <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
-        </button>
+        </Link>
       </div>
       <AttentionCount brandSlug="amway" viewCount={viewCount} />
     </article>
@@ -235,15 +330,15 @@ function MaryKayBeautyPreviewCard({ onClick, viewCount }: PreviewCardProps) {
             细致呵护，<br />绽放光采。
           </p>
         </div>
-        <button
-          type="button"
+        <Link
+          href="/p/proj_hzxm2t/limited/marykay"
           onClick={onClick}
           data-testid="brand-cta-marykay"
           className={`mt-3 ${BRAND_CARD_CTA_CLASS} bg-[#9C5867] text-white transition-colors hover:bg-[#874A58] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9C5867] active:scale-[0.985]`}
         >
           查看美肤精选
           <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
-        </button>
+        </Link>
       </div>
       <AttentionCount brandSlug="marykay" viewCount={viewCount} />
     </article>
@@ -297,15 +392,15 @@ function NuSkinBeautyPreviewCard({ onClick, viewCount }: PreviewCardProps) {
             洁净养护，<br />细致每一天。
           </p>
         </div>
-        <button
-          type="button"
+        <Link
+          href="/p/proj_hzxm2t/limited/nuskin"
           onClick={onClick}
           data-testid="brand-cta-nuskin"
           className={`mt-3 ${BRAND_CARD_CTA_CLASS} bg-[#198E9E] text-white transition-colors hover:bg-[#137D8C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#198E9E] active:scale-[0.985]`}
         >
           查看美肤精选
           <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
-        </button>
+        </Link>
       </div>
       <AttentionCount brandSlug="nuskin" viewCount={viewCount} />
     </article>
@@ -390,6 +485,16 @@ function AttentionCount({
 
 export default function LimitedSale() {
   const utils = mtrpc.useUtils();
+  const collectionsQuery = useMibanLimitedCollections();
+  const { visibleSlugs, inactiveSlugs } = collectionsQuery;
+  const [, navigate] = useLocation();
+  const collectionCard = (slug: string, card: ReactNode) => visibleSlugs.has(slug)
+    ? <LimitedCollectionCard key={slug} slug={slug} isInactive={inactiveSlugs.has(slug)}>{card}</LimitedCollectionCard> : null;
+  const emptyCollectionClick = (slug: BrandSlug, message: string) => {
+    recordBrandClick(slug);
+    if (inactiveSlugs.has(slug)) navigate(`/p/proj_hzxm2t/limited/${slug}`);
+    else toast.info(message);
+  };
   const { data: attentionData } = mtrpc.limitedProduct.brandAttention.useQuery(
     undefined,
     {
@@ -750,39 +855,36 @@ export default function LimitedSale() {
         aria-label="精选系列"
         data-testid="limited-brand-list"
       >
-        <WineTastingPreviewCard
+        {collectionsQuery.isLoading && <p role="status" className="py-8 text-center text-sm text-gray-400">正在加载精选…</p>}
+        {collectionsQuery.isError && <button type="button" onClick={() => collectionsQuery.refetch()} className="py-8 text-center text-sm text-gray-400">精选暂时无法读取，点击重试</button>}
+        {collectionCard("guizhou", <WineTastingPreviewCard
           onClick={() => recordBrandClick("guizhou")}
           viewCount={viewCountFor("guizhou")}
-        />
-        {sortedBrands.map(brandSlug => brandCards[brandSlug])}
-        <AmwayDailyPreviewCard
-          onClick={() => {
-            recordBrandClick("amway");
-            toast.info("安利日用精选商品尚未上架，敬请期待。");
-          }}
+        />)}
+        {collectionCard("spain", <SpainSelectionPreviewCard
+          onClick={() => recordBrandClick("spain")}
+          viewCount={viewCountFor("spain")}
+        />)}
+        {mibanCountryCollections.map(country => collectionCard(country.slug,
+          <CountrySelectionCard country={country} onClick={() => recordBrandClick(country.slug)} viewCount={viewCountFor(country.slug)} />
+        ))}
+        {sortedBrands.map(brandSlug => collectionCard(brandSlug, brandCards[brandSlug]))}
+        {collectionCard("amway", <AmwayDailyPreviewCard
+          onClick={() => recordBrandClick("amway")}
           viewCount={viewCountFor("amway")}
-        />
-        <MaryKayBeautyPreviewCard
-          onClick={() => {
-            recordBrandClick("marykay");
-            toast.info("玫琳凯美肤精选商品尚未上架，敬请期待。");
-          }}
+        />)}
+        {collectionCard("marykay", <MaryKayBeautyPreviewCard
+          onClick={() => recordBrandClick("marykay")}
           viewCount={viewCountFor("marykay")}
-        />
-        <NuSkinBeautyPreviewCard
-          onClick={() => {
-            recordBrandClick("nuskin");
-            toast.info("如新美肤精选商品尚未上架，敬请期待。");
-          }}
+        />)}
+        {collectionCard("nuskin", <NuSkinBeautyPreviewCard
+          onClick={() => recordBrandClick("nuskin")}
           viewCount={viewCountFor("nuskin")}
-        />
-        <JianghaiFreshPreviewCard
-          onClick={() => {
-            recordBrandClick("jianghai");
-            toast.info("江海鲜选商品尚未上架，敬请期待。");
-          }}
+        />)}
+        {collectionCard("jianghai", <JianghaiFreshPreviewCard
+          onClick={() => emptyCollectionClick("jianghai", "江海鲜选商品尚未上架，敬请期待。")}
           viewCount={viewCountFor("jianghai")}
-        />
+        />)}
       </section>
 
       <p className="px-5 pt-7 text-center text-[11px] text-[#C6C0BE]">

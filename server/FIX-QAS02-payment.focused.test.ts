@@ -27,6 +27,7 @@ import { runMibanD03Payment, readMibanD03PaymentResult, d03Canonical, d03Payment
 import { withGlobalWalletTransaction } from "./wallet-funding-guard";
 import { mibanLimitedProducts } from "../shared/miban-limited-products";
 import { toProductBasicsSku } from "../shared/miban-product-basics";
+import { mibanLimitedCollections } from "../shared/miban-limited-collections";
 const KEY = "QAS02_SYNTHETIC_ONLY_20261128_8f20b4fd186548a7";
 const UUID = "00000000-0000-4000-8000-000000000111";
 const NEXT = "00000000-0000-4000-8000-000000000112";
@@ -80,6 +81,7 @@ function fixture() {
         if (q.includes("FROM ai_wallet_asset_entries")) return out(state.entries[p[0]] ? [state.entries[p[0]]] : []);
         if (q.includes("FROM miban_order_wallet_payments")) return out(q.includes("WHERE payment_entry_id=?") ? state.payments.filter((v: any) => v.payment_entry_id === p[0] && v.asset_code === p[1]) : state.payments.filter((v: any) => p.includes(v.order_id)));
         if (q.includes("FROM miban_benefit_rules")) return out([]);
+        if (q.startsWith("SELECT slug, is_active FROM miban_limited_collection_state ORDER BY slug")) return out(mibanLimitedCollections.map(c => ({ slug: c.slug, is_active: c.defaultActive ? 1 : 0 })));
         if (q.includes("FROM miban_product_basics")) return out(mibanLimitedProducts.filter(v => v.key === ITEM.productKey).map(v => ({ product_key: v.key, version: 1, override_json: JSON.stringify({ skus: v.skus.map(s => ({ ...toProductBasicsSku(s), physicalQuota: { mode: "independent_packaging", allocationKey: "QA_SYNTHETIC_ONLY:" + s.id, sourceReference: "QA_SYNTHETIC_ONLY", sourceConfirmed: true, sourceConfirmation: { actorId: "1", confirmedAtMs: 1 }, platformConfirmation: { actorId: "2", confirmedAtMs: 1, reference: "QA_SYNTHETIC_ONLY" } } })) }) })));
         if (q.includes("FROM miban_limited_sku_state")) return out(mibanLimitedProducts.flatMap(v => v.skus.map(s => ({ product_key: v.key, sku_id: s.id, is_active: 1, stock_qty: 100 }))));
         if (q.startsWith("CREATE TABLE")) return out({ affectedRows: 0 });

@@ -4,6 +4,8 @@ import { assertMibanD16ReadyInTransaction, assertMibanD16UnlimitedWriteInTransac
 import { TRPCError } from "@trpc/server";
 import type { MibanStockVersionHook } from "./miban-inventory-version";
 import { readCurrentMibanActor } from "./miban-execution-identity";
+import { getMibanLimitedProduct } from "../shared/miban-limited-products";
+import { readMibanLimitedCollectionStates, isMibanLimitedProductCollectionActive } from "./miban-limited-collections";
 
 /** Borrowed physical transaction only: no connection, DDL, begin/commit or compensation here. */
 export interface MibanInventoryTransaction {
@@ -39,6 +41,12 @@ export async function lockMibanLimitedSkuLinesInTransaction(transaction: MibanIn
   // Every root checkout using the shared reservation path borrows this executor.
   const ordered = sortedLines(lines);
   await assertD19PhysicalQuotaLinesInTransaction(transaction, ordered);
+  // Collection off-shelf is orthogonal to seller/physical evidence. Preserve it
+  // on the actual shared transaction, not the retired standalone stock helpers.
+  const collectionStates = await readMibanLimitedCollectionStates(transaction, true);
+  if (ordered.some(line => !isMibanLimitedProductCollectionActive(getMibanLimitedProduct(line.productKey), collectionStates))) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "购物车中有精选分类已下架，请刷新后重试" });
+  }
   for (const line of ordered) await assertMibanD16ReadyInTransaction(transaction, line);
   for (const line of ordered) {
     const [rows] = await transaction.execute(

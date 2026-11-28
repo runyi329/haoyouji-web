@@ -11,6 +11,10 @@ import { trpc } from "@/lib/trpc";
 import { prepareMibanPersonalQueries } from "@/lib/miban-wallet-query-scope";
 import NavBar from "./NavBar";
 import { LimitedProductCartProvider } from "./LimitedProductCart";
+import { getMibanLimitedProduct } from "@shared/miban-limited-products";
+import { getMibanLimitedCollectionSlugForPath } from "@shared/miban-limited-collections";
+import { mibanCountryCollections } from "@shared/miban-country-collections";
+import { LimitedCategoryGate } from "./useMibanLimitedCollections";
 
 // Public product pages do not download admin/editor and unrelated detail pages.
 const Home = lazy(() => import("./Home"));
@@ -19,6 +23,8 @@ const RiceDetail = lazy(() => import("./RiceDetail"));
 const DiyWorkshop = lazy(() => import("./DiyWorkshop"));
 const LimitedSale = lazy(() => import("./LimitedSale"));
 const MibanDiscoveryD38 = lazy(() => import("./MibanDiscovery-d38"));
+const OfficialBrandSelection = lazy(() => import("./OfficialBrandSelection"));
+const OfficialProductDetail = lazy(() => import("./OfficialProductDetail"));
 const AiHealth = lazy(() => import("./AiHealth"));
 const PresetRecipes = lazy(() => import("./PresetRecipes"));
 const MyRecipes = lazy(() => import("./MyRecipes"));
@@ -49,6 +55,12 @@ export default function MibanApp() {
 }
 
 function D35MibanContent() {
+  const [location] = useLocation();
+  const collectionSlug = getMibanLimitedCollectionSlugForPath(location, getMibanLimitedProduct);
+  return <LimitedCategoryGate slug={collectionSlug}><MibanAppContent /></LimitedCategoryGate>;
+}
+
+function MibanAppContent() {
   const [location] = useLocation();
   const queryClient = useQueryClient();
   const utils = trpc.useUtils();
@@ -112,6 +124,10 @@ function D35MibanContent() {
         <div style={{ paddingTop: "52px", paddingBottom: "64px" }}>
           <Suspense fallback={<MibanPageLoading />}><Switch>
             <Route path={`${BASE}/rules`} component={MibanD06RulesPage} />
+            <Route path={`${BASE}/limited/official/:productKey`} component={OfficialProductDetail} />
+            <Route path={`${BASE}/limited/nuskin`} component={OfficialBrandSelection} />
+            <Route path={`${BASE}/limited/marykay`} component={OfficialBrandSelection} />
+            <Route path={`${BASE}/limited/amway`} component={OfficialBrandSelection} />
             <Route
               path={`${BASE}/pear/tiangui`}
               component={TianguiPearDetail}
@@ -152,6 +168,14 @@ function D35MibanContent() {
               path={`${BASE}/limited/wangka`}
               component={LimitedBrandProducts}
             />
+            <Route
+              path={`${BASE}/limited/spain`}
+              component={LimitedBrandProducts}
+            />
+            <Route path={`${BASE}/limited/jianghai`} component={LimitedBrandProducts} />
+            {mibanCountryCollections.map(collection => (
+              <Route key={collection.slug} path={`${BASE}/limited/${collection.slug}`} component={LimitedBrandProducts} />
+            ))}
             <Route
               path={`${BASE}/limited/:productKey`}
               component={HerbalifeRedGinsengDetail}

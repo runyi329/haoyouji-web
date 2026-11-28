@@ -9476,6 +9476,68 @@
       "ddl": "CREATE TABLE IF NOT EXISTS miban_limited_category_commission_state (\n          brand VARCHAR(80) NOT NULL,\n          category VARCHAR(80) NOT NULL,\n          commission_enabled TINYINT(1) NOT NULL DEFAULT 0,\n          updated_by INT NULL,\n          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n          PRIMARY KEY (brand, category)\n        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     },
     {
+      "name": "miban_limited_collection_state",
+      "columns": [
+        {
+          "name": "slug",
+          "type": "varchar(80)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "is_active",
+          "type": "tinyint(1)",
+          "nullable": false,
+          "defaultValue": "0",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "updated_by",
+          "type": "int",
+          "nullable": true,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": "current_timestamp",
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "slug"
+          ],
+          "unique": true
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-limited-collections.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_limited_collection_state (\n    slug VARCHAR(80) NOT NULL,\n    is_active TINYINT(1) NOT NULL DEFAULT 0,\n    updated_by INT NULL,\n    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n    PRIMARY KEY (slug)\n  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    },
+    {
       "name": "miban_limited_sku_state",
       "columns": [
         {
@@ -14107,7 +14169,7 @@
     "server/miban-architecture-d07-security.ts": "05faefe1bd851490fa34a44f3d542a05a5589d5030e9dc495038ca015385ac09",
     "server/miban-architecture-d07-sessions.ts": "eaa6bbd9c74b0550dabe4862fb69a2b8a326f58995d875dfe1780bea24ff1c5a",
     "server/miban-architecture-d08-router.ts": "bae32bbf9cfcc90c4919d3ad138f69609d0acb0fdeb2f5b42e7337ae7486d19f",
-    "server/miban-architecture-d08-runtime.ts": "4d80c93de32c8a6998330a60cdcac3e6f2cd0f833591bfc9f73de6d7df4e30fa",
+    "server/miban-architecture-d08-runtime.ts": "e11fdba87465419c5502f10b74d8252584d18c4217e27639ca4aab665737cca3",
     "server/miban-architecture-d08-schema.ts": "f84a621b566ffd68b12962839a2cfe395dfac36e8c853e4b4f1b089606ea593f",
     "server/miban-architecture-d08-service.ts": "97e49a266baf14df3ab28a6ce26580c83fe43f5065b14af14e3a8425f6b123dd",
     "server/miban-architecture-d09-boundary.ts": "fd7d2c18532c9ba75ed6533b58f2b6cf4357132c5477afdf822586c73b59d7e8",
@@ -14187,7 +14249,7 @@
     "server/miban-benefits-order.ts": "1ee5f6000ce0b9a2d145899f06b3e94465829ca39b12e47a33f5f61b6d06a6db",
     "server/miban-benefits-router.ts": "630cca7e493759b2660e1b34ea1b7a5f569b924de4ed0e9f5123d8fce8168aae",
     "server/miban-benefits-schema.ts": "a8ece8b97e530ce187add402cf0d6d1170362658f986778e37686ad965c1cb34",
-    "server/miban-benefits.ts": "db40ecdcd5aa0e368a2c446c2e83a1e9834b2493d1cab775be9357e614395bd6",
+    "server/miban-benefits.ts": "e61fde9316f81ff35d951f3a78ea5071f563a457dbb8abb3db6eef2fe3882db7",
     "server/miban-brand-attention.ts": "b2f3464eb46b8652dfbc01062c797acbf079434df556ceede35cdc97de7a68e1",
     "server/miban-execution-identity.ts": "bd70284a93c9344729f36e94efd27acb9e5a6736f372684f6f26f0c79a0deeb0",
     "server/miban-export-image-router.ts": "cc13c2731954638ad0b3f81e801e05438d48868655003d39b1e1b439f30ac608",
@@ -14196,13 +14258,14 @@
     "server/miban-inventory-aftersale.ts": "1ea2d878e03196fe97619d84b0223a563d219b195b23ba7427773f9c1f67b651",
     "server/miban-inventory-order-audit.ts": "c48a6820469f2092a70f9118ea6fd58bd7a9ad03282bd0a77f6a243a9b87965d",
     "server/miban-inventory-router.ts": "8fcb56dc2e683340e4e59982288e73d9a2df572052e1d10990ec3daa27bf78ff",
-    "server/miban-inventory-safety.ts": "deafd96e00faad43fb14654a2b7cda77c9cf9f94e5efc2c91a389e15342979a0",
+    "server/miban-inventory-safety.ts": "69c3d67e074b281f901f33e97685cc7f665124bd8a912b607b033c5282f79767",
     "server/miban-inventory-schema.ts": "3bcfea7024d88de8ecadda7fd4da0cc9d96c61b2263ad50fbd6bd2ef7dc35fb0",
     "server/miban-inventory-version.ts": "58c906fea2a141b01c087cda592f7cf9c6e3e7e1389a56f223a5b2ab0cd6e2ed",
     "server/miban-inventory.ts": "57618ff7748ef73a01414fd764c29f4d384d6ebf3753828c95224a5fa3951e9d",
     "server/miban-invoice-favorites.ts": "8af4632d7b088578cd2662026ddfe51e36cc2e584f25888e9b8574a120812675",
     "server/miban-legacy-reconciliation-schema.ts": "80957ed3553d6e348c7f094258ca533b0e6c55193a8b0c721d9a66c5bb329423",
     "server/miban-legacy-reconciliation.ts": "034a608d3aae603edfcfb545a206e887e3ef55940ed9463a2c82c82e103787cc",
+    "server/miban-limited-collections.ts": "083322f5fc188ead5a3c92fd4e55d270d9886183e3fa85a565f9db6768ba3d6a",
     "server/miban-logistics-callback.ts": "beede86ad162e9c017b19a7ddc8c2661f72ba37474563bd995fa479b0dc2f53b",
     "server/miban-logistics-order.ts": "391101e79975c27aee219129fe9a00711a73b287bddd9237f77760ec3de95f00",
     "server/miban-logistics-preview.ts": "95b06b512a94100eceef988cdf3d6e5377975de6e6c0038bab0f8579166905c0",
@@ -14242,7 +14305,7 @@
     "server/miban-teams.ts": "68db285b5fd45b9115d4cfd0ddb598f0b29e3f4739777b57a7c3526eba2e0444",
     "server/miban-wallet-payment-quote.ts": "1d101c5fe96fbdfd958ff4337552319cccffba721ee8569cc228261a72d2b8d6",
     "server/miban-wallet-payment-service.ts": "8993488ad105df75d54739454a017a3018c80332ff226131a00630ec2d9f9a40",
-    "server/miban.ts": "fb32372e11639d8412f66d48df4a7f3f1bd88f742caf525b0eba8833649a1b84",
+    "server/miban.ts": "2f46a49de330d967740e778c537bc7855f7c149f030e04bf3535c18d35fd626b",
     "drizzle/miban-architecture-d05-problems-schema.ts": "5af4c794fffb13db98dd8ae0abe493d7998729062c6bc05a8a544d977aed701d",
     "drizzle/miban-architecture-d11-schema.ts": "436b7e20560033fc65f746adad7a95ad1b18453078b14e8fc6a2874eb864a84b",
     "drizzle/miban-architecture-d27-logistics-schema.ts": "4742663d16c318dc4fcf37effccc36bef5f9be8e141b5cfd601ddc3961e0e36b",
@@ -14265,5 +14328,5 @@
   "unresolved": [
     "miban_aftersale_requests:legacy_schema_not_in_canonical_sources"
   ],
-  "hash": "fa274eb2e42a6db3dbb2e12ebf11f26b1153f9977357b05eab1f4d9beee28c14"
+  "hash": "058f530034a04d065bebe4252f5b19b0a5e2cf08222a02c82d117ca6409bc3ce"
 }

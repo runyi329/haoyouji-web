@@ -98,6 +98,14 @@ const d36AddressProcedure = publicProcedure.use(({ ctx, next }) => {
 }).concat(protectedProcedure);
 import { mibanLimitedBrands, mibanLimitedAttentionSlugs } from "../shared/miban-limited-brand-config";
 import { mibanInvoiceRequestSchema } from "../shared/miban-invoice";
+import { getMibanLimitedProductCollectionSlug } from "../shared/miban-limited-collections";
+import {
+  ensureMibanLimitedCollectionTables, readMibanLimitedCollections,
+  readMibanLimitedCollectionStates, updateMibanLimitedCollectionState,
+  assertMibanLimitedCollectionActive, isMibanLimitedProductCollectionActive,
+  mibanLimitedPreviewInputSchema, isMibanLimitedPreviewAdministrator,
+  buildMibanLimitedPublicAvailability, applyMibanLimitedInventoryReadiness,
+} from "./miban-limited-collections";
 import {
   ensureMibanOrderInvoiceInfrastructure,
   insertMibanOrderInvoiceRequest,
@@ -586,6 +594,7 @@ export async function ensureLimitedProductManagementTables() {
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           PRIMARY KEY (brand, category)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+        await assertD08RequestTablesReady(conn as any, ["miban_limited_collection_state"]);
         await (conn as any)
           .execute(`CREATE TABLE IF NOT EXISTS miban_limited_stock_movements (
           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -3032,6 +3041,16 @@ export const mibanOrderRouter = router({
       );
       const userId = ctx.user!.id;
       const singleCny = input.totalPrice; // 单期金额（人民币）
+      // 旧梨页仍走通用订单接口，不能仅依赖前端 fruits 门禁。
+      const containsLegacyPear = input.ingredients.some(ingredient => ingredient.riceId === 47);
+      if (containsLegacyPear) {
+        const collectionConn = await getDbConnection();
+        if (!collectionConn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "精选分类暂不可用" });
+        try {
+          await assertD08RequestTablesReady(collectionConn as any, ["miban_limited_collection_state"]);
+          await assertMibanLimitedCollectionActive(collectionConn as any, "fruits");
+        } finally { await (collectionConn as any).end(); }
+      }
       const subMonths = input.subscriptionMonths ?? null; // 订阅期数（null=单次）
       const totalCny = Number(
         (subMonths !== null ? singleCny * subMonths : singleCny).toFixed(2)
@@ -3127,6 +3146,7 @@ export const mibanOrderRouter = router({
       // 所有订阅期订单与两币扣款共用一个事务，任一步失败均整体回滚。
       await withGlobalWalletTransaction(userId, async transaction => {
         await assertD36CheckoutAddressInTransaction(transaction, { userId, openId: ctx.user!.openId }, input);
+        if (containsLegacyPear) await assertMibanLimitedCollectionActive(transaction, "fruits", true);
         for (let i = 0; i < totalPeriods; i++) {
           const letters = Array.from({ length: 2 }, () =>
             String.fromCharCode(65 + Math.floor(Math.random() * 26))
@@ -4023,6 +4043,41 @@ export const mibanLimitedProductRouter = router({
     .input(mibanInvoiceRequestSchema)
     .mutation(({ ctx, input }) => rememberMibanInvoice(ctx.user!.id, input)),
 
+  // 精选分类上下架与商品/SKU状态独立，空分类也可管理。
+  publicCollections: publicProcedure
+    .input(mibanLimitedPreviewInputSchema)
+    .query(async ({ ctx }) => {
+      const canPreviewInactive = isMibanLimitedPreviewAdministrator(ctx.user);
+      const conn = await getDbConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "精选分类暂不可用" });
+      try {
+        await assertD08RequestTablesReady(conn as any, ["miban_limited_collection_state"]);
+        return {
+          viewerUserId: ctx.user?.id ?? null,
+          canPreviewInactive,
+          collections: await readMibanLimitedCollections(conn as any, !canPreviewInactive),
+        };
+      } finally { await (conn as any).end(); }
+    }),
+  adminCollections: mibanAdminProcedure.query(async () => {
+    const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "精选分类暂不可用" });
+    try {
+      await assertD08RequestTablesReady(conn as any, ["miban_limited_collection_state"]);
+      return await readMibanLimitedCollections(conn as any, false);
+    } finally { await (conn as any).end(); }
+  }),
+  adminUpdateCollectionState: mibanAdminProcedure
+    .input(z.object({ slug: z.string().trim().min(1).max(80), isActive: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const conn = await getDbConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "精选分类暂不可用" });
+      try {
+        await assertD08RequestTablesReady(conn as any, ["miban_limited_collection_state"]);
+        return await updateMibanLimitedCollectionState(conn as any, input, ctx.user!.id);
+      } finally { await (conn as any).end(); }
+    }),
+
   // 所有米伴可结算入口共用此能力探测；发票开启时前端必须实时验证。
   invoiceSupport: protectedProcedure.query(async () => {
     await readyD08OrderInvoice();
@@ -4059,18 +4114,32 @@ export const mibanLimitedProductRouter = router({
       }
     }),
 
-  // 前台读取与成交目录同源的基础资料和库存运营覆盖层。
-  publicAvailability: publicProcedure.query(async () => {
-    const conn = await getDbConnection();
-    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "库存状态暂不可读取，请稍后重试" });
-    try {
-      return await getMibanD16PublicAvailability(conn as any);
-    } finally {
+  // 同源基础资料 + D16/D19真实可售门禁；后台可读下架内容不授予购买资格。
+  publicAvailability: publicProcedure
+    .input(mibanLimitedPreviewInputSchema)
+    .query(async ({ ctx }) => {
+      const conn = await getDbConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "库存状态暂不可读取，请稍后重试" });
       try {
+        const products = await getResolvedMibanLimitedProducts(conn as any);
+        const ready = await getMibanD16PublicAvailability(conn as any);
+        const [rows] = await (conn as any).execute(
+          `SELECT product_key, sku_id, is_active, stock_qty FROM miban_limited_sku_state`
+        );
+        const states = new Map<string, { isActive: boolean; stockQty: number }>(
+          (Array.isArray(rows) ? rows : []).map((row: any) => [
+            `${row.product_key}:${row.sku_id}`,
+            { isActive: Number(row.is_active) === 1, stockQty: Number(row.stock_qty) },
+          ])
+        );
+        const collectionStates = await readMibanLimitedCollectionStates(conn as any);
+        return applyMibanLimitedInventoryReadiness(
+          buildMibanLimitedPublicAvailability(products, states, collectionStates, ctx.user), ready,
+        );
+      } finally {
         await (conn as any).end();
-      } catch {}
-    }
-  }),
+      }
+    }),
 
   // 只统计 ingredients 中明确标记为 limited_product 的订单，避免混入普通米伴订单。
   // 按下单创建日（中国时间）归集；已取消订单单列，不能当成有效销售额。

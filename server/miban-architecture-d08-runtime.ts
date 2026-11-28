@@ -39,7 +39,7 @@ export async function readyD08LimitedProductManagementTables(): Promise<any> {
   if (process.env.NETWORK_FAIL_CLOSED) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "隔离环境不建立原请求连接" });
   const { getDbConnection } = await import("./db"); const db = await getDbConnection();
   if (!db) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "库存基础设施不可用" });
-  try { await assertD08RequestTablesReady(db, ["miban_limited_sku_state", "miban_limited_category_commission_state", "miban_limited_stock_movements", "miban_order_operation_logs"]); return db; }
+  try { await assertD08RequestTablesReady(db, ["miban_limited_sku_state", "miban_limited_category_commission_state", "miban_limited_collection_state", "miban_limited_stock_movements", "miban_order_operation_logs"]); return db; }
   catch (error) { await (db as any).end?.(); throw error; }
 }
 export async function prepareD08ReadonlyFromDdl(factory: (() => Promise<any>) | undefined, ddl: readonly string[]): Promise<void> {
