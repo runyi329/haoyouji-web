@@ -6,8 +6,15 @@ import { mibanProtectedProcedure } from "./miban-execution-identity";
 import { d08CommandSchema } from "../shared/miban-architecture-d08";
 import { createD08ReleaseService, type D08Connection } from "./miban-architecture-d08-service";
 import { d08Hash, type D08Manifest } from "./miban-architecture-d08-inspector";
-export async function loadD08RuntimeManifest(runtimeDirectory = process.cwd()): Promise<D08Manifest> {
-  const manifest: D08Manifest = JSON.parse(await readFile(join(runtimeDirectory, "scripts/miban-architecture-d08-manifest.json"), "utf8"));
+export async function loadD08RuntimeManifest(runtimeDirectory?: string): Promise<D08Manifest> {
+  // Production artifacts are version-coupled to this bundle, never a mutable cwd.
+  // An explicit directory retains the source/scripts contract for offline callers.
+  const manifestPath = runtimeDirectory !== undefined
+    ? join(runtimeDirectory, "scripts/miban-architecture-d08-manifest.json")
+    : process.env.NODE_ENV === "production"
+      ? new URL("./miban-architecture-d08-manifest.json", import.meta.url)
+      : join(process.cwd(), "scripts/miban-architecture-d08-manifest.json");
+  const manifest: D08Manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const { hash, ...body } = manifest;
   if (body.format !== 1 || hash !== d08Hash(body) || !Array.isArray(body.tables) || !body.tables.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "完整迁移清单缺失或摘要不符，写入口关闭" });
   return manifest;

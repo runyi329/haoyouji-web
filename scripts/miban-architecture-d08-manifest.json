@@ -14168,7 +14168,7 @@
     "server/miban-architecture-d07-schema.ts": "f1620d52350f137ee59eb08eb469b652be621af366d989348f09416ebc0d8632",
     "server/miban-architecture-d07-security.ts": "05faefe1bd851490fa34a44f3d542a05a5589d5030e9dc495038ca015385ac09",
     "server/miban-architecture-d07-sessions.ts": "eaa6bbd9c74b0550dabe4862fb69a2b8a326f58995d875dfe1780bea24ff1c5a",
-    "server/miban-architecture-d08-router.ts": "bae32bbf9cfcc90c4919d3ad138f69609d0acb0fdeb2f5b42e7337ae7486d19f",
+    "server/miban-architecture-d08-router.ts": "da9220df567840d5c22a86871008548d778045babf42cd5c15bb09d5c3404ce7",
     "server/miban-architecture-d08-runtime.ts": "e11fdba87465419c5502f10b74d8252584d18c4217e27639ca4aab665737cca3",
     "server/miban-architecture-d08-schema.ts": "f84a621b566ffd68b12962839a2cfe395dfac36e8c853e4b4f1b089606ea593f",
     "server/miban-architecture-d08-service.ts": "97e49a266baf14df3ab28a6ce26580c83fe43f5065b14af14e3a8425f6b123dd",
@@ -14328,5 +14328,5 @@
   "unresolved": [
     "miban_aftersale_requests:legacy_schema_not_in_canonical_sources"
   ],
-  "hash": "74b923e9f8986dd240c02e8a3e4f984b948ef6db56be1a9e92a20d9a4f1be547"
+  "hash": "42e3738fd379f9f7bbcc33a81c0becbd7e2d316f12277877c8a622a0716dd2ca"
 }
