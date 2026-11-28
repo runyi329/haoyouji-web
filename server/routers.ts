@@ -14438,6 +14438,24 @@ ${klinesSummary}
           },
         });
       }),
+    adminGetLedger37AiProjectStats: protectedProcedure
+      .input(z.object({ ledgerId: z.literal(37) }).strict())
+      .query(async ({ ctx, input }) => {
+        const { readLedger37AiProjectStats } = await import('./ledger37-ai-project-stats');
+        const connection = await getDbConnection();
+        if (!connection) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '数据库连接不可用' });
+        // Independent SELECT-only reader; real administrator authorization precedes portfolio reads.
+        return readLedger37AiProjectStats(ctx, input, { connection });
+      }),
+    adminGetLedger37AiProjectOwnership: protectedProcedure
+      .input(z.object({ ledgerId: z.literal(37) }).strict())
+      .query(async ({ ctx, input }) => {
+        const { readLedger37AiProjectOwnership } = await import('./ledger37-ai-project-ownership');
+        const { getLedger37OwnershipCryptoQuotes } = await import('./ledger37-ai-ownership-crypto-quotes');
+        const connection = await getDbConnection();
+        if (!connection) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '数据库连接不可用' });
+        return readLedger37AiProjectOwnership(ctx, input, { connection, includePnl: true, getCryptoQuotes: getLedger37OwnershipCryptoQuotes });
+      }),
     getForcedLiquidationSettings: protectedProcedure
       .input(z.object({ ledgerId: z.literal(37) }).strict())
       .query(async ({ ctx, input }) => {
