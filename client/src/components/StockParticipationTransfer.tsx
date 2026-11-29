@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, Minus, Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import {
   isCryptoPortfolioSymbol,
@@ -11,6 +12,14 @@ import type {
   StockTransferInput,
   StockTransferPreview,
 } from "@shared/stock-participation-transfer";
+import {
+  deriveStockTransferPercentage,
+  deriveStockTransferMarketValue,
+} from "@shared/stock-transfer-percentage";
+import {
+  deriveStockTransferRecipientSummary,
+  type StockTransferRecipientHolding,
+} from "@shared/stock-transfer-recipient-summary";
 
 export interface StockParticipationTransferProps {
   ledgerId: 37;
@@ -23,11 +32,22 @@ export interface StockParticipationTransferProps {
   currency: PortfolioCurrency;
   /** 来源成员当前真实剩余份额，不能传入批次未分配数量或观察数量。 */
   availableQuantity: number;
+  /** 提供整笔持仓真实数量时按整笔的整数百分比转让；未提供兼容旧数量模式。 */
+  totalQuantity?: number;
+  /** 同批次真实已保存持仓；undefined 表示数据不可用，不能用父页面草稿代替。 */
+  recipientHoldings?: readonly StockTransferRecipientHolding[];
+  /** 现金真实人民币汇率；缺失时仅人民币市值留空，禁止估算汇率。 */
+  cnyRate?: number | null;
   marketPrice: number | null;
   quoteAsOf: string | null;
   members: { userId: number; name: string }[];
   canManage: boolean;
   disabled?: boolean;
+  disabledReason?: string;
+  /** 仅展开前准备父页面状态；false 取消展开，不保存或修改真实数据。 */
+  onBeforeExpand?: () => boolean;
+  /** 接入成员底部两列 grid：操作条位于右列，展开内容跨完整两列。 */
+  compact?: boolean;
   onTransferred?: () => Promise<void> | void;
 }
 
@@ -36,6 +56,28 @@ const numberText = (value: number): string =>
     ? value.toLocaleString("zh-CN", {
         useGrouping: false,
         maximumFractionDigits: 20,
+      })
+    : "—";
+const marketValueText = (value: number | null): string =>
+  value !== null && Number.isFinite(value)
+    ? value.toLocaleString("zh-CN", {
+        useGrouping: false,
+        maximumFractionDigits: 2,
+      })
+    : "—";
+const quantityText = (value: number | null): string =>
+  value !== null && Number.isFinite(value)
+    ? value.toLocaleString("zh-CN", {
+        useGrouping: false,
+        maximumFractionDigits: 8,
+      })
+    : "—";
+const costText = (value: number | null): string =>
+  value !== null && Number.isFinite(value)
+    ? value.toLocaleString("zh-CN", {
+        useGrouping: false,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
       })
     : "—";
 const dateText = (value: string): string => {
@@ -82,10 +124,16 @@ function TransferPanel(props: StockParticipationTransferProps) {
     stockName,
     currency,
     availableQuantity,
+    totalQuantity,
+    recipientHoldings,
+    cnyRate = null,
     marketPrice,
     quoteAsOf,
     members,
     disabled,
+    disabledReason,
+    onBeforeExpand,
+    compact = false,
     onTransferred,
   } = props;
   const id = useId();
@@ -98,8 +146,10 @@ function TransferPanel(props: StockParticipationTransferProps) {
   const createMutation =
     trpc.ledger.createStockParticipationTransfer.useMutation();
   const [expanded, setExpanded] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [recipient, setRecipient] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [percentageText, setPercentageText] = useState("");
   const [price, setPrice] = useState(() => initialPrice(marketPrice));
   const [note, setNote] = useState("");
   const [preview, setPreview] = useState<StockTransferPreview | null>(null);
@@ -125,6 +175,44 @@ function TransferPanel(props: StockParticipationTransferProps) {
   const hasAvailable =
     Number.isFinite(availableQuantity) &&
     (isCrypto ? availableQuantity >= 1e-8 : availableQuantity > 1e-8);
+  const percentageMode = totalQuantity !== undefined;
+  const percentage = percentageMode
+    ? deriveStockTransferPercentage(
+        totalQuantity,
+        availableQuantity,
+        percentageText
+      )
+    : null;
+  const displayQuantity = percentageMode
+    ? (percentage?.quantity ?? null)
+    : quantity.trim() &&
+        Number.isFinite(Number(quantity)) &&
+        Number(quantity) > 0 &&
+        Number(Number(quantity).toFixed(8)) === Number(quantity) &&
+        Number(quantity) <= availableQuantity
+      ? Number(quantity)
+      : null;
+  const marketValue = deriveStockTransferMarketValue(
+    displayQuantity,
+    price,
+    cnyRate
+  );
+  const recipientSummary = deriveStockTransferRecipientSummary({
+    holdings: recipientHoldings,
+    totalQuantity,
+    recipientUserId: recipient ? Number(recipient) : null,
+    transferQuantity: displayQuantity,
+    transferPriceText: price,
+    cnyRate,
+  });
+  const canStepPercentage =
+    /^\d+$/.test(percentageText) && percentage?.valid === true;
+
+  function changePercentage(next: string) {
+    invalidatePreview();
+    // 保留粘贴的坏输入并明确验证；绝不自动钳制到最大比例。
+    setPercentageText(next);
+  }
 
   function invalidatePreview() {
     revision.current += 1;
@@ -144,13 +232,24 @@ function TransferPanel(props: StockParticipationTransferProps) {
     };
   }, []);
 
-  // 外部份额/报价/成员或只读状态改变，也必须重新取得服务器预览。
+  // 外部真实持仓/份额/报价/成员或只读状态改变，也必须重新取得服务器预览。
   const memberScope = JSON.stringify(
     members.map(member => [member.userId, member.name])
   );
+  const recipientHoldingsScope = JSON.stringify(recipientHoldings);
   useEffect(() => {
     invalidatePreview();
-  }, [availableQuantity, marketPrice, quoteAsOf, memberScope, disabled, ready]);
+  }, [
+    availableQuantity,
+    totalQuantity,
+    cnyRate,
+    marketPrice,
+    quoteAsOf,
+    memberScope,
+    recipientHoldingsScope,
+    disabled,
+    ready,
+  ]);
 
   useEffect(() => {
     if (!preview) return;
@@ -170,9 +269,26 @@ function TransferPanel(props: StockParticipationTransferProps) {
     const toUserId = Number(recipient);
     if (!recipients.some(member => member.userId === toUserId))
       throw new Error("请选择其他账本成员作为接收人");
-    const amount = Number(quantity);
+    // 所有提交重新执行共享验证，仍发送既有 quantity 协议。
+    const checkedPercentage = percentageMode
+      ? deriveStockTransferPercentage(
+          totalQuantity,
+          availableQuantity,
+          percentageText
+        )
+      : null;
     if (
-      !quantity.trim() ||
+      percentageMode &&
+      (!checkedPercentage?.valid || checkedPercentage.quantity === null)
+    )
+      throw new Error(
+        checkedPercentage?.error || "请输入有效的整笔持仓整数转让比例"
+      );
+    const amount = percentageMode
+      ? checkedPercentage!.quantity!
+      : Number(quantity);
+    if (
+      (!percentageMode && !quantity.trim()) ||
       !Number.isFinite(amount) ||
       amount <= (isCrypto ? 0 : 1e-8)
     )
@@ -190,6 +306,15 @@ function TransferPanel(props: StockParticipationTransferProps) {
       throw new Error("请输入大于 0 的原币转让价");
     if (Number(transferPrice.toFixed(8)) !== transferPrice)
       throw new Error("转让价最多支持 8 位小数，请调整后确认");
+    if (percentageMode) {
+      const checkedValue = deriveStockTransferMarketValue(
+        amount,
+        price,
+        cnyRate
+      );
+      if (checkedValue.nativeValue === null)
+        throw new Error(checkedValue.error || "请输入有效的原币转让价");
+    }
     return {
       ledgerId,
       categoryId,
@@ -239,9 +364,16 @@ function TransferPanel(props: StockParticipationTransferProps) {
       previewInput.current = input;
       setPreview(result);
       setExpired(Date.parse(result.expiresAt) <= Date.now());
-    } catch {
-      if (mounted.current && revision.current === version)
-        setError("预览失败，请核对输入和权限后重试");
+    } catch (cause) {
+      if (mounted.current && revision.current === version) {
+        const readonlyMessage =
+          "此链接仅用于查看新布局，尚未发布保存修复，不会写入正式账目";
+        setError(
+          cause instanceof Error && cause.message === readonlyMessage
+            ? readonlyMessage
+            : "预览失败，请核对输入和权限后重试"
+        );
+      }
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
@@ -282,6 +414,7 @@ function TransferPanel(props: StockParticipationTransferProps) {
         invalidatePreview();
         setRecipient("");
         setQuantity("");
+        setPercentageText("");
         setPrice(initialPrice(marketPrice));
         setNote("");
         setMessage("转让成功。仅更新份额，不自动操作钱包或卖出。");
@@ -310,6 +443,13 @@ function TransferPanel(props: StockParticipationTransferProps) {
 
   const inputClass =
     "min-w-0 w-full rounded border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-800 disabled:bg-gray-50";
+  const fullWidthClass = compact ? "col-span-full " : "";
+  const actionClass =
+    "inline-flex h-7 shrink-0 items-center gap-0.5 whitespace-nowrap px-1 text-[10px] text-gray-600 disabled:opacity-50";
+  const summaryClass =
+    "min-w-0 max-w-full rounded border border-gray-200 bg-white p-2 text-gray-700";
+  const summaryGridClass = "mt-1 grid min-w-0 grid-cols-3 gap-x-2 gap-y-1";
+  const summaryValueClass = "min-w-0 [overflow-wrap:anywhere]";
   const records = ready
     ? (history.data?.records
         .filter(
@@ -325,38 +465,67 @@ function TransferPanel(props: StockParticipationTransferProps) {
     : [];
 
   if (history.data?.canManage === false && !history.isError)
-    return <p className="text-xs text-gray-500">当前无份额转让管理权限</p>;
+    return (
+      <p className={`${fullWidthClass}text-xs text-gray-500`}>
+        当前无份额转让管理权限
+      </p>
+    );
 
   return (
     <div
-      className="min-w-0 w-full max-w-full text-xs"
+      className={
+        compact ? "contents text-xs" : "min-w-0 w-full max-w-full text-xs"
+      }
       data-stock-transfer-scope={`${ledgerId}:${categoryId}:${lotId}:${fromUserId}`}
     >
-      <div className="flex justify-end">
+      <div
+        className={`${compact ? "col-start-2 " : ""}flex min-w-0 items-center justify-end gap-1`}
+        data-stock-transfer-actions
+      >
         <button
           type="button"
           aria-label={`${expanded ? "收起" : "展开"}${fromName}的份额转让`}
           aria-expanded={expanded}
           aria-controls={`${id}-panel`}
-          className="min-h-8 shrink-0 px-1 text-xs text-gray-600 disabled:opacity-50"
+          className={actionClass}
           disabled={pending}
           onClick={() => {
-            if (!inFlight.current) {
-              setExpanded(!expanded);
-              invalidatePreview();
-            }
+            if (inFlight.current || pending) return;
+            if (!expanded && onBeforeExpand?.() === false) return;
+            setExpanded(!expanded);
+            invalidatePreview();
           }}
         >
-          转让 <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+          转让
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-3 w-3${expanded ? " rotate-180" : ""}`}
+          />
         </button>
+        {ready && (
+          <button
+            type="button"
+            aria-label={`${historyExpanded ? "收起" : "展开"}${fromName}的转让记录`}
+            aria-expanded={historyExpanded}
+            aria-controls={`${id}-history`}
+            className={actionClass}
+            onClick={() => setHistoryExpanded(!historyExpanded)}
+          >
+            转让记录
+            <ChevronDown
+              aria-hidden="true"
+              className={`h-3 w-3${historyExpanded ? " rotate-180" : ""}`}
+            />
+          </button>
+        )}
       </div>
       {history.isLoading && (
-        <p role="status" className="py-1 text-gray-500">
+        <p role="status" className={`${fullWidthClass}py-1 text-gray-500`}>
           正在核验转让功能…
         </p>
       )}
       {history.isError && (
-        <div role="alert" className="py-1 text-red-600">
+        <div role="alert" className={`${fullWidthClass}py-1 text-red-600`}>
           无法核验转让权限或历史。
           <button
             type="button"
@@ -370,14 +539,14 @@ function TransferPanel(props: StockParticipationTransferProps) {
         </div>
       )}
       {!history.isError && history.data?.schemaReady === false && (
-        <p role="status" className="py-1 text-gray-500">
+        <p role="status" className={`${fullWidthClass}py-1 text-gray-500`}>
           份额转让功能尚未启用
         </p>
       )}
       {expanded && ready && (
         <div
           id={`${id}-panel`}
-          className="min-w-0 max-w-full rounded border border-gray-200 bg-gray-50/60 p-2"
+          className={`${fullWidthClass}min-w-0 max-w-full rounded border border-gray-200 bg-gray-50/60 p-2`}
         >
           <p className="break-words text-gray-600">
             {stockName} · {symbol} · {currency}
@@ -388,7 +557,7 @@ function TransferPanel(props: StockParticipationTransferProps) {
           </p>
           {disabled && (
             <p role="status" className="mt-1 text-gray-500">
-              当前只读，可查看转让记录
+              {disabledReason || "当前只读，可查看转让记录"}
             </p>
           )}
           {!hasAvailable && (
@@ -425,43 +594,324 @@ function TransferPanel(props: StockParticipationTransferProps) {
                   ))}
                 </select>
               </div>
-              <div>
-                <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
-                  <label htmlFor={`${id}-quantity`} className="text-gray-600">
-                    转让数量（{unit}）
-                  </label>
-                  <button
-                    type="button"
-                    className="shrink-0 text-gray-600 underline"
-                    onClick={() => {
-                      invalidatePreview();
-                      setQuantity(numberText(availableQuantity));
-                    }}
-                  >
-                    全部
-                  </button>
-                </div>
-                <input
-                  id={`${id}-quantity`}
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  className={inputClass}
-                  value={quantity}
-                  aria-describedby={`${id}-quantity-help`}
-                  onChange={event => {
-                    invalidatePreview();
-                    setQuantity(event.target.value);
-                  }}
-                />
-                <p
-                  id={`${id}-quantity-help`}
-                  className="mt-1 text-[11px] text-gray-500"
+              {recipient && (
+                <section
+                  className={summaryClass}
+                  aria-label="原有持仓（当前批次，只读）"
+                  aria-readonly="true"
+                  data-readonly="true"
+                  data-stock-transfer-recipient-existing
                 >
-                  可部分或全部转让
-                  {isCrypto ? "；最多 8 位小数，最小 0.00000001 币" : ""}
-                </p>
-              </div>
+                  <h4 className="font-medium">原有持仓（当前批次）</h4>
+                  {recipientSummary.status === "unavailable" ? (
+                    <p className="mt-1 break-words text-[11px] text-gray-500">
+                      原持仓数据暂不可用
+                    </p>
+                  ) : recipientSummary.existingQuantity === 0 ? (
+                    <p className="mt-1 break-words text-[11px] text-gray-500">
+                      当前批次暂无真实持仓
+                    </p>
+                  ) : null}
+                  <dl className={summaryGridClass}>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-gray-500">原比例</dt>
+                      <dd
+                        className={summaryValueClass}
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-existing-percentage
+                        data-value-exact={
+                          recipientSummary.existingPercentage ?? ""
+                        }
+                      >
+                        {quantityText(recipientSummary.existingPercentage)}
+                        {recipientSummary.existingPercentage !== null && "%"}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-gray-500">原数量</dt>
+                      <dd
+                        className={summaryValueClass}
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-existing-quantity
+                        data-value-exact={
+                          recipientSummary.existingQuantity ?? ""
+                        }
+                      >
+                        {quantityText(recipientSummary.existingQuantity)} {unit}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="break-words text-[11px] text-gray-500">
+                        {recipientSummary.segments.length > 1
+                          ? "原参考均价"
+                          : "个人入场价"}
+                      </dt>
+                      <dd
+                        className={summaryValueClass}
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-existing-price
+                        data-value-exact={
+                          recipientSummary.existingEntryPrice ?? ""
+                        }
+                      >
+                        {quantityText(recipientSummary.existingEntryPrice)}{" "}
+                        {currency}
+                      </dd>
+                    </div>
+                    <div className="col-span-full min-w-0 [overflow-wrap:anywhere]">
+                      <dt className="inline text-[11px] text-gray-500">
+                        原入场金额：
+                      </dt>
+                      <dd
+                        className="inline"
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-existing-cost
+                        data-value-exact={recipientSummary.existingCost ?? ""}
+                      >
+                        {costText(recipientSummary.existingCost)} {currency}
+                      </dd>
+                    </div>
+                  </dl>
+                  {recipientSummary.segments.length > 1 && (
+                    <div className="mt-2 min-w-0 border-t border-gray-200 pt-1">
+                      <p className="break-words text-[11px] text-gray-500">
+                        原持仓分段（保留各段原入场价）
+                      </p>
+                      <ul className="mt-1 min-w-0 space-y-1">
+                        {recipientSummary.segments.map((segment, index) => {
+                          const segmentPercentage =
+                            totalQuantity !== undefined &&
+                            Number.isFinite(totalQuantity) &&
+                            totalQuantity > 0
+                              ? (segment.remainingQuantity / totalQuantity) *
+                                100
+                              : null;
+                          return (
+                            <li
+                              key={segment.id ?? index}
+                              className="min-w-0 border-t border-gray-100 pt-1 first:border-t-0 first:pt-0"
+                              aria-label={`原持仓第${index + 1}段（只读）`}
+                              aria-readonly="true"
+                              data-readonly="true"
+                              data-stock-transfer-recipient-segment
+                            >
+                              <dl className="grid min-w-0 grid-cols-3 gap-x-2 gap-y-1 text-[11px]">
+                                <div className="min-w-0">
+                                  <dt className="text-gray-500">原数量</dt>
+                                  <dd
+                                    className={summaryValueClass}
+                                    aria-readonly="true"
+                                    data-readonly="true"
+                                    data-stock-transfer-recipient-segment-quantity
+                                    data-value-exact={segment.remainingQuantity}
+                                  >
+                                    {quantityText(segment.remainingQuantity)}{" "}
+                                    {unit}
+                                  </dd>
+                                </div>
+                                <div className="min-w-0">
+                                  <dt className="text-gray-500">原比例</dt>
+                                  <dd
+                                    className={summaryValueClass}
+                                    aria-readonly="true"
+                                    data-readonly="true"
+                                    data-stock-transfer-recipient-segment-percentage
+                                    data-value-exact={segmentPercentage ?? ""}
+                                  >
+                                    {quantityText(segmentPercentage)}
+                                    {segmentPercentage !== null && "%"}
+                                  </dd>
+                                </div>
+                                <div className="min-w-0">
+                                  <dt className="text-gray-500">原入场价</dt>
+                                  <dd
+                                    className={summaryValueClass}
+                                    aria-readonly="true"
+                                    data-readonly="true"
+                                    data-stock-transfer-recipient-segment-price
+                                    data-value-exact={segment.entryPrice}
+                                  >
+                                    {quantityText(segment.entryPrice)}{" "}
+                                    {currency}
+                                  </dd>
+                                </div>
+                                <div className="col-span-full min-w-0 [overflow-wrap:anywhere]">
+                                  <dt className="inline text-gray-500">
+                                    开始时间：
+                                  </dt>
+                                  <dd
+                                    className="inline"
+                                    aria-readonly="true"
+                                    data-readonly="true"
+                                    data-stock-transfer-recipient-segment-date
+                                  >
+                                    {segment.startDate || "暂未提供"}
+                                    {segment.transferEntryAt &&
+                                      `；转入生效：${dateText(String(segment.transferEntryAt))}（北京时间）`}
+                                  </dd>
+                                </div>
+                              </dl>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+              )}
+              <h4 className="text-xs font-medium text-gray-600">本次转让</h4>
+              {percentageMode ? (
+                <div>
+                  <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
+                    <label
+                      htmlFor={`${id}-percentage`}
+                      className="text-gray-600"
+                    >
+                      转让比例（整笔持仓）
+                    </label>
+                    <button
+                      type="button"
+                      className="min-h-10 shrink-0 px-2 text-gray-600 underline disabled:opacity-50"
+                      disabled={!percentage || percentage.maxPercentage < 1}
+                      onClick={() =>
+                        changePercentage(String(percentage!.maxPercentage))
+                      }
+                    >
+                      最大
+                    </button>
+                  </div>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label="减少转让比例1%"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded border border-gray-300 bg-white disabled:opacity-40"
+                      disabled={
+                        !canStepPercentage || percentage!.percentage! <= 1
+                      }
+                      onClick={() =>
+                        changePercentage(String(percentage!.percentage! - 1))
+                      }
+                    >
+                      <Minus aria-hidden="true" className="h-5 w-5" />
+                    </button>
+                    <div className="relative min-w-0 flex-1">
+                      <input
+                        id={`${id}-percentage`}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        min={1}
+                        max={percentage?.maxPercentage ?? 0}
+                        step={1}
+                        pattern="[0-9]+"
+                        className={`${inputClass} min-h-11 pr-7 text-center text-base`}
+                        value={percentageText}
+                        data-stock-transfer-percentage
+                        data-value-exact={
+                          percentage?.valid ? percentage.percentage : ""
+                        }
+                        aria-invalid={
+                          !percentage?.valid && percentageText !== ""
+                        }
+                        aria-describedby={`${id}-percentage-help`}
+                        onChange={event => changePercentage(event.target.value)}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                      >
+                        %
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="增加转让比例1%"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded border border-gray-300 bg-white disabled:opacity-40"
+                      disabled={
+                        !percentage ||
+                        percentage.maxPercentage < 1 ||
+                        (percentageText !== "" &&
+                          (!canStepPercentage ||
+                            percentage.percentage! >= percentage.maxPercentage))
+                      }
+                      onClick={() =>
+                        changePercentage(
+                          percentageText === ""
+                            ? "1"
+                            : String(percentage!.percentage! + 1)
+                        )
+                      }
+                    >
+                      <Plus aria-hidden="true" className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <p
+                    id={`${id}-percentage-help`}
+                    className="mt-1 break-words text-[11px] text-gray-500"
+                  >
+                    来源当前持有
+                    {numberText(percentage?.availablePercentage ?? NaN)}%；
+                    每1%对应{numberText(percentage?.quantityPerPercent ?? NaN)}
+                    {unit}。
+                    <br />
+                    仅接受整数，最小1%，每次增减1%；最大可用整数比例
+                    {percentage?.maxPercentage ?? 0}%。
+                    {percentage &&
+                      percentage.maxPercentage < 1 &&
+                      "不足1%，不能按整1%转让；不足整1%的余量不包含在“最大”中。"}
+                  </p>
+                  {!percentage?.valid && (
+                    <p
+                      className="mt-1 text-[11px] text-red-600"
+                      data-stock-transfer-percentage-error
+                    >
+                      {percentage?.error || "请输入有效的整数转让比例"}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
+                    <label htmlFor={`${id}-quantity`} className="text-gray-600">
+                      转让数量（{unit}）
+                    </label>
+                    <button
+                      type="button"
+                      className="shrink-0 text-gray-600 underline"
+                      onClick={() => {
+                        invalidatePreview();
+                        setQuantity(numberText(availableQuantity));
+                      }}
+                    >
+                      全部
+                    </button>
+                  </div>
+                  <input
+                    id={`${id}-quantity`}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className={inputClass}
+                    value={quantity}
+                    aria-describedby={`${id}-quantity-help`}
+                    onChange={event => {
+                      invalidatePreview();
+                      setQuantity(event.target.value);
+                    }}
+                  />
+                  <p
+                    id={`${id}-quantity-help`}
+                    className="mt-1 text-[11px] text-gray-500"
+                  >
+                    可部分或全部转让
+                    {isCrypto ? "；最多 8 位小数，最小 0.00000001 币" : ""}
+                  </p>
+                </div>
+              )}
               <div>
                 <label
                   htmlFor={`${id}-price`}
@@ -496,6 +946,199 @@ function TransferPanel(props: StockParticipationTransferProps) {
                     : "暂未提供"}
                 </p>
               </div>
+              <div
+                className="min-w-0 rounded border border-gray-200 bg-white p-2"
+                aria-label="转让数量与市值（只读）"
+              >
+                <dl className="space-y-1 break-words">
+                  <div>
+                    <dt className="inline text-gray-500">转让数量：</dt>
+                    <dd
+                      className="inline"
+                      aria-readonly="true"
+                      data-readonly="true"
+                      data-stock-transfer-quantity
+                      data-value-exact={displayQuantity ?? ""}
+                    >
+                      {quantityText(displayQuantity)} {unit}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline text-gray-500">转让市值（原币）：</dt>
+                    <dd
+                      className="inline"
+                      aria-readonly="true"
+                      data-readonly="true"
+                      data-stock-transfer-market-value
+                      data-value-exact={marketValue.nativeValue ?? ""}
+                    >
+                      {marketValueText(marketValue.nativeValue)} {currency}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline text-gray-500">
+                      转让市值（人民币）：
+                    </dt>
+                    <dd
+                      className="inline"
+                      aria-readonly="true"
+                      data-readonly="true"
+                      data-stock-transfer-cny-value
+                      data-value-exact={marketValue.cnyValue ?? ""}
+                    >
+                      {marketValueText(marketValue.cnyValue)} CNY
+                    </dd>
+                  </div>
+                </dl>
+                {displayQuantity === null && (
+                  <p className="mt-1 text-[11px] text-red-600">
+                    {percentageMode
+                      ? "请先填写有效的整数转让比例"
+                      : "请先填写有效的转让数量"}
+                    ，市值暂无法计算。
+                  </p>
+                )}
+                {marketValue.error && (
+                  <p
+                    className="mt-1 text-[11px] text-red-600"
+                    data-stock-transfer-market-value-error
+                  >
+                    {marketValue.error}
+                  </p>
+                )}
+                {marketValue.nativeValue !== null &&
+                  (!Number.isFinite(cnyRate) ||
+                    cnyRate === null ||
+                    cnyRate <= 0) && (
+                    <p
+                      className="mt-1 text-[11px] text-gray-500"
+                      data-stock-transfer-market-value-error
+                    >
+                      缺少现金真实人民币汇率，仅显示原币市值；人民币市值暂无法计算。
+                    </p>
+                  )}
+                <p className="mt-1 text-[11px] text-gray-500">
+                  市值 = 转让数量 × 新转让价；不是盈亏，不扣钱包。
+                </p>
+              </div>
+              {recipient && (
+                <section
+                  className={summaryClass}
+                  aria-label="接收后汇总（参考，只读）"
+                  aria-readonly="true"
+                  data-readonly="true"
+                  data-stock-transfer-recipient-combined
+                >
+                  <h4 className="font-medium">接收后汇总（参考）</h4>
+                  <dl className={summaryGridClass}>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-gray-500">合计比例</dt>
+                      <dd
+                        className={summaryValueClass}
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-combined-percentage
+                        data-value-exact={
+                          recipientSummary.combinedPercentage ?? ""
+                        }
+                      >
+                        {quantityText(recipientSummary.combinedPercentage)}
+                        {recipientSummary.combinedPercentage !== null && "%"}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-gray-500">合计数量</dt>
+                      <dd
+                        className={summaryValueClass}
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-combined-quantity
+                        data-value-exact={
+                          recipientSummary.combinedQuantity ?? ""
+                        }
+                      >
+                        {quantityText(recipientSummary.combinedQuantity)} {unit}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[11px] text-gray-500">参考均价</dt>
+                      <dd
+                        className={summaryValueClass}
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-combined-price
+                        data-value-exact={
+                          recipientSummary.combinedEntryPrice ?? ""
+                        }
+                      >
+                        {quantityText(recipientSummary.combinedEntryPrice)}{" "}
+                        {currency}
+                      </dd>
+                    </div>
+                    <div className="col-span-full min-w-0 [overflow-wrap:anywhere]">
+                      <dt className="inline text-[11px] text-gray-500">
+                        合计入场金额（原币）：
+                      </dt>
+                      <dd
+                        className="inline"
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-combined-cost
+                        data-value-exact={recipientSummary.combinedCost ?? ""}
+                      >
+                        {costText(recipientSummary.combinedCost)} {currency}
+                      </dd>
+                    </div>
+                    <div className="col-span-full min-w-0 [overflow-wrap:anywhere]">
+                      <dt className="inline text-[11px] text-gray-500">
+                        合计入场金额（人民币）：
+                      </dt>
+                      <dd
+                        className="inline"
+                        aria-readonly="true"
+                        data-readonly="true"
+                        data-stock-transfer-recipient-combined-cny-cost
+                        data-value-exact={
+                          recipientSummary.combinedCostCny ?? ""
+                        }
+                      >
+                        {costText(recipientSummary.combinedCostCny)} CNY
+                      </dd>
+                    </div>
+                  </dl>
+                  {recipientSummary.status === "unavailable" ? (
+                    <p className="mt-1 break-words text-[11px] text-gray-500">
+                      原持仓数据暂不可用，接收后汇总暂无法计算。
+                    </p>
+                  ) : recipientSummary.error ? (
+                    <p className="mt-1 break-words text-[11px] text-gray-500">
+                      {recipientSummary.error}
+                    </p>
+                  ) : null}
+                  {recipientSummary.status !== "unavailable" &&
+                    (displayQuantity === null ||
+                      marketValue.nativeValue === null) && (
+                      <p className="mt-1 break-words text-[11px] text-gray-500">
+                        请先填写有效的{percentageMode ? "转让比例" : "转让数量"}
+                        和原币转让价。
+                      </p>
+                    )}
+                  {recipientSummary.combinedCost !== null &&
+                    recipientSummary.combinedCostCny === null &&
+                    (cnyRate === null ||
+                      !Number.isFinite(cnyRate) ||
+                      cnyRate <= 0) && (
+                      <p className="mt-1 break-words text-[11px] text-gray-500">
+                        缺少现金真实人民币汇率，人民币入场金额暂无法计算。
+                      </p>
+                    )}
+                  <p className="mt-1 break-words text-[11px] text-gray-500">
+                    入场金额为成本基准，不是按市场价计算的市值。
+                    <br />
+                    参考均价仅用于汇总展示，原持仓与本次转入仍分段记账。
+                  </p>
+                </section>
+              )}
               <p className="text-[11px] text-gray-500">
                 确认时生效，不回填历史；生效时间由服务器当前时间确定。
               </p>
@@ -623,20 +1266,27 @@ function TransferPanel(props: StockParticipationTransferProps) {
         </div>
       )}
       {error && ready && (
-        <p role="alert" className="mt-1 break-words text-red-600">
+        <p
+          role="alert"
+          className={`${fullWidthClass}mt-1 break-words text-red-600`}
+        >
           {error}
         </p>
       )}
       {message && (
-        <p role="status" className="mt-1 break-words text-gray-600">
+        <p
+          role="status"
+          className={`${fullWidthClass}mt-1 break-words text-gray-600`}
+        >
           {message}
         </p>
       )}
-      {ready && (
-        <details className="mt-1 min-w-0 max-w-full text-gray-500">
-          <summary className="min-h-7 cursor-pointer text-right">
-            转让记录{records.length > 0 ? `（最近 ${records.length} 条）` : ""}
-          </summary>
+      {ready && historyExpanded && (
+        <section
+          id={`${id}-history`}
+          aria-label={`${fromName}的转让记录`}
+          className={`${fullWidthClass}min-w-0 max-w-full text-gray-500`}
+        >
           {records.length === 0 ? (
             <p className="py-1">暂无该成员的转让记录</p>
           ) : (
@@ -682,7 +1332,7 @@ function TransferPanel(props: StockParticipationTransferProps) {
               </tbody>
             </table>
           )}
-        </details>
+        </section>
       )}
     </div>
   );

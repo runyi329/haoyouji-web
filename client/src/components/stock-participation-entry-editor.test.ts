@@ -128,7 +128,7 @@ describe('个人入场价明确入口与既有锁定（页面AST）', () => {
     expect(attribute(priceInput, 'aria-label').getText(ast)).toContain('的观察买入价');
     expect(attribute(priceInput, 'disabled').getText(ast)).toBe('isInlineReadonly');
     expect(source).toContain("{isObservationMode ? '观察买入价' : '个人入场价'}</span>");
-    expect(source).toContain('flex h-7 w-20 items-center overflow-hidden');
+    expect(source).toContain('flex h-11 w-full min-w-0 items-center overflow-hidden');
     expect(source).not.toContain('的真实买入价');
   });
 
@@ -150,6 +150,7 @@ describe('个人入场价明确入口与既有锁定（页面AST）', () => {
   });
 
   it('姓名旁入口调用原startStockLotEditing并定位成员，render完成后聚焦同一输入', () => {
+    expect(source).toContain('{canEditPersonalEntryPrice && !isEditing && <button');
     const button = findNode<ts.JsxOpeningElement>(node => ts.isJsxOpeningElement(node) && node.tagName.getText(ast) === 'button'
       && node.attributes.properties.some(attr => ts.isJsxAttribute(attr) && attr.name.getText(ast) === 'aria-label'
         && attr.initializer?.getText(ast).includes('修改${member.name}的个人入场价')));
@@ -174,6 +175,146 @@ describe('个人入场价明确入口与既有锁定（页面AST）', () => {
       setEditingStockLots: (update: any) => expect(update(new Set())).toEqual(new Set([7])),
     });
     editing(7);
+  });
+});
+
+describe('成员分配紧凑对齐布局（页面AST）', () => {
+  function markedElement(name: string, value?: string) {
+    return findNode<ts.JsxElement>(node => ts.isJsxElement(node)
+      && node.openingElement.attributes.properties.some(attr => ts.isJsxAttribute(attr)
+        && attr.name.getText(ast) === name && (value === undefined || attr.initializer?.getText(ast) === JSON.stringify(value))));
+  }
+  function classes(element: ts.JsxElement) {
+    return element.openingElement.attributes.properties.find(attr => ts.isJsxAttribute(attr)
+      && attr.name.getText(ast) === 'className')?.getText(ast) ?? '';
+  }
+  it('两组字段使用同样的三等分网格与间距，日期和价格框均为同高而非固定窄宽', () => {
+    const dates = markedElement('data-stock-member-fields', 'entry-dates');
+    const values = markedElement('data-stock-member-fields', 'quantity-amount-share');
+    for (const element of [dates, values]) {
+      expect(classes(element)).toContain('grid-cols-3');
+      expect(classes(element)).toContain('gap-1.5');
+      expect(element.getText(ast)).not.toMatch(/\bw-20\b|\bh-7\b/);
+    }
+    expect(dates.children.filter(ts.isJsxElement)).toHaveLength(3);
+    expect(dates.getText(ast)).toContain('>开始日期</span>');
+    expect(dates.getText(ast)).toContain('>暂停日期</span>');
+    expect(dates.getText(ast).match(/h-11 w-full min-w-0/g)).toHaveLength(3);
+  });
+  it('姓名可截断，工具栏不换行，开关和可见性按钮同高', () => {
+    const header = markedElement('data-stock-member-header');
+    expect(classes(header)).toContain('min-h-7');
+    expect(classes(header)).not.toContain('flex-wrap');
+    expect(header.getText(ast)).toContain('min-w-0 flex-1 truncate');
+    expect(header.getText(ast)).toContain('flex h-7 w-7 shrink-0');
+  });
+  it('个人价、观察数量、人民币金额及百分比数字居中，真实币数居中且保留比例符号', () => {
+    for (const input of [priceInput, amountInput, inputWithValue('observationDraft.quantity'), inputWithValue('inlinePercentage')]) {
+      const className = input.attributes.properties.find(attr => ts.isJsxAttribute(attr)
+        && attr.name.getText(ast) === 'className')?.getText(ast) ?? '';
+      expect(className).toContain('text-center');
+      expect(className).not.toContain('text-right');
+    }
+    expect(classes(markedElement('data-stock-member-quantity'))).toContain('justify-center');
+    expect(markedElement('data-stock-member-fields', 'quantity-amount-share').getText(ast)).toContain('>%</span>');
+  });
+  it('加减按钮使用加宽的响应式触控区域和14px符号，同一行字段保持44px高度', () => {
+    const row = markedElement('data-stock-member-fields', 'quantity-amount-share').getText(ast);
+    for (const label of ['减少比例', '增加比例']) {
+      const button = findNode<ts.JsxOpeningElement>(node => ts.isJsxOpeningElement(node) && node.tagName.getText(ast) === 'button'
+        && node.attributes.properties.some(attr => ts.isJsxAttribute(attr) && attr.name.getText(ast) === 'aria-label'
+          && attr.initializer?.getText(ast) === JSON.stringify(label)));
+      const className = button.attributes.properties.find(attr => ts.isJsxAttribute(attr)
+        && attr.name.getText(ast) === 'className')?.getText(ast) ?? '';
+      expect(className).toContain('w-6');
+      expect(className).toContain('min-[360px]:w-7');
+      expect(className).toContain('min-[400px]:w-8');
+      expect(className).toContain('touch-manipulation');
+      expect(className).not.toContain('w-4');
+    }
+    expect(row).toContain('<Minus size={14} />');
+    expect(row).toContain('<Plus size={14} />');
+    expect(row).not.toContain('h-8 w-full');
+  });
+  it('转让入口位于字段下方的同排操作网格，compact保留原保护与刷新回调', () => {
+    const actions = markedElement('data-stock-member-actions');
+    expect(classes(actions)).toContain('grid-cols-[auto_minmax(0,1fr)]');
+    expect(actions.getText(ast)).toContain('StockParticipationTransfer compact ledgerId={37}');
+    expect(actions.getText(ast)).toContain('剩余 ${formatNumber(remainingDraftPercentage');
+    expect(actions.getText(ast)).toContain('disabled={globalClosed || isEditing || isSaving || isLocalHotPreview');
+    expect(actions.getText(ast)).toContain('await refetchStockParticipationMatrix()');
+    expect(actions.getText(ast)).toContain('finishStockLotEditing(lotId, true)');
+    const row = markedElement('data-stock-member-row');
+    expect(row.getText(ast).indexOf('data-stock-member-actions')).toBeGreaterThan(row.getText(ast).indexOf('quantity-amount-share'));
+  });
+});
+
+describe('分配编辑切换到转让（实际页面AST）', () => {
+  function prepare(options: { real?: Record<string, unknown>; observation?: Record<string, unknown>; editing?: boolean; saving?: boolean; allowed?: boolean; viewing?: boolean; answer?: boolean } = {}) {
+    const finishStockLotEditing = vi.fn();
+    const confirm = vi.fn((_message: string) => options.answer ?? true);
+    const fn = actualExpression('prepareStockLotTransfer', {
+      ledgerId: 37, canAccess: options.allowed ?? true,
+      isLedger37AiReadonlyView: () => options.viewing ?? false,
+      savingStockLots: new Set(options.saving ? [7] : []), editingStockLots: new Set(options.editing === false ? [] : [7]),
+      stockParticipationDrafts: options.real ?? {}, stockObservationDrafts: options.observation ?? {},
+      finishStockLotEditing, window: { confirm }, toast: { info: vi.fn() },
+    });
+    return { fn, finishStockLotEditing, confirm };
+  }
+  it('未修改分配时点击转让直接退出编辑，不保存也不要求无意义确认', () => {
+    const h = prepare();
+    expect(h.fn(7)).toBe(true);
+    expect(h.finishStockLotEditing).toHaveBeenCalledWith(7, true);
+    expect(h.confirm).not.toHaveBeenCalled();
+  });
+  it('仅本批次真实/观察草稿需要确认，取消不退出、不丢稿', () => {
+    for (const options of [{ real: { '7:101': realDraft() } }, { observation: { '7:101': observationDraft() } }]) {
+      const h = prepare({ ...options, answer: false });
+      expect(h.fn(7)).toBe(false);
+      expect(h.confirm).toHaveBeenCalledOnce();
+      expect(h.confirm.mock.calls[0][0]).toContain('不会自动保存分配或执行转让');
+      expect(h.finishStockLotEditing).not.toHaveBeenCalled();
+    }
+    const other = prepare({ real: { '8:101': realDraft() }, observation: { '8:101': observationDraft() } });
+    expect(other.fn(7)).toBe(true);
+    expect(other.confirm).not.toHaveBeenCalled();
+  });
+  it('确认放弃后才退出，权限/代看/正在保存时不切换；已退出不重复清稿', () => {
+    const accepted = prepare({ real: { '7:101': realDraft() } });
+    expect(accepted.fn(7)).toBe(true);
+    expect(accepted.finishStockLotEditing).toHaveBeenCalledWith(7, true);
+    for (const options of [{ saving: true }, { allowed: false }, { viewing: true }]) {
+      const h = prepare(options);
+      expect(h.fn(7)).toBe(false);
+      expect(h.finishStockLotEditing).not.toHaveBeenCalled();
+      expect(h.confirm).not.toHaveBeenCalled();
+    }
+    const exited = prepare({ editing: false });
+    expect(exited.fn(7)).toBe(true);
+    expect(exited.finishStockLotEditing).not.toHaveBeenCalled();
+  });
+  it('转让使用真实整笔余量和独立汇率，准备操作不执行任何保存接口', () => {
+    const transfer = findNode<ts.JsxSelfClosingElement>(node => ts.isJsxSelfClosingElement(node)
+      && node.tagName.getText(ast) === 'StockParticipationTransfer').getText(ast);
+    expect(transfer).toContain('totalQuantity={Number(lot.currentQuantity || 0)}');
+    expect(transfer).toContain('cnyRate={isCrypto ? cashRate');
+    expect(transfer).toContain('onBeforeExpand={() => prepareStockLotTransfer(lotId)}');
+    expect(transfer).toContain('disabledReason={globalClosed');
+    expect(prepare().fn.toString()).not.toMatch(/mutate|startLotSave|fetch\s*\(|localStorage|7\.2/);
+  });
+  it('接收人原持仓传入当前批次已保存分段，不采用比例草稿或观察配额', () => {
+    const transfer = findNode<ts.JsxSelfClosingElement>(node => ts.isJsxSelfClosingElement(node)
+      && node.tagName.getText(ast) === 'StockParticipationTransfer');
+    const expression = attribute(transfer, 'recipientHoldings');
+    expect(expression.getText(ast)).toBe('lot.participations');
+    const original = [{ userId: 102, remainingQuantity: 10, entryPrice: 90,
+      segments: [{ id: 1, remainingQuantity: 10, entryPrice: 90, startDate: '2026-11-01' }] }];
+    expect(evaluate(expression, { lot: { participations: original },
+      stockParticipationDrafts: { '7:102': { percentage: '99', entryPrice: '1000' } },
+      stockObservationDrafts: { '7:102': { enabled: true, quantity: '9999' } } })).toBe(original);
+    expect(evaluate(expression, { lot: { participations: [] } })).toEqual([]);
+    expect(expression.getText(ast)).not.toMatch(/Draft|observation|unitCost|openingReferencePrice/);
   });
 });
 
