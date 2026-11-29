@@ -5447,12 +5447,15 @@ export async function setStockLotObservation(input: {
   systemRole?: string;
   isViewingAs?: boolean;
 }) {
-  const access = await assertStockTagAccess(input.ledgerId, input.categoryId, input.userId, input.systemRole, true, false, input.isViewingAs);
+  // Required identities must never become SQL NULL (including in the access query).
+  if (!Number.isSafeInteger(input.categoryId) || input.categoryId <= 0) throw new Error("标签编号无效");
+  if (!Number.isSafeInteger(input.userId) || input.userId <= 0) throw new Error("操作用户编号无效");
+  if (!Number.isSafeInteger(input.lotId) || input.lotId <= 0) throw new Error("持仓编号无效");
+  if (!Number.isSafeInteger(input.targetUserId) || input.targetUserId <= 0) throw new Error("观察成员编号无效");
   const rawQuantity = validateStockObservationQuantity(input.quantity);
   const quantity = Number(rawQuantity.toFixed(8));
   if (typeof input.enabled !== 'boolean') throw new Error("观察开关必须是布尔值");
-  if (!Number.isSafeInteger(input.lotId) || input.lotId <= 0) throw new Error("持仓编号无效");
-  if (!Number.isSafeInteger(input.targetUserId) || input.targetUserId <= 0) throw new Error("观察成员编号无效");
+  const access = await assertStockTagAccess(input.ledgerId, input.categoryId, input.userId, input.systemRole, true, false, input.isViewingAs);
   const specifiedEntryPrice = input.entryPrice === undefined ? undefined : validateStockObservationEntryPrice(input.entryPrice);
   const specifiedStartDate = input.startDate === undefined ? undefined : validateStockObservationStartDate(input.startDate);
   const conn = await getDbConnection();
@@ -5560,15 +5563,25 @@ export async function setStockLotParticipation(input: {
   startDate?: string;
   pauseDate?: string;
 }) {
-  const access = await assertStockTagAccess(input.ledgerId, input.categoryId, input.userId, input.systemRole, true, true, input.isViewingAs);
-  const quantity = Number(input.quantity);
-  if (!Number.isFinite(quantity) || quantity < 0) throw new Error("参与股数必须为不小于 0 的数字");
-  const specifiedEntryPrice = input.entryPrice === undefined ? undefined : Number(input.entryPrice);
-  if (specifiedEntryPrice !== undefined && (!Number.isFinite(specifiedEntryPrice) || specifiedEntryPrice <= 0)) {
-    throw new Error("成员入场参考价必须大于 0");
+  // Validate required data before permissions/initialization can bind it or open a transaction.
+  if (!Number.isSafeInteger(input.categoryId) || input.categoryId <= 0) throw new Error("标签编号无效");
+  if (!Number.isSafeInteger(input.userId) || input.userId <= 0) throw new Error("操作用户编号无效");
+  if (!Number.isSafeInteger(input.lotId) || input.lotId <= 0) throw new Error("持仓编号无效");
+  if (!Number.isSafeInteger(input.targetUserId) || input.targetUserId <= 0) throw new Error("参与成员编号无效");
+  const quantity = input.quantity;
+  if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity < 0 || quantity > 1_000_000_000) {
+    throw new Error("参与股数必须是 0 到10亿之间的有限数字");
   }
-  const specifiedStartDate = input.startDate === undefined ? undefined : normalizeStoredDate(input.startDate);
-  const specifiedPauseDate = input.pauseDate === undefined ? undefined : normalizeStoredDate(input.pauseDate);
+  const specifiedEntryPrice = input.entryPrice;
+  if (specifiedEntryPrice !== undefined && (typeof specifiedEntryPrice !== 'number' || !Number.isFinite(specifiedEntryPrice)
+    || specifiedEntryPrice <= 0 || specifiedEntryPrice > 1_000_000_000)) {
+    throw new Error("成员入场参考价必须是大于0且不超过10亿的有限数字");
+  }
+  // Omitted dates preserve the existing field; explicit empty strings clear it to SQL NULL.
+  // Validate supplied calendar dates instead of truncating malformed input as a stored DATETIME.
+  const specifiedStartDate = input.startDate === undefined ? undefined : input.startDate === '' ? null : validateStockObservationStartDate(input.startDate);
+  const specifiedPauseDate = input.pauseDate === undefined ? undefined : input.pauseDate === '' ? null : validateStockObservationStartDate(input.pauseDate);
+  const access = await assertStockTagAccess(input.ledgerId, input.categoryId, input.userId, input.systemRole, true, true, input.isViewingAs);
   const tx = await getDbTransactionConnection();
   if (!tx) throw new Error("数据库连接不可用");
   try {
@@ -5673,8 +5686,9 @@ export async function setStockLotParticipation(input: {
          WHERE id = ?`,
         [
           quantity, quantity, specifiedEntryPrice ?? null, input.userId,
-          input.startDate === undefined ? 0 : 1, specifiedStartDate,
-          input.pauseDate === undefined ? 0 : 1, specifiedPauseDate,
+          // mysql2 checks every placeholder even when its CASE arm is inactive.
+          input.startDate === undefined ? 0 : 1, specifiedStartDate ?? null,
+          input.pauseDate === undefined ? 0 : 1, specifiedPauseDate ?? null,
           existing.id,
         ],
       );

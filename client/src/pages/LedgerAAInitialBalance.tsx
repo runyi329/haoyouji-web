@@ -2808,17 +2808,17 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                     ? `${draftPauseDate.slice(2, 4)}/${draftPauseDate.slice(5, 7)}/${draftPauseDate.slice(8, 10)}`
                     : '';
                   return (
-                    <div key={member.userId} className="rounded-md px-2 py-2" style={{ backgroundColor: !isMemberVisible ? '#F7F7F7' : Number(member.userId) === Number(selectedUserId) ? '#F4FAFC' : '#FAFAFA', opacity: isMemberVisible ? 1 : 0.7 }}>
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <div className="flex min-w-0 basis-full items-center gap-1.5">
-                          <span className="min-w-0 truncate text-xs" style={{ color: Number(member.userId) === Number(selectedUserId) ? accentColor : '#4B5563' }}>{member.name}{Number(member.userId) === Number(selectedUserId) ? '（当前）' : ''}</span>
-                          {canEditPersonalEntryPrice && <button type="button" aria-label={`修改${member.name}的个人入场价`} onClick={() => {
+                    <div key={member.userId} data-stock-member-row={member.userId} className="rounded-md px-2 py-2" style={{ backgroundColor: !isMemberVisible ? '#F7F7F7' : Number(member.userId) === Number(selectedUserId) ? '#F4FAFC' : '#FAFAFA', opacity: isMemberVisible ? 1 : 0.7 }}>
+                      <div className="space-y-1.5">
+                        <div data-stock-member-header className="flex min-h-7 min-w-0 items-center gap-1.5">
+                          <span className="min-w-0 flex-1 truncate text-xs font-medium" style={{ color: Number(member.userId) === Number(selectedUserId) ? accentColor : '#4B5563' }}>{member.name}{Number(member.userId) === Number(selectedUserId) ? '（当前）' : ''}</span>
+                          {canEditPersonalEntryPrice && !isEditing && <button type="button" aria-label={`修改${member.name}的个人入场价`} onClick={() => {
                             startStockLotEditing(lotId);
                             setStockEntryPriceFocusKey(draftKey);
-                          }} className="shrink-0 text-[10px] font-medium" style={{ color: accentColor }}>改入场价</button>}
+                          }} className="inline-flex h-7 shrink-0 items-center rounded px-1 text-[10px] font-medium" style={{ color: accentColor }}>改入场价</button>}
                           {renderLedger37AiBadge(Number(member.userId))}
                           {hasTransferHistory && <span className="shrink-0 text-[10px] text-gray-400">分段记录</span>}
-                          <label className="flex shrink-0 items-center gap-1 text-[10px] text-[#7C3AED]">
+                          <label className="flex h-7 shrink-0 items-center gap-1 text-[10px] text-[#7C3AED]">
                             <span>观察</span>
                             <Switch
                               checked={isObservationMode}
@@ -2835,16 +2835,19 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                             aria-label={isMemberVisible ? `隐藏${member.name}的股票标签` : `显示${member.name}的股票标签`}
                             title={isMemberVisible ? '对该成员可见，点击隐藏' : '对该成员不可见，点击显示'}
                             onClick={() => stockTagName && saveStockTagVisibility(Number(member.userId), stockTagName, !isMemberVisible)}
-                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md disabled:cursor-not-allowed"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md disabled:cursor-not-allowed"
                             style={{ color: isMemberVisible ? accentColor : '#A0A7AF', backgroundColor: isMemberVisible ? '#EAF4F7' : '#ECEFF1' }}
                           >
                             {isMemberVisible ? <Eye size={12} /> : <EyeOff size={12} />}
                           </button>
                         </div>
-                        <label className="flex w-20 shrink-0 flex-col gap-0.5">
+                        <div data-stock-member-fields="entry-dates" className="grid min-w-0 grid-cols-3 items-end gap-1.5">
+                        <label className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex h-3 min-w-0 items-center justify-between gap-1">
                           <span className="text-[9px] leading-3 text-gray-500" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>{isObservationMode ? '观察买入价' : '个人入场价'}</span>
-                          <div className="flex h-7 w-20 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
-                            <span className="pl-1.5 text-[10px] text-gray-400" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>{stockInputSymbol}</span>
+                          <span className="shrink-0 text-[8px] leading-3 text-gray-400" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>{stockInputSymbol}</span>
+                          </div>
+                          <div className="relative flex h-11 w-full min-w-0 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
                             <input
                               type="text"
                               inputMode="decimal"
@@ -2868,13 +2871,15 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                                   setStockParticipationDraft(draftKey, { entryPrice: value, amount: formatDraftNumber(nextAmount) }, fallbackDraft);
                                 }
                               }}
-                              className="h-full min-w-0 flex-1 bg-transparent px-1 text-right text-xs font-medium outline-none placeholder:text-gray-400 disabled:text-gray-400"
+                              className="h-full min-w-0 flex-1 bg-transparent px-1 text-center text-xs font-medium outline-none placeholder:text-gray-400 disabled:text-gray-400"
                               style={{ color: inlineFieldTextColor }}
                             />
                           </div>
                         </label>
-                        <label className="relative flex h-7 w-20 shrink-0 overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
-                          <span className={compactStartDate ? 'pointer-events-none absolute inset-0 z-10 flex items-center justify-end px-1 text-xs font-medium' : 'pointer-events-none absolute inset-0 z-10 flex items-center justify-end px-1 text-xs font-medium text-gray-400'} style={compactStartDate || isObservationMode ? { color: inlineFieldTextColor } : undefined}>{compactStartDate || '开始日期'}</span>
+                        <label className="flex min-w-0 flex-col gap-0.5">
+                          <span className="text-[9px] leading-3 text-gray-500" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>开始日期</span>
+                          <div className="relative flex h-11 w-full min-w-0 overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
+                          <span className={compactStartDate ? 'pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-1 text-xs font-medium' : 'pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-1 text-xs font-medium text-gray-400'} style={compactStartDate || isObservationMode ? { color: inlineFieldTextColor } : undefined}>{compactStartDate || '未设置'}</span>
                           <input
                             type="date"
                             value={draftStartDate}
@@ -2885,9 +2890,12 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                             aria-label={isObservationMode ? `${member.name}的观察开始日期` : '开始日期'}
                             className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
                           />
+                          </div>
                         </label>
-                        <div className="relative flex h-7 w-20 shrink-0 overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
-                          <span className={compactPauseDate ? 'pointer-events-none absolute inset-0 z-10 flex items-center justify-end px-1 text-xs font-medium' : 'pointer-events-none absolute inset-0 z-10 flex items-center justify-end px-1 text-xs font-medium text-gray-400'} style={compactPauseDate || isObservationMode ? { color: inlineFieldTextColor, paddingRight: compactPauseDate && !isInlineReadonly ? '18px' : undefined } : undefined}>{compactPauseDate || '暂停日期'}</span>
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="text-[9px] leading-3 text-gray-500" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>暂停日期</span>
+                          <div className="relative flex h-11 w-full min-w-0 overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
+                          <span className={compactPauseDate ? 'pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-1 text-xs font-medium' : 'pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-1 text-xs font-medium text-gray-400'} style={compactPauseDate || isObservationMode ? { color: inlineFieldTextColor, paddingRight: compactPauseDate && !isInlineReadonly ? '18px' : undefined } : undefined}>{compactPauseDate || '未设置'}</span>
                           <input
                             type="date"
                             value={draftPauseDate}
@@ -2918,26 +2926,12 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                               <X size={13} strokeWidth={2.5} />
                             </button>
                           )}
+                          </div>
                         </div>
                       </div>
-                      {!isObservationMode && (currentQuantity > 0 || hasTransferHistory) && (
-                        <StockParticipationTransfer ledgerId={37} categoryId={Number(activeStockParticipationCategoryId)}
-                          lotId={lotId} fromUserId={Number(member.userId)} fromName={member.name}
-                          symbol={String(lot.symbol)} stockName={String(lot.stockName)} currency={portfolioCurrency(lot.symbol)}
-                          availableQuantity={currentQuantity} marketPrice={lot.marketPrice ?? null}
-                          quoteAsOf={lot.marketQuoteUpdatedAt ?? null} members={matrix.members}
-                          canManage={Boolean(matrix.canEdit)} disabled={globalClosed || isEditing || isSaving || isLocalHotPreview || Boolean(participation?.pauseDate && participation.pauseDate <= dateInputValue(new Date().toISOString()))}
-                          onTransferred={async () => {
-                            finishStockLotEditing(lotId, true);
-                            await refetchStockParticipationMatrix();
-                            await queryClient.invalidateQueries({ predicate: query => Array.isArray(query.queryKey[0]) && query.queryKey[0][0] === 'ledger' });
-                          }} />
-                      )}
-                      <div className="mt-1 flex items-center justify-between gap-1.5">
-                        <span className="shrink-0 text-xs font-medium" style={{ color: draftPercentageExceeded ? '#D32F2F' : '#6B7280' }}>{draftPercentageExceeded ? `超出 ${formatNumber(totalDraftPercentage - 100, 0)}%` : `剩余 ${formatNumber(remainingDraftPercentage, 0)}%`}</span>
-                        <div className="flex min-w-0 items-center justify-end gap-1.5">
+                      <div data-stock-member-fields="quantity-amount-share" className="grid min-w-0 grid-cols-3 gap-1.5">
                           {isObservationMode ? (
-                            <label className="flex h-7 w-20 shrink-0 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
+                            <label className="relative flex h-11 w-full min-w-0 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
                               <input
                                 type="text"
                                 inputMode="decimal"
@@ -2946,15 +2940,15 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                                 placeholder={isCrypto ? "币数量" : "股数"}
                                 aria-label={`${member.name}的独立观察${isCrypto ? "币数量" : "股数"}`}
                                 onChange={(event) => /^\d*\.?\d*$/.test(event.target.value) && setStockObservationDraft(draftKey, { quantity: event.target.value, amount: undefined, percentage: undefined }, observationFallback)}
-                                className="h-full min-w-0 flex-1 bg-transparent px-1 text-right text-xs font-medium text-[#7C3AED] outline-none placeholder:text-gray-400 disabled:cursor-default"
+                                className="h-full min-w-0 flex-1 bg-transparent px-4 text-center text-xs font-medium text-[#7C3AED] outline-none placeholder:text-gray-400 disabled:cursor-default"
                               />
-                              <span className="pr-1.5 text-[10px] text-[#7C3AED]">{quantityUnit}</span>
+                              <span className="pointer-events-none absolute right-1.5 text-[10px] text-[#7C3AED]">{quantityUnit}</span>
                             </label>
-                          ) : <div className="flex h-7 w-20 shrink-0 items-center justify-end overflow-hidden rounded-[3px] border bg-white px-1 text-xs font-medium whitespace-nowrap" style={{ borderColor: isReadonly ? '#ECECEC' : '#D9E8EE', color: inlineFieldTextColor }}>
+                          ) : <div data-stock-member-quantity className="flex h-11 w-full min-w-0 items-center justify-center overflow-hidden rounded-[3px] border bg-white px-1 text-xs font-medium whitespace-nowrap" style={{ borderColor: isReadonly ? '#ECECEC' : '#D9E8EE', color: inlineFieldTextColor }}>
                             {formatNumber(allocationQuantity, quantityDigits)} {quantityUnit}
                           </div>}
-                          <div className="flex h-7 w-20 shrink-0 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
-                            <span className="pl-1.5 text-[10px] text-gray-400" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>¥</span>
+                          <div className="relative flex h-11 w-full min-w-0 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
+                            <span className="pointer-events-none absolute left-1.5 text-[10px] text-gray-400" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>¥</span>
                             <input
                               type="text"
                               inputMode="decimal"
@@ -3006,11 +3000,11 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                                 const boundedPercentage = Math.max(0, Math.min(maxPercentage, percentage));
                                 setStockParticipationDraft(draftKey, { amount: formatDraftNumber(allocationBaseAmount * boundedPercentage / 100), percentage: String(boundedPercentage) }, fallbackDraft);
                               }}
-                              className="h-full min-w-0 flex-1 bg-transparent px-1 text-right text-xs font-medium outline-none placeholder:text-gray-400 disabled:text-gray-400"
+                              className="h-full min-w-0 flex-1 bg-transparent px-3 text-center text-xs font-medium outline-none placeholder:text-gray-400 disabled:text-gray-400"
                               style={{ color: inlineFieldTextColor }}
                             />
                           </div>
-                          <div className="flex h-7 w-20 shrink-0 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
+                          <div className="flex h-11 w-full min-w-0 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
                             <button
                               type="button"
                               disabled={isInlineReadonly || Number(inlinePercentage || 0) <= 0}
@@ -3024,10 +3018,10 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                                 setStockParticipationDraft(draftKey, { percentage: String(percentage), amount: formatDraftNumber(allocationBaseAmount * percentage / 100) }, fallbackDraft);
                               }}
                               aria-label="减少比例"
-                              className="flex h-full w-4 shrink-0 items-center justify-center border-r text-gray-400 hover:bg-gray-50 hover:text-gray-600 disabled:cursor-not-allowed disabled:text-gray-300"
+                              className="flex h-full w-6 shrink-0 touch-manipulation items-center justify-center border-r bg-gray-50 text-gray-500 hover:bg-gray-100 active:bg-gray-200 disabled:cursor-not-allowed disabled:text-gray-300 min-[360px]:w-7 min-[400px]:w-8"
                               style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE', ...(isObservationMode ? { color: inlineFieldTextColor } : {}) }}
                             >
-                              <Minus size={10} />
+                              <Minus size={14} />
                             </button>
                             <label className="relative flex h-full min-w-0 flex-1 items-center justify-center">
                               <input
@@ -3052,10 +3046,10 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                                     setStockParticipationDraft(draftKey, { percentage, amount }, fallbackDraft);
                                   }
                                 }}
-                                className="h-full w-full min-w-0 bg-transparent pl-0 pr-2.5 text-right text-xs font-medium outline-none placeholder:text-gray-400 disabled:text-gray-400"
-                                style={{ color: inlineFieldTextColor }}
+                                className="h-full min-w-0 bg-transparent px-0 text-center text-xs font-medium outline-none placeholder:text-gray-400 disabled:text-gray-400"
+                                style={{ color: inlineFieldTextColor, width: `${Math.max(1, String(inlinePercentage || '').length)}ch`, maxWidth: 'calc(100% - 12px)' }}
                               />
-                              <span aria-hidden="true" className="pointer-events-none absolute right-0.5 top-1/2 -translate-y-1/2 select-none text-xs text-gray-400">%</span>
+                              <span aria-hidden="true" className="pointer-events-none select-none text-xs text-gray-400">%</span>
                             </label>
                             <button
                               type="button"
@@ -3070,15 +3064,35 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                                 setStockParticipationDraft(draftKey, { percentage: String(percentage), amount: formatDraftNumber(allocationBaseAmount * percentage / 100) }, fallbackDraft);
                               }}
                               aria-label="增加比例"
-                              className="flex h-full w-4 shrink-0 items-center justify-center border-l text-gray-400 hover:bg-gray-50 hover:text-gray-600 disabled:cursor-not-allowed disabled:text-gray-300"
+                              className="flex h-full w-6 shrink-0 touch-manipulation items-center justify-center border-l bg-gray-50 text-gray-500 hover:bg-gray-100 active:bg-gray-200 disabled:cursor-not-allowed disabled:text-gray-300 min-[360px]:w-7 min-[400px]:w-8"
                               style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE', ...(isObservationMode ? { color: inlineFieldTextColor } : {}) }}
                             >
-                              <Plus size={10} />
+                              <Plus size={14} />
                             </button>
                           </div>
-                          {!isObservationMode && hasSoldHistory && <span className="text-[10px] whitespace-nowrap" style={{ color: '#8A5A00' }}>已卖 {formatNumber(participation.closedQuantity, quantityDigits)} · 只读</span>}
-                        </div>
                       </div>
+                      <div data-stock-member-actions className="grid min-h-7 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
+                        <span className="text-[10px] font-medium" style={{ color: draftPercentageExceeded ? '#D32F2F' : '#6B7280' }}>{draftPercentageExceeded ? `超出 ${formatNumber(totalDraftPercentage - 100, 0)}%` : `剩余 ${formatNumber(remainingDraftPercentage, 0)}%`}</span>
+                        {!isObservationMode && (currentQuantity > 0 || hasTransferHistory) && (
+                          <StockParticipationTransfer compact ledgerId={37} categoryId={Number(activeStockParticipationCategoryId)}
+                            lotId={lotId} fromUserId={Number(member.userId)} fromName={member.name}
+                            symbol={String(lot.symbol)} stockName={String(lot.stockName)} currency={portfolioCurrency(lot.symbol)}
+                            totalQuantity={Number(lot.currentQuantity || 0)} cnyRate={isCrypto ? cashRate : isUsStock ? quotedUsdCnyRate > 0 && Number.isFinite(quotedUsdCnyRate) ? quotedUsdCnyRate : null : 1}
+                            availableQuantity={currentQuantity} marketPrice={lot.marketPrice ?? null}
+                            quoteAsOf={lot.marketQuoteUpdatedAt ?? null} members={matrix.members}
+                            recipientHoldings={lot.participations}
+                            canManage={Boolean(matrix.canEdit)} disabled={globalClosed || isEditing || isSaving || isLocalHotPreview || Boolean(participation?.pauseDate && participation.pauseDate <= dateInputValue(new Date().toISOString()))}
+                            onBeforeExpand={() => prepareStockLotTransfer(lotId)}
+                            disabledReason={globalClosed ? '此持仓已结束，仅可查看转让记录' : isSaving ? '分配正在保存，请完成后再转让' : isLocalHotPreview ? '此预览不开放正式转让提交' : participation?.pauseDate && participation.pauseDate <= dateInputValue(new Date().toISOString()) ? '该成员已暂停参与，仅可查看转让记录' : isEditing ? '请先结束分配编辑再转让，尚未提交任何分配修改' : undefined}
+                            onTransferred={async () => {
+                              finishStockLotEditing(lotId, true);
+                              await refetchStockParticipationMatrix();
+                              await queryClient.invalidateQueries({ predicate: query => Array.isArray(query.queryKey[0]) && query.queryKey[0][0] === 'ledger' });
+                            }} />
+                        )}
+                      </div>
+                      </div>
+                      {!isObservationMode && hasSoldHistory && <span className="text-[10px] whitespace-nowrap" style={{ color: '#8A5A00' }}>已卖 {formatNumber(participation.closedQuantity, quantityDigits)} · 只读</span>}
                       {isObservationMode && <div className="mt-1 text-[10px] text-gray-500">
                         {hasQuantity(Number(participation?.remainingQuantity || 0))
                           ? `保存后释放真实 ${formatNumber(Number(participation.remainingQuantity), quantityDigits)} ${quantityUnit}（${formatNumber(allocationQuantityBase > 0 ? Number(participation.remainingQuantity) / allocationQuantityBase * 100 : 0, 2)}%）；观察不计入实际分配`
@@ -3352,6 +3366,19 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
       return next;
     });
     if (discardDrafts) discardStockLotDrafts(lotId);
+  };
+  const prepareStockLotTransfer = (lotId: number): boolean => {
+    if (ledgerId !== 37 || !canAccess || isLedger37AiReadonlyView() || savingStockLots.has(lotId)) {
+      toast.info('当前无法切换转让，请确认管理权限并等待分配保存完成');
+      return false;
+    }
+    if (!editingStockLots.has(lotId)) return true;
+    const prefix = `${lotId}:`;
+    const hasUnsavedDrafts = Object.keys(stockParticipationDrafts).some((key) => key.startsWith(prefix))
+      || Object.keys(stockObservationDrafts).some((key) => key.startsWith(prefix));
+    if (hasUnsavedDrafts && !window.confirm('当前持仓有未保存的分配修改。切换转让将放弃本次修改，是否继续？\n取消可返回分配编辑并先保存。本操作不会自动保存分配或执行转让。')) return false;
+    finishStockLotEditing(lotId, true);
+    return true;
   };
   const saveStockTagVisibility = (targetUserId: number, tagName: string, nextVisible: boolean) => {
     requestTagVisibilityChange(targetUserId, tagName, nextVisible, 'immediate');
