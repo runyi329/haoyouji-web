@@ -54,8 +54,8 @@ export function beijingTradeInputTime(now = new Date()) {
   return new Date(now.getTime() + 8 * 60 * 60_000).toISOString().slice(0, 16);
 }
 
-export function parseTradeInputTime(value: string, type: TradeType, isCrypto: boolean) {
-  if (isCrypto) return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? new Date(`${value}:00+08:00`) : new Date(NaN);
+export function parseTradeInputTime(value: string, type: TradeType, isCrypto: boolean, preciseTransfer = false) {
+  if (isCrypto || preciseTransfer) return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ? new Date(`${value}:00+08:00`) : new Date(NaN);
   return type === 'sell' ? new Date(`${value}T12:00:00+08:00`) : new Date(value);
 }
 
@@ -136,6 +136,8 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
   }, [portfolioQuery.data, editingSale]);
 
   const selectedSaleLot = saleLots.find((lot: any) => lot.id === selectedLotId) || null;
+  const selectedAllocationLot = ((allocationMatrixQuery.data as any)?.lots || []).find((lot: any) => Number(lot.id) === selectedLotId);
+  const preservesTransferSegments = Boolean(selectedAllocationLot?.participations?.some((p: any) => p.hasTransferHistory || p.hasMultipleSegments));
   const tradeCurrency: PortfolioCurrency = type === 'buy'
     ? (stockMarket === 'CRYPTO' ? 'USDT' : stockMarket === 'US' ? 'USD' : 'CNY')
     : (selectedSaleLot?.currency || 'CNY');
@@ -178,6 +180,7 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
         userId: Number(member.userId),
         name: String(member.name || member.username || `用户#${member.userId}`),
         quantity,
+        entryValue: Number(participation?.entryPrice || 0) * quantity,
       };
     }).sort((left, right) => {
       const leftHasShares = left.quantity > 0.00000001;
@@ -293,8 +296,8 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
   useEffect(() => {
     if (!open || type !== 'sell' || !selectedSaleLot) return;
     const date = editingSale ? new Date(editingSale.soldAt) : new Date();
-    setActualTradedAt(selectedSaleLot.currency === 'USDT' ? beijingTradeInputTime(date) : localInputDate(date));
-  }, [open, type, selectedSaleLot?.id, selectedSaleLot?.currency, editingSale?.eventId]);
+    setActualTradedAt(selectedSaleLot.currency === 'USDT' || preservesTransferSegments ? beijingTradeInputTime(date) : localInputDate(date));
+  }, [open, type, selectedSaleLot?.id, selectedSaleLot?.currency, editingSale?.eventId, preservesTransferSegments]);
 
   const addEventMutation = trpc.ledger.addStockTagEvent.useMutation({
     onSuccess: () => {
@@ -303,6 +306,7 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
       void utils.ledger.getStockTagPortfolio.invalidate({ ledgerId: 37, categoryId });
       void utils.ledger.getStockLotParticipationMatrix.invalidate({ ledgerId: 37, categoryId });
       void utils.ledger.getStockTagDailySnapshots.invalidate({ ledgerId: 37, categoryId });
+      void utils.ledger.getMyLedger37AiStockPool.invalidate();
       onSaved?.();
     },
     onError: (error) => toast.error(`登记失败：${error.message}`),
@@ -314,6 +318,7 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
       void utils.ledger.getStockTagPortfolio.invalidate({ ledgerId: 37, categoryId });
       void utils.ledger.getStockLotParticipationMatrix.invalidate({ ledgerId: 37, categoryId });
       void utils.ledger.getStockTagDailySnapshots.invalidate({ ledgerId: 37, categoryId });
+      void utils.ledger.getMyLedger37AiStockPool.invalidate();
       onSaved?.();
     },
     onError: (error) => toast.error(`修改失败：${error.message}`),
@@ -326,7 +331,7 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
     }
     if (!canWrite) return toast.error('仅管理员可登记实际买卖');
     // A/US卖出仍固定所选日期中午；数字币买卖保留完整北京时间。
-    const actualDate = parseTradeInputTime(actualTradedAt, type, isCryptoTrade);
+    const actualDate = parseTradeInputTime(actualTradedAt, type, isCryptoTrade, preservesTransferSegments);
     if (Number.isNaN(actualDate.getTime())) {
       toast.error(type === 'sell' && !isCryptoTrade ? "请选择实际成交日期" : "请选择实际成交时间（北京时间）");
       return;
@@ -364,6 +369,10 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
       toast.error("请选择要卖出的持仓编号");
       return;
     }
+    if (preservesTransferSegments && editingSale) {
+      toast.error('该持仓已有份额转让，不能覆盖历史卖出与成员分段');
+      return;
+    }
     if (!profitDistributionValid) {
       toast.error(profitDistributionLoading ? "正在读取成员分配，请稍候" : `利润分配比例合计必须为100%，当前为${distributionTotalPercent.toFixed(4)}%`);
       return;
@@ -374,7 +383,7 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
       executionPrice: price,
       actualTradedAt: actualDate.toISOString(),
       note: note.trim() || undefined,
-      profitAllocations: saleMemberDistribution.length > 0 ? saleMemberDistribution.map((member) => ({
+      profitAllocations: !preservesTransferSegments && saleMemberDistribution.length > 0 ? saleMemberDistribution.map((member) => ({
         userId: member.userId,
         percentage: member.percentage,
       })) : undefined,
@@ -444,14 +453,16 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
               {selectedSaleLot && <section className="rounded-lg border border-[#DDE5EA] bg-[#FAFCFD] px-3 py-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[#333333]">成员分配比例</span>
-                  <span className="text-[10px] text-gray-400">调整后即时联动</span>
+                  <span className="text-[10px] text-gray-400">{preservesTransferSegments ? '保留转让分段' : '调整后即时联动'}</span>
                 </div>
-                <div className="mt-1 text-[10px] leading-4 text-gray-500">与初始标签管理共用同一份成员持仓比例；这里调整后会同步该编号的成员数量。成员是账户长仓的对手盘，账户亏损时成员收益为正。</div>
+                <div className="mt-1 text-[10px] leading-4 text-gray-500">{preservesTransferSegments ? '已有份额转让：本次仅按各成员的剩余分段及各自基准结清，不重新配比，转让前已固定收益不再重复计算。' : '与初始标签管理共用同一份成员持仓比例；这里调整后会同步该编号的成员数量。成员是账户长仓的对手盘，账户亏损时成员收益为正。'}</div>
                 {profitDistributionLoading ? <div className="py-3 text-center text-[11px] text-gray-400"><Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" />正在读取成员份额…</div> : saleMemberDistribution.length > 0 ? <div className="mt-2 space-y-1.5 border-t border-[#E9EFF2] pt-2">
                   {saleMemberDistribution.map((member) => {
                     const percentage = Number.isFinite(member.percentage) ? member.percentage : 0;
                     const originalPercentage = Number(selectedSaleLot.quantity || 0) > 0 ? member.quantity / Number(selectedSaleLot.quantity || 0) * 100 : 0;
-                    const memberSettlement = saleSettlementPreview ? -saleSettlementPreview.netProfit * percentage / 100 : null;
+                    const memberSettlement = saleSettlementPreview ? preservesTransferSegments
+                      ? member.entryValue - member.quantity * tradePrice + (saleSettlementPreview.buyFee + saleSettlementPreview.sellFee) * originalPercentage / 100
+                      : -saleSettlementPreview.netProfit * percentage / 100 : null;
                     const setPercentage = (nextValue: number) => setProfitSharePercentages((previous) => ({ ...previous, [member.key]: String(Math.max(0, Math.min(100, Number(nextValue.toFixed(4)))))}));
                     return <div key={member.key} className="rounded-md bg-white px-2 py-2" style={{ border: '1px solid #E8EEF1' }}>
                       <div className="flex items-center justify-between gap-2"><span className="min-w-0 truncate text-xs font-medium text-[#4B5563]">{member.name}</span><span className="shrink-0 text-[10px] text-gray-400">原分配 {originalPercentage.toFixed(2)}% · {formatQuantity(member.quantity)} {tradeQuantityUnit}</span></div>
@@ -459,10 +470,10 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
                         <span className={`shrink-0 whitespace-nowrap text-xs font-medium ${distributionStatus.className}`}>{distributionStatus.text}</span>
                         <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
                           <div className="flex h-7 w-20 shrink-0 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: '#D9E8EE' }}>
-                            <button type="button" onClick={() => setPercentage(percentage - 1)} aria-label={`减少${member.name}的比例`} className="flex h-full w-4 shrink-0 items-center justify-center border-r text-gray-400 hover:bg-gray-50 hover:text-gray-600" style={{ borderColor: '#D9E8EE' }}><Minus size={10} /></button>
-                            <Input inputMode="decimal" value={profitSharePercentages[member.key] ?? ''} onChange={(event) => setProfitSharePercentages((previous) => ({ ...previous, [member.key]: event.target.value }))} className="h-full min-w-0 flex-1 border-0 px-0 text-center text-xs shadow-none focus-visible:ring-0" aria-label={`${member.name} 的成员分配比例`} />
+                            <button type="button" disabled={preservesTransferSegments} onClick={() => setPercentage(percentage - 1)} aria-label={`减少${member.name}的比例`} className="flex h-full w-4 shrink-0 items-center justify-center border-r text-gray-400 hover:bg-gray-50 hover:text-gray-600" style={{ borderColor: '#D9E8EE' }}><Minus size={10} /></button>
+                            <Input inputMode="decimal" disabled={preservesTransferSegments} value={profitSharePercentages[member.key] ?? ''} onChange={(event) => setProfitSharePercentages((previous) => ({ ...previous, [member.key]: event.target.value }))} className="h-full min-w-0 flex-1 border-0 px-0 text-center text-xs shadow-none focus-visible:ring-0" aria-label={`${member.name} 的成员分配比例`} />
                             <span className="text-[10px] text-gray-400">%</span>
-                            <button type="button" onClick={() => setPercentage(percentage + 1)} aria-label={`增加${member.name}的比例`} className="flex h-full w-4 shrink-0 items-center justify-center border-l text-gray-400 hover:bg-gray-50 hover:text-gray-600" style={{ borderColor: '#D9E8EE' }}><Plus size={10} /></button>
+                            <button type="button" disabled={preservesTransferSegments} onClick={() => setPercentage(percentage + 1)} aria-label={`增加${member.name}的比例`} className="flex h-full w-4 shrink-0 items-center justify-center border-l text-gray-400 hover:bg-gray-50 hover:text-gray-600" style={{ borderColor: '#D9E8EE' }}><Plus size={10} /></button>
                           </div>
                           <span className="shrink-0 whitespace-nowrap text-[10px] text-gray-400">预计收益</span>
                           <span className={`min-w-0 flex-1 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${memberSettlement === null || memberSettlement >= 0 ? 'text-[#C62828]' : 'text-[#2E7D32]'}`}>{memberSettlement === null ? '—' : `${memberSettlement >= 0 ? '+' : '−'}${money(Math.abs(memberSettlement), tradeCurrency)}`}</span>
@@ -479,7 +490,7 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
             </>
           )}
           {isCryptoTrade && <div className="text-[11px] text-[#7C3AED]">USDT参考人民币 {money(tradePriceCny)}（USDT/CNY {usdtCnyRate === null ? '汇率暂不可用' : usdtCnyRate.toFixed(4)}）；仅现货，不含杠杆或合约。</div>}
-          <div><Label>{isCryptoTrade ? '实际成交时间（北京时间）' : type === 'sell' ? '实际成交日期' : '实际成交时间'}</Label><div className="mt-1 flex justify-end"><Input type={type === 'sell' && !isCryptoTrade ? 'date' : 'datetime-local'} value={actualTradedAt} onChange={(event) => setActualTradedAt(event.target.value)} className="w-full min-w-0 max-w-[18rem]" /></div></div>
+          <div><Label>{isCryptoTrade || preservesTransferSegments ? '实际成交时间（北京时间）' : type === 'sell' ? '实际成交日期' : '实际成交时间'}</Label><div className="mt-1 flex justify-end"><Input type={type === 'sell' && !isCryptoTrade && !preservesTransferSegments ? 'date' : 'datetime-local'} value={actualTradedAt} onChange={(event) => setActualTradedAt(event.target.value)} className="w-full min-w-0 max-w-[18rem]" /></div></div>
           <div><Label>备注（可选）</Label><textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} className="mt-1 flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm" placeholder="可填写成交说明或补录原因" /></div>
           <div className="rounded-lg bg-[#FAF3ED] px-3 py-2 text-[11px] text-gray-600">服务器会自动记录登记时间与当时参考价；备注与本次买入或卖出一并留档。{readOnlyPreview ? " 当前为热预览，确认交易已禁用。" : ""}</div>
           <div className="flex gap-2"><Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>取消</Button><Button className="flex-1 bg-[#D32F2F] hover:bg-[#B71C1C]" onClick={submit} disabled={addEventMutation.isPending || updateSaleMutation.isPending || !canWrite || (type === 'sell' && !profitDistributionValid)}>{readOnlyPreview ? "热预览不可写入" : addEventMutation.isPending || updateSaleMutation.isPending ? "保存中…" : type === "buy" ? "确认买入" : isEditingSale ? "保存修改" : "确认卖出"}</Button></div>

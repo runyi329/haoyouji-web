@@ -110,6 +110,7 @@ function setup(options: { symbol?: string; activation?: string; existing?: boole
   const invalidate = vi.fn();
   const handlers = actualHandlers({ ...instruments, ...observations, guardCryptoPortfolioAllocationWrite, readTagVisible, isLedger37FullManager,
     STOCK_LEDGER_ID: 37, EPSILON: 1e-8, ensureLedgerStockPortfolioTables: vi.fn(),
+    assertStockTransferAllocationMutable: vi.fn(async () => {}),
     getDbConnection: vi.fn(async () => { if (active) throw new Error('extra connection under lock'); return read; }),
     selectStockLotDownsideRule, readStockLotDownsideRules: vi.fn(async (conn: any, ledgerId: number, categoryId: number, fresh: boolean) => {
       expect(conn).toBe(tx); expect(active).toBe(true); expect([ledgerId, categoryId, fresh]).toEqual([37, 81, true]);

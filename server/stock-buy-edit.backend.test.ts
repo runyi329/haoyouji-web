@@ -119,6 +119,7 @@ function harness(options: Options = {}) {
     assertStockTagAccess: access, ensureStockCalendarResultTable: ensure, getDbTransactionConnection: getTx,
     stockObservationTableExists: observationExists,
     readStockLotDownsideRules: async () => [],
+    assertStockTransferAllocationMutable: async () => {},
     markStockCalendarResultDirty: dirty, invalidateMemberStockReadCaches: invalidate, queueStockCalendarResultRebuild: rebuild,
   });
   const expected = { quantity: Number(event.quantity), executionPrice: Number(event.execution_price),

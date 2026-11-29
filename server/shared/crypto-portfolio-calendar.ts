@@ -16,6 +16,8 @@ import { valueStockLotDownside, stockLotDownsidePriceAsOf, stockLotDownsideMembe
 
 import { isUserTagDownsideExempt, type UserTagDownsideOverride } from '../../shared/user-tag-downside-override';
 import { stockUserDownsideRules, isStockUserDownsideExemptSelection, stockUserTagOverridesFingerprint } from './stock-user-tag-downside';
+import type { StockTransferClosure } from '../../shared/stock-participation-transfer';
+import { stockTransferHistoryIndex, stockTransferRecipientEntryProof } from './stock-transfer-history';
 
 export type CryptoCalendarLot = {
   id: number; symbol: string; initialQuantity: number; unitCost: number; openingFee: number | null;
@@ -79,6 +81,7 @@ export type CryptoPortfolioDailyPayload = {
 export type CryptoCalendarHistoryEvidence = {
   version: 1; lots: readonly CryptoCalendarLot[]; sales: readonly CryptoCalendarSale[];
   participations: readonly CryptoCalendarParticipation[]; closures: readonly CryptoCalendarClosure[];
+  transferClosures?: readonly StockTransferClosure[];
   observations: readonly CryptoCalendarObservation[];
 };
 export type CryptoCalendarHistory = Omit<CryptoCalendarHistoryEvidence, 'version'> & {
@@ -97,6 +100,7 @@ export type CryptoCalendarInput = {
   persistedActivation?: CryptoCalendarPersistedActivation | null;
   lots: readonly CryptoCalendarLot[]; sales: readonly CryptoCalendarSale[];
   participations: readonly CryptoCalendarParticipation[]; closures: readonly CryptoCalendarClosure[];
+  transferClosures?: readonly StockTransferClosure[];
   observations?: readonly CryptoCalendarObservation[]; quotes: readonly CryptoCalendarQuote[];
   usdtFx: CryptoCalendarFx | null; usdFx: CryptoCalendarUsdFx | null;
   previous?: CryptoPortfolioDailyPayload | null;
@@ -226,8 +230,9 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
     return userRuleCache.get(row.userId)!;
   };
   type Position = { userId?: number; lotId: number; symbol: string; quantity: number; entryPrice: number; asOf: string;
-    entryAt?: string; participationId?: number; assignedAt?: string; startDate?: string };
-  type Realized = { symbol: string; amount: CryptoPortfolioDecimal | null; missingSaleEvidence?: boolean };
+    entryAt?: string; participationId?: number; assignedAt?: string; startDate?: string; transferEntryAt?: string };
+  type Realized = { symbol: string; amount: CryptoPortfolioDecimal | null; missingSaleEvidence?: boolean;
+    frozenCny?: number };
   const historicalProofs: StockLotDownsideHistoricalQuote[] = [...(input.historicalQuotes ?? input.quotes)].map(q => ({
     symbol: q.symbol, price: q.price, priceDate: q.priceDate, quoteAsOf: q.updatedAt,
     verified: Date.parse(q.updatedAt) <= now.getTime() && isCryptoCalendarCloseQuote(q, q.priceDate) }));
@@ -239,10 +244,16 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
     return at;
   };
   const closeQuoteCache = new Map<string, CryptoCalendarQuote | undefined>();
-  const memberOffset = (row: Pick<Position, 'lotId' | 'symbol' | 'entryPrice' | 'entryAt' | 'participationId' | 'assignedAt' | 'startDate' | 'userId'>, asOf: string, participationAsOf: string = asOf) => {
+  const memberOffset = (row: Pick<Position, 'lotId' | 'symbol' | 'entryPrice' | 'entryAt' | 'participationId' | 'assignedAt' | 'startDate' | 'userId' | 'transferEntryAt'>, asOf: string, participationAsOf: string = asOf) => {
     const memberRules = rulesFor(row);
     if (isStockUserDownsideExemptSelection(memberRules)) return 0;
     if (!row.assignedAt) return undefined;
+    if (row.participationId !== undefined && row.transferEntryAt) {
+      return stockLotDownsideMemberOffset({ lotId: row.lotId, participationId: row.participationId,
+        assignedAt: row.assignedAt, startDate: row.startDate, rules: memberRules,
+        epochs: downsideMemberEpochs, asOf, participationAsOf,
+        entryRawPrice: row.entryPrice, entryQuoteAsOf: row.transferEntryAt });
+    }
     const entryAt = row.entryAt ?? stockLotDownsideMemberEntryAt(row.assignedAt, row.startDate ?? '');
     const entryRule = selectStockLotDownsideRule(memberRules, row.lotId, entryAt);
     const currentRule = selectStockLotDownsideRule(memberRules, row.lotId, asOf);
@@ -279,7 +290,7 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
       entryRawPrice: proof?.price, entryQuoteAsOf: proof ? stockLotDownsidePriceAsOf(proof.symbol, proof.priceDate) : undefined });
   };
   // Retro revisions reprice raw executions at actual soldAt; old frozen rows remain audit evidence only.
-  const frozenSalePrice = (sale: { salePrice: number; countedSalePrice?: number; soldAt?: string; closeDate: string | null }, row: Pick<Position, 'lotId' | 'symbol' | 'entryPrice' | 'entryAt' | 'participationId' | 'assignedAt' | 'startDate' | 'userId'>) => {
+  const frozenSalePrice = (sale: { salePrice: number; countedSalePrice?: number; soldAt?: string; closeDate: string | null }, row: Pick<Position, 'lotId' | 'symbol' | 'entryPrice' | 'entryAt' | 'participationId' | 'assignedAt' | 'startDate' | 'userId' | 'transferEntryAt'>) => {
     const memberRules = rulesFor(row);
     if (isStockUserDownsideExemptSelection(memberRules)) return finite(sale.salePrice) ? sale.salePrice : null;
     const saleAt = sale.soldAt ?? stockLotDownsidePriceAsOf(row.symbol, sale.closeDate!);
@@ -306,6 +317,7 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
   const aggregate = (positions: Position[], realizedRows: Realized[], previous?: MemberCalendarSnapshot): MemberCalendarSnapshot => {
     const decimalBucket = () => ({ CNY: cryptoDecimal(), USD: cryptoDecimal(), USDT: cryptoDecimal() });
     const cost = decimalBucket(), market = decimalBucket(), realized = decimalBucket(), floating = decimalBucket();
+    const frozenNative = decimalBucket(); let frozenCny = cryptoDecimal(), hasFrozenTransfers = false;
     const quoteAsOf: MemberCalendarSnapshot['quoteAsOf'] = [];
     const downsideRuleAudit: StockLotDownsideAudit[] = [];
     const required = new Set<PortfolioCurrency>(), positionSymbols = new Set<string>();
@@ -317,6 +329,10 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
         else missingMemberBaseline = true;
       }
       else realized[c] = realized[c].plus(row.amount);
+      if (row.frozenCny !== undefined && row.amount !== null) {
+        frozenNative[c] = frozenNative[c].plus(row.amount); frozenCny = frozenCny.plus(row.frozenCny);
+        hasFrozenTransfers = true;
+      }
     }
     const missing = new Set<string>();
     for (const row of Array.from(positions)) {
@@ -363,15 +379,20 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
     const nativePrior = { CNY: previous?.nativePnl.CNY ?? null, USD: previous?.nativePnl.USD ?? null,
       USDT: previous?.nativePnl.USDT ?? (date === input.activationDate ? 0 : null) };
     const nativeDailyReady = dailyReady && currencies.every(c => nativePrior[c] !== null);
-    const stockDailyExact = nativeDailyReady ? currencies.reduce((n, c) => n.plus(nativeExact[c].minus(nativePrior[c]!).times(portfolioCashMultiplier(c, usd, usdt) ?? 0)), cryptoDecimal()) : null;
+    const priorFrozen = previous?.transferRealizedPnl;
+    const stockDailyExact = nativeDailyReady ? currencies.reduce((n, c) => n.plus(nativeExact[c].minus(frozenNative[c])
+      .minus(cryptoDecimal(nativePrior[c]!).minus(priorFrozen?.nativePnl[c] ?? 0))
+      .times(portfolioCashMultiplier(c, usd, usdt) ?? 0)), frozenCny.minus(priorFrozen?.cny ?? 0)) : null;
     const stockDailyPnl = stockDailyExact?.toNumber() ?? null;
-    const totalExact = ready ? convert(nativeExact) : null;
+    const frozenTranslation = convert(frozenNative);
+    const totalExact = ready ? convert(nativeExact).minus(frozenTranslation).plus(frozenCny) : null;
     const totalPnl = totalExact?.toNumber() ?? null;
     const dailyExact = dailyReady ? totalExact!.minus(previous!.totalPnl!) : null;
     const dailyPnl = dailyExact?.toNumber() ?? null;
     return { ...pendingCryptoCalendarSnapshot(date), ready, priced: ready, status: ready ? 'ready' : 'pending_verification',
       marketValue: ready ? convert(market).toNumber() : null, costValue: ready ? convert(cost).toNumber() : null,
-      floatingPnl: ready ? convert(floating).toNumber() : null, realizedPnl: ready ? convert(realized).toNumber() : null,
+      floatingPnl: ready ? convert(floating).toNumber() : null,
+      realizedPnl: ready ? convert(realized).minus(frozenTranslation).plus(frozenCny).toNumber() : null,
       totalPnl, positionCount: positionSymbols.size, dailyPnl, dailyPnlReady: !!dailyReady,
       dailyPnlReason: !ready ? missing.size ? 'missing_verified_close' : missingRuleBaseline ? 'missing_downside_historical_baseline'
         : missingSaleEvidence ? 'missing_downside_sale_evidence'
@@ -381,6 +402,8 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
       fxSource: input.usdtFx?.source ?? input.usdFx?.source ?? null, fxLockedAt: input.usdtFx?.lockedAt ?? input.usdFx?.lockedAt ?? null,
       nativePnl: ready ? nativePnl : { CNY: null, USD: null, USDT: null }, stockDailyPnl,
       fxDailyPnl: stockDailyExact !== null ? dailyExact!.minus(stockDailyExact).toNumber() : null, missingSymbols: [...Array.from(missing)].sort(), quoteAsOf,
+      ...(hasFrozenTransfers ? { transferRealizedPnl: { cny: frozenCny.toNumber(), nativePnl: {
+        CNY: frozenNative.CNY.toNumber(), USD: frozenNative.USD.toNumber(), USDT: frozenNative.USDT.toNumber() } } } : {}),
       ...(downsideRuleAudit.length ? { downsideRuleAudit } : {}) };
   };
   const totalPositions: Position[] = [], totalRealized: Realized[] = [];
@@ -413,6 +436,9 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
   const userIds = new Set(input.participations.map(p => p.userId));
   for (const userId of Array.from(userIds)) {
     const positions: Position[] = [], realized: Realized[] = [];
+    const ps = input.participations.filter(p => p.userId === userId);
+    const transfers = stockTransferHistoryIndex(input.transferClosures ?? [], ps.map(p => ({ ...p,
+      symbol: lots.get(p.lotId)?.symbol ?? '', startDate: p.startDate ?? lots.get(p.lotId)?.openedDate ?? null })));
     for (const p of Array.from(input.participations.filter(p => p.userId === userId))) {
       const lot = lots.get(p.lotId); if (!lot) throw new Error('unknown_participation_lot');
       const cutoff = cutoffFor(lot.symbol), businessDate = parsePortfolioInstrument(lot.symbol)!.market === 'CRYPTO' ? date : dates.A;
@@ -423,33 +449,45 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
       if (lot.openedDate! > cutoff) continue;
       const assignedAt = Date.parse(p.assignedAt ?? ''), updatedAt = Date.parse(p.updatedAt ?? '');
       const publicationCutoff = cryptoPortfolioCutoffAt(date).getTime();
+      const incomingClosures = transfers.incoming.get(p.id) ?? [];
+      const transferEntryAt = incomingClosures.length ? stockTransferRecipientEntryProof(input.transferClosures ?? [], {
+        ...p, symbol: lot.symbol,
+      }) : undefined;
+      const calendarStart = incomingClosures.reduce((d, c) => c.settlementDate > d ? c.settlementDate : d, start);
       if (!finite(assignedAt) || !finite(updatedAt)) throw new Error('unverifiable_allocation_history');
       // A row genuinely first created after this cutoff and starting in the
       // future never belonged to this historical day. An OLD row whose start
       // was subsequently moved forward must still fail the timestamp guard.
-      if (start > businessDate && assignedAt >= publicationCutoff && updatedAt >= assignedAt) continue;
+      if (calendarStart > businessDate && assignedAt >= publicationCutoff && updatedAt >= assignedAt) continue;
       // Mutable source rows edited after the historical publication cutoff cannot reconstruct that day.
-      if (assignedAt >= publicationCutoff || updatedAt >= publicationCutoff) throw new Error('unverifiable_allocation_history');
-      if (start > businessDate) continue;
+      const incoming = transfers.incoming.has(p.id);
+      if ((incoming ? assignedAt > publicationCutoff : assignedAt >= publicationCutoff)
+        || (incoming ? updatedAt > publicationCutoff : updatedAt >= publicationCutoff)) throw new Error('unverifiable_allocation_history');
+      if (calendarStart > businessDate) continue;
       const asOf = p.pauseDate && p.pauseDate < cutoff ? p.pauseDate : cutoff;
       const closures = input.closures.filter(c => c.participationId === p.id);
       if (closures.some(c => !c.closeDate || !isStockSessionDate(c.closeDate) || !validQuantity(lot.symbol, c.quantity)
         || !finite(c.salePrice) || c.salePrice <= 0)) throw new Error('invalid_closure_history');
-      const allClosed = closures.reduce((n, c) => n + c.quantity, 0);
+      const transferClosures = transfers.outgoing.get(p.id) ?? [];
+      const allClosed = closures.reduce((n, c) => n + c.quantity, 0) + transferClosures.reduce((n, c) => n + c.quantity, 0);
       if (Math.abs(p.remainingQuantity + allClosed - p.allocatedQuantity) > tolerance(p.allocatedQuantity)) throw new Error('unverifiable_allocation_history');
       const closed = closures.filter(c => c.closeDate! <= asOf);
-      const rawQuantity = p.allocatedQuantity - closed.reduce((n, c) => n + c.quantity, 0);
+      // Transfers are participation business days (A/natural), not carried US price dates.
+      const transferred = transferClosures.filter(c => c.settlementDate <= businessDate);
+      const rawQuantity = p.allocatedQuantity - closed.reduce((n, c) => n + c.quantity, 0) - transferred.reduce((n, c) => n + c.quantity, 0);
       const quantity = parsePortfolioInstrument(lot.symbol)!.market === 'CRYPTO' ? Math.round(rawQuantity * 1e8) / 1e8 : rawQuantity;
       if (quantity < -tolerance(p.allocatedQuantity)) throw new Error('oversold_participation');
-      const entryAt = p.entryAt ?? stockLotDownsideMemberEntryAt(p.assignedAt!, start);
+      const entryAt = transferEntryAt ?? p.entryAt ?? stockLotDownsideMemberEntryAt(p.assignedAt!, start);
       const position = { userId, lotId: lot.id, symbol: lot.symbol, quantity: Math.max(0, quantity), entryPrice: p.entryPrice, asOf, entryAt,
-        participationId: p.id, assignedAt: p.assignedAt!, startDate: start };
+        participationId: p.id, assignedAt: p.assignedAt!, startDate: start, transferEntryAt };
       positions.push(position);
       for (const c of Array.from(closed)) {
         const price = frozenSalePrice(c, position);
         realized.push({ symbol: lot.symbol, missingSaleEvidence: price === null && c.countedSalePrice === undefined,
           amount: price === null ? null : cryptoDecimal(p.entryPrice).minus(price).times(c.quantity) });
       }
+      for (const c of transferred) realized.push({ symbol: lot.symbol,
+        amount: cryptoDecimal(c.countedRealizedPnl), frozenCny: c.countedRealizedPnlCny });
     }
     members[String(userId)] = aggregate(positions, realized, input.previous?.members[String(userId)] ?? input.baseline?.members?.[String(userId)]);
   }
@@ -486,7 +524,8 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
   return { ledgerId: 37, categoryId: input.categoryId, snapshotDate: date, policyVersion: CRYPTO_PORTFOLIO_POLICY_VERSION,
     activationDate: input.activationDate, total, members, observations, quotes: [...Array.from(input.quotes)], fx: { usdt: input.usdtFx, usd: input.usdFx }, publishedAt: now.toISOString(),
     ...(input.captureHistoryEvidence ? { historyEvidence: JSON.parse(JSON.stringify({ version: 1, lots: input.lots,
-      sales: input.sales, participations: input.participations, closures: input.closures, observations: input.observations ?? [] })) } : {}) };
+      sales: input.sales, participations: input.participations, closures: input.closures, observations: input.observations ?? [],
+      ...(input.transferClosures === undefined ? {} : { transferClosures: input.transferClosures }) })) } : {}) };
 }
 
 export type CryptoPortfolioRevaluationIssue = {
@@ -594,6 +633,7 @@ function* revalueCryptoPortfolioDailyPayloadSteps(input: CryptoPortfolioRevaluat
         policyVersion: original.policyVersion, activationDate: original.activationDate, snapshotDate: date },
       now: new Date(original.publishedAt), lots: evidence.lots, sales: evidence.sales, quotes: original.quotes,
       historicalQuotes: rawQuotes, closures: evidence.closures, usdtFx: original.fx.usdt, usdFx: original.fx.usd,
+      transferClosures: evidence.transferClosures,
       userTagDownsideOverrides: overrides,
       downsideRules: resolvedRules, downsideMemberEpochs: input.history.downsideMemberEpochs,
       previous: payloads.at(-1) ?? null,
@@ -622,8 +662,12 @@ function* revalueCryptoPortfolioDailyPayloadSteps(input: CryptoPortfolioRevaluat
     };
     const badMemberIds = new Set(evidence.participations.filter(p => {
       const assigned = Date.parse(p.assignedAt ?? ''), updated = Date.parse(p.updatedAt ?? '');
-      const trulyFuture = outsideHistoricalDay(p.lotId, p.startDate, assigned, updated);
-      return !trulyFuture && (!finite(assigned) || !finite(updated) || assigned >= cutoff || updated >= cutoff);
+      const incomingClosures = evidence.transferClosures?.filter(c => c.recipientParticipationId === p.id) ?? [];
+      const calendarStart = incomingClosures.reduce((d, c) => !d || c.settlementDate > d ? c.settlementDate : d, p.startDate);
+      const trulyFuture = outsideHistoricalDay(p.lotId, calendarStart, assigned, updated);
+      const incoming = evidence.transferClosures?.some(c => c.recipientParticipationId === p.id);
+      return !trulyFuture && (!finite(assigned) || !finite(updated)
+        || (incoming ? assigned > cutoff || updated > cutoff : assigned >= cutoff || updated >= cutoff));
     }).map(p => p.userId));
     const badObserverIds = new Set((evidence.observations ?? []).filter(o => {
       const assigned = Date.parse(o.assignedAt ?? ''), updated = Date.parse(o.updatedAt ?? '');

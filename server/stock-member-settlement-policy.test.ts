@@ -12,6 +12,10 @@ import { stockUserDownsideRules, stockUserTagOverrideVersion, stockUserTagOverri
 import { stockLotDownsideMemberEntryAt, stockLotDownsideMemberOffset, selectStockLotDownsideRule,
   stockLotDownsideHistoricalEntryProof, valueStockLotDownside } from '../shared/stock-lot-downside';
 import { aggregateFrozenStockSaleAmounts, isR1StockSaleFxScope } from './stock-sale-fx-locks';
+import { stockTransferRecipientEntryProof } from './shared/stock-transfer-history';
+import { aggregateTransferClosuresByParticipation, frozenTransferredParticipationAmounts } from './shared/stock-transfer-portfolio';
+import type { StockTransferClosure } from '../shared/stock-participation-transfer';
+import { projectLedger37StockReturnDto } from './ledger37-return-dto';
 
 // Load actual production declarations; only DB/HTTP/auth boundaries are injected.
 // This must never import routers, start the server, issue DDL, or reach a real database.
@@ -28,6 +32,7 @@ const names = ['STOCK_LEDGER_ID', 'EPSILON', 'STOCK_UNIFIED_CLOSE_FX_POLICY_VERS
   'summarizePositionsByCurrency', 'summarizePositionsInCny', 'mergeLatestQuoteMaps', 'mergeLivePortfolioQuoteMaps',
   'calendarSourceNumber', 'frozenParticipationAmountsOrFallback', 'resolvedDownsideMemberOffset',
   'readCountedNativeParticipationAmounts', 'countedDownsideSalePrice', 'mapCountedMemberCalendarClosures',
+  'transferParticipationEntryAt',
   'memberCryptoParticipationStartDate', 'buildMemberStockPortfolio', 'buildMyStockTagOverview',
   'projectMemberSettlementSnapshotForAi', 'getMyStockTagOverview', 'getStockTagCalendar'];
 const code = ts.transpileModule(names.map(declaration).join('\n').replace(/\bexport\s+/g, ''),
@@ -51,7 +56,8 @@ function ready(date: string, totalPnl: number): MemberCalendarSnapshot {
     quoteAsOf: [{ symbol: 'SECRET', priceDate: date, capturedAt: `${date}T15:05:00+08:00`, source: 'sensitive', carried: false }],
     policyVersion: cryptoPolicy.CRYPTO_PORTFOLIO_POLICY_VERSION };
 }
-function harness(options: { rows?: any[]; activation?: string | null; mixed?: MemberCalendarSnapshot[]; ai?: boolean; canManage?: boolean } = {}) {
+function harness(options: { rows?: any[]; activation?: string | null; mixed?: MemberCalendarSnapshot[]; ai?: boolean; canManage?: boolean;
+  transfers?: StockTransferClosure[]; closures?: any[]; livePrice?: number } = {}) {
   vi.useFakeTimers(); vi.setSystemTime(NOW);
   const rows = options.rows ?? [stock];
   const execute = vi.fn(async (sql: string, params: unknown[]) => {
@@ -69,7 +75,7 @@ function harness(options: { rows?: any[]; activation?: string | null; mixed?: Me
       { symbol: stock.symbol, price_date: '2026-11-19', price: 9, captured_at: '2026-11-19 15:05:00' },
       { symbol: stock.symbol, price_date: '2026-11-20', price: 8, captured_at: '2026-11-20 15:05:00' },
     ]];
-    if (sql.includes('FROM ledger_stock_participation_closures')) return [[]];
+    if (sql.includes('FROM ledger_stock_participation_closures')) return [options.closures ?? []];
     throw new Error(`Unexpected offline SQL: ${sql}`);
   });
   const conn = { execute };
@@ -89,9 +95,14 @@ function harness(options: { rows?: any[]; activation?: string | null; mixed?: Me
     stockLotDownsideMemberEntryAt, stockLotDownsideMemberOffset, selectStockLotDownsideRule,
     stockLotDownsideHistoricalEntryProof, valueStockLotDownside,
     aggregateFrozenStockSaleAmounts, isR1StockSaleFxScope,
+    stockTransferRecipientEntryProof, aggregateTransferClosuresByParticipation, frozenTransferredParticipationAmounts,
+    projectLedger37StockReturnDto,
+    readStockTransferClosures: async () => options.transfers ?? [],
+    readStockLotDownsideSales: async () => [], readStockLotDownsideMemberEpochs: async () => [],
     readStockLotDownsideRules: async () => [], historicalDownsideEvidence: new WeakMap(),
     readFrozenParticipationAmounts: async () => new Map(),
-    getLatestReferenceQuotes: async () => ({}), getLatestQuotes: async () => ({}), getLatestIntradayQuotes: async () => ({}),
+    getLatestReferenceQuotes: async () => ({}), getLatestQuotes: async () => options.livePrice === undefined ? {} :
+      Object.fromEntries(rows.map(row => [row.symbol, { price:options.livePrice, priceDate:'2026-11-21' }])), getLatestIntradayQuotes: async () => ({}),
     getUsStockExchangeMap: async () => ({}), getLiveCryptoQuotes: async () => ({}),
     readLiveUsdtCnyRate: async () => null, readLiveUsdCnyRate: async () => 7,
     getCryptoPortfolioActivationDate: activation, readCryptoPortfolioCalendar: mixed,
@@ -224,6 +235,79 @@ describe('nonowner AI overview retains settlement metadata without raw amounts /
       expect(rows[0].name).toBe('真实R1项目名称');
       expect(rows[0].summary.lastConfirmedSnapshot.marketValue).toBe(800);
       expect(rows[0].summary.confirmedAsOf).toBe('2026-11-20');
-    }
+  }
+});
+
+describe('份额转让接入真实成员持仓与首日日结策略', () => {
+  const transfer: StockTransferClosure = { id:1, transferId:1, participationId:1, recipientParticipationId:2,
+    lotId:11, fromUserId:scope.userId, toUserId:20, quantity:40, entryPrice:100, transferPrice:90,
+    countedTransferPrice:95, entryCountedOffset:0, rawRealizedPnl:400, countedRealizedPnl:200,
+    rawRealizedPnlCny:400, countedRealizedPnlCny:200, currency:'CNY', fxRate:1,
+    effectiveAt:'2026-11-20T10:00:00.000Z', fxAsOf:'2026-11-20T09:59:00.000Z', settlementDate:'2026-11-23' };
+  const source = { ...stock, user_id:scope.userId, entry_price:100, remaining_quantity:60, assigned_at:'2026-11-18 10:00:00' };
+  const recipient = { ...stock, id:2, user_id:20, allocated_quantity:40, remaining_quantity:40, entry_price:90,
+    start_date:'2026-11-20', assigned_at:'2026-11-20 18:00:00' };
+  it('source只剩60%的展示比例，receiver40%合计100%，不再显示140%', async () => {
+    const a = harness({ rows:[source], transfers:[transfer], livePrice:80 });
+    const from = await a.subject.buildMemberStockPortfolio(301,scope.userId);
+    const b = harness({ rows:[recipient], transfers:[transfer], livePrice:80 });
+    const to = await b.subject.buildMemberStockPortfolio(301,scope.userId);
+    expect(from.participations[0].allocatedQuantity).toBe(100);
+    expect(from.participations[0].allocationRatio).toBe(.6);
+    expect(to.participations[0].allocationRatio).toBe(.4);
+    expect(from.participations[0].allocationRatio + to.participations[0].allocationRatio).toBe(1);
   });
+  it('全转出不会伪造真实平仓历史，固定收益仍独立计入', async () => {
+    const h = harness({ rows:[{ ...source, allocated_quantity:40, remaining_quantity:0 }], transfers:[transfer] });
+    const member = await h.subject.buildMemberStockPortfolio(301,scope.userId);
+    expect(member.positions).toEqual([]); expect(member.closedLots).toEqual([]);
+    expect(member.summary.realizedPnl).toBe(200);
+  });
+  it('转后真实卖出历史只显示剩余60的收益，转前40的收益不重复放进已结束', async () => {
+    const h = harness({ rows:[{ ...source, remaining_quantity:0, closed_quantity:60, closed_value:4800,
+      realized_pnl:1200, closed_at:'2026-11-21 16:00:00' }], transfers:[transfer], closures:[{
+      participation_id:1, lot_id:11, user_id:scope.userId, quantity:60, entry_price:100, sale_price:80,
+      sell_event_id:12, symbol:stock.symbol, start_date:'2026-11-18', assigned_at:'2026-11-18 10:00:00',
+      actual_traded_at:'2026-11-21 16:00:00', allocated_quantity:100,
+    }] });
+    const member = await h.subject.buildMemberStockPortfolio(301,scope.userId);
+    expect(member.closedLots).toHaveLength(1);
+    expect(member.closedLots[0]).toMatchObject({ initialQuantity:60, soldQuantity:60,
+      buyValue:6000, sellValue:4800, realizedPnl:1200, countedRealizedPnl:1200 });
+    expect(member.summary.realizedPnl).toBe(1400);
+  });
+  it('同一个接收人已持有同票时保留两个不同入场段，并按各段价格计算浮盈', async () => {
+    const old = { ...stock, id:3, user_id:20, allocated_quantity:20, remaining_quantity:20, entry_price:110,
+      assigned_at:'2026-11-18 10:00:00' };
+    const h = harness({ rows:[old,recipient], transfers:[transfer], livePrice:80 });
+    const member = await h.subject.buildMemberStockPortfolio(301,scope.userId);
+    expect(member.positions).toHaveLength(1); expect(member.positions[0].lots).toHaveLength(2);
+    expect(member.positions[0].lots.map((p:any) => [p.participationId,p.entryPrice,p.quantity])).toEqual([[3,110,20],[2,90,40]]);
+    expect(member.positions[0]).toMatchObject({ quantity:60, costValue:5800, floatingPnl:1000 });
+  });
+  it('15:05后首次接收数字币，实时持有今天生效，但不提前切入今日已结束日结', async () => {
+    const incoming = { ...transfer, lotId:29, participationId:9, recipientParticipationId:2,
+      entryPrice:10, transferPrice:9, countedTransferPrice:9, currency:'USDT' as const, fxRate:7,
+      rawRealizedPnl:40, countedRealizedPnl:40, rawRealizedPnlCny:280, countedRealizedPnlCny:280,
+      effectiveAt:'2026-11-21T08:00:00.000Z', fxAsOf:'2026-11-21T07:59:00.000Z', settlementDate:'2026-11-22' };
+    const p = crypto({ id:2, user_id:20, allocated_quantity:40, remaining_quantity:40, entry_price:9,
+      start_date:'2026-11-21', assigned_at:'2026-11-21 16:00:00' });
+    const h = harness({ rows:[stock,p], transfers:[incoming] });
+    const member = await h.subject.buildMemberStockPortfolio(301,scope.userId);
+    expect(member.positions.some((position:any) => instruments.isCryptoPortfolioSymbol(position.symbol))).toBe(true);
+    expect(member.settlementSummary.settlementPolicy).toBe('stock-trading-day');
+    expect(h.activation).not.toHaveBeenCalled(); expect(h.mixed).not.toHaveBeenCalled();
+  });
+  it('已有数字币参与者收到次日日结新段时，保持原先最早激活日期', async () => {
+    const incoming = { ...transfer, lotId:29, participationId:9, recipientParticipationId:3,
+      entryPrice:10, transferPrice:9, countedTransferPrice:9, currency:'USDT' as const, fxRate:7,
+      rawRealizedPnl:40, countedRealizedPnl:40, rawRealizedPnlCny:280, countedRealizedPnlCny:280,
+      effectiveAt:'2026-11-21T08:00:00.000Z', fxAsOf:'2026-11-21T07:59:00.000Z', settlementDate:'2026-11-22' };
+    const h = harness({ rows:[stock,crypto(),crypto({ id:3, user_id:20, allocated_quantity:40, remaining_quantity:40,
+      entry_price:9, start_date:'2026-11-21', assigned_at:'2026-11-21 16:00:00' })], transfers:[incoming] });
+    const member = await h.subject.buildMemberStockPortfolio(301,scope.userId);
+    expect(member.settlementSummary.settlementPolicy).toBe('mixed-crypto-natural-day');
+    expect(h.mixed).toHaveBeenCalledOnce();
+  });
+});
 });

@@ -27,6 +27,11 @@ vi.mock('./price-scanner', () => ({
   fetchIntradayStockQuotes: vi.fn(), getUsdtCnyRate: vi.fn(), refreshUsdtCnyRate: vi.fn(),
   resolveUsStockExchange: vi.fn(), searchManualStocks: vi.fn(),
 }));
+vi.mock('./stock-participation-transfer', () => ({
+  readStockTransferClosures: vi.fn(async () => []),
+  hasStockLotTransfers: vi.fn(async () => false),
+  assertStockTransferAllocationMutable: vi.fn(async () => {}),
+}));
 import {
   createStockTagEvent,
   voidStockTagEvent,

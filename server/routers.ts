@@ -14142,6 +14142,42 @@ ${klinesSummary}
         const { getStockLotParticipationMatrix } = await import('./ledger-stock-portfolio');
         return getStockLotParticipationMatrix({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
       }),
+    previewStockParticipationTransfer: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(37), categoryId: z.number().int().positive(), lotId: z.number().int().positive(),
+        fromUserId: z.number().int().positive(), toUserId: z.number().int().positive(),
+        quantity: z.number().finite().positive().max(1_000_000_000),
+        transferPrice: z.number().finite().positive().max(10_000_000), note: z.string().max(500).optional(),
+      }).strict())
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { previewStockParticipationTransfer } = await import('./stock-participation-transfer');
+        return previewStockParticipationTransfer({ ...input, userId: ctx.user.id,
+          systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+      }),
+    createStockParticipationTransfer: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(37), categoryId: z.number().int().positive(), lotId: z.number().int().positive(),
+        fromUserId: z.number().int().positive(), toUserId: z.number().int().positive(),
+        quantity: z.number().finite().positive().max(1_000_000_000),
+        transferPrice: z.number().finite().positive().max(10_000_000), note: z.string().max(500).optional(),
+        requestId: z.string().uuid(), previewToken: z.string().min(20).max(4096),
+      }).strict())
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { createStockParticipationTransfer } = await import('./stock-participation-transfer');
+        return createStockParticipationTransfer({ ...input, userId: ctx.user.id,
+          systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+      }),
+    getStockParticipationTransfers: protectedProcedure
+      .input(z.object({ ledgerId: z.literal(37), categoryId: z.number().int().positive(),
+        lotId: z.number().int().positive().optional() }).strict())
+      .query(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { getStockParticipationTransfers } = await import('./stock-participation-transfer');
+        return getStockParticipationTransfers({ ...input, userId: ctx.user.id,
+          systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+      }),
     getMyStockTagObservationPortfolio: protectedProcedure
       .input(z.object({ ledgerId: z.literal(37), categoryId: z.number().int().positive(), viewAsUserId: z.number().int().positive().optional() }))
       .query(async ({ ctx, input }) => {
@@ -14253,6 +14289,15 @@ ${klinesSummary}
           actualTradedAt: z.string().datetime(),
           note: z.string().max(3000),
         }),
+        syncParticipantEntries: z.array(z.object({
+          participationId: z.number().int().positive(),
+          userId: z.number().int().positive(),
+          expectedEntryPrice: z.number().finite().positive().max(10_000_000),
+          expectedAllocatedQuantity: z.number().finite().positive().max(1_000_000_000),
+          expectedRemainingQuantity: z.number().finite().positive().max(1_000_000_000),
+          expectedStartDate: z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?$/),
+          expectedPauseDate: z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?$/),
+        }).strict()).max(200).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         await assertLedger37Owner(ctx, input.ledgerId);

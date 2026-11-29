@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ReadonlyWalletSnapshot } from "@/components/ReadonlyWalletSnapshot";
 import { StockTagTradeDialog } from "@/components/StockTagTradeDialog";
+import StockParticipationTransfer from "@/components/StockParticipationTransfer";
 import OrdinaryTagInlineMemberRow from "@/components/OrdinaryTagInlineMemberRow";
 import {
   emptyInlineObservation, inlineObservationFromConfig, inlineObservationsEqual, ordinaryInlineScope,
@@ -2493,8 +2494,9 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
           const remainingDraftPercentage = Math.max(0, 100 - totalDraftPercentage);
           const draftPercentageExceeded = totalDraftPercentage > 100.00000001;
           const startLotSave = async () => {
-            if (!matrix.canEdit || globalClosed || isSaving) return;
-            const proposedRows: Array<{ targetUserId: number; quantity: number; previousQuantity: number; entryPrice?: number; startDate: string; pauseDate: string }> = [];
+            if (!matrix.canEdit || globalClosed || isSaving || isLedger37AiReadonlyView()) return;
+            const proposedRows: Array<{ targetUserId: number; quantity: number; previousQuantity: number; entryPrice?: number; startDate?: string; pauseDate?: string }> = [];
+            const personalPriceChanges: Array<{ name: string; oldPrice: number; newPrice: number; remainingQuantity: number; nextQuantity: number }> = [];
             const proposedObservationRows: Array<{ targetUserId: number; enabled: boolean; quantity: number; entryPrice?: number; startDate?: string; pauseDate?: string }> = [];
             let proposedTotal = 0;
             for (const member of matrix.members as any[]) {
@@ -2508,16 +2510,15 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
               proposedTotal += previousQuantity;
               const savedDraft = stockParticipationDrafts[draftKey];
               // 无真实草稿即没有真实变更。观察操作不生成真实草稿；已卖出成员继续受真实分配 closure 保护。
-              if (!savedDraft || Number(participation?.closedQuantity || 0) > 0) continue;
+              if (!savedDraft || Number(participation?.closedQuantity || 0) > 0 || participation?.hasTransferHistory || participation?.hasMultipleSegments) continue;
               const share = lot.currentQuantity > 0 ? previousQuantity / lot.currentQuantity * 100 : 0;
               const savedEntryPrice = Number(participation?.entryPrice || lot.unitCost || lot.openingReferencePrice || 0);
               const defaultStartDate = dateInputValue(lot.actualTradedAt || lot.openedAt);
               const savedStartDate = participation?.startDate || defaultStartDate;
               const savedPauseDate = participation?.pauseDate || '';
-              const totalLotValue = Number(lot.currentQuantity || 0) * savedEntryPrice;
-              const totalLotValueCny = totalLotValue * cnyMultiplier;
               const fallbackPercentage = share ? Math.round(share) : 0;
-              const fallbackDraft = { percentage: fallbackPercentage ? String(fallbackPercentage) : '', amount: fallbackPercentage && Number.isFinite(totalLotValueCny) ? String(Number((totalLotValueCny * fallbackPercentage / 100).toFixed(2))) : '', entryPrice: savedEntryPrice ? String(savedEntryPrice) : '', startDate: savedStartDate, pauseDate: savedPauseDate };
+              const savedAmountCny = previousQuantity * savedEntryPrice * cnyMultiplier;
+              const fallbackDraft = { percentage: fallbackPercentage ? String(fallbackPercentage) : '', amount: previousQuantity > 0 && Number.isFinite(savedAmountCny) ? String(Number(savedAmountCny.toFixed(2))) : '', entryPrice: savedEntryPrice ? String(savedEntryPrice) : '', startDate: savedStartDate, pauseDate: savedPauseDate };
               const draft = savedDraft ?? fallbackDraft;
               const percentage = Math.round(Math.max(0, Math.min(100, Number(draft.percentage) || 0)));
               // 历史份额可能不是整数比例。未触碰比例时保留其原始股数，日期或入场价单独修改绝不因为界面显示比例而改仓。
@@ -2528,7 +2529,11 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                 return;
               }
               const entryPrice = Number(draft.entryPrice);
-              const effectiveEntryPrice = Number.isFinite(entryPrice) && entryPrice > 0 ? entryPrice : savedEntryPrice;
+              if (!draft.entryPrice.trim() || !Number.isFinite(entryPrice) || entryPrice <= 0) {
+                toast.error(`${member.name} 的个人入场价不能为空且必须大于 0，请填写后再保存`);
+                return;
+              }
+              const effectiveEntryPrice = entryPrice;
               const startDate = draft.startDate || defaultStartDate;
               const pauseDate = draft.pauseDate || '';
               if (pauseDate && startDate && pauseDate < startDate) {
@@ -2543,8 +2548,14 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
               const priceChanged = quantity > 0 && Number.isFinite(effectiveEntryPrice) && effectiveEntryPrice > 0 && Math.abs(effectiveEntryPrice - savedEntryPrice) >= 0.00000001;
               const datesChanged = startDate !== savedStartDate || pauseDate !== savedPauseDate;
               const quantityChanged = Math.abs(quantity - previousQuantity) >= 0.00000001;
+              if (priceChanged && hasQuantity(previousQuantity)) {
+                personalPriceChanges.push({ name: member.name, oldPrice: savedEntryPrice, newPrice: effectiveEntryPrice, remainingQuantity: previousQuantity, nextQuantity: quantity });
+              }
               if (quantityChanged || priceChanged || datesChanged) {
-                proposedRows.push({ targetUserId: Number(member.userId), quantity, previousQuantity, entryPrice: effectiveEntryPrice > 0 ? effectiveEntryPrice : undefined, startDate, pauseDate });
+                // 矩阵startDate可能是展示回退日期而非storedStartDate；未改日期时省略，后端保留原字段。
+                proposedRows.push({ targetUserId: Number(member.userId), quantity, previousQuantity, entryPrice: effectiveEntryPrice,
+                  startDate: !participation || startDate !== savedStartDate ? startDate : undefined,
+                  pauseDate: !participation || pauseDate !== savedPauseDate ? pauseDate : undefined });
               }
             }
             for (const member of matrix.members as any[]) {
@@ -2605,6 +2616,19 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
               toast.error('热预览不能保存真实分配；本批次未保存，请取消真实变更后单独保存观察配额');
               return;
             }
+            if (personalPriceChanges.length > 0 && !window.confirm([
+              `${lot.stockName} ${isCrypto ? portfolioDisplaySymbol(lot.symbol) : lot.symbol}：确认修改个人入场价？`,
+              ...personalPriceChanges.map((change) => {
+                const quantityText = Math.abs(change.nextQuantity - change.remainingQuantity) < 0.00000001
+                  ? `数量不变：${formatNumber(change.remainingQuantity, quantityDigits)} ${quantityUnit}`
+                  : `另有份额调整：${formatNumber(change.remainingQuantity, quantityDigits)} → ${formatNumber(change.nextQuantity, quantityDigits)} ${quantityUnit}（改价本身不改变数量）`;
+                const knownPnlDifference = (change.newPrice - change.oldPrice) * change.remainingQuantity;
+                const differenceText = `${knownPnlDifference > 0 ? '+' : ''}${formatNumber(knownPnlDifference, 8)} ${nativeCurrency}`;
+                return `${change.name}：${stockInputSymbol}${formatNumber(change.oldPrice, 8)} → ${stockInputSymbol}${formatNumber(change.newPrice, 8)}；${quantityText}\n已知收益差额预览（新价−旧价）×原剩余数量：${differenceText}`;
+              }),
+              '仅预览当前原币差额，不引用日结、不换算汇率；个人价与账户买入价独立，不影响原订单。',
+              '取消则本批次不写入。',
+            ].join('\n'))) return;
             if (!isLocalHotPreview) {
               const releases = proposedObservationRows.filter((row) => row.enabled).flatMap((row) => {
                 const participation = lot.participations.find((item: any) => Number(item.userId) === row.targetUserId);
@@ -2623,6 +2647,9 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
               ].join('\n'))) return;
             }
             setSavingStockLots((previous) => new Set(previous).add(lotId));
+            const savedRealUsers = new Set<number>();
+            const savedObservationUsers = new Set<number>();
+            let allWritesSucceeded = false;
             try {
               // 先转换观察（事务释放真实余量），也先关闭观察，再减旧真实、增其他成员，避免临时超额或双重参与。
               for (const row of proposedObservationRows) {
@@ -2632,6 +2659,7 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                   lotId,
                   ...row,
                 });
+                savedObservationUsers.add(row.targetUserId);
               }
               for (const row of proposedRows.sort((left, right) => (left.quantity - left.previousQuantity) - (right.quantity - right.previousQuantity))) {
                 await setStockParticipationMutation.mutateAsync({
@@ -2644,21 +2672,47 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                   startDate: row.startDate,
                   pauseDate: row.pauseDate,
                 });
+                savedRealUsers.add(row.targetUserId);
               }
-              // 先等最新保存态回包，再结束编辑并重排，防止显示旧比例后又跳动一次。
-              await refetchStockParticipationMatrix();
-              toast.success(`持仓编号 ${lotNumber} 已单独保存`);
-              discardStockLotDrafts(lotId);
-              finishStockLotEditing(lotId);
-              await onStockAllocationSaved?.();
+              allWritesSucceeded = true;
             } catch {
-              // mutation 的 onError 已给出明确错误提示，保留当前草稿供管理员修正。
+              // mutation 的 onError 已提示失败；下面只清理成功行，未保存草稿与成员顺序继续保留。
             } finally {
+              if (savedRealUsers.size + savedObservationUsers.size > 0) {
+                // 每批统一刷新；观察转换也会改变真实余量。AI池按精确query家族失效，不传categoryId。
+                const refreshResults = await Promise.allSettled([
+                  refetchStockParticipationMatrix(),
+                  isLocalHotPreview ? Promise.resolve() : queryClient.invalidateQueries({
+                    predicate: (query) => {
+                      const path = query.queryKey[0];
+                      return Array.isArray(path) && path.length === 2 && path[0] === 'ledger' && path[1] === 'getMyLedger37AiStockPool';
+                    },
+                  }),
+                ]);
+                if (refreshResults.some((result) => result.status === 'rejected'
+                  || (result.status === 'fulfilled' && (result.value as any)?.isError))) {
+                  toast.warning('数据已写入，但最新显示刷新失败，请稍后重试刷新');
+                }
+              }
+              if (!allWritesSucceeded && savedRealUsers.size + savedObservationUsers.size > 0) {
+                setStockParticipationDrafts((previous) => Object.fromEntries(Object.entries(previous)
+                  .filter(([key]) => !savedRealUsers.has(Number(key.slice(`${lotId}:`.length))) || !key.startsWith(`${lotId}:`))));
+                setStockObservationDrafts((previous) => Object.fromEntries(Object.entries(previous)
+                  .filter(([key]) => !savedObservationUsers.has(Number(key.slice(`${lotId}:`.length))) || !key.startsWith(`${lotId}:`))));
+                toast.warning(`已保存 ${savedRealUsers.size + savedObservationUsers.size} 项，其余未保存；草稿已保留，请核对后重试`);
+              }
               setSavingStockLots((previous) => {
                 const next = new Set(previous);
                 next.delete(lotId);
                 return next;
               });
+            }
+            if (allWritesSucceeded) {
+              // 先等最新保存态回包，再结束编辑并重排，防止显示旧比例后又跳动一次。
+              toast.success(`持仓编号 ${lotNumber} 已单独保存`);
+              discardStockLotDrafts(lotId);
+              finishStockLotEditing(lotId);
+              try { await onStockAllocationSaved?.(); } catch { toast.warning('数据已保存，但其他视图刷新失败，请稍后刷新'); }
             }
           };
           return (
@@ -2685,7 +2739,7 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
               </div>
               <div className="grid grid-cols-3 gap-px border-y text-[10px]" style={{ borderColor: '#E8EEF1', backgroundColor: '#E8EEF1' }}>
                 <div className="flex min-h-[58px] flex-col items-center justify-center bg-[#F8FAFB] px-1 py-1 text-center text-gray-500"><span>{globalClosed ? (isCrypto ? '买入币数量' : '买入股数') : '当前持仓'}</span><b className="mt-0.5 text-xs font-semibold text-gray-700">{formatNumber(globalClosed ? lot.initialQuantity : lot.currentQuantity, quantityDigits)} {quantityUnit}</b><span className="invisible text-[9px] leading-4">占位</span></div>
-                <div className="flex min-h-[58px] flex-col items-center justify-center bg-[#F8FAFB] px-1 py-1 text-center text-gray-500"><span>开仓均价</span><b className="mt-0.5 text-xs font-semibold text-gray-700">{renderStockValue(Number(lot.unitCost || 0), isUsStock, isCrypto ? 8 : 4, isCrypto)}</b></div>
+                <div className="flex min-h-[58px] flex-col items-center justify-center bg-[#F8FAFB] px-1 py-1 text-center text-gray-500"><span>{matrix.canEdit ? '账户买入价' : '开仓均价'}</span><b className="mt-0.5 text-xs font-semibold text-gray-700">{renderStockValue(Number(lot.unitCost || 0), isUsStock, isCrypto ? 8 : 4, isCrypto)}</b></div>
                 <div className="flex min-h-[58px] flex-col items-center justify-center bg-[#F8FAFB] px-1 py-1 text-center text-gray-500"><span>开仓市值</span><b className="mt-0.5 text-xs font-semibold text-gray-700">{renderStockValue(holdingTotal, isUsStock, 2, isCrypto)}</b></div>
                 {globalClosed ? <>
                   <div className="bg-[#F4F1EC] px-1 py-2 text-center text-[#8A765F]">已卖出 <b className="font-semibold">{formatNumber(lot.globallySoldQuantity, quantityDigits)} {quantityUnit}</b></div>
@@ -2703,10 +2757,12 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
               {isExpanded && <div className="space-y-1.5 p-2.5">
                 <div className="space-y-1.5">
                 {isCrypto && cashRate === null && <p className="text-[10px] text-amber-700">USDT/CNY汇率暂不可用，参考人民币金额与保证金显示—；仍可按比例和币数量编辑。</p>}
+                {matrix.canEdit && <p className="text-[10px] text-gray-500">个人入场价可与上方账户买入价不同，不影响原订单；仅改价时持有数量不变。</p>}
                 {membersInDisplayOrder.map((member: any) => {
                   const participation = lot.participations.find((item: any) => Number(item.userId) === Number(member.userId));
                   const hasSoldHistory = Number(participation?.closedQuantity || 0) > 0;
-                  const isReadonly = globalClosed || hasSoldHistory || !matrix.canEdit || !isEditing || isSaving;
+                  const hasTransferHistory = Boolean(participation?.hasTransferHistory || participation?.hasMultipleSegments);
+                  const isReadonly = globalClosed || hasSoldHistory || hasTransferHistory || !matrix.canEdit || !isEditing || isSaving;
                   const observationFallback = getStockObservationFallback(lot, Number(member.userId));
                   const currentQuantity = observationFallback.enabled ? 0 : Number(participation?.remainingQuantity || 0);
                   const share = lot.currentQuantity > 0 ? currentQuantity / lot.currentQuantity * 100 : 0;
@@ -2720,16 +2776,15 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                   const savedStartDate = participation?.startDate || defaultStartDate;
                   const savedPauseDate = participation?.pauseDate || '';
                   const formatDraftNumber = (value: number) => Number.isFinite(value) ? String(Number(value.toFixed(2))) : '';
-                  const totalLotValue = Number(lot.currentQuantity || 0) * savedEntryPrice;
                   const fallbackPercentage = share ? Math.round(share) : 0;
-                  const totalLotValueCny = totalLotValue * cnyMultiplier;
-                  const fallbackDraft = { percentage: fallbackPercentage ? String(fallbackPercentage) : '', amount: fallbackPercentage ? formatDraftNumber(totalLotValueCny * fallbackPercentage / 100) : '', entryPrice: savedEntryPrice ? String(savedEntryPrice) : '', startDate: savedStartDate, pauseDate: savedPauseDate };
+                  const fallbackDraft = { percentage: fallbackPercentage ? String(fallbackPercentage) : '', amount: currentQuantity > 0 ? formatDraftNumber(currentQuantity * savedEntryPrice * cnyMultiplier) : '', entryPrice: savedEntryPrice ? String(savedEntryPrice) : '', startDate: savedStartDate, pauseDate: savedPauseDate };
                   const draft = stockParticipationDrafts[draftKey] ?? fallbackDraft;
                   const observationDraft: (typeof stockObservationDrafts)[string] = stockObservationDrafts[draftKey] ?? observationFallback;
                   const isObservationMode = observationDraft.enabled;
-                  const isObservationReadonly = globalClosed || !matrix.canEdit || !isEditing || isSaving;
+                  const isObservationReadonly = globalClosed || hasTransferHistory || !matrix.canEdit || !isEditing || isSaving;
                   const isInlineReadonly = isObservationMode ? isObservationReadonly : isReadonly;
                   const inlineFieldTextColor = isObservationMode ? '#7C3AED' : !isEditing ? '#1F2937' : isReadonly ? '#9CA3AF' : '#4B5563';
+                  const canEditPersonalEntryPrice = !isObservationMode && hasQuantity(currentQuantity) && !globalClosed && !hasSoldHistory && !hasTransferHistory && matrix.canEdit && !isSaving && !isLedger37AiReadonlyView();
                   const inlineEntryPrice = isObservationMode ? observationDraft.entryPrice : draft.entryPrice;
                   const draftEntryPrice = Number(draft.entryPrice) > 0 ? Number(draft.entryPrice) : savedEntryPrice;
                   // 开仓均价仍按交易所币种录入；成员分配金额统一按人民币输入并反推比例。
@@ -2757,7 +2812,12 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
                         <div className="flex min-w-0 basis-full items-center gap-1.5">
                           <span className="min-w-0 truncate text-xs" style={{ color: Number(member.userId) === Number(selectedUserId) ? accentColor : '#4B5563' }}>{member.name}{Number(member.userId) === Number(selectedUserId) ? '（当前）' : ''}</span>
+                          {canEditPersonalEntryPrice && <button type="button" aria-label={`修改${member.name}的个人入场价`} onClick={() => {
+                            startStockLotEditing(lotId);
+                            setStockEntryPriceFocusKey(draftKey);
+                          }} className="shrink-0 text-[10px] font-medium" style={{ color: accentColor }}>改入场价</button>}
                           {renderLedger37AiBadge(Number(member.userId))}
+                          {hasTransferHistory && <span className="shrink-0 text-[10px] text-gray-400">分段记录</span>}
                           <label className="flex shrink-0 items-center gap-1 text-[10px] text-[#7C3AED]">
                             <span>观察</span>
                             <Switch
@@ -2781,16 +2841,18 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                             {isMemberVisible ? <Eye size={12} /> : <EyeOff size={12} />}
                           </button>
                         </div>
-                        <label className="flex shrink-0">
+                        <label className="flex w-20 shrink-0 flex-col gap-0.5">
+                          <span className="text-[9px] leading-3 text-gray-500" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>{isObservationMode ? '观察买入价' : '个人入场价'}</span>
                           <div className="flex h-7 w-20 items-center overflow-hidden rounded-[3px] border bg-white" style={{ borderColor: isInlineReadonly ? '#ECECEC' : '#D9E8EE' }}>
                             <span className="pl-1.5 text-[10px] text-gray-400" style={isObservationMode ? { color: inlineFieldTextColor } : undefined}>{stockInputSymbol}</span>
                             <input
                               type="text"
                               inputMode="decimal"
+                              ref={(input) => { stockEntryPriceInputsRef.current[draftKey] = input; }}
                               value={inlineEntryPrice}
                               disabled={isInlineReadonly}
-                              placeholder="买入价"
-                              aria-label={isObservationMode ? `${member.name}的观察买入价` : `${member.name}的真实买入价`}
+                              placeholder={isObservationMode ? '观察买入价' : '个人入场价'}
+                              aria-label={isObservationMode ? `${member.name}的观察买入价` : `${member.name}的个人入场价`}
                               onChange={(event) => {
                                 const value = event.target.value;
                                 if (/^(?:\d*\.?\d*)?$/.test(value)) {
@@ -2801,7 +2863,8 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                                   }
                                   const nextEntryPrice = Number(value) > 0 ? Number(value) : savedEntryPrice;
                                   const nextPercentage = Math.round(Math.max(0, Math.min(maxPercentage, Number(draft.percentage) || 0)));
-                                  const nextAmount = Number(lot.currentQuantity || 0) * nextEntryPrice * cnyMultiplier * nextPercentage / 100;
+                                  const nextQuantity = percentageChanged ? normalizeQuantity(Number(lot.currentQuantity || 0) * nextPercentage / 100) : currentQuantity;
+                                  const nextAmount = nextQuantity * nextEntryPrice * cnyMultiplier;
                                   setStockParticipationDraft(draftKey, { entryPrice: value, amount: formatDraftNumber(nextAmount) }, fallbackDraft);
                                 }
                               }}
@@ -2857,6 +2920,19 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                           )}
                         </div>
                       </div>
+                      {!isObservationMode && (currentQuantity > 0 || hasTransferHistory) && (
+                        <StockParticipationTransfer ledgerId={37} categoryId={Number(activeStockParticipationCategoryId)}
+                          lotId={lotId} fromUserId={Number(member.userId)} fromName={member.name}
+                          symbol={String(lot.symbol)} stockName={String(lot.stockName)} currency={portfolioCurrency(lot.symbol)}
+                          availableQuantity={currentQuantity} marketPrice={lot.marketPrice ?? null}
+                          quoteAsOf={lot.marketQuoteUpdatedAt ?? null} members={matrix.members}
+                          canManage={Boolean(matrix.canEdit)} disabled={globalClosed || isEditing || isSaving || isLocalHotPreview || Boolean(participation?.pauseDate && participation.pauseDate <= dateInputValue(new Date().toISOString()))}
+                          onTransferred={async () => {
+                            finishStockLotEditing(lotId, true);
+                            await refetchStockParticipationMatrix();
+                            await queryClient.invalidateQueries({ predicate: query => Array.isArray(query.queryKey[0]) && query.queryKey[0][0] === 'ledger' });
+                          }} />
+                      )}
                       <div className="mt-1 flex items-center justify-between gap-1.5">
                         <span className="shrink-0 text-xs font-medium" style={{ color: draftPercentageExceeded ? '#D32F2F' : '#6B7280' }}>{draftPercentageExceeded ? `超出 ${formatNumber(totalDraftPercentage - 100, 0)}%` : `剩余 ${formatNumber(remainingDraftPercentage, 0)}%`}</span>
                         <div className="flex min-w-0 items-center justify-end gap-1.5">
@@ -2917,6 +2993,11 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                                 if (completedAmount === '') return;
                                 if (isObservationMode) {
                                   setStockObservationDraft(draftKey, { amount: undefined }, observationFallback);
+                                  return;
+                                }
+                                if (!percentageChanged) {
+                                  // 仅改价后的金额框即使被点入再离开，也不能把舍入显示比例写回草稿。
+                                  setStockParticipationDraft(draftKey, { amount: formatDraftNumber(currentQuantity * draftEntryPrice * cnyMultiplier) }, fallbackDraft);
                                   return;
                                 }
                                 const percentage = allocationBaseAmount > 0
@@ -3182,7 +3263,7 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
   const usdtCnyRate = portfolioCashMultiplier('USDT', null, (stockCashFxQuery.data as any)?.summary?.usdtCnyRate);
 
   const setStockParticipationMutation = trpc.ledger.setStockLotParticipation.useMutation({
-    // 单一批次的多位成员在同一个「保存」动作中顺序提交；全部成功后再统一刷新，避免中途重绘覆盖草稿。
+    // 同批次顺序提交后统一刷新；部分成功也刷新已保存数据，失败行草稿继续保留。
     onError: (error) => toast.error(error.message || '保存股票参与分配失败'),
   });
   const setStockObservationMutation = trpc.ledger.setStockLotObservation.useMutation({
@@ -3193,6 +3274,16 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
   const [expandedStockLots, setExpandedStockLots] = useState<Set<number>>(new Set(stockAllocationFocus ? [stockAllocationFocus.lotId] : []));
   const [editingStockLots, setEditingStockLots] = useState<Set<number>>(new Set(stockAllocationFocus ? [stockAllocationFocus.lotId] : []));
   const [savingStockLots, setSavingStockLots] = useState<Set<number>>(new Set());
+  const stockEntryPriceInputsRef = useRef<Record<string, HTMLInputElement | null>>({});
+  const [stockEntryPriceFocusKey, setStockEntryPriceFocusKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!stockEntryPriceFocusKey) return;
+    const input = stockEntryPriceInputsRef.current[stockEntryPriceFocusKey];
+    if (!input || input.disabled) return;
+    input.focus();
+    input.select();
+    setStockEntryPriceFocusKey(null);
+  }, [stockEntryPriceFocusKey, editingStockLots, expandedStockLots]);
   const [stockLotMemberEditOrders, setStockLotMemberEditOrders] = useState<Record<number, number[]>>({});
   const captureStockLotEditOrder = useCallback((lotId: number) => {
     const matrix = stockParticipationMatrix as any;

@@ -574,6 +574,7 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
       utils.ledger.getStockLotParticipationMatrix.invalidate({ ledgerId: 37, categoryId }),
       utils.ledger.getMyStockTagParticipantPortfolio.invalidate({ ledgerId: 37, categoryId }),
       utils.ledger.getStockTagPublicPortfolio.invalidate({ ledgerId: 37, categoryId }),
+      utils.ledger.getMyLedger37AiStockPool.invalidate(),
     ]);
   };
 
@@ -2002,6 +2003,11 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
         categoryId={categoryId} order={editingBuy} canEdit={canEdit}
         readOnlyPreview={isLocalHotPreview} onClose={() => setEditingBuy(null)}
         allowDownside={useCountedSummary} isViewingAs={ruleViewingAs}
+        onRequestParticipationEdit={order => {
+          if (!canEdit || participantView || ledgerId !== 37 || ruleViewingAs) return;
+          setEditingBuy(null);
+          openStockAllocation(order.lotId);
+        }}
         currentMarketPrice={editingBuy ? tagHoldingLots.find((holding: any) => Number(holding.lot.id) === editingBuy.lotId)?.nativeMarketPrice : undefined}
         currentCountedPrice={editingBuy ? tagHoldingLots.find((holding: any) => Number(holding.lot.id) === editingBuy.lotId)?.lot.countedMarketPrice : undefined}
         previewDownsideRule={editingBuy ? downsidePreview?.rules[editingBuy.lotId] ?? null : null}
