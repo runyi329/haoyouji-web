@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-11-29
+// 生成时间：2026-11-30
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10117,5 +10117,11 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
   ],
   "2026-11-29": [
     { date: "2026-11-28T20:22:33Z", type: "feat", cleanMessage: "publish R1 project ownership and RMB statistics [skip ci]" },
+    { date: "2026-11-28T22:59:35Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-11-29T09:43:06Z", type: "feat", cleanMessage: "add evidence-based A-share stock checkup [skip ci]" },
+    { date: "2026-11-29T10:11:36Z", type: "fix", cleanMessage: "allow edits to unsettled crypto allocations [skip ci]" },
+    { date: "2026-11-29T11:40:59Z", type: "feat", cleanMessage: "publish share transfers and personal entry price editing [skip ci]" },
+    { date: "2026-11-29T13:22:58Z", type: "fix", cleanMessage: "align allocation UI and show percentage transfer holdings [skip ci]" },
+    { date: "2026-11-29T14:52:04Z", type: "fix", cleanMessage: "reuse sealed weekend and paused close evidence [skip ci]" },
   ],
 };
