@@ -179,6 +179,56 @@ describe('真实handler写前数字币历史证据保护（完全离线，普通
     const s = setup({ existing: false, activation: NEXT }); s.saved.push(proof(PREV, OLD));
     await (action === 'allocation' ? s.allocation() : s.observation()); expect(s.tx.commit).toHaveBeenCalled();
   });
+  it.each([{ quantity: 0.75 }, { quantity: 0.25 }, { entryPrice: 105 }, { startDate: OLD }, { pauseDate: NEXT }])(
+    '尚未进入日结的币批次已有分配仍允许调整 %j，旧快照字节不变', async patch => {
+      const s = setup({ activation: NEXT }); s.saved.push(proof(PREV, OLD));
+      const frozen = JSON.stringify(s.saved);
+      await s.allocation(patch);
+      expect(s.tx.commit).toHaveBeenCalledTimes(1); expect(s.tx.rollback).not.toHaveBeenCalled();
+      expect(JSON.stringify(s.saved)).toBe(frozen);
+    });
+  it('未来批次已有参与归零将删除历史身份时仍要求完整旧证据，不能豁免', async () => {
+    const s = setup({ activation: NEXT }); s.saved.push(proof(PREV, OLD));
+    await denied(s, () => s.allocation({ quantity: 0 }));
+    expect(s.state.participation.id).toBe(10);
+  });
+  it.each([{ enabled: true }, { enabled: false }, { quantity: 0 }, { entryPrice: 105 }, { startDate: OLD }])(
+    '尚未进入日结的币批次已有观察仍允许调整 %j，不释放其他批次或改写历史', async patch => {
+      const s = setup({ activation: NEXT, observation: true }); s.saved.push(proof(PREV, OLD));
+      const frozen = JSON.stringify(s.saved);
+      await s.observation(patch);
+      expect(s.tx.commit).toHaveBeenCalledTimes(1); expect(JSON.stringify(s.saved)).toBe(frozen);
+    });
+  it('尚未生效币批次已有关闭的观察配置不阻止补充真实分配', async () => {
+    const s = setup({ activation: NEXT, existing: false, observation: true });
+    s.state.observation.enabled = 0; s.saved.push(proof(PREV, OLD));
+    await s.allocation(); expect(s.tx.commit).toHaveBeenCalledTimes(1);
+  });
+  it('同一新币批次第一次保存后仍可继续补充分配', async () => {
+    const s = setup({ activation: NEXT, existing: false }); s.saved.push(proof(PREV, OLD));
+    const frozen = JSON.stringify(s.saved);
+    await s.allocation({ quantity: 0.5 }); await s.allocation({ quantity: 0.75 });
+    expect(s.state.participation.remaining_quantity).toBe(0.75);
+    expect(s.tx.commit).toHaveBeenCalledTimes(2); expect(JSON.stringify(s.saved)).toBe(frozen);
+  });
+  it.each(['source', 'proof', 'write'])('新批次已有分配跨15:05的%s读取或写入仍允许，前提是生效日尚未到期', async crossAt => {
+    now('15:04:59.999'); const s = setup({ activation: NEXT, crossAt }); s.saved.push(proof(PREV, OLD));
+    await s.allocation(); expect(s.tx.commit).toHaveBeenCalledTimes(1);
+  });
+  it('到了新批次的首个日结截止，已有分配仍必须等待该日完整快照', async () => {
+    now('15:05:00.000', NEXT); const s = setup({ activation: NEXT });
+    await denied(s, () => s.allocation());
+  });
+  it('尚未生效批次已有分配跨首个截止时必须回滚，不能沿用新批次豁免', async () => {
+    now('15:04:59.999'); const s = setup({ crossAt: 'write' }), before = JSON.stringify(s.state);
+    await expect(s.allocation()).rejects.toThrow(PENDING);
+    expect(JSON.stringify(s.state)).toBe(before); expect(s.tx.commit).not.toHaveBeenCalled();
+    expect(s.tx.rollback).toHaveBeenCalledTimes(1);
+  });
+  it('尚未生效批次已有分配也不能绕过损坏的既有快照证据', async () => {
+    const s = setup({ activation: NEXT }); s.saved.push({ ...proof(PREV, OLD), payload: '{}' });
+    await denied(s, () => s.allocation());
+  });
   it('仅把startDate设为未来不是新批次豁免', async () => {
     const s = setup({ existing: false }); await denied(s, () => s.allocation({ startDate: NEXT }));
   });
@@ -232,6 +282,7 @@ describe('排序内存修复专项：真实guard/handler离线证据完整性', 
     const s = setup(); s.saved.push(proof()); await s.tx.beginTransaction();
     const recheck = await guardCryptoPortfolioAllocationWrite(s.tx, {
       ledgerId: 37, categoryId: 81, lotId: 1, symbol: BTC, hasExistingConfiguration: true,
+      willDeleteParticipation: false,
     });
     await recheck();
     const queries = s.sqls.filter(q => q.sql.includes('FROM ledger_crypto_portfolio_daily_snapshots'));
