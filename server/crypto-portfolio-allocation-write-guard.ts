@@ -7,7 +7,7 @@ export const CRYPTO_ALLOCATION_HISTORY_PENDING = '15:05快照尚未完成，暂�
 const reject = (): never => { throw new Error(CRYPTO_ALLOCATION_HISTORY_PENDING); };
 const missingTable = (error: any) => error?.code === 'ER_NO_SUCH_TABLE' || error?.errno === 1146;
 
-type WriteScope = { ledgerId: number; categoryId: number; lotId: number; symbol: string; hasExistingConfiguration: boolean };
+type WriteScope = { ledgerId: number; categoryId: number; lotId: number; symbol: string; hasExistingConfiguration: boolean; willDeleteParticipation: boolean };
 const record = (value: any): boolean => !!value && typeof value === 'object' && !Array.isArray(value);
 function savedProof(row: any, scope: WriteScope, latest: string): boolean {
   if (Number(row.ledger_id) !== scope.ledgerId || Number(row.category_id) !== scope.categoryId
@@ -73,9 +73,11 @@ export async function guardCryptoPortfolioAllocationWrite(conn: any, scope: Writ
       if (saved.some(row => !savedProof(row, scope, latest))) reject();
       const dates = [...sourceDates, ...saved.map(row => row.activation_date)].sort();
       const activation = dates[0];
-      // Only a genuinely new, not-yet-effective crypto lot cannot alter any old day.
-      const newFutureLot = !scope.hasExistingConfiguration && !!target && target.effective_date > latest;
-      if (activation && activation <= latest && !newFutureLot) {
+      // A physical crypto lot not yet included in any due daily snapshot cannot alter an old day.
+      // Its first save does not settle it: existing allocations/observations may still be adjusted.
+      // Deleting an existing participation ID can invalidate captured historical identity evidence.
+      const unsettledCryptoLot = !!target && target.effective_date > latest && !scope.willDeleteParticipation;
+      if (activation && activation <= latest && !unsettledCryptoLot) {
         const published = new Set(saved.map(row => row.snapshot_date));
         for (let date = activation; date <= latest; date = shiftStockSessionDate(date, 1)) {
           if (!published.has(date)) reject();

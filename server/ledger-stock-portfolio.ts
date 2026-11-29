@@ -5389,6 +5389,7 @@ export async function setStockLotObservation(input: {
     const recheckCryptoHistory = await guardCryptoPortfolioAllocationWrite(tx, {
       ledgerId: access.ledgerId, categoryId: access.categoryId, lotId: input.lotId,
       symbol: String(lot.symbol), hasExistingConfiguration: !!existing || !!participation,
+      willDeleteParticipation: false,
     });
     if (input.enabled && participation) {
       const released = releaseStockParticipationForObservation({
@@ -5524,6 +5525,7 @@ export async function setStockLotParticipation(input: {
     const recheckCryptoHistory = await guardCryptoPortfolioAllocationWrite(tx, {
       ledgerId: access.ledgerId, categoryId: access.categoryId, lotId: input.lotId,
       symbol: String(lot.symbol), hasExistingConfiguration: !!existing || hasObservationConfiguration,
+      willDeleteParticipation: !!existing && portfolioQuantityIsEmpty(lot.symbol, quantity),
     });
     const rules = await readStockLotDownsideRules(tx, access.ledgerId, access.categoryId, true);
     const activeRule = selectStockLotDownsideRule(rules, input.lotId, new Date());
