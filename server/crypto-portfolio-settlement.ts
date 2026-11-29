@@ -26,6 +26,7 @@ import { stockUserDownsideRules, isStockUserDownsideExemptSelection } from './sh
 import { readStockTransferClosures } from './stock-participation-transfer';
 import { stockTransferHistoryIndex } from './shared/stock-transfer-history';
 import { processStockLotDownsideAutoQuote } from './stock-lot-downside-auto-trigger';
+import { readCryptoPublishedAnchorEvidence, readCryptoPublishedPauseQuotes } from './crypto-portfolio-published-anchor';
 const LEDGER_ID = 37;
 const POLICY = CRYPTO_PORTFOLIO_POLICY_VERSION;
 const STOCK_POLICY = 'cn-day-us-overnight-1505-v1';
@@ -212,6 +213,19 @@ async function savedUsdFx(conn: any, categoryId: number, anchor: string): Promis
   } catch (error) { if (missingTable(error)) return null; throw error; }
 }
 
+/** Raw immutable publication evidence only. Never derives PnL, writes an archive or fetches prices. */
+async function savedCryptoStockAnchor(conn: any, categoryId: number, anchor: string, pauseRequests: readonly { symbol: string; priceDate: string }[]) {
+  try {
+    const [rows] = await conn.execute(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots
+      WHERE ledger_id=? AND category_id=? AND snapshot_date=? AND policy_version=?`, [LEDGER_ID, categoryId, anchor, POLICY]);
+    const scope = { ledgerId: LEDGER_ID, categoryId, anchor };
+    return { ...readCryptoPublishedAnchorEvidence(rows, scope), pauseQuotes: readCryptoPublishedPauseQuotes(rows, scope, pauseRequests) };
+  } catch (error) {
+    if (missingTable(error)) return { usdCnyClose: null, stockQuotes: [], pauseQuotes: [] };
+    throw error;
+  }
+}
+
 async function legacyBaseline(conn: any, categoryId: number, activationDate: string, history: Awaited<ReturnType<typeof readHistory>>, quotes: CryptoCalendarQuote[]) {
   const date = previousStockMarketSession(activationDate, 'A');
   if (!date) return null;
@@ -322,15 +336,28 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
       if (!activationDate || snapshotDate < activationDate) { await tx.rollback(); started = false; result.skipped++; continue; }
       const history = await readHistory(tx, categoryId), dates = cryptoPortfolioStockAnchor(snapshotDate);
       if (!dates) throw new Error('missing_stock_anchor');
-      const stockProofs = await savedStockProofs(tx, categoryId);
+      const pauseRequests = [...history.participations, ...history.observations].flatMap(item => {
+        if (!item.pauseDate || !isStockSessionDate(item.pauseDate)) return [];
+        const symbol = history.lots.find(lot => lot.id === item.lotId)?.symbol, market = parsePortfolioInstrument(symbol)?.market;
+        if (!symbol || !market || item.pauseDate >= dates[market]) return [];
+        const priceDate = market === 'CRYPTO' || isStockMarketSession(item.pauseDate, market) ? item.pauseDate : previousStockMarketSession(item.pauseDate, market);
+        return priceDate ? [{ symbol, priceDate }] : [];
+      });
+      // An activated crypto tag no longer writes the stock-policy archives. On non-A days
+      // reuse its already-frozen A/overnight-US evidence, not current securities or old crypto prices.
+      // On a new A session the prior natural-day row supplies ONLY exact paused prices.
+      const evidenceDate = dates.A < snapshotDate ? dates.A : shiftStockSessionDate(snapshotDate, -1);
+      const publishedAnchor = dates.A < snapshotDate || pauseRequests.length ? await savedCryptoStockAnchor(tx, categoryId, evidenceDate, pauseRequests)
+        : { usdCnyClose: null, stockQuotes: [], pauseQuotes: [] };
+      const stockProofs = [...await savedStockProofs(tx, categoryId), ...(dates.A < snapshotDate ? publishedAnchor.stockQuotes : [])];
       const symbols = [...Array.from(new Set(history.lots.filter(l => l.openedDate && l.openedDate <= dates[parsePortfolioInstrument(l.symbol)!.market]).map(l => l.symbol)))];
       // Include paused scopes' exact historical date; the payload builder refuses current-price fallback.
-      const quoteDates = new Set([snapshotDate, ...Array.from(history.participations.map(p => p.pauseDate)), ...Array.from(history.observations.map(o => o.pauseDate))].filter(isStockSessionDate));
+      const quoteDates = new Set([snapshotDate, ...pauseRequests.filter(p => isCryptoPortfolioSymbol(p.symbol)).map(p => p.priceDate)]);
       const cryptoSymbols = symbols.filter(isCryptoPortfolioSymbol), stockSymbols = symbols.filter(s => !isCryptoPortfolioSymbol(s));
-      const quotes: CryptoCalendarQuote[] = [...Array.from(stockProofs)];
+      const quotes: CryptoCalendarQuote[] = [...Array.from(stockProofs), ...publishedAnchor.pauseQuotes];
       const hasUsdt = cryptoSymbols.length > 0, hasUsd = symbols.some(s => parsePortfolioInstrument(s)?.currency === 'USD');
       // Read once on this transaction, including crypto-only scopes: weekend bridge needs the saved A anchor.
-      const savedUsd = hasUsdt || hasUsd ? await savedUsdFx(tx, categoryId, dates.A) : null;
+      const savedUsd = hasUsdt || hasUsd ? await savedUsdFx(tx, categoryId, dates.A) ?? (dates.A < snapshotDate ? publishedAnchor.usdCnyClose : null) : null;
       let usdFlight: Promise<StockUsdCnyClosePoint | null> | null = null;
       const getUsdClose = () => usdFlight ??= savedUsd ? Promise.resolve(savedUsd)
         : fetchStockUsdCnyAtClose(dates.A).then(point => validateCryptoUsdCnyClosePoint(point, dates.A), () => null);
@@ -341,8 +368,10 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
       const cryptoPromise = (async () => {
         for (const date of Array.from([...Array.from(quoteDates)].sort())) {
           if (date > snapshotDate) continue;
-          for (let offset = 0; offset < cryptoSymbols.length; offset += 50) {
-            const fetched = await fetchCryptoPortfolioCloseQuotes(cryptoSymbols.slice(offset, offset + 50), date);
+          const missing = cryptoSymbols.filter(symbol => (date === snapshotDate || pauseRequests.some(p => p.symbol === symbol && p.priceDate === date))
+            && !quotes.some(q => q.symbol === symbol && isCryptoCalendarCloseQuote(q, date)));
+          for (let offset = 0; offset < missing.length; offset += 50) {
+            const fetched = await fetchCryptoPortfolioCloseQuotes(missing.slice(offset, offset + 50), date);
             for (const [symbol, quote] of Array.from(Object.entries(fetched))) quotes.push({ ...quote, symbol });
           }
         }
