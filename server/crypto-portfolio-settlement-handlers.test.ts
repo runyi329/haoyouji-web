@@ -15,6 +15,7 @@ vi.mock('./crypto-portfolio-fx', () => ({ fetchCryptoUsdtCnyAtClose: mocks.fx })
 vi.mock('./stock-usd-cny-rate', () => ({ fetchStockUsdCnyAtClose: vi.fn(async () => null) }));
 vi.mock('./stock-unified-close-quotes', async original => ({ ...(await original<any>()), fetchOvernightUnifiedCloseQuotes: vi.fn(async () => ({})), fetchUnifiedCloseQuotes: vi.fn(async () => ({})) }));
 vi.mock('./stock-calendar-result-cache', () => ({ decodeStockCalendarResult: (value: string) => JSON.parse(value), markStockCalendarResultDirty: mocks.dirty }));
+vi.mock('./stock-participation-transfer', () => ({ readStockTransferClosures: vi.fn(async () => []) }));
 import { publishCryptoPortfolioSnapshots, readCryptoPortfolioCalendar, getCryptoPortfolioActivationDate } from './crypto-portfolio-settlement';
 
 const BTC = 'CRYPTO:BTC-USDT', ACTIVATED = '2026-11-14';
@@ -33,6 +34,7 @@ function actualFunctions(names: string[], deps: Record<string, any>) {
 const common = () => ({ ...instruments, ...policy, ...sessions, ...downside, EPSILON: 1e-7, STOCK_LEDGER_ID: 37, STOCK_TRADE_FEE_RATE: 0.001,
   readStockLotDownsideRules: vi.fn(async () => []), readStockLotDownsideSales: vi.fn(async () => []),
   readStockLotDownsideMemberEpochs: vi.fn(async () => []),
+  assertStockTransferAllocationMutable: vi.fn(async () => {}),
   ensureStockCalendarResultTable: vi.fn(), ensureLedgerStockPortfolioTables: vi.fn(), markStockCalendarResultDirty: mocks.dirty,
   invalidateMemberStockReadCaches: vi.fn(), queueStockCalendarResultRebuild: vi.fn(),
   assertStockTagAccess: vi.fn(async (ledgerId: number, categoryId: number) => {
@@ -81,6 +83,8 @@ function db(symbol = BTC, securities = false) {
       }
       if (sql.includes('SELECT id, event_type, status, quantity, symbol')) return [params[1] === 37 && params[2] === 81 ? [{ ...event }] : []];
       if (sql.includes('SELECT id, event_type, status FROM ledger_stock_events')) return [[{ id: 10, event_type: 'buy', status: openingActive ? 'active' : 'voided' }]];
+      if (sql.includes('SELECT id FROM ledger_stock_lots WHERE id=?')) return [[{ id: 1 }]];
+      if (sql.includes('SELECT id AS lot_id FROM ledger_stock_lots WHERE opened_event_id=?')) return [[{ lot_id: 1 }]];
       if (sql.includes('SELECT lot_id, SUM(quantity)')) return [[{ lot_id: 1, quantity: 1 }]];
       if (sql.includes('SELECT DATE_FORMAT(opened_at')) return [[{ opened_at: '2026-11-14 14:00:00' }]];
       if (sql.includes('SELECT COUNT(*) AS count')) return [[{ count: 0 }]];

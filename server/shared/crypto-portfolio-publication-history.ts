@@ -8,6 +8,7 @@ import {
 } from './crypto-portfolio-calendar';
 import { cryptoDecimal } from './crypto-portfolio-decimal';
 import type { MemberCalendarSnapshot } from './stock-member-calendar';
+import { stockTransferHistoryIndex } from './stock-transfer-history';
 
 /** SELECT-only, immutable registration evidence. Execution/business dates are NOT registration proof. */
 export type CryptoPublicationHistoryProofs = {
@@ -127,8 +128,49 @@ export function buildLegacyCryptoPublicationHistory(input: CryptoPublicationHist
     // A physical lot can predate publication while a member's first assignment is later.
     // Immutable assignment registration proves absence even for a backdated business start.
     // Unknown timestamps are retained for the fail-closed guards; publishedAt is inclusive.
-    const ps = source.participations.filter(p => keptLots.has(p.lotId)
-      && !(time(p.assignedAt) > published));
+    const allTransferClosures = source.transferClosures ?? [];
+    const transfersByP = new Map<number, typeof allTransferClosures[number][]>();
+    const incomingByP = new Map<number, typeof allTransferClosures[number][]>();
+    for (const c of allTransferClosures) {
+      const outgoing = transfersByP.get(c.participationId) ?? [];
+      outgoing.push(c); transfersByP.set(c.participationId, outgoing);
+      const incoming = incomingByP.get(c.recipientParticipationId) ?? [];
+      incoming.push(c); incomingByP.set(c.recipientParticipationId, incoming);
+    }
+    // Validate the append-only evidence BEFORE filtering it. An invalid late transfer cannot
+    // launder a changed entry/identity or justify restoration merely by carrying a late date.
+    // Per-segment validation also preserves the existing whole-user isolation policy.
+    const unknownTransferIds = new Set<number>();
+    for (const p of source.participations) {
+      const rows = [...(transfersByP.get(p.id) ?? []), ...(incomingByP.get(p.id) ?? [])];
+      if (!rows.length) continue;
+      try {
+        stockTransferHistoryIndex(rows, [{ ...p, symbol: allLots.get(p.lotId)?.symbol ?? '',
+          startDate: p.startDate ?? allLots.get(p.lotId)?.openedDate ?? null }]);
+        if ((incomingByP.get(p.id) ?? []).some(c => time(p.assignedAt) !== time(c.effectiveAt)
+          || p.startDate !== new Date(time(c.effectiveAt) + 8 * 60 * 60_000).toISOString().slice(0, 10)))
+          throw new Error('unverifiable_transfer_recipient_registration');
+      } catch {
+        // Both sides rely on the same event; a malformed new receiver cannot prove an
+        // outgoing restoration, nor can an altered source establish receiver provenance.
+        for (const c of rows) {
+          unknownTransferIds.add(c.participationId); unknownTransferIds.add(c.recipientParticipationId);
+        }
+      }
+    }
+    const provedTransfer = (c: typeof allTransferClosures[number]) =>
+      !unknownTransferIds.has(c.participationId) && !unknownTransferIds.has(c.recipientParticipationId)
+      && Number.isFinite(time(c.effectiveAt));
+    const ps = source.participations.filter(p => {
+      if (!keptLots.has(p.lotId)) return false;
+      if (!(time(p.assignedAt) > published)) return true;
+      const incoming = incomingByP.get(p.id) ?? [];
+      // Transfer receivers are new immutable segments, never an UPDATE of an old receiver id.
+      // Require both event and assignment proof, not just a future business start.
+      return incoming.length > 0 && !incoming.every(c => provedTransfer(c) && time(c.effectiveAt) > published
+        && time(p.assignedAt) === time(c.effectiveAt)
+        && p.startDate === new Date(time(c.effectiveAt) + 8 * 60 * 60_000).toISOString().slice(0, 10));
+    });
     const keptParticipationIds = new Set(ps.map(p => p.id));
     const unknownClosureIds = new Set<number>();
     const removedClosureIds = new Set<typeof source.closures[number]>();
@@ -141,6 +183,9 @@ export function buildLegacyCryptoPublicationHistory(input: CryptoPublicationHist
       if (registered > published || recorded > published) { removedClosureIds.add(closure); return false; }
       return true;
     });
+    const removedTransfers = new Set(allTransferClosures.filter(c => provedTransfer(c) && time(c.effectiveAt) > published));
+    const transferClosures = allTransferClosures.filter(c => !removedTransfers.has(c)
+      && (keptParticipationIds.has(c.participationId) || keptParticipationIds.has(c.recipientParticipationId)));
     const allClosuresByP = new Map<number, typeof source.closures[number][]>();
     for (const c of source.closures) {
       const list = allClosuresByP.get(c.participationId) ?? [];
@@ -151,11 +196,13 @@ export function buildLegacyCryptoPublicationHistory(input: CryptoPublicationHist
       if (!activeLot(p.lotId)) return p; // Physically future lots cannot contaminate an existing member.
       const allClosed = allClosuresByP.get(p.id) ?? [];
       const removed = allClosed.filter(c => removedClosureIds.has(c));
+      const allTransferred = transfersByP.get(p.id) ?? [];
+      const removedTransferred = allTransferred.filter(c => removedTransfers.has(c));
       let conservative = false;
       if (Number.isFinite(p.allocatedQuantity) && Number.isFinite(p.remainingQuantity)
         && p.allocatedQuantity >= 0 && p.remainingQuantity >= 0
-        && allClosed.every(c => Number.isFinite(c.quantity) && c.quantity > 0)) {
-        const fullQuantity = allClosed.reduce((n, c) => n.plus(c.quantity), cryptoDecimal());
+        && [...allClosed, ...allTransferred].every(c => Number.isFinite(c.quantity) && c.quantity > 0)) {
+        const fullQuantity = [...allClosed, ...allTransferred].reduce((n, c) => n.plus(c.quantity), cryptoDecimal());
         conservative = Math.abs(cryptoDecimal(p.remainingQuantity).plus(fullQuantity).minus(p.allocatedQuantity).toNumber())
           <= Math.max(1e-12, Math.abs(p.allocatedQuantity) * Number.EPSILON * 8);
       }
@@ -166,22 +213,29 @@ export function buildLegacyCryptoPublicationHistory(input: CryptoPublicationHist
       });
       const assigned = time(p.assignedAt), updated = time(p.updatedAt);
       let next = p;
-      if (removed.length && conservative && !unknownClosureIds.has(p.id)) {
-        const restored = removed.reduce((n, c) => n.plus(c.quantity), cryptoDecimal(p.remainingQuantity)).toNumber();
+      if ((removed.length || removedTransferred.length) && conservative
+        && !unknownClosureIds.has(p.id) && !unknownTransferIds.has(p.id)) {
+        const restored = [...removed, ...removedTransferred]
+          .reduce((n, c) => n.plus(c.quantity), cryptoDecimal(p.remainingQuantity)).toNumber();
         next = { ...next, remainingQuantity: restored };
       }
       // No arbitrary updatedAt rewind. Assignment is a known pre-update timestamp, not an invented date.
+      // A transfer only decrements remaining and NEVER supplies a source updatedAt rewind proof.
       if (updated >= cutoff && conservative && closureUpdate && !unknownClosureIds.has(p.id)
+        && !unknownTransferIds.has(p.id)
         && Number.isFinite(assigned) && assigned < cutoff && updated >= assigned) {
         next = { ...next, updatedAt: p.assignedAt };
       }
       const start = next.startDate ?? allLots.get(next.lotId)?.openedDate;
       const market = parsePortfolioInstrument(allLots.get(next.lotId)?.symbol ?? '')?.market;
       const businessDate = market === 'CRYPTO' ? date : anchors.A;
-      const trulyFuture = !!start && start > businessDate && assigned >= cutoff && time(next.updatedAt) >= assigned;
-      if (unknownLots.has(p.lotId) || unknownClosureIds.has(p.id) || !conservative
+      const incoming = transferClosures.filter(c => c.recipientParticipationId === p.id);
+      const calendarStart = incoming.reduce((d, c) => !d || c.settlementDate > d ? c.settlementDate : d, start);
+      const trulyFuture = !!calendarStart && calendarStart > businessDate && assigned >= cutoff && time(next.updatedAt) >= assigned;
+      if (unknownLots.has(p.lotId) || unknownClosureIds.has(p.id) || unknownTransferIds.has(p.id) || !conservative
         || !trulyFuture && (!Number.isFinite(assigned) || !Number.isFinite(time(next.updatedAt))
-          || assigned >= cutoff || time(next.updatedAt) >= cutoff)) badMemberIds.add(p.userId);
+          || (incoming.length ? assigned > cutoff || time(next.updatedAt) > cutoff
+            : assigned >= cutoff || time(next.updatedAt) >= cutoff))) badMemberIds.add(p.userId);
       return next;
     });
     const observations = source.observations.filter(o => keptLots.has(o.lotId));
@@ -196,7 +250,8 @@ export function buildLegacyCryptoPublicationHistory(input: CryptoPublicationHist
         || !trulyFuture && (!Number.isFinite(assigned) || !Number.isFinite(updated)
           || assigned >= cutoff || updated >= cutoff)) badObservationIds.add(o.userId);
     }
-    const history: CryptoCalendarHistory = { ...source, lots, sales, participations, closures, observations };
+    const history: CryptoCalendarHistory = { ...source, lots, sales, participations, closures, observations,
+      ...(source.transferClosures !== undefined ? { transferClosures } : {}) };
     const recovered: CryptoPublicationHistory = {
       history, verifiedTotal: false, verifiedMemberIds: [], verifiedObservationIds: [],
     };
@@ -210,6 +265,7 @@ export function buildLegacyCryptoPublicationHistory(input: CryptoPublicationHist
           categoryId: original.categoryId, policyVersion: original.policyVersion,
           activationDate: original.activationDate, snapshotDate: date }, now: new Date(published),
         lots, sales, participations: members, closures, observations: observers,
+        transferClosures,
         quotes: original.quotes, usdtFx: original.fx.usdt, usdFx: original.fx.usd,
         historicalQuotes: rawQuotes.filter(q => Number.isFinite(time(q.updatedAt)) && time(q.updatedAt) <= published),
         downsideRules: beforePublicationRules, downsideMemberEpochs: source.downsideMemberEpochs,

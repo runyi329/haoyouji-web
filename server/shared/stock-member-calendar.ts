@@ -4,6 +4,9 @@ import { latestCryptoPortfolioSnapshotDate } from '../../shared/crypto-portfolio
 import { valueStockLotDownside, countedStockLotPrice, selectStockLotDownsideRule, resolveStockLotDownsideHistoricalRules,
   stockLotDownsideHistoricalEntryProof, stockLotDownsideMemberEntryAt, stockLotDownsideMemberOffset, stockLotDownsidePriceAsOf,
   type StockLotDownsideRule, type StockLotDownsideAudit, type StockLotDownsideMemberEpoch } from '../../shared/stock-lot-downside';
+import type { StockTransferClosure } from '../../shared/stock-participation-transfer';
+import { stockTransferHistoryIndex, stockTransferRecipientEntryProof } from './stock-transfer-history';
+import { isStockUserDownsideExemptSelection } from './stock-user-tag-downside';
 
 const EPSILON = 1e-8;
 const nyCloseFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -14,6 +17,9 @@ export type MemberCalendarParticipation = {
   /** Manual participation business-effective A date, distinct from the physical NY opening date. */
   participationEffectiveDate?: string | null;
   remainingQuantity: number; entryPrice: number;
+  /** Required for transfer segments; absent legacy rows retain their original reconstruction. */
+  allocatedQuantity?: number;
+  userId?: number;
   lotId?: number;
   entryAt?: string;
   assignedAt?: string;
@@ -53,6 +59,8 @@ export type MemberCalendarSnapshot = {
   missingSymbols: string[];
   quoteAsOf: Array<{ symbol: string; priceDate: string; capturedAt: string; source: string; carried: boolean }>;
   downsideRuleAudit?: StockLotDownsideAudit[];
+  /** Derived frozen transfer component, so daily FX never retranslates locked CNY. */
+  transferRealizedPnl?: { cny: number; nativePnl: { CNY: number; USD: number; USDT?: number } };
 };
 
 export function memberCalendarMarket(symbol: string): 'A' | 'US' {
@@ -81,6 +89,7 @@ export function isTrustedMemberCalendarClose(quote: MemberCalendarQuote): boolea
 /** Pure reconstruction. A_D uses A_D + the last completed NY session strictly before D. */
 export function buildMemberStockCalendar(input: {
   participations: readonly MemberCalendarParticipation[]; closures: readonly MemberCalendarClosure[];
+  transferClosures?: readonly StockTransferClosure[];
   quotes: readonly MemberCalendarQuote[]; fx: readonly MemberCalendarFx[];
   candidateDates?: readonly string[]; now?: Date;
   /** Strict requested A dates, plus their immediate prior session for daily differences. */
@@ -95,6 +104,7 @@ export function buildMemberStockCalendar(input: {
   const downsideRules = resolveStockLotDownsideHistoricalRules({ rules: input.downsideRules ?? [], now,
     lots: input.participations.filter(p => p.openedAt && p.physicalUnitCost !== undefined).map(p => ({
       lotId: p.lotId ?? p.id, symbol: p.symbol, openedAt: p.openedAt!, unitCost: p.physicalUnitCost! })), quotes: historicalQuotes });
+  const transferEntries = new Map<number, string>();
   const entryProofs = new Map<string, ReturnType<typeof stockLotDownsideHistoricalEntryProof>>();
   const priceDates = new Map<string, string>();
   const priceAt = (symbol: string, date: string) => {
@@ -103,7 +113,16 @@ export function buildMemberStockCalendar(input: {
     return priceDates.get(key)!;
   };
   const memberOffset = (item: MemberCalendarParticipation, asOf: string, participationAsOf: string = asOf) => {
+    if (isStockUserDownsideExemptSelection(input.downsideRules ?? [])) return 0;
     if (!item.assignedAt) return undefined;
+    const transferEntryAt = transferEntries.get(item.id);
+    if (transferEntryAt) {
+      return stockLotDownsideMemberOffset({ lotId: item.lotId ?? item.id, participationId: item.id,
+        assignedAt: item.assignedAt, startDate: item.startDate, rules: downsideRules,
+        epochs: (input.downsideMemberEpochs ?? []).filter(epoch => epoch.participationId === item.id
+          && epoch.lotId === item.lotId && epoch.userId === item.userId), asOf, participationAsOf,
+        entryRawPrice: item.entryPrice, entryQuoteAsOf: transferEntryAt });
+    }
     const entryAt = stockLotDownsideMemberEntryAt(item.assignedAt, item.startDate);
     if (selectStockLotDownsideRule(downsideRules, item.lotId ?? item.id, entryAt)?.baselineSource === 'owner_threshold') {
       return stockLotDownsideMemberOffset({ lotId: item.lotId ?? item.id, participationId: item.id,
@@ -148,6 +167,17 @@ export function buildMemberStockCalendar(input: {
     const list = closuresById.get(closure.participationId) ?? [];
     list.push(closure); closuresById.set(closure.participationId, list);
   }
+  let invalidTransferHistory = false;
+  let transfers: ReturnType<typeof stockTransferHistoryIndex> = { outgoing: new Map(), incoming: new Map() };
+  try {
+    transfers = stockTransferHistoryIndex(input.transferClosures ?? [], input.participations);
+    for (const item of input.participations) {
+      if (!transfers.incoming.has(item.id)) continue;
+      const entryAt = stockTransferRecipientEntryProof(input.transferClosures ?? [], item);
+      if (entryAt) transferEntries.set(item.id, entryAt);
+    }
+  }
+  catch { invalidTransferHistory = true; }
   const snapshots: MemberCalendarSnapshot[] = [];
   // An actually empty prior scope needs no quote/FX. Unknown dates or existing shares never imply zero.
   const wasKnownEmpty = (priorA: string | null): boolean => {
@@ -160,6 +190,8 @@ export function buildMemberStockCalendar(input: {
       if (!opening || !isStockSessionDate(opening)
         || (effective !== undefined && (!effective || !isStockSessionDate(effective)))) return false;
       const cutoff = memberCalendarMarket(item.symbol) === 'US' ? priorUs : priorA;
+      const incoming = transfers.incoming.get(item.id) ?? [];
+      if (incoming.length && incoming.reduce((d, c) => c.settlementDate > d ? c.settlementDate : d, item.startDate) > priorA) continue;
       if ((!effective || effective <= priorA) && opening <= cutoff) return false;
     }
     return input.closures.every(closure => {
@@ -172,8 +204,17 @@ export function buildMemberStockCalendar(input: {
     if (now.getTime() < getUnifiedStockClosePublishAt(date).getTime()) continue;
     const usCutoff = getOvernightUsSessionDate(date);
     if (!usCutoff) continue;
-    let invalidHistory = false;
+    let invalidHistory = invalidTransferHistory;
     const started = input.participations.filter(item => {
+      if (transfers.incoming.has(item.id)) {
+        // A receiver is a new segment even on an old physical US lot.
+        const calendarStart = transfers.incoming.get(item.id)!.reduce((d, c) => c.settlementDate > d ? c.settlementDate : d, item.startDate);
+        if (calendarStart > date) return false;
+        const assigned = Date.parse(item.assignedAt ?? '');
+        if (!Number.isFinite(assigned) || assigned > getUnifiedStockClosePublishAt(date).getTime()) {
+          invalidHistory = true; return false;
+        }
+      }
       const effectiveDate = item.participationEffectiveDate;
       if (effectiveDate && isStockSessionDate(effectiveDate) && effectiveDate > date) return false;
       const start = item.historyStartDate === undefined ? item.startDate : item.historyStartDate;
@@ -187,6 +228,7 @@ export function buildMemberStockCalendar(input: {
     const downsideRuleAudit: StockLotDownsideAudit[] = [];
     let cost = 0, marketValue = 0, realized = 0, fxMissing = false;
     const nativeCost = { CNY: 0, USD: 0 }, nativeMarket = { CNY: 0, USD: 0 }, nativeRealized = { CNY: 0, USD: 0 };
+    const nativeFrozen = { CNY: 0, USD: 0 }; let frozenCny = 0, hasFrozenTransfers = false;
     const positions = new Set<string>();
     const hasUsd = started.some(item => memberCalendarMarket(item.symbol) === 'US');
     const fxRow = hasUsd ? fxByDate.get(date) : undefined;
@@ -198,12 +240,19 @@ export function buildMemberStockCalendar(input: {
       const cutoff = market === 'US' ? usCutoff : date;
       const asOf = item.pauseDate && item.pauseDate < cutoff ? item.pauseDate : cutoff;
       const closures = closuresById.get(item.id) ?? [];
+      const transferClosures = transfers.outgoing.get(item.id) ?? [];
       if (!Number.isFinite(item.remainingQuantity) || item.remainingQuantity < 0 || !Number.isFinite(item.entryPrice)
         || (item.pauseDate && !isStockSessionDate(item.pauseDate))
         || closures.some(row => !isStockSessionDate(row.closeDate) || !Number.isFinite(row.quantity) || row.quantity < 0 || !Number.isFinite(row.salePrice)
           || (row.closeDate <= cutoff && row.countedSalePrice === null))) invalidHistory = true;
+      if (transferClosures.length || transfers.incoming.has(item.id)) {
+        const allClosed = closures.reduce((n, c) => n + c.quantity, 0) + transferClosures.reduce((n, c) => n + c.quantity, 0);
+        if (item.allocatedQuantity === undefined || !Number.isFinite(item.allocatedQuantity) || item.allocatedQuantity <= 0
+          || Math.abs(item.remainingQuantity + allClosed - item.allocatedQuantity) > EPSILON) invalidHistory = true;
+      }
       // Restore shares sold after this market's price cutoff, not after the A publication date.
-      const quantity = item.remainingQuantity + closures.filter(row => row.closeDate > cutoff).reduce((sum, row) => sum + row.quantity, 0);
+      const quantity = item.remainingQuantity + closures.filter(row => row.closeDate > cutoff).reduce((sum, row) => sum + row.quantity, 0)
+        + transferClosures.filter(row => row.settlementDate > date).reduce((sum, row) => sum + row.quantity, 0);
       const multiplier = market === 'US' ? fxRate ?? 0 : 1;
       // A pause freezes open-share valuation, but is not itself a sale.
       const currency = market === 'US' ? 'USD' : 'CNY';
@@ -211,6 +260,11 @@ export function buildMemberStockCalendar(input: {
         const counted = countedClosurePrice(item, closure);
         if (counted === null) { invalidHistory = true; continue; }
         nativeRealized[currency] += closure.quantity * (item.entryPrice - counted);
+      }
+      for (const closure of transferClosures.filter(row => row.settlementDate <= date)) {
+        nativeRealized[currency] += closure.countedRealizedPnl;
+        nativeFrozen[currency] += closure.countedRealizedPnl;
+        frozenCny += closure.countedRealizedPnlCny; hasFrozenTransfers = true;
       }
       if (quantity <= EPSILON) continue;
       positions.add(item.symbol);
@@ -232,7 +286,7 @@ export function buildMemberStockCalendar(input: {
       const key = `${item.symbol}:${quote.priceDate}`;
       quoteAsOf.set(key, { symbol: item.symbol, priceDate: quote.priceDate, capturedAt: quote.capturedAt, source: quote.source, carried: quote.priceDate !== date });
     }
-    realized = nativeRealized.CNY + (fxRate ?? 0) * nativeRealized.USD;
+    realized = nativeRealized.CNY - nativeFrozen.CNY + (fxRate ?? 0) * (nativeRealized.USD - nativeFrozen.USD) + frozenCny;
     const ready = !missingSymbols.size && !fxMissing && !invalidHistory;
     const previousDate = previousStockMarketSession(date, 'A');
     const previous = snapshots.find(row => row.snapshotDate === previousDate);
@@ -244,14 +298,16 @@ export function buildMemberStockCalendar(input: {
     const previousKnownEmpty = !previous && wasKnownEmpty(previousDate);
     const dailyPnlReady = ready && (previousKnownEmpty || (!!previous?.ready && previous.totalPnl !== null));
     const previousNative = previous?.nativePnl ?? { CNY: null, USD: null };
+    const previousFrozen = previous?.transferRealizedPnl;
     const stockDailyPnl = dailyPnlReady && nativePnl.CNY !== null && nativePnl.USD !== null
-      ? nativePnl.CNY - (previousKnownEmpty ? 0 : previousNative.CNY ?? 0)
-        + (nativePnl.USD - (previousKnownEmpty ? 0 : previousNative.USD ?? 0)) * fxRate!
+      ? nativePnl.CNY - nativeFrozen.CNY - (previousKnownEmpty ? 0 : (previousNative.CNY ?? 0) - (previousFrozen?.nativePnl.CNY ?? 0))
+        + (nativePnl.USD - nativeFrozen.USD - (previousKnownEmpty ? 0 : (previousNative.USD ?? 0) - (previousFrozen?.nativePnl.USD ?? 0))) * fxRate!
+        + frozenCny - (previousKnownEmpty ? 0 : previousFrozen?.cny ?? 0)
       : null;
     const fxDailyPnl = !dailyPnlReady ? null
       : (!hasUsd ? 0
         : (!previousKnownEmpty && previous && nativePnl.USD !== null && previousNative.USD !== null && previous.usdCnyRate !== null
-          ? previousNative.USD * (fxRate! - previous.usdCnyRate) : 0));
+          ? (previousNative.USD - (previousFrozen?.nativePnl.USD ?? 0)) * (fxRate! - previous.usdCnyRate) : 0));
     snapshots.push({
       sourceDates: { A: date, US: usCutoff },
       snapshotDate: date, historical: true, ready, priced: ready, status: ready ? 'ready' : 'pending_verification',
@@ -264,6 +320,7 @@ export function buildMemberStockCalendar(input: {
       fxSource: hasUsd && !fxMissing ? fxRow?.source ?? null : null,
       fxLockedAt: hasUsd && !fxMissing ? fxRow?.lockedAt ?? null : null,
       missingSymbols: Array.from(missingSymbols).sort(), quoteAsOf: Array.from(quoteAsOf.values()),
+      ...(hasFrozenTransfers ? { transferRealizedPnl: { cny: frozenCny, nativePnl: { ...nativeFrozen } } } : {}),
       ...(downsideRuleAudit.length ? { downsideRuleAudit } : {}),
     });
   }

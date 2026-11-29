@@ -101,6 +101,7 @@ function harness(options: Options = {}) {
     assertStockTagAccess: access, ensureStockCalendarResultTable: ensure, getDbTransactionConnection: getTx,
     stockObservationTableExists: async () => options.observationTable !== false,
     readStockLotDownsideRules: async () => [],
+    assertStockTransferAllocationMutable: async () => {},
     markStockCalendarResultDirty: dirty, invalidateMemberStockReadCaches: invalidate, queueStockCalendarResultRebuild: rebuild,
   });
   const originalTime = options.crypto ? subject.toBeijingWallClockIso(event.actual_traded_at) : subject.toIso(event.actual_traded_at);

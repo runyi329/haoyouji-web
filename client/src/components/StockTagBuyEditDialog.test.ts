@@ -74,6 +74,8 @@ function harness(options: { order?: Record<string, any> | null; categoryId?: num
   const mutation = { mutate: vi.fn(), isPending: false };
   let mutationOptions: any;
   const invalidates = Object.fromEntries(queryNames.map(name => [name, vi.fn().mockResolvedValue(undefined)]));
+  const aiInvalidate = vi.fn().mockResolvedValue(undefined);
+  const matrixReset = vi.fn().mockResolvedValue(undefined);
   const forbiddenSearch = vi.fn(() => { throw new Error('Buy edit must not search or switch instruments'); });
   const forbiddenCreate = vi.fn(() => { throw new Error('Buy edit must not create/void/correct orders'); });
   const props: any = { categoryId: 90250, order: order(), canEdit: true, readOnlyPreview: false, ...options, onClose: vi.fn() };
@@ -92,8 +94,9 @@ function harness(options: { order?: Record<string, any> | null; categoryId?: num
     },
     toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
     trpc: {
-      useUtils: () => ({ ledger: Object.fromEntries(queryNames.map(name => [name, { invalidate: invalidates[name] }])) }),
+      useUtils: () => ({ ledger: { ...Object.fromEntries(queryNames.map(name => [name, { invalidate: invalidates[name], ...(name === 'getStockLotParticipationMatrix' ? { reset: matrixReset } : {}) }])), getMyLedger37AiStockPool: { invalidate: aiInvalidate } } }),
       ledger: {
+        getStockLotParticipationMatrix: { useQuery: () => ({ data: { canEdit: true, members: [], lots: [11, 12].map(id => ({ id, participations: [] })) }, isFetching: false, error: null, refetch: vi.fn() }) },
         updateStockTagBuy: { useMutation: (next: any) => { mutationOptions = next; return mutation; } },
         addStockTagEvent: { useMutation: forbiddenCreate }, correctStockTagEvent: { useMutation: forbiddenCreate },
         updateStockTagSale: { useMutation: forbiddenCreate },
@@ -126,16 +129,17 @@ function harness(options: { order?: Record<string, any> | null; categoryId?: num
   const save = () => button(mutation.isPending ? '保存中…' : '保存修改').props.onClick();
   const values = () => Object.fromEntries(fieldNames.map(name => [name, field(name).props.value]));
   const validReason = () => change('reason', '核对原始成交');
-  const success = () => mutationOptions.onSuccess();
+  const success = () => mutationOptions.onSuccess({}, mutation.mutate.mock.calls.at(-1)?.[0] || {});
   const error = (message: string) => mutationOptions.onError(new Error(message));
   const closeExternally = () => { props.order = null; render(); };
   return { props, scope, render, rawRender, field, change, button, save, values, validReason, success, error,
-    closeExternally, mutation, invalidates, forbiddenSearch, forbiddenCreate, stats: () => ({ renderCount, effectCount }) };
+    closeExternally, mutation, invalidates, aiInvalidate, matrixReset, forbiddenSearch, forbiddenCreate, stats: () => ({ renderCount, effectCount }) };
 }
 function submitScope(patch: Record<string, any> = {}) {
   return { ...instruments, beijingTradeInputTime, parseTradeInputTime, categoryId: 90250, order: order(), canEdit: true,
     readOnlyPreview: false, quantity: '100.125', price: '10.123456', tradedAt: '2026-11-01T00:04', note: originalNote,
     reason: '  核对原成交\n  ', mutation: { mutate: vi.fn(), isPending: false },
+    isViewingAs: false, selectedParticipationIds: [], selectedMembers: [], setConfirmationKey: vi.fn(),
     toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() }, ...patch };
 }
 function runSubmit(scope: Record<string, any>, preview = false) { return actual(ast, 'submit', scope, preview)(); }
@@ -174,7 +178,7 @@ describe('买入订单编辑：真实完整TSX与submit离线回归', () => {
   it('A股/美股/数字币仅用原标的对应币种和股/币单位，不换算原价格', () => {
     for (const [symbol, prefix, unit] of [['600519.SH', '¥', '股'], ['AAPL', 'US$', '股'], ['CRYPTO:BTC-USDT', 'USDT ', '币']]) {
       const h = harness({ order: order({ symbol }) }); const tree = h.render();
-      expect(text(nodes(tree).find(node => node.type === 'label' && node.props.htmlFor === 'buy-edit-price'))).toBe(`买入价格（${prefix}）`);
+      expect(text(nodes(tree).find(node => node.type === 'label' && node.props.htmlFor === 'buy-edit-price'))).toBe(`账户买入价格（${prefix}）`);
       expect(text(nodes(tree).find(node => node.type === 'label' && node.props.htmlFor === 'buy-edit-quantity'))).toBe(`原买入数量（${unit}）`);
       expect(h.field('price').props.value).toBe('10.123456');
     }
@@ -191,7 +195,7 @@ describe('买入订单编辑：真实完整TSX与submit离线回归', () => {
     function visit(node: ts.Node) { if (ts.isCallExpression(node)) calls.push(node.expression.getText(ast)); ts.forEachChild(node, visit); }
     visit(ast);
     expect(calls.filter(name => name.endsWith('.useMutation'))).toEqual(['trpc.ledger.updateStockTagBuy.useMutation']);
-    expect(calls.filter(name => name.endsWith('.useQuery'))).toEqual([]);
+    expect(calls.filter(name => name.endsWith('.useQuery'))).toEqual(['trpc.ledger.getStockLotParticipationMatrix.useQuery']);
   });
   it('已有卖出批次三个成交field disabled，但开仓备注与原因可改并保留成交snapshot', () => {
     const h = harness({ order: order({ hasSales: true }) });
@@ -335,6 +339,9 @@ describe('买入订单编辑：真实完整TSX与submit离线回归', () => {
       expect(h.invalidates[name], name).toHaveBeenCalledOnce();
       expect(h.invalidates[name], name).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 90250 });
     }
+    expect(h.aiInvalidate).toHaveBeenCalledOnce();
+    expect(h.aiInvalidate).toHaveBeenCalledWith();
+    expect(h.matrixReset).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 90250 });
     h.closeExternally(); expect(h.render()).toBeNull(); expect(h.mutation.mutate).toHaveBeenCalledOnce();
   });
   it('onError保留全部草稿/打开状态和原snapshot，不关闭、不invalidate，允许再次提交', () => {
@@ -460,8 +467,9 @@ describe('修改/欠保证金页签隔离', () => {
     expect(nodes(member.rawRender()).some(node => node.props?.id === 'stock-buy-downside-tab')).toBe(false);
     for (const patch of [{ isViewingAs: true }, { allowDownside: false }]) {
       const h = harness(); Object.assign(h.props, patch);
-      expect(nodes(h.render()).some(node => node.props?.id === 'stock-buy-downside-tab')).toBe(false);
-      expect(nodes(h.render()).some(node => node.props?.['data-downside-panel'])).toBe(false);
+      const tree = h.render();
+      expect(tree === null || !nodes(tree).some(node => node.props?.id === 'stock-buy-downside-tab')).toBe(true);
+      expect(tree === null || !nodes(tree).some(node => node.props?.['data-downside-panel'])).toBe(true);
     }
   });
   it('DEV仍禁止原订单保存，仅显式预览回调交给右组件', () => {

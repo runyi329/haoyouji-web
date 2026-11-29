@@ -75,6 +75,12 @@ function fakeDb(categories = [81]) {
       if (sql.includes('FROM ledger_stock_event_lot_allocations a INNER JOIN ledger_stock_events e')) return [futureSale ? [{
         lot_id: 1, symbol, quantity: 1, execution_price: 120, event_quantity: 1, transaction_fee: 0.12,
         actual_traded_at: `${date} 16:00:00`, registered_at: `${date} 16:00:01`, effective_date: '2026-11-15' }] : []];
+      if (sql.includes('FROM ledger_stock_participation_transfer_closures')) {
+        expect(sql).toMatch(/^SELECT\b/);
+        expect(sql).toContain('WHERE ledger_id=? AND category_id=?');
+        expect(params[0]).toBe(37);
+        return [[]];
+      }
       if (sql.includes('FROM ledger_stock_lot_participations p INNER JOIN')) return [[{
         id: 11, lot_id: 1, user_id: 28, allocated_quantity: 1, remaining_quantity: futureSale ? 0 : 1,
         entry_price: altered ? 888 : 100, start_date: date, pause_date: null,

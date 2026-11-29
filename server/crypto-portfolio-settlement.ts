@@ -23,6 +23,8 @@ import { buildLegacyCryptoPublicationHistory, type CryptoPublicationHistoryProof
 import { readUserTagDownsideOverrides } from './user-tag-downside-overrides';
 import { isUserTagDownsideExempt, type UserTagDownsideOverride } from '../shared/user-tag-downside-override';
 import { stockUserDownsideRules, isStockUserDownsideExemptSelection } from './shared/stock-user-tag-downside';
+import { readStockTransferClosures } from './stock-participation-transfer';
+import { stockTransferHistoryIndex } from './shared/stock-transfer-history';
 import { processStockLotDownsideAutoQuote } from './stock-lot-downside-auto-trigger';
 const LEDGER_ID = 37;
 const POLICY = CRYPTO_PORTFOLIO_POLICY_VERSION;
@@ -185,7 +187,8 @@ async function readHistory(conn: any, categoryId: number, knownRules?: readonly 
       entryPrice: sourceNumber(row.entry_price), startDate: row.start_date, pauseDate: row.pause_date ?? null,
       assignedAt: wallIso(row.assigned_at), updatedAt: wallIso(row.updated_at) }));
   } catch (error) { if (!missingTable(error)) throw error; }
-  return { lots, sales, participations, closures, observations, downsideRules, downsideMemberEpochs, userTagDownsideOverrides };
+  const transferClosures = await readStockTransferClosures(conn, LEDGER_ID, categoryId);
+  return { lots, sales, participations, closures, transferClosures, observations, downsideRules, downsideMemberEpochs, userTagDownsideOverrides };
 }
 
 async function savedStockProofs(conn: any, categoryId: number): Promise<CryptoCalendarQuote[]> {
@@ -236,6 +239,20 @@ async function legacyBaseline(conn: any, categoryId: number, activationDate: str
       // prior A+overnight-US snapshot. Do NOT use mutable participation startDate to exempt old lots.
       const actual = Date.parse(lot.actualTradedAt ?? ''), registered = Date.parse(lot.registeredAt ?? '');
       const assigned = Date.parse(p.assignedAt ?? ''), cutoff = cryptoPortfolioCutoffAt(date).getTime();
+      // An append-only receiver has one immutable birth, even if this physical lot is old.
+      // Prove absence BEFORE the whole-member updatedAt guard; a later sale/transfer may
+      // change its remainingQuantity/updatedAt, but never its birth or any original segment.
+      const incoming = history.transferClosures.filter(c => c.recipientParticipationId === p.id);
+      if (incoming.length === 1) {
+        const birth = incoming[0], effective = Date.parse(birth.effectiveAt);
+        try {
+          stockTransferHistoryIndex(incoming, [{ ...p, symbol: lot.symbol }]);
+          if (p.lotId === birth.lotId && p.userId === birth.toUserId
+            && p.allocatedQuantity === birth.quantity && p.entryPrice === birth.transferPrice
+            && assigned === effective && p.startDate === cryptoPortfolioBeijingDate(new Date(effective))
+            && effective >= cutoff && birth.settlementDate > date) return false;
+        } catch { /* Invalid/incomplete birth cannot waive the original strict scope guards. */ }
+      }
       const provenLaterOpening = priorDates && lot.openedDate && lot.openedDate > priorDates[instrument.market]
         && Number.isFinite(actual) && Number.isFinite(registered) && Number.isFinite(assigned)
         && actual > cutoff && registered >= actual && assigned >= registered
@@ -248,6 +265,7 @@ async function legacyBaseline(conn: any, categoryId: number, activationDate: str
       const lot = history.lots.find(l => l.id === p.lotId)!;
       return { id: p.id, symbol: lot.symbol, startDate: p.startDate ?? lot.openedDate ?? '', historyStartDate: lot.openedDate,
         participationEffectiveDate: p.startDate ?? lot.openedDate, pauseDate: p.pauseDate,
+        userId: p.userId, allocatedQuantity: p.allocatedQuantity,
         remainingQuantity: p.remainingQuantity, entryPrice: p.entryPrice, lotId: lot.id,
         entryAt: p.entryAt ?? stockLotDownsideMemberEntryAt(p.assignedAt!, p.startDate ?? lot.openedDate ?? ''), assignedAt: p.assignedAt! };
     }), closures: history.closures.filter(c => ps.some(p => p.id === c.participationId)).map(c => {
@@ -259,6 +277,7 @@ async function legacyBaseline(conn: any, categoryId: number, activationDate: str
       return { ...c, closeDate: c.closeDate ?? '', countedSalePrice: exempt ? c.salePrice : c.countedSalePrice === undefined ? undefined
         : offset === null ? null : c.countedSalePrice - offset };
     }),
+      transferClosures: history.transferClosures,
       quotes: quotes.map(q => ({ ...q, capturedAt: q.updatedAt })), fx: fx ? [{ ...fx }] : [], candidateDates: [date],
       now: cryptoPortfolioCutoffAt(date), downsideRules: rules,
       downsideMemberEpochs: epochs }).find(r => r.snapshotDate === date && r.ready);
