@@ -11,6 +11,7 @@ import { useState, useRef, useEffect } from "react";
 import { getAShareCompletedCutoff } from "@shared/a-share-completed-days";
 import { StockSectionImageDownload, StockSectionImageExportProvider } from "@/components/StockSectionImageDownload";
 import { AI_STOCK_THEME } from "@/lib/ai-stock-theme";
+import StockCheckup from "@/components/StockCheckup";
 
 // ─── 科技金融界面配色；行情红涨绿跌独立保留 ────────────────
 const RED = AI_STOCK_THEME.rise;
@@ -2169,6 +2170,8 @@ export default function StockDetail() {
             </div>
           </div>
         </div>
+        <div style={{ height: 8, background: BG }} />
+        <StockCheckup tsCode={tsCode} canGenerate={Boolean(user)} />
         <div style={{ height: 8, background: BG }} />
         {/* ── 珠盘路卡片 ── */}
         <div className="mt-3" style={{ background: CARD }}>

@@ -15,6 +15,7 @@ export const AI_FEATURE_LABELS: Record<string, string> = {
   "ai_insights":              "客户意见 AI 洞察",
   "recognize_qq_trade":       "QQ 交易图识别",
   "analyze_skin":             "皮肤分析",
+  "stock_checkup":            "AI股伴个股体检",
   "gold_ai_analysis":         "黄金 AI 分析",
   "eth_position_analyze":     "ETH 持仓退出分析",
   "diet_analysis":            "饮食健康分析",
@@ -144,6 +145,7 @@ export async function logAIUsage(params: {
   success?: boolean;
   errorMsg?: string;
   userId?: number;
+  costUsd?: number;
 }): Promise<void> {
   try {
     const conn = await getDbConnection();
@@ -164,10 +166,12 @@ export async function logAIUsage(params: {
     const featureLabel = AI_FEATURE_LABELS[featureKey] ?? featureKey;
 
     // DeepSeek 价格估算：输入 $0.14/M tokens，输出 $0.28/M tokens（deepseek-chat）
-    const costUsd = (promptTokens * 0.00000014) + (completionTokens * 0.00000028);
+    const costUsd = typeof params.costUsd === 'number' && Number.isFinite(params.costUsd) && params.costUsd >= 0
+      ? params.costUsd
+      : (promptTokens * 0.00000014) + (completionTokens * 0.00000028);
 
     await (conn as any).execute(
-      `INSERT INTO ai_usage_logs 
+      `INSERT INTO ai_usage_logs
         (feature_key, feature_label, model, prompt_tokens, completion_tokens, total_tokens, cost_usd, duration_ms, success, error_msg, user_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [featureKey, featureLabel, model, promptTokens, completionTokens, totalTokens, costUsd, durationMs, success ? 1 : 0, errorMsg, userId]

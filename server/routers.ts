@@ -26,6 +26,7 @@ import { getStockLatestQuotes } from "./stock-latest-quotes";
 import { getStockMAMonitor } from "./stock-ma-monitor";
 import { getStockMAMonitorChart } from "./stock-monitor-chart";
 import { getAiRisefall } from "./ai-risefall-service";
+import { createStockCheckupService, StockCheckupError } from "./stock-checkup";
 import { getTushareMarketToken } from "./tushare-market-config";
 import { getAiFearGreedIndex } from "./ai-fear-greed-service";
 import { captureFunderOptionEvidence, getFunderOptionSettlementEvidenceError, buildFunderRegisteredSettlementEvidence, readFunderEvidenceNumber, type FunderSettlementEvidenceScope } from "./shared/funder-settlement-evidence";
@@ -234,6 +235,22 @@ async function assertLedger37RawPresentationRead(ctx: { user: { id: number; role
   const { getLedger37PresentationContext } = await import('./ledger37-ai-presentation');
   const presentation = await getLedger37PresentationContext({ ledgerId: 37, userId: ctx.user.id, systemRole: ctx.user.role, isViewingAs: Boolean(ctx.isViewingAs) });
   if (presentation.aiEnabled && !presentation.canManage) throw new TRPCError({ code: 'FORBIDDEN', message: '37号账本AI视角请使用参与收益页面' });
+}
+
+const stockCheckupService = createStockCheckupService({ getDatabase: getStockMarketConnection });
+async function assertStockCheckupAccess(ctx: { user: { id: number; role?: string }; isViewingAs?: boolean }) {
+  try {
+    const { getLedger37PresentationContext } = await import('./ledger37-ai-presentation');
+    const access = await getLedger37PresentationContext({ ledgerId: 37, userId: ctx.user.id, systemRole: ctx.user.role, isViewingAs: Boolean(ctx.isViewingAs) });
+    if (!access.canManage && !access.aiEnabled) throw new Error('AI_ACCESS_DISABLED');
+  } catch { throw new TRPCError({ code: 'FORBIDDEN', message: '当前身份尚未开通AI股伴体检' }); }
+}
+function stockCheckupResult<T>(read: () => T): T {
+  try { return read(); }
+  catch (error) {
+    if (error instanceof StockCheckupError) throw new TRPCError({ code: error.code, message: error.message });
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '体检服务暂不可用' });
+  }
 }
 
 function asRows(result: any): any[] {
@@ -38530,6 +38547,25 @@ insights 数组每项包含：
       } finally { /* pool auto-manages connections */ }
     }),
   /** 个股详情：基本信息 + 全生命周期涨跌天数 */
+  aiStockCheckupStart: protectedProcedure
+    .input(z.object({ tsCode: z.string().regex(/^\d{6}\.(SH|SZ|BJ)$/), force: z.boolean().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      await assertStockCheckupAccess(ctx);
+      return stockCheckupResult(() => stockCheckupService.start(ctx.user.id, input.tsCode, input.force));
+    }),
+  aiStockCheckupStatus: protectedProcedure
+    .input(z.object({ jobId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      await assertStockCheckupAccess(ctx);
+      return stockCheckupResult(() => stockCheckupService.status(ctx.user.id, input.jobId));
+    }),
+  aiStockCheckupLatest: protectedProcedure
+    .input(z.object({ tsCode: z.string().regex(/^\d{6}\.(SH|SZ|BJ)$/) }))
+    .query(async ({ ctx, input }) => {
+      await assertStockCheckupAccess(ctx);
+      return stockCheckupResult(() => stockCheckupService.latest(ctx.user.id, input.tsCode));
+    }),
+
   aiStockDetail: publicProcedure
     .input(z.object({ tsCode: z.string(), _r: z.number().optional() }))
     .query(async ({ input }) => {

@@ -89,7 +89,7 @@ function prepareSectionClone(source: HTMLElement) {
 }
 
 /** Export only the nearest marked section, preserving the selected period and current expanded state. */
-export function StockSectionImageDownload({ title, marketLabel }: { title: string; marketLabel?: string }) {
+export function StockSectionImageDownload({ title, marketLabel, textOnly = false }: { title: string; marketLabel?: string; textOnly?: boolean }) {
   const identity = useContext(StockExportContext);
   // Whole-market sections can override the provider's selected market without changing the brand.
   const effectiveMarketLabel = identity.marketOverview ? (marketLabel ?? identity.marketLabel)?.trim() : undefined;
@@ -214,9 +214,9 @@ export function StockSectionImageDownload({ title, marketLabel }: { title: strin
         if (section) void generate(section);
         else toast.error('未找到可下载的区域');
       }}
-      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${identity.marketOverview ? 'text-[#61758A] hover:bg-[#EAF2F7]' : 'text-[#AA9080] hover:bg-[#FAF3ED]'} disabled:opacity-50`}
+      className={`inline-flex ${textOnly ? 'min-h-9 border border-[#D7E5EC] px-2.5 text-xs' : 'h-7 w-7'} shrink-0 items-center justify-center rounded-md ${identity.marketOverview ? 'text-[#61758A] hover:bg-[#EAF2F7]' : 'text-[#AA9080] hover:bg-[#FAF3ED]'} disabled:opacity-50`}
     >
-      {generating ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
+      {textOnly ? (generating ? '生成中…' : '下载图片') : generating ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
     </button>
     {preview && createPortal(<div role="dialog" aria-modal="true" aria-label={`${title}图片预览`} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3" onClick={() => setPreview(null)}>
       <div className="mx-auto flex max-h-full min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-xl bg-white" onClick={event => event.stopPropagation()}>
