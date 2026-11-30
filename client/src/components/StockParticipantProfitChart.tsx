@@ -3,6 +3,8 @@ import { useState } from 'react';
 export type ParticipantStockProfit = {
   stockName: string;
   pnl: number | null;
+  /** R1范围合计专用；单股/图形仍用pnl，缺字段兼容原展示。 */
+  countedPnl?: number | null;
   status: 'active' | 'closed';
 };
 
@@ -43,11 +45,12 @@ export default function StockParticipantProfitChart({ rows }: { rows: Participan
   const origin = range > 0 ? negativeMax / range * 100 : 0;
   const compositionTotal = groups.reduce((sum, group) => sum + Math.abs(group.pnl || 0), 0);
   const scopeLabel = scopes.find(item => item.id === scope)!.label;
-  // 与当前可见的同名合并行一致；未知盈亏不当成0，也不借用其他标签的金额。
-  const totals = groups.some(group => group.pnl === null) ? { profit: null, loss: null, net: null } : {
-    profit: groups.reduce((sum, group) => sum + Math.max(0, group.pnl!), 0),
-    loss: groups.reduce((sum, group) => sum + Math.min(0, group.pnl!), 0),
-    net: groups.reduce((sum, group) => sum + group.pnl!, 0),
+  // R1单股raw与范围counted合计分开；0/null不回退，其他调用保留原口径。
+  const totalValues = rows.filter(row => scope === 'all' || row.status === scope)
+    .map(row => row.countedPnl === undefined ? row.pnl : row.countedPnl);
+  const totals = {
+    net: totalValues.some(value => value === null || !Number.isFinite(value))
+      ? null : totalValues.reduce<number>((sum, value) => sum + value!, 0),
   };
 
   return <section aria-label="我的股票盈亏对比" className="mt-3 overflow-hidden rounded-xl border border-white/70 bg-white/95 px-3 py-2 shadow-[0_2px_8px_rgba(100,20,20,0.06)]">

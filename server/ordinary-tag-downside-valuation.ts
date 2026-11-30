@@ -32,6 +32,8 @@ export type OrdinaryTagDownsideValuationPoint = {
   pnl: number | null;
   dailyPnl: number | null;
   rawPnl: number | null;
+  /** Uncounted interval return; cumulative entry bridge must not be added to this daily value. */
+  rawDailyPnl: number | null;
   capitalChange: number;
   withdrawToDate: number;
   capitalChangeToday: number;
@@ -228,6 +230,7 @@ export function buildOrdinaryTagDownsideValuation(input: BuildOrdinaryTagDownsid
     if (![capitalChange, withdrawToDate, intervalCapital, intervalWithdraw].every(Number.isFinite)) fail('真实本金或提现累计溢出');
     const dto = { date: point.date, balance: point.rawBalance, countedBalance: point.countedBalance,
       pnl: bridgedPnl(point.countedPnl), dailyPnl: point.dailyCountedPnl, rawPnl: bridgedPnl(point.rawPnl),
+      rawDailyPnl: point.dailyRawPnl,
       capitalChange, withdrawToDate, capitalChangeToday: intervalCapital,
       withdrawToday: intervalWithdraw, ruleVersion: point.ruleVersion };
     if (point.rawBalance !== null) intervalCapital = intervalWithdraw = 0;

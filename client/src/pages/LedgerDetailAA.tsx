@@ -25,7 +25,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
-import { buildOrdinaryDownsideScopes, formatOverviewDailyReturn, nullableOrdinaryNumber, ordinaryCalendarBalanceColor, ordinaryDownsideChartPoints, ordinaryDownsideIdentityQueryKey, ordinaryOverviewDailyReturn, ordinaryOverviewRecordedBalance, sumOrdinaryDownsideDailyPnl, type OrdinaryDownsideResponse, type OrdinaryDownsideScope } from "@/lib/ordinary-tag-downside-valuation-display";
+import { buildOrdinaryDownsideScopes, buildOrdinaryRawDisplayScope, formatOverviewDailyReturn, nullableOrdinaryNumber, ordinaryCalendarBalanceColor, ordinaryDownsideChartPoints, ordinaryDownsideIdentityQueryKey, ordinaryOverviewDailyReturn, ordinaryOverviewRecordedBalance, sumOrdinaryDownsideDailyPnl, type OrdinaryDownsideResponse, type OrdinaryDownsideScope } from "@/lib/ordinary-tag-downside-valuation-display";
 import { aggregateOverviewPnl, formatOverviewPnl, shortSettlementDate, stockOverviewSettlementDisplay } from "@/lib/stock-overview-settlement-display";
 import { expectedStockSettlementDate, isCryptoPortfolioCalendarPoint, normalizeStockCalendarPoints, nullableStockNumber, stockCalendarScope, sumKnownStockDailyPnl } from "@/lib/ledger-stock-calendar";
 import { millisecondsUntilStockCalendarWake, stockCalendarExpectedVersion, stockCalendarHasExpectedClose, stockCalendarPrefetchBlocked, stockCalendarQueryOptions, stockCalendarRetryWindowFor, stockCalendarUsesCryptoPolicy } from "@/lib/ledger-stock-calendar-cache";
@@ -801,6 +801,11 @@ export default function LedgerDetailAA({
       readTagPauseHistory(initialBalancesData?.balances as Record<string, unknown> | undefined, tagName)),
     ordinaryDownsideQueryEnabled && ordinaryDownsideQuery.data === undefined,
   ), [ledgerId, categories, ordinaryDownsideQueryEnabled, ordinaryDownsideQuery.data, initialBalancesData, isMemberFacingLedgerView]);
+  // 明细与合计独立：普通标签展示原始回报，计入结果仍只来自完整服务端估值。
+  const ordinaryRawDisplayById = useMemo(() => {
+    const today = getBeijingLedgerRecordToday();
+    return new Map(Array.from(ordinaryDownsideById, ([id, scope]) => [id, buildOrdinaryRawDisplayScope(scope, today)]));
+  }, [ordinaryDownsideById]);
 
   // 首页最早预加载位置：只等分类 + 当前成员 visible，不等个人收益概览遍历，
   // 也不等选中 R1/打开日历。服务端继续核验 eligible；无权预取静默失败不重试。
@@ -912,7 +917,7 @@ export default function LedgerDetailAA({
     if (!selectedTagId || !categories) return null;
     return categories.find((c: any) => c.id === selectedTagId) || null;
   }, [selectedTagId, categories]);;
-  const selectedOrdinaryDownside = ordinaryDownsideById.get(Number(selectedTagId));
+  const selectedOrdinaryDownside = ordinaryRawDisplayById.get(Number(selectedTagId));
   const [ordinaryPnlDetail, setOrdinaryPnlDetail] = useState<OrdinaryDownsideScope | null>(null);
   useEffect(() => { setOrdinaryPnlDetail(null); setDailyPnlDetail(null); }, [ordinaryDownsideIdentity]);
   // 日历独立识别已选股票标签，不让个人概览的加载/错误阻断总盘只读查询；
@@ -1593,7 +1598,7 @@ export default function LedgerDetailAA({
       // 押金：新格式可包含多笔不同币种，逐项按实时人民币价格折算后汇总。
       const marginEntries = resolveMarginEntries(initialBalancesData.balances, tagName, aaCryptoPrices);
       const marginCny = marginEntries.reduce((sum, entry) => sum + (entry.cnyValue ?? 0), 0);
-      const ordinaryDownside = ordinaryDownsideById.get(Number(cat.id));
+      const ordinaryDownside = ordinaryRawDisplayById.get(Number(cat.id));
       if (ordinaryDownside) {
         return { name: tagName, color, points: ordinaryDownsideChartPoints(ordinaryDownside, initialBalance, marginCny),
           initialBalance, marginCny, marginEntries, ordinaryDownside };
@@ -1656,7 +1661,7 @@ export default function LedgerDetailAA({
       });
       return { name: tagName, color, points, initialBalance, marginCny, marginEntries };
     });
-  }, [initialBalancesData, categories, activeMemberTransactions, aaCryptoPrices, tagCashFlows, stockParticipantView, stockTagOverviewById, isMemberFacingLedgerView, ordinaryDownsideById]);
+  }, [initialBalancesData, categories, activeMemberTransactions, aaCryptoPrices, tagCashFlows, stockParticipantView, stockTagOverviewById, isMemberFacingLedgerView, ordinaryRawDisplayById]);
 
   // 概览默认从“今日”开始；切换焦点仅移动当前表格视口，不改变表格的完整列结构或排序。
   useEffect(() => {
@@ -1889,14 +1894,15 @@ export default function LedgerDetailAA({
       const tagCapitalChange = capitalByTag[tagName] || 0;
       const ordinaryDownside = ordinaryDownsideById.get(Number(cat.id));
       if (ordinaryDownside) {
-        const last = ordinaryDownside.latestPoint;
-        const tagPnl = ordinaryDownside.totalPnl;
-        if (tagPnl === null) ordinaryPending = true;
-        else totalPnl += tagPnl;
+        const rawDisplay = buildOrdinaryRawDisplayScope(ordinaryDownside, getBeijingLedgerRecordToday());
+        const last = rawDisplay.latestPoint;
+        const tagPnl = rawDisplay.totalPnl;
+        if (ordinaryDownside.totalPnl === null) ordinaryPending = true;
+        else totalPnl += ordinaryDownside.totalPnl;
         perTagDetail.push({ tagName, isStockPortfolio: false, marginEntries, marginCny, initialBalance,
           capitalChange: last?.capitalChange ?? 0, effectiveInitial: initialBalance + (last?.capitalChange ?? 0),
           latestBalance: nullableOrdinaryNumber(last?.balance), latestDate: last?.date ?? '', tagWithdraw: last?.withdrawToDate ?? 0,
-          ratio, tagPnl, hasData: Boolean(last), ordinaryDownside });
+          ratio, tagPnl, hasData: Boolean(last), ordinaryDownside: rawDisplay });
         return;
       }
       // 找该标签最新的余额记录（与走势图逻辑一致：每日合计，跳过balance=0的天）
@@ -3677,13 +3683,16 @@ export default function LedgerDetailAA({
               const ordinaryDailyDisplay = ordinaryDownside ? ordinaryOverviewDailyReturn(ordinaryDownside, today2) : null;
               const overviewDailyPnl = ordinaryDownside ? ordinaryDailyDisplay!.amount : todayPnl;
               const overviewDailyDate = ordinaryDownside ? ordinaryDailyDisplay!.date : stockDisplay?.dailyDate ?? latestDate;
+              const countedScope = ordinaryDownside ? ordinaryDownsideById.get(ordinaryDownside.categoryId) : undefined;
+              const countedLatestPnl = ordinaryDownside ? countedScope?.totalPnl ?? null : latestPnl;
+              const countedTodayPnl = ordinaryDownside ? countedScope?.todayPnl ?? null : todayPnl;
               // 仅有效管理角色查看未参与收益的标签时展示已登记余额；不将余额纳入任何收益字段。
               const overviewRecordedBalance = ledgerId === 37 && ['owner', 'admin'].includes(String(ledgerData?.userRole)) && ordinaryDownside
                 ? ordinaryOverviewRecordedBalance(ordinaryDownside, today2, initialBalancesData?.balances)
                 : null;
               const annualized = latestPnl !== null && tag.marginCny > 0 && days > 0 ? (latestPnl / tag.marginCny / days) * 365 * 100 : null;
               const divAmt = dividendByTag[tag.name] ?? 0;
-              return { tag, days, latestPnl, latestDate, todayPnl, overviewDailyPnl, overviewDailyDate, overviewRecordedBalance, stockDisplay, tagSettlementDate, prevPnl, latestBalance, prevBalance, todayCapitalChange, todayWithdraw, annualized, divAmt, isLast: idx === visibleTags.length - 1, isPaused, firstDate, endDate };
+              return { tag, days, latestPnl, latestDate, todayPnl, countedLatestPnl, countedTodayPnl, overviewDailyPnl, overviewDailyDate, overviewRecordedBalance, stockDisplay, tagSettlementDate, prevPnl, latestBalance, prevBalance, todayCapitalChange, todayWithdraw, annualized, divAmt, isLast: idx === visibleTags.length - 1, isPaused, firstDate, endDate };
             });
             // 排序逻辑：默认（无手动排序）时暂停的排最下面；用户手动排序时参与全局排序
             const sortedTagData = overviewSort ? [...tagData].sort((a, b) => {
@@ -3721,7 +3730,7 @@ export default function LedgerDetailAA({
             // 汇总行数据
             const totalMargin = validTags.reduce((s, t) => s + t.marginCny, 0);
             // 股票未知不得按0凑完整合计；旧已确认累计准确注明各行截止日期。
-            const totalPnlDisplay = aggregateOverviewPnl(tagData);
+            const totalPnlDisplay = aggregateOverviewPnl(tagData.map(td => ({ ...td, latestPnl: td.countedLatestPnl })));
             const totalPnl = totalPnlDisplay.total;
             overviewTotalPnlRef.current = totalPnl;
             const weightedDenominator = validTags.reduce((s, t) => {
@@ -4028,7 +4037,7 @@ export default function LedgerDetailAA({
                             ? ordinaryCalendarBalanceColor((tag as any).ordinaryDownside, overviewRecordedBalance.date)
                             : '#BDBDBD'
                           : _todayPnlColor;
-                        const _ratioNum = initialBalancesData?.balances ? Number(initialBalancesData.balances[`${tag.name}__ratio`] ?? 0) : 0;
+                        const _ratioNum = initialBalancesData?.balances ? Number(initialBalancesData.balances[`${tag.name}__ratio`] ?? ((tag as any).ordinaryDownside ? 100 : 0)) : 0;
                         const _prevDate = tag.isStockPortfolio
                           ? ((tag.points[tag.points.length - 1] as any)?.stockPreviousDate ?? '')
                           : tag.points.length >= 2 ? (tag.points[tag.points.length - 2]?.date ?? '') : '';
@@ -4086,10 +4095,6 @@ export default function LedgerDetailAA({
                           const canClick = !!firstDate && latestPnl !== null;
                           const handlePnlClick = () => {
                             if (!firstDate || latestPnl === null) return;
-                            if ((tag as any).ordinaryDownside) {
-                              setOrdinaryPnlDetail((tag as any).ordinaryDownside);
-                              return;
-                            }
                             if (tag.isStockPortfolio) {
                               const stockSummary = (stockTagOverviewById.get(Number(categories.find((item: any) => item.name === tag.name)?.id)) as any)?.summary || {};
                               const latestMarketValue = stockSummary.marketValue === null || stockSummary.marketValue === undefined
@@ -4121,9 +4126,10 @@ export default function LedgerDetailAA({
                             }
                             const _ratio = initialBalancesData?.balances ? Number(initialBalancesData.balances[`${tag.name}__ratio`] ?? 100) : 100;
                             const _tagAlias = (initialBalancesData?.balances as any)?.[`${tag.name}__alias`] ?? tag.name;
-                            const _effectiveInitial = tag.initialBalance + (capitalByTag[tag.name] || 0);
-                            const _capitalChange = capitalByTag[tag.name] || 0;
-                            const _tagWithdraw = withdrawByTag[tag.name] || 0;
+                            const _rawLast = ((tag as any).ordinaryDownside as OrdinaryDownsideScope | undefined)?.latestPoint;
+                            const _capitalChange = _rawLast ? _rawLast.capitalChange : capitalByTag[tag.name] || 0;
+                            const _effectiveInitial = tag.initialBalance + _capitalChange;
+                            const _tagWithdraw = _rawLast ? _rawLast.withdrawToDate : withdrawByTag[tag.name] || 0;
                             // 逐笔本金变动记录（从 transactionsData 中按标签名筛选）
                             const _capitalRecords: Array<{ date: string; amount: number; isAdd: boolean }> = [];
                             if (categories) {
@@ -4173,6 +4179,11 @@ export default function LedgerDetailAA({
                                   const prevSegPnl = prevSegPts.length > 0 ? prevSegPts[prevSegPts.length - 1].pnl : 0;
                                   // 第一段直接用 latestPnl（已按当前有效本金正确计算），避免 startDate 前的基准数据导致偏差
                                   const thisSegPnl = segNo === 1 ? latestPnl : (segEndPt.pnl - prevSegPnl);
+                                  const rawSegmentEnd = nullableOrdinaryNumber(segEndPt.pnl);
+                                  const rawSegmentPrevious = nullableOrdinaryNumber(prevSegPnl);
+                                  const rawSegmentPnl = rawSegmentEnd !== null && rawSegmentPrevious !== null
+                                    ? rawSegmentEnd - rawSegmentPrevious : null;
+                                  if ((tag as any).ordinaryDownside && rawSegmentPnl === null) return;
                                   segments.push({
                                     segNo,
                                     startDate: segStartPt.date,
@@ -4180,7 +4191,7 @@ export default function LedgerDetailAA({
                                     startBalance: (segStartPt as any).balance ?? 0,
                                     endBalance: (segEndPt as any).balance ?? 0,
                                     effectiveInitial: _effectiveInitial,
-                                    pnl: thisSegPnl,
+                                    pnl: (tag as any).ordinaryDownside && rawSegmentPnl !== null ? rawSegmentPnl : thisSegPnl,
                                     isPaused: !item.resumeDate,
                                     resumeDate: item.resumeDate,
                                   });
@@ -4481,9 +4492,9 @@ export default function LedgerDetailAA({
                     {/* 今日变动合计（第1列，对应表头"当天X/X"）*/}
                     {(() => {
                       // 按行自己的目标日，零也是真实更新；任何未知行都不冒充完整合计。
-                      const updatedTagsData = tagData.filter(td => td.todayPnl !== null && (td.stockDisplay ? td.stockDisplay.dailyDate === td.tagSettlementDate : td.latestDate === _latestDataDate));
+                      const updatedTagsData = tagData.filter(td => td.countedTodayPnl !== null && (td.stockDisplay ? td.stockDisplay.dailyDate === td.tagSettlementDate : td.latestDate === _latestDataDate));
                       const staleTagsData = tagData.filter(td => !updatedTagsData.includes(td));
-                      const totalTodayPnl = updatedTagsData.reduce((s, td) => s + (td.todayPnl ?? 0), 0);
+                      const totalTodayPnl = updatedTagsData.reduce((s, td) => s + (td.countedTodayPnl ?? 0), 0);
                       const hasAny = updatedTagsData.length > 0;
                       const complete = hasAny && staleTagsData.length === 0;
                       const totalTodayNote = !complete ? '待更新' : settlementDates.length > 1 ? '各日已结' : settlementDates[0] !== _latestDataDate ? `${shortSettlementDate(settlementDates[0])}日结` : '';
@@ -4497,7 +4508,7 @@ export default function LedgerDetailAA({
                               e.stopPropagation();
                               setTotalTodayPnlDetail({
                                 total: totalTodayPnl,
-                                updated: updatedTagsData.map((td) => ({ tagName: td.tag.name, amount: Number(td.todayPnl ?? 0), latestDate: td.latestDate })),
+                                updated: updatedTagsData.map((td) => ({ tagName: td.tag.name, amount: Number(td.countedTodayPnl ?? 0), latestDate: td.latestDate })),
                                 pending: staleTagsData.map((td) => ({ tagName: td.tag.name, latestDate: td.latestDate })),
                               });
                             }}
@@ -4579,7 +4590,8 @@ export default function LedgerDetailAA({
                 return;
               }
               if ((tag as any).ordinaryDownside) {
-                tag.points.forEach((point: any) => {
+                const countedScope = ordinaryDownsideById.get((tag as any).ordinaryDownside.categoryId);
+                (countedScope?.points ?? []).forEach((point: any) => {
                   const val = nullableOrdinaryNumber(point.dailyPnl);
                   if (val === null) { ordinarySummaryPendingDates.add(point.date); return; }
                   if (!summaryDayMap.has(point.date)) summaryDayMap.set(point.date, { total: 0, tags: [] });
@@ -6155,7 +6167,7 @@ export default function LedgerDetailAA({
                 </div>
 
                 <div className="rounded-xl space-y-1" style={{ background: '#FAFAFA', padding: '10px 14px' }}>
-                  {detail.ordinaryDownside ? <OrdinaryDownsideReturnDisclosure scope={detail.ordinaryDownside} date={detail.latestDate} /> : detail.isStockPortfolio ? (
+                  {detail.isStockPortfolio ? (
                     detail.isFirstSettlement ? (
                       <>
                         <div className="flex items-center justify-between">
@@ -6219,7 +6231,7 @@ export default function LedgerDetailAA({
                       <div className="flex items-center justify-between"><span className="text-xs" style={{ color: '#888888' }}>当前累计回报</span><span className="text-sm font-medium font-mono" style={{ color: '#1A1A1A' }}>{signedMoney(detail.latestPnl)}</span></div>
                       <div className="flex items-center justify-between"><span className="text-xs" style={{ color: '#888888' }}>占比</span><span className="text-sm font-medium" style={{ color: '#555555' }}>× {detail.ratio.toFixed(2)}%</span></div>
                       <div style={{ borderTop: '1px dashed #E0E0E0', margin: '6px 0' }} />
-                      <div className="flex items-center justify-between"><span className="text-xs font-semibold" style={{ color: '#555555' }}>当日回报 <span className="font-normal" style={{ color: '#BDBDBD' }}>累计回报差额 × 占比</span></span><span className="text-sm font-bold" style={{ color: resultColor }}>{signedMoney(detail.todayPnl)}</span></div>
+                      <div className="flex items-center justify-between"><span className="text-xs font-semibold" style={{ color: '#555555' }}>当日回报 {!detail.ordinaryDownside && <span className="font-normal" style={{ color: '#BDBDBD' }}>累计回报差额 × 占比</span>}</span><span className="text-sm font-bold" style={{ color: resultColor }}>{signedMoney(detail.todayPnl)}</span></div>
                     </>
                   )}
                 </div>
