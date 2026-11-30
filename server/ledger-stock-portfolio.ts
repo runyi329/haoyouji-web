@@ -93,7 +93,7 @@ const STOCK_UNIFIED_CLOSE_FX_POLICY_VERSION = 'cn-day-us-overnight-1505-v1';
 // 否则远程数据库会被同一页的重复请求拖慢。缓存只保留极短时间，所有交易和份额
 // 写入完成后立即清空，不能让已保存的成交或分配比例延迟显示。
 const MEMBER_STOCK_READ_CACHE_TTL_MS = 20_000;
-type ShortLivedReadCacheEntry<T> = { expiresAt: number; promise: Promise<T> };
+type ShortLivedReadCacheEntry<T> = { expiresAt: number; pending: boolean; promise: Promise<T> };
 const memberPortfolioReadCache = new Map<string, ShortLivedReadCacheEntry<any>>();
 const memberOverviewReadCache = new Map<string, ShortLivedReadCacheEntry<any[]>>();
 const downsideEvidenceReadCache = new StockPortfolioReadCache<Awaited<ReturnType<typeof loadStockLotDownsideHistoricalEvidence>>>();
@@ -108,13 +108,18 @@ function readShortLivedCache<T>(
   key: string,
   loader: () => Promise<T>,
 ): Promise<T> {
-  const now = Date.now();
   const cached = cache.get(key);
-  if (cached && cached.expiresAt > now) return cached.promise;
-  const promise = loader();
-  const entry: ShortLivedReadCacheEntry<T> = { expiresAt: now + MEMBER_STOCK_READ_CACHE_TTL_MS, promise };
+  if (cached && (cached.pending || cached.expiresAt > Date.now())) return cached.promise;
+  // 先登记singleflight再启动loader；慢请求不会因TTL到期而重复加载。
+  const promise = Promise.resolve().then(loader);
+  const entry: ShortLivedReadCacheEntry<T> = { expiresAt: 0, pending: true, promise };
   cache.set(key, entry);
-  void promise.catch(() => {
+  void promise.then(() => {
+    // 写后clear或同key新请求替换了entry，旧结果不得复活或延长新缓存。
+    if (cache.get(key) !== entry) return;
+    entry.pending = false;
+    entry.expiresAt = Date.now() + MEMBER_STOCK_READ_CACHE_TTL_MS;
+  }, () => {
     if (cache.get(key) === entry) cache.delete(key);
   });
   return promise;
@@ -1299,13 +1304,14 @@ async function buildPortfolio(categoryId: number) {
   const valuationAt = new Date();
   const activeLots = allLots.filter((lot) => !portfolioQuantityIsEmpty(lot.symbol, lot.remainingQuantity));
   const symbols = activeLots.map((lot) => lot.symbol);
-  const [referenceQuotes, storedQuotes, intradayQuotes, usStockExchanges, cryptoQuotes, usdtCnyRate] = await Promise.all([
+  const [referenceQuotes, storedQuotes, intradayQuotes, usStockExchanges, cryptoQuotes, usdtCnyRate, usdCnyRate] = await Promise.all([
     getLatestReferenceQuotes(categoryId),
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
     getUsStockExchangeMap(symbols),
     getLiveCryptoQuotes(symbols),
     readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)),
+    readLiveUsdCnyRate(),
   ]);
   const quoteMap = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
   const positionMap = new Map<string, any>();
@@ -1383,7 +1389,6 @@ async function buildPortfolio(categoryId: number) {
     getSoldLots(categoryId, allLots, true),
   ]);
 
-  const usdCnyRate = await readLiveUsdCnyRate();
   const rawRealizedPnl = await getRealizedPnl(categoryId, usdCnyRate, usdtCnyRate);
   const realizedPnl = realizedLots.reduce<number | null>((n, lot) => {
     const value = isR1StockSaleFxScope(STOCK_LEDGER_ID, categoryId) ? lot.countedAccountNetProfitCny

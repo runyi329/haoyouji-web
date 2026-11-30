@@ -232,6 +232,9 @@ const trpcClient = trpc.createClient({
         if (isAdminWalletRequest(op.path)) return true;
         // 首屏订单独立返回，不等待同批行情、成员名单或重型统计。
         if (isT0JournalRequest(op.path)) return true;
+        // 37号权限与首页轻数据不得等同批实时行情/历史回放；其它账本批处理不变。
+        const ledgerInput = op.input as { ledgerId?: number } | undefined;
+        if (ledgerInput?.ledgerId === 37 && ["ledger.getById", "ledger.getMembers", "ledger.getLedger37PresentationContext", "ledger.getMyStockTagOverview"].includes(op.path)) return true;
         // 纵向股票列表独立读取，不等待同批钱包/总览统计；减小移动WebView请求URL。
         return op.path === "aiStockLifecycle"
           // 关注点击独立提交，避免与导航时的访问日志混批或被慢请求拖延。

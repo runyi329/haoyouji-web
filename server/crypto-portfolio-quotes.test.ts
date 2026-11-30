@@ -417,6 +417,29 @@ describe('静态可搜不等于可报价或可保存', () => {
 });
 
 describe('正数现货与有界按需缓存', () => {
+  it('八币live只需已核验Gate目录，不被慢HTX目录拖到组合截止时间；历史仍不冒充live', async () => {
+    const bases = ['UNI', 'HYPE', 'LDO', 'ENA', 'ONDO', 'FIL', 'AAVE', 'SOL'];
+    catalog = bases.map(base => pair(base));
+    const waiting = deferred<unknown>();
+    const previous = network.getMockImplementation()!;
+    network.mockImplementation((input: string) => new URL(input).pathname === '/v1/common/symbols'
+      ? waiting.promise : previous(input));
+    handler = url => [{ currency_pair: url.searchParams.get('currency_pair'), last: '17' }];
+    let result: Record<string, any> | undefined;
+    const pending = api.fetchCryptoPortfolioQuotes(bases.map(symbol)).then(quotes => { result = quotes; });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(Object.keys(result ?? {}).sort()).toEqual(bases.map(symbol).sort());
+      expect(Object.values(result!).every(quote => quote.source === 'Gate.io' && quote.price === 17
+        && quote.cutoffAt === undefined && quote.updatedAt === new Date(NOW).toISOString())).toBe(true);
+      expect(priceCalls()).toHaveLength(8);
+      expect(directoryCalls()).toHaveLength(2);
+      expect(provider.getUnifiedCryptoSpotQuoteCacheStatus().directory.htx.inFlight).toBe(true);
+      expect((await api.fetchCryptoPortfolioQuotes(bases.map(symbol)))[symbol('SOL')].price).toBe(17);
+      expect(priceCalls()).toHaveLength(8);
+    } finally { waiting.resolve(response({ status: 'ok', data: [] })); await pending; }
+  });
+
   it.each(['Gate.io', 'HTX', 'OKX', '本地持久化缓存', 'Gate.io ETH/USDT 永续标记价', 'HTX ETH/USDT 永续标记价'])('不复用旧scanner的%s独立缓存', async (source) => {
     freshScanner('ETH', 900, source);
     handler = () => [{ currency_pair: 'ETH_USDT', last: '123', mark_price: '888' }];
@@ -579,7 +602,7 @@ describe('正数现货与有界按需缓存', () => {
     expect(network).not.toHaveBeenCalled();
     expect(priceCalls()).toHaveLength(0);
     const first = api.fetchCryptoPortfolioQuotes(Array.from({ length: 2200 }, (_, i) => symbol(`COIN${i}`)));
-    await vi.waitFor(() => expect(provider.getUnifiedCryptoSpotQuoteCacheStatus().quoteFlights).toBe(216));
+    await vi.waitFor(() => expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ quoteFlights: 216, activeRequests: 8, pendingRequests: 208 }));
     expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 8, pendingRequests: 208,
       limits: { maxCodes: 216, maxConcurrentRequests: 8, maxPendingRequests: 216 } });
     const same = provider.getUnifiedCryptoSpotQuotes(Array.from({ length: 216 }, (_, i) => `COIN${i}`), { force: true });

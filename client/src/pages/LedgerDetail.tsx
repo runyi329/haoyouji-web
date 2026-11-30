@@ -3379,6 +3379,7 @@ export default function LedgerDetail() {
           transactionsData={canReadLedger37Raw ? transactionsData || [] : []}
           refetchTransactions={refetchTransactions}
           user={user}
+          inheritedPresentation={ledger37Presentation}
           onBack={handleLedgerBack}
         />
       </Suspense>
