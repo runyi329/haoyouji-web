@@ -144,14 +144,29 @@ function parseHtxSpot(value: unknown): Instrument | null {
 
 /** A slot is transferred to its waiter, so a new request cannot steal it. */
 async function fetchJson(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<unknown> {
+  // Queue time is part of the request budget: an expired demand must not keep
+  // draining the shared scanner queue after its portfolio caller has timed out.
+  const deadline = Date.now() + timeoutMs;
   if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
     if (requestWaiters.length >= MAX_PENDING_REQUESTS) throw new Error('spot request queue full');
-    await new Promise<void>(resolve => requestWaiters.push(resolve));
+    await new Promise<void>((resolve, reject) => {
+      const admit = () => { clearTimeout(timer); resolve(); };
+      const timer = setTimeout(() => {
+        const index = requestWaiters.indexOf(admit);
+        if (index !== -1) requestWaiters.splice(index, 1);
+        reject(new Error('spot request queue timeout'));
+      }, timeoutMs);
+      requestWaiters.push(admit);
+    });
   } else activeRequests += 1;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) throw new Error('spot request queue timeout');
+    const response = await fetch(url, { signal: AbortSignal.timeout(remainingMs) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.json();
+    const data = await response.json();
+    if (Date.now() > deadline) throw new Error('spot request timeout');
+    return data;
   } finally {
     const next = requestWaiters.shift();
     if (next) next();
@@ -198,6 +213,17 @@ async function ensureDirectories(): Promise<void> {
   for (const [code, cached] of Array.from(quoteCache)) {
     if (!eligibleInstrument(code, cached.quote.source)) quoteCache.delete(code);
   }
+}
+/** Live demands need one verified source, not completion of both full catalogues.
+ * Directory enumeration/history still explicitly waits for the complete union.
+ */
+async function ensureQuoteDirectory(code: string): Promise<void> {
+  const gate = refreshDirectory(gateDirectory, 'Gate.io');
+  const htx = refreshDirectory(htxDirectory, 'HTX');
+  if (peekUnifiedCryptoSpotInstrument(code)) return;
+  await Promise.race([gate, htx]);
+  // An empty/failed first directory is not proof the other source lacks this pair.
+  if (!peekUnifiedCryptoSpotInstrument(code)) await Promise.all([gate, htx]);
 }
 function eligibleInstrument(code: string, source: UnifiedCryptoSpotQuote['source']): Instrument | null {
   const state = source === 'Gate.io' ? gateDirectory : htxDirectory;
@@ -273,33 +299,42 @@ function tickerPatch(row: JsonRow, source: UnifiedCryptoSpotQuote['source'], pri
   return Object.keys(patch).length ? patch : undefined;
 }
 async function fetchSpotQuote(code: string): Promise<{ quote: UnifiedCryptoSpotQuote | null; error: string | null }> {
+  await ensureQuoteDirectory(code);
   const errors: string[] = [];
-  const gate = eligibleInstrument(code, 'Gate.io');
-  if (gate) try {
-    const data = await fetchJson(`${GATE}/tickers?currency_pair=${encodeURIComponent(gate.pair)}`);
-    const rows = Array.isArray(data) ? data.map(rowOf).filter(row => row?.currency_pair === gate.pair) : [];
-    const price = rows.length === 1 ? positive(rows[0]?.last) : null; // NOT mark_price.
-    if (price !== null && eligibleInstrument(code, 'Gate.io')) {
-      const patch = tickerPatch(rows[0]!, 'Gate.io', price);
-      return { quote: { code, price, currency: 'USDT', source: 'Gate.io',
-        updatedAt: new Date(Date.now()).toISOString(), ...(patch ? { patch } : {}) }, error: null };
-    }
-    errors.push('Gate.io invalid or unverified spot quote');
-  } catch (error) { errors.push(`Gate.io: ${errorMessage(error)}`); }
-  const htx = eligibleInstrument(code, 'HTX');
-  if (htx) try {
-    const data = rowOf(await fetchJson(`${HTX}/market/detail/merged?symbol=${encodeURIComponent(htx.pair)}`));
-    const price = positive(rowOf(data?.tick)?.close);
-    const timestamp = positive(data?.ts);
-    if (price !== null && timestamp !== null && data?.status === 'ok'
-      && data.ch === `market.${htx.pair}.detail.merged` && timestamp <= Date.now()
-      && Date.now() - timestamp <= HTX_MAX_AGE_MS && eligibleInstrument(code, 'HTX')) {
-      const patch = tickerPatch(rowOf(data.tick)!, 'HTX', price);
-      return { quote: { code, price, currency: 'USDT', source: 'HTX',
-        updatedAt: new Date(timestamp).toISOString(), ...(patch ? { patch } : {}) }, error: null };
-    }
-    errors.push('HTX invalid, stale or unverified spot quote');
-  } catch (error) { errors.push(`HTX: ${errorMessage(error)}`); }
+  // Gate remains preferred when verified; a ready HTX source must not wait for
+  // Gate's catalogue. If that first quote fails, still await and try the other.
+  const sources: UnifiedCryptoSpotQuote['source'][] = eligibleInstrument(code, 'Gate.io')
+    ? ['Gate.io', 'HTX'] : ['HTX', 'Gate.io'];
+  for (const source of sources) {
+    await refreshDirectory(source === 'Gate.io' ? gateDirectory : htxDirectory, source);
+    const instrument = eligibleInstrument(code, source);
+    if (!instrument) continue;
+    try {
+      if (source === 'Gate.io') {
+        const data = await fetchJson(`${GATE}/tickers?currency_pair=${encodeURIComponent(instrument.pair)}`);
+        const rows = Array.isArray(data) ? data.map(rowOf).filter(row => row?.currency_pair === instrument.pair) : [];
+        const price = rows.length === 1 ? positive(rows[0]?.last) : null; // NOT mark_price.
+        if (price !== null && eligibleInstrument(code, source)) {
+          const patch = tickerPatch(rows[0]!, source, price);
+          return { quote: { code, price, currency: 'USDT', source,
+            updatedAt: new Date(Date.now()).toISOString(), ...(patch ? { patch } : {}) }, error: null };
+        }
+        errors.push('Gate.io invalid or unverified spot quote');
+      } else {
+        const data = rowOf(await fetchJson(`${HTX}/market/detail/merged?symbol=${encodeURIComponent(instrument.pair)}`));
+        const price = positive(rowOf(data?.tick)?.close);
+        const timestamp = positive(data?.ts);
+        if (price !== null && timestamp !== null && data?.status === 'ok'
+          && data.ch === `market.${instrument.pair}.detail.merged` && timestamp <= Date.now()
+          && Date.now() - timestamp <= HTX_MAX_AGE_MS && eligibleInstrument(code, source)) {
+          const patch = tickerPatch(rowOf(data.tick)!, source, price);
+          return { quote: { code, price, currency: 'USDT', source,
+            updatedAt: new Date(timestamp).toISOString(), ...(patch ? { patch } : {}) }, error: null };
+        }
+        errors.push('HTX invalid, stale or unverified spot quote');
+      }
+    } catch (error) { errors.push(`${source}: ${errorMessage(error)}`); }
+  }
   return { quote: null, error: errors.join('; ') || 'no fresh active USDT spot directory evidence' };
 }
 function quoteFor(code: string, force: boolean): Promise<UnifiedCryptoSpotQuote | null> {
@@ -350,10 +385,8 @@ export async function getUnifiedCryptoSpotQuotes(
   const codes = Array.from(new Set(baseCodes.slice(0, MAX_CODES).map(baseCode)
     .filter((code): code is string => code !== null)));
   if (!codes.length) return {};
-  await ensureDirectories();
   const result: Record<string, UnifiedCryptoSpotQuote> = {};
   await Promise.all(codes.map(async code => {
-    if (!peekUnifiedCryptoSpotInstrument(code)) return;
     const quote = await quoteFor(code, options?.force === true);
     if (quote && eligibleInstrument(code, quote.source)) result[code] = copyQuote(quote);
   }));

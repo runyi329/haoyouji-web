@@ -54,7 +54,8 @@ describe('37号全局AI深链和后台预取：真实前端执行，无DB/网络
   });
   it('AA全局模式不依赖selectedTagId，安全fallback是全账本首页不再固定R1', () => {
     const scope = node(aa, 'r1PresentationScope'); expect(scope.found.getText(scope.ast)).toBe('r1PresentationScope = ledgerId === 37');
-    const query = node(aa, 'r1PresentationQuery'); expect(query.found.getText(query.ast)).toContain('getLedger37PresentationContext'); expect(query.found.getText(query.ast)).not.toContain('categoryId:');
+    const query = node(aa, 'r1Presentation'); expect(query.found.getText(query.ast)).toContain('useLedger37PresentationContext'); expect(query.found.getText(query.ast)).not.toContain('categoryId:');
+    expect(node(aa, 'r1PresentationQuery').found.getText(query.ast)).toContain('r1Presentation.contextQuery');
     expect(aa).toContain('<Ledger37AiHome'); expect(aa).not.toContain('r1AiDisplayKey'); expect(aa).not.toContain('r1-ai-${R1_STOCK_CATEGORY_ID}');
   });
 });

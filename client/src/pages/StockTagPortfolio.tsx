@@ -26,7 +26,7 @@ import { portfolioCurrency as instrumentCurrency, portfolioMarket, portfolioDisp
 import { useSearch } from "wouter";
 import { isR1StockPresentationScope, type R1StockView } from "@shared/r1-stock-presentation";
 import type { Ledger37PresentationContext } from "@shared/ledger37-ai-presentation";
-import Ledger37AiHome, { Ledger37AiStockParticipationView, Ledger37PresentationPending, useLedger37PresentationContext } from "@/components/Ledger37AiHome";
+import Ledger37AiHome, { Ledger37AiStockParticipationView, Ledger37PresentationPending, useLedger37PresentationContext, type Ledger37Presentation } from "@/components/Ledger37AiHome";
 import { stockTagCountedHistoricalPnl, stockTagCountedLotValues, stockTagCountedMemberFloatingPnl, stockTagCountedValue, stockTagServerAggregate } from "@/components/StockTagCountedSummary";
 import type { StockTagDownsidePreview } from "@/components/StockTagDownsideRulePanel";
 export type { StockTagDownsidePreview } from "@/components/StockTagDownsideRulePanel";
@@ -48,6 +48,8 @@ type Props = {
   identityScoped?: boolean;
   /** 显式本地热预览接入；不会让DEV调用正式规则或订单mutation。 */
   downsidePreview?: StockTagDownsidePreview;
+  /** 只接受当前父页面服务端已确认的同身份结果，深链仍独立确认。 */
+  inheritedPresentation?: Ledger37Presentation;
 };
 
 const eventLabels: Record<EventType, string> = {
@@ -288,7 +290,7 @@ export default function StockTagPortfolio(props: Props) {
 function R1StockPresentation(props: Props) {
   const { user } = useAuth();
   const search = useSearch();
-  const presentation = useLedger37PresentationContext({ ledgerId: props.ledgerId, search, effectiveUserId: props.effectiveUserId, authUserId: user?.id });
+  const presentation = useLedger37PresentationContext({ ledgerId: props.ledgerId, search, effectiveUserId: props.effectiveUserId, authUserId: user?.id, inheritedPresentation: props.inheritedPresentation });
   const { context, viewerUserId, knownSelfAIgate } = presentation;
   if (!context || viewerUserId === undefined) return <Ledger37PresentationPending presentation={presentation} onBack={props.onBack} />;
   const modeKey = `${props.ledgerId}:${props.categoryId}:${viewerUserId}:${context.canManage}:${context.aiEnabled}`;
@@ -824,7 +826,10 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
     : [];
 
   if (isLoading) {
-    return <div className="min-h-screen bg-[#FAF3ED] flex items-center justify-center text-gray-500"><Loader2 className="w-5 h-5 animate-spin mr-2" />正在加载股票持仓…</div>;
+    return <div className="min-h-screen bg-[#FAF3ED]" aria-busy="true">
+      <header className="flex items-center gap-2 bg-white px-4 py-3 shadow-sm"><button onClick={onBack} aria-label="返回" className="inline-flex h-8 w-8 shrink-0 items-center justify-center"><ArrowLeft size={20} /></button><span className="text-sm font-semibold text-[#644484]">{accountName}</span></header>
+      <main className="mx-auto max-w-[480px] space-y-3 px-3 pt-3"><div role="status" className="flex items-center justify-center gap-2 py-3 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" />正在加载股票持仓…</div><div aria-hidden="true" className="space-y-3 rounded-2xl bg-white p-4"><div className="h-4 w-24 animate-pulse rounded bg-[#E8DFEF]" /><div className="grid grid-cols-3 gap-3">{[0, 1, 2].map(index => <div key={index} className="h-16 animate-pulse rounded-lg bg-[#F3EFF6]" />)}</div><div className="h-20 animate-pulse rounded-lg bg-[#F3EFF6]" /></div></main>
+    </div>;
   }
   if (participantView && ledgerId === 37 && error?.message === '该股票标签尚未对您开放') {
     // 没有真实份额不代表没有观察配额：另走本人观察接口，仍保留标签可见性权限校验。

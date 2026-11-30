@@ -42,7 +42,7 @@ import { canRecordLedger37Calendar, isLedger37FullManager } from "@shared/ledger
 import { getBeijingLedgerRecordToday } from "@shared/ledger-record-date";
 import Ledger37CalendarNumberDialog from "@/components/Ledger37CalendarNumberDialog";
 import StockTagPortfolio from "@/pages/StockTagPortfolio";
-import Ledger37AiHome from "@/components/Ledger37AiHome";
+import Ledger37AiHome, { useLedger37PresentationContext, type Ledger37Presentation } from "@/components/Ledger37AiHome";
 import Ledger37MarginWalletActions from "@/components/Ledger37MarginWalletActions";
 import OrdinaryTagObservationPanel from "@/components/OrdinaryTagObservationPanel";
 import {
@@ -303,6 +303,7 @@ interface Props {
   refetchTransactions: () => void;
   user: any;
   onBack: () => void;
+  inheritedPresentation?: Ledger37Presentation;
 }
 
 // A股2026年法定节假日（不含周末）
@@ -422,6 +423,7 @@ export default function LedgerDetailAA({
   membersData,
   refetchTransactions,
   onBack,
+  inheritedPresentation,
 }: Props) {
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -716,10 +718,8 @@ export default function LedgerDetailAA({
   const canViewLedger37StockTotal = canManageLedger37 && !viewAsUserId;
   const stockParticipantView = ledgerId === 37 && !canViewLedger37StockTotal;
   const r1PresentationScope = ledgerId === 37;
-  const r1PresentationQuery = trpc.ledger.getLedger37PresentationContext.useQuery(
-    { ledgerId: 37, viewAsUserId: marginTargetUserId > 0 ? marginTargetUserId : undefined },
-    { enabled: r1PresentationScope && marginTargetUserId > 0, placeholderData: undefined, staleTime: 0, refetchInterval: 15_000, refetchOnWindowFocus: true, retry: 1 },
-  );
+  const r1Presentation = useLedger37PresentationContext({ ledgerId, search, effectiveUserId: marginTargetUserId > 0 ? marginTargetUserId : undefined, authUserId: user?.id, inheritedPresentation });
+  const r1PresentationQuery = r1Presentation.contextQuery;
   const r1ShowsAi = r1PresentationScope && Boolean(r1PresentationQuery.data?.aiEnabled) && !r1PresentationQuery.data?.canManage;
   // 此接口依赖 x-view-as-user-id 而非 input。独立身份键仅用于前端缓存，
   // 请求仍调用原有只读接口，不需要后端接受额外字段。
@@ -2546,7 +2546,7 @@ export default function LedgerDetailAA({
 
   // ─── 渲染 ──────────────────────────────────────────────────────────────────
   // 37号账本全局模式未确认时不展示旧总盘/价格；不依赖选择哪个标签。
-  if (r1PresentationScope && (r1PresentationQuery.isPending || r1PresentationQuery.isError)) {
+  if (r1PresentationScope && (!r1Presentation.context || r1PresentationQuery.isPending || r1PresentationQuery.isError)) {
     return <div className="space-y-4 p-4"><button type="button" onClick={() => { setShowStockPortfolio(false); setSelectedTagId(null); }} className="text-sm text-gray-500">返回</button><p className="text-sm text-gray-500">{r1PresentationQuery.isError ? '展示设置读取失败，请重试' : '正在读取展示设置…'}</p>{r1PresentationQuery.isError && <button type="button" onClick={() => { void r1PresentationQuery.refetch(); }} className="text-sm text-[#D32F2F]">重试</button>}</div>;
   }
   if (r1ShowsAi) {
@@ -2561,6 +2561,7 @@ export default function LedgerDetailAA({
         categoryName={selectedStockObservationTag.categoryName}
         effectiveUserId={marginTargetUserId}
         participantView={true}
+        inheritedPresentation={r1Presentation}
         onBack={() => {
           setShowStockPortfolio(false);
           setSelectedStockObservationTag(null);
@@ -2579,6 +2580,7 @@ export default function LedgerDetailAA({
         categoryName={selectedTag.name}
         effectiveUserId={marginTargetUserId}
         participantView={stockParticipantView}
+        inheritedPresentation={r1Presentation}
         onBack={() => {
           setShowStockPortfolio(false);
         }}

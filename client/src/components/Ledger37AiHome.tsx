@@ -9,21 +9,33 @@ import { ledger37HoldingSourceHasDetails, Ledger37HoldingSourcesRenderer } from 
 import Ledger37AiNetValueDisclosure from "@/components/Ledger37AiNetValueDisclosure";
 import Ledger37CalendarRecorder from "@/components/Ledger37CalendarRecorder";
 import type { Ledger37HoldingSourceId, Ledger37HoldingSources } from "@shared/ledger37-ai-holdings";
+export type Ledger37Presentation = {
+  viewerUserId: number | undefined;
+  authUserId: number | undefined;
+  contextQuery: ReturnType<typeof trpc.ledger.getLedger37PresentationContext.useQuery> & { data: Ledger37PresentationContext | undefined };
+  context: Ledger37PresentationContext | undefined;
+  knownSelfAIgate: boolean;
+  canReadRaw: boolean;
+};
 /** 全账本37共用同一身份级query key，不包含category或旧标签开关。 */
-export function useLedger37PresentationContext({ ledgerId, search, effectiveUserId, authUserId }: { ledgerId: number; search: string; effectiveUserId?: number | null; authUserId?: number }) {
+export function useLedger37PresentationContext({ ledgerId, search, effectiveUserId, authUserId, inheritedPresentation }: { ledgerId: number; search: string; effectiveUserId?: number | null; authUserId?: number; inheritedPresentation?: Ledger37Presentation }): Ledger37Presentation {
   let storedViewAs: string | null = null;
   try { storedViewAs = sessionStorage.getItem("view-as-user-id"); } catch { /* URL/有效身份仍可用，权限只由服务端决定。 */ }
   const viewerUserId = resolveR1EffectiveUserId(search, storedViewAs, effectiveUserId ?? undefined, authUserId);
+  // 只复用当前挂载的父门禁，不是跨页面授权缓存；身份改变必须重新确认。
+  const inheritsCurrentIdentity = ledgerId === 37 && Number.isSafeInteger(authUserId) && Number(authUserId) > 0 && viewerUserId !== undefined
+    && inheritedPresentation?.authUserId === authUserId && inheritedPresentation?.viewerUserId === viewerUserId;
   const contextQuery = trpc.ledger.getLedger37PresentationContext.useQuery(
     { ledgerId: 37, viewAsUserId: viewerUserId },
-    { enabled: ledgerId === 37 && viewerUserId !== undefined, placeholderData: undefined, retry: false, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true },
+    { enabled: ledgerId === 37 && viewerUserId !== undefined && !inheritsCurrentIdentity, placeholderData: undefined, retry: false, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true, refetchInterval: 15_000, refetchIntervalInBackground: false },
   );
+  if (inheritsCurrentIdentity) return inheritedPresentation!;
   // 首次挂载必须完成服务端确认；确认后isFetching不卸载原树。error始终fail-closed。
   const context: Ledger37PresentationContext | undefined = ledgerId === 37 && !contextQuery.error && contextQuery.isFetchedAfterMount && contextQuery.data?.viewerUserId === viewerUserId
     ? contextQuery.data : undefined;
   const knownSelfAIgate = Boolean(context?.aiEnabled && !context.canManage);
   const canReadRaw = ledgerId !== 37 || Boolean(context && !knownSelfAIgate);
-  return { viewerUserId, contextQuery, context, knownSelfAIgate, canReadRaw };
+  return { viewerUserId, authUserId, contextQuery, context, knownSelfAIgate, canReadRaw };
 }
 
 type Presentation = ReturnType<typeof useLedger37PresentationContext>;

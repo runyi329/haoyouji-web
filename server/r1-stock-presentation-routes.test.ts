@@ -106,10 +106,11 @@ describe('主页R1安全入口及稳定ID', () => {
   });
   it('AI上下文绑定当前有效成员且无placeholder，R1模式确认前不启用旧日历', () => {
     const query = required(nodes(pageAst, ts.isVariableDeclaration)
-      .find(node => node.name.getText(pageAst) === 'r1PresentationQuery')?.initializer, 'context query');
-    expect(query.getText(pageAst)).toContain('viewAsUserId: marginTargetUserId');
-    expect(query.getText(pageAst)).toContain('placeholderData: undefined');
-    expect(query.getText(pageAst)).toContain('getLedger37PresentationContext');
+      .find(node => node.name.getText(pageAst) === 'r1Presentation')?.initializer, 'shared context hook');
+    expect(query.getText(pageAst)).toContain('effectiveUserId: marginTargetUserId');
+    expect(query.getText(pageAst)).toContain('authUserId: user?.id');
+    expect(query.getText(pageAst)).toContain('useLedger37PresentationContext');
+    expect(query.getText(pageAst)).toContain('inheritedPresentation');
     expect(query.getText(pageAst)).not.toContain('categoryId:');
     const calendar = required(nodes(pageAst, ts.isVariableDeclaration).find(node => node.name.getText(pageAst) === 'stockCalendarSnapshotsQuery')?.initializer, 'calendar');
     expect(calendar.getText(pageAst)).toContain('r1PresentationQuery.data && !r1ShowsAi && !r1PresentationQuery.isError');
