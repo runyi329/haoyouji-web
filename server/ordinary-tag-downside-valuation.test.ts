@@ -353,7 +353,7 @@ describe('pure category DTO normalization and real cashflow-neutral series', () 
   it('DTO fields are allowlisted and no rules, raw records, balances config, user IDs or descriptions are exposed', () => {
     const result = build([record(TODAY, 900), transfer(TODAY, 10, 'privateNote')], { ...BALANCES, privateConfig: 987654 });
     expect(Object.keys(result).sort()).toEqual(['categoryId', 'categoryName', 'latestDate', 'points', 'status', 'todayPnl', 'totalPnl']);
-    expect(Object.keys(result.points[0]).sort()).toEqual(['balance', 'capitalChange', 'capitalChangeToday', 'countedBalance', 'dailyPnl', 'date', 'pnl', 'rawPnl', 'ruleVersion', 'withdrawToDate', 'withdrawToday']);
+    expect(Object.keys(result.points[0]).sort()).toEqual(['balance', 'capitalChange', 'capitalChangeToday', 'countedBalance', 'dailyPnl', 'date', 'pnl', 'rawDailyPnl', 'rawPnl', 'ruleVersion', 'withdrawToDate', 'withdrawToday']);
     expect(JSON.stringify(result)).not.toMatch(/privateNote|privateConfig|987654|thresholdAmount|downsidePercent|startDate|createdAt|userId/);
   });
   it('pure builder never queries DB', () => {

@@ -1,9 +1,12 @@
-/** Server-computed ordinary downside results only; never transforms real balances or cash flows. */
+/** Server-computed ordinary returns only; never transforms real balances or cash flows. */
 export type OrdinaryDownsidePoint = {
   date: string;
   balance: number | null;
   pnl: number | null;
   dailyPnl: number | null;
+  /** Optional for old responses; absence is unknown, never a counted fallback. */
+  rawPnl?: number | null;
+  rawDailyPnl?: number | null;
   capitalChange: number;
   withdrawToDate: number;
   capitalChangeToday: number;
@@ -22,10 +25,41 @@ export type OrdinaryDownsideResponse = { ledgerId: number; categories: OrdinaryD
 export type OrdinaryDownsideScope = OrdinaryDownsideCategory & {
   latestPoint: OrdinaryDownsidePoint | undefined;
   pointByDate: Map<string, OrdinaryDownsidePoint>;
+  /** A clipped response cannot supply a confirmed current-day return. */
+  isClipped?: boolean;
 };
 
 export function nullableOrdinaryNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** Explicit display allowlist: do not spread server points or rule metadata into UI data. */
+function ordinaryDisplayPoint(
+  point: OrdinaryDownsidePoint,
+  pnl = point.pnl,
+  dailyPnl = point.dailyPnl,
+): OrdinaryDownsidePoint {
+  return { date: point.date, balance: point.balance, pnl, dailyPnl,
+    capitalChange: point.capitalChange, withdrawToDate: point.withdrawToDate,
+    capitalChangeToday: point.capitalChangeToday, withdrawToday: point.withdrawToday };
+}
+
+/** Per-tag display only. Keep the original counted scope for totals.
+ * today is the explicit Beijing business date, never inferred from counted todayPnl.
+ * Raw cumulative already includes the server entry bridge; raw daily does not.
+ * Missing/invalid raw evidence stays null and never uses counted values or local reconstruction.
+ */
+export function buildOrdinaryRawDisplayScope(scope: OrdinaryDownsideScope, today: string): OrdinaryDownsideScope {
+  const points = scope.points.map(point => ordinaryDisplayPoint(point,
+    nullableOrdinaryNumber(point.rawPnl), nullableOrdinaryNumber(point.rawDailyPnl)));
+  const latestPoint = points[points.length - 1];
+  const latestReady = scope.status === 'ready' && latestPoint
+    && nullableOrdinaryNumber(latestPoint.balance) !== null && latestPoint.pnl !== null;
+  return { categoryId: scope.categoryId, categoryName: scope.categoryName, status: scope.status,
+    points, latestPoint, pointByDate: new Map(points.map(point => [point.date, point])),
+    latestDate: latestPoint?.date ?? null, isClipped: Boolean(scope.isClipped),
+    totalPnl: latestReady ? latestPoint.pnl : null,
+    todayPnl: latestReady && !scope.isClipped && latestPoint.date === today ? latestPoint.dailyPnl : null };
 }
 
 /** 值模式比较真实账户余额，不使用个人收益、强平折算值或格式化后的万元数。 */
@@ -110,15 +144,19 @@ export function buildOrdinaryDownsideScopes(
   for (const result of results) {
     const category = ordinaryCategories.find(item => Number(item.id) === Number(result.categoryId));
     if (!category) continue;
-    const points = result.points.filter(point => isVisibleDate(category.name, point.date));
+    const points = result.points.filter(point => isVisibleDate(category.name, point.date)).map(point => ({
+      ...ordinaryDisplayPoint(point),
+      rawPnl: nullableOrdinaryNumber(point.rawPnl), rawDailyPnl: nullableOrdinaryNumber(point.rawDailyPnl),
+    }));
     const latestPoint = points[points.length - 1];
     const clipped = points.length !== result.points.length;
     scopes.set(Number(category.id), {
-      ...result,
+      categoryId: result.categoryId, categoryName: result.categoryName, status: result.status,
       points,
       latestPoint,
       pointByDate: new Map(points.map(point => [point.date, point])),
       latestDate: latestPoint?.date ?? null,
+      isClipped: clipped,
       totalPnl: result.status === 'ready' && latestPoint
         ? nullableOrdinaryNumber(clipped ? latestPoint.pnl : result.totalPnl) : null,
       todayPnl: result.status === 'ready' && !clipped && latestPoint
@@ -132,7 +170,7 @@ export function ordinaryDownsideChartPoints(scope: OrdinaryDownsideScope, initia
   return scope.points.map(point => {
     const pnl = nullableOrdinaryNumber(point.pnl);
     const capital = initialBalance + point.capitalChange;
-    return { ...point, pnl,
+    return { ...ordinaryDisplayPoint(point, pnl),
       pctInitial: pnl === null ? null : capital > 0 ? pnl / capital * 100 : 0,
       pctMargin: pnl === null ? null : marginCny > 0 ? pnl / marginCny * 100 : 0,
     };

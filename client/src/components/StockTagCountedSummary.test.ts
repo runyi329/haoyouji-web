@@ -24,6 +24,7 @@ function holdings() {
 }
 const base = () => ({ stockTagCountedLotValues, stockTagCountedMemberFloatingPnl, stockTagCountedValue, stockTagServerAggregate,
   countedHistoricalPnlCny: (lot: any, field: 'realizedPnl' | 'accountNetProfit') => stockTagCountedHistoricalPnl(lot, field, 'USD', lot[field]),
+  historicalValueCny: (lot: any, field: string) => lot[field],
   useCountedSummary: true, participantView: false, hasCrypto: false, tagHoldingLots: holdings(),
   summary: { costValue: 2400, marketValue: 2500, floatingPnl: 100, totalPnl: 150 },
   toCny: (value: number | null) => value, visibleMemberLots: [
@@ -73,18 +74,20 @@ describe('R1汇总采用计入口径，逐笔仍展示真实价格和浮盈', ()
     const total = evaluate('memberTotalPnlSummary', { ...scope, memberHoldingSummary: aggregate, memberClosedLotsSummary: { realizedPnl: -50, closedCostValue: 1000 } });
     expect(total.totalPnl).toBe(-150); expect(total.realizedPnl).toBe(-50);
   });
-  it('持有/结束/全部股票盈亏筛选源每lot计入，固定结束记录原数不回改', () => {
+  it('持有/结束/全部股票筛选源每lot raw，countedPnl仅用于范围合计', () => {
     const scope = { ...base(), canEdit: true, accountRealizedLots: [{ lotId: 10, stockName: '苹果', symbol: 'AAPL', soldQuantity: 100, buyValue: 800, accountNetProfit: 50 }], historicalValueCny: (lot: any, field: string) => lot[field] };
     const rows = evaluate('stockNameProfitRows', scope);
     const sum = (state?: string) => rows.filter((row: any) => !state || row.state === state).reduce((n: number, row: any) => n + row.pnl, 0);
-    expect(sum('holding')).toBe(100); expect(sum('closed')).toBe(50); expect(sum()).toBe(150);
+    expect(sum('holding')).toBe(300); expect(sum('closed')).toBe(50); expect(sum()).toBe(350);
+    expect(rows.map((row: any) => row.countedPnl)).toEqual([20, 80, 50]);
     expect(rows.map((row: any) => row.lotId)).toEqual([11, 12, 10]);
   });
-  it('新平仓原收益50不改，已结束汇总计入10，全部汇总为持有100加结束10', () => {
+  it('新平仓单股原收益50不改，已结束合计计入10，全部合计仍100加10', () => {
     const lot = { lotId: 10, stockName: '苹果', symbol: 'AAPL', soldQuantity: 100, buyValue: 800, accountNetProfit: 50, countedAccountNetProfit: 10, countedAccountNetProfitCny: 10 };
     const rows = evaluate('stockNameProfitRows', { ...base(), canEdit: true, accountRealizedLots: [lot], historicalValueCny: (row: any, field: string) => row[field] });
-    expect(rows.filter((row: any) => row.state === 'closed').map((row: any) => row.pnl)).toEqual([10]);
-    expect(rows.reduce((total: number, row: any) => total + row.pnl, 0)).toBe(110);
+    expect(rows.filter((row: any) => row.state === 'closed').map((row: any) => row.pnl)).toEqual([50]);
+    expect(rows.filter((row: any) => row.state === 'closed').map((row: any) => row.countedPnl)).toEqual([10]);
+    expect(rows.reduce((total: number, row: any) => total + row.countedPnl, 0)).toBe(110);
     expect(lot.accountNetProfit).toBe(50);
   });
   it('账户总体收益优先服务端totalPnl，日结优先已按计入口径计算dailyChange', () => {

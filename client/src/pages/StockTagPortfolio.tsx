@@ -1056,11 +1056,14 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   })() : null;
   const memberStockProfitRows = participantView ? [
     ...(memberHoldingSummary?.details || []).map((holding: any) => ({
-      stockName: String(holding.stockName || holding.symbol), pnl: (useCountedSummary ? holding.countedFloatingPnl : holding.floatingPnl) as number | null, status: 'active' as const,
+      stockName: String(holding.stockName || holding.symbol), pnl: holding.floatingPnl as number | null, status: 'active' as const,
+      // 单股/同名合并及图形保持真实盈亏；仅整个范围的合计读取计入金额。
+      ...(useCountedSummary ? { countedPnl: holding.countedFloatingPnl as number | null } : {}),
     })),
     ...memberRealizedLots.map(lot => ({
       stockName: String(lot.stockName || lot.symbol),
-      pnl: countedHistoricalPnlCny(lot, 'realizedPnl'),
+      pnl: historicalValueCny(lot, 'realizedPnl'),
+      ...(useCountedSummary ? { countedPnl: countedHistoricalPnlCny(lot, 'realizedPnl') } : {}),
       status: 'closed' as const,
     })),
   ] : [];
@@ -1162,14 +1165,16 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
       lotId: Number(holding.lot.id), state: 'holding' as const,
       openingValue: holding.accountHolding.costValue as number | null,
       quantity: typeof holding.accountHolding.quantity === 'number' ? holding.accountHolding.quantity : null,
-      pnl: (useCountedSummary ? holding.accountHolding.countedFloatingPnl : holding.accountHolding.floatingPnl) as number | null,
+      pnl: holding.accountHolding.floatingPnl as number | null,
+      ...(useCountedSummary ? { countedPnl: holding.accountHolding.countedFloatingPnl as number | null } : {}),
     })),
     ...accountRealizedLots.map((lot: any) => ({
       stockName: String(lot.stockName || lot.symbol), symbol: String(lot.symbol),
       lotId: Number(lot.lotId), state: 'closed' as const,
       openingValue: historicalValueCny(lot, 'buyValue'),
       quantity: typeof lot.soldQuantity === 'number' ? lot.soldQuantity : null,
-      pnl: countedHistoricalPnlCny(lot, 'accountNetProfit'),
+      pnl: historicalValueCny(lot, 'accountNetProfit'),
+      ...(useCountedSummary ? { countedPnl: countedHistoricalPnlCny(lot, 'accountNetProfit') } : {}),
     })),
   ] : [];
   const allocationMembersById = new Map<number, any>(

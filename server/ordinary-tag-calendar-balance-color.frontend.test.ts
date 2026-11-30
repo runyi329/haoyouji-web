@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { buildOrdinaryDownsideScopes, ordinaryCalendarBalanceColor, type OrdinaryDownsidePoint, type OrdinaryDownsideScope } from '../client/src/lib/ordinary-tag-downside-valuation-display';
 
 const aa = readFileSync(new URL('../client/src/pages/LedgerDetailAA.tsx', import.meta.url), 'utf8');
-const point = (date: string, balance: number | null, dailyPnl: number | null = 0): OrdinaryDownsidePoint => ({ date, balance, dailyPnl, pnl: 0, capitalChange: 0, withdrawToDate: 0, capitalChangeToday: 0, withdrawToday: 0 });
+const point = (date: string, balance: number | null, dailyPnl: number | null = 0): OrdinaryDownsidePoint => ({ date, balance, dailyPnl, pnl: 0, rawPnl: 0, rawDailyPnl: dailyPnl, capitalChange: 0, withdrawToDate: 0, capitalChangeToday: 0, withdrawToday: 0 });
 const scope = (points: OrdinaryDownsidePoint[]): OrdinaryDownsideScope => ({ categoryId: 7, categoryName: '余额', status: 'ready', points, latestPoint: points.at(-1), latestDate: points.at(-1)?.date ?? null, totalPnl: 0, todayPnl: 0, pointByDate: new Map(points.map(item => [item.date, item])) });
 const balances = scope([
   point('2026-11-23', 46586.83), point('2026-11-24', 46105.83),

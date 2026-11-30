@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import {
-  buildOrdinaryDownsideScopes, formatOverviewDailyReturn, nullableOrdinaryNumber, ordinaryDownsideChartPoints,
+  buildOrdinaryDownsideScopes, buildOrdinaryRawDisplayScope, formatOverviewDailyReturn, nullableOrdinaryNumber, ordinaryDownsideChartPoints,
   ordinaryDownsideIdentityQueryKey, ordinaryOverviewDailyReturn, sumOrdinaryDownsideDailyPnl,
   type OrdinaryDownsideCategory, type OrdinaryDownsidePoint,
 } from '../client/src/lib/ordinary-tag-downside-valuation-display';
@@ -38,7 +38,7 @@ const categories = [{ id: 7, name: '普通', accountingMode: 'manual_balance' },
 const initialBalancesData = { balances: { 普通: 1000, 普通__ratio: 50, 普通__startDate: '2026-11-01',
   普通__margin: 100, 旧普通: 1000, 旧普通__ratio: 50, 旧普通__startDate: '2026-11-01' } };
 const point = (date: string, balance: number, pnl: number | null, dailyPnl: number | null, extra: Partial<OrdinaryDownsidePoint> = {}): OrdinaryDownsidePoint => ({
-  date, balance, pnl, dailyPnl,
+  date, balance, pnl, dailyPnl, rawPnl: pnl === null ? null : pnl * 2, rawDailyPnl: dailyPnl === null ? null : dailyPnl * 2,
   capitalChange: 400, withdrawToDate: 50, capitalChangeToday: 200, withdrawToday: 30, ...extra,
 });
 const ready = (points = [point('2026-11-02', 1500, -100, -100), point('2026-11-03', 0, 25, 125)]): OrdinaryDownsideCategory => ({
@@ -47,12 +47,17 @@ const ready = (points = [point('2026-11-02', 1500, -100, -100), point('2026-11-0
 function scopes(result = ready()) {
   return buildOrdinaryDownsideScopes(37, categories, { ledgerId: 37, categories: [result] });
 }
-function context(result = ready()) {
+class RegressionDate extends Date {
+  static now() { return Date.parse('2026-11-03T13:00:00.000Z'); }
+}
+function context(result = ready(), today = '2026-11-03') {
   const byId = scopes(result);
+  const rawById = new Map(Array.from(byId, ([id, scope]) => [id, buildOrdinaryRawDisplayScope(scope, today)]));
   return {
+    Date: RegressionDate, getBeijingLedgerRecordToday: () => today, buildOrdinaryRawDisplayScope,
     initialBalancesData, categories: [categories[0]], activeMemberTransactions: [], transactionsData: [],
     filteredTransactions: [], stockTagOverviewById: new Map(), stockParticipantView: true, aaCryptoPrices: {},
-    isMemberFacingLedgerView: true, ordinaryDownsideById: byId, selectedOrdinaryDownside: byId.get(7),
+    isMemberFacingLedgerView: true, ordinaryDownsideById: byId, ordinaryRawDisplayById: rawById, selectedOrdinaryDownside: rawById.get(7),
     dividendByTag: { 普通: 17 },
     selectedTag: categories[0], selectedTagId: 7, isSelectedStockPortfolio: false, stockCalendarPoints: [],
     capitalHistory: [], withdrawRecords: [], totalWithdraw: 0, capitalByTag: {}, withdrawByTag: {}, tagCashFlows: {},
@@ -72,20 +77,22 @@ describe('普通强平估值前端：完整服务端结果、真实金额和隔�
     expect(scopes().has(8)).toBe(false);
     expect(buildOrdinaryDownsideScopes(37, [categories[2]], { ledgerId: 37, categories: [{ ...ready(), categoryId: 9 }] }).size).toBe(0);
   });
-  it('DTO全部点复用、不截断、不丢真实0，也不更改本金、提现、计入值或raw', () => {
+  it('DTO全部点保留、不截断、不丢真实0，也不更改本金、提现、计入值或raw', () => {
     const points = Array.from({ length: 2105 }, (_, i) => point(`2026-${String(i).padStart(6, '0')}`, i === 2104 ? 0 : 1000 + i, i, i ? 1 : 0));
     const frozen = Object.freeze(points.map(p => Object.freeze(p))) as unknown as OrdinaryDownsidePoint[];
     const result = Object.freeze(ready(frozen));
     const before = JSON.stringify(result);
     const scope = scopes(result).get(7)!;
     expect(scope.points.length).toBe(2105);
-    expect(scope.points[2104]).toBe(frozen[2104]);
+    expect(scope.points[2104]).toEqual(frozen[2104]);
     expect(scope.latestPoint?.balance).toBe(0);
     const chart = ordinaryDownsideChartPoints(scope, 1000, 100);
     expect(chart.at(-1)?.balance).toBe(0);
     for (const field of ['capitalChange', 'withdrawToDate', 'capitalChangeToday', 'withdrawToday', 'pnl', 'dailyPnl'] as const) {
       expect(chart.at(-1)?.[field]).toBe(frozen.at(-1)?.[field]);
     }
+    expect(scope.points.at(-1)?.rawPnl).toBe(frozen.at(-1)?.rawPnl);
+    expect(scope.points.at(-1)?.rawDailyPnl).toBe(frozen.at(-1)?.rawDailyPnl);
     expect(JSON.stringify(result)).toBe(before);
   });
   it('pending/no_data/null永不Number(null)=0，未授权结果不闪现本地raw收益', () => {
@@ -135,16 +142,16 @@ describe('概览最近已更新日灰显，不替代真实今日收益', () => {
     const code = ts.transpileModule(`(${init.arguments[0].getText(ast)})`, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
     }).outputText;
-    const ctx = context(result);
+    const ctx = { ...context(result, '2026-11-04'), Date: class extends RegressionDate { static now() { return Date.parse('2026-11-04T13:00:00.000Z'); } } };
     const tag = actualFunction('allTagsChartData', ctx)()[0];
     const row = vm.runInNewContext(code, { ...ctx, visibleTags: [tag] }, { timeout: 1000 })(tag, 0);
-    expect(row.todayPnl).toBeNull(); expect(row.overviewDailyPnl).toBe(125);
+    expect(row.todayPnl).toBeNull(); expect(row.overviewDailyPnl).toBe(250);
     expect(row.overviewDailyDate).toBe('2026-11-03');
     expect(actualFunction('_todayPnlColor', { _showTodayPnl: true, overviewDailyPnl: 125, _isTagUpdatedToday: false }, false)).toBe('#BDBDBD');
     expect(actualFunction('_todayPnlText', { formatOverviewDailyReturn, overviewDailyPnl: 125 }, false)).toBe('125');
     expect(source).toContain('latestDate: overviewDailyDate ?? latestDate');
     expect(source).toContain('todayPnl: Number(overviewDailyPnl)');
-    expect(source).toContain('tagData.filter(td => td.todayPnl !== null');
+    expect(source).toContain('tagData.filter(td => td.countedTodayPnl !== null');
     expect(actualFunction('todayColTitle', { shortSettlementDate: (date: string) => date.slice(5).replace('-', '/'), _latestDataDate: '2026-11-04' }, false)).toBe('11/04');
     expect(actualFunction('_isTagUpdatedToday', { overviewDailyDate: '2026-11-03', _latestDataDate: '2026-11-04' }, false)).toBe(false);
     expect(actualFunction('_isTagUpdatedToday', { overviewDailyDate: '2026-11-04', _latestDataDate: '2026-11-04' }, false)).toBe(true);
@@ -187,21 +194,22 @@ describe('实际AA页面useMemo/日历/概览分支：只喂离线mock DTO，无
     const ctx = context();
     const rows = actualFunction('allTagsChartData', ctx)();
     expect(rows[0].points.map((p: any) => [p.date, p.pnl, p.balance, p.dailyPnl])).toEqual([
-      ['2026-11-02', -100, 1500, -100], ['2026-11-03', 25, 0, 125],
+      ['2026-11-02', -200, 1500, -200], ['2026-11-03', 50, 0, 250],
     ]);
     const stats = actualFunction('allTagsStats', ctx)();
     expect(stats.totalPnl).toBe(25); expect(stats.totalMargin).toBe(100);
+    expect(stats.perTagDetail[0].tagPnl).toBe(50);
     expect(stats.perTagDetail[0].latestBalance).toBe(0);
     expect(stats.perTagDetail[0].capitalChange).toBe(400); expect(stats.perTagDetail[0].tagWithdraw).toBe(50);
   });
   it('个人stats/selectedDailyReturnMap/单日格全部同口径，不依赖空的截断交易记录', () => {
     const ctx = context();
-    expect(actualFunction('stats', ctx)().totalPnl).toBe(25);
+    expect(actualFunction('stats', ctx)().totalPnl).toBe(50);
     const daily = actualFunction('selectedDailyReturnMap', ctx)();
-    expect(Array.from(daily.values())).toEqual([-100, 125]);
+    expect(Array.from(daily.values())).toEqual([-200, 250]);
     const cellCtx = { ...ctx, getDateStr: () => '2026-11-03', calendarMode: 'daily', formatMoney: (v: number, prefix = '') => prefix + v };
-    expect(actualFunction('getCellValue', cellCtx, false)(3)).toBe('+125');
-    expect(actualFunction('getCellPnl', cellCtx, false)(3)).toBe(125);
+    expect(actualFunction('getCellValue', cellCtx, false)(3)).toBe('+250');
+    expect(actualFunction('getCellPnl', cellCtx, false)(3)).toBe(250);
     expect(actualFunction('getCellValue', { ...cellCtx, calendarMode: 'balance' }, false)(3)).toBe('0');
     expect(actualFunction('getCellValue', { ...cellCtx, getDateStr: () => '2026-11-04' }, false)(4)).toBeNull();
   });
@@ -213,7 +221,8 @@ describe('实际AA页面useMemo/日历/概览分支：只喂离线mock DTO，无
     const tag = actualFunction('allTagsChartData', ctx)()[0];
     const callbackFn = vm.runInNewContext(script, { ...ctx, visibleTags: [tag] }, { timeout: 1000 });
     const row = callbackFn(tag, 0);
-    expect(row.latestPnl).toBe(25); expect(row.todayPnl).toBe(125); expect(row.latestBalance).toBe(0);
+    expect(row.latestPnl).toBe(50); expect(row.todayPnl).toBe(250); expect(row.latestBalance).toBe(0);
+    expect(row.countedLatestPnl).toBe(25); expect(row.countedTodayPnl).toBe(125);
   });
   it('pending本人与全标签总和都null，不被0余额或有旧交易记录变成0收益', () => {
     const ctx = context({ ...ready(), status: 'pending', points: [point('2026-11-03', 0, null, null)], totalPnl: null, todayPnl: null });
@@ -235,7 +244,7 @@ describe('实际AA页面useMemo/日历/概览分支：只喂离线mock DTO，无
     expect(actualFunction('getCellValue', { ...ctx, getDateStr: () => '2026-11-03', calendarMode: 'balance', formatMoney: String }, false)(3)).toBeNull();
   });
   it('旧ordinary absent真正运行原公式：A+C-B-W乘旧占比，日差原算法保留', () => {
-    const old = { ...context(), ordinaryDownsideById: new Map(), selectedOrdinaryDownside: undefined,
+    const old = { ...context(), ordinaryDownsideById: new Map(), ordinaryRawDisplayById: new Map(), selectedOrdinaryDownside: undefined,
       categories: [categories[1]], selectedTag: categories[1], getPrevTradingDay: () => '2026-10-30',
       filteredTransactions: [{ date: '2026-11-02', income: 900, expense: 0 }, { date: '2026-11-03', income: 800, expense: 0 }],
       totalWithdraw: 20, capitalHistory: [{ recordDate: '2026-11-03', amount: 100, description: 'capital_add' }], withdrawRecords: [{ date: '2026-11-03', amount: 20 }] };
@@ -266,7 +275,8 @@ describe('前端source-contract安全边界', () => {
     for (const label of ['强平', '规则计入', '原始收益（raw）', '规则派生差', '规则计入值', '规则已隐藏']) expect(source).not.toContain(label);
     expect(source).toContain("{row('累计回报', pnl)}");
     expect(source).toContain("{row('当日回报', date ? point?.dailyPnl : scope.todayPnl)}");
-    expect(helperSource).not.toMatch(/rawPnl|countedBalance|ruleVersion/);
+    expect(helperSource).toContain('buildOrdinaryRawDisplayScope');
+    expect(helperSource).not.toMatch(/countedBalance|ruleVersion/);
     expect(source).toContain('const divAmt = dividendByTag[tag.name] ?? 0');
     expect(source).toContain('const totalDividend = Object.values(dividendByTag).reduce');
   });
@@ -311,22 +321,22 @@ describe('普通收益详情真实JSX保密回归：不加载页面或业务后�
   }).outputText;
   function render(result = ready(), date?: string, identity: Record<string, unknown> = {}) {
     const component = vm.runInNewContext(code, { React, nullableOrdinaryNumber, ...identity }, { timeout: 1000 });
-    return renderToStaticMarkup(React.createElement(component, { scope: scopes(result).get(7)!, date }));
+    return renderToStaticMarkup(React.createElement(component, { scope: buildOrdinaryRawDisplayScope(scopes(result).get(7)!, '2026-11-03'), date }));
   }
   it('普通用户及管理员代看显示同一收益数字，不渲染规则、解释或隐藏提示', () => {
     const member = render();
     const viewAs = render(ready(), undefined, { canEdit: true, viewAsUserId: 38, user: { id: 37, role: 'admin' } });
     expect(viewAs).toBe(member);
-    expect(member).toContain('+¥25.00'); expect(member).toContain('+¥125.00');
+    expect(member).toContain('+¥50.00'); expect(member).toContain('+¥250.00');
     expect(member).toContain('2026-11-02'); expect(member).toContain('2026-11-03');
     expect(member).not.toMatch(/强平|规则|计入|派生|raw|保证金|历史有效版本|已隐藏/);
   });
   it('单日明细保留该日实际回报，不暴露即使意外携带的内部字段', () => {
     const malicious = ready([Object.assign(point('2026-11-02', 1500, -100, -100), {
-      rawPnl: 98765, countedBalance: 123456, ruleVersion: 99, thresholdAmount: 54321, remainingRatio: 0.2,
+      countedBalance: 123456, ruleVersion: 99, thresholdAmount: 54321, remainingRatio: 0.2,
     })]);
     const html = render(malicious, '2026-11-02');
-    expect(html).toContain('¥100.00'); expect(html).toContain('¥1,500.00');
+    expect(html).toContain('¥200.00'); expect(html).toContain('¥1,500.00');
     expect(html).not.toMatch(/98765|123456|54321|98,765|123,456|54,321|强平|规则|raw/);
   });
   it('待更新收益仍为待更新，不变为零；真实零余额仍保留', () => {

@@ -11,6 +11,8 @@ type StockProfitRow = {
   state: 'holding' | 'closed';
   openingValue: number | null;
   pnl: number | null;
+  /** R1范围合计专用；同名股票各指标/图形仍使用真实pnl。 */
+  countedPnl?: number | null;
   /** The quantity belonging to this portion: remaining for holding, sold for closed. */
   quantity?: number | null;
 };
@@ -78,7 +80,8 @@ export default function StockNameProfitSummary({ rows }: { rows: StockProfitRow[
       percent: totalPnl === null || openingValue === null || openingValue <= 0 ? null : totalPnl / openingValue * 100,
     };
   }).sort((a, b) => Math.abs(b.totalPnl || 0) - Math.abs(a.totalPnl || 0));
-  const totalPnl = sum(groups.map(group => group.totalPnl));
+  // 只分离整个筛选范围的合计；单股、多批合并及图形不被计入口径覆盖。
+  const totalPnl = sum(scopedRows.map(row => row.countedPnl === undefined ? row.pnl : row.countedPnl));
   const totalOpeningValue = sum(groups.map(group => group.openingValue));
   const totalRatio = totalPnl === null || totalOpeningValue === null || totalOpeningValue <= 0 ? null : totalPnl / totalOpeningValue * 100;
   const ratioText = (value: number | null) => value === null ? '—' : `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;

@@ -15,6 +15,14 @@ const INTERNAL_RULE_KEYS = new Set([
   'downsideRuleVersion', 'ruleVersion', 'userTagOverrideVersion', 'entryCountedOffset',
   'countedMarketPrice',
 ]);
+// Ordinary raw returns are approved display amounts, not permission to disclose rule parameters,
+// alternate balances, user overrides or commercial rule audit trees. Stock projection is unchanged.
+const ORDINARY_INTERNAL_RULE_KEYS = new Set([
+  'countedBalance', 'threshold', 'thresholdAmount', 'thresholdPrice', 'downsidePercent', 'remainingRatio', 'downsideRatio',
+  'rule', 'rules', 'ruleAudit', 'downsideAudit', 'forcedLiquidationAudit',
+  'override', 'overrides', 'userTagDownsideOverride', 'userTagDownsideOverrides', 'userTagOverride', 'userTagOverrides',
+  'userTagOverrideAudit', 'userTagDownsideOverrideAudit',
+]);
 const INTERNAL_PENDING_REASONS = new Set([
   'missing_downside_historical_baseline', 'missing_downside_sale_evidence',
   'missing_downside_member_baseline',
@@ -27,9 +35,13 @@ function projectValue(value: unknown, kind: ProjectionKind): unknown {
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
     if (INTERNAL_RULE_KEYS.has(key)) continue;
-    // Ordinary readers already have the correct final pnl/dailyPnl. The alternate rule comparison
-    // amounts are disclosure-only; keep actual balance and all true cashflow/entry amounts intact.
-    if (kind === 'ordinary' && (key === 'rawPnl' || key === 'countedBalance')) continue;
+    if (kind === 'ordinary' && ORDINARY_INTERNAL_RULE_KEYS.has(key)) continue;
+    // Only raw financial amounts are admitted, not arbitrary nested objects in a raw display field.
+    // Both return channels remain intact; frontend chooses raw for details and counted for totals.
+    if (kind === 'ordinary' && (key === 'rawPnl' || key === 'rawDailyPnl')) {
+      result[key] = typeof item === 'number' && Number.isFinite(item) ? item : null;
+      continue;
+    }
     // Preserve pending/ready and null returns; only replace the internal reason with a neutral one.
     if (key === 'dailyPnlReason' && typeof item === 'string' && INTERNAL_PENDING_REASONS.has(item)) {
       result[key] = 'pending_verification';

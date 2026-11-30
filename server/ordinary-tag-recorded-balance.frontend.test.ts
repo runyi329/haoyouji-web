@@ -5,7 +5,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
-  buildOrdinaryDownsideScopes, formatOverviewDailyReturn, nullableOrdinaryNumber,
+  buildOrdinaryDownsideScopes, buildOrdinaryRawDisplayScope, formatOverviewDailyReturn, nullableOrdinaryNumber,
   ordinaryCalendarBalanceColor, ordinaryDownsideChartPoints, ordinaryOverviewDailyReturn,
   ordinaryOverviewRecordedBalance, sumOrdinaryDownsideDailyPnl,
   type OrdinaryDownsideCategory, type OrdinaryDownsidePoint, type OrdinaryDownsideScope,
@@ -32,7 +32,7 @@ const ycxBalances: Record<string, unknown> = {
 };
 const point = (date: string, balance: number | null, pnl: number | null = null,
   dailyPnl: number | null = null): OrdinaryDownsidePoint => ({
-  date, balance, pnl, dailyPnl, capitalChange: 0, withdrawToDate: 0,
+  date, balance, pnl, dailyPnl, rawPnl: pnl, rawDailyPnl: dailyPnl, capitalChange: 0, withdrawToDate: 0,
   capitalChangeToday: 0, withdrawToday: 0,
 });
 function pending(points = [point('2026-11-26', 184254.06), point(TODAY, 202528.77)]): OrdinaryDownsideCategory {
@@ -69,9 +69,10 @@ class RegressionDate extends Date {
 function pageContext(result = pending(), balances: Record<string, unknown> = unconfiguredBalances,
   identity: Record<string, unknown> = {}) {
   const ordinaryDownside = scope(result);
+  const rawDisplay = buildOrdinaryRawDisplayScope(ordinaryDownside, TODAY);
   const initialBalance = Number(balances[result.categoryName] ?? 0);
   const tag = { name: result.categoryName, color: '#D32F2F', initialBalance, marginCny: 0,
-    marginEntries: [], points: ordinaryDownsideChartPoints(ordinaryDownside, initialBalance, 0), ordinaryDownside };
+    marginEntries: [], points: ordinaryDownsideChartPoints(rawDisplay, initialBalance, 0), ordinaryDownside: rawDisplay };
   return {
     Date: RegressionDate, React, tag, visibleTags: [tag], displayedTagData: [],
     initialBalancesData: { balances }, ledgerId: 37, ledgerData: { userRole: 'admin' },
@@ -79,6 +80,7 @@ function pageContext(result = pending(), balances: Record<string, unknown> = unc
     // A delegated ledger admin need not have full-manager/edit permissions.
     canEdit: false, canManageLedger37: false, isJiamGSuperAdmin: false,
     isMemberFacingLedgerView: true, ordinaryDownsideById: new Map([[result.categoryId, ordinaryDownside]]),
+    ordinaryRawDisplayById: new Map([[result.categoryId, rawDisplay]]), buildOrdinaryRawDisplayScope,
     ordinaryOverviewRecordedBalance, ordinaryOverviewDailyReturn, ordinaryCalendarBalanceColor,
     ordinaryDownsideChartPoints, nullableOrdinaryNumber, formatOverviewDailyReturn,
     formatOverviewPnl, sumOrdinaryDownsideDailyPnl,
@@ -323,7 +325,8 @@ describe('真实tagData.map callback：角色、配置与收益隔离', () => {
   it('YCX10实际回调保持零收益与余额分离，ready不生成余额兜底', () => {
     const { row } = actualTagData(ycx(), ycxBalances);
     expect(row.overviewRecordedBalance ?? null).toBeNull();
-    expect(row.latestPnl).toBe(0); expect(row.todayPnl).toBe(0);
+    expect(row.latestPnl).toBe(0); expect(row.todayPnl).toBeNull();
+    expect(row.countedLatestPnl).toBe(0); expect(row.countedTodayPnl).toBe(0);
     expect(row.overviewDailyPnl).toBe(0); expect(row.latestBalance).toBe(44915.37);
   });
 });
