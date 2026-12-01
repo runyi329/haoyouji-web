@@ -167,8 +167,11 @@ describe("Spain wine cases: selected quantities stay in cases while bottle count
     }
     const ham = getMibanLimitedProduct("spain-iberian-ham")!;
     expect(ham.skus).toHaveLength(2);
-    for (const [id, unit] of [["spain-ham-sliced-single", "包"], ["spain-ham-whole-leg", "只"]]) {
-      const sku = getMibanLimitedProductSkuIncludingInactive(ham, id)!;
+    expect(ham.status).toBe("on_sale");
+    for (const [id, unit, priceCny] of [["spain-ham-sliced-single", "包", 60], ["spain-ham-whole-leg", "只", 2400]] as const) {
+      const sku = getMibanLimitedProductSku(ham, id)!;
+      expect(sku).toBe(getMibanLimitedProductSkuIncludingInactive(ham, id));
+      expect(sku).toMatchObject({ active: true, priceCny, unitLabel: unit });
       for (const quantity of [1, 2, 3, 10]) {
         expect(quantityText(sku, quantity)).toBe(`${quantity}${unit}`);
         expect(quantityText(sku, quantity)).not.toMatch(/箱|瓶/);

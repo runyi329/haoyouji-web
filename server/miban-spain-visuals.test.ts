@@ -265,7 +265,7 @@ describe("Spain v2: list fusion is independent of all other brands", () => {
       const useAdaptiveProductCard = evaluate(adaptiveFlag, { brandSlug });
       expect(useBlendedWineCard, `wine fusion flag for ${brandSlug}`).toBe(brandSlug === "spain");
       expect(useAdaptiveProductCard).toBe(brandSlug === "tuoquetang" || brandSlug === "lingchuang");
-      const className = evaluate(classes, { useBlendedWineCard, useAdaptiveProductCard }) as string;
+      const className = evaluate(classes, { useBlendedWineCard, useAdaptiveProductCard, useCenteredHamCard: false }) as string;
       if (brandSlug === "spain" || useAdaptiveProductCard) {
         expect(className).toContain("object-cover");
         expect(className).toContain("object-center");
@@ -276,6 +276,36 @@ describe("Spain v2: list fusion is independent of all other brands", () => {
     }
   });
 
+  it("all six ham cards preserve the full centered image and fade only the far-right edge", async () => {
+    const ast = parse(read("../client/src/pages/miban/LimitedBrandProducts.tsx"));
+    const hamFlag = initializer(ast, "useCenteredHamCard");
+    const images: ts.JsxSelfClosingElement[] = [];
+    walk(ast, node => {
+      if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(ast) === "MibanImage" &&
+          jsxAttribute(node, "src")?.initializer?.getText(ast) === "{product.card.image || sku?.image || product.detail.productImage}") images.push(node);
+    });
+    expect(images).toHaveLength(1);
+    const classes = attributeExpression(images[0], "className").getText(ast);
+    const gate = presentationGates(ast, "useBlendedWineCard")[0].getText(ast);
+    const hams = mibanLimitedProducts.filter(product => product.brand === "西班牙" && product.checkoutGroupKey === "spain-ham");
+    expect(hams).toHaveLength(6);
+    for (const product of hams) {
+      const useCenteredHamCard = evaluate(hamFlag, { product });
+      expect(useCenteredHamCard).toBe(true);
+      expect(evaluate(classes, { useCenteredHamCard, useAdaptiveProductCard: false, useBlendedWineCard: true })).toBe("h-full w-full object-contain object-center");
+      const html = renderToStaticMarkup(evaluate(gate, { React, product, useCenteredHamCard, useBlendedWineCard: true }) as React.ReactElement);
+      expect(html).toContain("92%");
+      expect(html).not.toContain("76%");
+      expect(html).not.toContain("linear-gradient(180deg");
+      const metadata = await sharp(fileFor(product.card.image).pathname).metadata();
+      expect(metadata.width! * 5).toBe(metadata.height! * 4);
+      if (product.key !== "spain-iberian-ham") expect(product.card.image).toMatch(/list-centered\.webp$/);
+    }
+    for (const product of mibanLimitedProducts.filter(product => !hams.includes(product))) {
+      expect(evaluate(hamFlag, { product })).toBe(false);
+    }
+  });
+
   it("renders the real top/bottom and right white gradients only behind the Spain gate", () => {
     const ast = parse(read("../client/src/pages/miban/LimitedBrandProducts.tsx"));
     const gates = presentationGates(ast, "useBlendedWineCard");
@@ -283,7 +313,7 @@ describe("Spain v2: list fusion is independent of all other brands", () => {
     const realGate = gates[0].getText(ast);
     for (const wine of fixtures) {
       const product = productFor(wine.id);
-      const html = renderToStaticMarkup(evaluate(realGate, { React, product, useBlendedWineCard: true }) as React.ReactElement);
+      const html = renderToStaticMarkup(evaluate(realGate, { React, product, useBlendedWineCard: true, useCenteredHamCard: false }) as React.ReactElement);
       expect(html).toContain('aria-hidden="true"');
       expect(html).toContain("pointer-events-none");
       expect(html).toContain("absolute inset-0");

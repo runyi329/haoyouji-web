@@ -121,14 +121,20 @@ const display = (skuId = SLICED, quantity = 2): DisplayLine => ({
   unitLabel: skuId === SLICED ? "包" : "只",
 });
 
-describe("retired ham historical order display: AST-extracted production, offline", () => {
-  it("旧key与两SKU停用但静态历史查询可用，购买helper仍拒绝", () => {
-    expect(oldProduct.status).toBe("off_sale");
+describe("relisted ham historical order display: AST-extracted production, offline", () => {
+  it("旧key与两SKU重新上架保留原价；显式停用fixture仍可查历史但购买helper拒绝", () => {
+    expect(oldProduct.status).toBe("on_sale");
     expect(oldProduct.skus.map(sku => sku.id)).toEqual([SLICED, WHOLE]);
+    expect(oldProduct.skus.map(sku => sku.priceCny)).toEqual([60, 2400]);
     for (const sku of oldProduct.skus) {
-      expect(sku.active).toBe(false);
-      expect(getMibanLimitedProductSku(oldProduct, sku.id)).toBeUndefined();
+      expect(sku.active).toBe(true);
+      expect(getMibanLimitedProductSku(oldProduct, sku.id)).toBe(sku);
       expect(getMibanLimitedProductSkuIncludingInactive(oldProduct, sku.id)).toBe(sku);
+    }
+    const inactiveFixture = { ...oldProduct, skus: oldProduct.skus.map(sku => ({ ...sku, active: false })) };
+    for (const sku of inactiveFixture.skus) {
+      expect(getMibanLimitedProductSku(inactiveFixture, sku.id)).toBeUndefined();
+      expect(getMibanLimitedProductSkuIncludingInactive(inactiveFixture, sku.id)).toBe(sku);
     }
   });
 
@@ -156,11 +162,14 @@ describe("retired ham historical order display: AST-extracted production, offlin
     expect(f.historySku).not.toHaveBeenCalled();
   });
 
-  it.each([SLICED, WHOLE])("无快照旧%s只回退原停用配置，不选首个或新产品SKU", async skuId => {
-    const f = adminFixture([order([identity(skuId)])]);
-    expect((await f.run())[0].limitedProduct).toEqual(display(skuId));
-    expect(f.historySku).toHaveBeenCalledTimes(1);
-    expect(f.historySku).toHaveBeenCalledWith(oldProduct, skuId);
+  it.each([SLICED, WHOLE])("无快照旧%s按原配置回退，显式停用后也不选首个或新产品SKU", async skuId => {
+    const inactiveFixture = { ...oldProduct, skus: oldProduct.skus.map(sku => ({ ...sku, active: false })) };
+    for (const product of [oldProduct, inactiveFixture]) {
+      const f = adminFixture([order([identity(skuId)])], [product]);
+      expect((await f.run())[0].limitedProduct).toEqual(display(skuId));
+      expect(f.historySku).toHaveBeenCalledTimes(1);
+      expect(f.historySku).toHaveBeenCalledWith(product, skuId);
+    }
     expect(readLines(order([identity(skuId)]))).toEqual([{ productKey: OLD_KEY, skuId, quantity: 2 }]);
   });
 

@@ -142,6 +142,8 @@ export default function LimitedBrandProducts() {
               const useAdaptiveProductCard =
                 brandSlug === "tuoquetang" || brandSlug === "lingchuang";
               const useBlendedWineCard = brandSlug === "spain";
+              // 火腿使用专用竖构图，完整居中显示；不能沿用横向红酒的裁切。
+              const useCenteredHamCard = product.brand === "西班牙" && product.checkoutGroupKey === "spain-ham";
               return (
                 <Link
                   key={product.key}
@@ -154,7 +156,7 @@ export default function LimitedBrandProducts() {
                   <article className="grid h-[165px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
                     <div
                       className="relative flex min-w-0 items-center justify-center overflow-hidden"
-                      style={{ background: useBlendedWineCard ? "#FFFFFF" : product.card.theme.background }}
+                      style={{ background: useCenteredHamCard ? "#F4EAD8" : useBlendedWineCard ? "#FFFFFF" : product.card.theme.background }}
                     >
                       {!useBlendedWineCard && <div
                         className="absolute left-0 top-3 z-10 rounded-r-full px-2.5 py-1 text-[9px] font-bold text-white"
@@ -165,14 +167,16 @@ export default function LimitedBrandProducts() {
                       <MibanImage variant="thumbnail" priority={imageIndex === 0}
                         src={product.card.image || sku?.image || product.detail.productImage}
                         alt={product.card.title}
-                        className={`h-full w-full ${useAdaptiveProductCard || useBlendedWineCard ? "object-cover object-center" : "object-contain p-3"}`}
+                        className={`h-full w-full ${useCenteredHamCard ? "object-contain object-center" : useAdaptiveProductCard || useBlendedWineCard ? "object-cover object-center" : "object-contain p-3"}`}
                       />
                       {useBlendedWineCard && (
                         <div
                           aria-hidden="true"
                           data-testid="spain-list-image-blend"
                           className="pointer-events-none absolute inset-0"
-                          style={{ background: product.key === "spain-marthu"
+                          style={{ background: useCenteredHamCard
+                            ? "linear-gradient(90deg,rgba(255,255,255,0) 92%,#FFFFFF 100%)"
+                            : product.key === "spain-marthu"
                             ? "linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,0) 18%,rgba(255,255,255,0) 80%,#FFFFFF 100%),linear-gradient(90deg,rgba(255,255,255,0) 76%,#FFFFFF 100%)"
                             : "linear-gradient(180deg,rgba(255,255,255,0.35) 0%,rgba(255,255,255,0) 6%,rgba(255,255,255,0) 94%,rgba(255,255,255,0.35) 100%),linear-gradient(90deg,rgba(255,255,255,0) 76%,#FFFFFF 100%)" }}
                         />
