@@ -905,8 +905,8 @@ function LimitedProductCartOverlay() {
                           >
                             <MibanImage variant="thumbnail"
                               src={item.image}
-                              alt=""
-                              className="h-11 w-11 shrink-0 rounded-[4px] border border-gray-100 object-cover"
+                              alt={item.productName}
+                              className={`h-11 w-11 shrink-0 rounded-[4px] border border-gray-100 ${item.productKey.startsWith("spain-ham-") ? "object-contain" : "object-cover"}`}
                             />
                             <div className="min-w-0 flex-1">
                               <p className="break-words text-[12px] font-bold text-gray-800">
@@ -1099,7 +1099,7 @@ function LimitedProductCartOverlay() {
                   <MibanPaymentConfirmation payment={payment} disabled={checkoutBusy} accent="#0D7A3E" />
                 </MibanCheckoutPaymentAmount>
                 <MibanCheckoutConfirmationDetails
-                  items={items.map(item => ({ name: item.productName, specification: `${item.skuName} · ${item.netContentText}`, quantity: `${item.quantity}${item.unitLabel}` }))}
+                  items={items.map(item => ({ name: item.productName, image: item.image, specification: `${item.skuName} · ${item.netContentText}`, quantity: `${item.quantity}${item.unitLabel}` }))}
                   deliverySchedule={groups.length > 1 ? `按精选生成 ${groups.length} 张订单，统一付款后分开发货` : undefined}
                   receiverName={selectedAddress.name}
                   receiverPhone={normalizeMibanReceiverPhone(selectedAddress.phone)}
@@ -1228,7 +1228,7 @@ function LimitedProductCartOverlay() {
                       <MibanImage variant="thumbnail"
                         src={item.image}
                         alt={item.productName}
-                        className="h-14 w-14 shrink-0 rounded-xl bg-gray-50 object-cover min-[390px]:h-18 min-[390px]:w-18"
+                        className={`h-14 w-14 shrink-0 rounded-xl bg-gray-50 min-[390px]:h-18 min-[390px]:w-18 ${item.productKey.startsWith("spain-ham-") ? "object-contain" : "object-cover"}`}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex min-w-0 items-start justify-between gap-2">

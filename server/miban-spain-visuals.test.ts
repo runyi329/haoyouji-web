@@ -214,9 +214,13 @@ describe("Spain v2: factual information remains separate from designed scenes an
     expect(product.detail.factSheet!.items.filter(item => /陈酿|橡木/.test(item.label))).toHaveLength(0);
   });
 
-  it("keeps new optional structured content confined to the three Spain products", () => {
+  it("keeps wine structured content on three wines while allowing five independent ham fact sheets", () => {
     const withFacts = mibanLimitedProducts.filter(product => product.detail.factSheet || product.detail.servingGuide);
-    expect(withFacts.map(product => product.key)).toEqual(fixtures.map(wine => `spain-${wine.id}`));
+    expect(withFacts.filter(product => product.checkoutGroupKey === "spain-wines").map(product => product.key)).toEqual(fixtures.map(wine => `spain-${wine.id}`));
+    const hamFacts = withFacts.filter(product => product.checkoutGroupKey === "spain-ham");
+    expect(hamFacts.map(product => product.key)).toEqual(["spain-ham-clover-white", "spain-ham-clover-green", "spain-ham-clover-red", "spain-ham-clover-black", "spain-ham-rodriguez"]);
+    expect(hamFacts.every(product => !JSON.stringify(product.detail.factSheet).includes("酒精度"))).toBe(true);
+    expect(withFacts.every(product => product.brand === "西班牙")).toBe(true);
     const types = read("../shared/miban-limited-products.ts");
     expect(types).toMatch(/factSheet\?\s*:/);
     expect(types).toMatch(/servingGuide\?\s*:/);
@@ -251,7 +255,7 @@ describe("Spain v2: list fusion is independent of all other brands", () => {
     const thumbnails: ts.JsxSelfClosingElement[] = [];
     walk(ast, node => {
       if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(ast) === "MibanImage" &&
-          jsxAttribute(node, "src")?.initializer?.getText(ast) === "{product.card.image}") thumbnails.push(node);
+          jsxAttribute(node, "src")?.initializer?.getText(ast) === "{product.card.image || sku?.image || product.detail.productImage}") thumbnails.push(node);
     });
     expect(thumbnails).toHaveLength(1);
     const classes = attributeExpression(thumbnails[0], "className").getText(ast);
@@ -406,16 +410,16 @@ describe("Spain v2: real fact/advice presentation, with no API or payment execut
     expect(attributeExpression(instances[0], "theme").getText(ast)).toBe("theme");
   });
 
-  it("renders the actual bottom white hero fade only on the first Spain slide", () => {
+  it("renders the actual bottom white hero fade only on the first non-poster Spain slide", () => {
     const ast = parse(read("../client/src/pages/miban/HerbalifeRedGinsengDetail.tsx"));
     const flag = initializer(ast, "isSpainProduct");
-    const gates = presentationGates(ast, "isSpainProduct && index === 0");
+    const gates = presentationGates(ast, "isSpainProduct && !isSpainHamPosterProduct && index === 0");
     expect(gates).toHaveLength(1);
     for (const currentBrand of [...mibanLimitedBrands, undefined]) {
       const isSpainProduct = evaluate(flag, { currentBrand });
       expect(isSpainProduct).toBe(currentBrand?.slug === "spain");
       for (const index of [0, 1, 2, 3]) {
-        const html = renderToStaticMarkup(evaluate(gates[0].getText(ast), { React, isSpainProduct, index }) as React.ReactElement);
+        const html = renderToStaticMarkup(evaluate(gates[0].getText(ast), { React, isSpainProduct, isSpainHamPosterProduct: false, index }) as React.ReactElement);
         if (currentBrand?.slug === "spain" && index === 0) {
           expect(html).toContain('data-testid="spain-detail-hero-blend"');
           expect(html).toContain('aria-hidden="true"');

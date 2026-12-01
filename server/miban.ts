@@ -92,6 +92,7 @@ export { mibanSupplierRouter } from "./miban-supplier";
 import {
   getMibanLimitedProduct,
   getMibanLimitedProductSku,
+  getMibanLimitedProductSkuIncludingInactive,
   mibanLimitedProducts,
 } from "../shared/miban-limited-products";
 
@@ -279,6 +280,10 @@ type LimitedProductLine = {
   productKey: string;
   skuId: string;
   quantity: number;
+  // 只读成交展示快照；不参与购买校验、库存身份或资金计算。
+  readonly name?: string;
+  readonly skuName?: string;
+  readonly unitLabel?: string;
 };
 
 type LimitedCommissionLine = LimitedProductLine & {
@@ -295,6 +300,8 @@ function readLimitedProductLines(order: any): LimitedProductLine[] {
     const ingredients = JSON.parse(String(order?.ingredients ?? "[]"));
     if (!Array.isArray(ingredients)) return [];
     const unique = new Map<string, LimitedProductLine>();
+    const readSnapshotText = (value: unknown): string | undefined =>
+      typeof value === "string" && value.trim() ? value.trim() : undefined;
     for (const line of ingredients) {
       const productKey = String(line?.productKey ?? "").trim();
       const skuId = String(line?.skuId ?? "").trim();
@@ -311,10 +318,18 @@ function readLimitedProductLines(order: any): LimitedProductLine[] {
       const key = `${productKey}:${skuId}`;
       // 新订单会在创建前拒绝重复行；这里合并可安全读取早期或人工导入的重复数据。
       const previous = unique.get(key);
+      // 单商品和合单均将这三个字段直接写入 ingredients 行。重复行保留首个
+      // 有效快照，后续行仅补缺；展示快照绝不替换 productKey / skuId。
+      const name = previous?.name ?? readSnapshotText(line?.name);
+      const skuName = previous?.skuName ?? readSnapshotText(line?.skuName);
+      const unitLabel = previous?.unitLabel ?? readSnapshotText(line?.unitLabel);
       unique.set(key, {
         productKey,
         skuId,
         quantity: (previous?.quantity ?? 0) + quantity,
+        ...(name ? { name } : {}),
+        ...(skuName ? { skuName } : {}),
+        ...(unitLabel ? { unitLabel } : {}),
       });
     }
     return Array.from(unique.values());
@@ -4557,11 +4572,14 @@ export const mibanLimitedProductRouter = router({
       if (!product || !sku)
         throw new TRPCError({ code: "NOT_FOUND", message: "商品规格不存在" });
 
-      const conn = await ensureLimitedProductManagementTables();
+      const conn = await getLimitedStockTransactionConnection();
       try {
+        // Use the same SKU row lock as checkout. Operational toggles must never
+        // write back a stock snapshot taken before a concurrent order deduction.
+        await (conn as any).beginTransaction();
         const [rows] = await (conn as any).execute(
           `SELECT is_active, stock_qty, commission_enabled
-           FROM miban_limited_sku_state WHERE product_key = ? AND sku_id = ? LIMIT 1`,
+           FROM miban_limited_sku_state WHERE product_key = ? AND sku_id = ? LIMIT 1 FOR UPDATE`,
           [input.productKey, input.skuId]
         );
         const previous = (rows as any[])[0] ?? {
@@ -4618,16 +4636,20 @@ export const mibanLimitedProductRouter = router({
             ]
           );
         }
+        await (conn as any).commit();
         return {
           success: true,
           isActive: nextActive,
           stockQty: nextStock,
           commissionEnabled: nextCommissionEnabled,
         };
-      } finally {
+      } catch (error) {
         try {
-          await (conn as any).end();
+          await (conn as any).rollback();
         } catch {}
+        throw error;
+      } finally {
+        await closeLimitedStockTransactionConnection(conn);
       }
     }),
 
@@ -4750,16 +4772,19 @@ export const mibanLimitedProductRouter = router({
           .map(line => {
             const product = products.get(line.productKey);
             if (!product) return null;
-            const sku = getMibanLimitedProductSku(product, line.skuId);
+            // 仅历史展示可读取停用规格；购买入口仍使用 active-only helper。
+            const sku = !line.skuName || !line.unitLabel
+              ? getMibanLimitedProductSkuIncludingInactive(product, line.skuId)
+              : undefined;
             return {
               productKey: line.productKey,
               skuId: line.skuId,
               quantity: line.quantity,
               brand: product.brand,
               category: product.category,
-              productName: product.detail.title,
-              skuName: sku?.name ?? line.skuId,
-              unitLabel: sku?.unitLabel ?? "件",
+              productName: line.name ?? product.detail.title,
+              skuName: line.skuName ?? sku?.name ?? line.skuId,
+              unitLabel: line.unitLabel ?? sku?.unitLabel ?? "件",
             };
           })
           .filter(Boolean);

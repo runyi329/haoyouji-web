@@ -29,6 +29,7 @@ import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { MibanPaymentConfirmation, MibanWalletAvailableSummary, useMibanMixedPayment } from "./MibanMixedPayment";
 import { MibanCheckoutConfirmationDetails } from "./MibanCheckoutConfirmationDetails";
 import { MibanWineInformation } from "./MibanWineInformation";
+import { MibanHamInformation } from "./MibanHamInformation";
 import { MibanWinePurchaseSheet, type WinePurchaseAction } from "./MibanWinePurchaseSheet";
 import { MibanCheckoutPaymentAmount } from "./MibanCheckoutPaymentAmount";
 import { MibanConnectedPosters } from "./MibanConnectedPosters";
@@ -165,7 +166,8 @@ export default function HerbalifeRedGinsengDetail() {
   const theme = currentBrand?.theme ?? HERBALIFE_THEME;
   const isSpainProduct = currentBrand?.slug === "spain";
   const isSpainWineProduct = isSpainProduct && currentProduct?.checkoutGroupKey === "spain-wines";
-  const isSpainHamProduct = currentProduct?.key === "spain-iberian-ham";
+  const isSpainHamProduct = isSpainProduct && currentProduct?.checkoutGroupKey === "spain-ham";
+  const isSpainHamPosterProduct = isSpainHamProduct && currentProduct?.key.startsWith("spain-ham-") === true;
   const brandPagePath = `/p/proj_hzxm2t/limited/${currentBrand?.slug ?? "herbalife"}${localPreviewMode ? "?preview=1" : ""}`;
   const isPreviewProduct = Boolean(
     currentProduct?.status === "draft" &&
@@ -213,7 +215,8 @@ export default function HerbalifeRedGinsengDetail() {
   const { data: availability, isLoading: availabilityLoading } =
     mtrpc.limitedProduct.publicAvailability.useQuery({ viewerUserId }, {
       // 本地上架预览不访问真实库存状态，也不会触发SKU运行时初始化。
-      enabled: !localPreviewMode || canPreviewInactive,
+      // 已授权的draft资料页同样只读取静态目录，不请求或初始化库存。
+      enabled: !isPreviewProduct && (!localPreviewMode || canPreviewInactive),
       staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true, refetchInterval: 15_000,
     });
   const availabilityBySku = new Map<string, any>(
@@ -226,7 +229,7 @@ export default function HerbalifeRedGinsengDetail() {
     currentProduct?.skus.filter(
       sku =>
         canPreviewInactive || (sku.active &&
-        (localPreviewMode ||
+        (isPreviewProduct || localPreviewMode ||
           availabilityBySku.get(`${currentProduct.key}:${sku.id}`)?.isOnSale ===
             true))
     ) ?? [];
@@ -473,10 +476,10 @@ export default function HerbalifeRedGinsengDetail() {
     setCurrentSlide(0);
   }, [activeSkuId]);
 
-  if (availabilityLoading && (!localPreviewMode || canPreviewInactive)) {
+  if (!isPreviewProduct && availabilityLoading && (!localPreviewMode || canPreviewInactive)) {
     return <div role="status" className="flex min-h-screen items-center justify-center gap-2 bg-white text-sm text-gray-400"><Loader2 className="h-4 w-4 animate-spin" />商品加载中…</div>;
   }
-  if (!currentProduct || !selectedSku || (!canPreviewInactive && currentProduct.status !== "on_sale")) {
+  if (!currentProduct || !selectedSku || (!canPreviewInactive && !isPreviewProduct && currentProduct.status !== "on_sale")) {
     return (
       <div className="min-h-screen bg-white px-5 pt-10 text-center text-sm text-gray-400">
         商品暂不可用
@@ -805,7 +808,7 @@ export default function HerbalifeRedGinsengDetail() {
             <div
               key={image}
               className="relative w-full flex-none"
-              style={{ aspectRatio: "1 / 1" }}
+              style={{ aspectRatio: isSpainHamPosterProduct ? "9 / 16" : "1 / 1" }}
             >
               {heroBackgroundImage && index === 0 && (
                 <MibanImage
@@ -823,14 +826,16 @@ export default function HerbalifeRedGinsengDetail() {
                 priority={index === currentSlide}
                 alt={`${currentProduct.detail.title}展示图 ${index + 1}`}
                 className={
-                  heroBackgroundImage && index === 0
+                  isSpainHamPosterProduct
+                    ? "block h-full w-full object-contain"
+                    : heroBackgroundImage && index === 0
                     ? "relative z-10 h-full w-full object-contain p-3 drop-shadow-[0_18px_16px_rgba(0,0,0,0.24)]"
                     : hasSkuHeroCarousel || index > 0
                       ? "h-full w-full object-cover"
                       : "h-full w-full object-contain p-5"
                 }
               />
-              {isSpainProduct && index === 0 && (
+              {isSpainProduct && !isSpainHamPosterProduct && index === 0 && (
                 <div
                   aria-hidden="true"
                   data-testid="spain-detail-hero-blend"
@@ -940,10 +945,12 @@ export default function HerbalifeRedGinsengDetail() {
                 ? "请选择喜欢的口味"
                 : skuSelectionLabel === "价格"
                   ? "不同箱装规格对应不同价格"
-                  : isPreviewProduct
-                    ? "以下为资料核验规格，暂未开放下单"
-                    : isSpainHamProduct
+                  : isSpainHamProduct
+                    ? currentProduct.key === "spain-iberian-ham"
                       ? "切片单包或整只装，按所选数量下单"
+                      : "按所选商品和数量下单"
+                    : isPreviewProduct
+                      ? "以下为资料核验规格，暂未开放下单"
                       : "当前商品提供的现货规格"}
             </p>
           </div>
@@ -1065,7 +1072,11 @@ export default function HerbalifeRedGinsengDetail() {
             })}
           </div>
         ))}
-        <MibanWineInformation detail={currentProduct.detail} theme={theme} />
+        {isSpainHamProduct ? (
+          <MibanHamInformation detail={currentProduct.detail} theme={theme} />
+        ) : (
+          <MibanWineInformation detail={currentProduct.detail} theme={theme} />
+        )}
         {currentProduct.detail.storySections?.length ? (
           <div className="bg-[#F8F7F2]">
             {currentProduct.detail.storySections.map((story, index) => {
@@ -1777,7 +1788,7 @@ export default function HerbalifeRedGinsengDetail() {
                 <p role="status" className="mt-4 rounded-xl bg-amber-50 px-3 py-3 text-[12px] font-bold leading-5 text-amber-800">{ANNUAL_PREVIEW_NOTICE}。本预览不会提交全年计划或普通付款订单。</p>
               )}
               <MibanCheckoutConfirmationDetails
-                items={[{ name: currentProduct.detail.title, specification: `${selectedSku.name} · ${selectedSku.netContentText}`, quantity: isAnnualPlan ? `每月 ${purchaseQuantity} 份，共 ${totalQuantity} 份` : `${purchaseQuantity}${selectedSku.unitLabel}` }]}
+                items={[{ name: currentProduct.detail.title, image: checkoutProductImage, specification: `${selectedSku.name} · ${selectedSku.netContentText}`, quantity: isAnnualPlan ? `每月 ${purchaseQuantity} 份，共 ${totalQuantity} 份` : `${purchaseQuantity}${selectedSku.unitLabel}` }]}
                 deliverySchedule={isAnnualPlan ? "每月发货，共 12 个月，非一次发完" : undefined}
                 receiverName={receiverName}
                 receiverPhone={normalizeMibanReceiverPhone(receiverPhone)}

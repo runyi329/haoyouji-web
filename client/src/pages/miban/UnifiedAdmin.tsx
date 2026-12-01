@@ -8,7 +8,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import InventoryPanel from "./InventoryPanel";
-import LimitedProductsPanel from "./LimitedProductsPanel";
+import ProductManagementPanel from "./ProductManagementPanel";
 import SupplierAdminPanel from "./SupplierAdminPanel";
 import FulfillmentPanel from "./FulfillmentPanel";
 import { fulfillmentCandidateFromOrder, type FulfillmentCandidate } from "./fulfillmentModel";
@@ -4964,9 +4964,7 @@ function AgentTeamPanel() {
 type AdminTabKey =
   | "fulfillment"
   | "orders"
-  | "rice"
-  | "inventory"
-  | "limitedProducts"
+  | "products"
   | "warehouse"
   | "users"
   | "teamManage"
@@ -5536,9 +5534,7 @@ export default function UnifiedAdmin() {
         { key: "orders", label: "订单管理" },
         { key: "pending", label: "待结算" },
         { key: "aftersale", label: "售后" },
-        { key: "rice", label: "米库管理" },
-        { key: "inventory", label: "库存管理" },
-        { key: "limitedProducts", label: "限时商品" },
+        { key: "products", label: "商品管理" },
         { key: "users", label: "用户管理" },
         ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "优惠设置" }] : []),
         { key: "teamManage", label: "团队管理" },
@@ -5556,7 +5552,8 @@ export default function UnifiedAdmin() {
       ];
   const [requestedTab, setRequestedTab] = useState<string>(() => new URLSearchParams(search).get("tab") ?? "");
   useEffect(() => { setRequestedTab(new URLSearchParams(search).get("tab") ?? ""); }, [search]);
-  const activeTab = requestedTab === "suppliers" ? "suppliers" : adminTabs.find(tab => tab.key === requestedTab)?.key ?? adminTabs[0]?.key;
+  const normalizedTab = ["rice", "inventory", "limitedProducts"].includes(requestedTab) ? "products" : requestedTab;
+  const activeTab = normalizedTab === "suppliers" ? "suppliers" : adminTabs.find(tab => tab.key === normalizedTab)?.key ?? adminTabs[0]?.key;
   const isAdmin = isMibanAdmin || isSupplierAdmin || isBenefitsAdmin;
   function changeTab(tab: AdminTabKey) {
     if (benefitsLocked) { toast.info("请先保存或取消当前优惠设置，再切换管理页面。"); return; }
@@ -5597,9 +5594,7 @@ export default function UnifiedAdmin() {
         {activeTab === "orders" && validIdentity && <OrdersPanel key={`orders:${identity.data?.id}`} />}
         {activeTab === "pending" && <PendingCommissionsPanel />}
         {activeTab === "aftersale" && <AftersalePanel />}
-        {activeTab === "rice" && <RicePanel />}
-        {activeTab === "inventory" && <InventoryPanel />}
-        {activeTab === "limitedProducts" && <LimitedProductsPanel />}
+        {activeTab === "products" && <ProductManagementPanel key={`products:${identity.data?.id ?? "loading"}`} legacyTab={requestedTab} grainProducts={<RicePanel />} grainInventory={<InventoryPanel />} />}
         {activeTab === "warehouse" && <WarehousePanel />}
         {activeTab === "users" && <UsersPanel />}
         {activeTab === "benefits" && isBenefitsAdmin && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载优惠设置…</p>}><BenefitsAdmin embedded onLockChange={setBenefitsLocked} /></Suspense>}

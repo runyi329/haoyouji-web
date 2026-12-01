@@ -69,13 +69,13 @@ describe("精选分类上下架独立状态", () => {
     expect((await readMibanLimitedCollections(db, true)).some(c => c.slug === slug)).toBe(true);
     expect(db.calls.every(c => !/UPDATE miban_limited_sku_state|stock_qty|miban_orders/.test(c.sql))).toBe(true);
   });
-  it("all four Spain products disappear together without changing their six wine and two ham SKUs", async () => {
+  it("all Spain products disappear together without changing wines, five new ham SKUs or two archived ham SKUs", async () => {
     const db = new CollectionFixture();
     await ensureMibanLimitedCollectionTables(db);
     const before = JSON.stringify(mibanLimitedProducts);
     await updateMibanLimitedCollectionState(db, { slug: "spain", isActive: false }, 28);
     const states = await readMibanLimitedCollectionStates(db);
-    expect(mibanLimitedProducts.filter(p => p.brand === "西班牙")).toHaveLength(4);
+    expect(mibanLimitedProducts.filter(p => p.brand === "西班牙")).toHaveLength(9);
     expect(mibanLimitedProducts.filter(p => p.brand === "西班牙").every(p => !isMibanLimitedProductCollectionActive(p, states))).toBe(true);
     expect(isMibanLimitedProductCollectionActive(getMibanLimitedProduct("herbalife-red-ginseng"), states)).toBe(true);
     expect(JSON.stringify(mibanLimitedProducts)).toBe(before);
@@ -157,6 +157,45 @@ const setViewer = (admin: boolean, collections: any[]) => {
   ui.isLoading = false; ui.isError = false; ui.isFetchedAfterMount = true;
 };
 describe("offline actual collection UI", () => {
+  const cardOrder = () => Array.from(render(<LimitedSale />).matchAll(/data-collection-slug="([^"]+)"/g)).map(match => match[1]);
+  it("places all seven inactive country cards after every active card by default", () => {
+    setViewer(true, mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive })));
+    const order = cardOrder();
+    expect(order).toHaveLength(19);
+    expect(order.slice(-7)).toEqual(mibanCountryCollections.map(c => c.slug));
+    expect(order.slice(0, 12).every(slug => !mibanCountryCollections.some(c => c.slug === slug))).toBe(true);
+  });
+  it("moves any inactive selection to the bottom, preserving order inside both groups", () => {
+    setViewer(true, mibanLimitedCollections.map(c => ({ ...c, isActive: true })));
+    const baseline = cardOrder();
+    const inactive = new Set(["guizhou", "spain", "herbalife", "amway", "norway"]);
+    setViewer(true, mibanLimitedCollections.map(c => ({ ...c, isActive: !inactive.has(c.slug) })));
+    expect(cardOrder()).toEqual([...baseline.filter(slug => !inactive.has(slug)), ...baseline.filter(slug => inactive.has(slug))]);
+  });
+  it("returns relisted cards to the active group and continues hiding inactive cards from ordinary users", () => {
+    const rows = mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive || c.slug === "france" }));
+    setViewer(true, rows);
+    const order = cardOrder();
+    const inactive = rows.filter(c => !c.isActive).map(c => c.slug);
+    expect(order.slice(-inactive.length)).toEqual(inactive);
+    expect(order.indexOf("france")).toBeLessThan(order.indexOf("germany"));
+    setViewer(false, rows);
+    expect(cardOrder()).toEqual(order.filter(slug => !inactive.includes(slug)));
+  });
+  it("inactive cards use a right-side grayscale gradient; active and ordinary-visible cards stay fully colored", () => {
+    const rows = mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive }));
+    setViewer(true, rows);
+    const html = render(<LimitedSale />);
+    expect(html.match(/data-testid="limited-off-shelf-gradient"/g)).toHaveLength(7);
+    expect(html.match(/data-grayscale-side="right"/g)).toHaveLength(7);
+    expect(html).toContain("mix-blend-mode:saturation");
+    expect(html).toContain("linear-gradient(to right");
+    expect(html).toContain("pointer-events-none absolute inset-0 z-20");
+    setViewer(true, rows.map(row => ({ ...row, isActive: true })));
+    expect(render(<LimitedSale />)).not.toContain('data-testid="limited-off-shelf-gradient"');
+    setViewer(false, rows);
+    expect(render(<LimitedSale />)).not.toContain('data-testid="limited-off-shelf-gradient"');
+  });
   it.each(mibanCountryCollections)("$slug has exactly one card, CTA and real attention label for admin, an empty off-shelf detail, and no public visibility", country => {
     const rows = [{ slug: country.slug, title: country.title, isActive: false }];
     setViewer(true, rows);
@@ -221,12 +260,14 @@ describe("offline actual collection UI", () => {
     ui.user = { id: 28, role: "super_admin" }; ui.data.canPreviewInactive = false;
     expect(render(<LimitedSale />)).not.toContain('data-brand-slug="spain"');
   });
-  it("administrator can browse all four Spain products under an inactive category, without exposing purchase CTAs", () => {
+  it("administrator can browse all Spain products including new ham and archives under an inactive category without purchase CTAs", () => {
     setViewer(true, [{ slug: "spain", isActive: false }]);
     ui.availability = mibanLimitedProducts.filter(p => p.brand === "西班牙").flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: false, isOffShelf: true })));
     const html = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/spain"><LimitedBrandProducts /></Router>);
     for (const product of mibanLimitedProducts.filter(p => p.brand === "西班牙")) expect(html).toContain(`data-product-key="${product.key}"`);
-    expect(html.match(/limited-off-shelf-badge/g)).toHaveLength(4);
+    expect(html.match(/limited-off-shelf-badge/g)).toHaveLength(9);
+    expect(html.match(/data-testid="limited-off-shelf-gradient"/g)).toHaveLength(9);
+    expect(html.match(/data-grayscale-side="left"/g)).toHaveLength(9);
     expect(html).not.toContain(">购买<");
   });
   it("loading, pre-fetch cache and errors cannot flash product details or cards", () => {
