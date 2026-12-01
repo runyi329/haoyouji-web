@@ -840,6 +840,39 @@ export default function LimitedSale() {
     ),
   };
 
+  // 统一排列全部分类：上架在前、下架置底，各组内保留原有顺序与关注度排序。
+  const orderedCards: Array<{ slug: string; card: ReactNode }> = [
+    { slug: "guizhou", card: <WineTastingPreviewCard
+      onClick={() => recordBrandClick("guizhou")}
+      viewCount={viewCountFor("guizhou")}
+    /> },
+    { slug: "spain", card: <SpainSelectionPreviewCard
+      onClick={() => recordBrandClick("spain")}
+      viewCount={viewCountFor("spain")}
+    /> },
+    ...mibanCountryCollections.map(country => ({ slug: country.slug, card:
+      <CountrySelectionCard country={country} onClick={() => recordBrandClick(country.slug)} viewCount={viewCountFor(country.slug)} />
+    })),
+    ...sortedBrands.map(slug => ({ slug, card: brandCards[slug] })),
+    { slug: "amway", card: <AmwayDailyPreviewCard
+      onClick={() => recordBrandClick("amway")}
+      viewCount={viewCountFor("amway")}
+    /> },
+    { slug: "marykay", card: <MaryKayBeautyPreviewCard
+      onClick={() => recordBrandClick("marykay")}
+      viewCount={viewCountFor("marykay")}
+    /> },
+    { slug: "nuskin", card: <NuSkinBeautyPreviewCard
+      onClick={() => recordBrandClick("nuskin")}
+      viewCount={viewCountFor("nuskin")}
+    /> },
+    { slug: "jianghai", card: <JianghaiFreshPreviewCard
+      onClick={() => emptyCollectionClick("jianghai", "江海鲜选商品尚未上架，敬请期待。")}
+      viewCount={viewCountFor("jianghai")}
+    /> },
+  ];
+  orderedCards.sort((a, b) => Number(inactiveSlugs.has(a.slug)) - Number(inactiveSlugs.has(b.slug)));
+
   return (
     <div
       className="min-h-screen pb-8"
@@ -857,34 +890,7 @@ export default function LimitedSale() {
       >
         {collectionsQuery.isLoading && <p role="status" className="py-8 text-center text-sm text-gray-400">正在加载精选…</p>}
         {collectionsQuery.isError && <button type="button" onClick={() => collectionsQuery.refetch()} className="py-8 text-center text-sm text-gray-400">精选暂时无法读取，点击重试</button>}
-        {collectionCard("guizhou", <WineTastingPreviewCard
-          onClick={() => recordBrandClick("guizhou")}
-          viewCount={viewCountFor("guizhou")}
-        />)}
-        {collectionCard("spain", <SpainSelectionPreviewCard
-          onClick={() => recordBrandClick("spain")}
-          viewCount={viewCountFor("spain")}
-        />)}
-        {mibanCountryCollections.map(country => collectionCard(country.slug,
-          <CountrySelectionCard country={country} onClick={() => recordBrandClick(country.slug)} viewCount={viewCountFor(country.slug)} />
-        ))}
-        {sortedBrands.map(brandSlug => collectionCard(brandSlug, brandCards[brandSlug]))}
-        {collectionCard("amway", <AmwayDailyPreviewCard
-          onClick={() => recordBrandClick("amway")}
-          viewCount={viewCountFor("amway")}
-        />)}
-        {collectionCard("marykay", <MaryKayBeautyPreviewCard
-          onClick={() => recordBrandClick("marykay")}
-          viewCount={viewCountFor("marykay")}
-        />)}
-        {collectionCard("nuskin", <NuSkinBeautyPreviewCard
-          onClick={() => recordBrandClick("nuskin")}
-          viewCount={viewCountFor("nuskin")}
-        />)}
-        {collectionCard("jianghai", <JianghaiFreshPreviewCard
-          onClick={() => emptyCollectionClick("jianghai", "江海鲜选商品尚未上架，敬请期待。")}
-          viewCount={viewCountFor("jianghai")}
-        />)}
+        {orderedCards.map(({ slug, card }) => collectionCard(slug, card))}
       </section>
 
       <p className="px-5 pt-7 text-center text-[11px] text-[#C6C0BE]">

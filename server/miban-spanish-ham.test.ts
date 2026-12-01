@@ -8,8 +8,8 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { HERBALIFE_THEME } from "../shared/herbalife-theme";
 import { getMibanLimitedBrandByName } from "../shared/miban-limited-brand-config";
-import { getMibanLimitedProduct, getMibanLimitedProductSku, mibanLimitedProducts } from "../shared/miban-limited-products";
-import { mibanSpanishHamProduct } from "../shared/miban-spanish-ham";
+import { getMibanLimitedProduct, getMibanLimitedProductSku, getMibanLimitedProductSkuIncludingInactive, mibanLimitedProducts } from "../shared/miban-limited-products";
+import { mibanSpanishHamProduct, mibanSpanishHamProducts } from "../shared/miban-spanish-ham";
 import { groupMibanCartItems } from "../shared/miban-cart-checkout";
 import { cnyToU } from "../client/src/pages/miban/useMibanUsdtCnyRate";
 
@@ -27,6 +27,13 @@ const skuFixtures = [
   { id: "spain-ham-sliced-single", priceCny: 60, unitLabel: "包", name: "切片单包", hero: `${base}/sliced-hero.webp` },
   { id: "spain-ham-whole-leg", priceCny: 2400, unitLabel: "只", name: "整只火腿", hero: `${base}/whole-hero.webp` },
 ] as const;
+const newHamFixtures = [
+  { key: "spain-ham-clover-white", visual: "white", name: "四叶草火腿白标", priceCny: 3000, classification: "Cebo Ibérico（白标）", bloodline: "50%", ageing: "36个月", sourceId: 123 },
+  { key: "spain-ham-clover-green", visual: "green", name: "四叶草火腿绿标", priceCny: 3500, classification: "Campo Ibérico（绿标）", bloodline: "50%", ageing: "42个月", sourceId: 126 },
+  { key: "spain-ham-clover-red", visual: "red", name: "四叶草火腿红标", priceCny: 4300, classification: "Bellota Ibérico（红标）", bloodline: "50%", ageing: "60个月", sourceId: 125 },
+  { key: "spain-ham-clover-black", visual: "black", name: "四叶草火腿黑标", priceCny: 4800, classification: "Bellota 100% Ibérico（黑标）", bloodline: "100%", ageing: "60个月", sourceId: 124 },
+  { key: "spain-ham-rodriguez", visual: "rodriguez", name: "罗德里格斯火腿", priceCny: 2800, classification: "Rodriguez（官网品牌标识）", bloodline: "未明确", ageing: "+24 MESES", sourceId: 122 },
+].map(fixture => ({ ...fixture, id: `${fixture.key}-whole` }));
 const wineFixtures = [
   { key: "spain-romanico", id: "spain-romanico-750ml", priceCny: 328 },
   { key: "spain-marthu", id: "spain-marthu-750ml", priceCny: 198 },
@@ -63,6 +70,18 @@ function evaluate(source: string, bindings: Record<string, unknown> = {}) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, jsx: ts.JsxEmit.React },
   }).outputText;
   return new Function(...Object.keys(bindings), js)(...Object.values(bindings));
+}
+// Resolve the real pure gate dependencies; readiness/selection are explicit fixtures,
+// never a replacement implementation of the production sale predicate.
+function saleGate(bindings: Record<string, any>) {
+  const deps: Record<string, any> = {
+    catalog: { ready: true }, activeSkuId: bindings.selectedSku?.id ?? "",
+    selectionInvalidated: false, ...bindings,
+  };
+  for (const name of ["selectedSkuValid", "runtimeSkuOnSale", "isProductBasicsActive"]) {
+    if (initializer("isOnSale").includes(name)) deps[name] = evaluate(initializer(name), deps);
+  }
+  return evaluate(initializer("isOnSale"), deps);
 }
 function pureFunction(ast: ts.SourceFile, name: string, bindings: Record<string, unknown> = {}) {
   const node = ast.statements.find((item): item is ts.FunctionDeclaration =>
@@ -101,15 +120,16 @@ function jsxExpressions(ast: ts.SourceFile, predicate: (text: string) => boolean
   return matches;
 }
 
-describe("Spanish ham: real one-product/two-SKU catalog, not preview data", () => {
-  it("registers exactly one ham with two globally unique active SKU IDs and an independent checkout group", () => {
+describe("Spanish ham: five independent on-sale products and the unchanged historical product identity", () => {
+  it("registers five new ham products plus the off-sale historical product and two inactive SKU IDs", () => {
     const products = mibanLimitedProducts.filter(product => product.key === "spain-iberian-ham" || product.checkoutGroupKey === "spain-ham");
-    expect(products).toHaveLength(1);
+    expect(products).toHaveLength(6);
+    expect(products).toEqual([...mibanSpanishHamProducts, mibanSpanishHamProduct]);
     expect(ham()).toBe(mibanSpanishHamProduct);
-    expect(ham()).toMatchObject({ key: "spain-iberian-ham", brand: "西班牙", category: "西班牙火腿", status: "on_sale", checkoutGroupKey: "spain-ham", detail: { skuSelectionLabel: "规格" }, orderPolicy: { commissionEligible: false, allowAddressBook: true, allowFavorite: true, enableReview: false } });
+    expect(ham()).toMatchObject({ key: "spain-iberian-ham", brand: "西班牙", category: "西班牙火腿", status: "off_sale", checkoutGroupKey: "spain-ham", detail: { skuSelectionLabel: "规格" }, orderPolicy: { commissionEligible: false, allowAddressBook: true, allowFavorite: true, enableReview: false } });
     expect(ham().publicPreview).toBeUndefined();
     expect(ham().skus.map(sku => sku.id)).toEqual(skuFixtures.map(sku => sku.id));
-    expect(ham().skus.filter(sku => sku.active)).toHaveLength(2);
+    expect(ham().skus.filter(sku => sku.active)).toHaveLength(0);
     expect(mibanLimitedProducts.filter(product => product.key === ham().key)).toHaveLength(1);
     for (const fixture of skuFixtures) {
       expect(mibanLimitedProducts.flatMap(product => product.skus).filter(sku => sku.id === fixture.id)).toHaveLength(1);
@@ -118,8 +138,9 @@ describe("Spanish ham: real one-product/two-SKU catalog, not preview data", () =
 
   it.each(skuFixtures)("$id preserves the approved CNY price, unit and selected packaging", fixture => {
     const product = ham();
-    const sku = getMibanLimitedProductSku(product, fixture.id)!;
-    expect(sku).toMatchObject({ id: fixture.id, name: fixture.name, priceCny: fixture.priceCny, unitLabel: fixture.unitLabel, active: true, quantityPerOrder: 1, maxPurchaseQty: 10, image: fixture.hero, heroImages: [fixture.hero] });
+    const sku = getMibanLimitedProductSkuIncludingInactive(product, fixture.id)!;
+    expect(getMibanLimitedProductSku(product, fixture.id)).toBeUndefined();
+    expect(sku).toMatchObject({ id: fixture.id, name: fixture.name, priceCny: fixture.priceCny, unitLabel: fixture.unitLabel, active: false, quantityPerOrder: 1, maxPurchaseQty: 10, image: fixture.hero, heroImages: [fixture.hero] });
     expect(sku.marketPriceCny).toBeUndefined();
     expect(sku.netContentText).not.toMatch(/750\s*ml|瓶/i);
     expect(evaluate(initializer("productHeroImages"), { selectedSku: sku, currentProduct: product })).toEqual([fixture.hero]);
@@ -128,18 +149,19 @@ describe("Spanish ham: real one-product/two-SKU catalog, not preview data", () =
     expect(JSON.stringify(sku)).not.toMatch(/"(?:priceU|priceUsdt|usdtPrice|fixedUPrice|usdtCnyRate|stockQty|stockQuantity|inventory|remainingStock)"\s*:/i);
   });
 
-  it("contains four Spain products/eight SKUs while the three original wines and prices remain unchanged", () => {
+  it("contains nine Spain products/thirteen SKUs while the three original wines and prices remain unchanged", () => {
     const products = mibanLimitedProducts.filter(product => product.brand === "西班牙" || product.key.startsWith("spain-"));
-    expect(products).toHaveLength(4);
-    expect(products.flatMap(product => product.skus)).toHaveLength(8);
-    expect(new Set(products.flatMap(product => product.skus.map(sku => sku.id))).size).toBe(8);
-    expect(products.map(product => product.key).sort()).toEqual([...wineFixtures.map(wine => wine.key), ham().key].sort());
+    expect(products).toHaveLength(9);
+    expect(products.flatMap(product => product.skus)).toHaveLength(13);
+    expect(new Set(products.flatMap(product => product.skus.map(sku => sku.id))).size).toBe(13);
+    expect(products.map(product => product.key).sort()).toEqual([...wineFixtures.map(wine => wine.key), ...newHamFixtures.map(fixture => fixture.key), ham().key].sort());
     const wines = products.filter(product => product.checkoutGroupKey === "spain-wines");
     expect(wines.map(product => product.key)).toEqual(wineFixtures.map(wine => wine.key));
     for (const fixture of wineFixtures) {
       const product = getMibanLimitedProduct(fixture.key)!;
       expect(product.skus).toHaveLength(2);
       expect(product.skus[0]).toMatchObject({ id: fixture.id, priceCny: fixture.priceCny, unitLabel: "瓶", active: true });
+      expect(product.skus[1]).toMatchObject({ id: `${fixture.key}-case-6bottles`, priceCny: fixture.priceCny * 6, unitLabel: "箱", active: true, bottleCountPerUnit: 6 });
     }
   });
 
@@ -151,6 +173,133 @@ describe("Spanish ham: real one-product/two-SKU catalog, not preview data", () =
     expect([...new Set(references)].sort()).toEqual([...assets].sort());
     expect(readdirSync(new URL(`../client/public${base}/`, import.meta.url)).sort()).toEqual(assets.map(path => path.split("/").pop()!).sort());
     expect(new Set(assets.map(path => createHash("sha256").update(readFileSync(new URL(`../client/public${path}`, import.meta.url))).digest("hex"))).size).toBe(13);
+  });
+});
+
+describe("Spanish ham: new five-product official facts and isolated v2 galleries", () => {
+  it("uses five stable product keys and five globally unique whole-display SKU IDs without migrating historical IDs", () => {
+    expect(mibanSpanishHamProducts.map(product => product.key)).toEqual(newHamFixtures.map(fixture => fixture.key));
+    expect(mibanSpanishHamProducts.flatMap(product => product.skus.map(sku => sku.id))).toEqual(newHamFixtures.map(fixture => fixture.id));
+    for (const fixture of newHamFixtures) {
+      expect(mibanLimitedProducts.filter(product => product.key === fixture.key)).toHaveLength(1);
+      expect(mibanLimitedProducts.flatMap(product => product.skus).filter(sku => sku.id === fixture.id)).toHaveLength(1);
+      expect(getMibanLimitedProductSkuIncludingInactive(ham(), fixture.id)).toBeUndefined();
+    }
+  });
+
+  it.each(newHamFixtures)("$key keeps the exact official name/CNY price and on-sale status with one weight-unconfirmed SKU", fixture => {
+    const product = getMibanLimitedProduct(fixture.key)!;
+    expect(product).toBe(mibanSpanishHamProducts.find(item => item.key === fixture.key));
+    expect(product).toMatchObject({
+      key: fixture.key, status: "on_sale", brand: "西班牙", category: "西班牙火腿", checkoutGroupKey: "spain-ham",
+      card: { title: fixture.name },
+      detail: { title: fixture.name, skuSelectionLabel: "规格", factSheet: { title: "商品资料" } },
+      orderPolicy: { commissionEligible: false, allowAddressBook: true, allowFavorite: true, enableReview: false },
+    });
+    expect(product.publicPreview).toBeUndefined();
+    expect(product.skus).toHaveLength(1);
+    const sku = getMibanLimitedProductSku(product, fixture.id)!;
+    expect(sku).toMatchObject({ id: fixture.id, name: fixture.name, priceCny: fixture.priceCny, active: true, quantityPerOrder: 1, unitLabel: "只", netContentText: "实际重量以商品标签为准", maxPurchaseQty: 10 });
+    expect(sku.marketPriceCny).toBeUndefined();
+    const facts = new Map(product.detail.factSheet!.items.map(item => [item.label, item.value]));
+    expect(facts.get("官网来源")).toBe(`http://cachares.com/id-${fixture.sourceId}.html?t=zh-cn`);
+    expect(facts.get("官网标价")).toBe(`${fixture.priceCny}元（人民币）`);
+    expect(facts.get("官网分类")).toBe(fixture.classification);
+    expect(facts.get("血统")).toContain(fixture.bloodline);
+    expect(facts.get("熟成")).toContain(fixture.ageing);
+    expect(facts.get("重量")).toBe("实际重量以商品标签为准");
+    expect(product.detail.sourceNote).toContain(facts.get("官网来源"));
+    expect(product.detail.description).toContain(fixture.name);
+    expect(product.detail.description!.length).toBeLessThan(130);
+    expect(product.detail.logistics).toEqual([]);
+    expect(JSON.stringify(product)).not.toMatch(/\d+(?:\.\d+)?\s*(?:kg|公斤|千克)|橡木果饲养|(?:50|100)%橡果|卡斯蒂利亚|胡埃斯卡|进口授权|授权代理|全生命周期|全程放牧|保健|疗效|750\s*ml/i);
+    expect(JSON.stringify(product)).not.toMatch(/"(?:priceU|priceUsdt|usdtPrice|fixedUPrice|usdtCnyRate|stockQty|stockQuantity|inventory|remainingStock)"\s*:/i);
+    if (fixture.visual === "white" || fixture.visual === "green" || fixture.visual === "rodriguez") {
+      expect(JSON.stringify(product)).not.toMatch(/Bellota|橡果|橡木果/);
+    }
+    if (fixture.visual === "rodriguez") {
+      expect(JSON.stringify(product)).not.toMatch(/伊比利亚黑猪|50%|100%/);
+      expect(facts.get("熟成")).toBe("+24 MESES（官网海报标注）");
+    }
+  });
+
+  it.each(newHamFixtures)("$key has list plus nine ordered new images; only the decorative connector may reference v1", fixture => {
+    const product = getMibanLimitedProduct(fixture.key)!;
+    const sku = getMibanLimitedProductSku(product, fixture.id)!;
+    const directory = `/miban-spain/ham/v2/${fixture.visual}`;
+    const expectedStories = [`${directory}/hero.webp`, ...Array.from({ length: 8 }, (_, i) => `${directory}/story-${String(i + 2).padStart(2, "0")}.webp`)];
+    expect(product.card.image).toBe(`${directory}/list.webp`);
+    expect(product.detail.productImage).toBe(`${directory}/list.webp`);
+    expect(sku.image).toBe(`${directory}/list.webp`);
+    expect(product.detail.heroImages).toEqual([expectedStories[0]]);
+    expect(sku.heroImages).toEqual([expectedStories[0]]);
+    expect(product.detail.detailImages).toEqual(expectedStories);
+    expect(sku.detailImages).toEqual(expectedStories);
+    expect(product.detail.posterPresentation).toEqual({ background: "#F4EAD8", connectorImage: `${base}/connector.webp` });
+    const references = [product.card.image, product.detail.productImage, ...product.detail.heroImages, ...product.detail.detailImages!, sku.image!, ...sku.heroImages!, ...sku.detailImages!];
+    expect(new Set(references).size).toBe(10);
+    expect(references.every(path => path.startsWith(`${directory}/`))).toBe(true);
+    expect(references).not.toContain(`${directory}/story-01.webp`);
+    expect(evaluate(initializer("productHeroImages"), { selectedSku: sku, currentProduct: product })).toEqual([expectedStories[0]]);
+    expect(evaluate(initializer("detailImages"), { selectedSku: sku, currentProduct: product })).toEqual(expectedStories);
+    const html = renderToStaticMarkup(React.createElement(connectedPosters(), { images: expectedStories, title: product.detail.title, ...product.detail.posterPresentation! }));
+    const $ = load(html);
+    expect($('img[data-miban-image-variant="poster"]').map((_, element) => $(element).attr("src")).get()).toEqual(expectedStories);
+    expect($('[data-testid="miban-poster-seam"]')).toHaveLength(8);
+    // Asset generation belongs to the parent task: path/order contracts are tested
+    // here without asserting file existence before those 50 new images are ready.
+  });
+
+  it("history lookup is pure, includes inactive SKUs and never changes active-only purchase semantics", () => {
+    for (const original of [ham(), ...mibanSpanishHamProducts, ...wineFixtures.map(fixture => getMibanLimitedProduct(fixture.key)!)]) {
+      const product = structuredClone(original);
+      const before = JSON.stringify(product);
+      for (const sku of product.skus) {
+        Object.freeze(sku);
+      }
+      Object.freeze(product.skus);
+      Object.freeze(product);
+      for (const sku of product.skus) {
+        expect(getMibanLimitedProductSkuIncludingInactive(product, sku.id)).toBe(sku);
+        expect(getMibanLimitedProductSku(product, sku.id)).toBe(sku.active ? sku : undefined);
+      }
+      for (const invalid of ["", "unknown-sku", `${product.key}-missing`]) {
+        expect(getMibanLimitedProductSkuIncludingInactive(product, invalid)).toBeUndefined();
+        expect(getMibanLimitedProductSku(product, invalid)).toBeUndefined();
+      }
+      expect(JSON.stringify(product)).toBe(before);
+    }
+    const ast = parse(read("../shared/miban-limited-products.ts"));
+    const history = ast.statements.find((node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === "getMibanLimitedProductSkuIncludingInactive")!;
+    expect(history.body!.getText(ast)).toBe("{\n  return product.skus.find(sku => sku.id === skuId);\n}");
+  });
+
+  it("inactive historical SKUs remain non-purchasable even if stale runtime availability says on_sale", () => {
+    const currentProduct = ham();
+    for (const fixture of skuFixtures) {
+      const selectedSku = getMibanLimitedProductSkuIncludingInactive(currentProduct, fixture.id)!;
+      const availabilityBySku = new Map([[`${currentProduct.key}:${selectedSku.id}`, { isOnSale: true }]]);
+      const bindings = { currentProduct, selectedSku, isCollectionActive: true, isOffShelf: false, canPreviewInactive: false, availabilityLoading: false, availabilityBySku, isPreviewProduct: false };
+      for (const localPreviewMode of [false, true]) {
+        expect(saleGate({ ...bindings, localPreviewMode })).toBe(false);
+        expect(evaluate(initializer("activeSkus"), { ...bindings, localPreviewMode })).toEqual([]);
+      }
+    }
+  });
+
+  it("five distinct new products share the ham cart group without merging IDs or mixing in wines", () => {
+    const products = [...mibanSpanishHamProducts, ...wineFixtures.map(fixture => getMibanLimitedProduct(fixture.key)!)];
+    const items = products.flatMap((product, index) => product.skus.map(sku => ({
+      productKey: product.key, skuId: sku.id, checkoutGroupKey: product.checkoutGroupKey!,
+      groupLabel: product.checkoutGroupKey === "spain-ham" ? "西班牙火腿" : "西班牙红酒",
+      priceCny: sku.priceCny, quantity: index < mibanSpanishHamProducts.length ? index + 1 : 1,
+    })));
+    const groups = groupMibanCartItems(items);
+    expect(groups.map(group => group.checkoutGroupKey)).toEqual(["spain-ham", "spain-wines"]);
+    expect(groups[0].items.map(item => item.productKey)).toEqual(newHamFixtures.map(fixture => fixture.key));
+    expect(groups[0].items.map(item => item.skuId)).toEqual(newHamFixtures.map(fixture => fixture.id));
+    expect(groups[0].totalCny).toBe(newHamFixtures.reduce((sum, fixture, index) => sum + fixture.priceCny * (index + 1), 0));
+    expect(groups[1].items.every(item => item.checkoutGroupKey === "spain-wines")).toBe(true);
   });
 });
 
@@ -185,7 +334,7 @@ describe("Spanish ham: decode the actual local WebP assets", () => {
 });
 
 describe("Spanish ham: real pure pricing, query/state and production sale gates", () => {
-  it.each(skuFixtures)("$id dynamically displays CNY/U at changing public rates, including selection subtotal", fixture => {
+  it.each([...skuFixtures, ...newHamFixtures])("$id dynamically displays CNY/U at changing public rates, including selection subtotal", fixture => {
     expect(vi.isMockFunction(cnyToU)).toBe(false);
     const Price = pureFunction(detailAst(), "Price", { React, cnyToU, HERBALIFE_THEME });
     const SelectionPrice = pureFunction(parse(read("../client/src/pages/miban/MibanWinePurchaseSheet.tsx")), "WineSelectionPrice", { React, cnyToU });
@@ -207,9 +356,10 @@ describe("Spanish ham: real pure pricing, query/state and production sale gates"
     expect(read("../shared/miban-spanish-ham.ts")).not.toMatch(/\b(?:6\.6541|7\.2|priceU|priceUsdt|usdtPrice|fixedUPrice)\b/);
   });
 
-  it.each(skuFixtures)("$id retains the original /buy route, sku and quantity on URL/state round-trip", fixture => {
+  it.each(skuFixtures)("$id retains historical product/SKU identity and quantity on URL/state round-trip without reactivating purchase", fixture => {
     const product = ham();
-    const sku = getMibanLimitedProductSku(product, fixture.id)!;
+    const sku = getMibanLimitedProductSkuIncludingInactive(product, fixture.id)!;
+    expect(getMibanLimitedProductSku(product, fixture.id)).toBeUndefined();
     const normalize = pureFunction(detailAst(), "normalizePurchaseQuantity");
     const ast = detailAst();
     const selectedState = expression(ast, "selectedSkuId");
@@ -232,23 +382,40 @@ describe("Spanish ham: real pure pricing, query/state and production sale gates"
     expect(normalize(100, sku.maxPurchaseQty)).toBe(sku.maxPurchaseQty);
   });
 
-  it.each(skuFixtures)("$id requires true runtime availability in production, never catalog status alone", fixture => {
-    const currentProduct = ham();
+  it.each(newHamFixtures)("$id is on-sale but still requires true production runtime availability and all catalog/selection/category gates", fixture => {
+    const currentProduct = getMibanLimitedProduct(fixture.key)!;
     const selectedSku = getMibanLimitedProductSku(currentProduct, fixture.id)!;
     const key = `${currentProduct.key}:${selectedSku.id}`;
-    const bindings = { isCollectionActive: true, isOffShelf: false, canPreviewInactive: false, currentProduct, selectedSku, ...flags(currentProduct), localPreviewMode: false };
+    const bindings = { isCollectionActive: true, isOffShelf: false, canPreviewInactive: false, currentProduct, selectedSku, isPreviewProduct: false, ...flags(currentProduct), localPreviewMode: false };
+    expect(currentProduct.status).toBe("on_sale");
+    expect(currentProduct.publicPreview).toBeUndefined();
+    expect(evaluate(initializer("isPreviewProduct"), bindings)).toBe(false);
     for (const availabilityLoading of [true, false]) {
       for (const availabilityBySku of [new Map(), new Map([[key, { isOnSale: false }]]), new Map([[key, { isOnSale: "true" }]])]) {
-        expect(evaluate(initializer("isOnSale"), { ...bindings, availabilityLoading, availabilityBySku })).toBe(false);
+        expect(saleGate({ ...bindings, availabilityLoading, availabilityBySku })).toBe(false);
+        if (!availabilityLoading) expect(evaluate(initializer("activeSkus"), { ...bindings, availabilityLoading, availabilityBySku })).toEqual([]);
       }
     }
     const available = new Map([[key, { isOnSale: true }]]);
-    expect(evaluate(initializer("isOnSale"), { ...bindings, availabilityLoading: true, availabilityBySku: available })).toBe(false);
-    expect(evaluate(initializer("isOnSale"), { ...bindings, availabilityLoading: false, availabilityBySku: available })).toBe(true);
-    expect(evaluate(initializer("isOnSale"), { ...bindings, selectedSku: undefined, availabilityLoading: false, availabilityBySku: available })).toBe(false);
-    expect(evaluate(initializer("isOnSale"), { ...bindings, currentProduct: { ...currentProduct, status: "draft" }, availabilityLoading: false, availabilityBySku: available })).toBe(false);
-    expect(evaluate(initializer("isOnSale"), { ...bindings, localPreviewMode: true, availabilityLoading: true, availabilityBySku: new Map() })).toBe(true);
-    expect(evaluate(initializer("activeSkus"), { canPreviewInactive: false, currentProduct, localPreviewMode: false, availabilityLoading: false, availabilityBySku: available })).toEqual([selectedSku]);
+    expect(saleGate({ ...bindings, availabilityLoading: true, availabilityBySku: available })).toBe(false);
+    expect(saleGate({ ...bindings, availabilityLoading: false, availabilityBySku: available })).toBe(true);
+    expect(saleGate({ ...bindings, selectedSku: undefined, availabilityLoading: false, availabilityBySku: available })).toBe(false);
+    for (const localPreviewMode of [false, true]) {
+      const ready = { ...bindings, localPreviewMode, availabilityLoading: false, availabilityBySku: available };
+      for (const blocked of [{ catalog: { ready: false } }, { selectionInvalidated: true }, { activeSkuId: `${selectedSku.id}-stale` }, { isCollectionActive: false }, { isOffShelf: true }, { selectedSku: { ...selectedSku, active: false } }]) {
+        expect(saleGate({ ...ready, ...blocked })).toBe(false);
+      }
+      for (const status of ["draft", "off_sale"] as const) {
+        const blockedProduct = { ...currentProduct, status, publicPreview: true };
+        expect(saleGate({ ...ready, currentProduct: blockedProduct })).toBe(false);
+      }
+    }
+    expect(evaluate(initializer("activeSkus"), { ...bindings, availabilityLoading: false, availabilityBySku: available })).toEqual([selectedSku]);
+    // Loading may expose the catalog selection, but never authorizes a production sale.
+    expect(evaluate(initializer("activeSkus"), { ...bindings, availabilityLoading: true, availabilityBySku: new Map() })).toEqual([selectedSku]);
+    const draftProduct = { ...currentProduct, status: "draft" as const, publicPreview: true };
+    expect(evaluate(initializer("isPreviewProduct"), { ...bindings, currentProduct: draftProduct })).toBe(true);
+    expect(evaluate(initializer("activeSkus"), { ...bindings, currentProduct: draftProduct, isPreviewProduct: true, availabilityLoading: false, availabilityBySku: new Map() })).toEqual([selectedSku]);
   });
 
   it("two ham specifications group together but remain separate from all three wines using the actual cart helper", () => {
@@ -360,23 +527,22 @@ describe("Spanish ham: connected posters render natural full images and eight tr
 });
 
 describe("Spanish ham: wine-only wording and existing invoice route are preserved", () => {
-  it("the actual Spain wine flag selects only the three wines; ham gets its own quantity hint and no 750ml", () => {
-    for (const product of mibanLimitedProducts) {
+  it("the actual Spain wine flag selects only the three wines and no ham gallery or SKU claims 750ml", () => {
+    for (const product of mibanLimitedProducts.filter(product => product.brand === "西班牙")) {
       expect(flags(product).isSpainWineProduct, product.key).toBe(product.brand === "西班牙" && product.checkoutGroupKey === "spain-wines");
-      expect(flags(product).isSpainHamProduct, product.key).toBe(product.key === "spain-iberian-ham");
     }
+    expect(flags(ham()).isSpainHamProduct).toBe(true);
     const ast = detailAst();
-    const hints = jsxExpressions(ast, text => text.startsWith("skuSelectionLabel ===") && text.includes('"切片单包或整只装，按所选数量下单"'));
-    expect(hints).toHaveLength(1);
-    const bindings = { skuSelectionLabel: "规格", isPreviewProduct: false };
-    const hamHint = evaluate(hints[0].getText(ast), { ...bindings, ...flags(ham()) });
-    expect(hamHint).toBe("切片单包或整只装，按所选数量下单");
-    expect(hamHint).not.toMatch(/750\s*ml|瓶/i);
     const gates = jsxExpressions(ast, text => text.startsWith("!isSpainWineProduct &&"));
     expect(gates).toHaveLength(1);
     expect(ts.isBinaryExpression(gates[0])).toBe(true);
     const visible = (gates[0] as ts.BinaryExpression).left.getText(ast);
     expect(evaluate(visible, flags(ham()))).toBe(true);
+    for (const product of mibanSpanishHamProducts) {
+      expect(flags(product).isSpainWineProduct).toBe(false);
+      expect(evaluate(visible, flags(product))).toBe(true);
+      expect(JSON.stringify(product)).not.toMatch(/750\s*ml|瓶/i);
+    }
     for (const fixture of wineFixtures) {
       const wine = getMibanLimitedProduct(fixture.key)!;
       expect(evaluate(visible, flags(wine))).toBe(false);
@@ -409,15 +575,23 @@ describe("Spanish ham: wine-only wording and existing invoice route are preserve
     expect(source).toMatch(/if \(isAnnualPlan\) \{\s*createAnnualOrder\.mutate\(input, callbacks\);\s*\} else \{\s*createOrder\.mutate\(input, callbacks\);/);
     expect(source).not.toMatch(/(?:ham|Ham)(?:Create|create|OrderMutation|InvoiceMutation)/);
     const backend = read("./miban.ts");
-    const normalOrder = backend.slice(backend.indexOf("  createOrder: protectedProcedure"), backend.indexOf("  createCartOrder: protectedProcedure"));
-    const cartOrder = backend.slice(backend.indexOf("  createCartOrder: protectedProcedure"));
+    const normalOrder = backend.slice(backend.indexOf("  createOrder: d36AddressProcedure"), backend.indexOf("  createCartOrder: d36AddressProcedure"));
+    const cartOrder = backend.slice(backend.indexOf("  createCartOrder: d36AddressProcedure"));
     for (const route of [normalOrder, cartOrder]) {
       expect(route).toContain("invoiceRequest: mibanInvoiceRequestSchema.optional()");
-      expect(route).toContain("if (input.invoiceRequest) await ensureMibanOrderInvoiceInfrastructure()");
+      expect(route).toContain("if (input.invoiceRequest) await readyD08OrderInvoice()");
       expect(route).toMatch(/insertMibanOrderInvoiceRequest\(\{ transaction, orderId(?:: createdOrderId)?, userId, invoiceRequest: input\.invoiceRequest \}\)/);
     }
-    expect(normalOrder).toContain("getMibanLimitedProduct(input.productKey)");
-    expect(cartOrder).toContain("getMibanLimitedProduct(item.productKey)");
+    const readiness = read("./miban-architecture-d08-runtime.ts");
+    expect(readiness).toContain('readyD08OrderInvoice = () => prepareD08ReadonlyInfrastructure(undefined, ["miban_order_invoice_requests"])');
+    const invoiceSource = read("./miban-order-invoice.ts");
+    const persistInvoice = invoiceSource.slice(invoiceSource.indexOf("export async function insertMibanOrderInvoiceRequest("), invoiceSource.indexOf("export async function readMibanOrderInvoiceRequests("));
+    expect(persistInvoice).toContain("mibanInvoiceRequestSchema.safeParse(params.invoiceRequest)");
+    expect(persistInvoice).toContain("await params.transaction.execute(");
+    expect(persistInvoice).toContain("INSERT INTO miban_order_invoice_requests");
+    expect(persistInvoice).not.toMatch(/getDbConnection|CREATE TABLE|\.commit\(|\.beginTransaction\(/);
+    expect(normalOrder).toContain("getResolvedMibanLimitedProduct(input.productKey)");
+    expect(cartOrder).toContain("catalog.find(product => product.key === item.productKey)");
     expect(cartOrder).toContain("const checkoutGroupKey = product.checkoutGroupKey ?? product.key;");
     expect(cartOrder).toContain("groupedLines.set(checkoutGroupKey, group)");
   });

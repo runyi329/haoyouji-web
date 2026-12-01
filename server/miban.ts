@@ -135,6 +135,7 @@ export { mibanSupplierRouter } from "./miban-supplier";
 import {
   getMibanLimitedProduct,
   getMibanLimitedProductSku,
+  getMibanLimitedProductSkuIncludingInactive,
   mibanLimitedProducts,
 } from "../shared/miban-limited-products";
 
@@ -428,9 +429,10 @@ type LimitedProductLine = {
   productKey: string;
   skuId: string;
   quantity: number;
-  name?: string;
-  skuName?: string;
-  unitLabel?: string;
+  // 只读成交展示快照；不参与购买校验、库存身份或资金计算。
+  readonly name?: string;
+  readonly skuName?: string;
+  readonly unitLabel?: string;
 };
 
 type LimitedCommissionLine = LimitedProductLine & {
@@ -447,6 +449,8 @@ function readLimitedProductLines(order: any): LimitedProductLine[] {
     const ingredients = JSON.parse(String(order?.ingredients ?? "[]"));
     if (!Array.isArray(ingredients)) return [];
     const unique = new Map<string, LimitedProductLine>();
+    const readSnapshotText = (value: unknown): string | undefined =>
+      typeof value === "string" && value.trim() ? value.trim() : undefined;
     for (const line of ingredients) {
       const productKey = String(line?.productKey ?? "").trim();
       const skuId = String(line?.skuId ?? "").trim();
@@ -463,13 +467,18 @@ function readLimitedProductLines(order: any): LimitedProductLine[] {
       const key = `${productKey}:${skuId}`;
       // 新订单会在创建前拒绝重复行；这里合并可安全读取早期或人工导入的重复数据。
       const previous = unique.get(key);
+      // 单商品和合单均将这三个字段直接写入 ingredients 行。重复行保留首个
+      // 有效快照，后续行仅补缺；展示快照绝不替换 productKey / skuId。
+      const name = previous?.name ?? readSnapshotText(line?.name);
+      const skuName = previous?.skuName ?? readSnapshotText(line?.skuName);
+      const unitLabel = previous?.unitLabel ?? readSnapshotText(line?.unitLabel);
       unique.set(key, {
         productKey,
         skuId,
         quantity: (previous?.quantity ?? 0) + quantity,
-        name: previous?.name ?? (typeof line.name === "string" ? line.name : undefined),
-        skuName: previous?.skuName ?? (typeof line.skuName === "string" ? line.skuName : undefined),
-        unitLabel: previous?.unitLabel ?? (typeof line.unitLabel === "string" ? line.unitLabel : undefined),
+        ...(name ? { name } : {}),
+        ...(skuName ? { skuName } : {}),
+        ...(unitLabel ? { unitLabel } : {}),
       });
     }
     return Array.from(unique.values());
@@ -4497,7 +4506,10 @@ export const mibanLimitedProductRouter = router({
           .map(line => {
             const product = products.get(line.productKey);
             if (!product) return null;
-            const sku = getMibanLimitedProductSku(product, line.skuId);
+            // 仅历史展示可读取停用规格；购买入口仍使用 active-only helper。
+            const sku = !line.skuName || !line.unitLabel
+              ? getMibanLimitedProductSkuIncludingInactive(product, line.skuId)
+              : undefined;
             return {
               productKey: line.productKey,
               skuId: line.skuId,

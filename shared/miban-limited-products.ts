@@ -18,7 +18,7 @@ import { midaniangSelectionAssets } from "./midaniang-selection-assets";
 import type { ProductBasicInformation, ProductShippingPolicy } from "./miban-product-basics";
 import type { D19PhysicalQuota } from "./miban-architecture-d19-physical-quota";
 import { mibanSpanishWineProducts } from "./miban-spanish-wines";
-import { mibanSpanishHamProduct } from "./miban-spanish-ham";
+import { mibanSpanishHamProduct, mibanSpanishHamProducts } from "./miban-spanish-ham";
 
 export type LimitedProductSku = {
   id: string;
@@ -1368,6 +1368,7 @@ export const mibanLimitedProducts: LimitedProduct[] = [
   },
   ...midaniangRiceGiftProducts,
   ...mibanSpanishWineProducts,
+  ...mibanSpanishHamProducts,
   mibanSpanishHamProduct,
 ];
 
@@ -1382,4 +1383,12 @@ export function getMibanLimitedProductSku(
   skuId: string
 ): LimitedProductSku | undefined {
   return product.skus.find(sku => sku.id === skuId && sku.active);
+}
+
+/** 仅供历史订单/售后只读识别，包含已停用SKU；购买校验仍须使用上方active-only helper。 */
+export function getMibanLimitedProductSkuIncludingInactive(
+  product: LimitedProduct,
+  skuId: string
+): LimitedProductSku | undefined {
+  return product.skus.find(sku => sku.id === skuId);
 }

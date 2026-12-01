@@ -9,7 +9,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import InventoryPanel from "./InventoryPanel";
-import LimitedProductsPanel from "./LimitedProductsPanel";
+import ProductManagementPanel from "./ProductManagementPanel";
 import SupplierAdminPanel from "./SupplierAdminPanel";
 import FulfillmentPanel from "./FulfillmentPanel";
 import MibanAftersalePanel from "./MibanAftersalePanel";
@@ -4994,9 +4994,7 @@ function AgentTeamPanel() {
 type AdminTabKey =
   | "fulfillment"
   | "orders"
-  | "rice"
-  | "inventory"
-  | "limitedProducts"
+  | "products"
   | "warehouse"
   | "users"
   | "teamManage"
@@ -5358,9 +5356,7 @@ export default function UnifiedAdmin() {
         ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
         ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
         ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
-        { key: "rice", label: "米库管理" },
-        { key: "inventory", label: "库存管理" },
-        { key: "limitedProducts", label: "限时商品" },
+        { key: "products", label: "商品管理" },
         { key: "users", label: "用户管理" },
         ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "优惠设置" }] : []),
         { key: "teamManage", label: "团队管理" },
@@ -5382,7 +5378,8 @@ export default function UnifiedAdmin() {
       ];
   const [requestedTab, setRequestedTab] = useState<string>(() => new URLSearchParams(search).get("tab") ?? "");
   useEffect(() => { setRequestedTab(new URLSearchParams(search).get("tab") ?? ""); }, [search]);
-  const activeTab = requestedTab === "suppliers" ? "suppliers" : adminTabs.find(tab => tab.key === requestedTab)?.key ?? adminTabs[0]?.key;
+  const normalizedTab = ["rice", "inventory", "limitedProducts"].includes(requestedTab) ? "products" : requestedTab;
+  const activeTab = normalizedTab === "suppliers" ? "suppliers" : adminTabs.find(tab => tab.key === normalizedTab)?.key ?? adminTabs[0]?.key;
   const isAdmin = isMibanAdmin || isSupplierAdmin || isBenefitsAdmin;
   function changeTab(tab: AdminTabKey) {
     if (benefitsLocked) { toast.info("请先保存或取消当前优惠设置，再切换管理页面。"); return; }
@@ -5458,9 +5455,7 @@ export default function UnifiedAdmin() {
         {activeTab === "operationsHealth" && isAftersaleAdmin && <MibanOperationsHealthPanel key={`health:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} supplierId={null} readOnly onNavigate={navigateHealth} />}
         {activeTab === "accountD22" && isAftersaleAdmin && <MibanArchitectureD22Panel key={`d22:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
         {activeTab === "architectureD08Release" && isAftersaleAdmin && <MibanArchitectureD08ReleasePanel actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
-        {activeTab === "rice" && <RicePanel />}
-        {activeTab === "inventory" && <InventoryPanel />}
-        {activeTab === "limitedProducts" && <LimitedProductsPanel />}
+        {activeTab === "products" && isMibanAdmin && <ProductManagementPanel key={`products:${identity.data?.id ?? "loading"}`} legacyTab={requestedTab} grainProducts={<RicePanel />} grainInventory={<InventoryPanel />} />}
         {activeTab === "warehouse" && <WarehousePanel />}
         {activeTab === "users" && <UsersPanel />}
         {activeTab === "benefits" && isBenefitsAdmin && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载优惠设置…</p>}><BenefitsAdmin embedded onLockChange={setBenefitsLocked} /></Suspense>}

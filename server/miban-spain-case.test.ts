@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   getMibanLimitedProduct,
   getMibanLimitedProductSku,
+  getMibanLimitedProductSkuIncludingInactive,
   mibanLimitedProducts,
   type LimitedProductSku,
 } from "../shared/miban-limited-products";
@@ -52,6 +53,18 @@ function expression(name: string) {
   return matches[0];
 }
 const initializer = (name: string) => expression(name).getText(detailAst);
+// Resolve the real pure gate dependencies; readiness/selection are explicit fixtures,
+// never a replacement implementation of the production sale predicate.
+function saleGate(bindings: Record<string, any>) {
+  const deps: Record<string, any> = {
+    catalog: { ready: true }, activeSkuId: bindings.selectedSku?.id ?? "",
+    selectionInvalidated: false, ...bindings,
+  };
+  for (const name of ["selectedSkuValid", "runtimeSkuOnSale", "isProductBasicsActive"]) {
+    if (initializer("isOnSale").includes(name)) deps[name] = evaluate(initializer(name), deps);
+  }
+  return evaluate(initializer("isOnSale"), deps);
+}
 function pureFunction(ast: ts.SourceFile, name: string, bindings: Record<string, unknown> = {}) {
   const node = ast.statements.find((item): item is ts.FunctionDeclaration =>
     ts.isFunctionDeclaration(item) && item.name?.text === name);
@@ -155,7 +168,7 @@ describe("Spain wine cases: selected quantities stay in cases while bottle count
     const ham = getMibanLimitedProduct("spain-iberian-ham")!;
     expect(ham.skus).toHaveLength(2);
     for (const [id, unit] of [["spain-ham-sliced-single", "包"], ["spain-ham-whole-leg", "只"]]) {
-      const sku = getMibanLimitedProductSku(ham, id)!;
+      const sku = getMibanLimitedProductSkuIncludingInactive(ham, id)!;
       for (const quantity of [1, 2, 3, 10]) {
         expect(quantityText(sku, quantity)).toBe(`${quantity}${unit}`);
         expect(quantityText(sku, quantity)).not.toMatch(/箱|瓶/);
@@ -188,7 +201,7 @@ describe("Spain wine cases: selected quantities stay in cases while bottle count
 describe("Spain wine cases: existing buy URL, real selection state and cart preserve case SKU and case quantity", () => {
   it.each(wines)("$id round-trips both original bottle and case SKUs at quantities one/two via the unchanged buy route", wine => {
     const product = productFor(wine.id);
-    const activeSkus = evaluate(initializer("activeSkus"), { canPreviewInactive: false, currentProduct: product, localPreviewMode: true, availabilityLoading: true, availabilityBySku: new Map() });
+    const activeSkus = evaluate(initializer("activeSkus"), { isPreviewProduct: false, canPreviewInactive: false, currentProduct: product, localPreviewMode: true, availabilityLoading: true, availabilityBySku: new Map() });
     expect(activeSkus).toEqual(product.skus);
     for (const sku of product.skus) {
       for (const quantity of [1, 2]) {
@@ -213,13 +226,25 @@ describe("Spain wine cases: existing buy URL, real selection state and cart pres
     const currentProduct = productFor(wine.id);
     const selectedSku = caseFor(wine.id);
     const key = `${currentProduct.key}:${selectedSku.id}`;
-    const bindings = { isCollectionActive: true, isOffShelf: false, canPreviewInactive: false, currentProduct, selectedSku, isSpainProduct: true, localPreviewMode: false, availabilityLoading: false };
+    const bindings = { isPreviewProduct: false, isCollectionActive: true, isOffShelf: false, canPreviewInactive: false, currentProduct, selectedSku, isSpainProduct: true, localPreviewMode: false, availabilityLoading: false };
     for (const availabilityBySku of [new Map(), new Map([[key, { isOnSale: false }]]), new Map([[key, { isOnSale: "true" }]])]) {
-      expect(evaluate(initializer("isOnSale"), { ...bindings, availabilityBySku })).toBe(false);
+      expect(saleGate({ ...bindings, availabilityBySku })).toBe(false);
     }
     const availabilityBySku = new Map([[key, { isOnSale: true }]]);
-    expect(evaluate(initializer("isOnSale"), { ...bindings, availabilityBySku })).toBe(true);
-    expect(evaluate(initializer("isOnSale"), { ...bindings, availabilityBySku, availabilityLoading: true })).toBe(false);
+    expect(saleGate({ ...bindings, availabilityBySku })).toBe(true);
+    // New remote gates remain independent: a permissive stock row must not
+    // bypass catalog readiness, stale selection, inactive SKU or category state.
+    for (const blocked of [
+      { catalog: { ready: false } }, { selectionInvalidated: true },
+      { activeSkuId: `${selectedSku.id}-stale` }, { selectedSku: undefined },
+      { selectedSku: { ...selectedSku, active: false } },
+      { isCollectionActive: false }, { isOffShelf: true },
+    ]) expect(saleGate({ ...bindings, availabilityBySku, ...blocked })).toBe(false);
+    const bottle = currentProduct.skus.find(sku => sku.id !== selectedSku.id)!;
+    expect(saleGate({ ...bindings, availabilityBySku: new Map([[`${currentProduct.key}:${bottle.id}`, { isOnSale: true }]]) })).toBe(false);
+    expect(saleGate({ ...bindings, localPreviewMode: true,
+      selectedSku: { ...selectedSku, productBasics: { isNew: true } }, availabilityBySku })).toBe(false);
+    expect(saleGate({ ...bindings, availabilityBySku, availabilityLoading: true })).toBe(false);
     expect(evaluate(initializer("activeSkus"), { ...bindings, availabilityBySku })).toEqual([selectedSku]);
   });
 
@@ -262,20 +287,39 @@ describe("Spain wine cases: source-only guards preserve generic order, optional 
 
   it("reads but never executes backend pricing, stock reservation, invoice persistence and signature verification", () => {
     const backend = read("./miban.ts");
-    const normalStart = backend.indexOf("  createOrder: protectedProcedure");
-    const cartStart = backend.indexOf("  createCartOrder: protectedProcedure");
+    const normalStart = backend.indexOf("  createOrder: d36AddressProcedure");
+    const cartStart = backend.indexOf("  createCartOrder: d36AddressProcedure");
     expect(normalStart).toBeGreaterThan(0);
     expect(cartStart).toBeGreaterThan(normalStart);
     const normalOrder = backend.slice(normalStart, cartStart);
     const cartOrder = backend.slice(cartStart);
-    expect(normalOrder).toContain("getMibanLimitedProduct(input.productKey)");
+    const readiness = read("./miban-architecture-d08-runtime.ts");
+    expect(readiness).toContain('readyD08OrderInvoice = () => prepareD08ReadonlyInfrastructure(undefined, ["miban_order_invoice_requests"])');
+    const invoiceSource = read("./miban-order-invoice.ts");
+    const persistInvoice = invoiceSource.slice(invoiceSource.indexOf("export async function insertMibanOrderInvoiceRequest("), invoiceSource.indexOf("export async function readMibanOrderInvoiceRequests("));
+    expect(persistInvoice).toContain("mibanInvoiceRequestSchema.safeParse(params.invoiceRequest)");
+    expect(persistInvoice).toContain("await params.transaction.execute(");
+    expect(persistInvoice).toContain("INSERT INTO miban_order_invoice_requests");
+    expect(persistInvoice).not.toMatch(/getDbConnection|CREATE TABLE|\.commit\(|\.beginTransaction\(/);
+    expect(normalOrder).toContain("getResolvedMibanLimitedProduct(input.productKey)");
     expect(normalOrder).toContain("getMibanLimitedProductSku(product, input.skuId)");
     expect(normalOrder).toContain("sku.priceCny * input.quantity");
-    expect(normalOrder).toMatch(/reserveLimitedSkuStock\(\s*product\.key,\s*sku\.id,\s*input\.quantity,/);
+    expect(normalOrder).toMatch(/reserveMibanLimitedSkuLinesInTransaction\(transaction,\s*\[\{ productKey: product\.key, skuId: sku\.id, quantity: input\.quantity \}\]/);
+    expect(normalOrder).toContain("recordMibanLimitedStockDeductionsInTransaction(transaction, stockReservations, createdOrderId, userId, orderNo)");
+    expect(cartOrder).toContain("reserveMibanLimitedSkuLinesInTransaction(transaction, stockLines, bumpMibanStockVersionInTransaction)");
+    const inventory = read("./miban-inventory-safety.ts");
+    expect(inventory).toContain("const locked = await lockMibanLimitedSkuLinesInTransaction(transaction, lines)");
+    expect(inventory).toContain("stockAfter = line.stockBefore - line.quantity");
+    expect(inventory).toContain("[line.productKey, line.skuId, -line.quantity");
+    for (const route of [normalOrder, cartOrder]) {
+      expect(route).toContain("withGlobalWalletTransaction(userId, async transaction =>");
+      expect(route).toContain("assertMibanProductBasicsCheckout(transaction,");
+      expect(route).toContain("assertD08RootCheckoutReady(transaction,");
+    }
     expect(normalOrder).toContain("quantity: input.quantity");
     expect(normalOrder).toContain("quantityPerOrder: sku.quantityPerOrder");
     expect(normalOrder).toContain("unitLabel: sku.unitLabel");
-    expect(cartOrder).toContain("getMibanLimitedProduct(item.productKey)");
+    expect(cartOrder).toContain("catalog.find(product => product.key === item.productKey)");
     expect(cartOrder).toContain("getMibanLimitedProductSku(product, item.skuId)");
     expect(cartOrder).toContain("Math.round(Number(sku.priceCny) * 100) * item.quantity");
     expect(cartOrder).toContain("quantity: item.quantity");
@@ -284,7 +328,7 @@ describe("Spain wine cases: source-only guards preserve generic order, optional 
     expect(cartOrder).toContain("unitLabel: line.sku.unitLabel");
     for (const route of [normalOrder, cartOrder]) {
       expect(route).toContain("invoiceRequest: mibanInvoiceRequestSchema.optional()");
-      expect(route).toContain("if (input.invoiceRequest) await ensureMibanOrderInvoiceInfrastructure()");
+      expect(route).toContain("if (input.invoiceRequest) await readyD08OrderInvoice()");
       expect(route).toMatch(/insertMibanOrderInvoiceRequest\(\{ transaction, orderId(?:: createdOrderId)?, userId, invoiceRequest: input\.invoiceRequest \}\)/);
       expect(route).toContain("prepareMibanWalletPayment({ userId, totalCny, paymentAssets: input.paymentAssets, paymentQuoteToken: input.paymentQuoteToken })");
       expect(route).not.toMatch(/bottleCountPerUnit|useMibanUsdtCnyRate|case-6bottles/);

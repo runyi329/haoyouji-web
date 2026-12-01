@@ -9,6 +9,7 @@ import { D17ProductHistory } from "./MibanArchitecture-d17-Archive";
 import MibanArchitectureD14StockHandoff from "./miban-architecture-d14-stock-handoff";
 import { MIBAN_PRODUCT_BASICS_STOREFRONT, type ProductBasicsAdminRecord } from "@shared/miban-product-basics";
 import { formatMibanPaymentSummary, getMibanOrderWalletPaymentSummary } from "@shared/miban-wallet-payment";
+import { filterProductManagementCatalog, type ProductManagementView } from "./productManagementModel";
 import {
   AlertCircle,
   ArrowDownUp,
@@ -77,7 +78,11 @@ function shortSalesDate(dateKey: string) {
   return month && day ? `${month}/${day}` : dateKey;
 }
 
-export default function LimitedProductsPanel() {
+export default function LimitedProductsPanel({ collectionSlug, view = "products", embedded = false }: {
+  collectionSlug?: string;
+  view?: ProductManagementView;
+  embedded?: boolean;
+} = {}) {
   const catalogQuery = mtrpc.limitedProduct.adminCatalog.useQuery();
   const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const canEditBasics = identity.isSuccess && !!identity.data?.id && !identity.error && identity.data.role === "super_admin";
@@ -89,9 +94,10 @@ export default function LimitedProductsPanel() {
   const utils = mtrpc.useUtils();
   const collectionsQuery = mtrpc.limitedProduct.adminCollections.useQuery();
   const [salesRange, setSalesRange] = useState<"today" | "7d" | "30d">("7d");
+  const showOverview = !collectionSlug;
   const salesStatsQuery = mtrpc.limitedProduct.adminSalesStats.useQuery({
     range: salesRange,
-  });
+  }, { enabled: showOverview });
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("全部");
   const [selectedSku, setSelectedSku] = useState<any>(null);
@@ -105,7 +111,10 @@ export default function LimitedProductsPanel() {
   });
   const [cancelTarget, setCancelTarget] = useState<any>(null);
 
-  const catalog = catalogQuery.data ?? [];
+  const catalog = useMemo(() => collectionSlug
+    ? filterProductManagementCatalog(catalogQuery.data ?? [], collectionSlug)
+    : catalogQuery.data ?? [], [catalogQuery.data, collectionSlug]);
+  const visibleCollections = (collectionsQuery.data ?? []).filter((item: any) => !collectionSlug || item.slug === collectionSlug);
   const brands = useMemo(
     () => Array.from(new Set<string>(catalog.map((item: any) => item.brand))),
     [catalog]
@@ -169,7 +178,7 @@ export default function LimitedProductsPanel() {
     catalogQuery.refetch();
     if (canEditBasics) basicsCatalogQuery.refetch();
     collectionsQuery.refetch();
-    salesStatsQuery.refetch();
+    if (showOverview) salesStatsQuery.refetch();
     ordersQuery.refetch();
     movementsQuery.refetch();
   };
@@ -236,7 +245,7 @@ export default function LimitedProductsPanel() {
 
   const openSku = (row: any) => {
     setSelectedSku(row);
-    setShowMovements(false);
+    setShowMovements(view === "inventory");
   };
 
   const toggleRowCommission = (row: any) => {
@@ -266,23 +275,23 @@ export default function LimitedProductsPanel() {
     });
   };
 
-  if (catalogQuery.isLoading) {
+  if (catalogQuery.isLoading && view !== "overview") {
     return (
       <div className="py-16 text-center text-[13px] text-gray-400">
         <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />
-        正在加载限时商品…
+        正在加载商品…
       </div>
     );
   }
 
   return (
     <div className="space-y-4 pb-6">
-      <section className="rounded-2xl border border-orange-100 bg-gradient-to-br from-orange-50 to-white p-4">
+      {!embedded && <section className="rounded-2xl border border-orange-100 bg-gradient-to-br from-orange-50 to-white p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-1.5 text-[14px] font-bold text-gray-900">
               <ShoppingBag className="h-4 w-4 text-orange-500" />
-              限时商品管理
+              商品管理
             </div>
             <p className="mt-1 text-[11px] leading-5 text-gray-500">
               本页管理精选分类上下架；商品规格库存及上下架只读，转统一受保护命令。奖金与订单保留独立原功能。超级管理员可按商品编辑基础信息、套餐价格和配送。海报内容、图片与前台原风格保持不变。
@@ -298,7 +307,7 @@ export default function LimitedProductsPanel() {
         <div className="mt-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] leading-4 text-amber-700">
           旧库存及上下架入口已收口。已归属商品使用原库存版本、请求 UUID 和当前授权；无可靠归属商品交平台人工核对，不猜平台自营，不用旧数量覆盖业务变化。
         </div>
-      </section>
+      </section>}
 
       <section data-testid="limited-collection-management" className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-100">
         <h3 className="text-[14px] font-bold text-gray-900">精选分类上下架</h3>
@@ -306,7 +315,7 @@ export default function LimitedProductsPanel() {
         {collectionsQuery.isLoading ? <p className="py-5 text-center text-[12px] text-gray-400">正在加载分类…</p>
           : collectionsQuery.isError ? <button type="button" onClick={() => collectionsQuery.refetch()} className="w-full py-5 text-[12px] text-gray-400">分类加载失败，点击重试</button>
           : <div className="mt-2 grid grid-cols-1 gap-2 min-[600px]:grid-cols-2">
-            {(collectionsQuery.data ?? []).map((collection: any) => <div key={collection.slug} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-gray-100 px-3 py-2.5">
+            {visibleCollections.map((collection: any) => <div key={collection.slug} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-gray-100 px-3 py-2.5">
               <div className="min-w-0">
                 <p className="truncate text-[12px] font-semibold text-gray-800">{collection.title}</p>
                 <p className={`mt-0.5 text-[10px] ${collection.isActive ? "text-emerald-600" : "text-gray-400"}`}>{collection.isActive ? "已上架" : "已下架"}</p>
@@ -321,7 +330,7 @@ export default function LimitedProductsPanel() {
           </div>}
       </section>
 
-      <section className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-100">
+      {showOverview && <section className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-100">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[14px] font-bold text-gray-900">
             <BarChart3 className="h-4 w-4 text-orange-500" />
@@ -430,12 +439,15 @@ export default function LimitedProductsPanel() {
             </p>
           </>
         )}
-      </section>
+        <p className="mt-2 text-[10px] leading-4 text-gray-400">统计范围为精选规格商品，不含首页大米配米订单。</p>
+      </section>}
 
+      {view !== "overview" && <>
       <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-gray-100">
         <p className="mb-2 text-[11px] font-semibold text-gray-400">
-          按品牌管理
+          {collectionSlug ? (view === "inventory" ? "库存管理 · 按商品规格" : "商品管理 · 按商品规格") : "按品牌管理"}
         </p>
+        {view === "inventory" && <p className="mb-3 text-[11px] leading-5 text-gray-500">点击规格可查看库存与流水；调整库存或上下架须核对归属后使用统一受保护命令，此处不直接写入库存数量。</p>}
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
           {brands.map((item: string) => (
             <button
@@ -513,10 +525,13 @@ export default function LimitedProductsPanel() {
           return (
             <div
               key={`${row.product.key}:${row.id}`}
+              data-product-key={row.product.key}
+              data-product-sku={row.id}
               className="flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-gray-100 active:scale-[0.99]"
             >
               <button
                 onClick={() => openSku(row)}
+                aria-label={`${view === "inventory" ? "管理库存" : "管理商品"}：${row.product.title} ${row.name}`}
                 className="flex min-w-0 flex-1 items-center gap-3 text-left"
               >
                 <MibanImage variant="thumbnail"
@@ -573,10 +588,11 @@ export default function LimitedProductsPanel() {
         })}
         {!skuRows.length && (
           <div className="rounded-2xl bg-white py-12 text-center text-[12px] text-gray-300">
-            该分类暂无商品
+            {catalogQuery.isError ? <button type="button" onClick={() => catalogQuery.refetch()} className="min-h-11 px-3 text-gray-500">商品加载失败，点击重试</button> : "该分类暂无商品"}
           </div>
         )}
       </div>
+      </>}
 
       {basicsTarget && canEditBasics && <ProductBasicsEditor key={basicsTarget.productKey} record={basicsTarget} onClose={() => setBasicsTarget(null)} />}
 
@@ -607,7 +623,7 @@ export default function LimitedProductsPanel() {
               </button>
             </div>
 
-            <div className="space-y-3 p-4">
+            <div className="flex flex-col gap-3 p-4">
               <div className="overflow-hidden rounded-2xl bg-white p-3 shadow-sm">
                 <div className="flex items-center gap-3">
                   <MibanImage variant="thumbnail"
@@ -693,7 +709,7 @@ export default function LimitedProductsPanel() {
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white p-3 shadow-sm">
+              <div className={`rounded-2xl bg-white p-3 shadow-sm ${view === "inventory" ? "order-first" : ""}`}>
                 <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-gray-800">
                   <ArrowDownUp className="h-4 w-4 text-orange-500" />
                   库存与上下架只读交接

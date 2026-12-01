@@ -8,9 +8,29 @@ export function LimitedOffShelfBadge({ className = "" }: { className?: string })
   return <span data-testid="limited-off-shelf-badge" className={`pointer-events-none inline-flex shrink-0 items-center whitespace-nowrap rounded-[4px] border border-gray-300 bg-gray-100 px-2 py-1 text-[11px] font-semibold leading-none text-gray-600 ${className}`}>已下架</span>;
 }
 
+/** 仅改变展示，不改原图；从彩色平滑过渡到黑白，不覆盖入口交互。 */
+export function LimitedOffShelfGradient({ grayscaleSide = "right" }: { grayscaleSide?: "left" | "right" }) {
+  // 中性色的 saturation 混合只去色、不压暗；避免Safari的mask/backdrop-filter组合渲染差异。
+  const background = grayscaleSide === "right"
+    ? "linear-gradient(to right, rgba(255,255,255,0) 0%, rgba(255,255,255,0) 30%, rgba(255,255,255,0.35) 50%, #fff 80%, #fff 100%)"
+    : "linear-gradient(to right, #fff 0%, #fff 24%, rgba(255,255,255,0.35) 46%, rgba(255,255,255,0) 66%, rgba(255,255,255,0) 100%)";
+  return <div
+    aria-hidden="true"
+    data-testid="limited-off-shelf-gradient"
+    data-grayscale-side={grayscaleSide}
+    className="pointer-events-none absolute inset-0 z-20"
+    style={{
+      borderRadius: "inherit",
+      background,
+      mixBlendMode: "saturation",
+    }}
+  />;
+}
+
 export function LimitedCollectionCard({ slug, isInactive, children }: { slug: string; isInactive: boolean; children: ReactNode }) {
-  return <div className="relative min-w-0" data-collection-slug={slug}>
+  return <div className="relative isolate min-w-0 rounded-[22px]" data-collection-slug={slug}>
     {children}
+    {isInactive && <LimitedOffShelfGradient />}
     {isInactive && <LimitedOffShelfBadge className="absolute right-3 top-3 z-30 shadow-sm" />}
   </div>;
 }

@@ -16,7 +16,7 @@ import { mtrpc } from "./mibanTrpc";
 import { LimitedCartButton } from "./LimitedProductCart";
 import ChongbanSectionTabs from "@/components/ChongbanSectionTabs";
 import { getMibanLimitedCollection } from "../../../../shared/miban-limited-collections";
-import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { getMibanCountryCollection } from "../../../../shared/miban-country-collections";
 
 function getActiveSku(
@@ -27,7 +27,8 @@ function getActiveSku(
   return product.skus.find(sku => {
     if (!sku.active) return false;
     const runtime = availability.get(`${product.key}:${sku.id}`);
-    return useStaticFallback || runtime?.isOnSale === true;
+    // 资料预览仅使用目录中的有效SKU展示价格，不代表实际上架或可购买。
+    return useStaticFallback || (product.status === "draft" && product.publicPreview === true) || runtime?.isOnSale === true;
   });
 }
 
@@ -70,7 +71,7 @@ export default function LimitedBrandProducts() {
       catalog.products.filter(
         product =>
           product.brand === brand?.brand &&
-          (canPreviewInactive || product.status === "on_sale") &&
+          (canPreviewInactive || product.status === "on_sale" || (product.status === "draft" && product.publicPreview === true)) &&
           Boolean(
             canPreviewInactive ? (!availabilityLoading && product.skus[0]) : getActiveSku(
               product,
@@ -146,9 +147,10 @@ export default function LimitedBrandProducts() {
                   key={product.key}
                   data-product-key={product.key}
                   href={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
-                  className="block overflow-hidden rounded-[20px] border bg-white shadow-[0_6px_16px_rgba(0,0,0,0.05)] active:scale-[0.99]"
+                  className="relative isolate block overflow-hidden rounded-[20px] border bg-white shadow-[0_6px_16px_rgba(0,0,0,0.05)] active:scale-[0.99]"
                   style={{ borderColor: theme.border }}
                 >
+                  {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
                   <article className="grid h-[165px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
                     <div
                       className="relative flex min-w-0 items-center justify-center overflow-hidden"
@@ -161,7 +163,7 @@ export default function LimitedBrandProducts() {
                         {product.card.badge}
                       </div>}
                       <MibanImage variant="thumbnail" priority={imageIndex === 0}
-                        src={product.card.image}
+                        src={product.card.image || sku?.image || product.detail.productImage}
                         alt={product.card.title}
                         className={`h-full w-full ${useAdaptiveProductCard || useBlendedWineCard ? "object-cover object-center" : "object-contain p-3"}`}
                       />

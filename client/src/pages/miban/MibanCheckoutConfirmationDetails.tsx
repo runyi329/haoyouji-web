@@ -1,9 +1,12 @@
 import type { MibanInvoiceDraft } from "./MibanInvoiceRequestForm";
+import { MibanImage } from "./MibanImage";
 
 export type MibanCheckoutProductSummary = {
   name: string;
   specification: string;
   quantity: string;
+  image?: string;
+  imageAlt?: string;
 };
 
 /** 支付确认只读展示；修改商品、地址、币种和发票需返回确认订单页。 */
@@ -29,10 +32,22 @@ export function MibanCheckoutConfirmationDetails({
   return (
     <section aria-label="收货与发票确认" className="mt-4 min-w-0 rounded-[4px] border border-gray-200 bg-white p-3">
       {items.map((item, index) => (
-        <div key={`${item.name}:${index}`} data-checkout-product className="mb-3 min-w-0 space-y-1 border-b border-gray-100 pb-3">
-          <p data-checkout-product-name className="break-words text-[13px] font-semibold leading-5 text-gray-900">{item.name}</p>
-          <p className="min-w-0 break-words text-[12px] leading-5 text-gray-700"><span className="text-gray-500">规格：</span><span data-checkout-product-specification>{item.specification}</span></p>
-          <p className="min-w-0 break-words text-[12px] leading-5 text-gray-700"><span className="text-gray-500">数量：</span><span data-checkout-product-quantity>{item.quantity}</span></p>
+        <div key={`${item.name}:${index}`} data-checkout-product className="mb-3 flex min-w-0 items-start gap-3 border-b border-gray-100 pb-3">
+          {item.image && (
+            <MibanImage
+              src={item.image}
+              variant="thumbnail"
+              alt={item.imageAlt || item.name}
+              width={64}
+              height={64}
+              className="h-16 w-16 shrink-0 rounded-[4px] border border-gray-100 bg-gray-50 object-contain"
+            />
+          )}
+          <div className="min-w-0 flex-1 space-y-1">
+            <p data-checkout-product-name className="break-words text-[13px] font-semibold leading-5 text-gray-900">{item.name}</p>
+            <p className="min-w-0 break-words text-[12px] leading-5 text-gray-700"><span className="text-gray-500">规格：</span><span data-checkout-product-specification>{item.specification}</span></p>
+            <p className="min-w-0 break-words text-[12px] leading-5 text-gray-700"><span className="text-gray-500">数量：</span><span data-checkout-product-quantity>{item.quantity}</span></p>
+          </div>
         </div>
       ))}
       <dl className="space-y-2 text-[12px] leading-5">

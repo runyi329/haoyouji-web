@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronRight, MapPin } from "lucide-react";
 import { mtrpc } from "./mibanTrpc";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { LimitedCartButton } from "./LimitedProductCart";
-import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 
 const PEAR_DEADLINE = new Date("2026-07-25T00:00:00+08:00").getTime();
 const TIANGUI_PEAR_IMAGE =
@@ -104,8 +104,9 @@ export default function SeasonalFruitSelection() {
           <Link
             data-product-key="guangfeng-majiayou"
             href="/p/proj_hzxm2t/limited/guangfeng-majiayou"
-            className="block overflow-hidden rounded-[20px] border border-[#DFE7CA] bg-white shadow-[0_6px_16px_rgba(73,91,38,0.09)] active:scale-[0.99]"
+            className="relative isolate block overflow-hidden rounded-[20px] border border-[#DFE7CA] bg-white shadow-[0_6px_16px_rgba(73,91,38,0.09)] active:scale-[0.99]"
           >
+            {canPreviewInactive && majiayouOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
             <article className="grid min-h-[174px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
               <div className="relative overflow-hidden bg-[#EFF3E3]">
                 <MibanImage variant="thumbnail" priority
@@ -172,8 +173,9 @@ export default function SeasonalFruitSelection() {
           <Link
             data-product-key="tiangui-pear"
             href="/p/proj_hzxm2t/pear/tiangui"
-            className="block overflow-hidden rounded-[20px] border border-[#EAE5D6] bg-white shadow-[0_6px_16px_rgba(77,65,34,0.07)] active:scale-[0.99]"
+            className="relative isolate block overflow-hidden rounded-[20px] border border-[#EAE5D6] bg-white shadow-[0_6px_16px_rgba(77,65,34,0.07)] active:scale-[0.99]"
           >
+            {categoryOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
             <article className="grid min-h-[168px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
               <div className="relative overflow-hidden bg-[#F2F0E9]">
                 <MibanImage variant="thumbnail"

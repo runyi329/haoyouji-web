@@ -9,7 +9,7 @@ import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import MidaniangOrganicMark from "./MidaniangOrganicMark";
 import { MibanImage, getMibanImageSource } from "./MibanImage";
 import { mtrpc } from "./mibanTrpc";
-import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 
 export const MIDANIANG_SELECTION_PATH = "/p/proj_hzxm2t/limited/midaniang";
 
@@ -136,6 +136,7 @@ export default function MidaniangSelection() {
                   data-selection-key={item.key}
                   data-product-key={item.productKey}
                 >
+                  {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
                   <article
                     className="grid min-h-[165px] grid-cols-[132px_minmax(0,1fr)_24px] max-[360px]:grid-cols-[106px_minmax(0,1fr)_20px]"
                     data-testid="midaniang-product-row"
