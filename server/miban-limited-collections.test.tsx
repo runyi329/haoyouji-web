@@ -70,13 +70,21 @@ describe("精选分类上下架独立状态", () => {
     expect((await readMibanLimitedCollections(db, true)).some(c => c.slug === slug)).toBe(true);
     expect(db.calls.every(c => !/UPDATE miban_limited_sku_state|stock_qty|miban_orders/.test(c.sql))).toBe(true);
   });
-  it("all nine on-sale Spain products disappear together without changing wines, five new ham SKUs or two relisted legacy SKUs", async () => {
+  it("all eight storefront Spain products disappear together without changing wines, five new ham SKUs or two inactive historical SKUs", async () => {
     const db = new CollectionFixture();
     await ensureMibanLimitedCollectionTables(db);
     const before = JSON.stringify(mibanLimitedProducts);
     const spain = mibanLimitedProducts.filter(p => p.brand === "西班牙");
-    expect(spain.every(p => p.status === "on_sale")).toBe(true);
-    expect(spain.flatMap(p => p.skus).filter(sku => sku.active)).toHaveLength(13);
+    const storefront = spain.filter(p => !p.hiddenFromStorefront);
+    expect(storefront).toHaveLength(8);
+    expect(storefront.filter(p => p.checkoutGroupKey === "spain-wines")).toHaveLength(3);
+    expect(storefront.filter(p => p.checkoutGroupKey === "spain-ham")).toHaveLength(5);
+    expect(storefront.every(p => p.status === "on_sale")).toBe(true);
+    expect(spain.flatMap(p => p.skus).filter(sku => sku.active)).toHaveLength(11);
+    const legacy = getMibanLimitedProduct("spain-iberian-ham")!;
+    expect(legacy).toMatchObject({ status: "off_sale", hiddenFromStorefront: true });
+    expect(legacy.skus).toHaveLength(2);
+    expect(legacy.skus.every(sku => !sku.active)).toBe(true);
     await updateMibanLimitedCollectionState(db, { slug: "spain", isActive: false }, 28);
     const states = await readMibanLimitedCollectionStates(db);
     expect(mibanLimitedProducts.filter(p => p.brand === "西班牙")).toHaveLength(9);
@@ -295,14 +303,18 @@ describe("offline actual collection UI", () => {
     ui.user = { id: 28, role: "super_admin" }; ui.data.canPreviewInactive = false;
     expect(render(<LimitedSale />)).not.toContain('data-brand-slug="spain"');
   });
-  it("administrator can browse all nine Spain products including new and relisted legacy ham under an inactive category without purchase CTAs", () => {
+  it("administrator browses only eight Spain storefront products under an inactive category; retired ham stays hidden and no purchase CTA appears", () => {
     setViewer(true, [{ slug: "spain", isActive: false }]);
     ui.availability = mibanLimitedProducts.filter(p => p.brand === "西班牙").flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: false, isOffShelf: true })));
     const html = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/spain"><LimitedBrandProducts /></Router>);
-    for (const product of mibanLimitedProducts.filter(p => p.brand === "西班牙")) expect(html).toContain(`data-product-key="${product.key}"`);
-    expect(html.match(/limited-off-shelf-badge/g)).toHaveLength(9);
-    expect(html.match(/data-testid="limited-off-shelf-gradient"/g)).toHaveLength(9);
-    expect(html.match(/data-grayscale-side="left"/g)).toHaveLength(9);
+    const storefront = mibanLimitedProducts.filter(p => p.brand === "西班牙" && !p.hiddenFromStorefront);
+    expect(storefront).toHaveLength(8);
+    for (const product of storefront) expect(html).toContain(`data-product-key="${product.key}"`);
+    expect(html.match(/data-product-key="/g)).toHaveLength(8);
+    expect(html).not.toContain('data-product-key="spain-iberian-ham"');
+    expect(html.match(/limited-off-shelf-badge/g)).toHaveLength(8);
+    expect(html.match(/data-testid="limited-off-shelf-gradient"/g)).toHaveLength(8);
+    expect(html.match(/data-grayscale-side="left"/g)).toHaveLength(8);
     expect(html).not.toContain(">购买<");
   });
   it("loading, pre-fetch cache and errors cannot flash product details or cards", () => {

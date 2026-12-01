@@ -121,14 +121,14 @@ const display = (skuId = SLICED, quantity = 2): DisplayLine => ({
   unitLabel: skuId === SLICED ? "包" : "只",
 });
 
-describe("relisted ham historical order display: AST-extracted production, offline", () => {
-  it("旧key与两SKU重新上架保留原价；显式停用fixture仍可查历史但购买helper拒绝", () => {
-    expect(oldProduct.status).toBe("on_sale");
+describe("retired ham historical order display: AST-extracted production, offline", () => {
+  it("旧key退场隐藏且两SKU停用保留原价；历史可查但购买helper拒绝", () => {
+    expect(oldProduct).toMatchObject({ status: "off_sale", hiddenFromStorefront: true });
     expect(oldProduct.skus.map(sku => sku.id)).toEqual([SLICED, WHOLE]);
     expect(oldProduct.skus.map(sku => sku.priceCny)).toEqual([60, 2400]);
     for (const sku of oldProduct.skus) {
-      expect(sku.active).toBe(true);
-      expect(getMibanLimitedProductSku(oldProduct, sku.id)).toBe(sku);
+      expect(sku.active).toBe(false);
+      expect(getMibanLimitedProductSku(oldProduct, sku.id)).toBeUndefined();
       expect(getMibanLimitedProductSkuIncludingInactive(oldProduct, sku.id)).toBe(sku);
     }
     const inactiveFixture = { ...oldProduct, skus: oldProduct.skus.map(sku => ({ ...sku, active: false })) };

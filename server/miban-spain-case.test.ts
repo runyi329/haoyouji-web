@@ -160,18 +160,18 @@ describe("Spain wine cases: selected quantities stay in cases while bottle count
     for (const value of [null, "", "0", "-1", "1.5", "NaN"]) expect(normalize(value, sku.maxPurchaseQty)).toBe(1);
   });
 
-  it("single bottles and both real ham packaging units keep their original quantity labels", () => {
+  it("single bottles and both retired ham packaging units keep their original quantity labels without enabling purchase", () => {
     for (const wine of wines) {
       const bottle = getMibanLimitedProductSku(productFor(wine.id), `spain-${wine.id}-750ml`)!;
       for (const quantity of [1, 2, 3, 10]) expect(quantityText(bottle, quantity)).toBe(`${quantity}瓶`);
     }
     const ham = getMibanLimitedProduct("spain-iberian-ham")!;
     expect(ham.skus).toHaveLength(2);
-    expect(ham.status).toBe("on_sale");
+    expect(ham).toMatchObject({ status: "off_sale", hiddenFromStorefront: true });
     for (const [id, unit, priceCny] of [["spain-ham-sliced-single", "包", 60], ["spain-ham-whole-leg", "只", 2400]] as const) {
-      const sku = getMibanLimitedProductSku(ham, id)!;
-      expect(sku).toBe(getMibanLimitedProductSkuIncludingInactive(ham, id));
-      expect(sku).toMatchObject({ active: true, priceCny, unitLabel: unit });
+      const sku = getMibanLimitedProductSkuIncludingInactive(ham, id)!;
+      expect(getMibanLimitedProductSku(ham, id)).toBeUndefined();
+      expect(sku).toMatchObject({ active: false, priceCny, unitLabel: unit });
       for (const quantity of [1, 2, 3, 10]) {
         expect(quantityText(sku, quantity)).toBe(`${quantity}${unit}`);
         expect(quantityText(sku, quantity)).not.toMatch(/箱|瓶/);

@@ -121,15 +121,15 @@ function jsxExpressions(ast: ts.SourceFile, predicate: (text: string) => boolean
 }
 
 describe("Spanish ham: five independent on-sale products and the unchanged historical product identity", () => {
-  it("registers five new ham products plus the relisted historical product and two unchanged active SKU IDs", () => {
+  it("registers five on-sale ham products and retains the hidden retired product with two inactive historical SKU IDs", () => {
     const products = mibanLimitedProducts.filter(product => product.key === "spain-iberian-ham" || product.checkoutGroupKey === "spain-ham");
     expect(products).toHaveLength(6);
     expect(products).toEqual([...mibanSpanishHamProducts, mibanSpanishHamProduct]);
     expect(ham()).toBe(mibanSpanishHamProduct);
-    expect(ham()).toMatchObject({ key: "spain-iberian-ham", brand: "西班牙", category: "西班牙火腿", status: "on_sale", checkoutGroupKey: "spain-ham", detail: { skuSelectionLabel: "规格" }, orderPolicy: { commissionEligible: false, allowAddressBook: true, allowFavorite: true, enableReview: false } });
+    expect(ham()).toMatchObject({ key: "spain-iberian-ham", brand: "西班牙", category: "西班牙火腿", status: "off_sale", hiddenFromStorefront: true, checkoutGroupKey: "spain-ham", detail: { skuSelectionLabel: "规格" }, orderPolicy: { commissionEligible: false, allowAddressBook: true, allowFavorite: true, enableReview: false } });
     expect(ham().publicPreview).toBeUndefined();
     expect(ham().skus.map(sku => sku.id)).toEqual(skuFixtures.map(sku => sku.id));
-    expect(ham().skus.filter(sku => sku.active)).toHaveLength(2);
+    expect(ham().skus.filter(sku => sku.active)).toHaveLength(0);
     expect(mibanLimitedProducts.filter(product => product.key === ham().key)).toHaveLength(1);
     for (const fixture of skuFixtures) {
       expect(mibanLimitedProducts.flatMap(product => product.skus).filter(sku => sku.id === fixture.id)).toHaveLength(1);
@@ -139,8 +139,8 @@ describe("Spanish ham: five independent on-sale products and the unchanged histo
   it.each(skuFixtures)("$id preserves the approved CNY price, unit and selected packaging", fixture => {
     const product = ham();
     const sku = getMibanLimitedProductSkuIncludingInactive(product, fixture.id)!;
-    expect(getMibanLimitedProductSku(product, fixture.id)).toBe(sku);
-    expect(sku).toMatchObject({ id: fixture.id, name: fixture.name, priceCny: fixture.priceCny, unitLabel: fixture.unitLabel, active: true, quantityPerOrder: 1, maxPurchaseQty: 10, image: fixture.hero, heroImages: [fixture.hero] });
+    expect(getMibanLimitedProductSku(product, fixture.id)).toBeUndefined();
+    expect(sku).toMatchObject({ id: fixture.id, name: fixture.name, priceCny: fixture.priceCny, unitLabel: fixture.unitLabel, active: false, quantityPerOrder: 1, maxPurchaseQty: 10, image: fixture.hero, heroImages: [fixture.hero] });
     expect(sku.marketPriceCny).toBeUndefined();
     expect(sku.netContentText).not.toMatch(/750\s*ml|瓶/i);
     expect(evaluate(initializer("productHeroImages"), { selectedSku: sku, currentProduct: product })).toEqual([fixture.hero]);
@@ -149,12 +149,17 @@ describe("Spanish ham: five independent on-sale products and the unchanged histo
     expect(JSON.stringify(sku)).not.toMatch(/"(?:priceU|priceUsdt|usdtPrice|fixedUPrice|usdtCnyRate|stockQty|stockQuantity|inventory|remainingStock)"\s*:/i);
   });
 
-  it("contains nine Spain products/thirteen SKUs while the three original wines and prices remain unchanged", () => {
+  it("retains nine historical catalog entries but only eight storefront products/eleven active SKUs with the wines unchanged", () => {
     const products = mibanLimitedProducts.filter(product => product.brand === "西班牙" || product.key.startsWith("spain-"));
     expect(products).toHaveLength(9);
     expect(products.flatMap(product => product.skus)).toHaveLength(13);
     expect(new Set(products.flatMap(product => product.skus.map(sku => sku.id))).size).toBe(13);
     expect(products.map(product => product.key).sort()).toEqual([...wineFixtures.map(wine => wine.key), ...newHamFixtures.map(fixture => fixture.key), ham().key].sort());
+    const storefront = products.filter(product => !product.hiddenFromStorefront);
+    expect(storefront).toHaveLength(8);
+    expect(storefront.map(product => product.key).sort()).toEqual([...wineFixtures.map(wine => wine.key), ...newHamFixtures.map(fixture => fixture.key)].sort());
+    expect(storefront.every(product => product.status === "on_sale")).toBe(true);
+    expect(products.flatMap(product => product.skus).filter(sku => sku.active)).toHaveLength(11);
     const wines = products.filter(product => product.checkoutGroupKey === "spain-wines");
     expect(wines.map(product => product.key)).toEqual(wineFixtures.map(wine => wine.key));
     for (const fixture of wineFixtures) {
@@ -276,8 +281,8 @@ describe("Spanish ham: new five-product official facts and isolated v2 galleries
     expect(history.body!.getText(ast)).toBe("{\n  return product.skus.find(sku => sku.id === skuId);\n}");
   });
 
-  it("explicit inactive historical SKU fixtures remain non-purchasable even if stale runtime availability says on_sale", () => {
-    const currentProduct = { ...ham(), skus: ham().skus.map(sku => ({ ...sku, active: false })) };
+  it("retired historical SKUs stay non-purchasable even with stale runtime availability or an explicit on-sale product fixture", () => {
+    for (const currentProduct of [ham(), { ...ham(), status: "on_sale" as const }]) {
     for (const fixture of skuFixtures) {
       const selectedSku = getMibanLimitedProductSkuIncludingInactive(currentProduct, fixture.id)!;
       expect(selectedSku.active).toBe(false);
@@ -288,6 +293,7 @@ describe("Spanish ham: new five-product official facts and isolated v2 galleries
         expect(saleGate({ ...bindings, localPreviewMode })).toBe(false);
         expect(evaluate(initializer("activeSkus"), { ...bindings, localPreviewMode })).toEqual([]);
       }
+    }
     }
   });
 
@@ -360,10 +366,10 @@ describe("Spanish ham: real pure pricing, query/state and production sale gates"
     expect(read("../shared/miban-spanish-ham.ts")).not.toMatch(/\b(?:6\.6541|7\.2|priceU|priceUsdt|usdtPrice|fixedUPrice)\b/);
   });
 
-  it.each(skuFixtures)("$id retains relisted historical product/SKU identity and quantity on URL/state round-trip", fixture => {
+  it.each(skuFixtures)("$id retains retired historical identity and quantity on URL/state round-trip without restoring purchase lookup", fixture => {
     const product = ham();
     const sku = getMibanLimitedProductSkuIncludingInactive(product, fixture.id)!;
-    expect(getMibanLimitedProductSku(product, fixture.id)).toBe(sku);
+    expect(getMibanLimitedProductSku(product, fixture.id)).toBeUndefined();
     const normalize = pureFunction(detailAst(), "normalizePurchaseQuantity");
     const ast = detailAst();
     const selectedState = expression(ast, "selectedSkuId");
@@ -387,7 +393,12 @@ describe("Spanish ham: real pure pricing, query/state and production sale gates"
   });
 
   it.each([...newHamFixtures, ...skuFixtures.map(fixture => ({ ...fixture, key: "spain-iberian-ham" }))])("$id is on-sale but still requires true production runtime availability and all catalog/selection/category gates", fixture => {
-    const currentProduct = getMibanLimitedProduct(fixture.key)!;
+    const catalogProduct = getMibanLimitedProduct(fixture.key)!;
+    // Explicit on-sale/active fixture preserves both old specifications' real
+    // production gate coverage; the retired catalog object is never mutated.
+    const currentProduct = fixture.key === "spain-iberian-ham"
+      ? { ...catalogProduct, status: "on_sale" as const, hiddenFromStorefront: false, skus: catalogProduct.skus.map(sku => ({ ...sku, active: true })) }
+      : catalogProduct;
     const selectedSku = getMibanLimitedProductSku(currentProduct, fixture.id)!;
     const key = `${currentProduct.key}:${selectedSku.id}`;
     const bindings = { isCollectionActive: true, isOffShelf: false, canPreviewInactive: false, currentProduct, selectedSku, isPreviewProduct: false, ...flags(currentProduct), localPreviewMode: false };
@@ -422,7 +433,7 @@ describe("Spanish ham: real pure pricing, query/state and production sale gates"
     expect(evaluate(initializer("activeSkus"), { ...bindings, currentProduct: draftProduct, isPreviewProduct: true, availabilityLoading: false, availabilityBySku: new Map() })).toEqual(currentProduct.skus.filter(sku => sku.active));
   });
 
-  it("two ham specifications group together but remain separate from all three wines using the actual cart helper", () => {
+  it("historical cart rows retain both old ham specifications and remain separate from all three wines without authorizing purchase", () => {
     const products = [ham(), ...wineFixtures.map(wine => getMibanLimitedProduct(wine.key)!)];
     const items = products.flatMap(product => product.skus.map((sku, i) => ({
       productKey: product.key, skuId: sku.id, checkoutGroupKey: product.checkoutGroupKey!,
