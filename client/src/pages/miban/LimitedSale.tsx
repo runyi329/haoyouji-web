@@ -20,6 +20,7 @@ const BRAND_CARD_COS_BASE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v2";
 const HERBALIFE_NUTRITION_CARD =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v4/herbalife-nutrition-card-stage.webp";
+const HERBALIFE_WORDMARK_LOGO = "/miban-herbalife/herbalife-wordmark-2023.png";
 const SEASONAL_FRUITS_CARD =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v5/seasonal-fruits-card-rich-stage.webp";
 const LINGCHUANG_DUO_CARD =
@@ -573,7 +574,7 @@ export default function LimitedSale() {
           variant="card"
           priority={sortedBrands[0] === "herbalife"}
           src={HERBALIFE_NUTRITION_CARD}
-          alt="康宝莱营养精选产品与饮品场景"
+          alt="康宝莱精选产品与饮品场景"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
         />
         <div
@@ -585,24 +586,32 @@ export default function LimitedSale() {
         />
         <div className={`${BRAND_CARD_CONTENT_CLASS} text-white`}>
           <div>
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.11em] text-white/80">
-              营养精选
+            <div className="flex h-[68px] items-center">
+              <MibanImage
+                variant="icon"
+                src={HERBALIFE_WORDMARK_LOGO}
+                alt="康宝莱新版Herbalife英文标识，右上角三片叶子"
+                data-testid="herbalife-brand-logo"
+                width={640}
+                height={177}
+                className="h-auto w-[136px] max-w-full shrink-0 object-contain brightness-0 invert"
+              />
             </div>
-            <h3 className={`mt-2 ${BRAND_CARD_TITLE_CLASS}`}>
-              康宝莱营养精选
+            <h3 className={`mt-1.5 ${BRAND_CARD_TITLE_CLASS}`}>
+              康宝莱精选
             </h3>
-            <p className="mt-2 text-[11px] leading-5 text-white/78">
-              营养饮品与日常产品，进入专区查看在售商品。
+            <p className="mt-1.5 text-[11px] leading-[18px] text-white/80">
+              甄选品牌好物，<br />陪伴日常生活。
             </p>
           </div>
           <Link
             href="/p/proj_hzxm2t/limited/herbalife"
             onClick={() => recordBrandClick("herbalife")}
             data-testid="brand-cta-herbalife"
-            className={`${BRAND_CARD_CTA_CLASS} bg-white`}
+            className={`mt-3 ${BRAND_CARD_CTA_CLASS} bg-white`}
             style={{ color: HERBALIFE_THEME.primary }}
           >
-            查看营养精选
+            查看康宝莱精选
             <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
           </Link>
         </div>
