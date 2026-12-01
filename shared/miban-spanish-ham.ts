@@ -3,10 +3,11 @@ import { SPAIN_THEME } from "./miban-limited-brand-config";
 
 const visual = (file: string) => `/miban-spain/ham/v1/${file}.webp`;
 
-/** 旧商品与两种规格已授权重新上架；原ID、价格、包装图及历史订单身份完整保留。 */
+/** 旧款已退出前台售卖；原ID、价格、包装图仅为历史订单与售后识别保留。 */
 export const mibanSpanishHamProduct: LimitedProduct = {
   key: "spain-iberian-ham",
-  status: "on_sale",
+  status: "off_sale",
+  hiddenFromStorefront: true,
   brand: "西班牙",
   checkoutGroupKey: "spain-ham",
   category: "西班牙火腿",
@@ -45,7 +46,7 @@ export const mibanSpanishHamProduct: LimitedProduct = {
       unitLabel: "包",
       netContentText: "切片单包，净含量以实物包装为准",
       maxPurchaseQty: 10,
-      active: true,
+      active: false,
       image: visual("sliced-hero"),
       heroImages: [visual("sliced-hero")],
     },
@@ -58,7 +59,7 @@ export const mibanSpanishHamProduct: LimitedProduct = {
       unitLabel: "只",
       netContentText: "整只装，实际重量以实物标签为准",
       maxPurchaseQty: 10,
-      active: true,
+      active: false,
       image: visual("whole-hero"),
       heroImages: [visual("whole-hero")],
     },

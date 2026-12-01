@@ -47,6 +47,8 @@ export type LimitedProductSku = {
 export type LimitedProduct = {
   key: string;
   status: "draft" | "on_sale" | "off_sale";
+  /** 退场商品从前台列表彻底隐藏，后台与历史订单身份仍保留。 */
+  hiddenFromStorefront?: boolean;
   /** 可在正式前台展示资料页，但仍保持draft，绝不初始化库存或开放购买。 */
   publicPreview?: boolean;
   brand: string;

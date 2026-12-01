@@ -65,6 +65,7 @@ export default function LimitedBrandProducts() {
     () =>
       mibanLimitedProducts.filter(
         product =>
+          !product.hiddenFromStorefront &&
           product.brand === brand?.brand &&
           (canPreviewInactive || product.status === "on_sale" || (product.status === "draft" && product.publicPreview === true)) &&
           Boolean(

@@ -40,7 +40,7 @@ const spain = mibanLimitedProducts.filter(product => product.brand === "西班�
 const wines = spain.filter(product => product.checkoutGroupKey === "spain-wines");
 const hams = spain.filter(product => product.key.startsWith("spain-ham-"));
 const legacyHam = spain.find(product => product.key === "spain-iberian-ham")!;
-const publicProducts = [...wines, ...hams, legacyHam];
+const publicProducts = [...wines, ...hams];
 const expectedHams = [
   ["spain-ham-clover-white", "四叶草火腿白标", 3000, "white"],
   ["spain-ham-clover-green", "四叶草火腿绿标", 3500, "green"],
@@ -91,15 +91,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("Spain flat brand list: three wines, five independent hams and one relisted legacy ham", () => {
-  it.each([false, true])("ordinary viewer sees nine sibling full-card product links in DEV=%s, with no ham landing entry", dev => {
+describe("Spain flat brand list: three wines and five independent hams; retired legacy identity stays hidden", () => {
+  it.each([false, true])("ordinary viewer sees eight sibling full-card product links in DEV=%s, with no ham landing entry", dev => {
     vi.stubEnv("DEV", dev);
     const $ = renderList();
     const cards = $("a[data-product-key]");
     expect(wines).toHaveLength(3);
     expect(hams).toHaveLength(5);
     expect(keys($)).toEqual(publicProducts.map(product => product.key));
-    expect(cards).toHaveLength(9);
+    expect(cards).toHaveLength(8);
     const parent = cards.first().parent()[0];
     cards.each((index, node) => {
       const card = $(node);
@@ -109,9 +109,9 @@ describe("Spain flat brand list: three wines, five independent hams and one reli
       expect(card.find("article img")).toHaveLength(1);
       expect(card.find("a, button")).toHaveLength(0);
     });
-    // The only body product links are the nine individual products, not a ham group.
-    expect($("section a")).toHaveLength(9);
-    expect($(`a[href^='${base}/spain-iberian-ham']`)).toHaveLength(1);
+    // Only the three wines and five latest hams have storefront product links.
+    expect($("section a")).toHaveLength(8);
+    expect($(`a[href^='${base}/spain-iberian-ham']`)).toHaveLength(0);
     expect($(`a[href='${base}/spain-ham']`)).toHaveLength(0);
     expect($(`a[href='${base}/spain-hams']`)).toHaveLength(0);
     for (const product of publicProducts) {
@@ -136,29 +136,33 @@ describe("Spain flat brand list: three wines, five independent hams and one reli
     }
   });
 
-  it.each([false, true])("public and administrators both see the ninth relisted legacy ham in DEV=%s", dev => {
+  it.each([false, true])("public and administrators both see eight products and never the retired hidden ham in DEV=%s", dev => {
     vi.stubEnv("DEV", dev);
-    expect(legacyHam.status).toBe("on_sale");
+    expect(legacyHam).toMatchObject({ status: "off_sale", hiddenFromStorefront: true });
     expect(legacyHam.skus.map(sku => [sku.id, sku.priceCny, sku.active])).toEqual([
-      ["spain-ham-sliced-single", 60, true], ["spain-ham-whole-leg", 2400, true],
+      ["spain-ham-sliced-single", 60, false], ["spain-ham-whole-leg", 2400, false],
     ]);
-    for (const admin of [false, true]) {
-      ui.admin = admin;
-      const $ = renderList();
-      expect(keys($)).toEqual(spain.map(product => product.key));
-      expect(keys($)).toHaveLength(9);
-      expect(keys($).at(-1)).toBe(legacyHam.key);
-      const old = $(`a[data-product-key='${legacyHam.key}']`);
-      expect(old.find("[data-testid='limited-off-shelf-badge']")).toHaveLength(0);
-      expect(old.text()).toContain("购买");
-      expect(old.text()).toContain("≈ ¥60.00");
-      expect(old.find("img").attr("src")).toBe(legacyHam.card.image);
+    // Hidden is a storefront exclusion, not a role or sale-state permission.
+    const activeHiddenFixture: LimitedProduct = { ...legacyHam, status: "on_sale",
+      skus: legacyHam.skus.map(sku => ({ ...sku, active: true })) };
+    ui.availability = spain.flatMap(product => product.skus.map(sku => ({ productKey: product.key, skuId: sku.id, isOnSale: true })));
+    for (const product of [legacyHam, activeHiddenFixture]) {
+      withProduct(product, () => {
+        for (const admin of [false, true]) {
+          ui.admin = admin;
+          const $ = renderList(`${base}/spain?preview=1`);
+          expect(keys($)).toEqual(publicProducts.map(item => item.key));
+          expect(keys($)).toHaveLength(8);
+          expect($(`a[data-product-key='${legacyHam.key}']`)).toHaveLength(0);
+          expect($(`a[href^='${base}/${legacyHam.key}']`)).toHaveLength(0);
+        }
+      });
     }
   });
 
-  it.each([false, true])("an explicit off-sale legacy fixture is still admin-only and not purchasable in DEV=%s", dev => {
+  it.each([false, true])("an explicitly non-hidden off-sale fixture retains the generic admin-only read-only behavior in DEV=%s", dev => {
     vi.stubEnv("DEV", dev);
-    const inactiveFixture: LimitedProduct = { ...legacyHam, status: "off_sale", publicPreview: true,
+    const inactiveFixture: LimitedProduct = { ...legacyHam, hiddenFromStorefront: false, status: "off_sale", publicPreview: true,
       skus: legacyHam.skus.map(sku => ({ ...sku, active: false })) };
     withProduct(inactiveFixture, () => {
       expect(keys(renderList())).toEqual([...wines, ...hams].map(product => product.key));
@@ -199,12 +203,12 @@ describe("Spain flat brand list: three wines, five independent hams and one reli
       expect(keys(renderList())).toEqual([]);
     }
     ui.availability = allHams.flatMap(product => product.skus.map(sku => ({ productKey: product.key, skuId: sku.id, isOnSale: true })));
-    expect(keys(renderList())).toEqual(allHams.map(product => product.key));
+    expect(keys(renderList())).toEqual(hams.map(product => product.key));
     for (const sku of legacyHam.skus) {
       ui.availability = [{ productKey: legacyHam.key, skuId: sku.id, isOnSale: true }];
       const $ = renderList();
-      expect(keys($)).toEqual([legacyHam.key]);
-      expect($(`a[data-product-key='${legacyHam.key}']`).text()).toContain(`≈ ¥${sku.priceCny.toFixed(2)}`);
+      expect(keys($)).toEqual([]);
+      expect($(`a[data-product-key='${legacyHam.key}']`)).toHaveLength(0);
     }
   });
 
@@ -216,9 +220,10 @@ describe("Spain flat brand list: three wines, five independent hams and one reli
     expect(keys($)).toHaveLength(0);
     ui.admin = true;
     const admin = renderList();
-    expect(keys(admin)).toHaveLength(9);
+    expect(keys(admin)).toEqual(publicProducts.map(product => product.key));
+    expect(keys(admin)).toHaveLength(8);
     expect(admin("[data-testid='limited-category-off-shelf']").text()).toContain("管理员可见，仅供查看");
-    expect(admin("a[data-product-key] [data-testid='limited-off-shelf-badge']")).toHaveLength(9);
+    expect(admin("a[data-product-key] [data-testid='limited-off-shelf-badge']")).toHaveLength(8);
     expect(admin("a[data-product-key]").text()).not.toContain("购买");
   });
 
