@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-11-30
+// 生成时间：2026-12-01
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10123,5 +10123,15 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-11-29T11:40:59Z", type: "feat", cleanMessage: "publish share transfers and personal entry price editing [skip ci]" },
     { date: "2026-11-29T13:22:58Z", type: "fix", cleanMessage: "align allocation UI and show percentage transfer holdings [skip ci]" },
     { date: "2026-11-29T14:52:04Z", type: "fix", cleanMessage: "reuse sealed weekend and paused close evidence [skip ci]" },
+  ],
+  "2026-11-30": [
+    { date: "2026-11-29T23:22:36Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-11-30T02:03:31Z", type: "fix", cleanMessage: "share verified presentation and unblock live crypto valuation [skip ci]" },
+    { date: "2026-11-30T08:42:03Z", type: "fix", cleanMessage: "separate raw tag details from counted totals [skip ci]" },
+  ],
+  "2026-12-01": [
+    { date: "2026-12-01T04:33:46Z", type: "feat", cleanMessage: "integrate five Spanish hams and product management without deploying unready architecture [skip ci]" },
+    { date: "2026-12-01T05:10:17Z", type: "fix", cleanMessage: "preserve centered ham cards and relist original ham [skip ci]" },
+    { date: "2026-12-01T05:40:25Z", type: "fix", cleanMessage: "retire legacy ham from storefront [skip ci]" },
   ],
 };
