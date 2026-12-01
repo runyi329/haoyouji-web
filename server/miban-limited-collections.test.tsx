@@ -69,10 +69,13 @@ describe("精选分类上下架独立状态", () => {
     expect((await readMibanLimitedCollections(db, true)).some(c => c.slug === slug)).toBe(true);
     expect(db.calls.every(c => !/UPDATE miban_limited_sku_state|stock_qty|miban_orders/.test(c.sql))).toBe(true);
   });
-  it("all Spain products disappear together without changing wines, five new ham SKUs or two archived ham SKUs", async () => {
+  it("all nine on-sale Spain products disappear together without changing wines, five new ham SKUs or two relisted legacy SKUs", async () => {
     const db = new CollectionFixture();
     await ensureMibanLimitedCollectionTables(db);
     const before = JSON.stringify(mibanLimitedProducts);
+    const spain = mibanLimitedProducts.filter(p => p.brand === "西班牙");
+    expect(spain.every(p => p.status === "on_sale")).toBe(true);
+    expect(spain.flatMap(p => p.skus).filter(sku => sku.active)).toHaveLength(13);
     await updateMibanLimitedCollectionState(db, { slug: "spain", isActive: false }, 28);
     const states = await readMibanLimitedCollectionStates(db);
     expect(mibanLimitedProducts.filter(p => p.brand === "西班牙")).toHaveLength(9);
@@ -260,7 +263,7 @@ describe("offline actual collection UI", () => {
     ui.user = { id: 28, role: "super_admin" }; ui.data.canPreviewInactive = false;
     expect(render(<LimitedSale />)).not.toContain('data-brand-slug="spain"');
   });
-  it("administrator can browse all Spain products including new ham and archives under an inactive category without purchase CTAs", () => {
+  it("administrator can browse all nine Spain products including new and relisted legacy ham under an inactive category without purchase CTAs", () => {
     setViewer(true, [{ slug: "spain", isActive: false }]);
     ui.availability = mibanLimitedProducts.filter(p => p.brand === "西班牙").flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: false, isOffShelf: true })));
     const html = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/spain"><LimitedBrandProducts /></Router>);

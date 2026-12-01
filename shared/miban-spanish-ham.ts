@@ -3,10 +3,10 @@ import { SPAIN_THEME } from "./miban-limited-brand-config";
 
 const visual = (file: string) => `/miban-spain/ham/v1/${file}.webp`;
 
-/** 历史商品与两种规格仅用于旧订单识别；原ID、价格、包装图及详情资产完整保留。 */
+/** 旧商品与两种规格已授权重新上架；原ID、价格、包装图及历史订单身份完整保留。 */
 export const mibanSpanishHamProduct: LimitedProduct = {
   key: "spain-iberian-ham",
-  status: "off_sale",
+  status: "on_sale",
   brand: "西班牙",
   checkoutGroupKey: "spain-ham",
   category: "西班牙火腿",
@@ -45,7 +45,7 @@ export const mibanSpanishHamProduct: LimitedProduct = {
       unitLabel: "包",
       netContentText: "切片单包，净含量以实物包装为准",
       maxPurchaseQty: 10,
-      active: false,
+      active: true,
       image: visual("sliced-hero"),
       heroImages: [visual("sliced-hero")],
     },
@@ -58,7 +58,7 @@ export const mibanSpanishHamProduct: LimitedProduct = {
       unitLabel: "只",
       netContentText: "整只装，实际重量以实物标签为准",
       maxPurchaseQty: 10,
-      active: false,
+      active: true,
       image: visual("whole-hero"),
       heroImages: [visual("whole-hero")],
     },
@@ -86,6 +86,7 @@ type SpanishHamSource = {
 
 function createSpanishHamProduct(source: SpanishHamSource): LimitedProduct {
   const image = (file: string) => `/miban-spain/ham/v2/${source.visualKey}/${file}.webp`;
+  const listImage = image("list-centered");
   const heroImages = [image("hero")];
   // hero即story-01；九张详情均为本款v2新图，v1仅保留装饰连接符。
   const detailImages = [
@@ -104,7 +105,7 @@ function createSpanishHamProduct(source: SpanishHamSource): LimitedProduct {
       title: source.title,
       subtitle: source.classification,
       highlights: source.highlights,
-      image: image("list"),
+      image: listImage,
       theme: { accent: SPAIN_THEME.primary, background: SPAIN_THEME.surfaceMuted },
     },
     detail: {
@@ -113,7 +114,7 @@ function createSpanishHamProduct(source: SpanishHamSource): LimitedProduct {
       tags: source.highlights,
       skuSelectionLabel: "规格",
       heroImages,
-      productImage: image("list"),
+      productImage: listImage,
       detailImages,
       posterPresentation: {
         background: "#F4EAD8",
@@ -162,7 +163,7 @@ function createSpanishHamProduct(source: SpanishHamSource): LimitedProduct {
         // 沿用目录数量上限，不表示库存，也不确认官网价格的售卖单位。
         maxPurchaseQty: 10,
         active: true,
-        image: image("list"),
+        image: listImage,
         heroImages,
         detailImages,
       },

@@ -104,7 +104,7 @@ describe("five independent ham pages: real catalog name/image and readonly final
     expect(product.publicPreview).toBeUndefined();
     expect(product.detail.title).toBe(fixture.name);
     expect(sku.name).toBe(fixture.name);
-    expect(sku.image).toBe(`/miban-spain/ham/v2/${fixture.visual}/list.webp`);
+    expect(sku.image).toBe(`/miban-spain/ham/v2/${fixture.visual}/list-centered.webp`);
     expect(flags(product)).toMatchObject({ isSpainHamProduct: true, isSpainWineProduct: false, isSpainHamPosterProduct: true });
     const summary = singleSummary(product);
     expect(summary[0]).toMatchObject({ name: fixture.name, image: sku.image, quantity: `2${sku.unitLabel}`, specification: `${sku.name} · ${sku.netContentText}` });
