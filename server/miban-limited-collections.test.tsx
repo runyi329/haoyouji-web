@@ -200,6 +200,47 @@ const setViewer = (admin: boolean, collections: any[]) => {
 };
 describe("offline actual collection UI", () => {
   const cardOrder = () => Array.from(render(<LimitedSale />).matchAll(/data-collection-slug="([^"]+)"/g)).map(match => match[1]);
+  it("shows Herbalife's new complete wordmark above its renamed selection without changing the entry or attention identity", () => {
+    setViewer(false, [{ slug: "herbalife", isActive: true }]);
+    const html = render(<LimitedSale />);
+    expect(mibanLimitedCollections.find(c => c.slug === "herbalife")?.title).toBe("康宝莱精选");
+    expect(html).toContain('src="/miban-herbalife/herbalife-wordmark-2023.png"');
+    expect(html).toContain('alt="康宝莱新版Herbalife英文标识，右上角三片叶子"');
+    expect(html).not.toContain("herbalife-circle-logo.png");
+    expect(html.indexOf('alt="康宝莱新版Herbalife英文标识，右上角三片叶子"')).toBeLessThan(html.indexOf("康宝莱精选</h3>"));
+    expect(html).toContain("查看康宝莱精选");
+    expect(html).not.toContain("康宝莱营养精选");
+    expect(html).not.toContain("查看营养精选");
+    expect(html).toContain('href="/p/proj_hzxm2t/limited/herbalife"');
+    expect(html.match(/data-testid="brand-cta-herbalife"/g)).toHaveLength(1);
+    expect(html.match(/data-testid="herbalife-attention"/g)).toHaveLength(1);
+  });
+  it("blends all six Herbalife list image slots without changing product images, links, SKUs or prices", () => {
+    setViewer(false, [{ slug: "herbalife", isActive: true }]);
+    const products = mibanLimitedProducts.filter(p => p.brand === "康宝莱");
+    const before = JSON.stringify(products);
+    ui.availability = products.flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: sku.active })));
+    const html = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/herbalife"><LimitedBrandProducts /></Router>);
+    expect(products).toHaveLength(6);
+    expect(html.match(/data-testid="herbalife-list-image-blend"/g)).toHaveLength(6);
+    expect(html.match(/data-product-key="/g)).toHaveLength(6);
+    expect(html.match(/<img /g)).toHaveLength(6);
+    expect(html).toContain("linear-gradient(180deg");
+    expect(html).toContain("linear-gradient(90deg");
+    expect(html).toContain("pointer-events-none absolute inset-0");
+    for (const product of products) {
+      expect(html).toContain(`data-product-key="${product.key}"`);
+      expect(html).toContain(`href="/p/proj_hzxm2t/limited/${product.key}`);
+      expect(html).toContain(`src="${product.card.image}"`);
+      expect(html).toContain(`≈ ¥${product.skus.find(sku => sku.active)!.priceCny.toFixed(2)}`);
+    }
+    expect(JSON.stringify(products)).toBe(before);
+    setViewer(false, [{ slug: "spain", isActive: true }]);
+    ui.availability = mibanLimitedProducts.filter(p => p.brand === "西班牙").flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: p.status === "on_sale" && sku.active })));
+    const spain = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/spain"><LimitedBrandProducts /></Router>);
+    expect(spain).not.toContain('data-testid="herbalife-list-image-blend"');
+    expect(spain.match(/data-testid="spain-list-image-blend"/g)).toHaveLength(8);
+  });
   it("places all seven inactive country cards after every active card by default", () => {
     setViewer(true, mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive })));
     const order = cardOrder();

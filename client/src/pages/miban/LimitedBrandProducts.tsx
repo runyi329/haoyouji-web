@@ -143,6 +143,7 @@ export default function LimitedBrandProducts() {
               const useAdaptiveProductCard =
                 brandSlug === "tuoquetang" || brandSlug === "lingchuang";
               const useBlendedWineCard = brandSlug === "spain";
+              const useBlendedHerbalifeCard = brandSlug === "herbalife";
               // 火腿使用专用竖构图，完整居中显示；不能沿用横向红酒的裁切。
               const useCenteredHamCard = product.brand === "西班牙" && product.checkoutGroupKey === "spain-ham";
               return (
@@ -170,6 +171,17 @@ export default function LimitedBrandProducts() {
                         alt={product.card.title}
                         className={`h-full w-full ${useCenteredHamCard ? "object-contain object-center" : useAdaptiveProductCard || useBlendedWineCard ? "object-cover object-center" : "object-contain p-3"}`}
                       />
+                      {useBlendedHerbalifeCard && (
+                        <div
+                          aria-hidden="true"
+                          data-testid="herbalife-list-image-blend"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            // 保留完整商品图；只让图槽边缘渐隐，与白色卡片无缝衔接。
+                            background: "linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0) 86%,#FFFFFF 100%),linear-gradient(90deg,rgba(255,255,255,0) 76%,#FFFFFF 100%)",
+                          }}
+                        />
+                      )}
                       {useBlendedWineCard && (
                         <div
                           aria-hidden="true"
