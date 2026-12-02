@@ -36,6 +36,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { trpc } from "@/lib/trpc";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
 import { EXPENSE_CATEGORIES, getDefaultExpenseConfig } from "@/pages/AJCompanyManager";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { autoCompressImage } from "@/utils/imageUtils";
@@ -561,7 +562,9 @@ const AddTransaction = () => {
   });
 
   // 如果没有分类，使用预设分类
-  const displayCategories = topCategories.length > 0 ? topCategories : defaultCategories;
+  const displayCategories = topCategories.length > 0
+    ? ledgerId === 37 ? [...topCategories].sort((a, b) => compareLedgerAccountPriority(a.name, b.name)) : topCategories
+    : defaultCategories;
   // 股票模式只能是37号账本的一级标签。进入原有 /add 路由时切换到统一的股票账户页，
   // 因而不会渲染余额、图片、提现或本金增减等手工余额功能。
   const selectedCategory = topCategories.find((category: any) => Number(category.id) === Number(currentCategoryId));

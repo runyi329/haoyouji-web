@@ -6,6 +6,7 @@ import { UserAvatar } from '@/components/UserAvatar';
 import Ledger37MemberCalendar from '@/components/Ledger37MemberCalendar';
 import { ledger37DataDailyRows, ledger37MemberConfigPath, type Ledger37DataManagementResult, type Ledger37DataMember } from '@shared/ledger37-data-management';
 import { ledger37MoneyText as money, ledger37MoneyColor as color } from '@/lib/ledger37-money-display';
+import { compareLedgerAccountPriority } from '@/lib/ledger-account-priority';
 
 const shortDate = (date: string | null) => date ? date.slice(2).replaceAll('-', '/') : '未设置';
 const memberReturn = (member: Ledger37DataMember) => member.totalPnl ?? member.verifiedSubtotal;
@@ -21,7 +22,7 @@ function MemberDetails({ member, canEdit, onClose, onSettings }: { member: Ledge
   const [openTag, setOpenTag] = useState<number | null>(null);
   const dailyRows = useMemo(() => ledger37DataDailyRows(member.tags), [member]);
   const orderedTags = useMemo(() => [...member.tags].sort((a, b) =>
-    Number(b.name.trim().toUpperCase() === 'R1') - Number(a.name.trim().toUpperCase() === 'R1')
+    compareLedgerAccountPriority(a.name, b.name)
     || Number(a.status === 'paused') - Number(b.status === 'paused')), [member.tags]);
   const filteredDays = dailyRows.filter(row => !month || row.date.startsWith(month));
   const totalPages = Math.max(1, Math.ceil(filteredDays.length / 10));

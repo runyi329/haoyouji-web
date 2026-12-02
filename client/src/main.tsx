@@ -13,6 +13,7 @@ import { restoreToken } from "@/lib/tokenStorage";
 import { clearLedgerViewAsState } from "@/lib/authIdentity";
 import { isAdminWalletRequest } from "@/lib/adminWalletRequests";
 import { isT0JournalRequest } from "@/lib/t0JournalRequests";
+import { isLedger37EntryRead } from "@/hooks/useLedgerIdentityQuery";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -236,11 +237,11 @@ const trpcClient = trpc.createClient({
       // 让网络异常能返回本次保存的明确错误，并由订单自身的幂等键安全重试。
       condition(op) {
         if (isAdminWalletRequest(op.path)) return true;
+        if (isLedger37EntryRead(op.path, op.input)) return true;
         // 首屏订单独立返回，不等待同批行情、成员名单或重型统计。
         if (isT0JournalRequest(op.path)) return true;
         // 37号权限与首页轻数据不得等同批实时行情/历史回放；其它账本批处理不变。
         const ledgerInput = op.input as { ledgerId?: number; id?: number } | undefined;
-        if (ledgerInput?.ledgerId === 37 && ["ledger.getById", "ledger.getMembers", "ledger.getLedger37PresentationContext", "ledger.getMyStockTagOverview"].includes(op.path)) return true;
         // 52号融资列表与权限/名单分离；只限定这些读取，不改变保存或结算请求。
         if ((ledgerInput?.ledgerId ?? ledgerInput?.id) === 52 && ["ledger.getLedger", "ledger.funderGetFunderUsers", "ledger.funderGetAssetOrders", "ledger.funderAdminGetOrderViews"].includes(op.path)) return true;
         // 纵向股票列表独立读取，不等待同批钱包/总览统计；减小移动WebView请求URL。

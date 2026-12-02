@@ -3,6 +3,9 @@ import { ArrowLeft, BadgeCheck, ChevronDown, ChevronUp, History, Loader2, Plus, 
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { getQueryKey } from "@trpc/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLedgerIdentityQuery, ledgerIdentityQueryKey, stockPortfolioRefreshInterval, isLedgerAccessError } from "@/hooks/useLedgerIdentityQuery";
 import { mapStockTagDailySnapshots } from "@/lib/stock-tag-daily-snapshots";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -46,6 +49,8 @@ type Props = {
   effectiveUserId?: number;
   /** 仅37全局门控确认后传入，隔离旧组合查询的目标身份缓存。 */
   identityScoped?: boolean;
+  /** 仅正在挂载且已核验的账本父门控传入；独立入口仍重新核验。 */
+  verifiedPresentationContext?: Ledger37PresentationContext;
   /** 显式本地热预览接入；不会让DEV调用正式规则或订单mutation。 */
   downsidePreview?: StockTagDownsidePreview;
 };
@@ -217,7 +222,7 @@ function useCryptoObservation(categoryId: number) {
   } catch { /* 服务端仍校验本人/授权观察视角 */ }
   return trpc.ledger.getMyStockTagObservationPortfolio.useQuery(
     { ledgerId: 37, categoryId, viewAsUserId },
-    { staleTime: 10_000, refetchInterval: (query) => ((query.state.data as any)?.holdings || []).some((row: any) => portfolioMarket(row.symbol) === 'CRYPTO') ? 5_000 : 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true },
+    { staleTime: 10_000, refetchInterval: (query) => ((query.state.data as any)?.holdings || []).some((row: any) => portfolioMarket(row.symbol) === 'CRYPTO') ? 10_000 : 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true },
   );
 }
 
@@ -286,11 +291,25 @@ export default function StockTagPortfolio(props: Props) {
 }
 
 function R1StockPresentation(props: Props) {
+  const context = props.verifiedPresentationContext;
+  if (context && props.effectiveUserId !== undefined && context.viewerUserId === props.effectiveUserId) {
+    return <VerifiedStockPresentation props={props} context={context} />;
+  }
+  return <StandaloneStockPresentation props={props} />;
+}
+
+function StandaloneStockPresentation({ props }: { props: Props }) {
   const { user } = useAuth();
   const search = useSearch();
   const presentation = useLedger37PresentationContext({ ledgerId: props.ledgerId, search, effectiveUserId: props.effectiveUserId, authUserId: user?.id });
-  const { context, viewerUserId, knownSelfAIgate } = presentation;
+  const { context, viewerUserId } = presentation;
   if (!context || viewerUserId === undefined) return <Ledger37PresentationPending presentation={presentation} onBack={props.onBack} />;
+  return <VerifiedStockPresentation props={props} context={context} />;
+}
+
+function VerifiedStockPresentation({ props, context }: { props: Props; context: Ledger37PresentationContext }) {
+  const viewerUserId = context.viewerUserId;
+  const knownSelfAIgate = context.aiEnabled && !context.canManage;
   const modeKey = `${props.ledgerId}:${props.categoryId}:${viewerUserId}:${context.canManage}:${context.aiEnabled}`;
   // 所有37股票标签的普通AI身份只挂安全hook树；不能先查询行情再隐藏。
   if (knownSelfAIgate) return <Ledger37AiStockParticipationView key={modeKey} ledgerId={37} categoryId={props.categoryId} viewerUserId={viewerUserId} onBack={props.onBack} />;
@@ -349,6 +368,7 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   }
 
   const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
   const isR1Presentation = presentationMode !== "legacy";
   const useCountedSummary = isR1StockPresentationScope(ledgerId, categoryId);
@@ -423,17 +443,11 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   };
   // A display-budget miss is a successful unknown-valued response, not a query
   // error. Keep reading foreground evidence even for stock-only/FX-only misses.
-  const livePortfolioInterval = (query: { state: { data?: unknown } }, idle: number | false) => {
-    const value = query.state.data as any;
-    const positions = value?.positions || [];
-    if (positions.some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO')) return 5_000;
-    if (useCountedSummary && (!value || positions.some((position: any) => position.hasPrice === false)
-      || value.summary?.marketValue === null || value.summary?.floatingPnl === null)) return 5_000;
-    return useCountedSummary ? 60_000 : idle;
-  };
+  const livePortfolioInterval = (query: { state: { data?: unknown; error?: unknown; dataUpdateCount?: number } }, idle: number | false) =>
+    stockPortfolioRefreshInterval(query, useCountedSummary, idle);
   const globalPortfolioQuery = trpc.ledger.getStockTagPortfolio.useQuery(
     { ledgerId, categoryId, ...identityInput },
-    { enabled: !participantView, placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 0 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, false), refetchIntervalInBackground: false },
+    { enabled: !participantView, placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 15_000 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, false), refetchIntervalInBackground: false },
   );
   const dailySnapshotsQuery = trpc.ledger.getStockTagDailySnapshots.useQuery(
     { ledgerId, categoryId, ...identityInput },
@@ -441,13 +455,13 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   );
   const publicPortfolioQuery = trpc.ledger.getStockTagPublicPortfolio.useQuery(
     { ledgerId: 37, categoryId, ...identityInput },
-    { enabled: participantView && ledgerId === 37, placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 0 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, participantView ? 60_000 : false), refetchIntervalInBackground: false },
+    { enabled: participantView && ledgerId === 37, placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 15_000 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, participantView ? 60_000 : false), refetchIntervalInBackground: false },
   );
   const memberPortfolioQuery = trpc.ledger.getMyStockTagParticipantPortfolio.useQuery(
     { ledgerId: 37, categoryId, ...identityInput },
     // 管理员同时是成员时，也需要读取自己的已平仓份额。总账户接口仍只负责
     // 维护用的全量数据；个人部分严格复用成员端同一份只读口径。
-    { enabled: ledgerId === 37 && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 0 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, participantView ? 60_000 : false), refetchIntervalInBackground: false },
+    { enabled: ledgerId === 37 && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 15_000 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, participantView ? 60_000 : false), refetchIntervalInBackground: false },
   );
 
   const usdtCnyRate = portfolioCashMultiplier('USDT', null, (participantView ? (publicPortfolioQuery.data as any)?.summary?.usdtCnyRate : (globalPortfolioQuery.data as any)?.summary?.usdtCnyRate) ?? (memberPortfolioQuery.data as any)?.summary?.usdtCnyRate);
@@ -455,7 +469,7 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   const data = participantView ? memberPortfolioQuery.data : globalPortfolioQuery.data;
   const isLoading = participantView ? memberPortfolioQuery.isLoading : globalPortfolioQuery.isLoading;
   const error = participantView ? memberPortfolioQuery.error : globalPortfolioQuery.error;
-  const canEdit = !participantView && Boolean((data as any)?.canEdit);
+  const canEdit = !participantView && !isLedgerAccessError(error) && Boolean((data as any)?.canEdit);
   const ruleViewingAs = effectiveUserId !== undefined && currentUser?.id !== undefined && effectiveUserId !== currentUser.id;
   // 已卖出批次由服务端按成交记录冻结；不混入当前报价、当前市值或持仓编号。
   // 不依赖数据库默认返回顺序，管理员和用户端均以最新卖出日期排在最上面。
@@ -513,10 +527,14 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
     : null;
   // Only administrators receive the named, all-member allocation matrix.  The
   // ordinary member route deliberately stays limited to its own allocation.
-  const allocationMatrixQuery = trpc.ledger.getStockLotParticipationMatrix.useQuery(
-    { ledgerId: 37, categoryId },
-    { enabled: canEdit, refetchOnWindowFocus: true, staleTime: 10_000 },
-  );
+  const allocationReadIdentity = { ledgerId, userId: Number(currentUser?.id ?? 0), targetUserId: Number(effectiveUserId ?? currentUser?.id ?? 0), viewAsUserId: effectiveUserId ?? null };
+  const allocationMatrixQuery = useLedgerIdentityQuery({
+    identity: allocationReadIdentity,
+    queryKey: getQueryKey(trpc.ledger.getStockLotParticipationMatrix, { ledgerId: 37, categoryId }, 'query'),
+    read: signal => utils.client.ledger.getStockLotParticipationMatrix.query({ ledgerId: 37, categoryId }, { signal }),
+    enabled: canEdit,
+    staleTime: 10_000,
+  });
   const tagData = (participantView ? publicPortfolioQuery.data : globalPortfolioQuery.data) as any;
   const tagSummary = tagData?.summary;
   const tagPositions = tagData?.positions || [];
@@ -579,12 +597,16 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
     setStockAllocationTarget({ ledgerId, categoryId, lotId });
   };
   const refreshStockAllocation = async () => {
-    await Promise.all([
-      utils.ledger.getStockTagPortfolio.invalidate({ ledgerId, categoryId }),
-      utils.ledger.getStockLotParticipationMatrix.invalidate({ ledgerId: 37, categoryId }),
-      utils.ledger.getMyStockTagParticipantPortfolio.invalidate({ ledgerId: 37, categoryId }),
-      utils.ledger.getStockTagPublicPortfolio.invalidate({ ledgerId: 37, categoryId }),
-    ]);
+    // 保存已被服务端确认，成员矩阵也已由编辑器重新读取；行情更新不应延长保存锁。
+    // 只刷新当前标签/身份。保持已核验旧数据，网络错误不伪装为保存失败。
+    void Promise.all([
+      utils.ledger.getStockTagPortfolio.invalidate({ ledgerId, categoryId, ...identityInput }),
+      queryClient.invalidateQueries({ queryKey: ledgerIdentityQueryKey(
+        getQueryKey(trpc.ledger.getStockLotParticipationMatrix, { ledgerId: 37, categoryId }, 'query'), allocationReadIdentity), exact: true }),
+      utils.ledger.getMyStockTagParticipantPortfolio.invalidate({ ledgerId: 37, categoryId, ...identityInput }),
+      utils.ledger.getStockTagPublicPortfolio.invalidate({ ledgerId: 37, categoryId, ...identityInput }),
+      queryClient.invalidateQueries({ queryKey: ['ledger-aa-stock', ledgerId], predicate: query => query.queryKey[2] === Number(currentUser?.id ?? 0) && query.queryKey[3] === Number(effectiveUserId ?? currentUser?.id ?? 0) && (query.queryKey.includes('overview') || query.queryKey.includes(categoryId)) }),
+    ]).catch(() => toast.info('分配已保存，行情暂未更新，请稍后刷新'));
   };
 
   const shouldSearchStock = showActionDialog && !!correctingEvent && eventType !== "note" && symbolQuery.trim().length >= (correctionStockMarket === 'A' ? 2 : 1) && !selectedStock;
@@ -856,7 +878,7 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
       </div>
     );
   }
-  if (error || !data) {
+  if (isLedgerAccessError(error) || !data) {
     return <div className="min-h-screen bg-[#FAF3ED] p-5"><button onClick={onBack} className="flex items-center text-sm text-gray-600"><ArrowLeft className="w-4 h-4 mr-1" />返回</button><div className="mt-10 text-center text-gray-500">股票标签无法加载：{error?.message || "请稍后重试"}</div></div>;
   }
 

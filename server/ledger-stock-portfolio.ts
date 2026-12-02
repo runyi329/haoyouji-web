@@ -123,13 +123,18 @@ function readShortLivedCache<T>(
   return promise;
 }
 
-function invalidateMemberStockReadCaches() {
-  memberPortfolioReadCache.clear();
+function invalidateMemberStockReadCaches(categoryId?: number) {
+  if (categoryId === undefined) memberPortfolioReadCache.clear();
+  else memberPortfolioReadCache.forEach((_entry, key) => {
+    if (key.startsWith(`${categoryId}:`)) memberPortfolioReadCache.delete(key);
+  });
+  // Aggregates contain multiple tags; invalidate those, not unrelated per-tag history.
   memberOverviewReadCache.clear();
-  downsideEvidenceReadCache.clear();
-  downsideResolvedReadCache.clear();
-  revisionAwareCalendarReadCache.clear();
-  invalidateCryptoPortfolioDerivedReadCaches();
+  const scope = categoryId === undefined ? undefined : `${STOCK_LEDGER_ID}:${categoryId}`;
+  downsideEvidenceReadCache.clear(scope);
+  downsideResolvedReadCache.clear(scope);
+  revisionAwareCalendarReadCache.clear(categoryId === undefined ? undefined : String(categoryId));
+  invalidateCryptoPortfolioDerivedReadCaches(categoryId);
 }
 
 /** Only after an automatic rule revision commits; no valuation rebuild or financial write here. */
@@ -1490,7 +1495,11 @@ async function loadStockLotDownsideHistoricalEvidence(conn: any, ledgerId: numbe
     optional(`SELECT symbol,price,DATE_FORMAT(price_date,'%Y-%m-%d') AS price_date,
       DATE_FORMAT(captured_at,'%Y-%m-%d %H:%i:%s') AS captured_at
       FROM ledger_stock_price_snapshots WHERE ledger_id=? AND category_id=?`),
-    optional(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots WHERE ledger_id=? AND category_id=?`),
+    // This reader only consumes quote proof. Do not transfer every member, closure and
+    // historyEvidence blob again; preserve source IDs/types and the exact quotes array.
+    optional(`SELECT JSON_OBJECT('ledgerId',JSON_EXTRACT(payload,'$.ledgerId'),
+      'categoryId',JSON_EXTRACT(payload,'$.categoryId'),'quotes',JSON_EXTRACT(payload,'$.quotes')) AS payload
+      FROM ledger_crypto_portfolio_daily_snapshots WHERE ledger_id=? AND category_id=?`),
   ]);
   const quotes: StockLotDownsideHistoricalQuote[] = [...closeRows, ...legacyRows.map(r => ({ ...r, source: 'price_snapshot' }))]
     .map(r => ({ symbol: String(r.symbol), price: calendarSourceNumber(r.price), priceDate: String(r.price_date),
@@ -1651,7 +1660,7 @@ export async function setStockLotDownsideRule(input: StockLotDownsideAccessInput
     await tx.commit();
     invalidateStockLotDownsideRuleCache(conn, input.ledgerId, input.categoryId);
     invalidateStockLotDownsideRuleCache(tx, input.ledgerId, input.categoryId);
-    invalidateMemberStockReadCaches();
+    invalidateMemberStockReadCaches(input.categoryId);
     // Keep the dirty generation for the existing scheduler. A rule-save response must not
     // race frontend refetches with another full CPU reconstruction on the same Node event loop.
     return rule;
@@ -4112,7 +4121,7 @@ export async function createStockTagEvent(input: {
     }
     if (type !== 'note') await markStockCalendarResultDirty(tx, access.categoryId);
     await (tx as any).commit();
-    invalidateMemberStockReadCaches();
+    invalidateMemberStockReadCaches(access.categoryId);
     if (type !== 'note') queueStockCalendarResultRebuild(access.categoryId);
     return { id: eventId };
   } catch (error) {
@@ -4242,7 +4251,7 @@ export async function voidStockTagEvent(input: {
     );
     if (event.event_type !== 'note') await markStockCalendarResultDirty(conn, input.categoryId);
     await (conn as any).commit();
-    invalidateMemberStockReadCaches();
+    invalidateMemberStockReadCaches(input.categoryId);
     if (event.event_type !== 'note') queueStockCalendarResultRebuild(input.categoryId);
     return { success: true };
   } catch (error) {
@@ -4438,7 +4447,7 @@ export async function updateStockTagBuy(input: {
     if (economicChange) await markStockCalendarResultDirty(tx, access.categoryId);
     recheckCryptoCutoff();
     await (tx as any).commit();
-    invalidateMemberStockReadCaches();
+    invalidateMemberStockReadCaches(access.categoryId);
     if (economicChange) queueStockCalendarResultRebuild(access.categoryId);
     return { success: true, changed: true };
   } catch (error) {
@@ -4560,7 +4569,7 @@ export async function cancelStockTagBuy(input: {
     await markStockCalendarResultDirty(tx, access.categoryId);
     recheck();
     await (tx as any).commit();
-    invalidateMemberStockReadCaches();
+    invalidateMemberStockReadCaches(access.categoryId);
     queueStockCalendarResultRebuild(access.categoryId);
     return { success: true };
   } catch (error) {
@@ -5439,7 +5448,7 @@ export async function setStockLotObservation(input: {
       kind: 'observation', before: auditBefore, after: await readCryptoPortfolioAllocationAuditState(tx, auditScope) });
     await recheckCryptoHistory();
     await (tx as any).commit();
-    invalidateMemberStockReadCaches();
+    invalidateMemberStockReadCaches(access.categoryId);
     return {
       success: true as const,
       observation: { userId: input.targetUserId, lotId: input.lotId, enabled: input.enabled, quantity, entryPrice, startDate, pauseDate },
@@ -5604,7 +5613,7 @@ export async function setStockLotParticipation(input: {
       kind: 'participation', before: auditBefore, after: await readCryptoPortfolioAllocationAuditState(tx, auditScope) });
     await recheckCryptoHistory();
     await (tx as any).commit();
-    invalidateMemberStockReadCaches();
+    invalidateMemberStockReadCaches(access.categoryId);
     return { success: true };
   } catch (error) {
     await (tx as any).rollback();
@@ -6068,7 +6077,7 @@ export async function updateStockTagSale(input: {
     });
     await markStockCalendarResultDirty(tx, access.categoryId);
     await (tx as any).commit();
-    invalidateMemberStockReadCaches();
+    invalidateMemberStockReadCaches(access.categoryId);
     queueStockCalendarResultRebuild(access.categoryId);
     return { success: true, eventId: input.eventId, lotId };
   } catch (error) {

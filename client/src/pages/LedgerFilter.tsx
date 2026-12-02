@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { trpc } from "@/lib/trpc";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
 import { UserAvatar } from "@/components/UserAvatar";
 import { DatePicker } from "@/components/DatePicker";
 
@@ -100,6 +101,7 @@ export default function LedgerFilter() {
     
     // 找出所有顶级分类（parentId为null）
     const topLevel = categories.filter(c => c.parentId === null);
+    if (ledgerId === 37) topLevel.sort((a, b) => compareLedgerAccountPriority(a.name, b.name));
     
     // 为每个顶级分类找子分类
     return topLevel.map(parent => ({

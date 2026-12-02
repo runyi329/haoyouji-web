@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import React from "react";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
+import { trpc } from "../client/src/lib/trpc";
+import { ledgerIdentityQueryKey } from "../client/src/hooks/useLedgerIdentityQuery";
 
 // Execute the real frontend renderer/handlers with inert tRPC spies; no database or HTTP requests.
 const baseSource = readFileSync(new URL("../client/src/pages/LedgerAAInitialBalance.tsx", import.meta.url), "utf8");
@@ -713,11 +717,73 @@ describe("股票维护快捷分配：真实前端复用（离线）", () => {
     open(22);
     expect(scope.setStockAllocationTarget).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 222, lotId: 22 });
   });
-  it("保存后四个维护/成员查询只刷新当前标签，不混入其他账本", async () => {
+  it.each([
+    { label: "原本人入口", effectiveUserId: undefined, identityInput: {} },
+    { label: "已核验本人身份", effectiveUserId: 901, identityInput: { viewAsUserId: 901 } },
+    { label: "授权观察目标身份", effectiveUserId: 902, identityInput: { viewAsUserId: 902 } },
+  ])("$label保存后维护/成员查询严格限定当前标签和身份，不await慢行情", async ({ effectiveUserId, identityInput }) => {
+    const currentUser = { id: 901 }, targetUserId = effectiveUserId ?? currentUser.id;
+    const allocationReadIdentity = { ledgerId: 37, userId: currentUser.id, targetUserId, viewAsUserId: effectiveUserId ?? null };
     const queryNames = ["getStockTagPortfolio", "getStockLotParticipationMatrix", "getMyStockTagParticipantPortfolio", "getStockTagPublicPortfolio"];
-    const ledger = Object.fromEntries(queryNames.map(name => [name, { invalidate: vi.fn().mockResolvedValue(undefined) }]));
-    await expression(portfolioSource, "refreshStockAllocation", { ledgerId: 37, categoryId: 222, utils: { ledger } })();
-    for (const query of Object.values(ledger)) expect(query.invalidate).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 222 });
+    let release!: () => void;
+    const slowQuote = new Promise<void>(resolve => { release = resolve; });
+    const ledger = Object.fromEntries(queryNames.map(name => [name, { invalidate: vi.fn(() => slowQuote) }]));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const toast = { info: vi.fn(), error: vi.fn() };
+    const matrixPrefix = getQueryKey(trpc.ledger.getStockLotParticipationMatrix, { ledgerId: 37, categoryId: 222 }, 'query');
+    const matrixKey = ledgerIdentityQueryKey(matrixPrefix, allocationReadIdentity);
+    const overview = ['ledger-aa-stock', 37, 901, targetUserId, effectiveUserId ?? null, 'overview'];
+    const category = ['ledger-aa-stock', 37, 901, targetUserId, effectiveUserId ?? null, 222];
+    const untouched = [matrixPrefix,
+      ...[{ userId: 903 }, { targetUserId: 904 }, { viewAsUserId: effectiveUserId === undefined ? 901 : null }].map(patch => ledgerIdentityQueryKey(matrixPrefix, { ...allocationReadIdentity, ...patch })),
+      ledgerIdentityQueryKey(getQueryKey(trpc.ledger.getStockLotParticipationMatrix, { ledgerId: 37, categoryId: 333 }, 'query'), allocationReadIdentity),
+      ledgerIdentityQueryKey(getQueryKey(trpc.ledger.getStockLotParticipationMatrix, { ledgerId: 52, categoryId: 222 }, 'query'), { ...allocationReadIdentity, ledgerId: 52 }),
+      ['ledger-aa-stock', 52, 901, targetUserId, null, 'overview'],
+      ['ledger-aa-stock', 37, 903, targetUserId, null, 'overview'],
+      ['ledger-aa-stock', 37, 901, targetUserId + 1, null, 222],
+      ['ledger-aa-stock', 37, 901, targetUserId, null, 333],
+    ];
+    for (const key of [matrixKey, overview, category, ...untouched]) queryClient.setQueryData(key, { verified: true, marketPrice: null });
+    const invalidate = queryClient.invalidateQueries.bind(queryClient);
+    const invalidations = vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(filters => {
+      const result = invalidate(filters);
+      return result.then(() => slowQuote); // Real key filtering, but a deliberately unresolved market refresh.
+    });
+    try {
+      const refresh = expression(portfolioSource, "refreshStockAllocation", {
+        ledgerId: 37, categoryId: 222, currentUser, effectiveUserId, identityInput, allocationReadIdentity,
+        utils: { ledger }, queryClient, ledgerIdentityQueryKey, getQueryKey, trpc, toast,
+      });
+      await expect(Promise.race([refresh().then(() => 'saved'), new Promise(resolve => setTimeout(() => resolve('blocked'), 100))])).resolves.toBe('saved');
+      for (const name of ["getStockTagPortfolio", "getMyStockTagParticipantPortfolio", "getStockTagPublicPortfolio"]) {
+        expect(ledger[name].invalidate).toHaveBeenCalledTimes(1);
+        expect(ledger[name].invalidate).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 222, ...identityInput });
+      }
+      expect(ledger.getStockLotParticipationMatrix.invalidate).not.toHaveBeenCalled(); // Never broaden the identity-scoped matrix to all users.
+      expect(invalidations).toHaveBeenCalledTimes(2);
+      expect(invalidations.mock.calls[0]).toEqual([{ queryKey: matrixKey, exact: true }]);
+      expect(invalidations.mock.calls[1]).toEqual([{ queryKey: ['ledger-aa-stock', 37], predicate: expect.any(Function) }]);
+      for (const key of [matrixKey, overview, category]) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+      for (const key of untouched) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+      expect(queryClient.getQueryData(matrixKey)).toEqual({ verified: true, marketPrice: null });
+      expect(toast.info).not.toHaveBeenCalled(); expect(toast.error).not.toHaveBeenCalled();
+    } finally { release(); queryClient.clear(); }
+  });
+  it("已确认保存后的行情刷新失败只提示稍后刷新，不回报保存失败或放宽身份范围", async () => {
+    const invalidate = vi.fn().mockRejectedValue(new Error('offline quote refresh'));
+    const toast = { info: vi.fn(), error: vi.fn() };
+    const scope = {
+      ledgerId: 37, categoryId: 222, currentUser: { id: 901 }, effectiveUserId: 902, identityInput: { viewAsUserId: 902 },
+      allocationReadIdentity: { ledgerId: 37, userId: 901, targetUserId: 902, viewAsUserId: 902 },
+      utils: { ledger: Object.fromEntries(['getStockTagPortfolio', 'getMyStockTagParticipantPortfolio', 'getStockTagPublicPortfolio'].map(name => [name, { invalidate }])) },
+      queryClient: { invalidateQueries: vi.fn().mockRejectedValue(new Error('offline cache refresh')) }, ledgerIdentityQueryKey, getQueryKey, trpc, toast,
+    };
+    await expect(expression(portfolioSource, 'refreshStockAllocation', scope)()).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(toast.info).toHaveBeenCalledTimes(1));
+    expect(toast.info).toHaveBeenCalledWith('分配已保存，行情暂未更新，请稍后刷新');
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(invalidate.mock.calls).toEqual(Array(3).fill([{ ledgerId: 37, categoryId: 222, viewAsUserId: 902 }]));
+    expect(scope.queryClient.invalidateQueries).toHaveBeenCalledTimes(2);
   });
   it("未保存时返回需确认，取消保留编辑；保存中和隐藏确认中不能关闭", () => {
     const scope = { savingStockLots: new Set<number>(), visibilitySavingScopes: new Set<string>(), savingUsers: new Set<number>(), hideConfirmation: null as any, stockParticipationDrafts: {}, stockObservationDrafts: {}, window: { confirm: vi.fn().mockReturnValue(false) }, toast: { info: vi.fn() }, onCloseStockAllocation: vi.fn() };

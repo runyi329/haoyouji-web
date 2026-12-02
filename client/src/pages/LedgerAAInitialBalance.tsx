@@ -23,6 +23,7 @@ import { Fragment, useState, useMemo, useEffect, useCallback, useRef } from "rea
 import { useParams, useLocation, useSearch } from "wouter";
 import { ChevronLeft, ChevronDown, Save, Tag, Users, Bot, Trash2, CheckCircle2, Eye, EyeOff, Pause, Plus, Minus, ChartNoAxesCombined, WalletCards, LockKeyhole, Unlock, RotateCcw, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
 import { ledger37DataManagementPath } from "@shared/ledger37-data-management";
 import { toast } from "sonner";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -343,8 +344,9 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
   );
   const categories = useMemo(() => {
     if (!rawCategories) return [];
-    return (rawCategories as any[]).filter((c) => !c.isDefault);
-  }, [rawCategories]);
+    const filtered = (rawCategories as any[]).filter((c) => !c.isDefault);
+    return ledgerId === 37 ? filtered.sort((a, b) => compareLedgerAccountPriority(a.name, b.name)) : filtered;
+  }, [rawCategories, ledgerId]);
   const isStockPortfolioTag = (category: any) => (
     category?.accountingMode === 'stock_portfolio' || category?.accounting_mode === 'stock_portfolio'
   );
@@ -3661,11 +3663,9 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                       }}
                     >
                       {[...categories].sort((a: any, b: any) => {
-                        // R1 标签固定在第一位；其余标签仍按暂停状态排序。
-                        const aIsR1 = String(a.name || '').trim().toUpperCase() === 'R1';
-                        const bIsR1 = String(b.name || '').trim().toUpperCase() === 'R1';
-                        if (aIsR1 && !bIsR1) return -1;
-                        if (!aIsR1 && bIsR1) return 1;
+                        // R1、R2 固定在前；其余标签仍按暂停状态排序。
+                        const priority = compareLedgerAccountPriority(a.name, b.name);
+                        if (priority) return priority;
                         // 有任意用户有暂停日期的标签排到最后
                         const aMembers = Object.values(editState) as Record<string, TagEntry>[];
                         const aPaused = aMembers.some(u => !!(u as any)[a.name]?.pauseDate);
@@ -4695,6 +4695,12 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                   {/* 标签列表：只在用户展开时显示 */}
                   {isUserExpanded && <div className="pb-2">
                     {[...categories].sort((a: any, b: any) => {
+                      // 保留隐藏标签的独立折叠分组，只在各显示分组内置顶，优先于暂停排序。
+                      const aVisible = (userEdit[a.name] ?? defaultEntry(getSavedTagVisible(userId, a.name))).visible;
+                      const bVisible = (userEdit[b.name] ?? defaultEntry(getSavedTagVisible(userId, b.name))).visible;
+                      if (aVisible !== bVisible) return aVisible ? -1 : 1;
+                      const priority = ledgerId === 37 ? compareLedgerAccountPriority(a.name, b.name) : 0;
+                      if (priority) return priority;
                       const getOrder = (catName: string) => {
                         const e = userEdit[catName] ?? defaultEntry(getSavedTagVisible(userId, catName));
                         if (!e.visible) return 2; // 隐藏排最后

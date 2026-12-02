@@ -3,6 +3,7 @@ import { useSearch } from "wouter";
 import { ChevronDown, Search } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { parsePortfolioInstrument, portfolioDisplaySymbol } from "@shared/portfolio-instruments";
@@ -101,7 +102,8 @@ export function filterForcedLiquidationUserCategories(categories: ForcedLiquidat
     && (!keyword || category.categoryName.toLocaleLowerCase().includes(keyword)
       || category.lines.some(line => `${line.stockName ?? ""} ${line.symbol ?? ""}`.toLocaleLowerCase().includes(keyword))))
     .map((category, index) => ({ category, index }))
-    .sort((a, b) => Number(a.category.lifecycleStatus !== "active") - Number(b.category.lifecycleStatus !== "active") || a.index - b.index)
+    .sort((a, b) => compareLedgerAccountPriority(a.category.categoryName, b.category.categoryName)
+      || Number(a.category.lifecycleStatus !== "active") - Number(b.category.lifecycleStatus !== "active") || a.index - b.index)
     .map(item => item.category);
 }
 

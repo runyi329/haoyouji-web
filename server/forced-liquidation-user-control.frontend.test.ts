@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { parsePortfolioInstrument, portfolioDisplaySymbol } from "../shared/portfolio-instruments";
+import { compareLedgerAccountPriority } from "../client/src/lib/ledger-account-priority";
 
 // Extract the actual component/function AST and run with inert hooks and tRPC spies only.
 // No production component/module import, backend execution, API, network, database or writes.
@@ -52,7 +53,7 @@ const total = fn("forcedLiquidationUserTotal", { forcedLiquidationUserNumber: nu
 const profitScope = fn("forcedLiquidationUserProfitScope");
 const profitTotal = fn("forcedLiquidationUserProfitTotal", { forcedLiquidationUserNumber: number, forcedLiquidationUserProfitScope: profitScope });
 const filterUsers = fn("filterForcedLiquidationUsers");
-const filterCategories = fn("filterForcedLiquidationUserCategories");
+const filterCategories = fn("filterForcedLiquidationUserCategories", { compareLedgerAccountPriority });
 const payload = fn("forcedLiquidationUserMutationPayload");
 const label = fn("forcedLiquidationUserLineLabel", { parsePortfolioInstrument, portfolioDisplaySymbol });
 const quantity = fn("forcedLiquidationUserQuantity", { parsePortfolioInstrument });

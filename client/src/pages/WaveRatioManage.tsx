@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useParams, useLocation } from 'wouter';
 import { trpc } from '@/lib/trpc';
+import { compareLedgerAccountPriority } from '@/lib/ledger-account-priority';
 import { ChevronLeft, Users, PieChart } from 'lucide-react';
 
 // 标签颜色列表（与LedgerDetailAA保持一致）
@@ -25,8 +26,9 @@ export default function WaveRatioManage() {
 
   // 过滤掉默认分类
   const categories = useMemo(() => {
-    return rawCategories.filter((c: any) => !c.isDefault);
-  }, [rawCategories]);
+    const filtered = rawCategories.filter((c: any) => !c.isDefault);
+    return lid === 37 ? filtered.sort((a, b) => compareLedgerAccountPriority(a.name, b.name)) : filtered;
+  }, [rawCategories, lid]);
 
   // 构建「以标签为维度」的波比分配数据
   const tagRatioData = useMemo(() => {

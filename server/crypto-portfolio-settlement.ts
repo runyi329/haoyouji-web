@@ -425,6 +425,7 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
         // Same transaction: cache generation only changes once per newly inserted publication.
         await markStockCalendarResultDirty(tx, categoryId);
         await tx.commit(); started = false; result.published++;
+        invalidateCryptoPortfolioDerivedReadCaches(categoryId);
       } else {
         // INSERT IGNORE is not evidence of success. An immutable row must actually exist.
         if (!await readPayload(tx, categoryId, snapshotDate)) throw new Error('publication_insert_ignored');
@@ -447,7 +448,9 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
 }
 
 const derivedCalendarCaches = new StockPortfolioReadCache<CryptoPortfolioDailyPayload[]>();
-export function invalidateCryptoPortfolioDerivedReadCaches(): void { derivedCalendarCaches.clear(); }
+export function invalidateCryptoPortfolioDerivedReadCaches(categoryId?: number): void {
+  derivedCalendarCaches.clear(categoryId === undefined ? undefined : String(categoryId));
+}
 /** Independent registration evidence for legacy publications; never backfills stored payloads. */
 async function readLegacyPublicationProofs(conn: any, categoryId: number): Promise<CryptoPublicationHistoryProofs> {
   const scope = [LEDGER_ID, categoryId];
@@ -508,7 +511,10 @@ async function readDerivedPayloads(conn: any, categoryId: number, activationDate
     return (await revalueCryptoPortfolioDailyPayloadsAsync({ categoryId, originalPayloads: originals,
       history: { ...history, historicalQuotes }, publicationHistoryByDate, baseline, now })).payloads;
   };
-  if (!retro && !hasExempt) return load(); // Exact legacy/no-startDate path has no new history/economic queries.
+  // Publication/transaction validation is always fresh, never shared with a previous read.
+  if (!includeUserOverrides) return load();
+  // Even the no-retro path contains megabytes of immutable evidence. Share its SELECT/decode
+  // across overview/detail/calendar readers too; no extra economic queries or live-value cache.
   const fingerprint = cryptoPortfolioDownsideFingerprint(categoryId, { downsideRules: rules, userTagDownsideOverrides: overrides });
   const key = `${categoryId}:${activationDate}:${cryptoPortfolioBeijingDate(now)}:${now.getTime() >= cryptoPortfolioCutoffAt(cryptoPortfolioBeijingDate(now)).getTime()}:${fingerprint}`;
   return derivedCalendarCaches.read(conn, String(categoryId), key, load);

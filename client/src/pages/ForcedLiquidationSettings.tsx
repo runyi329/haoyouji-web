@@ -3,6 +3,7 @@ import { useLocation, useParams, useSearch } from "wouter";
 import { ChevronDown, ChevronLeft, Search } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -98,12 +99,13 @@ export function forcedLiquidationLifecycle(category: ForcedLiquidationCategory) 
   return { status: "active", label: "进行中", rowClassName: "bg-white text-gray-800 hover:bg-red-50" };
 }
 
-/** Paused and ended tags share one bottom bucket; preserve the server order within both buckets. */
+/** R1/R2 stay first; other paused and ended tags share one stable bottom bucket. */
 export function sortForcedLiquidationCategories(categories: ForcedLiquidationCategory[]): ForcedLiquidationCategory[] {
   return categories.map((category, index) => ({ category, index })).sort((a, b) => {
     const aInactive = a.category.lifecycleStatus === "paused" || a.category.lifecycleStatus === "ended";
     const bInactive = b.category.lifecycleStatus === "paused" || b.category.lifecycleStatus === "ended";
-    return Number(aInactive) - Number(bInactive) || a.index - b.index;
+    return compareLedgerAccountPriority(a.category.categoryName, b.category.categoryName)
+      || Number(aInactive) - Number(bInactive) || a.index - b.index;
   }).map(({ category }) => category);
 }
 
@@ -324,7 +326,7 @@ function ForcedLiquidationSettingsList() {
         onPendingChange={setPending} onSaved={() => { void utils.ledger.getForcedLiquidationSettings.invalidate({ ledgerId: 37 }); }} />}
       {view === "users" && !canEdit && <p role="status" className="text-xs text-gray-500">正在核验创建人权限…</p>}
       {view === "tags" && <>
-      <p className="text-xs leading-5 text-gray-600">列表金额统一折算为人民币；股票标签合计其下所有已开启持仓的金额。股票先展开持仓，再点击查看原币详情与设置；普通标签点击整行设置。规则与原逐股入口同步，已暂停、已结束标签置底。</p>
+      <p className="text-xs leading-5 text-gray-600">列表金额统一折算为人民币；股票标签合计其下所有已开启持仓的金额。股票先展开持仓，再点击查看原币详情与设置；普通标签点击整行设置。规则与原逐股入口同步，R1、R2置顶，其余已暂停、已结束标签置底。</p>
       <p className="text-[11px] leading-5 text-gray-500">“只看开启”包括自动预设待触发；待触发不等于已生效，触发前完全计入，预设财务影响为0。若有可见待触发规则，本页最多5分钟只读刷新确认状态，不触发规则保存。</p>
       <div className="flex gap-2">
         <div className="relative min-w-0 flex-1"><Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><Input aria-label="搜索标签名、股票名、编号或代码" placeholder="标签 / 股票 / 编号 / 代码" value={search} disabled={pending} onChange={event => { if (!pending) { setSearch(event.target.value); setSelection(null); } }} className="bg-white pl-9" /></div>

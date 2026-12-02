@@ -7,6 +7,9 @@ import * as assetCatalog from '../shared/crypto-asset-catalog';
 import { isR1StockPresentationScope } from '../shared/r1-stock-presentation';
 import { mapStockTagDailySnapshots } from '../client/src/lib/stock-tag-daily-snapshots';
 import * as countedSummary from '../client/src/components/StockTagCountedSummary';
+import { getQueryKey } from '@trpc/react-query';
+import { trpc as queryProcedures } from '../client/src/lib/trpc';
+import { isLedgerAccessError, ledgerIdentityQueryKey, ledgerReadIdentityKey, readForLedgerIdentity, LEDGER_READ_GC_MS, stockPortfolioRefreshInterval } from '../client/src/hooks/useLedgerIdentityQuery';
 
 // Only execute real frontend expressions/handlers with inert tRPC hooks; no HTTP, DB or accounting.
 const tradeSource = readFileSync(new URL('../client/src/components/StockTagTradeDialog.tsx', import.meta.url), 'utf8');
@@ -14,6 +17,7 @@ const demandSource = readFileSync(new URL('../client/src/hooks/useDemandCryptoQu
 const selectSource = readFileSync(new URL('../client/src/components/CryptoAssetSelect.tsx', import.meta.url), 'utf8');
 const pageSource = readFileSync(new URL('../client/src/pages/StockTagPortfolio.tsx', import.meta.url), 'utf8');
 const allocationSource = readFileSync(new URL('../client/src/pages/LedgerAAInitialBalance.tsx', import.meta.url), 'utf8');
+const identitySource = readFileSync(new URL('../client/src/hooks/useLedgerIdentityQuery.ts', import.meta.url), 'utf8');
 const astCache = new Map<string, ts.SourceFile>();
 function execute(source: string, name: string, scope: Record<string, any> = {}) {
   let file = astCache.get(source);
@@ -520,8 +524,28 @@ describe('37号CRYPTO现货前端（完全离线）', () => {
     const tree = execute(pageSource, 'CryptoAwareObservationPortfolio', scope)({ categoryId: 222, usdCnyRate: 7, usdtCnyRate: null, publicPositions: [{ symbol, marketPrice: 200 }] }); expect(text(tree)).toContain('已暂停 · 冻结估值'); expect(text(tree)).toContain('USDT 80.00'); expect(text(tree)).toContain('0.00000001 币'); expect(text(tree)).toContain('汇率暂不可用'); expect(text(tree)).not.toContain('200.00');
   });
   it('仅组合查询有限轮询，后台停止，不添加日历轮询/浏览器交易所请求', () => {
-    expect(pageSource).toContain("portfolioMarket(position.symbol) === 'CRYPTO')) return 5_000");
-    expect(pageSource).toContain('livePortfolioInterval(query, false), refetchIntervalInBackground: false');
+    const file = ts.createSourceFile('page.tsx', pageSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const queries = new Map<string, any>();
+    function visit(node: ts.Node) {
+      if (ts.isVariableDeclaration(node) && ['globalPortfolioQuery', 'publicPortfolioQuery', 'memberPortfolioQuery', 'dailySnapshotsQuery'].includes(node.name.getText(file))) {
+        const call = node.initializer;
+        expect(call && ts.isCallExpression(call)).toBe(true);
+        if (call && ts.isCallExpression(call)) queries.set(node.name.getText(file), execute(`const options = ${call.arguments[1].getText(file)};`, 'options', {
+          participantView: false, ledgerId: 37, categoryId: 90250, hideAdminPersonal: false, useCountedSummary: true,
+          globalPortfolioQuery: { data: { canEdit: true } }, livePortfolioInterval: execute(pageSource, 'livePortfolioInterval', { stockPortfolioRefreshInterval, useCountedSummary: true }),
+        }));
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(file);
+    expect([...queries.keys()]).toEqual(['globalPortfolioQuery', 'dailySnapshotsQuery', 'publicPortfolioQuery', 'memberPortfolioQuery']);
+    for (const name of ['globalPortfolioQuery', 'publicPortfolioQuery', 'memberPortfolioQuery']) {
+      const options = queries.get(name);
+      expect(options).toMatchObject({ refetchIntervalInBackground: false, refetchOnWindowFocus: true, refetchOnMount: true, staleTime: 15_000 });
+      expect(options.refetchInterval({ state: { data: { positions: [{ symbol }] } } })).toBe(10_000);
+      expect(options.refetchInterval({ state: { error: { data: { code: 'FORBIDDEN' } } } })).toBe(false);
+    }
+    expect(queries.get('dailySnapshotsQuery')).not.toHaveProperty('refetchInterval');
     const start = pageSource.indexOf('const dailySnapshotsQuery'); const end = pageSource.indexOf('const publicPortfolioQuery', start); expect(pageSource.slice(start, end)).not.toContain('refetchInterval');
     const browserExchangeRequest = /https?:\/\/[^\s]*gate|\bfetch\s*\(/;
     expect(tradeSource).not.toMatch(browserExchangeRequest); expect(pageSource).not.toMatch(browserExchangeRequest);
@@ -529,18 +553,39 @@ describe('37号CRYPTO现货前端（完全离线）', () => {
     expect('cryptoCatalogQuery.refetch(); suggestionsQuery.refetch();').not.toMatch(browserExchangeRequest);
     expect(pageSource).toContain('default: module.LedgerAAInitialBalanceContent'); expect(pageSource).toContain('readOnlyPreview={isLocalHotPreview || !canEdit}');
   });
-  it('R1真实interval在冷报价/证券缺价/FX缺项5秒续读，正常证券60秒，非R1保持原周期', () => {
-    const interval = execute(pageSource, 'livePortfolioInterval', { ...instruments, useCountedSummary: true });
-    const q = (data?: any) => ({ state: { data } });
-    expect(interval(q(), false)).toBe(5000);
-    expect(interval(q({ positions: [{ symbol: '600000.SH', hasPrice: false }], summary: { marketValue: null } }), false)).toBe(5000);
-    expect(interval(q({ positions: [{ symbol: 'AAPL', hasPrice: true }], summary: { marketValue: null, floatingPnl: null } }), false)).toBe(5000);
-    expect(interval(q({ positions: [{ symbol, hasPrice: true }], summary: { marketValue: 17 } }), false)).toBe(5000);
-    expect(interval(q({ positions: [{ symbol: 'AAPL', hasPrice: true }], summary: { marketValue: 17, floatingPnl: 0 } }), false)).toBe(60000);
-    const other = execute(pageSource, 'livePortfolioInterval', { ...instruments, useCountedSummary: false });
+  it('R1真实interval在冷报价/证券缺价/FX缺项15/30/60秒有界退避，crypto10秒，正常证券60秒，非R1保持原周期', () => {
+    const interval = execute(pageSource, 'livePortfolioInterval', { stockPortfolioRefreshInterval, useCountedSummary: true });
+    const q = (data?: any, dataUpdateCount?: number, error?: unknown) => ({ state: { data, dataUpdateCount, error } });
+    const missing = [undefined,
+      { positions: [{ symbol: '600000.SH', hasPrice: false, marketPrice: null }], summary: { marketValue: null } },
+      { positions: [{ symbol: 'AAPL', hasPrice: true }], summary: { marketValue: null, floatingPnl: 0 } },
+      { positions: [{ symbol: 'AAPL', hasPrice: true }], summary: { marketValue: 17, floatingPnl: null } },
+    ];
+    for (const data of missing) {
+      const before = structuredClone(data);
+      expect([undefined, 0, 1, 2, 3, 8, 100].map(count => interval(q(data, count), false))).toEqual([15_000, 15_000, 15_000, 30_000, 60_000, 60_000, 60_000]);
+      expect(data).toEqual(before); // Unknown price/FX remains null; polling cannot fabricate values.
+    }
+    expect(interval(q({ positions: [{ symbol, hasPrice: true }], summary: { marketValue: 17 } }), false)).toBe(10_000);
+    expect(interval(q({ positions: [{ symbol, hasPrice: false }], summary: { marketValue: null } }, 100), false)).toBe(10_000);
+    const ready = { positions: [{ symbol: 'AAPL', hasPrice: true }], summary: { marketValue: 17, floatingPnl: 0 } };
+    expect(interval(q(ready), false)).toBe(60_000);
+    expect(interval(q(ready, 100), false)).toBe(60_000);
+    expect(interval(q({ positions: [], summary: { marketValue: 0, floatingPnl: 0 } }), false)).toBe(60_000);
+    const other = execute(pageSource, 'livePortfolioInterval', { stockPortfolioRefreshInterval, useCountedSummary: false });
     expect(other(q(), false)).toBe(false); expect(other(q(), 60000)).toBe(60000);
-    expect(other(q({ positions: [{ symbol }] }), false)).toBe(5000);
-    expect(pageSource).toContain('refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 0 : 60_000');
+    expect(other(q({ positions: [{ symbol }] }), false)).toBe(10_000);
+    expect(other(q(missing[1]), false)).toBe(false); expect(other(q(missing[1]), 60_000)).toBe(60_000);
+    const network = new Error('network temporarily unavailable');
+    expect(interval(q(ready, 1, network), false)).toBe(60_000);
+    expect(interval(q(missing[1], 2, network), false)).toBe(30_000);
+    for (const error of [{ data: { code: 'FORBIDDEN' } }, { data: { code: 'UNAUTHORIZED' } }, new Error('账本视角已切换'), new Error('无权限')]) {
+      for (const data of [undefined, ready, { positions: [{ symbol }] }]) {
+        expect(interval(q(data, 1, error), false)).toBe(false);
+        expect(other(q(data, 1, error), 60_000)).toBe(false);
+      }
+    }
+    expect(pageSource).toContain('refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 15_000 : 60_000');
   });
   it('USDT只用服务端独立桥接summary汇率，禁止旧exchange别名；有效FX按独立值显示', () => {
     expect(tradeSource).not.toContain("fromcoin: 'USDT'"); expect(allocationSource).not.toContain("fromcoin: 'USDT'");
@@ -562,15 +607,47 @@ describe('37号CRYPTO现货前端（完全离线）', () => {
   });
   it('真实组合整页离线渲染，未缺FX仍显示USDT原值和币、无初始化时序崩溃', () => {
     const data = { canEdit: false, history: [], summary: { costValue: 10, marketValue: 11, floatingPnl: 1, usdtCnyRate: 6.91 }, positions: [{ symbol, stockName: '比特币', currency: 'USDT', marketPrice: 110, lots: [{ id: 1, quantity: 0.12345678, unitCost: 100, openedAt: '2026-11-15T08:00:00Z' }] }] };
-    const query = { data, isLoading: false, error: null };
+    const query: { data: typeof data | undefined; isLoading: boolean; error: Error | null } = { data, isLoading: false, error: null };
+    const matrixRead = vi.fn().mockResolvedValue({ lots: [], members: [] });
+    const identityOptions: any[] = [], portfolioOptions: any[] = [];
+    const current = { current: '' };
+    const useLedgerIdentityQuery = execute(identitySource, 'useLedgerIdentityQuery', {
+      useRef: () => current, ledgerReadIdentityKey, ledgerIdentityQueryKey, readForLedgerIdentity, isLedgerAccessError, LEDGER_READ_GC_MS,
+      // The real hook builds all scope/retry/permission options; only the transport adapter is inert.
+      useQuery: (options: any) => { identityOptions.push(options); return { data: undefined, error: null, isLoading: false }; },
+    });
+    const queryClient = { invalidateQueries: vi.fn().mockResolvedValue(undefined) };
+    const mutation = { mutate: vi.fn(), isPending: false };
+    const portfolioQuery = { useQuery: (input: any, options: any) => { portfolioOptions.push({ input, options }); return query; } };
     const scope: Record<string, any> = { ...instruments, ...countedSummary, mapStockTagDailySnapshots, isR1StockPresentationScope, instrumentCurrency: instruments.portfolioCurrency, useState: (initial: any) => [initial, vi.fn()], useAuth: () => ({ user: { id: 901, name: '成员甲' } }), localInputTime, beijingTradeInputTime, parseTradeInputTime,
-      trpc: { useUtils: () => ({}), stock: { getUsdCnyRate: { useQuery: () => ({ data: { success: true, rate: 7 } }) } }, ledger: { getStockTagPortfolio: { useQuery: () => query }, getStockTagPublicPortfolio: { useQuery: () => query }, getMyStockTagParticipantPortfolio: { useQuery: () => query }, getStockTagDailySnapshots: { useQuery: () => ({ data: [] }) }, getStockLotParticipationMatrix: { useQuery: () => ({ data: { lots: [], members: [] } }) }, correctStockTagEvent: { useMutation: () => ({}) }, updateStockTagLotNote: { useMutation: () => ({}) } }, searchManualStocks: { useQuery: () => ({ data: { results: [] } }) } },
+      stockPortfolioRefreshInterval, isLedgerAccessError, ledgerIdentityQueryKey, getQueryKey, useLedgerIdentityQuery, useQueryClient: vi.fn(() => queryClient),
+      trpc: { useUtils: () => ({ client: { ledger: { getStockLotParticipationMatrix: { query: matrixRead } } } }), stock: { getUsdCnyRate: { useQuery: () => ({ data: { success: true, rate: 7 } }) } }, ledger: { getStockTagPortfolio: portfolioQuery, getStockTagPublicPortfolio: portfolioQuery, getMyStockTagParticipantPortfolio: portfolioQuery, getStockTagDailySnapshots: { useQuery: () => ({ data: [] }) }, getStockLotParticipationMatrix: queryProcedures.ledger.getStockLotParticipationMatrix, correctStockTagEvent: { useMutation: () => mutation }, updateStockTagLotNote: { useMutation: () => mutation } }, searchManualStocks: { useQuery: () => ({ data: { results: [] } }) } },
       eventLabels: { buy: '买入', sell: '卖出' }, eventTone: {}, summarizeStockCustomerPnl: () => ({}), hasStockCustomerActivity: () => false,
     };
     for (const name of ['normalizeCurrency', 'money', 'formatQuantity', 'formatDateTime', 'daysSinceBeijingDate', 'formatMonthDay', 'formatQuoteUpdate', 'formatCompactQuoteUpdate']) scope[name] = execute(pageSource, name, scope);
     scope.signedMoney = execute(pageSource, 'signedMoney', scope);
     for (const name of ['ArrowLeft', 'BadgeCheck', 'ChevronDown', 'ChevronUp', 'History', 'Loader2', 'Plus', 'X', 'Button', 'Dialog', 'DialogContent', 'DialogHeader', 'DialogTitle', 'Avatar', 'AvatarImage', 'AvatarFallback', 'Input', 'Label', 'Sheet', 'SheetContent', 'SheetHeader', 'SheetTitle', 'StockTagTradeDialog', 'StockNameProfitSummary', 'StockQuoteUpdateIndicator', 'StockParticipantProfitChart', 'CryptoAwareObservationAccountSummary', 'CryptoAwareObservationPortfolio']) scope[name] = name;
-    const tree = execute(pageSource, 'LegacyStockTagPortfolio', scope)({ ledgerId: 37, categoryId: 222, categoryName: '测试现货', onBack: vi.fn() });
+    const component = execute(pageSource, 'LegacyStockTagPortfolio', scope);
+    const render = () => component({ ledgerId: 37, categoryId: 222, categoryName: '测试现货', onBack: vi.fn(), effectiveUserId: 902, identityScoped: true });
+    const tree = render();
     expect(text(tree)).toContain('BTC/USDT'); expect(text(tree)).toContain('0.12345678 币'); expect(text(tree)).not.toContain('0.12345678 股');
+    expect(scope.useQueryClient).toHaveBeenCalledOnce();
+    expect(identityOptions.at(-1)).toMatchObject({
+      queryKey: [['ledger', 'getStockLotParticipationMatrix'], { input: { ledgerId: 37, categoryId: 222 }, type: 'query' }, 'ledger-read-identity', '[37,901,902,902]'],
+      enabled: false, staleTime: 10_000, gcTime: LEDGER_READ_GC_MS, placeholderData: undefined,
+    });
+    expect(identityOptions.at(-1).retry(0, { data: { code: 'FORBIDDEN' } })).toBe(false);
+    expect(portfolioOptions.map(({ input }) => input)).toEqual(Array(3).fill({ ledgerId: 37, categoryId: 222, viewAsUserId: 902 }));
+    for (const { options } of portfolioOptions) expect(options.refetchIntervalInBackground).toBe(false);
+    query.error = Object.assign(new Error('无权限'), { data: { code: 'FORBIDDEN' } });
+    expect(text(render())).toContain('股票标签无法加载：无权限');
+    expect(text(render())).not.toContain('BTC/USDT'); // Stale verified data cannot bypass a permission failure.
+    expect(identityOptions.at(-1).enabled).toBe(false);
+    query.error = null; query.data = undefined;
+    expect(text(render())).toContain('股票标签无法加载：请稍后重试');
+    expect(text(render())).not.toContain('BTC/USDT');
+    expect(matrixRead).not.toHaveBeenCalled();
+    expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
+    expect(mutation.mutate).not.toHaveBeenCalled();
   });
 });

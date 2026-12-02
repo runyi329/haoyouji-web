@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useRef } from 'react';
 import { useParams, useLocation } from 'wouter';
 import { trpc } from '@/lib/trpc';
+import { compareLedgerAccountPriority } from '@/lib/ledger-account-priority';
 import { OrderCardImageDownload } from '@/components/OrderCardImageDownload';
 import {
   ChevronLeft, Trash2, ChevronDown, ChevronUp,
@@ -283,12 +284,10 @@ export default function InterestManagePage() {
       const totalInterest = autoInterest + manualTotal;
       return { tagName, periods: periodDetails, segmentCount, tagLogs, manualAdj: manualTotal, autoInterest, totalInterest, pauseDate };
     });
-    // 暂停的标签排到最后
-    return [
-      ...list.filter(t => !t.pauseDate),
-      ...list.filter(t => !!t.pauseDate),
-    ];
-  }, [categories, allPeriods, allOperationLogs, allManualLogs, allTagsConfig]);
+    // 37号R1、R2优先，其余暂停标签仍稳定沉底。
+    return list.sort((a, b) => (lid === 37 ? compareLedgerAccountPriority(a.tagName, b.tagName) : 0)
+      || Number(!!a.pauseDate) - Number(!!b.pauseDate));
+  }, [categories, allPeriods, allOperationLogs, allManualLogs, allTagsConfig, lid]);
 
   const handleAddPeriod = (tagName: string) => {
     const principal = parseFloat(addForm.principal);

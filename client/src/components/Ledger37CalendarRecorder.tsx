@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
+import { compareLedgerAccountPriority } from '@/lib/ledger-account-priority';
 import Ledger37CalendarNumberDialog from '@/components/Ledger37CalendarNumberDialog';
 
 /** AI管理员的唯一额外工具：只列可登记标签和日期；不读取任何原始交易/资金/配置。 */
@@ -13,7 +14,8 @@ export default function Ledger37CalendarRecorder({ viewerUserId }: { viewerUserI
     retry: false, staleTime: 0, gcTime: 0, placeholderData: undefined,
     refetchOnMount: 'always', refetchOnWindowFocus: false,
   });
-  const categories = query.isFetchedAfterMount && !query.error ? query.data ?? [] : [];
+  const categories = query.isFetchedAfterMount && !query.error
+    ? [...(query.data ?? [])].sort((a, b) => compareLedgerAccountPriority(a.name, b.name)) : [];
   const selectedId = categories.some((item) => item.categoryId === categoryId) ? categoryId : categories[0]?.categoryId ?? null;
   if (categories.length === 0) return null;
   const [year, monthNumber] = month.split('-').map(Number);

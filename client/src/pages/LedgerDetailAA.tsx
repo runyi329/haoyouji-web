@@ -34,6 +34,8 @@ import { isUnifiedStockCloseRetryWindow } from "@shared/stock-unified-close-poli
 import { previousStockMarketSession } from "@shared/stock-market-session";
 import ReactECharts from "echarts-for-react";
 import { useLocation, useSearch } from "wouter";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
+import { useLedgerIdentityQuery, isLedgerAccessError, readForLedgerIdentity } from "@/hooks/useLedgerIdentityQuery";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ChevronLeft, ChevronRight, Settings, Search, BarChart3, Plus, ChevronDown, Users, X, RefreshCw, PauseCircle, AlertTriangle, HelpCircle, Pencil, Trash2 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -674,23 +676,28 @@ export default function LedgerDetailAA({
     }
   }, [selectedTagId, sessionKey]);
 
+  const readIdentity = { ledgerId, userId: Number(user?.id ?? 0), targetUserId: marginTargetUserId, viewAsUserId };
+  // 保留同账本×已核验身份的数据做局部刷新，不沿用其它用户或其它账本缓存。
   // 获取分红汇总数据
-  const { data: dividendSummaryData } = trpc.getDividendSummary.useQuery(
-    { ledgerId, viewAsUserId: viewAsUserId ?? undefined },
-    { enabled: !!ledgerId }
-  );
+  const { data: dividendSummaryData } = useLedgerIdentityQuery({
+    identity: readIdentity,
+    queryKey: getQueryKey(trpc.getDividendSummary, { ledgerId, viewAsUserId: viewAsUserId ?? undefined }, 'query'),
+    read: signal => trpcUtils.client.getDividendSummary.query({ ledgerId, viewAsUserId: viewAsUserId ?? undefined }, { signal }),
+  });
   const dividendByTag: Record<string, number> = dividendSummaryData?.byTag ?? {};
 
   // 获取账本一级分类（标签）
-  const { data: rawCategories } = trpc.ledger.getCategories.useQuery(
-    { ledgerId, parentId: null },
-    { enabled: !!ledgerId }
-  );
+  const { data: rawCategories } = useLedgerIdentityQuery({
+    identity: readIdentity,
+    queryKey: getQueryKey(trpc.ledger.getCategories, { ledgerId, parentId: null }, 'query'),
+    read: signal => trpcUtils.client.ledger.getCategories.query({ ledgerId, parentId: null }, { signal }),
+  });
   // 获取初始金额（支持视角切换：管理员可查他人数据）
-  const { data: initialBalancesData } = trpc.ledger.getMyInitialBalances.useQuery(
-    { ledgerId, viewAsUserId: viewAsUserId ?? undefined },
-    { enabled: !!ledgerId, staleTime: 0, gcTime: 0, refetchOnMount: 'always', placeholderData: undefined }
-  );
+  const { data: initialBalancesData } = useLedgerIdentityQuery({
+    identity: readIdentity,
+    queryKey: getQueryKey(trpc.ledger.getMyInitialBalances, { ledgerId, viewAsUserId: viewAsUserId ?? undefined }, 'query'),
+    read: signal => trpcUtils.client.ledger.getMyInitialBalances.query({ ledgerId, viewAsUserId: viewAsUserId ?? undefined }, { signal }),
+  });
   // 三类暂停严格分层：利息与标签保证金为标签级状态；初始保证金暂停只属于当前用户。
   // 首页标签序号的红/蓝与分组只使用当前用户的初始保证金暂停，不受标签级状态影响。
   const getMemberInitialPauseState = (tagName: string) => {
@@ -718,17 +725,16 @@ export default function LedgerDetailAA({
   const r1PresentationScope = ledgerId === 37;
   const r1PresentationQuery = trpc.ledger.getLedger37PresentationContext.useQuery(
     { ledgerId: 37, viewAsUserId: marginTargetUserId > 0 ? marginTargetUserId : undefined },
-    { enabled: r1PresentationScope && marginTargetUserId > 0, placeholderData: undefined, staleTime: 0, refetchInterval: 15_000, refetchOnWindowFocus: true, retry: 1 },
+    { enabled: r1PresentationScope && marginTargetUserId > 0, placeholderData: undefined, staleTime: 15_000, gcTime: 5 * 60_000, refetchOnWindowFocus: true, retry: false },
   );
   const r1ShowsAi = r1PresentationScope && Boolean(r1PresentationQuery.data?.aiEnabled) && !r1PresentationQuery.data?.canManage;
   // 此接口依赖 x-view-as-user-id 而非 input。独立身份键仅用于前端缓存，
   // 请求仍调用原有只读接口，不需要后端接受额外字段。
-  const stockTagOverviewQuery = useQuery({
-    queryKey: ['ledger-aa-stock', ledgerId, marginTargetUserId, viewAsUserId, 'overview'],
-    queryFn: ({ signal }) => trpcUtils.client.ledger.getMyStockTagOverview.query({ ledgerId: 37 }, { signal }),
+  const stockTagOverviewQuery = useLedgerIdentityQuery({
+    identity: readIdentity,
+    queryKey: ['ledger-aa-stock', ledgerId, Number(user?.id ?? 0), marginTargetUserId, viewAsUserId, 'overview'],
+    read: signal => trpcUtils.client.ledger.getMyStockTagOverview.query({ ledgerId: 37 }, { signal }),
     enabled: ledgerId === 37 && marginTargetUserId > 0,
-    staleTime: 0, gcTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: true,
-    placeholderData: undefined,
   });
   const stockTagOverview = (stockTagOverviewQuery.data || []) as any[];
   const stockTagOverviewById = useMemo(
@@ -790,17 +796,18 @@ export default function LedgerDetailAA({
     ),
     queryFn: ({ signal }) => {
       if (signal.aborted || ordinaryDownsideIdentityRef.current !== ordinaryDownsideIdentity) throw new Error('普通标签视角已切换');
-      return trpcUtils.client.ledger.getMyOrdinaryTagReturnValuations.query({ ledgerId: 37 }, { signal });
+      return readForLedgerIdentity(ordinaryDownsideIdentity, () => ordinaryDownsideIdentityRef.current, signal,
+        activeSignal => trpcUtils.client.ledger.getMyOrdinaryTagReturnValuations.query({ ledgerId: 37 }, { signal: activeSignal }));
     },
     enabled: ordinaryDownsideQueryEnabled,
-    staleTime: 0, gcTime: 0, refetchOnMount: 'always', refetchOnWindowFocus: true, placeholderData: undefined,
+    staleTime: 15_000, gcTime: 5 * 60_000, refetchOnMount: true, refetchOnWindowFocus: true, placeholderData: undefined,
   });
   const ordinaryDownsideById = useMemo(() => buildOrdinaryDownsideScopes(
-    ledgerId, categories, ordinaryDownsideQueryEnabled ? ordinaryDownsideQuery.data : undefined,
+    ledgerId, categories, ordinaryDownsideQueryEnabled && !isLedgerAccessError(ordinaryDownsideQuery.error) ? ordinaryDownsideQuery.data : undefined,
     (tagName, date) => !isMemberFacingLedgerView || !isDateInTagPausePeriod(date,
       readTagPauseHistory(initialBalancesData?.balances as Record<string, unknown> | undefined, tagName)),
     ordinaryDownsideQueryEnabled && ordinaryDownsideQuery.data === undefined,
-  ), [ledgerId, categories, ordinaryDownsideQueryEnabled, ordinaryDownsideQuery.data, initialBalancesData, isMemberFacingLedgerView]);
+  ), [ledgerId, categories, ordinaryDownsideQueryEnabled, ordinaryDownsideQuery.data, ordinaryDownsideQuery.error, initialBalancesData, isMemberFacingLedgerView]);
 
   // 首页最早预加载位置：只等分类 + 当前成员 visible，不等个人收益概览遍历，
   // 也不等选中 R1/打开日历。服务端继续核验 eligible；无权预取静默失败不重试。
@@ -821,9 +828,10 @@ export default function LedgerDetailAA({
       if (signal.aborted || stockCalendarIdentityRef.current !== stockCalendarIdentityKey) {
         throw new Error('股票日历视角已切换');
       }
-      return ledgerId === 37
-        ? trpcUtils.client.ledger.getStockTagCalendar.query(input, { signal })
-        : trpcUtils.client.ledger.getStockTagDailySnapshots.query(input, { signal });
+      return readForLedgerIdentity(stockCalendarIdentityKey, () => stockCalendarIdentityRef.current, signal,
+        activeSignal => ledgerId === 37
+          ? trpcUtils.client.ledger.getStockTagCalendar.query({ ...input, ledgerId: 37 }, { signal: activeSignal })
+          : trpcUtils.client.ledger.getStockTagDailySnapshots.query(input, { signal: activeSignal }));
     },
   ), [ledgerId, user?.id, marginTargetUserId, viewAsUserId, stockCalendarIdentityKey, trpcUtils.client]);
   useEffect(() => {
@@ -892,12 +900,8 @@ export default function LedgerDetailAA({
     }
   }, [categories, initialBalancesData, rawCategories, selectedTagId, ledgerId, stockTagOverviewQuery.isPending, stockTagOverviewQuery.error]);
 
-  // 普通标签的日历由父层一次性交易记录筛选而来。切换标签时主动重拉，避免首屏
-  // 仍短暂使用上一个标签加载期的记录，必须切换月份才触发下一次渲染的问题。
-  useEffect(() => {
-    if (selectedTagId === null) return;
-    void refetchTransactions();
-  }, [selectedTagId, refetchTransactions]);
+  // 标签切换只筛选同一份账本交易。股票读取独立日历，不再每次点击重拉2000条普通流水。
+  // 保存和显式刷新仍重验真实记录；身份切换由独立查询键与父层权限门控处理。
 
   // 非37账本沿用管理员默认标签；37委派管理员与普通成员保持相同首页。
   useEffect(() => {
@@ -941,7 +945,7 @@ export default function LedgerDetailAA({
     if (!isSelectedStockPortfolio || !selectedTagId) return [];
     // 仅总盘不受当前用户的获配开始日、暂停历史或结束日裁剪。
     if (ledgerId === 37 && selectedStockCalendarScope === 'total') return normalizeStockCalendarPoints(
-      (stockCalendarSnapshotsQuery.data || []) as any[], 'total', getPrevStockTradingDay);
+      (isLedgerAccessError(stockCalendarSnapshotsQuery.error) ? [] : stockCalendarSnapshotsQuery.data || []) as any[], 'total', getPrevStockTradingDay);
     const selectedStockPauseHistory = readTagPauseHistory(
       initialBalancesData?.balances as Record<string, unknown> | undefined,
       selectedTag?.name ?? '',
@@ -951,10 +955,10 @@ export default function LedgerDetailAA({
     const points = selectedStockCalendarScope === 'member'
       ? normalizeStockCalendarPoints(selectedStockOverview?.points || [], 'member', getPrevStockTradingDay)
       : selectedStockCalendarScope === 'total'
-        ? normalizeStockCalendarPoints((stockCalendarSnapshotsQuery.data || []) as any[], 'total', getPrevStockTradingDay)
+        ? normalizeStockCalendarPoints((isLedgerAccessError(stockCalendarSnapshotsQuery.error) ? [] : stockCalendarSnapshotsQuery.data || []) as any[], 'total', getPrevStockTradingDay)
         : [];
     return points.filter((point) => isVisibleToMember(point.date));
-  }, [ledgerId, isSelectedStockPortfolio, selectedTagId, selectedStockCalendarScope, selectedStockOverview, stockCalendarSnapshotsQuery.data, initialBalancesData, selectedTag, isMemberFacingLedgerView]);
+  }, [ledgerId, isSelectedStockPortfolio, selectedTagId, selectedStockCalendarScope, selectedStockOverview, stockCalendarSnapshotsQuery.data, stockCalendarSnapshotsQuery.error, initialBalancesData, selectedTag, isMemberFacingLedgerView]);
   const stockCalendarPointByDate = useMemo(
     () => new Map(stockCalendarPoints.map((point) => [point.date, point])),
     [stockCalendarPoints],
@@ -994,7 +998,9 @@ export default function LedgerDetailAA({
   const stockCalendarError = selectedStockCalendarScope === 'total'
     ? stockCalendarSnapshotsQuery.error : stockTagOverviewQuery.error;
   const refreshLedgerView = () => {
-    void trpcUtils.invalidate();
+    void trpcUtils.ledger.getMyInitialBalances.invalidate({ ledgerId, viewAsUserId: viewAsUserId ?? undefined });
+    void trpcUtils.ledger.getCategories.invalidate({ ledgerId, parentId: null });
+    void trpcUtils.getDividendSummary.invalidate({ ledgerId, viewAsUserId: viewAsUserId ?? undefined });
     void refetchTransactions();
     if (ordinaryDownsideQueryEnabled) void ordinaryDownsideQuery.refetch();
     if (ledgerId === 37) void stockTagOverviewQuery.refetch();
@@ -1525,8 +1531,8 @@ export default function LedgerDetailAA({
     // 颜色列表（每个标签一个颜色）
     const COLORS = ['#D32F2F', '#1976D2', '#388E3C', '#F57C00', '#7B1FA2', '#00838F', '#C62828', '#283593', '#2E7D32'];
     return [...categories].sort((left: any, right: any) => {
-      if (isR1Tag(left.name) && !isR1Tag(right.name)) return -1;
-      if (!isR1Tag(left.name) && isR1Tag(right.name)) return 1;
+      const priority = compareLedgerAccountPriority(left.name, right.name);
+      if (priority) return priority;
       return 0;
     }).map((cat: any, idx: number) => {
       const tagName = cat.name;
@@ -1714,8 +1720,8 @@ export default function LedgerDetailAA({
     const overviewNames = [...allTagsChartData]
       .filter((tag: any) => tag.points.length > 0)
       .sort((left: any, right: any) => {
-        if (isR1Tag(left.name) && !isR1Tag(right.name)) return -1;
-        if (!isR1Tag(left.name) && isR1Tag(right.name)) return 1;
+        const priority = compareLedgerAccountPriority(left.name, right.name);
+        if (priority) return priority;
         const leftPaused = getIsPaused(left.name);
         const rightPaused = getIsPaused(right.name);
         if (leftPaused && !rightPaused) return 1;
@@ -1726,8 +1732,8 @@ export default function LedgerDetailAA({
     const overviewOrder = new Map(overviewNames.map((name, index) => [name, index]));
 
     return [...categories].sort((left: any, right: any) => {
-      if (isR1Tag(left.name) && !isR1Tag(right.name)) return -1;
-      if (!isR1Tag(left.name) && isR1Tag(right.name)) return 1;
+      const priority = compareLedgerAccountPriority(left.name, right.name);
+      if (priority) return priority;
       const leftPaused = getIsPaused(left.name);
       const rightPaused = getIsPaused(right.name);
       if (leftPaused && !rightPaused) return 1;
@@ -2560,6 +2566,7 @@ export default function LedgerDetailAA({
         categoryId={selectedStockObservationTag.categoryId}
         categoryName={selectedStockObservationTag.categoryName}
         effectiveUserId={marginTargetUserId}
+        verifiedPresentationContext={r1PresentationQuery.data}
         participantView={true}
         onBack={() => {
           setShowStockPortfolio(false);
@@ -2578,6 +2585,7 @@ export default function LedgerDetailAA({
         categoryId={selectedTagId}
         categoryName={selectedTag.name}
         effectiveUserId={marginTargetUserId}
+        verifiedPresentationContext={r1PresentationQuery.data}
         participantView={stockParticipantView}
         onBack={() => {
           setShowStockPortfolio(false);
@@ -3685,6 +3693,8 @@ export default function LedgerDetailAA({
             });
             // 排序逻辑：默认（无手动排序）时暂停的排最下面；用户手动排序时参与全局排序
             const sortedTagData = overviewSort ? [...tagData].sort((a, b) => {
+              const priority = compareLedgerAccountPriority(a.tag.name, b.tag.name);
+              if (priority) return priority;
               let va = 0, vb = 0;
               // “今日”未更新的标签固定置后，避免升序时因空值排到最上面。
               if (overviewSort.col === 'today') {
@@ -3709,9 +3719,9 @@ export default function LedgerDetailAA({
               else if (overviewSort.col === 'dividend') { va = a.divAmt; vb = b.divAmt; }
               return overviewSort.dir === 'desc' ? vb - va : va - vb;
             }) : [...tagData].sort((a, b) => {
-              // 默认排序：R1 固定首位，暂停(isPaused)的其余标签排最下面。
-              if (isR1Tag(a.tag.name) && !isR1Tag(b.tag.name)) return -1;
-              if (!isR1Tag(a.tag.name) && isR1Tag(b.tag.name)) return 1;
+              // 固定 R1→R2→其余标签，优先于暂停/结束状态。
+              const priority = compareLedgerAccountPriority(a.tag.name, b.tag.name);
+              if (priority) return priority;
               if (a.isPaused && !b.isPaused) return 1;
               if (!a.isPaused && b.isPaused) return -1;
               return 0; // 同状态保持原始顺序
@@ -6281,7 +6291,7 @@ export default function LedgerDetailAA({
         const moneyColor = (amount: number | null | undefined) => amount === null || amount === undefined || amount === 0
           ? '#757575'
           : amount > 0 ? '#D32F2F' : '#388E3C';
-        const summaryTags = [...(detail.summaryTags ?? [])].sort((left, right) => Math.abs(right.val) - Math.abs(left.val));
+        const summaryTags = [...(detail.summaryTags ?? [])].sort((left, right) => compareLedgerAccountPriority(left.name, right.name) || Math.abs(right.val) - Math.abs(left.val));
         const summaryTotal = detail.summaryPending ? null : summaryTags.reduce((sum, item) => sum + Number(item.val || 0), 0);
         const dayData = detail.scope === 'tag' ? dayMap.get(detail.date) : undefined;
         const dayRecords = dayData?.records ?? [];

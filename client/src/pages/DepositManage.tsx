@@ -28,6 +28,7 @@ import {
   CircleHelp,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
 import { toast } from "sonner";
 import { UserAvatar } from "@/components/UserAvatar";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
@@ -391,8 +392,9 @@ export default function DepositManage() {
   );
   const categories = useMemo(() => {
     if (!rawCategories) return [];
-    return (rawCategories as any[]).filter((c) => !c.isDefault);
-  }, [rawCategories]);
+    const filtered = (rawCategories as any[]).filter((c) => !c.isDefault);
+    return ledgerId === 37 ? filtered.sort((a, b) => compareLedgerAccountPriority(a.name, b.name)) : filtered;
+  }, [rawCategories, ledgerId]);
 
   const { data: allBalancesData, refetch } =
     trpc.ledger.adminGetAllInitialBalances.useQuery(
@@ -1476,6 +1478,8 @@ export default function DepositManage() {
               <div className="text-center text-gray-400 text-sm mt-8">暂无标签</div>
             ) : (
                             [...categories].sort((a: any, b: any) => {
+                const priority = ledgerId === 37 ? compareLedgerAccountPriority(a.name, b.name) : 0;
+                if (priority) return priority;
                 const aPaused = !!(allTagsMarginSummary?.[a.name]?.marginPauseDate);
                 const bPaused = !!(allTagsMarginSummary?.[b.name]?.marginPauseDate);
                 if (aPaused && !bPaused) return 1;

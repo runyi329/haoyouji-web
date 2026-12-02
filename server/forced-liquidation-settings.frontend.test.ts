@@ -5,6 +5,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { parsePortfolioInstrument, portfolioDisplaySymbol } from "../shared/portfolio-instruments";
 import { stockLotDownsideAutoThreshold } from "../shared/stock-lot-downside";
+import { compareLedgerAccountPriority } from "../client/src/lib/ledger-account-priority";
 
 // Execute actual frontend functions with inert hooks/tRPC. No backend imports, DB, HTTP, browser, or writes.
 const source = readFileSync(new URL("../client/src/pages/ForcedLiquidationSettings.tsx", import.meta.url), "utf8");
@@ -71,7 +72,7 @@ const stockRuleLabel = fn("forcedLiquidationStockRuleLabel", { stockTagDownsideA
 const validate = fn("validateOrdinaryTagDownsideDraft", { isValidStockTagDownsideStartDate: validDate });
 const access = fn("canAccessForcedLiquidationSettings");
 const lifecycle = fn("forcedLiquidationLifecycle");
-const sortCategories = fn("sortForcedLiquidationCategories");
+const sortCategories = fn("sortForcedLiquidationCategories", { compareLedgerAccountPriority });
 const filter = fn("filterForcedLiquidationCategories", { sortForcedLiquidationCategories: sortCategories });
 const order = fn("forcedLiquidationStockOrder");
 const detailNumber = fn("forcedLiquidationDetailNumber");
@@ -776,7 +777,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(h.mutate).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 90251, enabled: true, thresholdAmount: 1000, downsidePercent: 20, startDate: "2026-01-01", expectedVersion: 5 });
     expect(h.toast.success).not.toHaveBeenCalled(); expect(h.onClose).not.toHaveBeenCalled(); expect(Object.keys(h.invalidations)).toEqual([]);
     h.callbacks().onSuccess(); expect(h.toast.success).toHaveBeenCalledTimes(1); expect(h.onClose).toHaveBeenCalledTimes(1);
-    expect(Object.keys(h.invalidations).sort()).toEqual(["getForcedLiquidationSettings", "getForcedLiquidationSettingDetail", "getCategories", "getCalendarData", "getReport", "getMyOrdinaryTagObservationOverview", "getMyOrdinaryTagDownsideValuations", "getTagSummary", "getAllTagsMarginSummary", "adminGetLedger37DividendAvailability"].sort());
+    expect(Object.keys(h.invalidations).sort()).toEqual(["getForcedLiquidationSettings", "getForcedLiquidationSettingDetail", "getCategories", "getCalendarData", "getReport", "getMyOrdinaryTagObservationOverview", "getMyOrdinaryTagDownsideValuations", "getMyOrdinaryTagReturnValuations", "getTagSummary", "getAllTagsMarginSummary", "adminGetLedger37DividendAvailability"].sort());
     for (const [name, spy] of Object.entries(h.invalidations)) expect(spy).toHaveBeenCalledWith(name === "getTagSummary" ? { ledgerId: 37, tagName: "现金标签" } : name === "getForcedLiquidationSettingDetail" ? { ledgerId: 37, categoryId: 90251 } : { ledgerId: 37 });
   });
   it("首次规则CAS=0，北京日期默认；坏版本拒写，冲突报错仅重读不假成功", () => {

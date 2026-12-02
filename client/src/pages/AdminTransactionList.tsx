@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { trpc } from "@/lib/trpc";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
 
 const AdminTransactionList = () => {
   const [, setLocation] = useLocation();
@@ -109,6 +110,8 @@ const AdminTransactionList = () => {
   const filteredCategories = isCustomAA
     ? (topCategories as any[]).filter((c: any) => !c.isDefault && c.id > 10)
     : (topCategories as any[]);
+  const orderedCategories = ledgerId === 37
+    ? [...filteredCategories].sort((a, b) => compareLedgerAccountPriority(a.name, b.name)) : filteredCategories;
 
   return (
     <div className="min-h-screen bg-[#FAF3ED] flex flex-col">
@@ -133,7 +136,7 @@ const AdminTransactionList = () => {
             className="appearance-none bg-gray-100 text-gray-700 text-xs rounded px-3 py-1.5 pr-6 outline-none cursor-pointer"
           >
             <option value="">全部标签</option>
-            {filteredCategories.map((c: any) => (
+            {orderedCategories.map((c: any) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>

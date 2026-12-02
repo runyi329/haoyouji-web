@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, Plus, Minus, ChevronRight, ChevronDown, Trash2, Store } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { compareLedgerAccountPriority } from "@/lib/ledger-account-priority";
 import {
   Dialog,
   DialogContent,
@@ -212,6 +213,7 @@ const LedgerCategories = () => {
       }
     });
 
+    if (Number(id) === 37) rootCategories.sort((a, b) => compareLedgerAccountPriority(a.name, b.name));
     return rootCategories;
   };
 
@@ -797,6 +799,7 @@ const LedgerCategories = () => {
                 <option value="">请选择...</option>
                 {categoriesData
                   ?.filter((cat: any) => cat.id !== categoryToReplace?.id)
+                  .sort((a: any, b: any) => Number(id) === 37 ? compareLedgerAccountPriority(a.name, b.name) : 0)
                   .map((cat: any) => (
                     <option key={cat.id} value={cat.id}>
                       {getCategoryFullPath(cat.id)}
