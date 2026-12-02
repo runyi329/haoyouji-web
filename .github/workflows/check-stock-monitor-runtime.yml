@@ -1,82 +1,48 @@
-name: A股监控运行状态只读检查
-
+name: R2本机读取性能一次性只读检查
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
-      - name: 配置只读诊断SSH
+      - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-      - name: 仅读取进程指标与内存错误标记
+      - name: Read local RPC timing only
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          READ_TOKEN: ${{ secrets.R2_LOCAL_READONLY_20261202_1635 }}
         run: |
           set -euo pipefail
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" 'python3 -' <<'PY'
-          import json, os, re, subprocess, time
+          printf '%s' "$READ_TOKEN" | ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 "$DEPLOY_USER@$DEPLOY_HOST" 'python3 -c '"'"'import sys,json,time,urllib.request,urllib.parse
           from pathlib import Path
-          raw = subprocess.check_output(['sudo', '-u', 'ubuntu', 'env', 'HOME=/home/ubuntu', 'pm2', 'jlist'], text=True)
-          raw = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', raw)
-          processes = json.loads(raw)
-          for item in processes:
-              if item.get('name') != 'haoyouji-web':
-                  continue
-              env = item.get('pm2_env', {})
-              node_args = env.get('node_args') or []
-              if isinstance(node_args, str):
-                  node_args = [node_args]
-              limits = [match.group(0) for arg in node_args for match in re.finditer(r'--max-old-space-size(?:=| )\d+', str(arg))]
-              report = {'name': item['name'], 'pid': item.get('pid'), 'status': env.get('status'),
-                        'restarts': env.get('restart_time'), 'uptime_seconds': round((time.time()*1000-env.get('pm_uptime', time.time()*1000))/1000),
-                        'memory_bytes': item.get('monit', {}).get('memory'), 'cpu': item.get('monit', {}).get('cpu'),
-                        'max_memory_restart': env.get('max_memory_restart'), 'heap_limit_arguments': limits,
-                        'exec_mode': env.get('exec_mode')}
-              report['production_mode'] = env.get('NODE_ENV', env.get('env', {}).get('NODE_ENV')) == 'production'
-              report['checkpoint_disabled'] = env.get('STOCK_MA_PERSISTENCE_DISABLED', env.get('env', {}).get('STOCK_MA_PERSISTENCE_DISABLED')) == '1'
-              print(json.dumps(report, ensure_ascii=False))
-              for key in ['pm_err_log_path', 'pm_out_log_path']:
-                  name = env.get(key)
-                  if not name:
-                      continue
-                  path = Path(name)
-                  if not path.is_file():
-                      continue
-                  with path.open('rb') as f:
-                      f.seek(max(0, path.stat().st_size-100000))
-                      text = f.read().decode('utf-8', errors='replace')
-                  marks = sorted(set(re.findall(r'JavaScript heap out of memory|Reached heap limit|Allocation failed|memory limit', text, re.I)))
-                  events = sorted(set(re.findall(r'\[StockMA\] checkpoint (restored|committed)', text)))
-                  print(json.dumps({'log_kind': key, 'modified_unix': path.stat().st_mtime, 'memory_error_marks': marks, 'checkpoint_events': events}, ensure_ascii=False))
-          subprocess.run(['free', '-m'], check=True)
-          checkpoint_root = Path('/home/ubuntu/.cache/haoyouji-web/stock-ma')
-          files = []
-          if checkpoint_root.is_dir() and not checkpoint_root.is_symlink():
-              for directory, subdirs, names in os.walk(checkpoint_root, followlinks=False):
-                  subdirs[:] = [name for name in subdirs if not Path(directory, name).is_symlink()]
-                  for name in names:
-                      path = Path(directory, name)
-                      if path.is_file() and not path.is_symlink():
-                          files.append(path.stat())
-                      if len(files) >= 10000:
-                          break
-                  if len(files) >= 10000:
-                      break
-          print(json.dumps({'checkpoint_root_exists': checkpoint_root.is_dir(),
-                            'checkpoint_file_count': len(files),
-                            'checkpoint_disk_bytes': sum(item.st_size for item in files),
-                            'checkpoint_latest_write_unix': max((item.st_mtime for item in files), default=None)}, ensure_ascii=False))
-          PY
+          token=sys.stdin.read().strip()
+          assert token
+          sha=Path('"'"'"'"'"'"'"'"'/home/ubuntu/haoyouji-web/dist/.deployed-commit'"'"'"'"'"'"'"'"').read_text().strip()
+          assert sha=='"'"'"'"'"'"'"'"'26846d62f623c1e3ae2ca6319d24c6ef839c2cac'"'"'"'"'"'"'"'"'
+          print(json.dumps({'"'"'"'"'"'"'"'"'deployedSha'"'"'"'"'"'"'"'"':sha}),flush=True)
+          ops=[('"'"'"'"'"'"'"'"'auth.me'"'"'"'"'"'"'"'"',None,'"'"'"'"'"'"'"'"'auth'"'"'"'"'"'"'"'"'),('"'"'"'"'"'"'"'"'ledger.getLedger37PresentationContext'"'"'"'"'"'"'"'"',{'"'"'"'"'"'"'"'"'ledgerId'"'"'"'"'"'"'"'"':37,'"'"'"'"'"'"'"'"'viewAsUserId'"'"'"'"'"'"'"'"':870413},'"'"'"'"'"'"'"'"'presentation'"'"'"'"'"'"'"'"'),('"'"'"'"'"'"'"'"'ledger.getStockTagPortfolio'"'"'"'"'"'"'"'"',{'"'"'"'"'"'"'"'"'ledgerId'"'"'"'"'"'"'"'"':37,'"'"'"'"'"'"'"'"'categoryId'"'"'"'"'"'"'"'"':90250,'"'"'"'"'"'"'"'"'viewAsUserId'"'"'"'"'"'"'"'"':870413},'"'"'"'"'"'"'"'"'r1-first'"'"'"'"'"'"'"'"'),('"'"'"'"'"'"'"'"'ledger.getStockTagPortfolio'"'"'"'"'"'"'"'"',{'"'"'"'"'"'"'"'"'ledgerId'"'"'"'"'"'"'"'"':37,'"'"'"'"'"'"'"'"'categoryId'"'"'"'"'"'"'"'"':90250,'"'"'"'"'"'"'"'"'viewAsUserId'"'"'"'"'"'"'"'"':870413},'"'"'"'"'"'"'"'"'r1-repeat'"'"'"'"'"'"'"'"'),('"'"'"'"'"'"'"'"'ledger.getStockTagPortfolio'"'"'"'"'"'"'"'"',{'"'"'"'"'"'"'"'"'ledgerId'"'"'"'"'"'"'"'"':37,'"'"'"'"'"'"'"'"'categoryId'"'"'"'"'"'"'"'"':90268,'"'"'"'"'"'"'"'"'viewAsUserId'"'"'"'"'"'"'"'"':870413},'"'"'"'"'"'"'"'"'r2'"'"'"'"'"'"'"'"'),('"'"'"'"'"'"'"'"'ledger.getStockTagCalendar'"'"'"'"'"'"'"'"',{'"'"'"'"'"'"'"'"'ledgerId'"'"'"'"'"'"'"'"':37,'"'"'"'"'"'"'"'"'categoryId'"'"'"'"'"'"'"'"':90250,'"'"'"'"'"'"'"'"'viewAsUserId'"'"'"'"'"'"'"'"':870413},'"'"'"'"'"'"'"'"'calendar'"'"'"'"'"'"'"'"'),('"'"'"'"'"'"'"'"'ledger.funderGetAssetOrders'"'"'"'"'"'"'"'"',{'"'"'"'"'"'"'"'"'ledgerId'"'"'"'"'"'"'"'"':52},'"'"'"'"'"'"'"'"'ledger52'"'"'"'"'"'"'"'"')]
+          for name,args,label in ops:
+           url='"'"'"'"'"'"'"'"'http://127.0.0.1:3000/api/trpc/'"'"'"'"'"'"'"'"'+name
+           if args is not None:url+='"'"'"'"'"'"'"'"'?input='"'"'"'"'"'"'"'"'+urllib.parse.quote(json.dumps({'"'"'"'"'"'"'"'"'json'"'"'"'"'"'"'"'"':args},separators=('"'"'"'"'"'"'"'"','"'"'"'"'"'"'"'"','"'"'"'"'"'"'"'"':'"'"'"'"'"'"'"'"')))
+           req=urllib.request.Request(url,headers={'"'"'"'"'"'"'"'"'Authorization'"'"'"'"'"'"'"'"':'"'"'"'"'"'"'"'"'Bearer '"'"'"'"'"'"'"'"'+token})
+           t=time.monotonic()
+           try:
+            with urllib.request.urlopen(req,timeout=90) as r:body=json.load(r);status=r.status
+            d=body.get('"'"'"'"'"'"'"'"'result'"'"'"'"'"'"'"'"',{}).get('"'"'"'"'"'"'"'"'data'"'"'"'"'"'"'"'"',{}).get('"'"'"'"'"'"'"'"'json'"'"'"'"'"'"'"'"')
+            out={'"'"'"'"'"'"'"'"'label'"'"'"'"'"'"'"'"':label,'"'"'"'"'"'"'"'"'http'"'"'"'"'"'"'"'"':status,'"'"'"'"'"'"'"'"'seconds'"'"'"'"'"'"'"'"':round(time.monotonic()-t,3),'"'"'"'"'"'"'"'"'rpcSuccess'"'"'"'"'"'"'"'"':'"'"'"'"'"'"'"'"'error'"'"'"'"'"'"'"'"' not in body}
+            if isinstance(d,dict) and '"'"'"'"'"'"'"'"'positions'"'"'"'"'"'"'"'"' in d:
+             out.update(positionCount=len(d['"'"'"'"'"'"'"'"'positions'"'"'"'"'"'"'"'"']),unpricedPositionCount=d.get('"'"'"'"'"'"'"'"'summary'"'"'"'"'"'"'"'"',{}).get('"'"'"'"'"'"'"'"'unpricedPositionCount'"'"'"'"'"'"'"'"'),allThreeValuesNumeric=all(isinstance(d.get('"'"'"'"'"'"'"'"'summary'"'"'"'"'"'"'"'"',{}).get(k),(int,float)) for k in ['"'"'"'"'"'"'"'"'marketValue'"'"'"'"'"'"'"'"','"'"'"'"'"'"'"'"'floatingPnl'"'"'"'"'"'"'"'"','"'"'"'"'"'"'"'"'totalPnl'"'"'"'"'"'"'"'"']))
+            if label=='"'"'"'"'"'"'"'"'calendar'"'"'"'"'"'"'"'"' and isinstance(d,list):out['"'"'"'"'"'"'"'"'twoDays'"'"'"'"'"'"'"'"']={date:any(x.get('"'"'"'"'"'"'"'"'snapshotDate'"'"'"'"'"'"'"'"')==date and x.get('"'"'"'"'"'"'"'"'ready'"'"'"'"'"'"'"'"') and x.get('"'"'"'"'"'"'"'"'dailyPnlReady'"'"'"'"'"'"'"'"') for x in d) for date in ['"'"'"'"'"'"'"'"'2026-11-30'"'"'"'"'"'"'"'"','"'"'"'"'"'"'"'"'2026-12-01'"'"'"'"'"'"'"'"']}
+            print(json.dumps(out),flush=True)
+           except Exception as e:print(json.dumps({'"'"'"'"'"'"'"'"'label'"'"'"'"'"'"'"'"':label,'"'"'"'"'"'"'"'"'seconds'"'"'"'"'"'"'"'"':round(time.monotonic()-t,3),'"'"'"'"'"'"'"'"'errorType'"'"'"'"'"'"'"'"':type(e).__name__}),flush=True)
+          '"'"''
