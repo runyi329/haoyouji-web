@@ -192,7 +192,7 @@ function SourcePortrait({ source }: { source: Ledger37HoldingSource }) {
   const src = asset ? localFallback ? `/holdings/portraits/${source.id}.jpg` : asset.src : `/holdings/${source.id}.jpg`;
   const fallback = source.id === "r1" ? "R1" : source.id === "ark" ? "ARK" : source.id === "nvidia" ? "NV" : source.displayName.slice(0, 1);
   return <span className="absolute inset-[11px] flex items-center justify-center overflow-hidden rounded-full border-[3px] border-[#FFFFFF] bg-[#EAF2F7] text-[22px] font-semibold tracking-tight text-[#087987] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.04)]">
-    {source.id === "r1" || failed ? <span aria-label={`${source.displayName}标识`}>{fallback}</span> : <img src={src} alt={source.entityName} width={asset?.width || 192} height={asset?.height || 192} onError={() => asset && !localFallback ? setLocalFallback(true) : setFailed(true)} className="h-full w-full object-cover object-center" loading={source.id === "berkshire" || source.id === "duan" ? "eager" : "lazy"} decoding="async" fetchPriority={source.id === "berkshire" ? "high" : "auto"} />}
+    {source.id === "r1" || failed ? <span aria-label={`${source.displayName}标识`}>{fallback}</span> : <img src={src} alt={source.entityName} width={asset?.width || 192} height={asset?.height || 192} onError={() => asset && !localFallback ? setLocalFallback(true) : setFailed(true)} className="h-full w-full object-cover object-center" loading={source.id === "berkshire" || source.id === "duan" || source.id === "gates" ? "eager" : "lazy"} decoding="async" fetchPriority={source.id === "berkshire" ? "high" : "auto"} />}
   </span>;
 }
 function HoldingLogo({ symbol, satellite = false }: { symbol: string; satellite?: boolean }) {
@@ -282,9 +282,19 @@ export function ledger37HoldingSourceHasDetails(source: Ledger37HoldingSource): 
     || (source.memberPortfolio?.closedTrades?.length || 0) > 0));
 }
 
+/** Keep our project first even before personal holdings arrive. Unknown external ids never outrank it. */
+export function ledger37OrderedHoldingSources(sources: Ledger37HoldingSource[]): Ledger37HoldingSource[] {
+  const rank = (id: Ledger37HoldingSourceId) => {
+    const index = SOURCE_ORDER.indexOf(id);
+    return index < 0 ? SOURCE_ORDER.length : index;
+  };
+  return sources.filter(source => source.id === "r1" || ledger37HoldingSourceHasDetails(source))
+    .sort((a, b) => rank(a.id) - rank(b.id));
+}
+
 export function Ledger37HoldingSourceList({ data, onOpen, netValueDisclosure }: { data: Ledger37HoldingSources; onOpen: (id: Ledger37HoldingSourceId) => void; netValueDisclosure?: ReactNode }) {
   const [inlineExpanded, setInlineExpanded] = useState<Partial<Record<Ledger37HoldingSourceId, boolean>>>({});
-  const ordered = data.sources.filter(ledger37HoldingSourceHasDetails).sort((a, b) => SOURCE_ORDER.indexOf(a.id) - SOURCE_ORDER.indexOf(b.id));
+  const ordered = ledger37OrderedHoldingSources(data.sources);
   return <main data-holding-layout="mobile" data-holding-theme="home" className="mx-auto w-full min-w-0 max-w-[480px] bg-[#F2F6FA] px-3 pb-8 pt-3">
     <section aria-label="持仓来源列表" className="space-y-3">
       {ordered.map(source => {

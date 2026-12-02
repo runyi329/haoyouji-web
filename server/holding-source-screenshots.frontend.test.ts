@@ -1,7 +1,9 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Ledger37HoldingSourceList, ledger37HoldingRing, ledger37SnapshotMarketValueLabel } from '../client/src/components/Ledger37HoldingSources';
+import { readFileSync } from 'node:fs';
+import type { Ledger37HoldingSource } from '../shared/ledger37-ai-holdings';
+import { Ledger37HoldingSourceList, ledger37HoldingRing, ledger37SnapshotMarketValueLabel, ledger37OrderedHoldingSources } from '../client/src/components/Ledger37HoldingSources';
 import { getScreenshotHoldingSources } from './holding-source-screenshots';
 
 const payload = () => ({ viewerUserId: 1, aiEnabled: true, sources: getScreenshotHoldingSources() });
@@ -50,5 +52,51 @@ describe('截图资料沿用37号人物卡片样式', () => {
     expect(gates.holdings.reduce((sum, row) => sum + row.weightPct!, 0)).toBeCloseTo(93.84);
     expect(soros.holdings.reduce((sum, row) => sum + row.weightPct!, 0)).toBeCloseTo(33.84);
     expect(soros.snapshot!.reportedCoreWeightPct).toBe(34.6);
+  });
+});
+
+describe('R1永久置顶与盖茨旧页面兼容', () => {
+  const r1 = (patch: Partial<Ledger37HoldingSource> = {}): Ledger37HoldingSource => ({
+    id: 'r1', displayName: 'R1持股', entityName: 'R1', kind: 'internal', status: 'available',
+    asOf: null, publishedAt: null, checkedAt: null, sourceUrl: null, description: '', coverageNote: '',
+    holdings: [], ...patch,
+  });
+
+  it.each(['available', 'unavailable'] as const)('R1%s且没有个人持仓时也保留第一张，不冒用大师持仓', status => {
+    const data = payload();
+    const own = r1({ status });
+    const before = structuredClone(data.sources);
+    data.sources.push(own);
+    const html = renderToStaticMarkup(React.createElement(Ledger37HoldingSourceList, { data, onOpen: () => {} }));
+    expect(html.match(/data-holding-source="([^"]+)"/g)?.[0]).toBe('data-holding-source="r1"');
+    expect(html).toContain('R1持股');
+    expect(html).toContain('data-holding-ring="neutral"');
+    expect(data.sources.slice(0, -1)).toEqual(before);
+    expect(own.holdings).toEqual([]);
+  });
+
+  it('未知新人物排在末尾，盖茨不抢R1位置，其余原顺序不变且不修改输入', () => {
+    const gates = getScreenshotHoldingSources().find(source => source.id === 'gates')!;
+    const soros = getScreenshotHoldingSources().find(source => source.id === 'soros')!;
+    const unknown = { ...gates, id: 'future-source' as Ledger37HoldingSource['id'] };
+    const sources = [unknown, gates, soros, r1()];
+    const before = sources.slice();
+    expect(ledger37OrderedHoldingSources(sources).map(source => source.id)).toEqual(['r1', 'soros', 'gates', 'future-source']);
+    expect(sources).toEqual(before);
+  });
+
+  it('盖茨头像主动加载且仍然使用完整居中资源', () => {
+    const html = renderToStaticMarkup(React.createElement(Ledger37HoldingSourceList, { data: payload(), onOpen: () => {} }));
+    const image = html.match(/<img[^>]+src="\/holdings\/portraits\/gates-centered\.jpg"[^>]*>/)?.[0];
+    expect(image).toContain('loading="eager"');
+    expect(image).toContain('object-center');
+    expect(image).toContain('width="192"');
+  });
+
+  it('旧版默认路径和加载失败回退路径均为同一张真实盖茨头像', () => {
+    const centered = readFileSync(new URL('../client/public/holdings/portraits/gates-centered.jpg', import.meta.url));
+    expect(centered.length).toBeGreaterThan(1000);
+    expect(readFileSync(new URL('../client/public/holdings/gates.jpg', import.meta.url))).toEqual(centered);
+    expect(readFileSync(new URL('../client/public/holdings/portraits/gates.jpg', import.meta.url))).toEqual(centered);
   });
 });
