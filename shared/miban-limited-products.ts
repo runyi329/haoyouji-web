@@ -266,6 +266,174 @@ const midaniangLogistics: LimitedProduct["detail"]["logistics"] = [
 const midaniangImageNotice = "页面图片为设计展示，实际商品包装以到货实物为准。";
 const midaniangOrganicNote = "商家已确认获有机认证，具体认证信息以实物包装及商家提供资料为准。";
 
+const HERBALIFE_NEW_PRODUCT_IMAGES = {
+  protein: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/01.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/02.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/03.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/04.jpg",
+  ],
+  leftCarnitine: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/01.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/02.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/03.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/04.jpg",
+  ],
+  fiber: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/01.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/02.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/03.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/04.jpg",
+  ],
+  vitaminB: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/01.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/02.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/03.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/04.jpg",
+  ],
+  probiotic: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/01.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/02.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/03.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/04.png",
+  ],
+  vitaminC: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-c/strawberry.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-c/orange.png",
+  ],
+  garden9: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/01.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/02.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/03.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/04.jpg",
+  ],
+  fishOil: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/01.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/02.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/03.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/04.jpg",
+  ],
+  arginineTaurine: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/01.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/02.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/03.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/04.jpg",
+  ],
+  cordyceps: [
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/01.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/02.png",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/03.jpg",
+    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/04.jpg",
+  ],
+} as const;
+
+// User-supplied Garden9 posters, retained in original order and at original resolution.
+const HERBALIFE_GARDEN9_USER_DETAIL_IMAGES = [
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/01-68c0c39ced8a.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/02-9ac4a375911c.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/03-1d3ea6561961.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/04-99446aad0e63.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/05-9f126560163f.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/06-6fdf47771d78.png",
+];
+
+type HerbalifeNewConfig = {
+  key: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  asset: keyof typeof HERBALIFE_NEW_PRODUCT_IMAGES;
+  badge: string;
+  cardSubtitle: string;
+  highlights: string[];
+  tags: string[];
+  description: string;
+  usage: string;
+  warning: string;
+  sourceNote?: string;
+  detailImages?: string[];
+  detailImagesCaption?: string;
+  selectionLabel?: "口味" | "规格";
+  variants: Array<{ id: string; name: string; subtitle: string; priceCny: number; netContentText: string; imageIndex?: number }>;
+};
+
+// Transparent cutouts are list-only. Official detail and SKU photographs stay intact.
+const HERBALIFE_LIST_CARD_IMAGE_OVERRIDES: Partial<Record<HerbalifeNewConfig["asset"], string>> = {
+  protein: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/AFXOsDAQpAvslefz.png",
+  probiotic: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/TfYBGwbRmmAKQDek.png",
+};
+
+function createHerbalifeNewProduct(config: HerbalifeNewConfig): LimitedProduct {
+  const images = [...HERBALIFE_NEW_PRODUCT_IMAGES[config.asset]];
+  const detailImages = config.detailImages ?? images;
+  return {
+    key: config.key,
+    status: "on_sale",
+    brand: "康宝莱",
+    checkoutGroupKey: "herbalife-limited",
+    category: config.category,
+    card: {
+      badge: config.badge,
+      title: config.title,
+      subtitle: config.cardSubtitle,
+      highlights: config.highlights,
+      image: HERBALIFE_LIST_CARD_IMAGE_OVERRIDES[config.asset] ?? images[0],
+      theme: { accent: HERBALIFE_THEME.primary, background: HERBALIFE_THEME.surfaceMuted },
+    },
+    detail: {
+      title: config.title,
+      subtitle: config.subtitle,
+      tags: config.tags,
+      skuSelectionLabel: config.selectionLabel ?? "规格",
+      heroImages: images.slice(0, 2),
+      detailImages,
+      detailImagesCaption: config.detailImagesCaption ?? "以下图片依据康宝莱中国官网公开商品资料整理，实际包装以到货实物为准。",
+      productImage: images[0],
+      sourceNote: config.sourceNote ?? "商品规格、价格与用法依据康宝莱中国官网公开资料整理；实际包装以到货实物为准。",
+      description: config.description,
+      usage: config.usage,
+      warning: config.warning,
+      logistics: domesticLogistics,
+      notices: [
+        { label: "官方资料", text: "中国商品价格与规格以康宝莱中国官网公开资料为准。" },
+        ...(config.sourceNote ? [{ label: "包装提示", text: config.sourceNote }] : []),
+      ],
+    },
+    skus: config.variants.map((variant, index) => {
+      const image = images[variant.imageIndex ?? index % images.length];
+      return {
+        id: variant.id,
+        name: variant.name,
+        subtitle: variant.subtitle,
+        priceCny: variant.priceCny,
+        featured: index === 0,
+        quantityPerOrder: 1,
+        unitLabel: "盒",
+        netContentText: variant.netContentText,
+        maxPurchaseQty: 10,
+        active: true,
+        image,
+        heroImages: [image],
+        detailImages,
+      };
+    }),
+    orderPolicy: domesticOrderPolicy,
+  };
+}
+
+const mibanNewHerbalifeProducts: LimitedProduct[] = [
+  createHerbalifeNewProduct({ key: "herbalife-protein-400g", title: "蛋白粉", subtitle: "400g · 大豆分离蛋白与乳清蛋白双蛋白", category: "营养健康", asset: "protein", badge: "双蛋白", cardSubtitle: "400g · 大豆分离蛋白与乳清蛋白", highlights: ["400g", "双蛋白", "中国官方商品"], tags: ["双蛋白", "400g", "中国官方"], description: "蛋白粉含大豆分离蛋白和乳清蛋白，规格为400g。", usage: "每日1次，每次10g；请按包装及页面说明冲调食用。", warning: "请按商品包装说明使用；如有特殊健康情况，请先咨询专业人士。", variants: [{ id: "protein-400g", name: "400g/罐", subtitle: "400g · 产品编号 L1331", priceCny: 240, netContentText: "400g" }] }),
+  createHerbalifeNewProduct({ key: "herbalife-left-carnitine-1309", title: "左旋肉碱红景天黄芪片", subtitle: "90片 · 产品编号1309", category: "营养健康", asset: "leftCarnitine", badge: "新旧包装替换中", cardSubtitle: "90片 · 中国官方商品", highlights: ["90片", "产品编号1309", "新旧包装替换中"], tags: ["90片", "产品编号1309", "新旧包装替换中"], description: "康宝莱牌左旋肉碱红景天黄芪片，90片装；中国官方资料标注保健功能为缓解体力疲劳。", usage: "每日2次，每次2片；请按包装及页面说明食用。", warning: "保健食品不是药物，不能代替药物；请按标签及说明书食用。", sourceNote: "中国官网显示该产品处于新旧包装替换中，实际包装以到货实物为准。", variants: [{ id: "left-carnitine-1309-90", name: "90片", subtitle: "产品编号1309", priceCny: 437, netContentText: "90片" }] }),
+  createHerbalifeNewProduct({ key: "herbalife-fiber-1330", title: "草本膳食纤维粉", subtitle: "210g · 含菊粉", category: "营养健康", asset: "fiber", badge: "膳食纤维", cardSubtitle: "210g · 含菊粉", highlights: ["210g", "含菊粉", "中国官方商品"], tags: ["210g", "含菊粉", "冲调饮用"], description: "草本膳食纤维粉规格为210g，官方资料显示含菊粉。", usage: "每次约6g冲调饮用；每日食用量不宜超过153g。", warning: "请按包装及页面说明食用；如有特殊健康情况，请先咨询专业人士。", variants: [{ id: "fiber-1330-210g", name: "210g", subtitle: "产品编号1330", priceCny: 281, netContentText: "210g" }] }),
+  createHerbalifeNewProduct({ key: "herbalife-vitamin-b-1345", title: "多种B族维生素片（橙子味）", subtitle: "橙子味 · 90片 · 产品编号1345", category: "维生素矿物质", asset: "vitaminB", badge: "橙子味", cardSubtitle: "橙子味 · 90片", highlights: ["橙子味", "90片", "每日1片"], tags: ["橙子味", "90片", "产品编号1345"], description: "多种B族维生素片（橙子味），90片装。", usage: "每日1次，每次1片；请按包装及页面说明食用。", warning: "请按商品包装说明使用；如有特殊健康情况，请先咨询专业人士。", variants: [{ id: "vitamin-b-1345-90", name: "橙子味", subtitle: "90片 · 产品编号1345", priceCny: 110, netContentText: "90片" }] }),
+  createHerbalifeNewProduct({ key: "herbalife-probiotic-1829", title: "益生菌粉", subtitle: "30g · 至少300亿CFU活性益生菌", category: "营养健康", asset: "probiotic", badge: "2026新版素材", cardSubtitle: "30g · 无需冷藏", highlights: ["30g", "至少300亿CFU", "无需冷藏"], tags: ["30g", "活性益生菌", "无需冷藏"], description: "益生菌粉规格为30g，官方资料显示至少含300亿CFU活性益生菌，并含菊粉。", usage: "1平勺约1g兑约350ml饮品；无需冷藏，请按包装说明使用。", warning: "请勿使用过热饮品冲调；请按商品包装说明保存和食用。", sourceNote: "中国官网有2026年8月31日上传的新素材，页面未发布明确换新公告；实际包装以到货实物为准。", variants: [{ id: "probiotic-1829-30g", name: "30g", subtitle: "产品编号1829", priceCny: 269, netContentText: "30g" }] }),
+  createHerbalifeNewProduct({ key: "herbalife-vitamin-c-1346", title: "维生素C片", subtitle: "90片 · 草莓味/橙子味可选 · 每片60mg", category: "维生素矿物质", asset: "vitaminC", badge: "两种口味", cardSubtitle: "草莓味/橙子味 · 90片", highlights: ["草莓味", "橙子味", "每片60mg"], tags: ["两种口味", "90片", "每片60mg"], selectionLabel: "口味", description: "维生素C片合并商品，草莓味和橙子味各为90片，每片含维生素C 60mg。", usage: "成人、孕妇及乳母按官方页面每日2次、每次1片；请以实物包装说明为准。", warning: "中国官网前台当前未稳定展示该商品，资料依据中国官方信息披露页整理；实际包装与标签为准。", sourceNote: "草莓味与橙子味均来自中国官方信息披露页，两个口味合并为一个商品选择。", variants: [{ id: "vitamin-c-1346-strawberry", name: "草莓味", subtitle: "90片 · 每片60mg", priceCny: 100, netContentText: "90片" , imageIndex: 0}, { id: "vitamin-c-1346-orange", name: "橙子味", subtitle: "90片 · 每片60mg", priceCny: 100, netContentText: "90片", imageIndex: 1 }] }),
+  createHerbalifeNewProduct({ key: "herbalife-garden9-1229", title: "番茄红素葡萄籽蓝莓片", subtitle: "90g/120粒 · Garden 9", category: "营养健康", asset: "garden9", detailImages: HERBALIFE_GARDEN9_USER_DETAIL_IMAGES, detailImagesCaption: "以下图文及注册证书由商家提供，实际商品信息以实物标签为准。", badge: "Garden 9", cardSubtitle: "90g/120粒 · 9种植物来源", highlights: ["90g/120粒", "9种植物来源", "5重抗氧化"], tags: ["Garden 9", "120粒", "植物来源"], description: "康宝莱牌番茄红素葡萄籽蓝莓片，90g/120粒；官方资料介绍9种植物来源、7种膳食颜色与5重抗氧化。", usage: "每日2次，每次2片；请按包装及页面说明食用。", warning: "请按商品包装说明使用；如有特殊健康情况，请先咨询专业人士。", variants: [{ id: "garden9-1229-120", name: "90g/120粒", subtitle: "产品编号1229", priceCny: 460, netContentText: "90g/120粒" }] }),
+  createHerbalifeNewProduct({ key: "herbalife-fish-oil-l879", title: "鱼油软胶囊", subtitle: "60粒 · DHA+EPA含量>70%", category: "营养健康", asset: "fishOil", badge: "挪威来源", cardSubtitle: "60粒 · DHA+EPA含量>70%", highlights: ["60粒", "DHA+EPA>70%", "甘油三酯型"], tags: ["60粒", "DHA+EPA", "鱼油软胶囊"], description: "康宝莱鱼油软胶囊，60粒；官方资料显示DHA+EPA含量超过70%，甘油三酯型占比90%以上。", usage: "每日1次，每次2粒；请按包装及页面说明食用。", warning: "请按商品包装说明使用；如有特殊健康情况，请先咨询专业人士。", variants: [{ id: "fish-oil-l879-60", name: "60粒", subtitle: "产品编号L879", priceCny: 355, netContentText: "60粒" }] }),
+  createHerbalifeNewProduct({ key: "herbalife-arginine-taurine-1398", title: "奈沃科粉（精氨酸牛磺酸粉）", subtitle: "300g · 新旧包装替换中", category: "营养健康", asset: "arginineTaurine", badge: "新旧包装替换中", cardSubtitle: "300g · 官方更新名称", highlights: ["300g", "产品编号1398", "新旧包装替换中"], tags: ["300g", "精氨酸牛磺酸粉", "包装替换"], description: "用户称耐沃克粉，中国官方页面对应康宝莱牌奈沃科粉，名称更新为康宝莱牌精氨酸牛磺酸粉。", usage: "每日1次，每次10g；请按包装及页面说明冲调食用。", warning: "请按商品包装说明使用；如有特殊健康情况，请先咨询专业人士。", sourceNote: "中国官网明确显示新旧包装替换中，实际包装以到货实物为准。", variants: [{ id: "arginine-taurine-1398-300g", name: "300g", subtitle: "产品编号1398", priceCny: 1101, netContentText: "300g" }] }),
+  createHerbalifeNewProduct({ key: "herbalife-cordyceps-1307", title: "科迪赛胶囊", subtitle: "30g/60粒 · 蝙蝠蛾拟青霉菌丝体粉胶囊", category: "营养健康", asset: "cordyceps", badge: "新旧包装替换中", cardSubtitle: "30g/60粒 · 中国官方商品", highlights: ["30g/60粒", "产品编号1307", "新旧包装替换中"], tags: ["30g/60粒", "科迪赛", "包装替换"], description: "用户称柯蒂赛胶囊，中国官方页面对应科迪赛胶囊，正式名称为康宝莱牌蝙蝠蛾拟青霉菌丝体粉胶囊。", usage: "每日2次，每次1粒；请按包装及页面说明食用。", warning: "请按商品包装说明使用；如有特殊健康情况，请先咨询专业人士。", sourceNote: "中国官网明确显示新旧包装替换中，实际包装以到货实物为准。", variants: [{ id: "cordyceps-1307-60", name: "30g/60粒", subtitle: "产品编号1307", priceCny: 383, netContentText: "30g/60粒" }] }),
+];
+
 type MidaniangRiceGiftConfig = {
   key: string;
   skuId: string;
@@ -1352,6 +1520,7 @@ export const mibanLimitedProducts: LimitedProduct[] = [
   ...mibanSpanishWineProducts,
   ...mibanSpanishHamProducts,
   mibanSpanishHamProduct,
+  ...mibanNewHerbalifeProducts,
 ];
 
 export function getMibanLimitedProduct(

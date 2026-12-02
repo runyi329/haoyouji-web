@@ -15,6 +15,7 @@ import ChongbanSectionTabs from "@/components/ChongbanSectionTabs";
 import { getMibanLimitedCollection } from "../../../../shared/miban-limited-collections";
 import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { getMibanCountryCollection } from "../../../../shared/miban-country-collections";
+import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -89,6 +90,7 @@ export default function LimitedBrandProducts() {
 
   return (
     <div className="min-h-screen pb-8" style={{ background: theme.canvas }}>
+      {brandSlug === "herbalife" && <style>{HERBALIFE_LIST_CARD_CSS}</style>}
       <header
         className="grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b bg-white px-4"
         style={{ borderColor: theme.border }}
@@ -133,7 +135,28 @@ export default function LimitedBrandProducts() {
               const useAdaptiveProductCard =
                 brandSlug === "tuoquetang" || brandSlug === "lingchuang";
               const useBlendedWineCard = brandSlug === "spain";
-              const useBlendedHerbalifeCard = brandSlug === "herbalife";
+              if (brandSlug === "herbalife") {
+                return (
+                  <Link
+                    key={product.key}
+                    data-product-key={product.key}
+                    href={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
+                    className="hfl-link active:scale-[0.99]"
+                  >
+                    <HerbalifeListCard
+                      product={product}
+                      sku={sku}
+                      priceU={priceU}
+                      priority={imageIndex === 0}
+                      isOffShelf={isOffShelf}
+                      isDraftPreview={isDraftPreview}
+                      availabilityNotice={isOffShelf ? <LimitedOffShelfBadge /> : hasInactiveSku ? "部分规格已下架" : undefined}
+                      renderImage={props => <MibanImage {...props} variant="original" priority={imageIndex === 0} />}
+                    />
+                    {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
+                  </Link>
+                );
+              }
               // 火腿使用专用竖构图，完整居中显示；不能沿用横向红酒的裁切。
               const useCenteredHamCard = product.brand === "西班牙" && product.checkoutGroupKey === "spain-ham";
               return (
@@ -161,17 +184,6 @@ export default function LimitedBrandProducts() {
                         alt={product.card.title}
                         className={`h-full w-full ${useCenteredHamCard ? "object-contain object-center" : useAdaptiveProductCard || useBlendedWineCard ? "object-cover object-center" : "object-contain p-3"}`}
                       />
-                      {useBlendedHerbalifeCard && (
-                        <div
-                          aria-hidden="true"
-                          data-testid="herbalife-list-image-blend"
-                          className="pointer-events-none absolute inset-0"
-                          style={{
-                            // 保留完整商品图；只让图槽边缘渐隐，与白色卡片无缝衔接。
-                            background: "linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,0) 14%,rgba(255,255,255,0) 86%,#FFFFFF 100%),linear-gradient(90deg,rgba(255,255,255,0) 76%,#FFFFFF 100%)",
-                          }}
-                        />
-                      )}
                       {useBlendedWineCard && (
                         <div
                           aria-hidden="true"

@@ -9,6 +9,8 @@ import {
 } from "../shared/miban-limited-collections";
 import { mibanCountryCollections } from "../shared/miban-country-collections";
 import { mibanLimitedProducts, getMibanLimitedProduct } from "../shared/miban-limited-products";
+import { herbalifeListImageBounds } from "../shared/herbalife-list-image-bounds";
+import { herbalifeListBenefits } from "../shared/herbalife-list-benefits";
 import {
   ensureMibanLimitedCollectionTables, readMibanLimitedCollections,
   readMibanLimitedCollectionStates, updateMibanLimitedCollectionState,
@@ -160,6 +162,7 @@ import { LimitedCategoryGate } from "../client/src/pages/miban/useMibanLimitedCo
 import LimitedSale from "../client/src/pages/miban/LimitedSale";
 import LimitedProductsPanel from "../client/src/pages/miban/LimitedProductsPanel";
 import LimitedBrandProducts from "../client/src/pages/miban/LimitedBrandProducts";
+import { HerbalifeListCard } from "../client/src/pages/miban/HerbalifeListCard";
 const render = (node: React.ReactNode) => renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited">{node}</Router>);
 
 const setViewer = (admin: boolean, collections: any[]) => {
@@ -184,20 +187,84 @@ describe("offline actual collection UI", () => {
     expect(html.match(/data-testid="brand-cta-herbalife"/g)).toHaveLength(1);
     expect(html.match(/data-testid="herbalife-attention"/g)).toHaveLength(1);
   });
-  it("blends all six Herbalife list image slots without changing product images, links, SKUs or prices", () => {
+  it("blends all sixteen Herbalife list image slots without changing product images, links, SKUs or prices", () => {
     setViewer(false, [{ slug: "herbalife", isActive: true }]);
     const products = mibanLimitedProducts.filter(p => p.brand === "康宝莱");
     const before = JSON.stringify(products);
     ui.availability = products.flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: sku.active })));
     const html = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/herbalife"><LimitedBrandProducts /></Router>);
-    expect(products).toHaveLength(6);
-    expect(html.match(/data-testid="herbalife-list-image-blend"/g)).toHaveLength(6);
-    expect(html.match(/data-product-key="/g)).toHaveLength(6);
-    expect(html.match(/<img /g)).toHaveLength(6);
+    expect(products).toHaveLength(16);
+    expect(html.match(/data-testid="herbalife-list-image-blend"/g)).toHaveLength(16);
+    expect(html.match(/data-product-key="/g)).toHaveLength(16);
+    expect(html.match(/<img /g)).toHaveLength(16);
     expect(html).toContain("linear-gradient(180deg");
     expect(html).toContain("linear-gradient(90deg");
-    expect(html).toContain("pointer-events-none absolute inset-0");
+    expect(html.match(/data-testid="herbalife-green-card"/g)).toHaveLength(16);
+    expect(Object.keys(herbalifeListBenefits)).toHaveLength(16);
+    expect(products.every(product => herbalifeListBenefits[product.key]?.label)).toBe(true);
+    expect(html.match(/data-testid="herbalife-benefit-badge"/g)).toHaveLength(16);
+    expect(html.match(/data-label-status="standard"/g)).toHaveLength(16);
+    expect(html).toContain("改善睡眠");
+    expect(html).toContain("改善便秘");
+    expect(html).toContain("抗氧化");
+    expect(html).not.toContain("2026新版");
+    expect(html).not.toContain("新版素材");
+    expect(html).not.toContain("herbalife-circle-logo.png");
+    expect(html.match(/data-testid="herbalife-fixed-image"/g)).toHaveLength(16);
+    expect(html).toContain("background:#f4f7ec");
+    expect(html).not.toContain("查看商品");
+    expect(html).not.toContain("hfl-cta");
+    expect(html.match(/class="hfl-link active:scale-\[0\.99\]"/g)).toHaveLength(16);
+    expect(html).toContain("flex-direction:column;justify-content:center;width:58%");
+    expect(html).toContain(".hfl-bottom{margin-top:12px;padding-top:0}");
+    expect(html).not.toContain(".hfl-bottom{margin-top:auto");
+    expect(html).toContain("right:0;top:0;width:44%;height:100%");
+    expect(html).toContain("object-fit:contain");
+    expect(html).toContain("filter:none");
+    expect(html).toContain("mix-blend-mode:normal");
+    expect(html).not.toContain("mix-blend-mode:multiply");
+    expect(html).not.toContain("hue-rotate(");
+    expect(html.match(/data-testid="herbalife-normalized-pack"/g)).toHaveLength(16);
+    expect(html.match(/data-testid="herbalife-soft-grounding"/g)).toHaveLength(2);
+    expect(html.match(/data-testid="herbalife-natural-shadow"/g)).toHaveLength(2);
+    expect(html).not.toContain("herbalife-soft-light");
+    expect(html).not.toContain("herbalife-ground-shadow");
+    expect(html).not.toContain("herbalife-contact-shadow");
+    for (const key of ["herbalife-protein-400g", "herbalife-probiotic-1829"]) {
+      const card = html.match(new RegExp(`<a[^>]*data-product-key="${key}"[\\s\\S]*?</a>`))?.[0];
+      expect(card).toBeDefined();
+      expect(card!.match(/data-testid="herbalife-soft-grounding"/g)).toHaveLength(1);
+      expect(card!.match(/data-testid="herbalife-natural-shadow"/g)).toHaveLength(1);
+      expect(card!.match(/class="[^"]*hfl-shadow-cast[^"]*"/g)).toHaveLength(1);
+      expect(card!.match(/class="[^"]*hfl-shadow-contact[^"]*"/g)).toHaveLength(1);
+      expect(card).toContain('aria-hidden="true" class="hfl-natural-shadow" data-testid="herbalife-natural-shadow"');
+      expect(card).toContain("background-image:url(");
+      expect(card).not.toContain("mask-image:");
+      expect(card).toContain(`background-image:url(&quot;${products.find(product => product.key === key)!.card.image}&quot;)`);
+    }
+    const nonGroundingKeys = products.map(product => product.key).filter(key => !["herbalife-protein-400g", "herbalife-probiotic-1829"].includes(key));
+    for (const key of nonGroundingKeys) {
+      const card = html.match(new RegExp(`<a[^>]*data-product-key="${key}"[\\s\\S]*?</a>`))?.[0];
+      expect(card).toBeDefined();
+      expect(card).not.toContain("data-testid=\"herbalife-soft-grounding\"");
+      expect(card).not.toContain("data-testid=\"herbalife-natural-shadow\"");
+      expect(card).not.toContain("hfl-shadow-cast");
+      expect(card).not.toContain("hfl-shadow-contact");
+      expect(card).toMatch(/<div class="hfl-picture"[^>]*>[\s\S]*?<div class="hfl-product-frame"/);
+    }
+    expect(html).not.toContain("radial-gradient");
+    expect(html).toContain("hfl-shadow-cast");
+    expect(html).toContain("hfl-shadow-contact");
     for (const product of products) {
+      const measurement = herbalifeListImageBounds[product.key];
+      expect(measurement).toBeDefined();
+      const [x, y, width, height] = measurement.bounds;
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(x + width).toBeLessThanOrEqual(measurement.width);
+      expect(y + height).toBeLessThanOrEqual(measurement.height);
+      expect(width).toBeGreaterThan(0);
+      expect(height).toBeGreaterThan(0);
       expect(html).toContain(`data-product-key="${product.key}"`);
       expect(html).toContain(`href="/p/proj_hzxm2t/limited/${product.key}`);
       expect(html).toContain(`src="${product.card.image}"`);
@@ -209,6 +276,64 @@ describe("offline actual collection UI", () => {
     const spain = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/spain"><LimitedBrandProducts /></Router>);
     expect(spain).not.toContain('data-testid="herbalife-list-image-blend"');
     expect(spain.match(/data-testid="spain-list-image-blend"/g)).toHaveLength(8);
+  });
+  it("publishes the user-confirmed benefit labels without candidate markers", () => {
+    const expected = [
+      ["herbalife-ningyouran-sleep-5in1", "改善睡眠"],
+      ["herbalife-fiber-1330", "改善便秘"],
+      ["herbalife-garden9-1229", "抗氧化"],
+    ] as const;
+    for (const [key, label] of expected) {
+      const product = getMibanLimitedProduct(key)!;
+      const html = render(<HerbalifeListCard product={product} sku={product.skus[0]} priceU={1} />);
+      expect(html).toContain(`data-testid="herbalife-benefit-badge"`);
+      expect(html).toContain(`data-label-status="standard"`);
+      expect(html).not.toContain("候选文案");
+      expect(html).toContain(label);
+    }
+  });
+  it("keeps the ten newly verified China products, prices, COS assets and vitamin C flavor selection intact", () => {
+    const newKeys = [
+      "herbalife-protein-400g", "herbalife-left-carnitine-1309", "herbalife-fiber-1330",
+      "herbalife-vitamin-b-1345", "herbalife-probiotic-1829", "herbalife-vitamin-c-1346",
+      "herbalife-garden9-1229", "herbalife-fish-oil-l879", "herbalife-arginine-taurine-1398",
+      "herbalife-cordyceps-1307",
+    ];
+    const products = newKeys.map(key => getMibanLimitedProduct(key));
+    expect(products.every(Boolean)).toBe(true);
+    expect(products.every(product => product!.brand === "康宝莱" && product!.skus.length > 0)).toBe(true);
+    const cutoutKeys = new Set(["herbalife-protein-400g", "herbalife-probiotic-1829"]);
+    expect(products.filter(product => !cutoutKeys.has(product!.key)).flatMap(product => product!.card.image).every(image => image.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/"))).toBe(true);
+    expect(products.every(product => product!.detail.productImage.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/"))).toBe(true);
+    expect(products.map(product => product!.skus[0].priceCny)).toEqual([240, 437, 281, 110, 269, 100, 460, 355, 1101, 383]);
+    const probiotic = getMibanLimitedProduct("herbalife-probiotic-1829")!;
+    expect(probiotic.detail.sourceNote).toContain("2026年8月31日");
+    expect(probiotic.detail.sourceNote).toContain("未发布明确换新公告");
+    const vitaminC = getMibanLimitedProduct("herbalife-vitamin-c-1346")!;
+    expect(vitaminC.skus.map(sku => sku.name)).toEqual(["草莓味", "橙子味"]);
+    expect(vitaminC.skus.map(sku => sku.priceCny)).toEqual([100, 100]);
+    expect(vitaminC.skus.map(sku => sku.image)).not.toEqual([vitaminC.skus[0].image, vitaminC.skus[0].image]);
+  });
+  it.each([
+    ["herbalife-protein-400g", "protein-400g", 240, [587, 163, 879, 1711], "AFXOsDAQpAvslefz.png"],
+    ["herbalife-probiotic-1829", "probiotic-1829", 269, [663, 521, 667, 1087], "TfYBGwbRmmAKQDek.png"],
+  ] as const)("%s uses the transparent cutout only for the card while preserving official detail assets and measured bounds", (key, asset, price, bounds, cutout) => {
+    const product = getMibanLimitedProduct(key)!;
+    const base = `https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/${asset}`;
+    const officialImages = [`${base}/01.jpg`, `${base}/02.jpg`, `${base}/03.${asset === "protein-400g" ? "jpg" : "png"}`, `${base}/04.${asset === "protein-400g" ? "jpg" : "png"}`];
+    const measurement = herbalifeListImageBounds[key];
+
+    expect(product.card.image).toBe(`https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/${cutout}`);
+    expect(product.detail.productImage).toBe(officialImages[0]);
+    expect(product.detail.heroImages).toEqual(officialImages.slice(0, 2));
+    expect(product.detail.detailImages).toEqual(officialImages);
+    expect(product.detail.detailImages).not.toContain(product.card.image);
+    expect(product.skus).toHaveLength(1);
+    expect(product.skus[0].image).toBe(officialImages[0]);
+    expect(product.skus[0].heroImages).toEqual([officialImages[0]]);
+    expect(product.skus[0].detailImages).toEqual(officialImages);
+    expect(product.skus[0].priceCny).toBe(price);
+    expect(measurement).toEqual({ width: 2048, height: 2048, bounds });
   });
   it("places all seven inactive country cards after every active card by default", () => {
     setViewer(true, mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive })));
