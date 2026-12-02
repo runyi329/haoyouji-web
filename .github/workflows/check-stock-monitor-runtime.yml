@@ -1,17 +1,16 @@
-name: R1已确认两日限定恢复
+name: R1完成后私有临时工具清理
 on:
   workflow_dispatch:
     inputs:
       expected_sha:
-        description: 已验证正式修复版本
         required: true
         type: string
 permissions:
   contents: read
 jobs:
-  restore:
+  cleanup:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
       - name: 配置SSH
@@ -21,22 +20,7 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-      - name: 解密仅此两日恢复工具
-        env:
-          TRANSFER_KEY: ${{ secrets.R1_RESTORE_TRANSFER_20261202_1401 }}
-        run: |
-          set -euo pipefail
-          mkdir -m 700 -p private_payload
-          node --input-type=module - <<'JS'
-          import fs from 'node:fs';import crypto from 'node:crypto';
-          const e=JSON.parse(fs.readFileSync('.private-artifacts/r1-restorer-after-preflight.enc.json'));
-          const b=Buffer.from(e.cipher,'base64'),d=crypto.createDecipheriv('aes-256-gcm',Buffer.from(process.env.TRANSFER_KEY,'hex'),Buffer.from(e.iv,'base64'));
-          d.setAuthTag(b.subarray(-16));const raw=Buffer.concat([d.update(b.subarray(0,-16)),d.final()]);
-          if(crypto.createHash('sha256').update(raw).digest('hex')!=='1882967d25a661339189bee5a1a0292904f2ad17eb765d33baa92037ac0c6375')throw Error('Payload integrity mismatch');
-          fs.writeFileSync('private_payload/payload.tar.gz',raw,{mode:0o600});
-          JS
-          tar -xzf private_payload/payload.tar.gz -C private_payload
-      - name: 只针对已确认两天执行原安全发布器
+      - name: 核对正式版本并清理本任务私有临时文件
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
@@ -45,43 +29,17 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
-          REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
-          KEY="$HOME/.ssh/deploy_key"
-          PRIVATE_DIR=/home/ubuntu/haoyouji-web/.ordinary-r1-restore-20261202-1516
-          SSH="ssh -i $KEY -p $DEPLOY_PORT -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=20"
-          $SSH "$REMOTE" "mkdir -p '$PRIVATE_DIR' && chmod 700 '$PRIVATE_DIR' && chown ubuntu:ubuntu '$PRIVATE_DIR'"
-          scp -q -i "$KEY" -P "$DEPLOY_PORT" -o StrictHostKeyChecking=no private_payload/restore-confirmed-days.mjs private_payload/target-evidence.json "$REMOTE:$PRIVATE_DIR/"
-          $SSH "$REMOTE" "chown ubuntu:ubuntu '$PRIVATE_DIR/'* && chmod 600 '$PRIVATE_DIR/'*"
-          set +e
-          $SSH "$REMOTE" "cd /home/ubuntu/haoyouji-web && sudo -u ubuntu env HOME=/home/ubuntu NODE_OPTIONS=--max-old-space-size=4096 node '$PRIVATE_DIR/restore-confirmed-days.mjs' --execute-confirmed-targets '$PRIVATE_DIR/target-evidence.json' '$PRIVATE_DIR/restoration-result.json' '$EXPECTED_SHA' > '$PRIVATE_DIR/runtime.log' 2>&1"
-          RESULT=$?
-          set -e
-          mkdir -m 700 -p result
-          scp -q -i "$KEY" -P "$DEPLOY_PORT" -o StrictHostKeyChecking=no "$REMOTE:$PRIVATE_DIR/restoration-result.json" result/restoration-result.json
-          printf '%s' "$RESULT" > result/process-exit.txt
-          echo 'Confirmed-scope execution finished; business result remains encrypted.'
-      - name: 加密保存结果，不在公开日志暴露收益记录
-        if: always()
-        env:
-          TRANSFER_KEY: ${{ secrets.R1_RESTORE_TRANSFER_20261202_1401 }}
-        run: |
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" "test \"\$(cat /home/ubuntu/haoyouji-web/dist/.deployed-commit)\" = '$EXPECTED_SHA'" 
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" bash -s <<'SH'
           set -euo pipefail
-          test -f result/restoration-result.json
-          mkdir -p encrypted_result
-          node --input-type=module - <<'JS'
-          import fs from 'node:fs';import crypto from 'node:crypto';
-          const raw=fs.readFileSync('result/restoration-result.json'),iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',Buffer.from(process.env.TRANSFER_KEY,'hex'),iv);
-          const b=Buffer.concat([c.update(raw),c.final(),c.getAuthTag()]);
-          fs.writeFileSync('encrypted_result/restoration-result.enc.json',JSON.stringify({iv:iv.toString('base64'),cipher:b.toString('base64')})+'\n');
-          JS
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: r1-confirmed-restoration-encrypted
-          path: encrypted_result/restoration-result.enc.json
-          retention-days: 7
-      - name: 检查执行退出码
-        if: always()
-        run: |
-          test -f result/process-exit.txt
-          test "$(cat result/process-exit.txt)" = 0
+          for dir in /home/ubuntu/haoyouji-web/.ordinary-r1-restore-20261202-1401 /home/ubuntu/haoyouji-web/.ordinary-r1-restore-20261202-1516; do
+            test ! -L "$dir"
+            if test -d "$dir"; then
+              rm -f "$dir/restore-confirmed-days.mjs" "$dir/target-evidence.json" "$dir/restoration-result.json" "$dir/runtime.log"
+              rmdir "$dir"
+            fi
+          done
+          test ! -e /home/ubuntu/haoyouji-web/.ordinary-r1-restore-20261202-1401
+          test ! -e /home/ubuntu/haoyouji-web/.ordinary-r1-restore-20261202-1516
+          printf 'Verified deployed version; task-private temporary tools removed. No database or application changes.\n'
+          SH
