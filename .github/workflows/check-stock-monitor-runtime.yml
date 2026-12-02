@@ -1,4 +1,4 @@
-name: R1恢复失败只读取证
+name: R1恢复环境只读取证
 on:
   workflow_dispatch:
     inputs:
@@ -29,7 +29,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -m 700 -p result
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" 'cat /home/ubuntu/haoyouji-web/.ordinary-r1-restore-20261202-1401/runtime.log' > result/restoration-result.json
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" 'cd /home/ubuntu/haoyouji-web && sudo -u ubuntu node --input-type=module' > result/restoration-result.json <<'JS'
+          import fs from 'node:fs'; import {createRequire} from 'node:module';
+          const require=createRequire(process.cwd()+'/package.json'); require('dotenv').config({path:process.cwd()+'/.env',quiet:true});
+          const names=['ORIGINAL_DATABASE_URL','MAIN_DATABASE_URL','DATABASE_URL','DEV_DATABASE_URL'];
+          const target=(x)=>{try{const u=new URL(x);return {hostname:u.hostname,port:u.port||'3306',database:u.pathname.slice(1)};}catch{return {valid:false};}};
+          console.log(JSON.stringify({deployedSha:fs.readFileSync('dist/.deployed-commit','utf8').trim(),useDevDb:process.env.USE_DEV_DB==='true',fields:Object.fromEntries(names.map(n=>[n,{present:!!process.env[n],...(process.env[n]?target(process.env[n]):{})}])),oldOneOffSelection:names.slice(0,3).find(n=>process.env[n])||null,formalSelection:process.env.ORIGINAL_DATABASE_URL?'ORIGINAL_DATABASE_URL':'ENV.mainDatabaseUrl'}));
+          JS
           printf '0' > result/process-exit.txt
       - name: 加密保存结果，不在公开日志暴露收益记录
         if: always()
