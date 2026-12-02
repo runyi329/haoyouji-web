@@ -5,6 +5,9 @@ import nvidiaSeed from './holding-source-nvidia-seed.json';
 import berkshireSeed from './holding-source-berkshire-seed.json';
 import { getVerifiedHoldingDisplaySymbol } from './holding-security-catalog';
 import { getManualExternalHoldingSources } from './holding-source-manual';
+import { mergeScreenshotHoldingSources } from './holding-source-screenshots';
+
+export { mergeScreenshotHoldingSources } from './holding-source-screenshots';
 
 export type ExternalHoldingSourceId = 'berkshire' | 'pelosi' | 'ark' | 'nvidia';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -93,7 +96,9 @@ export function getExternalHoldingSources(): Ledger37HoldingSource[] {
   });
   const manual = getManualExternalHoldingSources();
   const replacements = new Map(manual.map(source => [source.id, source]));
-  return [...original.map(source => replacements.get(source.id) || source), ...manual.filter(source => !original.some(existing => existing.id === source.id))];
+  const merged = [...original.map(source => replacements.get(source.id) || source), ...manual.filter(source => !original.some(existing => existing.id === source.id))];
+  // Reviewed screenshots win at read time; SEC refresh remains independent and cannot overwrite them.
+  return mergeScreenshotHoldingSources(merged);
 }
 
 /** Internal-only URL construction: callers can select catalog ID, never provide a URL. */

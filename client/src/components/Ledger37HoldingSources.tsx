@@ -4,7 +4,7 @@ import type { Ledger37HoldingClosedTrade, Ledger37HoldingMarketValue, Ledger37Ho
 import manualPortraitCredits from "@/lib/holding-source-portrait-credits.json";
 import portraitAssets from "@/lib/holding-source-portraits.json";
 
-const SOURCE_ORDER: Ledger37HoldingSourceId[] = ["r1", "berkshire", "duan", "nvidia", "soros", "ark", "pershing", "bridgewater", "pelosi"];
+const SOURCE_ORDER: Ledger37HoldingSourceId[] = ["r1", "berkshire", "duan", "nvidia", "soros", "gates", "ark", "pershing", "bridgewater", "pelosi"];
 const NEUTRAL_RING = "#EAF2F7";
 // Existing asset map is a lookup, never a source of holdings. Unknown securities use their real code.
 const STOCK_ASSET_ROOT = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets";
@@ -21,6 +21,7 @@ const PORTRAIT_CREDITS: Partial<Record<Ledger37HoldingSourceId, { author: string
   pelosi: { author: "United States Congress / Wikimedia Commons", license: "公共领域", page: "https://commons.wikimedia.org/wiki/File:Nancy_Pelosi_official_portrait.jpg" },
   ark: { author: "Caroline Wood / Wikimedia Commons", license: "CC BY-SA 4.0", page: "https://commons.wikimedia.org/wiki/File:Cathie_Wood_ARK_Invest_Photo.jpg", licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/" },
   nvidia: { author: "總統府 / Wikimedia Commons", license: "CC BY 2.0", page: "https://commons.wikimedia.org/wiki/File:Jensen_Huang_20231109_%28cropped2%29.jpg", licenseUrl: "https://creativecommons.org/licenses/by/2.0/" },
+  gates: { author: "Kuhlmann / MSC / Wikimedia Commons", license: "CC BY 3.0 DE", page: "https://commons.wikimedia.org/wiki/File:Bill_Gates_2017_%28cropped%29.jpg", licenseUrl: "https://creativecommons.org/licenses/by/3.0/de/" },
 };
 
 function PortraitCredit({ source }: { source: Ledger37HoldingSource }) {
@@ -155,21 +156,25 @@ function sourceDate(value: string | null): string {
   return /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value) ? value.slice(0, 10) : value;
 }
 function sourceDateLabel(source: Ledger37HoldingSource): string {
+  if (source.snapshot) return `资料收录 ${sourceDate(source.snapshot.capturedAt)} · 披露日期未提供`;
   if (source.asOf) return `资料截至 ${sourceDate(source.asOf)}`;
   if (source.publishedAt) return `披露日期 ${sourceDate(source.publishedAt)}`;
   if (source.checkedAt) return `核验日期 ${sourceDate(source.checkedAt)}`;
   return "资料日期未提供";
 }
 function sourceKindLabel(source: Ledger37HoldingSource): string {
+  if (source.snapshot) return "持仓资料快照";
   return source.kind === "internal" ? "内部股票目录" : source.kind === "13f" ? "13F 公开披露" : source.kind === "etf" ? "ETF 基金披露" : "公开交易披露";
 }
 function sourceStatusLabel(source: Ledger37HoldingSource): string {
   if (source.status === "unavailable") return "资料暂不可用";
   if (source.id === "r1") return source.memberPortfolio ? `${source.memberPortfolio.holdings.length}只已披露` : "我的持股待更新";
+  if (source.snapshot) return `${source.holdings.length}只核心持仓`;
   return source.holdings.length ? `${source.holdings.length}只已披露` : "暂无股票记录";
 }
 function sourceHoldingSummary(source: Ledger37HoldingSource): string {
   if (source.id === "r1") return sourceStatusLabel(source);
+  if (source.snapshot) return `${sourceStatusLabel(source)} · 收录${sourceDate(source.snapshot.capturedAt)}`;
   const date = source.asOf ? ledger37HoldingTradeDate(sourceDate(source.asOf)) : null;
   if (source.status !== "available" || !date) return sourceStatusLabel(source);
   const [year, month, day] = date.split("-");
@@ -228,13 +233,45 @@ function HoldingCompactRow({ row, detail = false, showQuote = false }: { row: Le
   </li>;
 }
 
+export function ledger37SnapshotMarketValueLabel(value: string): string {
+  if (!/^\d+(?:\.\d+)?$/.test(value)) return "未提供";
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? `$${(amount / 1_000_000_000).toFixed(2)}B` : "未提供";
+}
+
+function SourceSnapshotSummary({ source }: { source: Ledger37HoldingSource }) {
+  const snapshot = source.snapshot;
+  if (!snapshot) return null;
+  return <div data-holding-snapshot-summary="true" className="border-t border-[#EAF2F7] py-3">
+    <dl className="grid grid-cols-2 gap-3 text-[10px] text-[#61758A]">
+      <div><dt>本期持仓市值</dt><dd className="mt-1 text-[14px] font-semibold tabular-nums text-[#142A3F]">{ledger37SnapshotMarketValueLabel(snapshot.currentMarketValueUSD)}</dd></div>
+      <div className="text-right"><dt>上期持仓市值</dt><dd className="mt-1 text-[14px] font-semibold tabular-nums text-[#142A3F]">{ledger37SnapshotMarketValueLabel(snapshot.previousMarketValueUSD)}</dd></div>
+    </dl>
+    <p className="mt-3 text-[10px] text-[#61758A]">原资料核心持仓占比 <span className="font-semibold tabular-nums text-[#142A3F]">{ledger37HoldingWeightLabel(snapshot.reportedCoreWeightPct)}</span></p>
+    <p className="mt-1 text-[9px] leading-4 text-[#61758A]">{sourceDateLabel(source)}</p>
+  </div>;
+}
+
+function SourceSnapshotIndustries({ source }: { source: Ledger37HoldingSource }) {
+  if (!source.snapshot) return null;
+  return <div data-holding-snapshot-industries="true" className="border-t border-[#EAF2F7] py-2">
+    <p className="py-2 text-[11px] font-medium text-[#142A3F]">行业分布</p>
+    <ul aria-label={`${source.displayName}行业分布`} className="divide-y divide-[#EAF2F7]">
+      {source.snapshot.industries.map(row => <HoldingCompactRow key={row.name} row={{ symbol: `industry:${row.name}`, stockName: row.name, currency: "USD", shares: null, weightPct: row.weightPct }} />)}
+    </ul>
+    <p className="mt-2 text-[9px] leading-5 text-[#61758A]">{source.snapshot.notes}</p>
+  </div>;
+}
+
 function SourceInlineHoldings({ source }: { source: Ledger37HoldingSource }) {
   const holdings = ledger37OrderedHoldings(source.status === "available" ? source.holdings : []);
   return <div className="border-t border-[#EAF2F7] px-3 pb-2">
-    <div className="flex justify-between gap-3 py-2 text-[10px] text-[#61758A]"><span>全部持仓 · {holdings.length}只</span><span>持仓比例</span></div>
-    <ul aria-label={`${source.displayName}全部持仓`} className="divide-y divide-[#EAF2F7]">
+    <SourceSnapshotSummary source={source} />
+    <div className="flex justify-between gap-3 py-2 text-[10px] text-[#61758A]"><span>{source.snapshot ? "核心持仓" : "全部持仓"} · {holdings.length}只</span><span>持仓比例</span></div>
+    <ul aria-label={`${source.displayName}${source.snapshot ? "核心持仓" : "全部持仓"}`} className="divide-y divide-[#EAF2F7]">
       {holdings.map((row, index) => <HoldingCompactRow key={`${row.symbol}:${row.currency}:${index}`} row={row} />)}
     </ul>
+    <SourceSnapshotIndustries source={source} />
     <details className="border-t border-[#EAF2F7] text-[10px] leading-5 text-[#61758A]"><summary className="min-h-[44px] cursor-pointer py-3">资料来源与说明</summary><p className="break-words">{source.coverageNote}</p><p className="mt-2">仅展示该期已披露股票，不代表完整资产或实时持仓。比例仅对应本期披露范围。</p><OfficialSourceLink source={source} /><PortraitCredit source={source} /></details>
   </div>;
 }

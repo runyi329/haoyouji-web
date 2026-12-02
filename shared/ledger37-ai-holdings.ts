@@ -1,4 +1,4 @@
-export const LEDGER37_HOLDING_SOURCE_IDS = ['r1', 'duan', 'berkshire', 'pelosi', 'ark', 'nvidia', 'soros', 'pershing', 'bridgewater'] as const;
+export const LEDGER37_HOLDING_SOURCE_IDS = ['r1', 'duan', 'berkshire', 'pelosi', 'ark', 'nvidia', 'soros', 'pershing', 'bridgewater', 'gates'] as const;
 export type Ledger37HoldingSourceId = typeof LEDGER37_HOLDING_SOURCE_IDS[number];
 export type Ledger37HoldingMarketValue = {
   /** Exact decimal valuation of this member's remaining allocated quantity, not wallet cash. */
@@ -53,6 +53,18 @@ export type Ledger37HoldingSource = {
   description: string;
   coverageNote: string;
   holdings: Ledger37HoldingPosition[];
+  /** User-supplied core-holdings summary; capturedAt is receipt time, never a reporting date. */
+  snapshot?: {
+    provider: 'binance';
+    capturedAt: string;
+    scope: 'core-holdings';
+    /** Reported current/previous market values, not profit or investment returns. */
+    currentMarketValueUSD: string;
+    previousMarketValueUSD: string;
+    reportedCoreWeightPct: number;
+    industries: { name: string; weightPct: number }[];
+    notes: string;
+  };
   /** Only for R1 detail. Source-wide holdings and portrait ring remain separate. */
   memberPortfolio?: {
     holdings: Ledger37HoldingPosition[];

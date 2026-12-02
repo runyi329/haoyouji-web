@@ -15,7 +15,12 @@
     "height": 192
   },
   "soros": {
-    "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/ledger37-holding-portraits/v1/soros-1c1a01ea6d31/1795339593719-IYI25hK7fJV5Kq9xkKioR.jpeg",
+    "src": "/holdings/portraits/soros-centered.jpg",
+    "width": 192,
+    "height": 192
+  },
+  "gates": {
+    "src": "/holdings/portraits/gates-centered.jpg",
     "width": 192,
     "height": 192
   },

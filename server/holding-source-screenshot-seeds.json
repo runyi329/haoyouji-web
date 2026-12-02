@@ -1,0 +1,58 @@
+[
+  {
+    "id": "gates",
+    "capturedAt": "2026-12-02T20:36:21+08:00",
+    "currentMarketValueUSD": "29890000000",
+    "previousMarketValueUSD": "32120000000",
+    "reportedCoreWeightPct": 93.85,
+    "holdings": [
+      { "symbol": "BRK.B", "weightPct": 20.74, "shares": null },
+      { "symbol": "CNI", "weightPct": 20.61, "shares": null },
+      { "symbol": "CAT", "weightPct": 17.23, "shares": null },
+      { "symbol": "WM", "weightPct": 13.99, "shares": null },
+      { "symbol": "DE", "weightPct": 7.99, "shares": null },
+      { "symbol": "ECL", "weightPct": 4.79, "shares": null },
+      { "symbol": "WMT", "weightPct": 2.92, "shares": null },
+      { "symbol": "FDX", "weightPct": 2.27, "shares": null },
+      { "symbol": "KOF", "weightPct": 2.25, "shares": null },
+      { "symbol": "WCN", "weightPct": 1.05, "shares": null }
+    ],
+    "industries": [
+      { "name": "工业", "weightPct": 25.50 },
+      { "name": "交通运输", "weightPct": 22.89 },
+      { "name": "多元金融", "weightPct": 20.74 },
+      { "name": "公用事业", "weightPct": 15.04 },
+      { "name": "零售与电子商务", "weightPct": 7.48 },
+      { "name": "其他", "weightPct": 8.35 }
+    ],
+    "notes": "用户提供的币安持仓简况截图，按原资料展示。截图核心汇总93.85%，可见10项权重合计93.84%，比例不对齐；保留原值，不重算、不归一化、不推算收益。当前市值29.89B USD、上期市值32.12B USD仅为截图申报市值，不是收益。截图收到时间不是报告日期，股数与报告日期未提供。"
+  },
+  {
+    "id": "soros",
+    "capturedAt": "2026-12-02T20:36:21+08:00",
+    "currentMarketValueUSD": "4820000000",
+    "previousMarketValueUSD": "4040000000",
+    "reportedCoreWeightPct": 34.60,
+    "holdings": [
+      { "symbol": "INTC", "weightPct": 6.40, "shares": null },
+      { "symbol": "AMZN", "weightPct": 4.95, "shares": null },
+      { "symbol": "TSM", "weightPct": 4.71, "shares": null },
+      { "symbol": "GOOGL", "weightPct": 3.89, "shares": null },
+      { "symbol": "NVDA", "weightPct": 3.69, "shares": null },
+      { "symbol": "AAPL", "weightPct": 2.47, "shares": null },
+      { "symbol": "META", "weightPct": 2.07, "shares": null },
+      { "symbol": "ETR", "weightPct": 1.99, "shares": null },
+      { "symbol": "SPY", "weightPct": 1.95, "shares": null },
+      { "symbol": "AEP", "weightPct": 1.72, "shares": null }
+    ],
+    "industries": [
+      { "name": "半导体", "weightPct": 19.49 },
+      { "name": "公用事业", "weightPct": 9.93 },
+      { "name": "互联网与媒体", "weightPct": 7.95 },
+      { "name": "零售与电子商务", "weightPct": 7.09 },
+      { "name": "软件与云端服务", "weightPct": 6.84 },
+      { "name": "其他", "weightPct": 39.41 }
+    ],
+    "notes": "用户提供的币安持仓简况截图，按原资料展示。截图核心汇总34.60%，可见10项权重合计33.84%，行业合计90.71%，比例不对齐；保留原值，不重算、不归一化、不补齐、不推算收益。当前市值4.82B USD、上期市值4.04B USD仅为截图申报市值，不是收益。截图收到时间不是报告日期，股数与报告日期未提供；旧SEC种子仅留存历史，不借用其股数或日期。"
+  }
+]
