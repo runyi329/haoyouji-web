@@ -1,15 +1,12 @@
-name: A股监控运行状态只读检查
-
+name: R1生产阻塞只读诊断
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 5
     steps:
       - name: 配置只读诊断SSH
         env:
@@ -18,7 +15,7 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-      - name: 仅读取进程指标与内存错误标记
+      - name: 仅读取实际版本和R1失败标记
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
@@ -27,56 +24,43 @@ jobs:
           set -euo pipefail
           ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 \
             "$DEPLOY_USER@$DEPLOY_HOST" 'python3 -' <<'PY'
-          import json, os, re, subprocess, time
+          import json, re, subprocess
           from pathlib import Path
-          raw = subprocess.check_output(['sudo', '-u', 'ubuntu', 'env', 'HOME=/home/ubuntu', 'pm2', 'jlist'], text=True)
-          raw = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', raw)
-          processes = json.loads(raw)
+          app=Path('/home/ubuntu/haoyouji-web')
+          current=(app/'dist').resolve()
+          marker=current/'.deployed-commit'
+          print(json.dumps({'type':'actual_release','sha':marker.read_text().strip() if marker.is_file() else None,'mode':'No restart, publisher, DB access or writes'},ensure_ascii=False))
+          raw=subprocess.check_output(['sudo','-u','ubuntu','env','HOME=/home/ubuntu','pm2','jlist'],text=True)
+          processes=json.loads(re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',raw))
           for item in processes:
-              if item.get('name') != 'haoyouji-web':
-                  continue
-              env = item.get('pm2_env', {})
-              node_args = env.get('node_args') or []
-              if isinstance(node_args, str):
-                  node_args = [node_args]
-              limits = [match.group(0) for arg in node_args for match in re.finditer(r'--max-old-space-size(?:=| )\d+', str(arg))]
-              report = {'name': item['name'], 'pid': item.get('pid'), 'status': env.get('status'),
-                        'restarts': env.get('restart_time'), 'uptime_seconds': round((time.time()*1000-env.get('pm_uptime', time.time()*1000))/1000),
-                        'memory_bytes': item.get('monit', {}).get('memory'), 'cpu': item.get('monit', {}).get('cpu'),
-                        'max_memory_restart': env.get('max_memory_restart'), 'heap_limit_arguments': limits,
-                        'exec_mode': env.get('exec_mode')}
-              report['production_mode'] = env.get('NODE_ENV', env.get('env', {}).get('NODE_ENV')) == 'production'
-              report['checkpoint_disabled'] = env.get('STOCK_MA_PERSISTENCE_DISABLED', env.get('env', {}).get('STOCK_MA_PERSISTENCE_DISABLED')) == '1'
-              print(json.dumps(report, ensure_ascii=False))
-              for key in ['pm_err_log_path', 'pm_out_log_path']:
-                  name = env.get(key)
-                  if not name:
-                      continue
-                  path = Path(name)
-                  if not path.is_file():
-                      continue
-                  with path.open('rb') as f:
-                      f.seek(max(0, path.stat().st_size-100000))
-                      text = f.read().decode('utf-8', errors='replace')
-                  marks = sorted(set(re.findall(r'JavaScript heap out of memory|Reached heap limit|Allocation failed|memory limit', text, re.I)))
-                  events = sorted(set(re.findall(r'\[StockMA\] checkpoint (restored|committed)', text)))
-                  print(json.dumps({'log_kind': key, 'modified_unix': path.stat().st_mtime, 'memory_error_marks': marks, 'checkpoint_events': events}, ensure_ascii=False))
-          subprocess.run(['free', '-m'], check=True)
-          checkpoint_root = Path('/home/ubuntu/.cache/haoyouji-web/stock-ma')
-          files = []
-          if checkpoint_root.is_dir() and not checkpoint_root.is_symlink():
-              for directory, subdirs, names in os.walk(checkpoint_root, followlinks=False):
-                  subdirs[:] = [name for name in subdirs if not Path(directory, name).is_symlink()]
-                  for name in names:
-                      path = Path(directory, name)
-                      if path.is_file() and not path.is_symlink():
-                          files.append(path.stat())
-                      if len(files) >= 10000:
-                          break
-                  if len(files) >= 10000:
-                      break
-          print(json.dumps({'checkpoint_root_exists': checkpoint_root.is_dir(),
-                            'checkpoint_file_count': len(files),
-                            'checkpoint_disk_bytes': sum(item.st_size for item in files),
-                            'checkpoint_latest_write_unix': max((item.st_mtime for item in files), default=None)}, ensure_ascii=False))
+            if item.get('name')!='haoyouji-web': continue
+            env=item.get('pm2_env',{})
+            print(json.dumps({'type':'runtime','status':env.get('status'),'restarts':env.get('restart_time'),'memory_bytes':item.get('monit',{}).get('memory'),'cpu':item.get('monit',{}).get('cpu')},ensure_ascii=False))
+            for key in ['pm_err_log_path','pm_out_log_path']:
+              path=Path(env.get(key,'/not-present'))
+              if not path.is_file(): continue
+              with path.open('rb') as f:
+                f.seek(max(0,path.stat().st_size-8000000))
+                lines=f.read().decode('utf-8',errors='replace').splitlines()
+              printed=set()
+              for i,line in enumerate(lines):
+                if '[37数字币日结]' in line and '未发布' in line:
+                  context='\n'.join(lines[i:i+16])
+                  date=re.search(r"\bdate:\s*['\"]([0-9-]{10})['\"]",context)
+                  category=re.search(r'categoryId:\s*(\d+|null)',context)
+                  reason=re.search(r"reason:\s*['\"]([a-z_]+)['\"]",context)
+                  missing=re.search(r'missingSymbols:\s*\[([^\]]*)\]',context)
+                  symbols=re.findall(r"['\"]((?:CRYPTO:|US:|SH:|SZ:|HK:)?[A-Za-z0-9:._-]+)['\"]",missing.group(1)) if missing else []
+                  record={'type':'publication_failure','date':date.group(1) if date else None,'categoryId':category.group(1) if category else None,'reason':reason.group(1) if reason else None,'missingSymbols':symbols[:20]}
+                  if record['categoryId'] not in ['90250',None,'null']:continue
+                  if record['date'] not in ['2026-11-30','2026-12-01','2026-12-02',None]:continue
+                  serialized=json.dumps(record,ensure_ascii=False)
+                  if serialized not in printed:print(serialized);printed.add(serialized)
+                elif '[37数字币现货]' in line:
+                  record=json.dumps({'type':'spot_refresh_failure_marker','log_kind':key},ensure_ascii=False)
+                  if record not in printed:print(record);printed.add(record)
+                elif '[37日结汇率' in line and ('取数失败' in line or '未取得有效' in line):
+                  record=json.dumps({'type':'cutoff_fx_failure_marker','log_kind':key},ensure_ascii=False)
+                  if record not in printed:print(record);printed.add(record)
+              print(json.dumps({'type':'log_scan','kind':key,'bytes_scanned':min(path.stat().st_size,8000000),'modified_unix':path.stat().st_mtime,'filtered_records':len(printed)},ensure_ascii=False))
           PY
