@@ -19,6 +19,7 @@ import type { ProductBasicInformation, ProductShippingPolicy } from "./miban-pro
 import type { D19PhysicalQuota } from "./miban-architecture-d19-physical-quota";
 import { mibanSpanishWineProducts } from "./miban-spanish-wines";
 import { mibanSpanishHamProduct, mibanSpanishHamProducts } from "./miban-spanish-ham";
+import { mibanNextHerbalifeProducts } from "./miban-herbalife-next";
 
 export type LimitedProductSku = {
   id: string;
@@ -52,6 +53,12 @@ export type LimitedProductSku = {
   detailImage?: string;
   /** 选择此规格后按官方页面顺序纵向展示的全部商品图片。 */
   detailImages?: string[];
+  /** 未核实新版包装图的口味不展示旧图，价格与口味仍可选。 */
+  packagingImagePending?: boolean;
+  /** 同款不同口味分别保留各自的官方简介、用法及注意事项。 */
+  description?: string;
+  usage?: string;
+  warning?: string;
 };
 
 export type LimitedProduct = {
@@ -1541,6 +1548,7 @@ export const mibanLimitedProducts: LimitedProduct[] = [
   ...mibanSpanishHamProducts,
   mibanSpanishHamProduct,
   ...mibanNewHerbalifeProducts,
+  ...mibanNextHerbalifeProducts,
 ];
 
 export function getMibanLimitedProduct(

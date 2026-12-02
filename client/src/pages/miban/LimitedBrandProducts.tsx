@@ -19,6 +19,7 @@ import { getMibanLimitedCollection } from "../../../../shared/miban-limited-coll
 import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { getMibanCountryCollection } from "../../../../shared/miban-country-collections";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
+import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -95,7 +96,7 @@ export default function LimitedBrandProducts() {
 
   return (
     <div className="min-h-screen pb-8" style={{ background: theme.canvas }}>
-      {brandSlug === "herbalife" && <style>{HERBALIFE_LIST_CARD_CSS}</style>}
+      {brandSlug === "herbalife" && <style>{HERBALIFE_LIST_CARD_CSS + HERBALIFE_NEXT_LIST_CARD_CSS}</style>}
       <header
         className="grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b bg-white px-4"
         style={{ borderColor: theme.border }}

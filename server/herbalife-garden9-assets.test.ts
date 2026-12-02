@@ -24,7 +24,7 @@ describe("Garden9 user-supplied original posters", () => {
     expect(p.skus[0]).toMatchObject({ id: "garden9-1229-120", priceCny: 460, active: true, image: `${base}01.png`, heroImages: [`${base}01.png`] });
   });
   it("keeps all sixteen products on sale and isolates the six new images to Garden9", () => {
-    const products = mibanLimitedProducts.filter(p => p.brand === "康宝莱");
+    const products = mibanLimitedProducts.filter(p => p.brand === "康宝莱" && !p.key.startsWith("herbalife-next-"));
     expect(products).toHaveLength(16);
     expect(products.every(p => p.status === "on_sale" && p.skus.every(s => s.active))).toBe(true);
     expect(products.flatMap(p => p.skus)).toHaveLength(19);
