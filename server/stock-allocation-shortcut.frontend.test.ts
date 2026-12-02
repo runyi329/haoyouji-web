@@ -144,6 +144,32 @@ describe("股票维护快捷分配：真实前端复用（离线）", () => {
     expect(s.scope.setStockParticipationMutation.mutateAsync).not.toHaveBeenCalled();
     expect(s.scope.setStockObservationMutation.mutateAsync).not.toHaveBeenCalled();
   });
+  it('星球石墨10000股新批次的12/2默认日期保留，100%草稿只提交真实非零行', async () => {
+    const s = renderer();
+    const lot = s.matrix.lots[1];
+    Object.assign(lot, { symbol: '688633.SH', stockName: '星球石墨', initialQuantity: 10000, currentQuantity: 10000,
+      unitCost: 17.73, openedAt: '2026-12-02T06:03:00.000Z' });
+    s.matrix.members = Array.from({ length: 12 }, (_, i) => ({ userId: 901 + i, name: `成员${i + 1}` }));
+    const draft = (percentage: string, startDate = '2026-12-02') => ({ percentage, amount: '', entryPrice: '17.73', startDate, pauseDate: '' });
+    s.scope.stockParticipationDrafts = { '22:901': draft('1'), '22:902': draft('39'), '22:903': draft('60'),
+      '22:904': draft('0', '2026-12-01'), '22:905': draft('0') };
+    await s.save();
+    const rows = s.scope.setStockParticipationMutation.mutateAsync.mock.calls.map(([row]: any[]) => row);
+    expect(rows.map((row: any) => row.quantity)).toEqual([100, 3900, 6000]);
+    expect(rows.every((row: any) => row.startDate === '2026-12-02' && row.entryPrice === 17.73)).toBe(true);
+    expect(s.scope.toast.success).toHaveBeenCalled(); expect(lot.participations).toEqual([]);
+  });
+  it('零默认行日期草稿不发送，已分配成员真实归零仍发送，不吞掉用户撤销', async () => {
+    const s = renderer();
+    s.matrix.lots[1].participations = [{ userId: 901, remainingQuantity: 10, entryPrice: 10, startDate: '2026-11-12' }];
+    s.scope.stockParticipationDrafts = {
+      '22:901': { percentage: '0', amount: '', entryPrice: '10', startDate: '2026-11-11', pauseDate: '' },
+      '22:902': { percentage: '0', amount: '', entryPrice: '10', startDate: '2026-11-11', pauseDate: '' },
+    };
+    await s.save();
+    expect(s.scope.setStockParticipationMutation.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(s.scope.setStockParticipationMutation.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ targetUserId: 901, quantity: 0 }));
+  });
   it("眼睛关闭的成员沉底，即使有固定置顶身份或更多已分配股数", () => {
     const s = renderer();
     s.matrix.members = [{ userId: 901, name: "胡大叔" }, { userId: 902, name: "洪院长" }, { userId: 903, name: "蒋利坚" }];

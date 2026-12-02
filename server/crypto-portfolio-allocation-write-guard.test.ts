@@ -100,7 +100,7 @@ function setup(options: { symbol?: string; activation?: string; existing?: boole
     } else if (sql.startsWith('DELETE FROM ledger_stock_lot_participations')) state.participation = null;
     else if (sql.includes('UPDATE ledger_stock_lot_participations')) {
       Object.assign(state.participation, { allocated_quantity: params[0], remaining_quantity: params[1] });
-      if (params.length > 6 && params[5]) state.participation.start_date = params[6];
+      if (params.length > 6 && params[4]) state.participation.start_date = params[5];
     } else if (sql.includes('INSERT INTO ledger_stock_lot_participations')) state.participation = {
       ledger_id: params[0], category_id: params[1], allocated_quantity: params[4], remaining_quantity: params[5], start_date: params[7] };
     else if (sql.includes('INSERT INTO ledger_stock_lot_observations')) {
@@ -273,9 +273,55 @@ describe('真实handler写前数字币历史证据保护（完全离线，普通
     Object.assign(s.state.participation, { allocated_quantity: 0, remaining_quantity: 0 });
     await denied(s, () => s.allocation({ startDate: NEXT }));
   });
-  it.each(['allocation', 'observation'])('没有封存也禁止%s显式把开始日期倒填到已过截止日', async method => {
-    const s = setup(); await expect(s[method]({ startDate: OLD })).rejects.toThrow('不能通过当前分配回填');
+  it.each(['allocation', 'observation'] as const)('没有目标封存允许%s按填写的日期保存当前配置，实际审计不倒填', async method => {
+    now('15:12:00'); const s = setup(); const frozen = JSON.stringify(s.saved);
+    await s[method]({ startDate: OLD }); expect(s.tx.commit).toHaveBeenCalled();
+    expect(JSON.stringify(s.saved)).toBe(frozen);
+    const audit = JSON.parse(s.state.audits[0].slice('[当前分配变更] '.length));
+    expect(audit.effectiveAt).toBe(`${DAY}T07:12:00.000Z`); expect(audit.effectiveDate).toBe(NEXT);
+    expect(audit.before.participation.start_date).toBe(DAY);
+  });
+  it.each(['allocation', 'observation'] as const)('有目标封存仍禁止%s真正改到旧日期，并说明可保留原日期', async method => {
+    const s = setup(); s.saved.push(proof());
+    await expect(s[method]({ startDate: OLD })).rejects.toThrow('保留原日期可保存当前调整');
     expect(writes(s)).toHaveLength(0); expect(s.tx.rollback).toHaveBeenCalled();
+  });
+  it.each(['688633.SH', BTC])('12/2 15:12当天首次/100%/少量补配保留未变12/2日期，不重写今日与更早封存：%s', async symbol => {
+    now('15:12:00', '2026-12-02');
+    for (const existing of [false, true]) {
+      const s = setup({ symbol, existing, activation: '2026-12-02' });
+      s.target.actual_traded_at = s.target.opened_at = '2026-12-02 14:03:00';
+      s.target.registered_at = '2026-12-02 14:04:24';
+      s.source.actual_traded_at = s.target.actual_traded_at; s.source.registered_at = s.target.registered_at;
+      if (s.state.participation) Object.assign(s.state.participation, {
+        allocated_quantity: 0, remaining_quantity: 0, start_date: new Date('2026-12-02T00:00:00+08:00') });
+      const today = proof('2026-12-02', '2026-11-21'), payload = JSON.parse(today.payload);
+      payload.historyEvidence = { version: 1, lots: [{ id: 1 }], sales: [], closures: [], participations: [], observations: [] };
+      today.payload = JSON.stringify(payload); s.saved.push(proof('2026-11-29', '2026-11-21'), today);
+      const frozen = JSON.stringify(s.saved);
+      for (const quantity of [0.02, 0.78, 2]) await s.allocation({ quantity, startDate: '2026-12-02' });
+      expect(s.state.participation.remaining_quantity).toBe(2); expect(s.state.participation.start_date).toBe('2026-12-02');
+      expect(s.tx.commit).toHaveBeenCalledTimes(3); expect(JSON.stringify(s.saved)).toBe(frozen);
+      expect(s.state.audits).toHaveLength(3);
+      const audit = JSON.parse(s.state.audits[0].slice('[当前分配变更] '.length));
+      expect(audit.effectiveAt).toBe('2026-12-02T07:12:00.000Z'); expect(audit.effectiveDate).toBe('2026-12-03');
+      expect(s.sqls.filter(q => !q.sql.trimStart().startsWith('SELECT')).every(q => !/daily_snapshots|assigned_at\s*=/.test(q.sql))).toBe(true);
+    }
+  });
+  it('已有封存的MySQL Date未变12/2开始日期可保存当前少量调整', async () => {
+    now('15:12:00', '2026-12-02'); const s = setup({ activation: '2026-12-02' });
+    s.state.participation.start_date = new Date('2026-12-02T00:00:00+08:00');
+    s.saved.push(proof('2026-12-02', '2026-12-02')); const frozen = JSON.stringify(s.saved);
+    await s.allocation({ quantity: 0.25, startDate: '2026-12-02' });
+    expect(s.tx.commit).toHaveBeenCalled(); expect(JSON.stringify(s.saved)).toBe(frozen);
+  });
+  it('quantity=0不保存startDate，即使旧日期草稿不同也不是改期；封存字节不改', async () => {
+    const s = setup(); s.saved.push(proof()); const frozen = JSON.stringify(s.saved);
+    await s.allocation({ quantity: 0, startDate: OLD });
+    expect(s.state.participation).toBeNull(); expect(s.tx.commit).toHaveBeenCalled();
+    expect(JSON.stringify(s.saved)).toBe(frozen);
+    const empty = setup({ existing: false }); await empty.allocation({ quantity: 0, startDate: OLD });
+    expect(empty.state.participation).toBeNull(); expect(empty.tx.commit).toHaveBeenCalled();
   });
   it('实配容量超限与已卖出结算保护仍先拒绝，不产生审计写入', async () => {
     const capacity = setup(); await expect(capacity.allocation({ quantity: 3 })).rejects.toThrow('可分配股数不足');

@@ -5545,7 +5545,8 @@ export async function setStockLotParticipation(input: {
     const recheckCryptoHistory = await guardCryptoPortfolioAllocationWrite(tx, {
       ledgerId: access.ledgerId, categoryId: access.categoryId, lotId: input.lotId,
       symbol: String(lot.symbol), targetUserId: input.targetUserId,
-      requestedStartDate: specifiedStartDate, previousStartDate: normalizeStoredDate(existing?.start_date),
+      requestedStartDate: portfolioQuantityIsEmpty(lot.symbol, quantity) ? undefined : specifiedStartDate,
+      previousStartDate: normalizeStoredDate(existing?.start_date),
     });
     const auditScope = { ledgerId: access.ledgerId, categoryId: access.categoryId,
       lotId: input.lotId, targetUserId: input.targetUserId };

@@ -76,11 +76,6 @@ export async function guardCryptoPortfolioAllocationWrite(conn: any, scope: Writ
     while (true) {
       const latest = latestCryptoPortfolioSnapshotDate(new Date());
       if (latest === checkedLatest) return;
-      // A current edit is not authorization to invent an earlier participation
-      // epoch. Retaining the existing date is fine; changing it into an already
-      // elapsed cutoff is not, even if publication is missing for that date.
-      if (scope.requestedStartDate && scope.requestedStartDate !== scope.previousStartDate
-        && scope.requestedStartDate <= latest) throw new Error('不能通过当前分配回填已过截止的历史开始日期');
       let saved: any[];
       try {
         // Qualify the indexed DATE column: the formatted alias would filesort the wide JSON payload.
@@ -113,6 +108,15 @@ export async function guardCryptoPortfolioAllocationWrite(conn: any, scope: Writ
         const configured = (r: any) => Number(r.lotId) === scope.lotId && Number(r.userId) === scope.targetUserId;
         return history.participations.some(configured) || history.observations.some(configured);
       });
+      // A form's opening-day default is not a historical rewrite: a first or
+      // supplemental current configuration may retain the administrator's date.
+      // Actual assigned_at and before/after audit still establish when it changed;
+      // this path never publishes or replaces an old snapshot. Only a changed
+      // date on an already sealed target (or unprovable legacy target) is blocked.
+      if (hasSealedTargetDay && scope.requestedStartDate
+        && scope.requestedStartDate !== scope.previousStartDate && scope.requestedStartDate <= latest) {
+        throw new Error('该成员已有封存分配，不能将开始日期改到已过截止的历史日期；保留原日期可保存当前调整');
+      }
       if (activation && activation <= latest && hasSealedTargetDay) {
         const published = new Set(saved.map(row => row.snapshot_date));
         // Earlier days for OTHER lots are not evidence this lot ever existed.

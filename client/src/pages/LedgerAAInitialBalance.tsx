@@ -2543,7 +2543,8 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
               const priceChanged = quantity > 0 && Number.isFinite(effectiveEntryPrice) && effectiveEntryPrice > 0 && Math.abs(effectiveEntryPrice - savedEntryPrice) >= 0.00000001;
               const datesChanged = startDate !== savedStartDate || pauseDate !== savedPauseDate;
               const quantityChanged = Math.abs(quantity - previousQuantity) >= 0.00000001;
-              if (quantityChanged || priceChanged || datesChanged) {
+              // 零份额默认行没有参与日期可改；仍提交真实份额归零，不能让空行日期阻塞整批保存。
+              if (quantityChanged || (quantity > 0 && (priceChanged || datesChanged))) {
                 proposedRows.push({ targetUserId: Number(member.userId), quantity, previousQuantity, entryPrice: effectiveEntryPrice > 0 ? effectiveEntryPrice : undefined, startDate, pauseDate });
               }
             }
