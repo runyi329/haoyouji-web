@@ -348,21 +348,25 @@ describe("offline actual collection UI", () => {
   it.each([
     ["herbalife-protein-400g", "protein-400g", 240, [587, 163, 879, 1711], "AFXOsDAQpAvslefz.png"],
     ["herbalife-probiotic-1829", "probiotic-1829", 269, [663, 521, 667, 1087], "TfYBGwbRmmAKQDek.png"],
-  ] as const)("%s uses the transparent cutout only for the card while preserving official detail assets and measured bounds", (key, asset, price, bounds, cutout) => {
+  ] as const)("%s uses the transparent cutout only for the card while preserving official hero assets, expected detail images and measured bounds", (key, asset, price, bounds, cutout) => {
     const product = getMibanLimitedProduct(key)!;
     const base = `https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/${asset}`;
     const officialImages = [`${base}/01.jpg`, `${base}/02.jpg`, `${base}/03.${asset === "protein-400g" ? "jpg" : "png"}`, `${base}/04.${asset === "protein-400g" ? "jpg" : "png"}`];
+    const expectedDetailImages = key === "herbalife-probiotic-1829"
+      ? ["01-7e8619290743.jpg", "02-859ed1a7773c.jpg", "03-1f15b9dc12b8.jpg", "04-5360af7ae914.jpg", "05-0563441fc287.jpg", "06-7195ac7ab551.jpg", "07-eefd8ed91bb3.jpg", "08-f77a44cc6011.jpg", "09-86eac0367b78.jpg"]
+        .map(file => `${base}/user-probiotic-20261202/${file}`)
+      : officialImages;
     const measurement = herbalifeListImageBounds[key];
 
     expect(product.card.image).toBe(`https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/${cutout}`);
     expect(product.detail.productImage).toBe(officialImages[0]);
     expect(product.detail.heroImages).toEqual(officialImages.slice(0, 2));
-    expect(product.detail.detailImages).toEqual(officialImages);
+    expect(product.detail.detailImages).toEqual(expectedDetailImages);
     expect(product.detail.detailImages).not.toContain(product.card.image);
     expect(product.skus).toHaveLength(1);
     expect(product.skus[0].image).toBe(officialImages[0]);
     expect(product.skus[0].heroImages).toEqual([officialImages[0]]);
-    expect(product.skus[0].detailImages).toEqual(officialImages);
+    expect(product.skus[0].detailImages).toEqual(expectedDetailImages);
     expect(product.skus[0].priceCny).toBe(price);
     expect(measurement).toEqual({ width: 2048, height: 2048, bounds });
   });

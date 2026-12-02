@@ -364,6 +364,19 @@ const HERBALIFE_GARDEN9_USER_DETAIL_IMAGES = [
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/06-6fdf47771d78.png",
 ];
 
+// User-supplied probiotic posters: preserve all nine originals and their supplied order.
+const HERBALIFE_PROBIOTIC_USER_DETAIL_IMAGES = [
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/01-7e8619290743.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/02-859ed1a7773c.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/03-1f15b9dc12b8.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/04-5360af7ae914.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/05-0563441fc287.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/06-7195ac7ab551.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/07-eefd8ed91bb3.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/08-f77a44cc6011.jpg",
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/09-86eac0367b78.jpg",
+];
+
 type HerbalifeNewConfig = {
   key: string;
   title: string;
@@ -392,7 +405,8 @@ const HERBALIFE_LIST_CARD_IMAGE_OVERRIDES: Partial<Record<HerbalifeNewConfig["as
 
 function createHerbalifeNewProduct(config: HerbalifeNewConfig): LimitedProduct {
   const images = [...HERBALIFE_NEW_PRODUCT_IMAGES[config.asset]];
-  const detailImages = config.detailImages ?? images;
+  const detailImages = config.detailImages ?? (config.key === "herbalife-probiotic-1829" ? HERBALIFE_PROBIOTIC_USER_DETAIL_IMAGES : images);
+  const detailImagesCaption = config.detailImagesCaption ?? (config.key === "herbalife-probiotic-1829" ? "以下图文由商家提供，实际商品信息以实物标签为准。" : "以下图片依据康宝莱中国官网公开商品资料整理，实际包装以到货实物为准。");
   return {
     key: config.key,
     status: "on_sale",
@@ -414,7 +428,7 @@ function createHerbalifeNewProduct(config: HerbalifeNewConfig): LimitedProduct {
       skuSelectionLabel: config.selectionLabel ?? "规格",
       heroImages: images.slice(0, 2),
       detailImages,
-      detailImagesCaption: config.detailImagesCaption ?? "以下图片依据康宝莱中国官网公开商品资料整理，实际包装以到货实物为准。",
+      detailImagesCaption,
       productImage: images[0],
       sourceNote: config.sourceNote ?? "商品规格、价格与用法依据康宝莱中国官网公开资料整理；实际包装以到货实物为准。",
       description: config.description,
