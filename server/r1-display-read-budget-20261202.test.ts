@@ -22,6 +22,22 @@ describe('R1 display-only live quote wait budget', () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(await pending).toBeNull();
   });
+  it('reads already captured fresh symbols only at the deadline, without cancelling a slow neighbor', async () => {
+    vi.useFakeTimers();
+    let captured: Record<string, number> = {};
+    const peek = vi.fn(() => ({ ...captured }));
+    const pending = readWithinDisplayBudget(new Promise<Record<string, number>>(() => undefined), {}, 3000, peek);
+    await vi.advanceTimersByTimeAsync(2000); captured = { BTC: 17 };
+    expect(peek).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await pending).toEqual({ BTC: 17 });
+    expect(peek).toHaveBeenCalledTimes(1); expect(vi.getTimerCount()).toBe(0);
+  });
+  it('does not consult deadline evidence when the complete read is already ready', async () => {
+    vi.useFakeTimers(); const peek = vi.fn(() => ({ BTC: 99 }));
+    expect(await readWithinDisplayBudget(Promise.resolve({ BTC: 17 }), {}, 3000, peek)).toEqual({ BTC: 17 });
+    expect(peek).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
+  });
   it('late shared capture still completes for another reader', async () => {
     vi.useFakeTimers();
     let finish!: (value: number) => void;
@@ -50,7 +66,7 @@ describe('R1 display-only live quote wait budget', () => {
   });
   it('keeps unknowns and snapshot queries outside the display deadline', () => {
     const s=source(), build=s.slice(s.indexOf('async function buildPortfolio'),s.indexOf('type StockLotDownsideAccessInput'));
-    expect(build).toContain('live(getLiveCryptoQuotes(symbols), {})');
+    expect(build).toContain('live(getLiveCryptoQuotes(symbols), {}, () => getCachedLiveCryptoQuotes(symbols))');
     expect(build).toContain('live(readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)), null)');
     expect(build).toContain('live(readLiveUsdCnyRate(), 0)');
     expect(build).toContain('await getLatestDailySnapshots(categoryId)');

@@ -141,6 +141,7 @@ async function readHistory(conn: any, categoryId: number, knownRules?: readonly 
   const [saleRows] = await conn.execute(`SELECT a.lot_id,e.id AS sell_event_id,a.quantity,e.execution_price,e.quantity AS event_quantity,e.transaction_fee,l.symbol,
     DATE_FORMAT(e.actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at,
     DATE_FORMAT(e.server_registered_at,'%Y-%m-%d %H:%i:%s') AS registered_at,
+    DATE_FORMAT(a.created_at,'%Y-%m-%d %H:%i:%s') AS allocated_at,
     DATE_FORMAT(e.settlement_effective_date,'%Y-%m-%d') AS effective_date
     FROM ledger_stock_event_lot_allocations a INNER JOIN ledger_stock_events e ON e.id=a.event_id
       AND e.status='active' AND e.event_type IN ('reduce','sell')
@@ -151,7 +152,7 @@ async function readHistory(conn: any, categoryId: number, knownRules?: readonly 
     salePrice: sourceNumber(row.execution_price), transactionFee: row.transaction_fee == null ? null : sourceNumber(row.transaction_fee),
     eventQuantity: sourceNumber(row.event_quantity), closeDate: sourceDate(row, row.symbol), eventId: Number(row.sell_event_id),
     countedSalePrice: countedSalePrice(Number(row.lot_id), Number(row.sell_event_id), sourceNumber(row.execution_price)),
-    soldAt: wallIso(row.actual_traded_at) ?? undefined }));
+    soldAt: wallIso(row.actual_traded_at) ?? undefined, registeredAt: wallIso(row.registered_at), allocatedAt: wallIso(row.allocated_at) }));
   const [participationRows] = await conn.execute(`SELECT p.id,p.lot_id,p.user_id,p.allocated_quantity,p.remaining_quantity,p.entry_price,
     DATE_FORMAT(p.start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(p.pause_date,'%Y-%m-%d') AS pause_date,
     DATE_FORMAT(p.assigned_at,'%Y-%m-%d %H:%i:%s') AS assigned_at,DATE_FORMAT(p.updated_at,'%Y-%m-%d %H:%i:%s') AS updated_at
@@ -165,6 +166,7 @@ async function readHistory(conn: any, categoryId: number, knownRules?: readonly 
   const [closureRows] = await conn.execute(`SELECT c.participation_id,c.sell_event_id,p.lot_id,c.quantity,c.sale_price,l.symbol,
     DATE_FORMAT(e.actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at,
     DATE_FORMAT(e.server_registered_at,'%Y-%m-%d %H:%i:%s') AS registered_at,
+    DATE_FORMAT(c.closed_at,'%Y-%m-%d %H:%i:%s') AS recorded_at,
     DATE_FORMAT(e.settlement_effective_date,'%Y-%m-%d') AS effective_date
     FROM ledger_stock_participation_closures c INNER JOIN ledger_stock_lot_participations p ON p.id=c.participation_id
     INNER JOIN ledger_stock_lots l ON l.id=p.lot_id AND l.ledger_id=p.ledger_id AND l.category_id=p.category_id
@@ -173,7 +175,7 @@ async function readHistory(conn: any, categoryId: number, knownRules?: readonly 
   const closures: CryptoCalendarClosure[] = closureRows.map((row: any) => ({ participationId: Number(row.participation_id),
     quantity: sourceNumber(row.quantity), salePrice: sourceNumber(row.sale_price), closeDate: sourceDate(row, row.symbol),
     eventId: Number(row.sell_event_id), countedSalePrice: countedSalePrice(Number(row.lot_id), Number(row.sell_event_id), sourceNumber(row.sale_price)),
-    soldAt: wallIso(row.actual_traded_at) ?? undefined }));
+    soldAt: wallIso(row.actual_traded_at) ?? undefined, registeredAt: wallIso(row.registered_at), recordedAt: wallIso(row.recorded_at) }));
   let observations: CryptoCalendarObservation[] = [];
   try {
     const [observationRows] = await conn.execute(`SELECT o.lot_id,o.user_id,o.quantity,o.entry_price,
@@ -222,10 +224,11 @@ async function savedCryptoStockAnchor(conn: any, categoryId: number, anchor: str
     // The latest earlier immutable row may carry those EXACT symbol/date proofs only;
     // it must never supply this day's stock anchor, FX, daily baseline or crypto close.
     if (!rows.length && pauseRequests.length) {
+      // Qualify the indexed DATE column: the formatted alias filesorts wide JSON rows.
       const [earlier] = await conn.execute(`SELECT ledger_id,category_id,policy_version,
         DATE_FORMAT(snapshot_date,'%Y-%m-%d') AS snapshot_date,payload FROM ledger_crypto_portfolio_daily_snapshots
         WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date<?
-        ORDER BY snapshot_date DESC LIMIT 1`, [LEDGER_ID, categoryId, POLICY, anchor]);
+        ORDER BY ledger_crypto_portfolio_daily_snapshots.snapshot_date DESC LIMIT 1`, [LEDGER_ID, categoryId, POLICY, anchor]);
       const sourceDate = earlier[0]?.snapshot_date;
       if (isStockSessionDate(sourceDate) && sourceDate < anchor) evidence.pauseQuotes = readCryptoPublishedPauseQuotes(
         earlier, { ledgerId: LEDGER_ID, categoryId, anchor: sourceDate }, pauseRequests);
@@ -330,6 +333,19 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
       const { activationDate, persistedActivation } = await readActivationState(tx, categoryId);
       if (!activationDate || snapshotDate < activationDate) { await tx.rollback(); started = false; result.skipped++; continue; }
       const history = await readHistory(tx, categoryId), dates = cryptoPortfolioStockAnchor(snapshotDate);
+      let allocationHistoryAnchor: CryptoPortfolioDailyPayload | null = null;
+      if (history.participations.some(p => Date.parse(p.updatedAt ?? '') >= cryptoPortfolioCutoffAt(snapshotDate).getTime())) {
+        const [earlier] = await tx.execute(`SELECT ledger_id,category_id,policy_version,
+          DATE_FORMAT(snapshot_date,'%Y-%m-%d') AS snapshot_date,payload FROM ledger_crypto_portfolio_daily_snapshots
+          WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date<?
+          ORDER BY ledger_crypto_portfolio_daily_snapshots.snapshot_date DESC LIMIT 1`, [LEDGER_ID, categoryId, POLICY, snapshotDate]);
+        if (earlier.length === 1 && Number(earlier[0].ledger_id) === LEDGER_ID && Number(earlier[0].category_id) === categoryId
+          && earlier[0].policy_version === POLICY && isStockSessionDate(earlier[0].snapshot_date) && earlier[0].snapshot_date < snapshotDate) {
+          const saved = decodePayload(earlier[0].payload, categoryId, earlier[0].snapshot_date);
+          // A repaired prior day retains the original sealed economic proof, not a fake old timestamp.
+          allocationHistoryAnchor = saved.historyEvidence?.allocationHistoryAnchor ?? saved;
+        }
+      }
       if (!dates) throw new Error('missing_stock_anchor');
       const pauseRequests = [...history.participations, ...history.observations].flatMap(item => {
         if (!item.pauseDate || !isStockSessionDate(item.pauseDate)) return [];
@@ -399,7 +415,7 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
       const baseline = snapshotDate === activationDate && !previous && !retroBeforeActivation
         ? await legacyBaseline(tx, categoryId, activationDate, history, stockProofs) : null;
       const payload = buildCryptoPortfolioDailyPayload({ categoryId, snapshotDate, activationDate, persistedActivation, now: new Date(),
-        ...history, quotes, usdtFx, usdFx, previous, baseline, captureHistoryEvidence: true });
+        ...history, allocationHistoryAnchor, quotes, usdtFx, usdFx, previous, baseline, captureHistoryEvidence: true });
       const failure = cryptoPortfolioPublicationFailure(payload);
       if (failure) throw Object.assign(new Error(failure.reason), { missingSymbols: failure.missingSymbols });
       const [insert] = await tx.execute(`INSERT IGNORE INTO ledger_crypto_portfolio_daily_snapshots

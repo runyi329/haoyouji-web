@@ -29,6 +29,7 @@ export type CryptoCalendarSale = {
   /** Independent frozen global valuation. salePrice remains the real execution price. */
   countedSalePrice?: number;
   soldAt?: string;
+  registeredAt?: string | null; allocatedAt?: string | null;
 };
 export type CryptoCalendarParticipation = {
   id: number; lotId: number; userId: number; allocatedQuantity: number; remainingQuantity: number;
@@ -36,12 +37,21 @@ export type CryptoCalendarParticipation = {
   assignedAt: string | null; updatedAt: string | null;
   entryAt?: string;
 };
+/** Identifiers and guard classification only; never amounts, credentials or timestamp rewinds. */
+export type CryptoPortfolioHistoryGap = {
+  scope: 'member' | 'observation'; userId: number; lotId: number; participationId?: number;
+  guard: 'missing_registration_time' | 'post_cutoff_configuration' | 'quantity_conservation';
+};
+function historyGapError(reason: string, historyGap: CryptoPortfolioHistoryGap): Error {
+  return Object.assign(new Error(reason), { historyGap });
+}
 export type CryptoCalendarClosure = {
   participationId: number; quantity: number; salePrice: number; closeDate: string | null;
   eventId?: number;
   /** Frozen GLOBAL counted price, before subtracting this member's entry carry. */
   countedSalePrice?: number;
   soldAt?: string;
+  registeredAt?: string | null; recordedAt?: string | null;
 };
 export type CryptoCalendarObservation = {
   lotId: number; userId: number; quantity: number; entryPrice: number;
@@ -80,6 +90,8 @@ export type CryptoCalendarHistoryEvidence = {
   version: 1; lots: readonly CryptoCalendarLot[]; sales: readonly CryptoCalendarSale[];
   participations: readonly CryptoCalendarParticipation[]; closures: readonly CryptoCalendarClosure[];
   observations: readonly CryptoCalendarObservation[];
+  /** Original sealed proof for closure-only late updates; actual current timestamps stay untouched. */
+  allocationHistoryAnchor?: CryptoPortfolioDailyPayload | null;
 };
 export type CryptoCalendarHistory = Omit<CryptoCalendarHistoryEvidence, 'version'> & {
   userTagDownsideOverrides?: readonly UserTagDownsideOverride[];
@@ -108,6 +120,7 @@ export type CryptoCalendarInput = {
   historicalQuotes?: readonly CryptoCalendarQuote[];
   /** New publication only; the revaluation pipeline never replaces this evidence. */
   captureHistoryEvidence?: boolean;
+  allocationHistoryAnchor?: CryptoPortfolioDailyPayload | null;
 };
 
 export function cryptoPortfolioStockAnchor(date: string): { A: string; US: string; CRYPTO: string } | null {
@@ -163,6 +176,72 @@ const finite = (n: number) => Number.isFinite(n);
 const tolerance = (n: number) => Math.max(1e-12, Math.abs(n) * Number.EPSILON * 8);
 const validQuantity = (symbol: string, n: number, zero = false) => finite(n) && n >= 0
   && (zero && n === 0 || (parsePortfolioInstrument(symbol)?.market === 'CRYPTO' ? isValidCryptoPortfolioQuantity(n) : n > 0));
+
+/** A later real sale changes remaining/updatedAt, not the original allocation economics.
+ * Only a prior immutable full-scope publication PLUS exact additional closure evidence can
+ * prove that distinction. No arbitrary timestamp rewind, current-price/FX fallback or amount
+ * repair. Equality alone is insufficient; every extra closure needs its real sale registration,
+ * allocation and record times after THIS target cutoff, with exact quantity conservation.
+ */
+export function cryptoPortfolioClosureOnlyHistoryVerified(input: CryptoCalendarInput, p: CryptoCalendarParticipation): boolean {
+  const anchor = input.allocationHistoryAnchor, cutoff = cryptoPortfolioCutoffAt(input.snapshotDate).getTime();
+  if (!anchor || anchor.ledgerId !== 37 || anchor.categoryId !== input.categoryId
+    || anchor.policyVersion !== CRYPTO_PORTFOLIO_POLICY_VERSION || anchor.activationDate !== input.activationDate
+    || !isStockSessionDate(anchor.snapshotDate) || anchor.snapshotDate >= input.snapshotDate
+    || !anchor.historyEvidence || anchor.historyEvidence.version !== 1
+    || cryptoPortfolioPublicationFailure(anchor) !== null
+    || !finite(Date.parse(anchor.publishedAt)) || Date.parse(anchor.publishedAt) < cryptoPortfolioCutoffAt(anchor.snapshotDate).getTime()
+    || Date.parse(anchor.publishedAt) >= cutoff) return false;
+  const evidence = anchor.historyEvidence, oldRows = evidence.participations.filter(row => row.id === p.id);
+  if (oldRows.length !== 1) return false;
+  const old = oldRows[0];
+  if (!['id', 'lotId', 'userId', 'allocatedQuantity', 'entryPrice', 'startDate', 'pauseDate', 'assignedAt', 'entryAt'].every(key =>
+    old[key as keyof CryptoCalendarParticipation] === p[key as keyof CryptoCalendarParticipation])
+    || !finite(Date.parse(old.assignedAt ?? '')) || !finite(Date.parse(old.updatedAt ?? ''))
+    || Date.parse(old.assignedAt!) >= cutoff || Date.parse(old.updatedAt!) >= cutoff
+    || Date.parse(old.updatedAt!) > Date.parse(anchor.publishedAt)
+    || !finite(p.remainingQuantity) || p.remainingQuantity < 0 || !finite(old.remainingQuantity)
+    || old.remainingQuantity <= p.remainingQuantity || !finite(Date.parse(p.updatedAt ?? ''))) return false;
+  const oldLots = evidence.lots.filter(lot => lot.id === p.lotId), currentLots = input.lots.filter(lot => lot.id === p.lotId);
+  if (oldLots.length !== 1 || currentLots.length !== 1 || !['id', 'symbol', 'initialQuantity', 'unitCost', 'openingFee', 'openedDate', 'actualTradedAt', 'registeredAt'].every(key =>
+    oldLots[0][key as keyof CryptoCalendarLot] === currentLots[0][key as keyof CryptoCalendarLot])) return false;
+  const symbol = currentLots[0].symbol;
+  const oldClosed = evidence.closures.filter(c => c.participationId === p.id);
+  const currentClosed = input.closures.filter(c => c.participationId === p.id);
+  const key = (c: CryptoCalendarClosure) => c.eventId;
+  if ([...oldClosed, ...currentClosed].some(c => !Number.isSafeInteger(key(c)) || key(c)! <= 0)
+    || new Set(oldClosed.map(key)).size !== oldClosed.length || new Set(currentClosed.map(key)).size !== currentClosed.length) return false;
+  for (const c of oldClosed) {
+    const saved = currentClosed.find(row => key(row) === key(c));
+    if (!saved || !['participationId', 'eventId', 'quantity', 'salePrice', 'closeDate', 'soldAt', 'countedSalePrice'].every(field =>
+      c[field as keyof CryptoCalendarClosure] === saved[field as keyof CryptoCalendarClosure])) return false;
+  }
+  const extra = currentClosed.filter(c => !oldClosed.some(old => key(old) === key(c)));
+  if (!extra.length) return false;
+  let latestRecord = 0;
+  for (const c of extra) {
+    const sales = input.sales.filter(s => s.lotId === p.lotId && s.eventId === c.eventId);
+    if (sales.length !== 1) return false;
+    const sale = sales[0], sold = Date.parse(c.soldAt ?? ''), registered = Date.parse(c.registeredAt ?? '');
+    const recorded = Date.parse(c.recordedAt ?? ''), allocated = Date.parse(sale.allocatedAt ?? '');
+    if (!validQuantity(symbol, c.quantity) || !finite(c.salePrice) || c.salePrice <= 0
+      || ![sold, registered, recorded, allocated].every(t => finite(t) && t >= cutoff && t <= (input.now?.getTime() ?? Date.now()))
+      || registered < sold || recorded < sold || allocated < sold
+      || sale.soldAt !== c.soldAt || sale.registeredAt !== c.registeredAt
+      || sale.closeDate !== c.closeDate || sale.salePrice !== c.salePrice || sale.quantity < c.quantity
+      || !finite(sale.quantity) || !finite(sale.eventQuantity) || sale.quantity > sale.eventQuantity
+      || !c.closeDate || !isStockSessionDate(c.closeDate) || c.closeDate <= input.snapshotDate) return false;
+    const eventClosures = input.closures.filter(row => row.eventId === c.eventId && input.participations.some(part => part.id === row.participationId && part.lotId === p.lotId));
+    if (eventClosures.some(row => !validQuantity(symbol, row.quantity) || row.salePrice !== sale.salePrice)
+      || eventClosures.reduce((n, row) => n + row.quantity, 0) > sale.quantity + tolerance(sale.quantity)) return false;
+    latestRecord = Math.max(latestRecord, recorded);
+  }
+  const oldSum = oldClosed.reduce((n, c) => n + c.quantity, 0), extraSum = extra.reduce((n, c) => n + c.quantity, 0);
+  return Math.abs(old.remainingQuantity + oldSum - old.allocatedQuantity) <= tolerance(old.allocatedQuantity)
+    && Math.abs(p.remainingQuantity + oldSum + extraSum - p.allocatedQuantity) <= tolerance(p.allocatedQuantity)
+    && Math.abs(old.remainingQuantity - extraSum - p.remainingQuantity) <= tolerance(p.allocatedQuantity)
+    && latestRecord === Date.parse(p.updatedAt!);
+}
 
 export function pendingCryptoCalendarSnapshot(date: string, reason = 'unpublished_daily_snapshot'): MemberCalendarSnapshot {
   const sourceDates = cryptoPortfolioStockAnchor(date) ?? { A: '', US: '', CRYPTO: date };
@@ -423,20 +502,22 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
       if (lot.openedDate! > cutoff) continue;
       const assignedAt = Date.parse(p.assignedAt ?? ''), updatedAt = Date.parse(p.updatedAt ?? '');
       const publicationCutoff = cryptoPortfolioCutoffAt(date).getTime();
-      if (!finite(assignedAt) || !finite(updatedAt)) throw new Error('unverifiable_allocation_history');
+      const gap = { scope: 'member' as const, userId, lotId: p.lotId, participationId: p.id };
+      if (!finite(assignedAt) || !finite(updatedAt)) throw historyGapError('unverifiable_allocation_history', { ...gap, guard: 'missing_registration_time' });
       // A row genuinely first created after this cutoff and starting in the
       // future never belonged to this historical day. An OLD row whose start
       // was subsequently moved forward must still fail the timestamp guard.
       if (start > businessDate && assignedAt >= publicationCutoff && updatedAt >= assignedAt) continue;
       // Mutable source rows edited after the historical publication cutoff cannot reconstruct that day.
-      if (assignedAt >= publicationCutoff || updatedAt >= publicationCutoff) throw new Error('unverifiable_allocation_history');
+      if (assignedAt >= publicationCutoff || updatedAt >= publicationCutoff && !cryptoPortfolioClosureOnlyHistoryVerified(input, p))
+        throw historyGapError('unverifiable_allocation_history', { ...gap, guard: 'post_cutoff_configuration' });
       if (start > businessDate) continue;
       const asOf = p.pauseDate && p.pauseDate < cutoff ? p.pauseDate : cutoff;
       const closures = input.closures.filter(c => c.participationId === p.id);
       if (closures.some(c => !c.closeDate || !isStockSessionDate(c.closeDate) || !validQuantity(lot.symbol, c.quantity)
         || !finite(c.salePrice) || c.salePrice <= 0)) throw new Error('invalid_closure_history');
       const allClosed = closures.reduce((n, c) => n + c.quantity, 0);
-      if (Math.abs(p.remainingQuantity + allClosed - p.allocatedQuantity) > tolerance(p.allocatedQuantity)) throw new Error('unverifiable_allocation_history');
+      if (Math.abs(p.remainingQuantity + allClosed - p.allocatedQuantity) > tolerance(p.allocatedQuantity)) throw historyGapError('unverifiable_allocation_history', { ...gap, guard: 'quantity_conservation' });
       const closed = closures.filter(c => c.closeDate! <= asOf);
       const rawQuantity = p.allocatedQuantity - closed.reduce((n, c) => n + c.quantity, 0);
       const quantity = parsePortfolioInstrument(lot.symbol)!.market === 'CRYPTO' ? Math.round(rawQuantity * 1e8) / 1e8 : rawQuantity;
@@ -463,9 +544,10 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
       if (lot.openedDate! > cutoff) continue;
       const assignedAt = Date.parse(o.assignedAt ?? ''), updatedAt = Date.parse(o.updatedAt ?? '');
       const publicationCutoff = cryptoPortfolioCutoffAt(date).getTime();
-      if (!finite(assignedAt) || !finite(updatedAt)) throw new Error('unverifiable_observation_history');
+      const gap = { scope: 'observation' as const, userId, lotId: o.lotId };
+      if (!finite(assignedAt) || !finite(updatedAt)) throw historyGapError('unverifiable_observation_history', { ...gap, guard: 'missing_registration_time' });
       if (o.startDate > businessDate && assignedAt >= publicationCutoff && updatedAt >= assignedAt) continue;
-      if (assignedAt >= publicationCutoff || updatedAt >= publicationCutoff) throw new Error('unverifiable_observation_history');
+      if (assignedAt >= publicationCutoff || updatedAt >= publicationCutoff) throw historyGapError('unverifiable_observation_history', { ...gap, guard: 'post_cutoff_configuration' });
       if (o.startDate > businessDate || o.quantity === 0) continue;
       const asOf = o.pauseDate && o.pauseDate < cutoff ? o.pauseDate : cutoff;
       const sales = (salesByLot.get(lot.id) ?? []).filter(s => s.closeDate! <= asOf);
@@ -486,7 +568,8 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
   return { ledgerId: 37, categoryId: input.categoryId, snapshotDate: date, policyVersion: CRYPTO_PORTFOLIO_POLICY_VERSION,
     activationDate: input.activationDate, total, members, observations, quotes: [...Array.from(input.quotes)], fx: { usdt: input.usdtFx, usd: input.usdFx }, publishedAt: now.toISOString(),
     ...(input.captureHistoryEvidence ? { historyEvidence: JSON.parse(JSON.stringify({ version: 1, lots: input.lots,
-      sales: input.sales, participations: input.participations, closures: input.closures, observations: input.observations ?? [] })) } : {}) };
+      sales: input.sales, participations: input.participations, closures: input.closures, observations: input.observations ?? [],
+      ...(input.allocationHistoryAnchor ? { allocationHistoryAnchor: input.allocationHistoryAnchor } : {}) })) } : {}) };
 }
 
 /** Same all-scope publication gate, usable in an offline dry-run without importing the publisher.
@@ -611,6 +694,7 @@ function* revalueCryptoPortfolioDailyPayloadSteps(input: CryptoPortfolioRevaluat
         policyVersion: original.policyVersion, activationDate: original.activationDate, snapshotDate: date },
       now: new Date(original.publishedAt), lots: evidence.lots, sales: evidence.sales, quotes: original.quotes,
       historicalQuotes: rawQuotes, closures: evidence.closures, usdtFx: original.fx.usdt, usdFx: original.fx.usd,
+      allocationHistoryAnchor: evidence.allocationHistoryAnchor,
       userTagDownsideOverrides: overrides,
       downsideRules: resolvedRules, downsideMemberEpochs: input.history.downsideMemberEpochs,
       previous: payloads.at(-1) ?? null,
@@ -640,7 +724,9 @@ function* revalueCryptoPortfolioDailyPayloadSteps(input: CryptoPortfolioRevaluat
     const badMemberIds = new Set(evidence.participations.filter(p => {
       const assigned = Date.parse(p.assignedAt ?? ''), updated = Date.parse(p.updatedAt ?? '');
       const trulyFuture = outsideHistoricalDay(p.lotId, p.startDate, assigned, updated);
-      return !trulyFuture && (!finite(assigned) || !finite(updated) || assigned >= cutoff || updated >= cutoff);
+      const closureOnly = updated >= cutoff && cryptoPortfolioClosureOnlyHistoryVerified({ ...common, participations: evidence.participations,
+        observations: evidence.observations ?? [] }, p);
+      return !trulyFuture && (!finite(assigned) || !finite(updated) || assigned >= cutoff || updated >= cutoff && !closureOnly);
     }).map(p => p.userId));
     const badObserverIds = new Set((evidence.observations ?? []).filter(o => {
       const assigned = Date.parse(o.assignedAt ?? ''), updated = Date.parse(o.updatedAt ?? '');

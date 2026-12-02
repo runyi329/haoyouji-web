@@ -125,7 +125,7 @@ type Scenario = { capture?: boolean; missingRegistration?: boolean; unknownUpdat
 type SqlCall = { sql: string; params: unknown[] };
 const isSalesProof = (sql: string) => /^SELECT a\.event_id,a\.lot_id,/.test(sql);
 const isClosuresProof = (sql: string) => /^SELECT c\.participation_id,c\.sell_event_id,/.test(sql)
-  && sql.includes('c.closed_at');
+  && !/^SELECT c\.participation_id,c\.sell_event_id,p\.lot_id,/.test(sql) && sql.includes('c.closed_at');
 
 function database(options: Scenario = {}) {
   const originals: CryptoPortfolioDailyPayload[] = [];

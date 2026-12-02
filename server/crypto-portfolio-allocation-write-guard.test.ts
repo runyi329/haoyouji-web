@@ -7,7 +7,8 @@ import * as observations from '../shared/stock-observation-portfolio';
 import { selectStockLotDownsideRule } from '../shared/stock-lot-downside';
 import { readTagVisible } from '../shared/tag-visibility';
 import { CRYPTO_PORTFOLIO_POLICY_VERSION as POLICY } from '../shared/crypto-portfolio-policy';
-import { guardCryptoPortfolioAllocationWrite, CRYPTO_ALLOCATION_HISTORY_PENDING as PENDING } from './crypto-portfolio-allocation-write-guard';
+import { guardCryptoPortfolioAllocationWrite, CRYPTO_ALLOCATION_HISTORY_PENDING as PENDING,
+  readCryptoPortfolioAllocationAuditState, appendCryptoPortfolioAllocationAudit } from './crypto-portfolio-allocation-write-guard';
 
 const DAY = '2026-11-16', PREV = '2026-11-15', OLD = '2026-11-14', NEXT = '2026-11-17';
 const BTC = 'CRYPTO:BTC-USDT';
@@ -54,10 +55,11 @@ function setup(options: { symbol?: string; activation?: string; existing?: boole
   const lot = { id: 1, symbol, unit_cost: 100, initial_quantity: 2, opened_at: `${activation} 14:00:00` };
   const source = { id: 1, symbol: BTC, ledger_id: 37, category_id: 81, effective_date: activation,
     actual_traded_at: `${activation} 14:00:00`, registered_at: `${activation} 14:00:01` };
+  const target = { ...source, symbol, opened_at: lot.opened_at };
   const state: any = { participation: options.existing === false ? null : { id: 10, ledger_id: 37, category_id: 81,
     allocated_quantity: 1, remaining_quantity: 1, entry_price: 100, start_date: activation, pause_date: null, closure_count: 0 },
     observation: options.observation ? { ledger_id: 37, category_id: 81, enabled: 1, quantity: 1,
-      entry_price: 100, start_date: activation, pause_date: null } : null };
+      entry_price: 100, start_date: activation, pause_date: null } : null, audits: [] };
   const saved: any[] = [], sqls: Array<{ sql: string; params: any[]; tx: boolean }> = [];
   let snapshot: any, active = false;
   const execute = (tx: boolean) => vi.fn(async (sql: string, params: any[] = []) => {
@@ -84,13 +86,18 @@ function setup(options: { symbol?: string; activation?: string; existing?: boole
       return [result];
     }
     if (sql.includes('FROM ledger_members')) return [[{ userId: 99 }]];
+    if (sql.includes('WHERE l.id=? AND l.ledger_id=? AND l.category_id=?')) {
+      expect(params).toEqual([1, 37, 81]); return [[target]];
+    }
     if (sql.includes('FROM ledger_stock_lots l')) { expect(sql).toContain('FOR UPDATE'); return [[lot]]; }
     if (sql.includes('globally_sold_quantity')) return [[{ globally_sold_quantity: 0 }]];
     if (sql.includes('SUM(remaining_quantity)')) return [[{ allocated_quantity: 0 }]];
     if (sql.includes('FROM ledger_stock_lot_observations')) return [state.observation ? [{ ...state.observation }] : []];
     if (sql.trimStart().startsWith('SELECT') && sql.includes('FROM ledger_stock_lot_participations')) return [state.participation ? [{ ...state.participation }] : []];
     if (options.failAt === 'write') throw new Error('write failed');
-    if (sql.startsWith('DELETE FROM ledger_stock_lot_participations')) state.participation = null;
+    if (sql.includes('INSERT INTO ledger_stock_events')) {
+      expect(sql).toContain("'note'"); state.audits.push(params[5]);
+    } else if (sql.startsWith('DELETE FROM ledger_stock_lot_participations')) state.participation = null;
     else if (sql.includes('UPDATE ledger_stock_lot_participations')) {
       Object.assign(state.participation, { allocated_quantity: params[0], remaining_quantity: params[1] });
       if (params.length > 6 && params[5]) state.participation.start_date = params[6];
@@ -108,7 +115,8 @@ function setup(options: { symbol?: string; activation?: string; existing?: boole
     commit: vi.fn(async () => { if (options.failAt === 'commit') throw new Error('commit failed'); active = false; }),
     rollback: vi.fn(async () => { Object.assign(state, snapshot); active = false; }), release: vi.fn() };
   const invalidate = vi.fn();
-  const handlers = actualHandlers({ ...instruments, ...observations, guardCryptoPortfolioAllocationWrite, readTagVisible, isLedger37FullManager,
+  const handlers = actualHandlers({ ...instruments, ...observations, guardCryptoPortfolioAllocationWrite,
+    readCryptoPortfolioAllocationAuditState, appendCryptoPortfolioAllocationAudit, readTagVisible, isLedger37FullManager,
     STOCK_LEDGER_ID: 37, EPSILON: 1e-8, ensureLedgerStockPortfolioTables: vi.fn(),
     getDbConnection: vi.fn(async () => { if (active) throw new Error('extra connection under lock'); return read; }),
     selectStockLotDownsideRule, readStockLotDownsideRules: vi.fn(async (conn: any, ledgerId: number, categoryId: number, fresh: boolean) => {
@@ -116,7 +124,7 @@ function setup(options: { symbol?: string; activation?: string; existing?: boole
       return []; // Offline fixture: no active downside rule; never import the DB-backed rule reader.
     }),
     getDbTransactionConnection: vi.fn(async () => tx), invalidateMemberStockReadCaches: invalidate });
-  return { state, saved, source, tx, sqls, invalidate, read,
+  return { state, saved, source, target, tx, sqls, invalidate, read,
     allocation: (patch: any = {}) => handlers.setStockLotParticipation({ ...input, quantity: 0.5, ...patch }),
     observation: (patch: any = {}) => handlers.setStockLotObservation({ ...input, enabled: true, quantity: 1, ...patch }) };
 }
@@ -138,15 +146,20 @@ describe('真实handler写前数字币历史证据保护（完全离线，普通
   it('截止前当日允许观察释放未结算余量', async () => {
     now('15:04:59.999'); const s = setup(); await s.observation(); expect(s.state.participation.remaining_quantity).toBe(0);
   });
-  it.each(['15:05:00.000', '15:05:00.001', '16:00:00'])('截止%s缺当日证据拒绝删除并保留当前行', async time => {
-    now(time); const s = setup(); await denied(s, () => s.allocation({ quantity: 0 }));
+  it.each(['15:05:00.000', '15:05:00.001', '16:00:00'])('截止%s但没有任何封存目标日允许当前取消分配并记录审计', async time => {
+    now(time); const s = setup(); await s.allocation({ quantity: 0 }); expect(s.tx.commit).toHaveBeenCalled();
+    expect(s.state.audits).toHaveLength(1);
   });
-  it.each([{ startDate: NEXT }, { entryPrice: 120 }, { pauseDate: DAY }, { quantity: 0.1 }])('截止后缺快照拒绝现有配置 %j', async patch => {
-    const s = setup(); await denied(s, () => s.allocation(patch));
+  it.each([{ startDate: NEXT }, { entryPrice: 120 }, { pauseDate: DAY }, { quantity: 0.1 }])('截止后尚未封存允许现有少量配置修改 %j', async patch => {
+    const s = setup(); await s.allocation(patch); expect(s.tx.commit).toHaveBeenCalled();
   });
-  it('缺证据拒绝观察开启释放真实余量', async () => { const s = setup(); await denied(s, () => s.observation()); });
-  it.each([{ enabled: false }, { startDate: NEXT }, { quantity: 0 }, { entryPrice: 120 }])('缺证据拒绝已有观察配置 %j', async patch => {
-    const s = setup({ existing: false, observation: true }); await denied(s, () => s.observation(patch));
+  it('未封存scope允许观察开启释放真实余量，before审计保留旧实配', async () => {
+    const s = setup(); await s.observation(); expect(s.state.participation.remaining_quantity).toBe(0);
+    const audit = JSON.parse(s.state.audits[0].slice('[当前分配变更] '.length));
+    expect(audit.before.participation.remaining_quantity).toBe(1); expect(audit.after.participation.remaining_quantity).toBe(0);
+  });
+  it.each([{ enabled: false }, { startDate: NEXT }, { quantity: 0 }, { entryPrice: 120 }])('未封存scope允许已有观察配置 %j', async patch => {
+    const s = setup({ existing: false, observation: true }); await s.observation(patch); expect(s.tx.commit).toHaveBeenCalled();
   });
   it.each(['delete', 'start', 'release', 'observation'])('已有完整同scope快照允许%s且快照字节不变', async action => {
     const s = setup({ observation: action === 'observation', existing: action !== 'observation' }); s.saved.push(proof());
@@ -168,11 +181,11 @@ describe('真实handler写前数字币历史证据保护（完全离线，普通
     const s = setup({ symbol: 'AAPL', noSource: true, missingTable: true }); await s.observation();
     expect(s.state.participation.remaining_quantity).toBe(0); expect(s.tx.commit).toHaveBeenCalled();
   });
-  it('混合数字币标签内证券成员修改同样需证据', async () => {
-    const s = setup({ symbol: 'AAPL' }); await denied(s, () => s.allocation({ startDate: NEXT }));
+  it('混合数字币标签内未封存证券成员正常修改，不继承币源空洞', async () => {
+    const s = setup({ symbol: 'AAPL' }); await s.allocation({ startDate: NEXT }); expect(s.tx.commit).toHaveBeenCalled();
   });
-  it('最后币源已不存在、持久激活仍保护证券成员旧日', async () => {
-    const s = setup({ symbol: 'AAPL', noSource: true }); s.saved.push(proof(PREV, OLD), proof(DAY, OLD));
+  it('最后币源已不存在、持久激活仍保护已封存证券成员旧日', async () => {
+    const s = setup({ symbol: 'AAPL', noSource: true, activation: OLD }); s.saved.push(proof(PREV, OLD), proof(DAY, OLD));
     await denied(s, () => s.allocation({ quantity: 0 }));
   });
   it.each(['allocation', 'observation'])('最新截止后才生效的全新币批次首次%s允许，旧未发布日不被改变', async action => {
@@ -180,11 +193,12 @@ describe('真实handler写前数字币历史证据保护（完全离线，普通
     await (action === 'allocation' ? s.allocation() : s.observation()); expect(s.tx.commit).toHaveBeenCalled();
   });
   it('仅把startDate设为未来不是新批次豁免', async () => {
-    const s = setup({ existing: false }); await denied(s, () => s.allocation({ startDate: NEXT }));
+    const s = setup({ existing: false, activation: OLD }); s.saved.push(proof(PREV, OLD));
+    await denied(s, () => s.allocation({ startDate: NEXT }));
   });
-  it('新表未初始化且带币源时截止前仍fail closed，不自动建表', async () => {
-    now('15:04:59.999'); const s = setup({ missingTable: true }); await denied(s, () => s.allocation());
-    expect(s.sqls.every(q => q.sql.trimStart().startsWith('SELECT'))).toBe(true);
+  it('新表未初始化不代表已有封存，不自动建表且正常分配并实际留痕', async () => {
+    now('15:04:59.999'); const s = setup({ missingTable: true }); await s.allocation();
+    expect(s.tx.commit).toHaveBeenCalled(); expect(s.sqls.every(q => !/^\s*(CREATE|ALTER)\b/i.test(q.sql))).toBe(true);
   });
   it('数字币源日期错误或无法验证时fail closed', async () => {
     const s = setup(); s.source.effective_date = NEXT; await denied(s, () => s.allocation());
@@ -202,11 +216,13 @@ describe('真实handler写前数字币历史证据保护（完全离线，普通
     const frozen = JSON.stringify(s.saved); await s.observation(); expect(s.tx.commit).toHaveBeenCalled(); expect(JSON.stringify(s.saved)).toBe(frozen);
   });
   it.each(['source', 'proof'])('原锁内读取%s耗时跨15:05，写前重新判截止拒绝', async crossAt => {
-    now('15:04:59.999'); const s = setup({ crossAt }); await denied(s, () => s.allocation({ quantity: 0 }));
+    now('15:04:59.999'); const s = setup({ crossAt, activation: PREV }); s.saved.push(proof(PREV, PREV));
+    await denied(s, () => s.allocation({ quantity: 0 }));
   });
   it('awaited DELETE跨15:05在提交前拒绝并rollback恢复当前行', async () => {
-    now('15:04:59.999'); const s = setup({ crossAt: 'write' }), before = JSON.stringify(s.state);
-    await expect(s.allocation({ quantity: 0 })).rejects.toThrow(PENDING); expect(writes(s)).toHaveLength(1);
+    now('15:04:59.999'); const s = setup({ crossAt: 'write', activation: PREV }); s.saved.push(proof(PREV, PREV));
+    const before = JSON.stringify(s.state);
+    await expect(s.allocation({ quantity: 0 })).rejects.toThrow(PENDING); expect(writes(s)).toHaveLength(2);
     expect(JSON.stringify(s.state)).toBe(before); expect(s.tx.commit).not.toHaveBeenCalled(); expect(s.tx.rollback).toHaveBeenCalled();
   });
   it.each(['upsert', 'commit'])('证据正确后%s失败，释放和观察配置原子回滚，快照不改', async failAt => {
@@ -224,6 +240,51 @@ describe('真实handler写前数字币历史证据保护（完全离线，普通
       await expect(s[method](patch)).rejects.toThrow(); expect(s.tx.beginTransaction).not.toHaveBeenCalled();
       expect(s.sqls.some(q => q.sql.includes('FROM ledger_crypto'))).toBe(false);
     }
+  });
+
+  it.each(['AAPL', BTC])('12/2 14:03新建%s，14:07同日首次/默认0行/补充分配不被11/30及12/1空洞阻塞', async symbol => {
+    now('14:07:00', '2026-12-02');
+    for (const existing of [false, true]) {
+      const s = setup({ symbol, activation: '2026-12-02', existing });
+      s.target.actual_traded_at = s.target.opened_at = '2026-12-02 14:03:00';
+      s.target.registered_at = '2026-12-02 14:03:01';
+      s.source.actual_traded_at = s.target.actual_traded_at; s.source.registered_at = s.target.registered_at;
+      if (s.state.participation) Object.assign(s.state.participation, { allocated_quantity: 0, remaining_quantity: 0 });
+      s.saved.push(proof('2026-11-27', '2026-11-20'));
+      const frozen = JSON.stringify(s.saved);
+      await s.allocation(); await s.allocation({ quantity: 0.75 });
+      expect(s.tx.commit).toHaveBeenCalledTimes(2); expect(s.state.participation.remaining_quantity).toBe(0.75);
+      expect(JSON.stringify(s.saved)).toBe(frozen); expect(s.state.audits).toHaveLength(2);
+      const audit = JSON.parse(s.state.audits[0].slice('[当前分配变更] '.length));
+      expect(audit.effectiveAt).toBe('2026-12-02T06:07:00.000Z'); expect(audit.effectiveDate).toBe('2026-12-02');
+      expect(audit.before.participation?.remaining_quantity ?? 0).toBe(0);
+    }
+  });
+  it('已过cutoff但目标成员不在任何封存historyEvidence中允许少量当前配置保存，旧日字节不变', async () => {
+    const s = setup({ activation: OLD }), row = proof(PREV, OLD), payload = JSON.parse(row.payload);
+    payload.historyEvidence = { version: 1, lots: [], sales: [], closures: [], participations: [], observations: [] }; row.payload = JSON.stringify(payload);
+    s.saved.push(row); const frozen = JSON.stringify(s.saved);
+    await s.allocation({ quantity: 0.25 }); expect(s.tx.commit).toHaveBeenCalled(); expect(JSON.stringify(s.saved)).toBe(frozen);
+  });
+  it('已封存目标参与仍保护缺失旧日，不因为0行或改未来startDate绕过', async () => {
+    const s = setup({ activation: OLD }), row = proof(PREV, OLD), payload = JSON.parse(row.payload);
+    payload.historyEvidence = { version: 1, lots: [], sales: [], closures: [], participations: [{ lotId: 1, userId: 99 }], observations: [] };
+    row.payload = JSON.stringify(payload); s.saved.push(row);
+    Object.assign(s.state.participation, { allocated_quantity: 0, remaining_quantity: 0 });
+    await denied(s, () => s.allocation({ startDate: NEXT }));
+  });
+  it.each(['allocation', 'observation'])('没有封存也禁止%s显式把开始日期倒填到已过截止日', async method => {
+    const s = setup(); await expect(s[method]({ startDate: OLD })).rejects.toThrow('不能通过当前分配回填');
+    expect(writes(s)).toHaveLength(0); expect(s.tx.rollback).toHaveBeenCalled();
+  });
+  it('实配容量超限与已卖出结算保护仍先拒绝，不产生审计写入', async () => {
+    const capacity = setup(); await expect(capacity.allocation({ quantity: 3 })).rejects.toThrow('可分配股数不足');
+    expect(writes(capacity)).toHaveLength(0);
+    const settled = setup(); settled.state.participation.closure_count = 1;
+    await expect(settled.allocation()).rejects.toThrow('已发生卖出结算'); expect(writes(settled)).toHaveLength(0);
+  });
+  it('目标原成交与opened_at不一致拒绝，不能伪造新lot豁免', async () => {
+    const s = setup(); s.target.opened_at = `${NEXT} 14:00:00`; await denied(s, () => s.allocation());
   });
 });
 

@@ -421,9 +421,19 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
       {showUsd && <div className={subClassName}>{hasExactUsdValue ? '' : '≈ '}{renderAmount(displayUsdValue, nativeCurrency, true)}</div>}
     </>;
   };
+  // A display-budget miss is a successful unknown-valued response, not a query
+  // error. Keep reading foreground evidence even for stock-only/FX-only misses.
+  const livePortfolioInterval = (query: { state: { data?: unknown } }, idle: number | false) => {
+    const value = query.state.data as any;
+    const positions = value?.positions || [];
+    if (positions.some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO')) return 5_000;
+    if (useCountedSummary && (!value || positions.some((position: any) => position.hasPrice === false)
+      || value.summary?.marketValue === null || value.summary?.floatingPnl === null)) return 5_000;
+    return useCountedSummary ? 60_000 : idle;
+  };
   const globalPortfolioQuery = trpc.ledger.getStockTagPortfolio.useQuery(
     { ledgerId, categoryId, ...identityInput },
-    { enabled: !participantView, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : false, refetchIntervalInBackground: false },
+    { enabled: !participantView, placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 0 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, false), refetchIntervalInBackground: false },
   );
   const dailySnapshotsQuery = trpc.ledger.getStockTagDailySnapshots.useQuery(
     { ledgerId, categoryId, ...identityInput },
@@ -431,13 +441,13 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   );
   const publicPortfolioQuery = trpc.ledger.getStockTagPublicPortfolio.useQuery(
     { ledgerId: 37, categoryId, ...identityInput },
-    { enabled: participantView && ledgerId === 37, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
+    { enabled: participantView && ledgerId === 37, placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 0 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, participantView ? 60_000 : false), refetchIntervalInBackground: false },
   );
   const memberPortfolioQuery = trpc.ledger.getMyStockTagParticipantPortfolio.useQuery(
     { ledgerId: 37, categoryId, ...identityInput },
     // 管理员同时是成员时，也需要读取自己的已平仓份额。总账户接口仍只负责
     // 维护用的全量数据；个人部分严格复用成员端同一份只读口径。
-    { enabled: ledgerId === 37 && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
+    { enabled: ledgerId === 37 && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 0 : 60_000, refetchInterval: (query) => livePortfolioInterval(query, participantView ? 60_000 : false), refetchIntervalInBackground: false },
   );
 
   const usdtCnyRate = portfolioCashMultiplier('USDT', null, (participantView ? (publicPortfolioQuery.data as any)?.summary?.usdtCnyRate : (globalPortfolioQuery.data as any)?.summary?.usdtCnyRate) ?? (memberPortfolioQuery.data as any)?.summary?.usdtCnyRate);

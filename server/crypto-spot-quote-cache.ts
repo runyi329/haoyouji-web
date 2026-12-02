@@ -59,6 +59,9 @@ const QUOTE_TTL_MS = 2_500;
 const QUOTE_RETRY_MS = 2_500;
 const HTX_MAX_AGE_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 3_000;
+// Admission is bounded separately: a healthy later wave must get its own HTTP
+// budget, rather than timing out before it can leave a busy shared scanner queue.
+const REQUEST_QUEUE_TIMEOUT_MS = 12_000;
 // 全量身份目录实测约4.5秒，冷启动预算独立于单币行情；每源仍single-flight。
 const DIRECTORY_TIMEOUT_MS = 12_000;
 const MAX_CODES = 216;
@@ -144,9 +147,6 @@ function parseHtxSpot(value: unknown): Instrument | null {
 
 /** A slot is transferred to its waiter, so a new request cannot steal it. */
 async function fetchJson(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<unknown> {
-  // Queue time is part of the request budget: an expired demand must not keep
-  // draining the shared scanner queue after its portfolio caller has timed out.
-  const deadline = Date.now() + timeoutMs;
   if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
     if (requestWaiters.length >= MAX_PENDING_REQUESTS) throw new Error('spot request queue full');
     await new Promise<void>((resolve, reject) => {
@@ -155,14 +155,13 @@ async function fetchJson(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<u
         const index = requestWaiters.indexOf(admit);
         if (index !== -1) requestWaiters.splice(index, 1);
         reject(new Error('spot request queue timeout'));
-      }, timeoutMs);
+      }, REQUEST_QUEUE_TIMEOUT_MS);
       requestWaiters.push(admit);
     });
   } else activeRequests += 1;
+  const deadline = Date.now() + timeoutMs;
   try {
-    const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) throw new Error('spot request queue timeout');
-    const response = await fetch(url, { signal: AbortSignal.timeout(remainingMs) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     if (Date.now() > deadline) throw new Error('spot request timeout');
@@ -413,5 +412,6 @@ export function getUnifiedCryptoSpotQuoteCacheStatus() {
   return { activeRequests, pendingRequests: requestWaiters.length, quoteFlights: quoteFlights.size,
     cachedQuotes: quoteCache.size, directory: { gate: describe(gateDirectory), htx: describe(htxDirectory) },
     limits: { maxCodes: MAX_CODES, maxConcurrentRequests: MAX_CONCURRENT_REQUESTS,
-      maxPendingRequests: MAX_PENDING_REQUESTS, quoteTtlMs: QUOTE_TTL_MS, directoryTtlMs: DIRECTORY_TTL_MS } };
+      maxPendingRequests: MAX_PENDING_REQUESTS, requestQueueTimeoutMs: REQUEST_QUEUE_TIMEOUT_MS,
+      requestTimeoutMs: REQUEST_TIMEOUT_MS, quoteTtlMs: QUOTE_TTL_MS, directoryTtlMs: DIRECTORY_TTL_MS } };
 }

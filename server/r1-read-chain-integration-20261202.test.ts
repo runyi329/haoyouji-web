@@ -109,6 +109,7 @@ function chain(options: { categoryId?: number; cryptoFresh?: boolean; fxFresh?: 
     getLatestIntradayQuotes: vi.fn(async () => ({})),
     getUsStockExchangeMap: vi.fn(() => exchange.promise),
     getLiveCryptoQuotes: vi.fn(() => options.cryptoFresh ? Promise.resolve(cryptoQuotes()) : crypto.promise),
+    getCachedLiveCryptoQuotes: vi.fn((): Record<string, any> => ({})),
     getLiveUsdtCnyQuote: vi.fn(() => options.fxFresh ? Promise.resolve(usdtQuote()) : usdt.promise),
     getLiveStockUsdCnyQuote: vi.fn(() => options.fxFresh ? Promise.resolve(usdQuote()) : usd.promise),
     valueStockLotDownside: vi.fn(({ rawPrice, quantity, entryPrice }: any) => ({
@@ -267,6 +268,19 @@ describe('real R1 portfolio display chain with isolated I/O', () => {
     expect(result.summary.latestSnapshot).toEqual(h.snapshots[0]);
     expect(vi.getTimerCount()).toBe(0);
     expect(h.execute).not.toHaveBeenCalled(); // The build uses mocked data readers, never SQL.
+  });
+
+  it('uses actual completed fresh cache at 3s while the original batch is still pending', async () => {
+    const h = chain({ fxFresh: true }); h.exchange.resolve({});
+    h.dependencies.getCachedLiveCryptoQuotes.mockReturnValue(cryptoQuotes());
+    const pending = h.runtime.getStockTagPortfolio(input());
+    await vi.advanceTimersByTimeAsync(3000);
+    const result = await pending;
+    expect(result.positions[0]).toMatchObject({ hasPrice: true, marketPrice: 20, quoteSource: 'Gate.io' });
+    expect(result.summary).toMatchObject({ marketValue: 494, floatingPnl: 212, totalPnl: 212 });
+    expect(h.dependencies.getCachedLiveCryptoQuotes).toHaveBeenCalledTimes(1);
+    expect(h.dependencies.getCachedLiveCryptoQuotes).toHaveBeenCalledWith(['CRYPTO:BTC-USDT', 'AAPL']);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('missing crypto quotes alone stay null, despite valid FX and a stale crypto reference', async () => {

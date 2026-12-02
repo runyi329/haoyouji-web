@@ -520,13 +520,27 @@ describe('37号CRYPTO现货前端（完全离线）', () => {
     const tree = execute(pageSource, 'CryptoAwareObservationPortfolio', scope)({ categoryId: 222, usdCnyRate: 7, usdtCnyRate: null, publicPositions: [{ symbol, marketPrice: 200 }] }); expect(text(tree)).toContain('已暂停 · 冻结估值'); expect(text(tree)).toContain('USDT 80.00'); expect(text(tree)).toContain('0.00000001 币'); expect(text(tree)).toContain('汇率暂不可用'); expect(text(tree)).not.toContain('200.00');
   });
   it('仅组合查询有限轮询，后台停止，不添加日历轮询/浏览器交易所请求', () => {
-    expect(pageSource).toContain("? 5_000 : false, refetchIntervalInBackground: false");
+    expect(pageSource).toContain("portfolioMarket(position.symbol) === 'CRYPTO')) return 5_000");
+    expect(pageSource).toContain('livePortfolioInterval(query, false), refetchIntervalInBackground: false');
     const start = pageSource.indexOf('const dailySnapshotsQuery'); const end = pageSource.indexOf('const publicPortfolioQuery', start); expect(pageSource.slice(start, end)).not.toContain('refetchInterval');
     const browserExchangeRequest = /https?:\/\/[^\s]*gate|\bfetch\s*\(/;
     expect(tradeSource).not.toMatch(browserExchangeRequest); expect(pageSource).not.toMatch(browserExchangeRequest);
     expect('fetch("/quote")').toMatch(browserExchangeRequest); expect('window.fetch ("/quote")').toMatch(browserExchangeRequest);
     expect('cryptoCatalogQuery.refetch(); suggestionsQuery.refetch();').not.toMatch(browserExchangeRequest);
     expect(pageSource).toContain('default: module.LedgerAAInitialBalanceContent'); expect(pageSource).toContain('readOnlyPreview={isLocalHotPreview || !canEdit}');
+  });
+  it('R1真实interval在冷报价/证券缺价/FX缺项5秒续读，正常证券60秒，非R1保持原周期', () => {
+    const interval = execute(pageSource, 'livePortfolioInterval', { ...instruments, useCountedSummary: true });
+    const q = (data?: any) => ({ state: { data } });
+    expect(interval(q(), false)).toBe(5000);
+    expect(interval(q({ positions: [{ symbol: '600000.SH', hasPrice: false }], summary: { marketValue: null } }), false)).toBe(5000);
+    expect(interval(q({ positions: [{ symbol: 'AAPL', hasPrice: true }], summary: { marketValue: null, floatingPnl: null } }), false)).toBe(5000);
+    expect(interval(q({ positions: [{ symbol, hasPrice: true }], summary: { marketValue: 17 } }), false)).toBe(5000);
+    expect(interval(q({ positions: [{ symbol: 'AAPL', hasPrice: true }], summary: { marketValue: 17, floatingPnl: 0 } }), false)).toBe(60000);
+    const other = execute(pageSource, 'livePortfolioInterval', { ...instruments, useCountedSummary: false });
+    expect(other(q(), false)).toBe(false); expect(other(q(), 60000)).toBe(60000);
+    expect(other(q({ positions: [{ symbol }] }), false)).toBe(5000);
+    expect(pageSource).toContain('refetchOnWindowFocus: useCountedSummary, refetchOnMount: useCountedSummary, staleTime: useCountedSummary ? 0 : 60_000');
   });
   it('USDT只用服务端独立桥接summary汇率，禁止旧exchange别名；有效FX按独立值显示', () => {
     expect(tradeSource).not.toContain("fromcoin: 'USDT'"); expect(allocationSource).not.toContain("fromcoin: 'USDT'");

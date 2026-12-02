@@ -628,6 +628,48 @@ describe('正数现货与有界按需缓存', () => {
     expect(provider.getUnifiedCryptoSpotQuoteCacheStatus().cachedQuotes).toBe(216);
     expect(tickerCalls()).toHaveLength(300);
   });
+
+  it('24币慢但健康的3波请求各自保留HTTP预算，后排六币不再在发HTTP前饿死', async () => {
+    const bases = [...Array.from({ length: 18 }, (_, i) => `WAVE${i}`), 'UNI', 'HYPE', 'LDO', 'ENA', 'ONDO', 'FIL'];
+    catalog = bases.map(base => pair(base));
+    await provider.getUnifiedCryptoSpotDirectory();
+    let active = 0, peak = 0;
+    handler = async url => {
+      active++; peak = Math.max(peak, active);
+      try {
+        await new Promise(resolve => setTimeout(resolve, 2200));
+        return [{ currency_pair: url.searchParams.get('currency_pair'), last: '17' }];
+      } finally { active--; }
+    };
+    const pending = api.fetchCryptoPortfolioQuotes(bases.map(symbol));
+    await vi.advanceTimersByTimeAsync(3000);
+    // Real successes in wave 1 remain available for display while the batch waits.
+    expect(api.getCachedCryptoPortfolioQuote(symbol(bases[0]))?.price).toBe(17);
+    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus().quoteFlights).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(4000);
+    const quotes = await pending;
+    expect(Object.keys(quotes)).toHaveLength(24); expect(peak).toBe(8);
+    expect(bases.slice(-6).every(base => quotes[symbol(base)]?.price === 17)).toBe(true);
+    expect(tickerCalls()).toHaveLength(24);
+    // Request TTL (2.5s) is not the verified display freshness window (120s).
+    await vi.advanceTimersByTimeAsync(17000);
+    expect(bases.slice(-6).every(base => api.getCachedCryptoPortfolioQuote(symbol(base))?.price === 17)).toBe(true);
+    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 0, pendingRequests: 0, quoteFlights: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('独立排队预算仍12秒有界，排队超时清理且不会偷取/泄漏8个活动槽', async () => {
+    const bases = Array.from({ length: 24 }, (_, i) => `QUEUE${i}`);
+    catalog = bases.map(base => pair(base)); await provider.getUnifiedCryptoSpotDirectory();
+    const waiting = deferred<unknown>();
+    handler = async url => { await waiting.promise; return [{ currency_pair: url.searchParams.get('currency_pair'), last: '17' }]; };
+    const pending = api.fetchCryptoPortfolioQuotes(bases.map(symbol));
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 8, pendingRequests: 0, quoteFlights: 8 });
+    waiting.resolve(null); expect(await pending).toEqual({}); // Late HTTP is not fresh success.
+    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 0, pendingRequests: 0, quoteFlights: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
 
 describe('15:05北京固定快照的真实15:04完成分钟线', () => {

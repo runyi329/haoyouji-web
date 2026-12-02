@@ -52,7 +52,10 @@ function state(options: { anchorMissing?: boolean; invalidAnchor?: boolean; inva
       if (sql.includes('GET_LOCK')) return [[{ acquired: 1 }]];
       if (sql.includes('RELEASE_LOCK')) return [[]];
       if (sql.startsWith('SELECT payload FROM ledger_crypto')) return [saved.has(params[2]) ? [{ payload: saved.get(params[2]) }] : []];
-      if (sql.includes('ORDER BY snapshot_date DESC LIMIT 1')) {
+      // READ ONLY export reproduced ER_OUT_OF_SORTMEMORY for the formatted DATE alias.
+      if (sql.includes('DATE_FORMAT(snapshot_date') && /ORDER BY\s+snapshot_date\s+DESC/i.test(sql))
+        throw Object.assign(new Error('formatted_date_alias_filesort_forbidden'), { code: 'ER_OUT_OF_SORTMEMORY' });
+      if (sql.includes('ORDER BY ledger_crypto_portfolio_daily_snapshots.snapshot_date DESC LIMIT 1')) {
         const date = [...saved.keys()].filter(d => d < params[3]).sort().at(-1);
         return [date ? [{ ledger_id: 37, category_id: categoryId, policy_version: CRYPTO_PORTFOLIO_POLICY_VERSION,
           snapshot_date: date, payload: saved.get(date) }] : []];
@@ -187,7 +190,7 @@ describe('weekend publication reuses immutable mixed-tag A/US and USD evidence',
     expect(m.usd).toHaveBeenCalledWith(date);
     expect(m.crypto.mock.calls.map(c => c[1])).toEqual([date]);
     expect(s.saved.get(friday)).toBe(bytes);
-    const select = s.calls.find(c => c.sql.includes('ORDER BY snapshot_date DESC LIMIT 1'))!;
+    const select = s.calls.find(c => c.sql.includes('ORDER BY ledger_crypto_portfolio_daily_snapshots.snapshot_date DESC LIMIT 1'))!;
     expect(select.transaction).toBe(true);
     expect(select.params).toEqual([37, categoryId, CRYPTO_PORTFOLIO_POLICY_VERSION, date === '2026-12-01' ? '2026-11-30' : '2026-11-29']);
     expect(s.calls.filter(c => !c.sql.startsWith('SELECT')).every(c => c.sql.startsWith('INSERT IGNORE INTO ledger_crypto') && c.params[2] === date)).toBe(true);
@@ -209,7 +212,7 @@ describe('weekend publication reuses immutable mixed-tag A/US and USD evidence',
     const s = state({ paused: true }), bytes = s.saved.get(friday), date = '2026-12-01';
     const original = s.tx.execute;
     s.tx.execute = vi.fn(async (sql: string, params: any[]) => {
-      if (sql.includes('ORDER BY snapshot_date DESC LIMIT 1')) {
+      if (sql.includes('ORDER BY ledger_crypto_portfolio_daily_snapshots.snapshot_date DESC LIMIT 1')) {
         const row: any = { ledger_id: 37, category_id: categoryId, policy_version: CRYPTO_PORTFOLIO_POLICY_VERSION,
           snapshot_date: friday, payload: bytes };
         if (fault === 'foreign-category') row.category_id = categoryId + 1;

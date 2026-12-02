@@ -4,7 +4,8 @@ import { fetchIntradayStockQuotes, resolveUsStockExchange, searchManualStocks } 
 import { isStockLotSaleDateValid, requiresStockTradeOrderCheck } from "../shared/stock-trade-ordering";
 import { normalizePortfolioSymbol, portfolioCurrency, portfolioMarket, portfolioQuantityIsEmpty, isCryptoPortfolioSymbol, isValidCryptoPortfolioQuantity, portfolioCashMultiplier } from '../shared/portfolio-instruments';
 import { getCryptoPortfolioEffectiveDate, getCryptoPortfolioTradeSettlementDate, CRYPTO_PORTFOLIO_POLICY_VERSION } from '../shared/crypto-portfolio-policy';
-import { guardCryptoPortfolioAllocationWrite } from './crypto-portfolio-allocation-write-guard';
+import { guardCryptoPortfolioAllocationWrite, readCryptoPortfolioAllocationAuditState,
+  appendCryptoPortfolioAllocationAudit } from './crypto-portfolio-allocation-write-guard';
 import { assertStockBuySnapshotSafe } from './stock-buy-snapshot-guard';
 import { readWithinDisplayBudget } from './read-only-display-budget';
 import { fetchCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
@@ -1048,28 +1049,32 @@ function freshCryptoQuote(symbol: string, quote: any): StoredQuote | null {
     source: 'intraday', providerSource: quote.source };
 }
 
+/** Synchronous display fallback: no HTTP, old snapshots or timestamp restamping. */
+function getCachedLiveCryptoQuotes(symbols: string[]): Record<string, StoredQuote> {
+  const result: Record<string, StoredQuote> = {};
+  for (const symbol of Array.from(new Set(symbols.filter(isCryptoPortfolioSymbol)))) {
+    const quote = freshCryptoQuote(symbol, getCachedCryptoPortfolioQuote(symbol));
+    if (quote) result[symbol] = quote;
+  }
+  return result;
+}
+
 /** 只使用fresh现货quote；请求最多100个在途symbol，超时/缺价都保留未知。 */
 async function getLiveCryptoQuotes(symbols: string[]): Promise<Record<string, StoredQuote>> {
   const unique = Array.from(new Set(symbols.filter(isCryptoPortfolioSymbol)));
-  const result: Record<string, StoredQuote> = {};
-  const missing: string[] = [];
+  const result = getCachedLiveCryptoQuotes(unique);
   for (const symbol of unique) {
-    const cached = freshCryptoQuote(symbol, getCachedCryptoPortfolioQuote(symbol));
-    if (cached) result[symbol] = cached;
-    else if (!liveCryptoQuoteFlights.has(symbol) && liveCryptoQuoteFlights.size + missing.length < 100) missing.push(symbol);
-  }
-  if (missing.length > 0) {
-    let timer: ReturnType<typeof setTimeout>;
-    const request = Promise.race([
-      Promise.resolve().then(() => fetchCryptoPortfolioQuotes(missing)),
-      new Promise<Record<string, never>>((resolve) => { timer = setTimeout(() => resolve({}), CRYPTO_LIVE_QUOTE_TIMEOUT_MS); }),
-    ]).catch(() => ({})).finally(() => clearTimeout(timer));
-    for (const symbol of missing) {
-      const flight = request.then((quotes) => freshCryptoQuote(symbol, (quotes as Record<string, unknown>)[symbol])).finally(() => {
+    if (result[symbol] || liveCryptoQuoteFlights.has(symbol) || liveCryptoQuoteFlights.size >= 100) continue;
+    // Per-symbol completion: a failed/slow neighbor cannot hold this symbol's
+    // shared flight after its real provider quote has already been captured.
+    const flight = readWithinDisplayBudget(
+      Promise.resolve().then(() => fetchCryptoPortfolioQuotes([symbol]))
+        .then(quotes => freshCryptoQuote(symbol, quotes[symbol])),
+      null, CRYPTO_LIVE_QUOTE_TIMEOUT_MS,
+    ).catch(() => null).finally(() => {
         if (liveCryptoQuoteFlights.get(symbol) === flight) liveCryptoQuoteFlights.delete(symbol);
-      });
-      liveCryptoQuoteFlights.set(symbol, flight);
-    }
+    });
+    liveCryptoQuoteFlights.set(symbol, flight);
   }
   await Promise.all(unique.filter((symbol) => !result[symbol]).map(async (symbol) => {
     const quote = await liveCryptoQuoteFlights.get(symbol);
@@ -1305,14 +1310,14 @@ async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) 
   // warming fresh caches; existing foreground refetches then pick up late results.
   // Trading/current-market references and immutable historical publications retain
   // their original complete-evidence paths, never this unknown-value fallback.
-  const live = <T>(read: Promise<T>, fallback: T): Promise<T> => displayReadBudgetMs === undefined
-    ? read : readWithinDisplayBudget(read, fallback, displayReadBudgetMs);
+  const live = <T>(read: Promise<T>, fallback: T, atDeadline?: () => T): Promise<T> => displayReadBudgetMs === undefined
+    ? read : readWithinDisplayBudget(read, fallback, displayReadBudgetMs, atDeadline);
   const [referenceQuotes, storedQuotes, intradayQuotes, usStockExchanges, cryptoQuotes, usdtCnyRate, usdCnyRate] = await Promise.all([
     getLatestReferenceQuotes(categoryId),
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
     live(getUsStockExchangeMap(symbols), {}),
-    live(getLiveCryptoQuotes(symbols), {}),
+    live(getLiveCryptoQuotes(symbols), {}, () => getCachedLiveCryptoQuotes(symbols)),
     live(readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)), null),
     live(readLiveUsdCnyRate(), 0),
   ]);
@@ -5400,8 +5405,12 @@ export async function setStockLotObservation(input: {
       ? normalizeStoredDate(existing?.pause_date) ?? undefined : input.pauseDate, startDate);
     const recheckCryptoHistory = await guardCryptoPortfolioAllocationWrite(tx, {
       ledgerId: access.ledgerId, categoryId: access.categoryId, lotId: input.lotId,
-      symbol: String(lot.symbol), hasExistingConfiguration: !!existing || !!participation,
+      symbol: String(lot.symbol), targetUserId: input.targetUserId,
+      requestedStartDate: specifiedStartDate, previousStartDate: existing?.start_date ?? null,
     });
+    const auditScope = { ledgerId: access.ledgerId, categoryId: access.categoryId,
+      lotId: input.lotId, targetUserId: input.targetUserId };
+    const auditBefore = await readCryptoPortfolioAllocationAuditState(tx, auditScope);
     if (input.enabled && participation) {
       const released = releaseStockParticipationForObservation({
         allocatedQuantity: Number(participation.allocated_quantity),
@@ -5426,6 +5435,8 @@ export async function setStockLotObservation(input: {
          updated_at = CURRENT_TIMESTAMP`,
       [access.ledgerId, access.categoryId, input.lotId, input.targetUserId, input.enabled ? 1 : 0, quantity, entryPrice, startDate, pauseDate, input.userId],
     );
+    await appendCryptoPortfolioAllocationAudit(tx, { ...auditScope, symbol: String(lot.symbol), operator: input.userId,
+      kind: 'observation', before: auditBefore, after: await readCryptoPortfolioAllocationAuditState(tx, auditScope) });
     await recheckCryptoHistory();
     await (tx as any).commit();
     invalidateMemberStockReadCaches();
@@ -5484,7 +5495,6 @@ export async function setStockLotParticipation(input: {
     const lot = (lotRows as any[])[0];
     if (!lot) throw new Error("股票批次不存在或已作废");
     validateCryptoQuantity(String(lot.symbol), quantity, true);
-    let hasObservationConfiguration = false;
     if (quantity > 0 && await stockObservationTableExists(tx)) {
       // 必须在同lot锁内检查；开启观察（包括零观察股数）时不能同时获配真实股份。
       const [observationRows] = await (tx as any).execute(
@@ -5492,7 +5502,6 @@ export async function setStockLotParticipation(input: {
          WHERE ledger_id = ? AND category_id = ? AND lot_id = ? AND user_id = ? FOR UPDATE`,
         [access.ledgerId, access.categoryId, input.lotId, input.targetUserId],
       );
-      hasObservationConfiguration = (observationRows as any[]).length > 0;
       if ((observationRows as any[]).some((row) => Number(row.enabled) === 1)) {
         throw new Error("该用户已开启此批次观察，请先关闭观察后再分配真实股数");
       }
@@ -5535,8 +5544,12 @@ export async function setStockLotParticipation(input: {
     }
     const recheckCryptoHistory = await guardCryptoPortfolioAllocationWrite(tx, {
       ledgerId: access.ledgerId, categoryId: access.categoryId, lotId: input.lotId,
-      symbol: String(lot.symbol), hasExistingConfiguration: !!existing || hasObservationConfiguration,
+      symbol: String(lot.symbol), targetUserId: input.targetUserId,
+      requestedStartDate: specifiedStartDate, previousStartDate: normalizeStoredDate(existing?.start_date),
     });
+    const auditScope = { ledgerId: access.ledgerId, categoryId: access.categoryId,
+      lotId: input.lotId, targetUserId: input.targetUserId };
+    const auditBefore = await readCryptoPortfolioAllocationAuditState(tx, auditScope);
     const rules = await readStockLotDownsideRules(tx, access.ledgerId, access.categoryId, true);
     const activeRule = selectStockLotDownsideRule(rules, input.lotId, new Date());
     // Mutable entry/quantity/date cannot reconstruct an earlier personal epoch. Preserve accrued returns.
@@ -5586,6 +5599,8 @@ export async function setStockLotParticipation(input: {
           effectiveAt: new Date().toISOString(), rawPrice, countedPrice, entryCountedOffset: countedPrice - rawPrice });
       }
     }
+    await appendCryptoPortfolioAllocationAudit(tx, { ...auditScope, symbol: String(lot.symbol), operator: input.userId,
+      kind: 'participation', before: auditBefore, after: await readCryptoPortfolioAllocationAuditState(tx, auditScope) });
     await recheckCryptoHistory();
     await (tx as any).commit();
     invalidateMemberStockReadCaches();
