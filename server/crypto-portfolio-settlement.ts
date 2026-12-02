@@ -12,6 +12,7 @@ import { isCryptoPortfolioSymbol, parsePortfolioInstrument, portfolioQuantityIsE
 import { isStockSessionDate, isStockMarketSession, previousStockMarketSession, shiftStockSessionDate } from '../shared/stock-market-session';
 import { buildCryptoPortfolioDailyPayload, revalueCryptoPortfolioDailyPayloadsAsync, cryptoPortfolioDownsideFingerprint,
   cryptoPortfolioStockAnchor, isCryptoCalendarCloseQuote,
+  cryptoPortfolioPublicationFailure,
   pendingCryptoCalendarSnapshot, type CryptoCalendarLot, type CryptoCalendarSale, type CryptoCalendarParticipation,
   type CryptoCalendarClosure, type CryptoCalendarObservation, type CryptoCalendarQuote, type CryptoCalendarUsdFx,
   type CryptoPortfolioDailyPayload, type CryptoCalendarPersistedActivation } from './shared/crypto-portfolio-calendar';
@@ -219,7 +220,20 @@ async function savedCryptoStockAnchor(conn: any, categoryId: number, anchor: str
     const [rows] = await conn.execute(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots
       WHERE ledger_id=? AND category_id=? AND snapshot_date=? AND policy_version=?`, [LEDGER_ID, categoryId, anchor, POLICY]);
     const scope = { ledgerId: LEDGER_ID, categoryId, anchor };
-    return { ...readCryptoPublishedAnchorEvidence(rows, scope), pauseQuotes: readCryptoPublishedPauseQuotes(rows, scope, pauseRequests) };
+    const evidence = { ...readCryptoPublishedAnchorEvidence(rows, scope), pauseQuotes: readCryptoPublishedPauseQuotes(rows, scope, pauseRequests) };
+    // A missing previous natural day is not a reason to refetch expired pause minutes.
+    // The latest earlier immutable row may carry those EXACT symbol/date proofs only;
+    // it must never supply this day's stock anchor, FX, daily baseline or crypto close.
+    if (!rows.length && pauseRequests.length) {
+      const [earlier] = await conn.execute(`SELECT ledger_id,category_id,policy_version,
+        DATE_FORMAT(snapshot_date,'%Y-%m-%d') AS snapshot_date,payload FROM ledger_crypto_portfolio_daily_snapshots
+        WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date<?
+        ORDER BY snapshot_date DESC LIMIT 1`, [LEDGER_ID, categoryId, POLICY, anchor]);
+      const sourceDate = earlier[0]?.snapshot_date;
+      if (isStockSessionDate(sourceDate) && sourceDate < anchor) evidence.pauseQuotes = readCryptoPublishedPauseQuotes(
+        earlier, { ledgerId: LEDGER_ID, categoryId, anchor: sourceDate }, pauseRequests);
+    }
+    return evidence;
   } catch (error) {
     if (missingTable(error)) return { usdCnyClose: null, stockQuotes: [], pauseQuotes: [] };
     throw error;
@@ -406,15 +420,8 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
         ? await legacyBaseline(tx, categoryId, activationDate, history, stockProofs) : null;
       const payload = buildCryptoPortfolioDailyPayload({ categoryId, snapshotDate, activationDate, persistedActivation, now: new Date(),
         ...history, quotes, usdtFx, usdFx, previous, baseline, captureHistoryEvidence: true });
-      const snapshots = [payload.total, ...Array.from(Object.values(payload.members)), ...Array.from(Object.values(payload.observations))];
-      if (snapshots.some(s => !s.ready)) {
-        const missingSymbols = [...Array.from(new Set(snapshots.flatMap(s => s.missingSymbols)))];
-        const missingBaseline = snapshots.some(s => s.dailyPnlReason === 'missing_downside_member_baseline');
-        const missingSale = snapshots.some(s => s.dailyPnlReason === 'missing_downside_sale_evidence');
-        throw Object.assign(new Error(missingSymbols.length ? 'missing_verified_close' : missingSale
-          ? 'missing_downside_sale_evidence' : missingBaseline
-          ? 'missing_downside_member_baseline' : 'missing_historical_fx'), { missingSymbols });
-      }
+      const failure = cryptoPortfolioPublicationFailure(payload);
+      if (failure) throw Object.assign(new Error(failure.reason), { missingSymbols: failure.missingSymbols });
       const [insert] = await tx.execute(`INSERT IGNORE INTO ledger_crypto_portfolio_daily_snapshots
         (ledger_id,category_id,snapshot_date,policy_version,activation_date,payload) VALUES (?,?,?,?,?,?)`,
         [LEDGER_ID, categoryId, snapshotDate, POLICY, activationDate, JSON.stringify(payload)]);
@@ -432,7 +439,7 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
       result.skipped++;
       const allowed = new Set(['publication_busy', 'missing_verified_close', 'missing_historical_fx', 'invalid_trade_history', 'invalid_sale_history',
         'invalid_crypto_effective_date', 'unverifiable_allocation_history', 'unverifiable_observation_history', 'publication_insert_ignored',
-        'missing_downside_member_baseline', 'invalid_downside_sale_evidence', 'missing_downside_sale_evidence']);
+        'missing_downside_member_baseline', 'invalid_downside_sale_evidence', 'missing_downside_sale_evidence', 'missing_downside_historical_baseline']);
       (result.failures ??= []).push({ categoryId, snapshotDate, reason: allowed.has(error?.message) ? error.message : 'publication_failed',
         ...(error?.missingSymbols ? { missingSymbols: error.missingSymbols } : {}) });
     } finally {

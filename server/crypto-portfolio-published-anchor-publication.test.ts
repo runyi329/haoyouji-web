@@ -52,6 +52,11 @@ function state(options: { anchorMissing?: boolean; invalidAnchor?: boolean; inva
       if (sql.includes('GET_LOCK')) return [[{ acquired: 1 }]];
       if (sql.includes('RELEASE_LOCK')) return [[]];
       if (sql.startsWith('SELECT payload FROM ledger_crypto')) return [saved.has(params[2]) ? [{ payload: saved.get(params[2]) }] : []];
+      if (sql.includes('ORDER BY snapshot_date DESC LIMIT 1')) {
+        const date = [...saved.keys()].filter(d => d < params[3]).sort().at(-1);
+        return [date ? [{ ledger_id: 37, category_id: categoryId, policy_version: CRYPTO_PORTFOLIO_POLICY_VERSION,
+          snapshot_date: date, payload: saved.get(date) }] : []];
+      }
       if (sql.includes('MIN(e.settlement_effective_date)')) return [[{ activation_date: '2026-11-21' }]];
       if (sql.includes('MIN(activation_date)')) return [[{ ledger_id: 37, category_id: categoryId, policy_version: CRYPTO_PORTFOLIO_POLICY_VERSION, activation_date: '2026-11-21', snapshot_date: friday }]];
       if (sql.includes('FROM ledger_stock_lot_downside_rules')) return [[]];
@@ -161,6 +166,72 @@ describe('weekend publication reuses immutable mixed-tag A/US and USD evidence',
     expect(await api.publishCryptoPortfolioSnapshots({ categoryId, snapshotDate: date })).toMatchObject({ published: 0, failures: [{ reason: 'missing_historical_fx' }] });
     expect(m.usd).toHaveBeenCalledWith(date); expect(s.saved.has(date)).toBe(false);
     expect(s.calls.some(c => c.sql.startsWith('SELECT payload FROM') && c.params[2] === friday)).toBe(false);
+  });
+  it.each(['2026-11-30', '2026-12-01'])('missing previous %s row reuses only exact older paused proof, not its FX or baseline', async date => {
+    const s = state({ paused: true }), bytes = s.saved.get(friday);
+    vi.setSystemTime(new Date('2026-12-02T11:00:00+08:00'));
+    const dates = cryptoPortfolioStockAnchor(date)!;
+    m.usd.mockResolvedValue(usd(date));
+    m.stock.mockResolvedValue({
+      '301228.SZ': { symbol: '301228.SZ', price: 105, currency: 'CNY', priceDate: date, source: 'unified_close_sina', updatedAt: `${date}T15:05:02+08:00` },
+      AAOI: { symbol: 'AAOI', price: 110, currency: 'USD', priceDate: dates.US, source: 'unified_close_yahoo', updatedAt: `${date}T06:00:00+08:00` },
+    });
+    m.crypto.mockImplementation(async (symbols: string[], d: string) => d === date
+      ? Object.fromEntries(symbols.map(sym => [sym, { ...quote(d, 4.5), symbol: sym }])) : {});
+    expect(await api.publishCryptoPortfolioSnapshots({ categoryId, snapshotDate: date })).toMatchObject({ published: 1, skipped: 0 });
+    const row = JSON.parse(s.saved.get(date)!);
+    expect(row.members[String(userId)]).toMatchObject({ ready: true, dailyPnl: null, dailyPnlReason: 'missing_reliable_previous_baseline' });
+    expect(row.members[String(userId)].quoteAsOf.find((q: any) => q.symbol === symbol).priceDate).toBe('2026-11-26');
+    expect(row.total.sourceDates).toEqual(dates);
+    expect(row.fx.usdt.forexSnapshotDate).toBe(date);
+    expect(m.usd).toHaveBeenCalledWith(date);
+    expect(m.crypto.mock.calls.map(c => c[1])).toEqual([date]);
+    expect(s.saved.get(friday)).toBe(bytes);
+    const select = s.calls.find(c => c.sql.includes('ORDER BY snapshot_date DESC LIMIT 1'))!;
+    expect(select.transaction).toBe(true);
+    expect(select.params).toEqual([37, categoryId, CRYPTO_PORTFOLIO_POLICY_VERSION, date === '2026-12-01' ? '2026-11-30' : '2026-11-29']);
+    expect(s.calls.filter(c => !c.sql.startsWith('SELECT')).every(c => c.sql.startsWith('INSERT IGNORE INTO ledger_crypto') && c.params[2] === date)).toBe(true);
+  });
+  it('older paused proof cannot supply the missing new A-day FX, and failure leaves all bytes unchanged', async () => {
+    const s = state({ paused: true }), bytes = s.saved.get(friday), date = '2026-12-01';
+    vi.setSystemTime(new Date('2026-12-02T11:00:00+08:00'));
+    const dates = cryptoPortfolioStockAnchor(date)!;
+    m.stock.mockResolvedValue({
+      '301228.SZ': { symbol: '301228.SZ', price: 105, currency: 'CNY', priceDate: date, source: 'unified_close_sina', updatedAt: `${date}T15:05:02+08:00` },
+      AAOI: { symbol: 'AAOI', price: 110, currency: 'USD', priceDate: dates.US, source: 'unified_close_yahoo', updatedAt: `${date}T06:00:00+08:00` },
+    });
+    expect(await api.publishCryptoPortfolioSnapshots({ categoryId, snapshotDate: date })).toMatchObject({ published: 0, failures: [{ reason: 'missing_historical_fx' }] });
+    expect(m.usd).toHaveBeenCalledWith(date);
+    expect(m.crypto.mock.calls.map(c => c[1])).toEqual([date]);
+    expect(s.saved.size).toBe(1); expect(s.saved.get(friday)).toBe(bytes); expect(m.dirty).not.toHaveBeenCalled();
+  });
+  it.each(['foreign-category', 'old-policy', 'malformed-payload', 'duplicate-rows'])('earlier fallback rejects %s and still demands the exact missing pause close', async fault => {
+    const s = state({ paused: true }), bytes = s.saved.get(friday), date = '2026-12-01';
+    const original = s.tx.execute;
+    s.tx.execute = vi.fn(async (sql: string, params: any[]) => {
+      if (sql.includes('ORDER BY snapshot_date DESC LIMIT 1')) {
+        const row: any = { ledger_id: 37, category_id: categoryId, policy_version: CRYPTO_PORTFOLIO_POLICY_VERSION,
+          snapshot_date: friday, payload: bytes };
+        if (fault === 'foreign-category') row.category_id = categoryId + 1;
+        if (fault === 'old-policy') row.policy_version = 'old';
+        if (fault === 'malformed-payload') row.payload = 'bad JSON';
+        return [fault === 'duplicate-rows' ? [row, row] : [row]];
+      }
+      return original(sql, params);
+    });
+    vi.setSystemTime(new Date('2026-12-02T11:00:00+08:00'));
+    const dates = cryptoPortfolioStockAnchor(date)!;
+    m.usd.mockResolvedValue(usd(date));
+    m.stock.mockResolvedValue({
+      '301228.SZ': { symbol: '301228.SZ', price: 105, currency: 'CNY', priceDate: date, source: 'unified_close_sina', updatedAt: `${date}T15:05:02+08:00` },
+      AAOI: { symbol: 'AAOI', price: 110, currency: 'USD', priceDate: dates.US, source: 'unified_close_yahoo', updatedAt: `${date}T06:00:00+08:00` },
+    });
+    m.crypto.mockImplementation(async (symbols: string[], d: string) => d === date
+      ? Object.fromEntries(symbols.map(sym => [sym, { ...quote(d, 4.5), symbol: sym }])) : {});
+    expect(await api.publishCryptoPortfolioSnapshots({ categoryId, snapshotDate: date })).toMatchObject({ published: 0,
+      failures: [{ reason: 'missing_verified_close', missingSymbols: [symbol] }] });
+    expect(m.crypto.mock.calls.map(c => c[1])).toEqual(['2026-11-26', date]);
+    expect(s.saved.size).toBe(1); expect(s.saved.get(friday)).toBe(bytes); expect(m.dirty).not.toHaveBeenCalled();
   });
   it('before cutoff makes no publication or anchor query', async () => {
     const s = state(); vi.setSystemTime(new Date('2026-11-28T15:04:59+08:00'));

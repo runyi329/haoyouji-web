@@ -6,6 +6,7 @@ import { normalizePortfolioSymbol, portfolioCurrency, portfolioMarket, portfolio
 import { getCryptoPortfolioEffectiveDate, getCryptoPortfolioTradeSettlementDate, CRYPTO_PORTFOLIO_POLICY_VERSION } from '../shared/crypto-portfolio-policy';
 import { guardCryptoPortfolioAllocationWrite } from './crypto-portfolio-allocation-write-guard';
 import { assertStockBuySnapshotSafe } from './stock-buy-snapshot-guard';
+import { readWithinDisplayBudget } from './read-only-display-budget';
 import { fetchCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
 import { readStockTransferClosures, assertStockTransferAllocationMutable, hasStockLotTransfers } from './stock-participation-transfer';
 import type { StockTransferClosure } from '../shared/stock-participation-transfer';
@@ -1296,7 +1297,7 @@ function summarizePositionsInCny(
   };
 }
 
-async function buildPortfolio(categoryId: number) {
+async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) {
   const allLots = await getActiveLots(categoryId);
   const ruleConn = await getDbConnection();
   if (!ruleConn) throw new Error('数据库连接不可用');
@@ -1304,14 +1305,20 @@ async function buildPortfolio(categoryId: number) {
   const valuationAt = new Date();
   const activeLots = allLots.filter((lot) => !portfolioQuantityIsEmpty(lot.symbol, lot.remainingQuantity));
   const symbols = activeLots.map((lot) => lot.symbol);
+  // Only the R1 display endpoint opts into this budget. Shared quote requests keep
+  // warming fresh caches; existing foreground refetches then pick up late results.
+  // Trading/current-market references and immutable historical publications retain
+  // their original complete-evidence paths, never this unknown-value fallback.
+  const live = <T>(read: Promise<T>, fallback: T): Promise<T> => displayReadBudgetMs === undefined
+    ? read : readWithinDisplayBudget(read, fallback, displayReadBudgetMs);
   const [referenceQuotes, storedQuotes, intradayQuotes, usStockExchanges, cryptoQuotes, usdtCnyRate, usdCnyRate] = await Promise.all([
     getLatestReferenceQuotes(categoryId),
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
-    getUsStockExchangeMap(symbols),
-    getLiveCryptoQuotes(symbols),
-    readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)),
-    readLiveUsdCnyRate(),
+    live(getUsStockExchangeMap(symbols), {}),
+    live(getLiveCryptoQuotes(symbols), {}),
+    live(readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)), null),
+    live(readLiveUsdCnyRate(), 0),
   ]);
   const quoteMap = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
   const positionMap = new Map<string, any>();
@@ -1661,7 +1668,7 @@ export async function getStockTagPortfolio(input: {
 }) {
   const access = await assertStockPresentationReadAccess(input);
   const [portfolio, history] = await Promise.all([
-    buildPortfolio(access.categoryId),
+    buildPortfolio(access.categoryId, access.categoryId === R1_STOCK_CATEGORY_ID ? 3_000 : undefined),
     getEventHistory(access.categoryId),
   ]);
   // The administrator UI needs this only to label its own allocation inside the
