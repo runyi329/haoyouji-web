@@ -399,6 +399,81 @@ describe('ticker statistics and independent request/display freshness', () => {
 });
 
 describe('single-flight, timeout and globally bounded resources', () => {
+  it('the eight ledger37 holdings use exact Gate/HTX spot pairs and genuine sources', async () => {
+    const codes = ['UNI', 'HYPE', 'LDO', 'ENA', 'ONDO', 'FIL', 'AAVE', 'SOL'];
+    gateCatalog = codes.map(code => gatePair(code));
+    htxCatalog = codes.map(code => htxPair(code));
+    handler = url => {
+      if (url.hostname === 'api.gateio.ws') return url.searchParams.get('currency_pair') === 'FIL_USDT' ? [] : goodGate(url);
+      const code = url.searchParams.get('symbol')!.slice(0, -4).toUpperCase();
+      return htxTick(code);
+    };
+    const quotes = await api.getUnifiedCryptoSpotQuotes(codes);
+    expect(Object.keys(quotes).sort()).toEqual([...codes].sort());
+    expect(quotes.FIL.source).toBe('HTX');
+    expect(gateCalls().map(([url]) => new URL(String(url)).searchParams.get('currency_pair'))).toEqual(codes.map(code => `${code}_USDT`));
+    expect(htxCalls()).toHaveLength(1);
+    expect(String(htxCalls()[0][0])).toContain('symbol=filusdt');
+  });
+
+  it('a hanging HTX directory does not block a verified Gate price or its cached reads', async () => {
+    const waiting = deferred<unknown>();
+    const previous = network.getMockImplementation()!;
+    network.mockImplementation((input: string, options?: { signal?: AbortSignal }) =>
+      new URL(input).pathname === '/v1/common/symbols' ? waiting.promise : previous(input, options));
+    handler = url => goodGate(url);
+    let result: Record<string, any> | undefined;
+    const pending = api.getUnifiedCryptoSpotQuotes(['BTC']).then(quotes => { result = quotes; });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result?.BTC).toMatchObject({ price: 123, source: 'Gate.io' });
+      expect((await api.getUnifiedCryptoSpotQuotes(['BTC'])).BTC.price).toBe(123);
+      expect(api.getUnifiedCryptoSpotQuoteCacheStatus().directory.htx.inFlight).toBe(true);
+    } finally { waiting.resolve(response({ status: 'ok', data: [] })); await pending; }
+  });
+
+  it.each([true, false])('a ready HTX source returns promptly or waits for Gate fallback (HTX valid=%s)', async valid => {
+    htxCatalog = [htxPair('BTC')];
+    const waiting = deferred<unknown>();
+    const previous = network.getMockImplementation()!;
+    network.mockImplementation((input: string, options?: { signal?: AbortSignal }) =>
+      new URL(input).pathname.endsWith('/currency_pairs') ? waiting.promise : previous(input, options));
+    handler = url => url.hostname === 'api.gateio.ws' ? goodGate(url) : htxTick('BTC', valid ? {} : { ts: NOW + 1 });
+    let result: Record<string, any> | undefined;
+    const pending = api.getUnifiedCryptoSpotQuotes(['BTC']).then(quotes => { result = quotes; return quotes; });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(htxCalls()).toHaveLength(1);
+      expect(gateCalls()).toHaveLength(0);
+      if (valid) expect(result?.BTC.source).toBe('HTX');
+      else expect(result).toBeUndefined();
+    } finally { waiting.resolve(response(gateCatalog)); }
+    expect((await pending).BTC.source).toBe(valid ? 'HTX' : 'Gate.io');
+  });
+
+  it('queued ticker attempts expire within their request budget and never start HTTP after expiry', async () => {
+    const codes = Array.from({ length: 16 }, (_, i) => `C${i}`);
+    gateCatalog = codes.map(code => gatePair(code));
+    const waiting = deferred<unknown>();
+    handler = async url => { await waiting.promise; return goodGate(url); };
+    let completed = false;
+    const pending = api.getUnifiedCryptoSpotQuotes(codes).then(quotes => { completed = true; return quotes; });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 8, pendingRequests: 8 });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(api.getUnifiedCryptoSpotQuoteCacheStatus().pendingRequests).toBe(0);
+      expect(gateCalls()).toHaveLength(8);
+    } finally {
+      waiting.resolve(null);
+      await pending;
+    }
+    expect(completed).toBe(true);
+    expect(gateCalls()).toHaveLength(8);
+    expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 0, pendingRequests: 0, quoteFlights: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('concurrent normal/forced calls share one directory pair and one quote request per coin', async () => {
     handler = async url => { await Promise.resolve(); await Promise.resolve(); return goodGate(url); };
     const calls = await Promise.all(Array.from({ length: 20 }, (_, i) => api.getUnifiedCryptoSpotQuotes(['BTC', 'ETH'], { force: i % 2 === 0 })));
@@ -435,7 +510,7 @@ describe('single-flight, timeout and globally bounded resources', () => {
     const waiting = deferred<unknown>();
     handler = async url => { await waiting.promise; return goodGate(url); };
     const first = api.getUnifiedCryptoSpotQuotes(Array.from({ length: 1000 }, (_, i) => `C${i}`), { force: true });
-    await vi.waitFor(() => expect(api.getUnifiedCryptoSpotQuoteCacheStatus().quoteFlights).toBe(216));
+    await vi.waitFor(() => expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ quoteFlights: 216, activeRequests: 8, pendingRequests: 208 }));
     const status = api.getUnifiedCryptoSpotQuoteCacheStatus();
     expect(status.activeRequests).toBe(8);
     expect(status.pendingRequests).toBe(208);

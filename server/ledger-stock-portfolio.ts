@@ -6,6 +6,7 @@ import { normalizePortfolioSymbol, portfolioCurrency, portfolioMarket, portfolio
 import { getCryptoPortfolioEffectiveDate, getCryptoPortfolioTradeSettlementDate, CRYPTO_PORTFOLIO_POLICY_VERSION } from '../shared/crypto-portfolio-policy';
 import { guardCryptoPortfolioAllocationWrite } from './crypto-portfolio-allocation-write-guard';
 import { assertStockBuySnapshotSafe } from './stock-buy-snapshot-guard';
+import { readWithinDisplayBudget } from './read-only-display-budget';
 import { fetchCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
 import { getLiveUsdtCnyQuote } from './usdt-cny-rate';
 import { readTagVisible } from "../shared/tag-visibility";
@@ -89,7 +90,7 @@ const STOCK_UNIFIED_CLOSE_FX_POLICY_VERSION = 'cn-day-us-overnight-1505-v1';
 // 否则远程数据库会被同一页的重复请求拖慢。缓存只保留极短时间，所有交易和份额
 // 写入完成后立即清空，不能让已保存的成交或分配比例延迟显示。
 const MEMBER_STOCK_READ_CACHE_TTL_MS = 20_000;
-type ShortLivedReadCacheEntry<T> = { expiresAt: number; promise: Promise<T> };
+type ShortLivedReadCacheEntry<T> = { expiresAt: number; pending: boolean; promise: Promise<T> };
 const memberPortfolioReadCache = new Map<string, ShortLivedReadCacheEntry<any>>();
 const memberOverviewReadCache = new Map<string, ShortLivedReadCacheEntry<any[]>>();
 const downsideEvidenceReadCache = new StockPortfolioReadCache<Awaited<ReturnType<typeof loadStockLotDownsideHistoricalEvidence>>>();
@@ -104,13 +105,18 @@ function readShortLivedCache<T>(
   key: string,
   loader: () => Promise<T>,
 ): Promise<T> {
-  const now = Date.now();
   const cached = cache.get(key);
-  if (cached && cached.expiresAt > now) return cached.promise;
-  const promise = loader();
-  const entry: ShortLivedReadCacheEntry<T> = { expiresAt: now + MEMBER_STOCK_READ_CACHE_TTL_MS, promise };
+  if (cached && (cached.pending || cached.expiresAt > Date.now())) return cached.promise;
+  // 先登记singleflight再启动loader；慢请求不会因TTL到期而重复加载。
+  const promise = Promise.resolve().then(loader);
+  const entry: ShortLivedReadCacheEntry<T> = { expiresAt: 0, pending: true, promise };
   cache.set(key, entry);
-  void promise.catch(() => {
+  void promise.then(() => {
+    // 写后clear或同key新请求替换了entry，旧结果不得复活或延长新缓存。
+    if (cache.get(key) !== entry) return;
+    entry.pending = false;
+    entry.expiresAt = Date.now() + MEMBER_STOCK_READ_CACHE_TTL_MS;
+  }, () => {
     if (cache.get(key) === entry) cache.delete(key);
   });
   return promise;
@@ -1287,7 +1293,7 @@ function summarizePositionsInCny(
   };
 }
 
-async function buildPortfolio(categoryId: number) {
+async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) {
   const allLots = await getActiveLots(categoryId);
   const ruleConn = await getDbConnection();
   if (!ruleConn) throw new Error('数据库连接不可用');
@@ -1295,13 +1301,20 @@ async function buildPortfolio(categoryId: number) {
   const valuationAt = new Date();
   const activeLots = allLots.filter((lot) => !portfolioQuantityIsEmpty(lot.symbol, lot.remainingQuantity));
   const symbols = activeLots.map((lot) => lot.symbol);
-  const [referenceQuotes, storedQuotes, intradayQuotes, usStockExchanges, cryptoQuotes, usdtCnyRate] = await Promise.all([
+  // Only the R1 display endpoint opts into this budget. Shared quote requests keep
+  // warming fresh caches; existing foreground refetches then pick up late results.
+  // Trading/current-market references and immutable historical publications retain
+  // their original complete-evidence paths, never this unknown-value fallback.
+  const live = <T>(read: Promise<T>, fallback: T): Promise<T> => displayReadBudgetMs === undefined
+    ? read : readWithinDisplayBudget(read, fallback, displayReadBudgetMs);
+  const [referenceQuotes, storedQuotes, intradayQuotes, usStockExchanges, cryptoQuotes, usdtCnyRate, usdCnyRate] = await Promise.all([
     getLatestReferenceQuotes(categoryId),
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
-    getUsStockExchangeMap(symbols),
-    getLiveCryptoQuotes(symbols),
-    readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)),
+    live(getUsStockExchangeMap(symbols), {}),
+    live(getLiveCryptoQuotes(symbols), {}),
+    live(readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)), null),
+    live(readLiveUsdCnyRate(), 0),
   ]);
   const quoteMap = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
   const positionMap = new Map<string, any>();
@@ -1379,7 +1392,6 @@ async function buildPortfolio(categoryId: number) {
     getSoldLots(categoryId, allLots, true),
   ]);
 
-  const usdCnyRate = await readLiveUsdCnyRate();
   const rawRealizedPnl = await getRealizedPnl(categoryId, usdCnyRate, usdtCnyRate);
   const realizedPnl = realizedLots.reduce<number | null>((n, lot) => {
     const value = isR1StockSaleFxScope(STOCK_LEDGER_ID, categoryId) ? lot.countedAccountNetProfitCny
@@ -1651,7 +1663,7 @@ export async function getStockTagPortfolio(input: {
 }) {
   const access = await assertStockPresentationReadAccess(input);
   const [portfolio, history] = await Promise.all([
-    buildPortfolio(access.categoryId),
+    buildPortfolio(access.categoryId, access.categoryId === R1_STOCK_CATEGORY_ID ? 3_000 : undefined),
     getEventHistory(access.categoryId),
   ]);
   // The administrator UI needs this only to label its own allocation inside the

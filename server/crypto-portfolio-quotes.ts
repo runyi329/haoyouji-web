@@ -155,15 +155,6 @@ function freshHtxResponse(data: any, channel: string, notBefore = 0): boolean {
     && timestamp >= notBefore && timestamp <= Date.now() && Date.now() - timestamp <= SCANNER_FRESH_MS;
 }
 
-async function quoteFor(instrument: SpotInstrument): Promise<CryptoPortfolioQuote | null> {
-  touchCryptoQuoteDemand([instrument.base]);
-  const quotes = await getUnifiedCryptoSpotQuotes([instrument.base]);
-  const quote = quotes[instrument.base];
-  if (!quote || !liveInstrument(instrument.symbol) || !eligibleSource(instrument, quote.source)) return null;
-  return { symbol: instrument.symbol, price: quote.price, currency: 'USDT', source: quote.source,
-    updatedAt: quote.updatedAt, priceDate: beijingDate(Date.parse(quote.updatedAt)) };
-}
-
 function normalizeSymbols(symbols: string[]): string[] {
   // 输入和输出均有界；裸ETH等仍是US证券，不接受其作为数字币。
   return Array.from(new Set(symbols.slice(0, MAX_SYMBOLS).map(cryptoSymbol).filter((s): s is string => s !== null)));
@@ -171,14 +162,21 @@ function normalizeSymbols(symbols: string[]): string[] {
 
 export async function fetchCryptoPortfolioQuotes(rawSymbols: string[]): Promise<Record<string, CryptoPortfolioQuote>> {
   const symbols = normalizeSymbols(rawSymbols);
-  if (!symbols.length || !await getDirectory()) return {};
+  if (!symbols.length) return {};
+  const bases = symbols.map(symbol => parsePortfolioInstrument(symbol)!.baseAsset);
+  touchCryptoQuoteDemand(bases);
+  // The shared provider verifies each source itself. Waiting for a full merged
+  // directory here blocks a healthy source behind an unrelated backup timeout.
+  const quotes = await getUnifiedCryptoSpotQuotes(bases);
   const result: Record<string, CryptoPortfolioQuote> = {};
-  await Promise.all(symbols.map(async (symbol) => {
+  for (const symbol of symbols) {
     const instrument = liveInstrument(symbol);
-    if (!instrument) return;
-    const quote = await quoteFor(instrument);
-    if (quote) result[symbol] = { ...quote };
-  }));
+    if (!instrument) continue;
+    const quote = quotes[instrument.base];
+    if (!quote || !eligibleSource(instrument, quote.source)) continue;
+    result[symbol] = { symbol, price: quote.price, currency: 'USDT', source: quote.source,
+      updatedAt: quote.updatedAt, priceDate: beijingDate(Date.parse(quote.updatedAt)) };
+  }
   return result;
 }
 

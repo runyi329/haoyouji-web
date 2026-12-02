@@ -35,6 +35,7 @@ import { projectLedger37OrdinaryReturnDto } from './ledger37-return-dto';
 import { z } from "zod";
 import { CRYPTO_ASSET_CODES } from "../shared/crypto-asset-catalog";
 import { getOrderCryptoQuoteSymbols } from "./crypto-order-quote-symbols";
+import { readWithinDisplayBudget } from "./read-only-display-budget";
 import { TRPCError } from "@trpc/server";
 import * as db from "./db";
 import { createNewMemberInitialBalances, readTagVisible } from "../shared/tag-visibility";
@@ -24817,7 +24818,10 @@ ${klinesSummary}
         });
         // 附带实时价格
         const { getLatestPrice, ensureCryptoSpotPrices } = await import('./price-scanner');
-        await ensureCryptoSpotPrices(getOrderCryptoQuoteSymbols(orders));
+        const spotPriceRead = ensureCryptoSpotPrices(getOrderCryptoQuoteSymbols(orders));
+        // 52号只读列表先返回订单；慢行情继续填充共享fresh缓存，15秒刷新再取。
+        // getLatestPrice仍执行原有有效期验证，缺价不补零、不用于交易/结算。
+        await (input.ledgerId === 52 ? readWithinDisplayBudget(spotPriceRead, undefined, 3_000) : spotPriceRead);
         const livePrices: Record<string, number> = {};
         // 此列表是订单模式传给卡片的价格白名单，必须与 52 号账本可选币种同步。
         // 否则扫描器虽已有报价，担保物的“约等于”仍会被前端误判为无实时价格。
@@ -26612,7 +26616,8 @@ ${klinesSummary}
           } catch {}
         }
         const { getLatestPrice, ensureCryptoSpotPrices } = await import('./price-scanner');
-        await ensureCryptoSpotPrices(getOrderCryptoQuoteSymbols(orderViews));
+        const spotPriceRead = ensureCryptoSpotPrices(getOrderCryptoQuoteSymbols(orderViews));
+        await (input.ledgerId === 52 ? readWithinDisplayBudget(spotPriceRead, undefined, 3_000) : spotPriceRead);
         const livePrices: Record<string, number> = {};
         for (const coin of Array.from(priceCoins)) {
           const price = getLatestPrice(coin);

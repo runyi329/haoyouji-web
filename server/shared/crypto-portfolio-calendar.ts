@@ -489,6 +489,23 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
       sales: input.sales, participations: input.participations, closures: input.closures, observations: input.observations ?? [] })) } : {}) };
 }
 
+/** Same all-scope publication gate, usable in an offline dry-run without importing the publisher.
+ * dailyPnlReady is deliberately not a publication prerequisite: an absent previous natural
+ * day keeps the daily difference unknown, but cannot alone prevent a fully evidenced total.
+ * No I/O, mutation, pricing, or relaxation of allocation/downside/FX evidence guards.
+ */
+export function cryptoPortfolioPublicationFailure(payload: CryptoPortfolioDailyPayload): { reason: string; missingSymbols: string[] } | null {
+  const snapshots = [payload.total, ...Object.values(payload.members), ...Object.values(payload.observations)];
+  if (snapshots.every(s => s.ready)) return null;
+  const missingSymbols = Array.from(new Set(snapshots.flatMap(s => s.missingSymbols)));
+  const reason = missingSymbols.length ? 'missing_verified_close'
+    : snapshots.some(s => s.dailyPnlReason === 'missing_downside_sale_evidence') ? 'missing_downside_sale_evidence'
+    : snapshots.some(s => s.dailyPnlReason === 'missing_downside_member_baseline') ? 'missing_downside_member_baseline'
+    : snapshots.some(s => s.dailyPnlReason === 'missing_downside_historical_baseline') ? 'missing_downside_historical_baseline'
+    : 'missing_historical_fx';
+  return { reason, missingSymbols };
+}
+
 export type CryptoPortfolioRevaluationIssue = {
   snapshotDate: string; scope: 'tag-total' | 'member' | 'observation' | 'baseline'; userId?: number; reason: string;
 };
