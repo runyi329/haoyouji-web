@@ -267,6 +267,9 @@ export default function HerbalifeRedGinsengDetail() {
       : currentProduct?.detail.detailImage
         ? [currentProduct.detail.detailImage]
         : []);
+  const selectedDescription = selectedSku?.description ?? currentProduct?.detail.description;
+  const selectedUsage = selectedSku?.usage ?? currentProduct?.detail.usage;
+  const selectedWarning = selectedSku?.warning ?? currentProduct?.detail.warning;
   const isContinuousDetailPoster =
     currentProduct?.key === "herbalife-ningyouran-sleep-5in1" ||
     currentProduct?.key === "lingchuang-amino-sugar-hyaluronate";
@@ -820,7 +823,7 @@ export default function HerbalifeRedGinsengDetail() {
                   className="pointer-events-none absolute inset-0 h-full w-full object-cover"
                 />
               )}
-              <MibanImage
+              {selectedSku.packagingImagePending ? <div className="flex h-full w-full items-center justify-center text-[13px] text-gray-400" data-testid="herbalife-new-packaging-pending">{selectedSku.name} · 新版包装图待补</div> : <MibanImage
                 src={image}
                 variant="hero"
                 priority={index === currentSlide}
@@ -834,7 +837,7 @@ export default function HerbalifeRedGinsengDetail() {
                       ? "h-full w-full object-cover"
                       : "h-full w-full object-contain p-5"
                 }
-              />
+              />}
               {isSpainProduct && !isSpainHamPosterProduct && index === 0 && (
                 <div
                   aria-hidden="true"
@@ -1157,12 +1160,12 @@ export default function HerbalifeRedGinsengDetail() {
             })}
           </div>
         ) : null}
-        {(currentProduct.detail.description ||
+        {(selectedDescription ||
           currentProduct.detail.introImage ||
-          currentProduct.detail.usage ||
-          currentProduct.detail.warning) && (
+          selectedUsage ||
+          selectedWarning) && (
           <div className="space-y-4 px-5 pb-5 text-[13px] leading-6 text-gray-600">
-            {(currentProduct.detail.description ||
+            {(selectedDescription ||
               currentProduct.detail.introImage) && (
               <div>
                 <h3 className="font-bold text-gray-900">产品简介</h3>
@@ -1178,27 +1181,27 @@ export default function HerbalifeRedGinsengDetail() {
                     loading="lazy"
                   />
                 )}
-                {currentProduct.detail.description && (
+                {selectedDescription && (
                   <p
                     className={
                       currentProduct.detail.introImage ? "mt-3" : "mt-1"
                     }
                   >
-                    {currentProduct.detail.description}
+                    {selectedDescription}
                   </p>
                 )}
               </div>
             )}
-            {currentProduct.detail.usage && (
+            {selectedUsage && (
               <div>
                 <h3 className="font-bold text-gray-900">使用建议</h3>
-                <p className="mt-1">{currentProduct.detail.usage}</p>
+                <p className="mt-1">{selectedUsage}</p>
               </div>
             )}
-            {currentProduct.detail.warning && (
+            {selectedWarning && (
               <div className="rounded-xl bg-amber-50 px-3 py-2.5 text-[12px] leading-5 text-amber-800">
                 <span className="font-bold">注意事项：</span>
-                {currentProduct.detail.warning}
+                {selectedWarning}
               </div>
             )}
           </div>

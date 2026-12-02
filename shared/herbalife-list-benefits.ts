@@ -1,6 +1,7 @@
 /** List-only, plain-language labels confirmed for the storefront.
  * Does not change product detail text, prices, SKUs or purchase behavior.
  */
+import { herbalifeNextListBenefits } from "./miban-herbalife-next";
 export type HerbalifeListBenefit = {
   label: string;
   previewLabel?: string;
@@ -8,6 +9,7 @@ export type HerbalifeListBenefit = {
 };
 
 export const herbalifeListBenefits: Record<string, HerbalifeListBenefit> = {
+  ...herbalifeNextListBenefits,
   "herbalife-red-ginseng": { label: "补充维生素B3和锌", sourceUrl: "https://www.herbalife.cn/Content/Index/2388" },
   "herbalife-herbal-tea-lemon": { label: "日常草本茶饮" },
   "herbalife-aloe-nutrition": { label: "改善肠道健康", sourceUrl: "https://www.herbalife.cn/Content/Index/2428" },

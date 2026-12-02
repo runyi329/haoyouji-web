@@ -1,7 +1,9 @@
 /** List-image measurements only; layout preserves natural proportions and original-color rendering. */
+import { herbalifeNextListImageBounds } from "./miban-herbalife-next";
 export type HerbalifeListImageBounds = { width: number; height: number; bounds: [number, number, number, number] };
 /** Bounds are [left, top, width, height], including all visible packaging. */
 export const herbalifeListImageBounds: Record<string, HerbalifeListImageBounds> = {
+  ...herbalifeNextListImageBounds,
   "herbalife-red-ginseng": { width: 492, height: 492, bounds: [66, 36, 360, 420] },
   "herbalife-herbal-tea-lemon": { width: 800, height: 800, bounds: [177, 74, 491, 647] },
   "herbalife-aloe-nutrition": { width: 800, height: 800, bounds: [178, 73, 493, 644] },
