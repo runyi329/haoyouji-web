@@ -1,44 +1,87 @@
-name: R1目标日真实收盘只读取证
+name: R1已确认两日限定恢复
 on:
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 已验证正式修复版本
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
-  inspect:
+  restore:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - name: 配置只读取证SSH
+      - uses: actions/checkout@v4
+      - name: 配置SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-      - name: 仅取真实目标日公共行情并保留原始响应
+      - name: 解密仅此两日恢复工具
+        env:
+          TRANSFER_KEY: ${{ secrets.R1_RESTORE_TRANSFER_20261202_1401 }}
+        run: |
+          set -euo pipefail
+          mkdir -m 700 -p private_payload
+          node --input-type=module - <<'JS'
+          import fs from 'node:fs';import crypto from 'node:crypto';
+          const e=JSON.parse(fs.readFileSync('.private-artifacts/r1-restorer.enc.json'));
+          const b=Buffer.from(e.cipher,'base64'),d=crypto.createDecipheriv('aes-256-gcm',Buffer.from(process.env.TRANSFER_KEY,'hex'),Buffer.from(e.iv,'base64'));
+          d.setAuthTag(b.subarray(-16));const raw=Buffer.concat([d.update(b.subarray(0,-16)),d.final()]);
+          if(crypto.createHash('sha256').update(raw).digest('hex')!=='8de9be997ebad77629d9d1646d85bcc938f7cb61b8bebcd43af709e669b37dcc')throw Error('Payload integrity mismatch');
+          fs.writeFileSync('private_payload/payload.tar.gz',raw,{mode:0o600});
+          JS
+          tar -xzf private_payload/payload.tar.gz -C private_payload
+      - name: 只针对已确认两天执行原安全发布器
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           set -euo pipefail
-          mkdir -p evidence
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 \
-            "$DEPLOY_USER@$DEPLOY_HOST" 'python3 -' > evidence/target-closes-raw.json <<'PYPROBE'
-          import base64, subprocess
-          body=base64.b64decode('aW1wb3J0IGZzIGZyb20gJ25vZGU6ZnMnOwppbXBvcnQge2NyZWF0ZUhhc2h9IGZyb20gJ25vZGU6Y3J5cHRvJzsKY29uc3QgbWF0cml4PVt7InN5bWJvbCI6ICI2MDM5NTAuU0giLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiMzAxMjI4LlNaIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTMwIn0sIHsic3ltYm9sIjogIjAwMTMxMy5TWiIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICIwMDEzMzEuU1oiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiMzAwNTAyLlNaIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTMwIn0sIHsic3ltYm9sIjogIkNSQ0wiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMjcifSwgeyJzeW1ib2wiOiAiQUFPSSIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0yNyJ9LCB7InN5bWJvbCI6ICJNU1RSIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTI3In0sIHsic3ltYm9sIjogIjYwMDc4NS5TSCIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICIzMDAyOTAuU1oiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiSE9PRCIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0yNyJ9LCB7InN5bWJvbCI6ICJDT0lOIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTI3In0sIHsic3ltYm9sIjogIjYwMzY4Ny5TSCIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICIwMDI3MTguU1oiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiNjAzODg1LlNIIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTMwIn0sIHsic3ltYm9sIjogIjMwMDQ1NS5TWiIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICJHT09HTCIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0yNyJ9LCB7InN5bWJvbCI6ICJDUllQVE86VU5JLVVTRFQiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiQ1JZUFRPOkhZUEUtVVNEVCIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICJDUllQVE86TERPLVVTRFQiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiQ1JZUFRPOlNVSS1VU0RUIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTMwIn0sIHsic3ltYm9sIjogIkNSWVBUTzpTT0wtVVNEVCIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICI2MDA1OTguU0giLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiNjAzMzgxLlNIIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTMwIn0sIHsic3ltYm9sIjogIkNSWVBUTzpFTkEtVVNEVCIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICJDUllQVE86T05ETy1VU0RUIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTMwIn0sIHsic3ltYm9sIjogIkNSWVBUTzpBQVZFLVVTRFQiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiQ1JZUFRPOkZJTC1VU0RUIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTMwIn0sIHsic3ltYm9sIjogIjYwMDU2My5TSCIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICIzMDA0NDYuU1oiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiNjAzOTUwLlNIIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn0sIHsic3ltYm9sIjogIjMwMTIyOC5TWiIsICJwcmljZURhdGUiOiAiMjAyNi0xMi0wMSJ9LCB7InN5bWJvbCI6ICIwMDEzMTMuU1oiLCAicHJpY2VEYXRlIjogIjIwMjYtMTItMDEifSwgeyJzeW1ib2wiOiAiMDAxMzMxLlNaIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn0sIHsic3ltYm9sIjogIjMwMDUwMi5TWiIsICJwcmljZURhdGUiOiAiMjAyNi0xMi0wMSJ9LCB7InN5bWJvbCI6ICJDUkNMIiwgInByaWNlRGF0ZSI6ICIyMDI2LTExLTMwIn0sIHsic3ltYm9sIjogIkFBT0kiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiTVNUUiIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICI2MDA3ODUuU0giLCAicHJpY2VEYXRlIjogIjIwMjYtMTItMDEifSwgeyJzeW1ib2wiOiAiMzAwMjkwLlNaIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn0sIHsic3ltYm9sIjogIkhPT0QiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiQ09JTiIsICJwcmljZURhdGUiOiAiMjAyNi0xMS0zMCJ9LCB7InN5bWJvbCI6ICI2MDM2ODcuU0giLCAicHJpY2VEYXRlIjogIjIwMjYtMTItMDEifSwgeyJzeW1ib2wiOiAiMDAyNzE4LlNaIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn0sIHsic3ltYm9sIjogIjYwMzg4NS5TSCIsICJwcmljZURhdGUiOiAiMjAyNi0xMi0wMSJ9LCB7InN5bWJvbCI6ICIzMDA0NTUuU1oiLCAicHJpY2VEYXRlIjogIjIwMjYtMTItMDEifSwgeyJzeW1ib2wiOiAiR09PR0wiLCAicHJpY2VEYXRlIjogIjIwMjYtMTEtMzAifSwgeyJzeW1ib2wiOiAiQ1JZUFRPOlVOSS1VU0RUIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn0sIHsic3ltYm9sIjogIkNSWVBUTzpIWVBFLVVTRFQiLCAicHJpY2VEYXRlIjogIjIwMjYtMTItMDEifSwgeyJzeW1ib2wiOiAiQ1JZUFRPOkxETy1VU0RUIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn0sIHsic3ltYm9sIjogIkNSWVBUTzpTVUktVVNEVCIsICJwcmljZURhdGUiOiAiMjAyNi0xMi0wMSJ9LCB7InN5bWJvbCI6ICJDUllQVE86U09MLVVTRFQiLCAicHJpY2VEYXRlIjogIjIwMjYtMTItMDEifSwgeyJzeW1ib2wiOiAiNjAwNTk4LlNIIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn0sIHsic3ltYm9sIjogIjYwMzM4MS5TSCIsICJwcmljZURhdGUiOiAiMjAyNi0xMi0wMSJ9LCB7InN5bWJvbCI6ICJDUllQVE86RU5BLVVTRFQiLCAicHJpY2VEYXRlIjogIjIwMjYtMTItMDEifSwgeyJzeW1ib2wiOiAiQ1JZUFRPOk9ORE8tVVNEVCIsICJwcmljZURhdGUiOiAiMjAyNi0xMi0wMSJ9LCB7InN5bWJvbCI6ICJDUllQVE86QUFWRS1VU0RUIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn0sIHsic3ltYm9sIjogIkNSWVBUTzpGSUwtVVNEVCIsICJwcmljZURhdGUiOiAiMjAyNi0xMi0wMSJ9LCB7InN5bWJvbCI6ICI2MDA1NjMuU0giLCAicHJpY2VEYXRlIjogIjIwMjYtMTItMDEifSwgeyJzeW1ib2wiOiAiMzAwNDQ2LlNaIiwgInByaWNlRGF0ZSI6ICIyMDI2LTEyLTAxIn1dOwppZihtYXRyaXgubGVuZ3RoPjgwfHxtYXRyaXguc29tZSh4PT4hWycyMDI2LTExLTI3JywnMjAyNi0xMS0zMCcsJzIwMjYtMTItMDEnXS5pbmNsdWRlcyh4LnByaWNlRGF0ZSkpKXRocm93IEVycm9yKCdUYXJnZXQgc2NvcGUgbWlzbWF0Y2gnKTsKbGV0IHRva2VuPScnO3RyeXt0b2tlbj1mcy5yZWFkRmlsZVN5bmMoJy9ob21lL3VidW50dS9oYW95b3VqaS13ZWIvLmVudicsJ3V0ZjgnKS5tYXRjaCgvXlRVU0hBUkVfVE9LRU5ccyo9XHMqKC4qKSQvbSk/LlsxXT8udHJpbSgpLnJlcGxhY2UoL15bJyJdfFsnIl0kL2csJycpfHwnJzt9Y2F0Y2h7fQpjb25zdCByZWNvcmRzPVtdO2NvbnN0IHJlc3VsdD17bGVkZ2VySWQ6MzcsY2F0ZWdvcnlJZDo5MDI1MCxtb2RlOidPZmZpY2lhbCBoaXN0b3JpY2FsIG1hcmtldCBIVFRQIG9ubHkuIE5vIERCLCBhcHAsIHB1Ymxpc2hlciwgc2Nhbm5lciBvciBmaW5hbmNpYWwgd3JpdGVzLicsc3RhcnRlZEF0Om5ldyBEYXRlKCkudG9JU09TdHJpbmcoKSxxdW90ZXM6W10scmVjb3Jkc307CmFzeW5jIGZ1bmN0aW9uIHJlcXVlc3QodXJsLGJvZHkpe2NvbnN0IHI9e3VybCxyZXF1ZXN0ZWRBdDpuZXcgRGF0ZSgpLnRvSVNPU3RyaW5nKCksbWV0aG9kOmJvZHk/J1BPU1QnOidHRVQnfTt0cnl7Y29uc3QgcmVzcG9uc2U9YXdhaXQgZmV0Y2godXJsLHttZXRob2Q6Ym9keT8nUE9TVCc6J0dFVCcsaGVhZGVyczp7J1VzZXItQWdlbnQnOidNb3ppbGxhLzUuMCcsLi4uKGJvZHk/eydDb250ZW50LVR5cGUnOidhcHBsaWNhdGlvbi9qc29uJ306e30pfSxib2R5OmJvZHk/SlNPTi5zdHJpbmdpZnkoYm9keSk6dW5kZWZpbmVkLHNpZ25hbDpBYm9ydFNpZ25hbC50aW1lb3V0KDE2MDAwKX0pO3Iuc3RhdHVzPXJlc3BvbnNlLnN0YXR1cztjb25zdCB0ZXh0PWF3YWl0IHJlc3BvbnNlLnRleHQoKTtyLm9ic2VydmVkQXQ9bmV3IERhdGUoKS50b0lTT1N0cmluZygpO3IucmF3U2hhMjU2PWNyZWF0ZUhhc2goJ3NoYTI1NicpLnVwZGF0ZSh0ZXh0KS5kaWdlc3QoJ2hleCcpO3RyeXtyLmRhdGE9SlNPTi5wYXJzZSh0ZXh0KTt9Y2F0Y2h7ci5wYXJzZUVycm9yPXRydWU7fWlmKCFyZXNwb25zZS5vaylyLmVycm9yPSdIVFRQXycrcmVzcG9uc2Uuc3RhdHVzO31jYXRjaChlKXtyLmVycm9yPWUubmFtZTtyLmNhdXNlQ29kZT1lLmNhdXNlPy5jb2RlO3Iub2JzZXJ2ZWRBdD1uZXcgRGF0ZSgpLnRvSVNPU3RyaW5nKCk7fXJlY29yZHMucHVzaChyKTtyZXR1cm4gcjt9CmNvbnN0IGdhdGU9YXdhaXQgcmVxdWVzdCgnaHR0cHM6Ly9hcGkuZ2F0ZWlvLndzL2FwaS92NC9zcG90L2N1cnJlbmN5X3BhaXJzJyk7CmxldCBjdXJzb3I9MDsKYXdhaXQgUHJvbWlzZS5hbGwoQXJyYXkuZnJvbSh7bGVuZ3RoOjR9LGFzeW5jKCk9Pnt3aGlsZShjdXJzb3I8bWF0cml4Lmxlbmd0aCl7Y29uc3QgeD1tYXRyaXhbY3Vyc29yKytdO2xldCBxdW90ZT1udWxsOwppZih4LnN5bWJvbC5zdGFydHNXaXRoKCdDUllQVE86Jykpe2NvbnN0IGJhc2U9eC5zeW1ib2wuc2xpY2UoNykucmVwbGFjZSgvLVVTRFQkLywnJykscGFpcj1iYXNlKydfVVNEVCc7Y29uc3Qgcm93cz1BcnJheS5pc0FycmF5KGdhdGUuZGF0YSk/Z2F0ZS5kYXRhOltdLGlkPXJvd3MuZmluZChyPT5yLmlkPT09cGFpcik7Y29uc3QgY3V0b2ZmPURhdGUucGFyc2UoeC5wcmljZURhdGUrJ1QxNTowNTowMCswODowMCcpLG9wZW5lZD1jdXRvZmYvMTAwMC02MDtjb25zdCBlbGlnaWJsZT1pZCYmaWQuYmFzZT09PWJhc2UmJmlkLnF1b3RlPT09J1VTRFQnJiZpZC50eXBlPT09J25vcm1hbCcmJmlkLnRyYWRlX3N0YXR1cz09PSd0cmFkYWJsZScmJltpZC5idXlfc3RhcnQsaWQuc2VsbF9zdGFydF0uZXZlcnkodD0+dD09bnVsbHx8TnVtYmVyKHQpPj0wJiZOdW1iZXIodCkqMTAwMDw9RGF0ZS5ub3coKSkmJihpZC5kZWxpc3RpbmdfdGltZT09bnVsbHx8TnVtYmVyKGlkLmRlbGlzdGluZ190aW1lKT09PTB8fE51bWJlcihpZC5kZWxpc3RpbmdfdGltZSkqMTAwMD5EYXRlLm5vdygpKTsKaWYoZWxpZ2libGUpe2NvbnN0IHBhcmFtcz1uZXcgVVJMU2VhcmNoUGFyYW1zKHtjdXJyZW5jeV9wYWlyOnBhaXIsaW50ZXJ2YWw6JzFtJyxmcm9tOlN0cmluZyhvcGVuZWQpLHRvOlN0cmluZyhjdXRvZmYvMTAwMC0xKX0pO2NvbnN0IGU9YXdhaXQgcmVxdWVzdCgnaHR0cHM6Ly9hcGkuZ2F0ZWlvLndzL2FwaS92NC9zcG90L2NhbmRsZXN0aWNrcz8nK3BhcmFtcyk7Y29uc3Qgcm93cz1BcnJheS5pc0FycmF5KGUuZGF0YSk/ZS5kYXRhLmZpbHRlcihyPT5BcnJheS5pc0FycmF5KHIpJiZOdW1iZXIoclswXSk9PT1vcGVuZWQpOltdO2NvbnN0IHI9cm93c1swXSxwcmljZT1OdW1iZXIocj8uWzJdKTtpZighZS5lcnJvciYmcm93cy5sZW5ndGg9PT0xJiZOdW1iZXIuaXNGaW5pdGUocHJpY2UpJiZwcmljZT4wJiYocls3XT09PXRydWV8fHJbN109PT0ndHJ1ZScpKXF1b3RlPXtzeW1ib2w6eC5zeW1ib2wscHJpY2UsY3VycmVuY3k6J1VTRFQnLHNvdXJjZTonY3J5cHRvX2Nsb3NlX2dhdGVfMTUwNScsdXBkYXRlZEF0OmUub2JzZXJ2ZWRBdCxwcmljZURhdGU6eC5wcmljZURhdGUsY3V0b2ZmQXQ6bmV3IERhdGUoY3V0b2ZmKS50b0lTT1N0cmluZygpfTt9Cn1lbHNle2NvbnN0IG1hcmtldD0vXlxkezZ9XC4oU0h8U1p8QkopJC8udGVzdCh4LnN5bWJvbCk/J0EnOidVUyc7CmlmKHRva2VuKXtjb25zdCBkYXk9eC5wcmljZURhdGUucmVwbGFjZUFsbCgnLScsJycpO2NvbnN0IGU9YXdhaXQgcmVxdWVzdCgnaHR0cHM6Ly9hcGkudHVzaGFyZS5wcm8nLHthcGlfbmFtZTptYXJrZXQ9PT0nQSc/J2RhaWx5JzondXNfZGFpbHknLHRva2VuLHBhcmFtczp7dHNfY29kZTp4LnN5bWJvbCxzdGFydF9kYXRlOmRheSxlbmRfZGF0ZTpkYXl9LGZpZWxkczondHNfY29kZSx0cmFkZV9kYXRlLGNsb3NlJ30pO2NvbnN0IGZpZWxkcz1lLmRhdGE/LmRhdGE/LmZpZWxkcyxpdGVtcz1lLmRhdGE/LmRhdGE/Lml0ZW1zO2lmKE51bWJlcihlLmRhdGE/LmNvZGUpPT09MCYmQXJyYXkuaXNBcnJheShmaWVsZHMpJiZBcnJheS5pc0FycmF5KGl0ZW1zKSl7Y29uc3Qgc2k9ZmllbGRzLmluZGV4T2YoJ3RzX2NvZGUnKSxkaT1maWVsZHMuaW5kZXhPZigndHJhZGVfZGF0ZScpLHBpPWZpZWxkcy5pbmRleE9mKCdjbG9zZScpO2NvbnN0IHJvd3M9aXRlbXMuZmlsdGVyKHI9PlN0cmluZyhyW3NpXSkudG9VcHBlckNhc2UoKT09PXguc3ltYm9sJiZTdHJpbmcocltkaV0pPT09ZGF5KTtjb25zdCBwcmljZT1OdW1iZXIocm93c1swXT8uW3BpXSk7aWYocm93cy5sZW5ndGg9PT0xJiZzaT49MCYmZGk+PTAmJnBpPj0wJiZOdW1iZXIuaXNGaW5pdGUocHJpY2UpJiZwcmljZT4wKXF1b3RlPXtzeW1ib2w6eC5zeW1ib2wscHJpY2UsY3VycmVuY3k6bWFya2V0PT09J0EnPydDTlknOidVU0QnLHNvdXJjZTondW5pZmllZF9jbG9zZV90dXNoYXJlJyx1cGRhdGVkQXQ6ZS5vYnNlcnZlZEF0LHByaWNlRGF0ZTp4LnByaWNlRGF0ZX07fX0KaWYoIXF1b3RlKXtjb25zdCBjZW50ZXI9RGF0ZS5wYXJzZSh4LnByaWNlRGF0ZSsnVDAwOjAwOjAwWicpLHN5bT14LnN5bWJvbC5yZXBsYWNlKC9cLlNIJC8sJy5TUycpO2Zvcihjb25zdCBob3N0IG9mIFsncXVlcnkyLmZpbmFuY2UueWFob28uY29tJywncXVlcnkxLmZpbmFuY2UueWFob28uY29tJ10pe2NvbnN0IHVybD0naHR0cHM6Ly8nK2hvc3QrJy92OC9maW5hbmNlL2NoYXJ0LycrZW5jb2RlVVJJQ29tcG9uZW50KHN5bSkrJz9wZXJpb2QxPScrTWF0aC5mbG9vcigoY2VudGVyLTg2NDAwMDAwKS8xMDAwKSsnJnBlcmlvZDI9JytNYXRoLmZsb29yKChjZW50ZXIrMTcyODAwMDAwKS8xMDAwKSsnJmludGVydmFsPTFkJmV2ZW50cz1oaXN0b3J5JmluY2x1ZGVBZGp1c3RlZENsb3NlPWZhbHNlJztjb25zdCBlPWF3YWl0IHJlcXVlc3QodXJsKTtjb25zdCBxPWUuZGF0YT8uY2hhcnQ/LnJlc3VsdD8uWzBdO2lmKCFxfHxlLmVycm9yKWNvbnRpbnVlO2NvbnN0IHJvd3M9cS50aW1lc3RhbXA/Lm1hcCgodCxpKT0+KHt0LGM6cS5pbmRpY2F0b3JzPy5xdW90ZT8uWzBdPy5jbG9zZT8uW2ldfSkpLmZpbHRlcihyPT57aWYoIU51bWJlci5pc0Zpbml0ZShyLmMpfHxyLmM8PTApcmV0dXJuIGZhbHNlO2NvbnN0IHBhcnRzPW5ldyBJbnRsLkRhdGVUaW1lRm9ybWF0KCdlbi1DQScse3RpbWVab25lOm1hcmtldD09PSdBJz8nQXNpYS9TaGFuZ2hhaSc6J0FtZXJpY2EvTmV3X1lvcmsnLHllYXI6J251bWVyaWMnLG1vbnRoOicyLWRpZ2l0JyxkYXk6JzItZGlnaXQnfSkuZm9ybWF0VG9QYXJ0cyhuZXcgRGF0ZShyLnQqMTAwMCkpO2NvbnN0IGdldD1rPT5wYXJ0cy5maW5kKHA9PnAudHlwZT09PWspPy52YWx1ZTtyZXR1cm4gYCR7Z2V0KCd5ZWFyJyl9LSR7Z2V0KCdtb250aCcpfS0ke2dldCgnZGF5Jyl9YD09PXgucHJpY2VEYXRlO30pfHxbXTtpZihyb3dzLmxlbmd0aD09PTEmJnEubWV0YT8uY3VycmVuY3k9PT0obWFya2V0PT09J0EnPydDTlknOidVU0QnKSYmcS5tZXRhPy5kYXRhR3JhbnVsYXJpdHk9PT0nMWQnKSB7cXVvdGU9e3N5bWJvbDp4LnN5bWJvbCxwcmljZTpyb3dzWzBdLmMsY3VycmVuY3k6bWFya2V0PT09J0EnPydDTlknOidVU0QnLHNvdXJjZTondW5pZmllZF9jbG9zZV95YWhvbycsdXBkYXRlZEF0OmUub2JzZXJ2ZWRBdCxwcmljZURhdGU6eC5wcmljZURhdGV9O2JyZWFrO319fQp9CmlmKHF1b3RlKXJlc3VsdC5xdW90ZXMucHVzaChxdW90ZSk7ZWxzZSByZXN1bHQucXVvdGVzLnB1c2goe3N5bWJvbDp4LnN5bWJvbCxwcmljZURhdGU6eC5wcmljZURhdGUsbWlzc2luZzp0cnVlfSk7Cn19KSk7CnJlc3VsdC5jb21wbGV0ZWRBdD1uZXcgRGF0ZSgpLnRvSVNPU3RyaW5nKCk7Ci8vIEFsbCBhcmNoaXZlZCBwYXlsb2FkcyBhcmUgcHVibGljIG1hcmtldCByZXNwb25zZXMuIFRoZSBUdXNoYXJlIHJlcXVlc3QgdG9rZW4gaXMgbmV2ZXIgc2F2ZWQuCmNvbnNvbGUubG9nKEpTT04uc3RyaW5naWZ5KHJlc3VsdCkpOwo=')
-          subprocess.run(['sudo','-u','ubuntu','env','HOME=/home/ubuntu','node','--input-type=module'],input=body,check=True,timeout=540)
-          PYPROBE
-          python3 - <<'PYVERIFY'
-          import json
-          from pathlib import Path
-          r=json.loads(Path('evidence/target-closes-raw.json').read_text())
-          assert r['ledgerId']==37 and r['categoryId']==90250
-          print('Public market evidence archived, no business DB writes.')
-          PYVERIFY
-      - name: 保存不经日志脱敏的原始行情证据
-        uses: actions/upload-artifact@v4
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
+          KEY="$HOME/.ssh/deploy_key"
+          PRIVATE_DIR=/home/ubuntu/haoyouji-web/.ordinary-r1-restore-20261202-1401
+          SSH="ssh -i $KEY -p $DEPLOY_PORT -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=20"
+          $SSH "$REMOTE" "mkdir -p '$PRIVATE_DIR' && chmod 700 '$PRIVATE_DIR' && chown ubuntu:ubuntu '$PRIVATE_DIR'"
+          scp -q -i "$KEY" -P "$DEPLOY_PORT" -o StrictHostKeyChecking=no private_payload/restore-confirmed-days.mjs private_payload/target-evidence.json "$REMOTE:$PRIVATE_DIR/"
+          $SSH "$REMOTE" "chown ubuntu:ubuntu '$PRIVATE_DIR/'* && chmod 600 '$PRIVATE_DIR/'*"
+          set +e
+          $SSH "$REMOTE" "cd /home/ubuntu/haoyouji-web && sudo -u ubuntu env HOME=/home/ubuntu NODE_OPTIONS=--max-old-space-size=4096 node '$PRIVATE_DIR/restore-confirmed-days.mjs' --execute-confirmed-targets '$PRIVATE_DIR/target-evidence.json' '$PRIVATE_DIR/restoration-result.json' '$EXPECTED_SHA' > '$PRIVATE_DIR/runtime.log' 2>&1"
+          RESULT=$?
+          set -e
+          mkdir -m 700 -p result
+          scp -q -i "$KEY" -P "$DEPLOY_PORT" -o StrictHostKeyChecking=no "$REMOTE:$PRIVATE_DIR/restoration-result.json" result/restoration-result.json
+          printf '%s' "$RESULT" > result/process-exit.txt
+          echo 'Confirmed-scope execution finished; business result remains encrypted.'
+      - name: 加密保存结果，不在公开日志暴露收益记录
+        if: always()
+        env:
+          TRANSFER_KEY: ${{ secrets.R1_RESTORE_TRANSFER_20261202_1401 }}
+        run: |
+          set -euo pipefail
+          test -f result/restoration-result.json
+          mkdir -p encrypted_result
+          node --input-type=module - <<'JS'
+          import fs from 'node:fs';import crypto from 'node:crypto';
+          const raw=fs.readFileSync('result/restoration-result.json'),iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',Buffer.from(process.env.TRANSFER_KEY,'hex'),iv);
+          const b=Buffer.concat([c.update(raw),c.final(),c.getAuthTag()]);
+          fs.writeFileSync('encrypted_result/restoration-result.enc.json',JSON.stringify({iv:iv.toString('base64'),cipher:b.toString('base64')})+'\n');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: r1-target-closes
-          path: evidence/target-closes-raw.json
+          name: r1-confirmed-restoration-encrypted
+          path: encrypted_result/restoration-result.enc.json
           retention-days: 7
+      - name: 检查执行退出码
+        if: always()
+        run: |
+          test -f result/process-exit.txt
+          test "$(cat result/process-exit.txt)" = 0
