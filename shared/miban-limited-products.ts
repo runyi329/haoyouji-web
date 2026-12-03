@@ -11,6 +11,7 @@ import {
   MAJIAYOU_THEME,
   MIDANIANG_THEME,
   TUOQUETANG_THEME,
+  WANGKA_THEME,
   majiayouImage,
   tuoquetangImage,
 } from "./miban-limited-brand-config";
@@ -21,6 +22,7 @@ import { mibanSpanishWineProducts } from "./miban-spanish-wines";
 import { mibanSpanishHamProduct, mibanSpanishHamProducts } from "./miban-spanish-ham";
 import { mibanNextHerbalifeProducts } from "./miban-herbalife-next";
 import { mibanHerbalifeSkinProducts } from "./miban-herbalife-skin";
+import { WANGKA_ASSETS } from "./wangka-selection-assets";
 
 export type LimitedProductSku = {
   id: string;
@@ -36,7 +38,7 @@ export type LimitedProductSku = {
   marketPriceCny?: number;
   featured?: boolean;
   quantityPerOrder: number;
-  unitLabel: "盒" | "瓶" | "套" | "箱" | "袋" | "包" | "支" | "个" | "份" | "件" | "只";
+  unitLabel: "盒" | "瓶" | "套" | "箱" | "袋" | "包" | "支" | "个" | "份" | "件" | "只" | "罐";
   netContentText: string;
   packagingText?: string;
   compositionText?: string;
@@ -1565,6 +1567,76 @@ export const mibanLimitedProducts: LimitedProduct[] = [
   ...mibanNewHerbalifeProducts,
   ...mibanNextHerbalifeProducts,
   ...mibanHerbalifeSkinProducts,
+  {
+    key: "wangka-granatapet-surf-turf",
+    status: "on_sale",
+    brand: "旺咔",
+    checkoutGroupKey: "wangka-limited",
+    category: "成猫主食罐",
+    card: {
+      badge: "Summer Edition",
+      title: "GranataPet 牛肉海鲜成猫主食罐",
+      subtitle: "DeliCATessen Surf'n'Turf · 200g/罐",
+      highlights: ["牛肉60% · 海鲜10%", "成猫全价湿粮", "德国制造"],
+      image: WANGKA_ASSETS.official,
+      theme: {
+        accent: WANGKA_THEME.primary,
+        background: WANGKA_THEME.surfaceMuted,
+      },
+    },
+    detail: {
+      title: "GranataPet DeliCATessen Summer Edition Surf'n'Turf 牛肉海鲜成猫主食罐",
+      subtitle: "200g/罐 · 成猫全价湿粮 · Pâté肉泥",
+      tags: ["牛肉60%", "海鲜10%", "成猫全价湿粮", "德国制造"],
+      skuSelectionLabel: "规格",
+      heroImages: [WANGKA_ASSETS.card],
+      detailImages: [
+        WANGKA_ASSETS.detail01,
+        WANGKA_ASSETS.detail02,
+        WANGKA_ASSETS.detail03,
+        WANGKA_ASSETS.detail04,
+      ],
+      detailImagesCaption: "页面图文用于商品介绍，实际商品信息及包装以到货实物标签为准。",
+      productImage: WANGKA_ASSETS.card,
+      sourceNote: "商品名称、配方比例、规格及适用阶段依据商品资料整理，实际信息以实物标签为准。",
+      description: "GranataPet DeliCATessen Summer Edition Surf'n'Turf 牛肉海鲜配方，牛肉60%、海鲜10%；为成猫全价湿粮，Pâté肉泥质地，200g/罐，德国制造。",
+      usage: "供成猫食用，喂食量、喂食方法及保存方式请遵循实物包装说明。",
+      logistics: [
+        { title: "订单处理", description: "付款后由工作人员核对订单并安排后续发货。" },
+        { title: "售后咨询", description: "如有订单、物流或售后问题，请通过米伴订单页提交申请。" },
+      ],
+      notices: [
+        { label: "适用阶段", text: "成猫全价湿粮，Pâté肉泥质地。" },
+        { label: "配方比例", text: "牛肉60%、海鲜10%，完整配方以实物包装标签为准。" },
+        { label: "包装规格", text: "200g/罐，按1罐为一个售卖单位。" },
+        { label: "产地", text: "德国制造。" },
+      ],
+    },
+    skus: [
+      {
+        id: "surf-turf-beef-seafood-200g",
+        name: "牛肉海鲜 200g/罐",
+        subtitle: "Summer Edition Surf'n'Turf · 1罐装",
+        priceCny: 45,
+        featured: true,
+        quantityPerOrder: 1,
+        unitLabel: "罐",
+        netContentText: "200g/罐",
+        // 沿用现有默认每单上限，不表示实际库存；库存继续由现有运营与核对流程管理。
+        maxPurchaseQty: 10,
+        active: true,
+        image: WANGKA_ASSETS.official,
+        heroImages: [WANGKA_ASSETS.card],
+        detailImages: [
+          WANGKA_ASSETS.detail01,
+          WANGKA_ASSETS.detail02,
+          WANGKA_ASSETS.detail03,
+          WANGKA_ASSETS.detail04,
+        ],
+      },
+    ],
+    orderPolicy: domesticOrderPolicy,
+  },
 ];
 
 export function getMibanLimitedProduct(

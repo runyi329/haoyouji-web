@@ -55,7 +55,7 @@ export const productBasicsSkuSchema = z.object({
   id: skuId, sourceSkuId: skuId.optional(), physicalQuota: d19PhysicalQuotaSchema.optional(), name: text(100), subtitle: text(500), netContentText: text(500),
   packagingText: text(500).optional(), compositionText: text(500).optional(),
   priceCny: price, marketPriceCny: price.optional(), quantityPerOrder: z.number().int().min(1).max(10000),
-  unitLabel: z.enum(["盒", "瓶", "套", "箱", "袋", "包", "支", "个", "份", "件", "只"]),
+  unitLabel: z.enum(["盒", "瓶", "套", "箱", "袋", "包", "支", "个", "份", "件", "只", "罐"]),
   fruitCountPerUnit: z.number().int().min(1).max(10000).optional(),
   maxPurchaseQty: z.number().int().min(1).max(20), active: z.boolean().default(false),
 }).strict();

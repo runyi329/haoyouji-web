@@ -46,6 +46,8 @@ const SeasonalFruitSelection = lazy(() => import("./SeasonalFruitSelection"));
 const MidaniangSelection = lazy(() => import("./MidaniangSelection"));
 const MidaniangSelectionDetail = lazy(() => import("./MidaniangSelectionDetail"));
 const MoutaiFeitianDetail = lazy(() => import("./MoutaiFeitianDetail"));
+const WangkaProductList = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductList })));
+const WangkaProductDetail = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductDetail })));
 
 const MibanD06RulesPage = lazy(() => import("./miban-architecture-d06-rules-page"));
 const BASE = "/p/proj_hzxm2t";
@@ -114,6 +116,14 @@ function MibanAppContent() {
       <Route path={`${BASE}/limited/guizhou`} component={MoutaiFeitianDetail} />
       <Route path={`${BASE}/limited/moutai-feitian`} component={MoutaiFeitianDetail} />
     </Switch></Suspense>;
+  }
+
+  // 旺咔保留已确认的独立列表/连续详情；购买路由仍由原统一结算页处理。
+  if (cleanPath === `${BASE}/limited/wangka` || cleanPath === `${BASE}/limited/wangka-granatapet-surf-turf`) {
+    return <LimitedProductCartProvider><Suspense fallback={<MibanPageLoading />}><Switch>
+      <Route path={`${BASE}/limited/wangka`} component={WangkaProductList} />
+      <Route path={`${BASE}/limited/wangka-granatapet-surf-turf`} component={WangkaProductDetail} />
+    </Switch></Suspense></LimitedProductCartProvider>;
   }
 
   return (
