@@ -5364,11 +5364,28 @@ function TeamOrdersPanel() {
 }
 
 export default function UnifiedAdmin() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const search = useSearch();
   const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
+  const [relogging, setRelogging] = useState(false);
+  async function relogin() {
+    if (relogging) return;
+    setRelogging(true);
+    try {
+      await logout();
+    } catch {
+      // 旧 Cookie 已失效时退出接口仍会清理浏览器 Cookie；失败也继续回登录页。
+    }
+    setLocation("/login");
+  }
+  // D07 上线后旧版无版本 JWT 会被服务端拒绝。不要让缓存的登录态继续渲染半截后台，
+  // 检测到 401 时清理失效 Cookie 并回到登录页；其他错误保留重试入口。
+  useEffect(() => {
+    const code = (identity.error as any)?.data?.code;
+    if (identity.isError && code === "UNAUTHORIZED") void relogin();
+  }, [identity.isError, identity.error]);
   const supplierAccess = trpc.supplier.access.useQuery(undefined, { enabled: validIdentity, retry: false, refetchOnWindowFocus: false });
   const isSupplierAdmin = validIdentity && !supplierAccess.error && supplierAccess.data?.isAdmin === true;
   const username = ((user as any)?.username as string) ?? "";
@@ -5447,7 +5464,24 @@ export default function UnifiedAdmin() {
   if (!isAuthenticated) {
     return <div className="bg-white min-h-screen flex items-center justify-center"><div className="text-center px-6"><ShieldCheck className="w-12 h-12 mx-auto mb-4 text-gray-200" /><p className="text-[14px] text-gray-400 mb-4">请先登录</p><button onClick={() => setLocation("/p/proj_hzxm2t")} className="text-[13px] font-semibold text-[#FF6900]">返回首页</button></div></div>;
   }
-  if (!isMibanAdmin && !isMibanAgent && (identity.isLoading || supplierAccess.isLoading)) {
+  if (identity.isLoading) {
+    return <div role="status" className="py-12 text-center text-sm text-gray-400">正在读取管理权限…</div>;
+  }
+  if (!validIdentity) {
+    const code = (identity.error as any)?.data?.code;
+    return (
+      <div className="bg-white min-h-screen flex items-center justify-center">
+        <div className="text-center px-6 max-w-sm">
+          <ShieldCheck className="w-12 h-12 mx-auto mb-4 text-gray-200" />
+          <p className="text-[14px] text-gray-600 mb-2">{code === "UNAUTHORIZED" ? "登录状态已失效" : "管理权限读取失败"}</p>
+          <p className="text-[12px] text-gray-400 mb-4">{code === "UNAUTHORIZED" ? "系统已升级登录会话，请重新登录后继续管理订单。" : (identity.error?.message || "请检查网络后重试。")}</p>
+          <button type="button" disabled={relogging} onClick={() => void relogin()} className="w-full rounded-xl bg-[#FF6900] px-4 py-2.5 text-[13px] font-semibold text-white disabled:opacity-60">{relogging ? "正在退出…" : "重新登录"}</button>
+          <button type="button" onClick={() => void identity.refetch()} className="mt-3 w-full rounded-xl border border-gray-200 px-4 py-2.5 text-[13px] font-medium text-gray-600">重试读取</button>
+        </div>
+      </div>
+    );
+  }
+  if (!isMibanAdmin && !isMibanAgent && supplierAccess.isLoading) {
     return <div role="status" className="py-12 text-center text-sm text-gray-400">正在读取管理权限…</div>;
   }
   if (!isMibanAdmin && !isMibanAgent && !isSupplierAdmin && !isBenefitsAdmin) {
