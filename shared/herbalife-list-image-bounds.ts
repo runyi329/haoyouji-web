@@ -21,4 +21,6 @@ export const herbalifeListImageBounds: Record<string, HerbalifeListImageBounds> 
   "herbalife-arginine-taurine-1398": { width: 400, height: 400, bounds: [85, 57, 231, 286] },
   "herbalife-cordyceps-1307": { width: 750, height: 750, bounds: [248, 149, 244, 453] },
   "herbalife-niacinamide-30ml": { width: 750, height: 750, bounds: [248, 41, 253, 669] },
+  "herbalife-daycream-spf30-50ml": { width: 750, height: 750, bounds: [260, 43, 230, 680] },
+  "herbalife-cleanser-147ml": { width: 750, height: 750, bounds: [284, 34, 182, 683] },
 };

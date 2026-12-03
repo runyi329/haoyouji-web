@@ -172,13 +172,14 @@ describe("康宝莱10%烟酰胺精华：仅授权30ml单瓶商品与用户原图
     expect(y + height).toBeLessThanOrEqual(measurement.height);
   });
 
-  it("adds only this authorized product, leaving the other two skincare products unlisted and all 35 original identities intact", () => {
+  it("retains all 35 original identities plus only the three authorized skincare products", () => {
     const herbalife = mibanLimitedProducts.filter(item => item.brand === "康宝莱");
-    expect(herbalife).toHaveLength(36);
-    expect(herbalife.flatMap(item => item.skus)).toHaveLength(50);
-    expect(herbalife.map(item => item.key).sort()).toEqual([...originalHerbalifeKeys, productKey].sort());
-    expect(herbalife.filter(item => !originalHerbalifeKeys.includes(item.key)).map(item => item.key)).toEqual([productKey]);
-    expect(herbalife.filter(item => item.category === "智慧美肤").map(item => item.key)).toEqual([productKey]);
+    const authorizedSkincareKeys = [productKey, "herbalife-daycream-spf30-50ml", "herbalife-cleanser-147ml"];
+    expect(herbalife).toHaveLength(38);
+    expect(herbalife.flatMap(item => item.skus)).toHaveLength(52);
+    expect(herbalife.map(item => item.key).sort()).toEqual([...originalHerbalifeKeys, ...authorizedSkincareKeys].sort());
+    expect(herbalife.filter(item => !originalHerbalifeKeys.includes(item.key)).map(item => item.key)).toEqual(authorizedSkincareKeys);
+    expect(herbalife.filter(item => item.category === "智慧美肤").map(item => item.key)).toEqual(authorizedSkincareKeys);
     expect(mibanLimitedProducts.filter(item => item.key === productKey)).toHaveLength(1);
     expect(product().publicPreview).toBeUndefined();
     expect(product().hiddenFromStorefront).not.toBe(true);
