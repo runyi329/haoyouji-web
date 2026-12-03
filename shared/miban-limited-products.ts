@@ -20,6 +20,7 @@ import type { D19PhysicalQuota } from "./miban-architecture-d19-physical-quota";
 import { mibanSpanishWineProducts } from "./miban-spanish-wines";
 import { mibanSpanishHamProduct, mibanSpanishHamProducts } from "./miban-spanish-ham";
 import { mibanNextHerbalifeProducts } from "./miban-herbalife-next";
+import { mibanHerbalifeSkinProducts } from "./miban-herbalife-skin";
 
 export type LimitedProductSku = {
   id: string;
@@ -1563,6 +1564,7 @@ export const mibanLimitedProducts: LimitedProduct[] = [
   mibanSpanishHamProduct,
   ...mibanNewHerbalifeProducts,
   ...mibanNextHerbalifeProducts,
+  ...mibanHerbalifeSkinProducts,
 ];
 
 export function getMibanLimitedProduct(

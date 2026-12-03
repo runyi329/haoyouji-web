@@ -76,8 +76,8 @@ describe("益生菌 9 张用户详情原图", () => {
     const formula1SkusWithImages = formula1.skus.filter(sku => Boolean(sku.image));
     const formula1SkusPendingImages = formula1.skus.filter(sku => sku.packagingImagePending);
 
-    expect(herbalife).toHaveLength(35);
-    expect(allSkus().filter(sku => herbalife.some(product => product.skus.includes(sku)))).toHaveLength(49);
+    expect(herbalife).toHaveLength(36);
+    expect(allSkus().filter(sku => herbalife.some(product => product.skus.includes(sku)))).toHaveLength(50);
     expect(nextHerbalife).toHaveLength(19);
     expect(nextHerbalife.flatMap(product => product.skus)).toHaveLength(30);
     expect(formula1.detail.subtitle).toContain("11种口味");

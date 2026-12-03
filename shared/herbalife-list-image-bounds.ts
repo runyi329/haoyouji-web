@@ -20,4 +20,5 @@ export const herbalifeListImageBounds: Record<string, HerbalifeListImageBounds> 
   "herbalife-fish-oil-l879": { width: 750, height: 750, bounds: [246, 140, 252, 496] },
   "herbalife-arginine-taurine-1398": { width: 400, height: 400, bounds: [85, 57, 231, 286] },
   "herbalife-cordyceps-1307": { width: 750, height: 750, bounds: [248, 149, 244, 453] },
+  "herbalife-niacinamide-30ml": { width: 750, height: 750, bounds: [248, 41, 253, 669] },
 };
