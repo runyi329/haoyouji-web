@@ -102,12 +102,16 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
     await Promise.all([utils.benefits.rules.invalidate(input), utils.benefits.audits.invalidate(input), utils.benefits.users.invalidate(), utils.benefits.my.invalidate(), utils.benefits.preview.invalidate()]);
   }
   async function saveAfGiftSettings() {
-    if (afGiftEnabled && afGiftKeys.length === 0) {
+    // 年单商品由服务端强制并入；前端校验也必须把它们算作有效选择。
+    const effectiveKeys = afGiftEnabled
+      ? Array.from(new Set([...afGiftKeys, ...ANNUAL_GIFT_PRODUCT_KEYS]))
+      : afGiftKeys;
+    if (afGiftEnabled && effectiveKeys.length === 0) {
       toast.error("请至少选择一个参加米单活动的商品");
       return;
     }
     try {
-      await afGiftSaveMutation.mutateAsync({ enabled: afGiftEnabled, productKeys: afGiftKeys });
+      await afGiftSaveMutation.mutateAsync({ enabled: afGiftEnabled, productKeys: effectiveKeys });
       toast.success("米单活动设置已保存");
       setAfGiftOpen(false);
       await afGiftQuery.refetch();
