@@ -5461,11 +5461,11 @@ export default function UnifiedAdmin() {
     }
   }
 
-  if (!isAuthenticated) {
-    return <div className="bg-white min-h-screen flex items-center justify-center"><div className="text-center px-6"><ShieldCheck className="w-12 h-12 mx-auto mb-4 text-gray-200" /><p className="text-[14px] text-gray-400 mb-4">请先登录</p><button onClick={() => setLocation("/p/proj_hzxm2t")} className="text-[13px] font-semibold text-[#FF6900]">返回首页</button></div></div>;
-  }
-  if (identity.isLoading) {
+  if (identity.isLoading || identity.isFetching) {
     return <div role="status" className="py-12 text-center text-sm text-gray-400">正在读取管理权限…</div>;
+  }
+  if (!isAuthenticated) {
+    return <div className="bg-white min-h-screen flex items-center justify-center"><div className="text-center px-6"><ShieldCheck className="w-12 h-12 mx-auto mb-4 text-gray-200" /><p className="text-[14px] text-gray-400 mb-4">请先登录</p><button onClick={() => setLocation("/login")} className="w-full rounded-xl bg-[#FF6900] px-4 py-2.5 text-[13px] font-semibold text-white">重新登录</button><button onClick={() => setLocation("/p/proj_hzxm2t")} className="mt-3 text-[13px] font-semibold text-gray-500">返回首页</button></div></div>;
   }
   if (!validIdentity) {
     const code = (identity.error as any)?.data?.code;
