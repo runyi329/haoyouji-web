@@ -39,10 +39,24 @@
 ## 已完成离线检查
 
 - 主线：旺咔目录及页面67项通过；加钱包数学、基础资料与实物额度共549项通过；基线类型检查和生产构建通过。
-- 生产兼容补丁：库存初始化34项、页面交互45项、分类88项、目录1项、钱包数学419项，共587项通过；生产构建通过。生产旧类型基线报642条（含目标ES5的既有BigInt问题）；正在以同一工具链比较原生产SHA与补丁，未改编译配置或历史基线。
+- 生产兼容补丁：库存初始化34项、页面交互45项、分类88项、目录1项、钱包数学419项，共587项通过；生产构建通过。以同一工具链对真实生产基线与本补丁分别执行完整 `tsc --noEmit --incremental false`，两者均2460条历史诊断，错误多重集差异为空，零新增类型错误；未改编译配置或历史基线。不宣称旧仓全量类型检查通过。
 - 原18个目录条目/展开项源码逐字不变，只追加一款旺咔商品。
 - 原 `adminUpdateSkuState/createOrder/createCartOrder/createAnnualOrder/publicAvailability` 路由 initializer 与生产基线逐字一致。
 - 生产年单套件有一个已有 `adminUpdateSkuState` 旧指纹失败：原生产 SHA 与本补丁都是 `260d28935efbca1ae5b51f7456fc09e27614afdfe6d94c6d41a88c0754bab59c`，测试旧期望为 `9f98cd...`。未改旧指纹、未弱化或跳过该测试；同组其余112项通过。
 - 未以实际扣款或提交订单做测试，不宣称验证过真钱支付成功。
+- 正式编译前端的本地只读验收：320/375/430各18项核心检查通过，真实45元与有效实时U、四图顺序和无缝衔接、原装弹窗/来源、无横向溢出、无未捕获JS错误和业务写请求。部署前后端无新SKU时按钮按真实状态禁用；不模拟库存或身份。全站既有外链Nunito字体CORS失败及匿名主题设置401另有网络警告，不宣称控制台/网络全绿。
 
 部署运行、正式库存及手机页面最终验收以本次 Actions 精确 SHA 及外部验收结果为准；仅提交或推送不等于已经上线。
+
+## 正式发布结果
+
+北京时间2026-12-03 18:27，Actions [47085026278](https://github.com/runyi329/haoyouji-web/actions/runs/47085026278) 对生产分支的精确提交 `111a89edb1befe10169b516fe23d3c04b189d275` 部署成功。只触发一次 `workflow_dispatch`；main 的源码交接提交为 `52d55984d2eb9a7fbc8f87a03d487848af0a3912`，带 `[skip ci]`，没有部署 main。
+
+- 正式列表、详情与原buy路由均HTTP200，入口静态资源缓存正常，线上实际加载 `WangkaSelection-Bdh2-3-n.js`。
+- 正式公开availability精确SKU：`isOnSale=true`、`isOffShelf=false`、`stockQty=1000`、`isSkuActive=true`、`collectionIsActive=true`。
+- 18:27独立mysql2只读一致性事务核验：SKU实际库存1000，active=1、commission=0；唯一初始库存流水为0→1000、delta1000，order/operator为NULL，说明标记正确，全部流水合计等于实际库存。没有手工SQL写库或导入原db.ts。
+- 正式域320/375/430手机各26项、共78项核心验收通过：165px横卡、45元/罐和有效实时U、四张真实COS图有序无缝、原装弹窗/来源、1→2→10→1与90/450/45元及对应U联动、上下限、三个购买/加购按钮启用、原购物车精确payload、完整SKU与quantity=1跳转原结算、返回后购物车保持、无横向溢出。
+- 三尺寸均无未捕获JS异常、无业务写请求；匿名结算提示登录属原权限机制，不伪造身份或资产，不点击最终付款。全站既有字体CORS和匿名主题401分别留存，不宣称控制台/网络全绿或真钱扣款成功。
+- 项目外证据：`production-deploy-result.json`、`production-stock-verified.json`、`production-mobile-qa.json`、`production-type-delta.json`，均保存在本任务 `/home/ubuntu/wangka-granatapet/research/`。
+
+本款已经正式开放购买；库存只在首次登记时写入，后续真实售出按原流程扣减，不通过重启或本次记录归档补回。
