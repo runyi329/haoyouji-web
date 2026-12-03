@@ -42,6 +42,8 @@ const SeasonalFruitSelection = lazy(() => import("./SeasonalFruitSelection"));
 const MidaniangSelection = lazy(() => import("./MidaniangSelection"));
 const MidaniangSelectionDetail = lazy(() => import("./MidaniangSelectionDetail"));
 const MoutaiFeitianDetail = lazy(() => import("./MoutaiFeitianDetail"));
+const WangkaProductList = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductList })));
+const WangkaProductDetail = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductDetail })));
 
 const BASE = "/p/proj_hzxm2t";
 
@@ -105,6 +107,14 @@ function MibanAppContent() {
       <Route path={`${BASE}/limited/guizhou`} component={MoutaiFeitianDetail} />
       <Route path={`${BASE}/limited/moutai-feitian`} component={MoutaiFeitianDetail} />
     </Switch></Suspense>;
+  }
+
+  // 独立视觉页不叠加商城导航，/buy 仍走原来的统一结算。
+  if (cleanPath === `${BASE}/limited/wangka` || cleanPath === `${BASE}/limited/wangka-granatapet-surf-turf`) {
+    return <LimitedProductCartProvider><Suspense fallback={<MibanPageLoading />}><Switch>
+      <Route path={`${BASE}/limited/wangka`} component={WangkaProductList} />
+      <Route path={`${BASE}/limited/wangka-granatapet-surf-turf`} component={WangkaProductDetail} />
+    </Switch></Suspense></LimitedProductCartProvider>;
   }
 
   return (

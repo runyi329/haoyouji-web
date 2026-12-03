@@ -494,6 +494,8 @@ async function ensureLimitedProductManagementTables() {
 
   // 仅正式上架商品在首次管理/下单时补齐默认状态。草稿资料页不可因前台浏览
   // 生成库存或奖金记录；-1 表示不限库存，管理员设置非负库存后启用自动扣减。
+  // 旺咔指定 SKU 例外：首次注册直接写用户确认的有限库存，不经过 -1 窗口。
+  const { isWangkaInitialStockSku, initializeWangkaInitialStock } = await import("./wangka-initial-stock");
   for (const product of mibanLimitedProducts) {
     if (product.status !== "on_sale") continue;
     await (conn as any).execute(
@@ -502,6 +504,21 @@ async function ensureLimitedProductManagementTables() {
       [product.brand, product.category]
     );
     for (const sku of product.skus) {
+      if (isWangkaInitialStockSku(product.key, sku.id)) {
+        // conn 可能是共享池包装；库存与审计必须使用同一条独占事务连接。
+        const initialStockConn = await getDbTransactionConnection();
+        if (!initialStockConn) throw new Error("旺咔初始库存服务暂不可用");
+        try {
+          await initializeWangkaInitialStock(initialStockConn, {
+            productKey: product.key,
+            skuId: sku.id,
+            isActive: product.status === "on_sale" && sku.active,
+          });
+        } finally {
+          await closeLimitedStockTransactionConnection(initialStockConn);
+        }
+        continue;
+      }
       await (conn as any).execute(
         `INSERT IGNORE INTO miban_limited_sku_state (product_key, sku_id, is_active, stock_qty)
          VALUES (?, ?, ?, -1)`,
