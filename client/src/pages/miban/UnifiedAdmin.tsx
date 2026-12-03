@@ -214,6 +214,12 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     refetchOnWindowFocus: true, refetchInterval: 60_000,
     refetchIntervalInBackground: false, staleTime: 15_000,
   });
+  const { data: afGiftLinks, refetch: refetchAfGiftLinks } = mtrpc.limitedProduct.afGiftLinks.useQuery(undefined, {
+    staleTime: 20_000, refetchOnWindowFocus: false,
+  });
+  const afGiftByOrder = new Map<number, any>(
+    ((afGiftLinks as any[]) ?? []).map((link: any) => [Number(link.mibanOrderId), link])
+  );
   const updateMutation = mtrpc.order.updateStatus.useMutation({
     onSuccess: () => {
       toast.success("状态已更新");
@@ -236,10 +242,17 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
       if (res.refundUsdt > 0.000001)
         parts.push(`${res.refundUsdt.toFixed(4)} USDT`);
       const originalAssetRefund = Array.isArray(res.refundAssets) && res.refundAssets.length ? formatMibanPaymentSummary(res.refundAssets) : parts.join(" + ");
+      const afGiftNote = res.afGift
+        ? (res.afGift.deleted
+          ? `已同步删除52米单 #${res.afGift.afOrderId}`
+          : `52米单 #${res.afGift.afOrderId} 已按剩余月份重算为 ${Number(res.afGift.remainingBaseUsdt || 0).toFixed(2)} U`)
+        : "";
       toast.success(
-        originalAssetRefund ? `已取消并退款 ${originalAssetRefund}` : "已取消（无退款）"
+        originalAssetRefund ? `已取消并退款 ${originalAssetRefund}` : "已取消（无退款）",
+        afGiftNote ? { description: afGiftNote } : undefined
       );
       refetch();
+      refetchAfGiftLinks();
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -247,6 +260,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     onSuccess: () => {
       toast.success("订单已删除（不退款）");
       refetch();
+      refetchAfGiftLinks();
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -1121,6 +1135,24 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
               </div>
             </div>
 
+            {afGiftByOrder.has(order.id) && (() => {
+              const link = afGiftByOrder.get(order.id);
+              const giftStatus = String(link.afSellStatus || "") === "sold"
+                ? "已卖出"
+                : String(link.afSellStatus || "") === "selling"
+                  ? "委卖中"
+                  : String(link.afStatus || "") === "cancelled"
+                    ? "已撤销"
+                    : "52号持仓中";
+              return (
+                <div className="mt-2 grid grid-cols-[58px_minmax(0,1fr)] items-start gap-x-2 rounded-lg border border-pink-100 bg-pink-50 px-2 py-1.5 text-[11px] leading-4">
+                  <span className="pt-px font-medium text-pink-500">52米单</span>
+                  <span className="min-w-0 break-words text-right font-semibold text-pink-700">
+                    #{link.afOrderId} · {Number(link.giftBaseUsdt || 0).toFixed(2)} U · {giftStatus}
+                  </span>
+                </div>
+              );
+            })()}
             <MibanOrderInvoiceDetails invoiceRequest={order.invoiceRequest} />
             <MibanOrderBenefitsDetails order={order} />
             <D17OrderArchive key={`d17-admin-order:${order.id}`} orderId={String(order.id)} />

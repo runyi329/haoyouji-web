@@ -44,6 +44,7 @@ import { getBeijingLedgerRecordToday, getLedgerRecordDateError } from "@shared/l
 import { validateStockLotDownsideAutoDropPercent } from "@shared/stock-lot-downside";
 import { mibanD41CartRouter } from "./miban-architecture-d41-router";
 import { mibanSupplierRouter, mibanRiceRouter, mibanPresetRouter, mibanHealthRouter, mibanDiyRouter, mibanRecipeRouter, mibanOrderRouter, mibanLimitedProductRouter, mibanInviteRouter, mibanAgentRouter, mibanAdminUserRouter, mibanAdminCommissionRouter, mibanCartRouter, savedRecipesRouter, mibanImpersonateRouter, mibanInventoryRouter, mibanAddressRouter, mibanReviewRouter, mibanFavoriteRouter, mibanPearRouter, mibanAftersaleRouter } from "./miban";
+import { attachMibanSourceToAfOrders, refundMibanGiftOrderAsAdmin } from "./miban-af-gift";
 import { mibanTeamRouter } from "./miban-teams";
 import { mibanBenefitsRouter } from "./miban-benefits-router";
 import { mibanProductBasicsRouter } from "./miban-product-basics-router";
@@ -21454,7 +21455,8 @@ ${klinesSummary}
               WHERE o.ledger_id = ${input.ledgerId} AND o.user_id = ${targetUserId}
                 AND o.side = 'buy'
                 AND (
-                  COALESCE(o.is_gift, 0) = 0
+                  (o.ledger_id = 52 AND COALESCE(o.order_type, '') = '米单')
+                  OR COALESCE(o.is_gift, 0) = 0
                   OR (
                     COALESCE(o.is_gift, 0) = 1
                     AND EXISTS (
@@ -21559,6 +21561,7 @@ ${klinesSummary}
             simulationOrderNo: r.simulation_order_no || null,
           });
         });
+        await attachMibanSourceToAfOrders(list);
         return list;
       }),
     // AF 查询可卖数量（已成交买入的币种数量总和）
@@ -21761,6 +21764,7 @@ ${klinesSummary}
           tierMode: (r.tier_mode || 'step') as 'step' | 'linear',
           isSimulated: Number(r.is_simulated || 0) === 1,
         }));
+        await attachMibanSourceToAfOrders(list);
         
         // 批量查询历史最低价（权益计算）和最新扫描低点（卡片展示）。
         try {
@@ -22406,15 +22410,27 @@ ${klinesSummary}
         await ensureAfSimulationColumns();
         if (input.ledgerId === 52) await ensureAfWalletHoldColumns();
         const orderRows = await db.execute(
-          sql`SELECT id, user_id, coin, side, limit_price, amount, quantity, status, is_gift, gift_multiplier, source_order_id, sell_status, sell_price, sell_confirmed_at, tier_mode, created_at, principal_hold_id, COALESCE(is_simulated, 0) as is_simulated,
+          sql`SELECT id, user_id, coin, side, limit_price, amount, quantity, status, is_gift, gift_multiplier, source_order_id, sell_status, sell_price, sell_confirmed_at, tier_mode, created_at, principal_hold_id, COALESCE(is_simulated, 0) as is_simulated, COALESCE(order_type, '') as order_type,
               ${sql.raw(afManagementFeeStartAtSql("o"))} AS management_fee_start_at,
               ${sql.raw(afHasAdvancedFeeSourceSql("o"))} AS has_advanced_fee_source
               FROM af_orders o WHERE id = ${input.orderId} AND ledger_id = ${input.ledgerId} LIMIT 1`
         ) as any;
         const order = (orderRows[0]?.[0] ?? orderRows[0]);
         if (!order) throw new Error('订单不存在');
+        // 米单由米瓣已付款订单生成，金额与成交价只能由米瓣侧决定；52后台只允许卖出结算。
+        // 退单必须走“同步退米瓣订单”，以免在这里产生无依据的52钱包退款或重复赠单。
+        const isMibanGiftOrder = input.ledgerId === 52 && String((order as any).order_type || '') === '米单';
+        if (isMibanGiftOrder) {
+          if (input.amount !== undefined || input.limitPrice !== undefined || input.quantity !== undefined) {
+            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '米单的赠送金额与成交价由米瓣订单决定，不能在52号账本单独修改' });
+          }
+          if (input.status !== undefined && input.status !== 'completed') {
+            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '米单需与米瓣订单同步退出，请使用「同步退米瓣订单」' });
+          }
+        }
         // 历史遗留赠单不能绕过已撤销/未成交正单，先校验再执行任何成交或钱包结算。
-        if (input.ledgerId === 52 && Number(order.is_gift) === 1) {
+        // 米单来源是米瓣订单，不是52正单，单独走上方米单规则，不适用该来源校验。
+        if (input.ledgerId === 52 && Number(order.is_gift) === 1 && String((order as any).order_type || '') !== '米单') {
           const sourceRows = await db.execute(sql`SELECT status FROM af_orders
             WHERE id = ${order.source_order_id} AND ledger_id = ${input.ledgerId}
               AND COALESCE(is_gift, 0) = 0 AND side = 'buy' LIMIT 1`) as any;
@@ -22478,8 +22494,10 @@ ${klinesSummary}
           // 确认卖出成交：从同一订单取买入信息
           const actualSellPrice = input.sellPrice ? parseFloat(input.sellPrice) : parseFloat(order.sell_price || '0');
           const isGift = parseInt(order.is_gift || '0') === 1;
+          // 米单同样是赠送订单：买家没有向52钱包投入本金，卖出时只结算纯利润。
+          const isGiftSettlement = isGift || isMibanGiftOrder;
           // 赠予订单买入时未扣本金，本金为0；普通订单本金为实际买入金额
-          const principal = isGift ? 0 : oldAmount;
+          const principal = isGiftSettlement ? 0 : oldAmount;
           const buyPrice = parseFloat(order.limit_price || '0');
           const originalQty = parseFloat(order.quantity || '0');
           
@@ -22525,7 +22543,7 @@ ${klinesSummary}
           const holdDays = Math.max(1, Math.floor((todayDay.getTime() - confirmedDay.getTime()) / (1000 * 60 * 60 * 24)) + 1);
           // 管理费基数：赠予订单用订单价值，普通订单使用当前开关对应的主订单倍数。
           const activeOrderMultiplier = await getAfOrderMultiplierForLedger(await (await import('./db')).getDbConnection(), input.ledgerId);
-          const tradeValue = isGift ? oldAmount : oldAmount * activeOrderMultiplier;
+          const tradeValue = isGiftSettlement ? oldAmount : oldAmount * activeOrderMultiplier;
           const dailyFee = tradeValue / 0.75 * 0.12 / 365;
           const totalManagementFee = dailyFee * holdDays;
           // 查询该订单已预收的管理费
@@ -22537,7 +22555,7 @@ ${klinesSummary}
           console.log(`[AF卖出成交] 管理费: 本金=${principal}, 成交价值=${tradeValue.toFixed(2)}, 计费起始日=${confirmedDate.toISOString().slice(0,10)}, 持有天数=${holdDays}, 总管理费=${totalManagementFee.toFixed(4)}, 已预收=${prepaidFee.toFixed(4)}, 待付管理费=${managementFee.toFixed(4)}`);
 
           // 所有赠单均按赠送价值收取一次性2‰手续费；它不从正单本金中扣除。
-          const handlingFee = isGift ? oldAmount * 0.002 : 0;
+          const handlingFee = isGiftSettlement ? oldAmount * 0.002 : 0;
           const settlementFee = managementFee + handlingFee;
 
           // 新创建的52号正单：本金此前只冻结、未扣减总额。卖出时必须先释放该笔本金，
@@ -22601,10 +22619,10 @@ ${klinesSummary}
           }
           
           // 赠予订单买入时未扣本金，卖出时只结算纯利润，不加回本金
-          const grossReturn = isGift ? Math.max(0, profit) : (principal + Math.max(0, profit));
+          const grossReturn = isGiftSettlement ? Math.max(0, profit) : (principal + Math.max(0, profit));
           balanceAdjust = Math.max(0, grossReturn - settlementFee);
           // note 格式统一加入订单 ID，确保查重逻辑能正确匹配
-          if (isGift) {
+          if (isGiftSettlement) {
             balanceNote = `卖出成交 ${coin} 净收益${balanceAdjust.toFixed(2)} U #${input.orderId}`;
           } else {
             balanceNote = `卖出成交 ${coin} 净收益${balanceAdjust.toFixed(2)} U #${input.orderId}`;
@@ -23144,10 +23162,18 @@ ${klinesSummary}
           await ensureAfWalletHoldColumns();
         }
         const orderRows = await db.execute(
-          sql`SELECT id, user_id, coin, side, amount, quantity, status, is_gift, source_order_id, sell_status, principal_hold_id, COALESCE(is_simulated, 0) as is_simulated FROM af_orders WHERE id = ${input.orderId} AND ledger_id = ${input.ledgerId} LIMIT 1`
+          sql`SELECT id, user_id, coin, side, amount, quantity, status, is_gift, source_order_id, sell_status, principal_hold_id, COALESCE(is_simulated, 0) as is_simulated, COALESCE(order_type, '') as order_type FROM af_orders WHERE id = ${input.orderId} AND ledger_id = ${input.ledgerId} LIMIT 1`
         ) as any;
         const order = (orderRows[0]?.[0] ?? orderRows[0]);
         if (!order) throw new Error('订单不存在');
+        // 米单是米瓣已收款订单的赠单，删除52行等于抹掉赠单凭证；
+        // 统一走“同步退米瓣订单”，由米瓣原路退款后再同事务删除米单。
+        if (input.ledgerId === 52 && String((order as any).order_type || '') === '米单') {
+          throw new TRPCError({
+            code: 'PRECONDITION_FAILED',
+            message: '米单不能单独删除。如需退单，请在订单操作中使用「同步退米瓣订单」，两边会同时取消并删除。',
+          });
+        }
         if (input.ledgerId === 52) {
           const [advancedRows] = await (await getDbConnection())!.execute(
             `SELECT id FROM af_advanced_orders WHERE ledger_id = ? AND order_id = ? LIMIT 1`,
@@ -23202,6 +23228,19 @@ ${klinesSummary}
         );
         console.log(`[afAdminDeleteOrder] 管理员(${ctx.user.id})删除订单#${input.orderId} 范围:${input.deleteScope} 退款:${input.refund} 币种:${order.coin} 金额:${amount}`);
         return { success: true };
+      }),
+    // 管理员：同步退出米单（原路退米瓣订单，并在同一事务内删除52米单）
+    afAdminRefundMibanGift: protectedProcedure
+      .input(z.object({ ledgerId: z.number(), orderId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        if (input.ledgerId !== 52) throw new TRPCError({ code: 'BAD_REQUEST', message: '米单仅存在于52号账本' });
+        const db = await getLedgerDb();
+        const roleRows = await db.execute(
+          sql`SELECT role FROM ledger_members WHERE ledgerId = ${input.ledgerId} AND userId = ${ctx.user.id} LIMIT 1`
+        ) as any;
+        const role = (roleRows[0]?.[0]?.role ?? roleRows[0]?.role ?? '');
+        if (role !== 'owner' && role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: '无权限' });
+        return refundMibanGiftOrderAsAdmin({ actorUserId: ctx.user.id, afOrderId: input.orderId });
       }),
     // AF 查询订单的收益权档位触发记录 + 扫描状态
     afGetTierData: protectedProcedure

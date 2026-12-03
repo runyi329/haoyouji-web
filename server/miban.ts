@@ -67,6 +67,17 @@ import { freezeWalletManually, getWalletManualFreezeState, releaseWalletManually
 import { AI_WALLET_ASSETS, AI_WALLET_SETTLEMENT_ASSETS } from "../shared/ai-wallet-assets";
 import { buildWalletAssetFilterSql } from "../shared/wallet-asset-filters";
 import { getUsdtCnyRate } from "./price-scanner";
+import {
+  createMibanAfGiftForAnnualInTransaction,
+  createMibanAfGiftForOrderInTransaction,
+  getMibanAfGiftQuote,
+  listMibanAfGiftLinksForAdmin,
+  mibanGiftBaseFromCny,
+  readMibanAfGiftSettings,
+  readyMibanAfGiftInfrastructure,
+  saveMibanAfGiftSettings,
+  voidMibanAfGiftForCancelledOrderInTransaction,
+} from "./miban-af-gift";
 import { assertAiWalletOperationEnabled } from "./ai-wallet-router";
 import { ensureLedger37WalletInfrastructure } from "./ledger37-wallet";
 import { readMibanFruitSales } from "./miban-fruit-sales";
@@ -3842,12 +3853,14 @@ export const mibanOrderRouter = router({
           `管理员取消订单 #${cancelled.order.orderNo}，回补库存`, bumpMibanStockVersionInTransaction);
         await recordMibanRestockedOrderAuditInTransaction(transaction, input.id, ctx.user!.id);
         await syncMibanOrderOperationsInTransaction(transaction, input.id, ctx.user!.id, `admin-refund:${input.id}`, "refund_updated");
-        return { ...cancelled, restocked };
+        // 防退单套赠品：米瓣整单退款与52米单撤销必须同事务，米单已卖出则拒绝本次退款。
+        const afGift = await voidMibanAfGiftForCancelledOrderInTransaction(transaction, input.id, ctx.user!.id);
+        return { ...cancelled, restocked, afGift };
       });
       const restocked = result.restocked;
       const funding = mibanFundingDeductionAmounts(result.walletPayments);
       return { success: true, refundCny: Number(funding.cnyAmount), refundUsdt: Number(funding.usdtAmount),
-        walletPayments: result.walletPayments, alreadyCancelled: result.alreadyCancelled, restocked };
+        walletPayments: result.walletPayments, alreadyCancelled: result.alreadyCancelled, restocked, afGift: result.afGift };
     }),
 
   // 管理员删除订单（不退款，直接从数据库删除）
@@ -3883,6 +3896,9 @@ export const mibanOrderRouter = router({
         // Same physical transaction/order lock: unpaid limited-product evidence also stays archived.
         await assertD17OrderEvidenceRetainedInTransaction(transaction, String(input.id));
         await assertMibanBenefitOrderCanDelete(transaction, order.userId, input.id);
+        // 硬删除只允许无付款证据的订单；若仍有米单链接，则同事务撤销，
+        // 防止52号账本留下找不到来源的米单。米单已卖出时会抛错阻止删除。
+        await voidMibanAfGiftForCancelledOrderInTransaction(transaction, input.id, ctx.user!.id);
         const txDb = drizzle(transaction);
         // Only evidence-free unpaid records may be removed; paid history is never erased.
         await txDb.delete(mibanCommissions).where(eq(mibanCommissions.orderId, input.id));
@@ -4659,6 +4675,8 @@ export const mibanLimitedProductRouter = router({
         ...mibanProductBasicsOrderSnapshot(product),
       };
 
+      // 年单同样按付款前锁定的52号T+0永续价，全年只生成一张米单。
+      const afGiftQuote = await getMibanAfGiftQuote([product.key]);
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -4711,6 +4729,27 @@ export const mibanLimitedProductRouter = router({
           createdOrders.map((order, index) => ({ orderId: order.orderId, totalCents: periodTotals[index] })));
         await completeMibanD12PaidOrdersInTransaction(transaction,
           createdOrders.map(created => ({ orderId: String(created.orderId), canonicalEvidence: true })), userId);
+        if (afGiftQuote.enabled && afGiftQuote.productKeys.has(product.key)) {
+          const giftRate = Number(payment.usdtCnyRate);
+          // 赠送基数为商品预先标好的 U 价（商品原价按付款报价汇率折算），不随优惠折扣缩水。
+          const annualBase = mibanGiftBaseFromCny(totalCents / 100, giftRate);
+          const perOrderBases = Array.from({ length: MIDANIANG_ANNUAL_MONTHS }, () =>
+            mibanGiftBaseFromCny(monthlyCents / 100, giftRate));
+          const allocated = Math.round(perOrderBases.reduce((sum, value) => sum + value, 0) * 1e8) / 1e8;
+          const diff = Math.round((annualBase - allocated) * 1e8) / 1e8;
+          if (perOrderBases.length > 0 && diff !== 0) {
+            perOrderBases[perOrderBases.length - 1] = Math.round((perOrderBases[perOrderBases.length - 1] + diff) * 1e8) / 1e8;
+          }
+          await createMibanAfGiftForAnnualInTransaction(transaction, {
+            userId,
+            subscriptionGroupId,
+            ethPrice: afGiftQuote.ethPrice,
+            orders: createdOrders.map((created, index) => ({
+              mibanOrderId: created.orderId,
+              giftBaseUsdt: perOrderBases[index] ?? 0,
+            })),
+          });
+        }
         return d03Session.finish(transaction, {
           orderId: createdOrders[0].orderId, orderNo: createdOrders[0].orderNo,
           orderIds: createdOrders.map(order => order.orderId), orderNos: createdOrders.map(order => order.orderNo),
@@ -4864,6 +4903,8 @@ export const mibanLimitedProductRouter = router({
         ...mibanProductBasicsOrderSnapshot(product),
       };
 
+      // 付款前锁定活动商品与52号T+0永续价；行情缺失时在扣款前失败。
+      const afGiftQuote = await getMibanAfGiftQuote([product.key]);
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -4904,6 +4945,14 @@ export const mibanLimitedProductRouter = router({
           [{ orderId: createdOrderId, totalCents: benefitQuote.result.totalCents }]);
         await completeMibanD12PaidOrdersInTransaction(transaction,
           [{ orderId: String(createdOrderId), canonicalEvidence: true }], userId);
+        if (afGiftQuote.enabled && afGiftQuote.productKeys.has(product.key)) {
+          await createMibanAfGiftForOrderInTransaction(transaction, {
+            userId,
+            mibanOrderId: createdOrderId,
+            giftBaseUsdt: mibanGiftBaseFromCny(originalTotalCny, usdtRate),
+            ethPrice: afGiftQuote.ethPrice,
+          });
+        }
         return d03Session.finish(transaction, {
           orderId: createdOrderId,
           orderNo,
@@ -5186,6 +5235,7 @@ export const mibanLimitedProductRouter = router({
         (sum, line) => sum + line.quantity,
         0
       );
+      const afGiftQuote = await getMibanAfGiftQuote(resolvedLines.map(line => line.productKey));
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -5249,6 +5299,22 @@ export const mibanLimitedProductRouter = router({
           createdOrders.map(order => ({ orderId: order.orderId, totalCents: Math.round(order.totalCny * 100) })));
         await completeMibanD12PaidOrdersInTransaction(transaction,
           createdOrders.map(created => ({ orderId: String(created.orderId), canonicalEvidence: true })), userId);
+        if (afGiftQuote.enabled) {
+          const giftRate = Number(payment?.usdtCnyRate ?? usdtRate);
+          for (const order of createdOrders) {
+            const eligibleCny = order.lines
+              .filter(line => afGiftQuote.productKeys.has(line.productKey))
+              .reduce((sum, line) => sum + Number(line.originalLineTotalCny || 0), 0);
+            if (eligibleCny > 0) {
+              await createMibanAfGiftForOrderInTransaction(transaction, {
+                userId,
+                mibanOrderId: order.orderId,
+                giftBaseUsdt: mibanGiftBaseFromCny(eligibleCny, giftRate),
+                ethPrice: afGiftQuote.ethPrice,
+              });
+            }
+          }
+        }
         return d03Session.finish(transaction, {
           orderId: createdOrders[0].orderId,
           orderNo: createdOrders[0].orderNo,
@@ -5269,6 +5335,19 @@ export const mibanLimitedProductRouter = router({
       return receipt;
     }, rootPaymentConnectionFactory(ctx), db => admitMibanD03NewPayment(db, ctx.user!.id, input, input.items, "once"), true)),
 
+  // 米单活动：米瓣后台「优惠设置」内按商品开启；默认关闭，年单商品同样可选。
+  afGiftSettings: mibanAdminProcedure.query(async () => readMibanAfGiftSettings()),
+  saveAfGiftSettings: mibanAdminProcedure
+    .input(z.object({
+      enabled: z.boolean(),
+      productKeys: z.array(z.string().trim().min(1).max(80)).max(500),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await readyMibanAfGiftInfrastructure();
+      return saveMibanAfGiftSettings({ ...input, actorUserId: ctx.user!.id });
+    }),
+  // 管理员订单卡反查：哪些米瓣订单已经生成52米单。
+  afGiftLinks: mibanAdminProcedure.query(async () => listMibanAfGiftLinksForAdmin()),
 
 });
 

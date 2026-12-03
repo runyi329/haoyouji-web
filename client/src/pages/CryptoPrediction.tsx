@@ -1487,6 +1487,73 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
     ? (order as any).simulationOrderNo
     : `AF${yy}${mm}${dd}${String(order.id).padStart(6, '0')}`;
 
+  // 米单是米瓣商城付款后赠送的ETH订单：不参与档位/收益权/管理费展示，只保留成交与来源。
+  if (order.orderType === '米单') {
+    const mibanSource = (order as any).mibanSource as {
+      orderNo?: string; productName?: string; productImage?: string; purchaseCny?: number;
+      purchaseAt?: string | null; orderCount?: number; isAnnual?: boolean;
+    } | null;
+    const purchaseCny = Number(mibanSource?.purchaseCny || 0);
+    return (
+      <div className="mt-2 rounded-xl p-3 space-y-2 text-[13px]" style={{ backgroundColor: '#FFFFFF', border: '1px solid #E0E8FF', boxShadow: '0 2px 8px rgba(26,86,219,0.06)' }}>
+        <div className="flex justify-between items-center">
+          <span className="text-[#9CA3AF]">订单类型</span>
+          <span className="text-[#1E293B] font-medium">
+            <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold mr-1.5" style={{ backgroundColor: '#FDF2F8', color: '#BE185D' }}>米单</span>
+            <span style={{ color: order.sellStatus === 'sold' ? '#6B7280' : order.status === 'completed' ? '#0EA56A' : '#94A3B8' }}>
+              {order.sellStatus === 'sold' ? '已卖出' : order.sellStatus === 'selling' ? '委卖中' : order.status === 'completed' ? '持仓中' : '已撤单'}
+            </span>
+          </span>
+        </div>
+        <div className="flex justify-between items-center">
+          <span className="text-[#9CA3AF]">成交价</span>
+          <span className="text-[#1E293B]">{parseFloat(order.limitPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT</span>
+        </div>
+        <div className="flex justify-between items-center">
+          <span className="text-[#9CA3AF]">持仓数量</span>
+          <span className="text-[#1E293B] font-medium">{formatCoinQty(parseFloat(order.quantity), order.coin)} {order.coin}</span>
+        </div>
+        <div className="flex justify-between items-center">
+          <span className="text-[#9CA3AF]">赠送金额</span>
+          <span className="font-semibold" style={{ color: '#BE185D' }}>{parseFloat(order.amount).toFixed(2)} USDT</span>
+        </div>
+        {order.sellStatus === 'sold' && order.sellPrice && (
+          <div className="flex justify-between items-center">
+            <span className="text-[#9CA3AF]">卖出价</span>
+            <span className="text-[#EF4444] font-medium">{parseFloat(order.sellPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT</span>
+          </div>
+        )}
+        {mibanSource?.orderNo && (
+          <div className="rounded-lg px-3 py-2.5" style={{ backgroundColor: '#FFF7FB', border: '1px solid #FBCFE8' }}>
+            <div className="text-[11px] mb-2" style={{ color: '#9D174D' }}>
+              来自米瓣订单{mibanSource.isAnnual ? `（年单 · 共${mibanSource.orderCount || 1}笔）` : ''}
+            </div>
+            <div className="flex items-center gap-2.5">
+              {mibanSource.productImage ? (
+                <img src={mibanSource.productImage} alt="" className="w-11 h-11 rounded-lg object-cover shrink-0" style={{ border: '1px solid #F9D5E5' }} />
+              ) : (
+                <div className="w-11 h-11 rounded-lg shrink-0 flex items-center justify-center text-[10px]" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>米瓣</div>
+              )}
+              <div className="min-w-0">
+                <div className="font-mono text-[12px] text-[#1E293B] break-all">{mibanSource.orderNo}</div>
+                <div className="text-[11px] text-[#64748B] truncate">{mibanSource.productName || '米瓣商品'}</div>
+                <div className="text-[11px] text-[#64748B]">
+                  {mibanSource.purchaseAt ? formatOrderDateTime(mibanSource.purchaseAt) : '--'}
+                  <span className="mx-1">·</span>
+                  {mibanSource.isAnnual ? '年单 ' : ''}{purchaseCny.toFixed(2)} 元
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        <div className="flex justify-between items-center">
+          <span className="text-[#9CA3AF]">订单编号</span>
+          <span className="font-mono text-[12px] text-[#64748B] tracking-wide">{orderNo}</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-2 rounded-xl p-3 space-y-2 text-[13px]" style={{ backgroundColor: '#FFFFFF', border: '1px solid #E0E8FF', boxShadow: '0 2px 8px rgba(26,86,219,0.06)' }}>
       {/* 基本信息 - 统一风格：左侧标签灰色，右侧数値深色，强调数据用品牌色 */}
@@ -3473,7 +3540,7 @@ export default function CryptoPrediction() {
                         <th className="text-center pb-1.5 px-2" style={{ color: orderSortKey === 'coin' ? '#2563EB' : '#9CA3AF', fontWeight: orderSortKey === 'coin' ? 600 : 400, whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>
                           <button onClick={() => handleOrderSort('coin')} className="flex items-center gap-0.5 mx-auto">币 {orderSortKey === 'coin' ? (orderSortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />) : <ChevronsUpDown className="w-3 h-3 opacity-40" />}</button>
                         </th>
-                        <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>赠</th>
+                        <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>类型</th>
                         <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>档</th>
                         <th className="text-right pb-1.5 px-2" style={{ color: orderSortKey === 'amount' ? '#2563EB' : '#9CA3AF', fontWeight: orderSortKey === 'amount' ? 600 : 400, whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>
                           <button onClick={() => handleOrderSort('amount')} className="flex items-center gap-0.5 ml-auto">数量 {orderSortKey === 'amount' ? (orderSortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />) : <ChevronsUpDown className="w-3 h-3 opacity-40" />}</button>
@@ -3534,12 +3601,14 @@ export default function CryptoPrediction() {
                             </td>
                             {/* 赠列 */}
                             <td className="py-2 px-1 text-center" style={{ whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF', verticalAlign: 'middle' }}>
-                              {(order as any).isAdvanced ? <span className="font-bold" style={{ color: '#5B47C9' }}>高</span> : ((order as any).isGift ? <span className="text-[#ef5350] font-bold">赠</span> : <span className="text-[#1A56DB] font-bold">买</span>)}
+                              {(order as any).orderType === '米单' ? <span className="font-bold" style={{ color: '#BE185D' }}>米</span> : (order as any).isAdvanced ? <span className="font-bold" style={{ color: '#5B47C9' }}>高</span> : ((order as any).isGift ? <span className="text-[#ef5350] font-bold">赠</span> : <span className="text-[#1A56DB] font-bold">买</span>)}
                             </td>
                             {/* 档位列 */}
                             <td className="py-2 px-1 text-center" style={{ whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF', verticalAlign: 'middle' }}>
                               {(() => {
                                 if (order.status !== 'completed') return null;
+                                // 米单不参与收益权档位，档位列留空
+                                if ((order as any).orderType === '米单') return null;
                                 // 线性模式显示L
                                 if ((order as any).tierMode === 'linear') {
                                   return <span className="font-bold text-[11px]" style={{ color: '#3B82F6' }}>L</span>;
@@ -3610,7 +3679,7 @@ export default function CryptoPrediction() {
               )}
               {/* 管理费虚线触发区 */}
               {(!ordersLoading && orders.length > 0) && (() => {
-                const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托'));
+                const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || o.orderType === '米单'));
                 const activeFeeOrders = feeOrders.filter((o: any) => o.sellStatus !== 'sold');
                 if (activeFeeOrders.length === 0) return null;
                 let totalFee = 0;
@@ -3638,7 +3707,7 @@ export default function CryptoPrediction() {
               })()}
               {/* 管理费小票弹窗 */}
               {showFeeModal && (() => {
-                const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托') && o.sellStatus !== 'sold');
+                const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || o.orderType === '米单') && o.sellStatus !== 'sold');
                 const feeItems = feeOrders.map((o: any) => {
                   const amount = parseFloat(o.amount);
                   const tradeValue = o.isGift ? amount : amount * orderMultiplier;

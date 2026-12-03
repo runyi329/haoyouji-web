@@ -25,6 +25,7 @@ import { restoreMibanBenefitsForCancelledOrder } from "./miban-benefits";
 import { bumpMibanStockVersionInTransaction } from "./miban-inventory-version";
 import { restockMibanLimitedOrderInTransaction } from "./miban-inventory-safety";
 import { recordMibanRestockedOrderAuditInTransaction } from "./miban-platform-phase3-stock-audit";
+import { voidMibanAfGiftForCancelledOrderInTransaction } from "./miban-af-gift";
 import { MIBAN_AFTERSALE_DDL } from "./miban-aftersale-schema";
 import { ensureMibanD21Infrastructure, freezeMibanD21CancellationPolicyInTransaction } from "./miban-architecture-d21";
 import {
@@ -718,6 +719,8 @@ export function createMibanAftersaleService(deps: AftersaleDependencies = {}) {
             `售后整单原币退款 #${input.id}`,
             bumpMibanStockVersionInTransaction
           );
+          // 与整单退款同事务撤销52米单；米单已卖出则本次售后终结整体回滚。
+          await voidMibanAfGiftForCancelledOrderInTransaction(db, Number(order.id), actor.id);
           paymentSnapshot = refunded.walletPayments;
           nextStatus = "refunded";
           refundStatus = "refunded";

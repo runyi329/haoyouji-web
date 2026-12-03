@@ -22,6 +22,7 @@ const ORDER_TAG_CLASS = "inline-flex shrink-0 items-center rounded-[1px] px-1.5 
 const ORDER_TAG_COLORS = {
   normal: "bg-blue-600",
   gift: "bg-violet-600",
+  miban: "bg-pink-600",
   special: "bg-teal-600",
   advanced: "bg-indigo-600",
   linear: "bg-cyan-600",
@@ -146,6 +147,7 @@ interface ProfitCalculation {
   equityTier: number;
   effectiveQuantity: number;
   managementFee: number;
+  handlingFee: number;
   actualRefund: number;
   holdDays: number;
   dailyFee: number;
@@ -501,6 +503,23 @@ export default function AfOrderManage() {
     onError: (e) => toast.error("删除失败：" + e.message),
   });
 
+  // 米单不能单独删除；从52后台发起时由米瓣原路退款，两边同事务退出。
+  const refundMibanMutation = trpc.ledger.afAdminRefundMibanGift.useMutation({
+    onSuccess: (result) => {
+      const refundText = result.refundAssets?.length
+        ? result.refundAssets.map((asset: { assetCode: string; amount: number }) =>
+            `${Number(asset.amount).toFixed(asset.assetCode === "USDT" ? 2 : 6)} ${asset.assetCode}`).join(" + ")
+        : `¥${result.refundCny.toFixed(2)} / ${result.refundUsdt.toFixed(2)} USDT`;
+      toast.success("已同步退米瓣订单", {
+        description: `新退款 ${result.refundedOrderCount} 笔${result.alreadyCancelledCount > 0 ? `，此前已取消 ${result.alreadyCancelledCount} 笔` : ''}；退款 ${refundText}。`,
+      });
+      setDeleteTarget(null);
+      utils.ledger.afAdminGetOrders.invalidate({ ledgerId });
+      utils.ledger.afAdminGetStats.invalidate({ ledgerId });
+    },
+    onError: (e) => toast.error("同步退单失败：" + e.message),
+  });
+
 
 
   // 计算卖出的实时利润（从同一订单取买入信息）
@@ -536,11 +555,13 @@ export default function AfOrderManage() {
       : getTodayBJDateOnly();
     const holdDays = confirmedDay ? Math.max(1, Math.floor((endDay.getTime() - confirmedDay.getTime()) / (1000 * 60 * 60 * 24)) + 1) : 0;
     const managementFee = dailyFee * holdDays;
-    const actualRefund = Math.max(0, totalRefund - managementFee);
+    // 赠单/米单卖出时另收一次性2‰手续费，必须与52后端结算口径一致。
+    const handlingFee = isGiftOrder ? principal * 0.002 : 0;
+    const actualRefund = Math.max(0, totalRefund - managementFee - handlingFee);
 
     return {
       coinQuantity, buyPrice, sellPrice, unitProfit, totalProfit, totalRefund,
-      principal, equityTier, effectiveQuantity, managementFee, actualRefund, holdDays, dailyFee,
+      principal, equityTier, effectiveQuantity, managementFee, handlingFee, actualRefund, holdDays, dailyFee,
     };
   };
 
@@ -570,6 +591,17 @@ export default function AfOrderManage() {
     const isConfirmingSellComplete = editState.sellStatus === 'sold';
     if (isConfirmingSellComplete && !editState.actualSellPrice) {
       toast.error("请输入实际卖出价格");
+      return;
+    }
+
+    // 米单金额/成交价由米瓣订单决定，52后台只提交卖出状态，避免重算数量或改价。
+    if (editingOrder?.orderType === '米单') {
+      updateMutation.mutate({
+        ledgerId,
+        orderId: editState.orderId,
+        sellStatus: editState.sellStatus || undefined,
+        sellPrice: isConfirmingSellComplete ? editState.actualSellPrice : undefined,
+      });
       return;
     }
 
@@ -664,6 +696,11 @@ export default function AfOrderManage() {
               const mm = String(orderDate.getUTCMonth() + 1).padStart(2, '0');
               const dd = String(orderDate.getUTCDate()).padStart(2, '0');
               const orderNo = (order.isSimulated && order.simulationOrderNo) ? order.simulationOrderNo : `AF${yy}${mm}${dd}${String(order.id).padStart(6, '0')}`;
+              const isMibanOrder = order.orderType === '米单';
+              const mibanSource = order.mibanSource as {
+                orderNo?: string; productName?: string; productImage?: string; purchaseCny?: number;
+                purchaseAt?: string | null; orderCount?: number; isAnnual?: boolean;
+              } | null;
 
               return (
                 <div
@@ -697,13 +734,19 @@ export default function AfOrderManage() {
                           <summary aria-label="订单操作" className="flex h-8 w-8 list-none items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 [&::-webkit-details-marker]:hidden">
                             <MoreHorizontal className="h-5 w-5" />
                           </summary>
-                          <div className="absolute right-0 top-9 w-24 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
+                          <div className="absolute right-0 top-9 w-32 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
                             <button type="button" onClick={() => startEdit(order)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-gray-700 hover:bg-gray-50">
-                              <Pencil className="h-3.5 w-3.5" /> 编辑
+                              <Pencil className="h-3.5 w-3.5" /> {isMibanOrder ? '卖出结算' : '编辑'}
                             </button>
-                            <button type="button" onClick={() => { setDeleteTarget(order); const isGift = order.isGift === true || order.isGift === 1; setDeleteScope(isGift ? 'all' : 'all'); setSelectedGiftIds([]); setRefundChecked(order.status === 'pending' && !isGift); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-600 hover:bg-red-50">
-                              <Trash2 className="h-3.5 w-3.5" /> 删除
-                            </button>
+                            {isMibanOrder ? (
+                              <button type="button" onClick={() => setDeleteTarget(order)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-600 hover:bg-red-50">
+                                <Trash2 className="h-3.5 w-3.5" /> 同步退米瓣订单
+                              </button>
+                            ) : (
+                              <button type="button" onClick={() => { setDeleteTarget(order); const isGift = order.isGift === true || order.isGift === 1; setDeleteScope(isGift ? 'all' : 'all'); setSelectedGiftIds([]); setRefundChecked(order.status === 'pending' && !isGift); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-600 hover:bg-red-50">
+                                <Trash2 className="h-3.5 w-3.5" /> 删除
+                              </button>
+                            )}
                           </div>
                         </details>
                       </div>
@@ -752,20 +795,29 @@ export default function AfOrderManage() {
                               onClick={() => startEdit(order)}
                               className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg px-2.5 py-1 transition-colors"
                             >
-                              <Pencil className="w-3 h-3" /> 编辑
+                              <Pencil className="w-3 h-3" /> {isMibanOrder ? '卖出结算' : '编辑'}
                             </button>
-                            <button
-                              onClick={() => {
-                                setDeleteTarget(order);
-                                const isGift = order.isGift === true || order.isGift === 1;
-                                setDeleteScope(isGift ? 'all' : 'all');
-                                setSelectedGiftIds([]);
-                                setRefundChecked(order.status === 'pending' && !isGift);
-                              }}
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-red-500 bg-red-50 hover:bg-red-100 rounded-lg px-2.5 py-1 transition-colors"
-                            >
-                              <Trash2 className="w-3 h-3" /> 删除
-                            </button>
+                            {isMibanOrder ? (
+                              <button
+                                onClick={() => setDeleteTarget(order)}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-red-500 bg-red-50 hover:bg-red-100 rounded-lg px-2.5 py-1 transition-colors"
+                              >
+                                <Trash2 className="w-3 h-3" /> 同步退米瓣订单
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  setDeleteTarget(order);
+                                  const isGift = order.isGift === true || order.isGift === 1;
+                                  setDeleteScope(isGift ? 'all' : 'all');
+                                  setSelectedGiftIds([]);
+                                  setRefundChecked(order.status === 'pending' && !isGift);
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-red-500 bg-red-50 hover:bg-red-100 rounded-lg px-2.5 py-1 transition-colors"
+                              >
+                                <Trash2 className="w-3 h-3" /> 删除
+                              </button>
+                            )}
                           </div>
                         )
                       ) : (
@@ -791,7 +843,9 @@ export default function AfOrderManage() {
                   <div className="px-3 py-3">
                     <div className="mb-3 flex flex-wrap items-center gap-1.5">
                       <span className="text-xs font-semibold text-blue-600">订单数据</span>
-                      {(order.isGift === true || order.isGift === 1) ? (
+                      {isMibanOrder ? (
+                        <span className={`${ORDER_TAG_CLASS} ${ORDER_TAG_COLORS.miban}`}>米单</span>
+                      ) : (order.isGift === true || order.isGift === 1) ? (
                         <span className={`${ORDER_TAG_CLASS} ${ORDER_TAG_COLORS.gift}`}>赠单</span>
                       ) : (
                         <span className={`${ORDER_TAG_CLASS} ${ORDER_TAG_COLORS.normal}`}>正单</span>
@@ -799,15 +853,17 @@ export default function AfOrderManage() {
                       <span className={`${ORDER_TAG_CLASS} ${ORDER_TAG_COLORS.metadata}`}>{order.coin}</span>
                       {isEditing ? (
                         <div className="flex items-center gap-1">
-                          <select
-                            value={editState!.status}
-                            onChange={(e) => setEditState({ ...editState!, status: e.target.value as any })}
-                            className="border border-gray-300 rounded px-2 py-0.5 text-xs"
-                          >
-                            <option value="pending">委买中</option>
-                            <option value="completed">买入成交</option>
-                            <option value="cancelled">已撤单</option>
-                          </select>
+                          {!isMibanOrder && (
+                            <select
+                              value={editState!.status}
+                              onChange={(e) => setEditState({ ...editState!, status: e.target.value as any })}
+                              className="border border-gray-300 rounded px-2 py-0.5 text-xs"
+                            >
+                              <option value="pending">委买中</option>
+                              <option value="completed">买入成交</option>
+                              <option value="cancelled">已撤单</option>
+                            </select>
+                          )}
                           <select
                             value={editState!.sellStatus || ''}
                             onChange={(e) => {
@@ -837,9 +893,36 @@ export default function AfOrderManage() {
                         && Math.abs(Number(order.amount || 0) / Number(order.sourceAmount || 0) - 0.25) < 0.000001
                       )) && <span className={`${ORDER_TAG_CLASS} ${ORDER_TAG_COLORS.special}`}>0.25</span>}
                     </div>
+                    {isMibanOrder && mibanSource?.orderNo && (
+                      <div className="mb-3 rounded-lg border border-pink-200 bg-pink-50 px-2.5 py-2">
+                        <div className="flex items-center gap-2">
+                          {mibanSource.productImage ? (
+                            <img src={mibanSource.productImage} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" style={{ border: '1px solid #F9D5E5' }} />
+                          ) : (
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[10px]" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>米瓣</div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-[11px] text-pink-700">来自米瓣订单{mibanSource.isAnnual ? `（年单 · 共${mibanSource.orderCount || 1}笔）` : ''}</div>
+                            <div className="break-all font-mono text-[11px] text-gray-800">{mibanSource.orderNo}</div>
+                            <div className="truncate text-[10px] text-gray-500">{mibanSource.productName || '米瓣商品'}</div>
+                            <div className="text-[10px] text-gray-500">{mibanSource.purchaseAt ? formatDate(mibanSource.purchaseAt) : '--'} · {mibanSource.isAnnual ? '年单 ' : ''}¥{Number(mibanSource.purchaseCny || 0).toFixed(2)}</div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <div className="space-y-2 text-xs">
                     {/* 主单投入（左列） */}
                     {(() => {
+                      if (isMibanOrder) {
+                        return (
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="min-w-0 text-gray-900">米瓣实付</span>
+                            <span className="flex shrink-0 items-baseline gap-1 font-medium text-gray-900 whitespace-nowrap">
+                              <span>¥{Number(mibanSource?.purchaseCny || 0).toFixed(2)}</span>
+                            </span>
+                          </div>
+                        );
+                      }
                       const srcAmt = parseFloat(order.sourceAmount || '0');
                       const selfAmt = parseFloat(order.amount || '0');
                       const isGiftOrder = order.isGift === true || order.isGift === 1;
@@ -872,7 +955,7 @@ export default function AfOrderManage() {
                         <div className="flex items-center justify-between gap-3">
                           <span className="min-w-0 text-gray-900">赠送价值</span>
                           <span className="flex shrink-0 items-baseline gap-1 font-medium text-gray-900">
-                            {ratio > 0 && <span className="whitespace-nowrap font-normal text-gray-400">{displaySrcAmt} × {Number(ratio.toFixed(4)).toString()} =</span>}
+                            {ratio > 0 && !isMibanOrder && <span className="whitespace-nowrap font-normal text-gray-400">{displaySrcAmt} × {Number(ratio.toFixed(4)).toString()} =</span>}
                             <span>{displayGiftAmt} u</span>
                           </span>
                         </div>
@@ -975,7 +1058,7 @@ export default function AfOrderManage() {
                       </>;
                     })()}
                     {/* 档位计算方式（仅已成交订单显示） */}
-                    {isEditing && editState!.status === 'completed' && (
+                    {isEditing && editState!.status === 'completed' && !isMibanOrder && (
                       <div className="flex items-center justify-between gap-3">
                         <span className="shrink-0 text-gray-900">档位模式</span>
                         <div className="flex rounded overflow-hidden border border-gray-300 text-xs">
@@ -1070,7 +1153,7 @@ export default function AfOrderManage() {
                             <div className="flex justify-between">
                               <span className="text-gray-500">权益档位</span>
                               <span className="font-medium text-amber-600">
-                                {(() => {
+                                {order.orderType === '米单' ? '米单不参与档位 · 100.00%' : (() => {
                                   const rate = EQUITY_DISCOUNT_RATES[calc.equityTier] || 1.0;
                                   const tierName = calc.equityTier === 0 ? 'D0档（基准档）' : `D${calc.equityTier}档（跌${calc.equityTier * 10}%）`;
                                   return `${(rate * 100).toFixed(2)}% · ${tierName}`;
@@ -1107,6 +1190,12 @@ export default function AfOrderManage() {
                               <span className="text-red-500">管理费扣除</span>
                               <span className="font-medium text-red-500">- {calc.managementFee.toFixed(4)} USDT</span>
                             </div>
+                            {isGift && (
+                              <div className="flex justify-between">
+                                <span className="text-red-500">手续费（2‰）</span>
+                                <span className="font-medium text-red-500">- {calc.handlingFee.toFixed(4)} USDT</span>
+                              </div>
+                            )}
                             <div className="text-[10px] text-red-400">
                               {startDate ? `计费区间：${fmtD(startDate)} → ${fmtD(endDate)}（共${calc.holdDays}天，${calc.dailyFee.toFixed(4)} USDT/天）` : '成交时间待核对 · 0天 / 0管理费'}
                             </div>
@@ -1117,7 +1206,7 @@ export default function AfOrderManage() {
                             </div>
                             <p className="text-[10px] text-blue-500 mt-1">
                               {isGift
-                                ? `纯收益 - 管理费 = ${Math.max(0, calc.totalProfit).toFixed(4)} - ${calc.managementFee.toFixed(4)} = ${calc.actualRefund.toFixed(4)} USDT（赠单不含本金）`
+                                ? `纯收益 - 管理费 - 手续费 = ${Math.max(0, calc.totalProfit).toFixed(4)} - ${calc.managementFee.toFixed(4)} - ${calc.handlingFee.toFixed(4)} = ${calc.actualRefund.toFixed(4)} USDT（赠单不含本金）`
                                 : `本金 + 收益 - 管理费 = ${calc.principal.toFixed(2)} + ${Math.max(0, calc.totalProfit).toFixed(4)} - ${calc.managementFee.toFixed(4)} = ${calc.actualRefund.toFixed(4)} USDT`
                               }
                             </p>
@@ -1126,8 +1215,8 @@ export default function AfOrderManage() {
                       );
                     })()}
 
-                    {/* 当前权益 */}
-                    {order.status === 'completed' && (() => {
+                    {/* 当前权益（米单不参与档位） */}
+                    {order.status === 'completed' && !isMibanOrder && (() => {
                       let rate: number;
                       let tierLabel: string;
                       if (order.tierMode === 'linear') {
@@ -1385,7 +1474,7 @@ export default function AfOrderManage() {
                               <div className="flex justify-between">
                                 <span className="text-gray-600">权益折扣档位</span>
                                 <span className="font-medium text-amber-600">
-                                  {(() => {
+                                  {order.orderType === '米单' ? '米单不参与档位 · 100.00%' : (() => {
                                     const rate = EQUITY_DISCOUNT_RATES[calc.equityTier] || 1.0;
                                     const tierName = calc.equityTier === 0 ? 'D0档（基准档）' : `D${calc.equityTier}档（跌${calc.equityTier * 10}%）`;
                                     return `${(rate * 100).toFixed(2)}% · ${tierName}`;
@@ -1393,7 +1482,7 @@ export default function AfOrderManage() {
                                 </span>
                               </div>
                               {/* 扣档历史记录 + 每次打开详情即时刷新的最新扫描低点 */}
-                              <div className="bg-amber-50 border border-amber-200 rounded p-2 mt-1">
+                              {order.orderType !== '米单' && <div className="bg-amber-50 border border-amber-200 rounded p-2 mt-1">
                                 <p className="text-[10px] text-amber-600 font-medium mb-1">扣档触发记录</p>
                                 {tierHistory && tierHistory.length > 0 ? (
                                   tierHistory.map((t: any) => {
@@ -1420,7 +1509,7 @@ export default function AfOrderManage() {
                                 ) : (
                                   <div className="mt-1.5 pt-1.5 border-t border-amber-200 text-[10px] text-gray-400">暂无扫描记录</div>
                                 )}
-                              </div>
+                              </div>}
                               <div className="flex justify-between">
                                 <span className="text-gray-600">有效币数</span>
                                 <span className="font-medium text-gray-800">{calc.effectiveQuantity.toFixed(6)} {order.coin}</span>
@@ -1482,8 +1571,8 @@ export default function AfOrderManage() {
                     </div>
                   )}
 
-                  {/* 编辑时的操作说明 */}
-                  {isEditing && (
+                  {/* 编辑时的操作说明（米单只做卖出结算） */}
+                  {isEditing && order.orderType !== '米单' && (
                     <div className="mt-3 text-xs text-gray-400 bg-gray-50 rounded-lg p-2">
                       <p>· 修改买入状态为「已撤单」：将退回已扣余额</p>
                       <p>· 数量 = 实际投入 × {orderMultiplier} / 价格（自动计算）</p>
@@ -2769,9 +2858,24 @@ return (
       >
         <AlertDialogContent className="mx-4 rounded-2xl max-h-[80vh] overflow-y-auto">
           <AlertDialogHeader>
-            <AlertDialogTitle>确认删除</AlertDialogTitle>
+            <AlertDialogTitle>{deleteTarget?.orderType === '米单' ? '同步退出米单' : '确认删除'}</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-3 text-sm text-gray-600">
+                {deleteTarget?.orderType === '米单' ? (
+                  <div className="space-y-2">
+                    <p>该订单为米单，不能单独删除。确认后将由米瓣原路退款、回补库存，并在52号账本删除这张米单，两边同时退出。</p>
+                    {deleteTarget?.mibanSource?.orderNo && (
+                      <div className="rounded-lg border border-pink-200 bg-pink-50 px-3 py-2 text-xs">
+                        <div className="text-pink-700">来自米瓣订单</div>
+                        <div className="mt-1 break-all font-mono text-gray-800">{deleteTarget.mibanSource.orderNo}</div>
+                        <div className="mt-0.5 truncate text-gray-500">{deleteTarget.mibanSource.productName}</div>
+                        <div className="mt-0.5 text-gray-500">{deleteTarget.mibanSource.isAnnual ? `年单 · 共${deleteTarget.mibanSource.orderCount || 1}笔 · ` : ''}实付 ¥{Number(deleteTarget.mibanSource.purchaseCny || 0).toFixed(2)}</div>
+                      </div>
+                    )}
+                    <p className="text-xs text-gray-500">退款金额以米瓣订单原币支付记录为准；如米单已卖出结算，系统会阻止本次退单。</p>
+                  </div>
+                ) : (
+                  <>
                 <p>删除订单 <span className="font-medium text-gray-800">#{deleteTarget?.id}</span>（{deleteTarget?.coin} {parseFloat(deleteTarget?.quantity || '0').toFixed(4)}）后无法恢复。</p>
 
                 {/* 如果是赠单，直接删除，不显示范围选择 */}
@@ -2852,6 +2956,8 @@ return (
                     </div>
                   </>
                 )}
+                  </>
+                )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2859,8 +2965,13 @@ return (
             <AlertDialogCancel className="rounded-xl">取消</AlertDialogCancel>
             <AlertDialogAction
               className="rounded-xl bg-red-600 hover:bg-red-700"
+              disabled={deleteTarget?.orderType === '米单' ? refundMibanMutation.isPending : deleteMutation.isPending}
               onClick={() => {
                 if (!deleteTarget) return;
+                if (deleteTarget.orderType === '米单') {
+                  refundMibanMutation.mutate({ ledgerId: 52, orderId: deleteTarget.id });
+                  return;
+                }
                 deleteMutation.mutate({
                   ledgerId,
                   orderId: deleteTarget.id,
@@ -2870,7 +2981,9 @@ return (
                 });
               }}
             >
-              确认删除
+              {deleteTarget?.orderType === '米单'
+                ? (refundMibanMutation.isPending ? '退单中...' : '确认同步退单')
+                : '确认删除'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
