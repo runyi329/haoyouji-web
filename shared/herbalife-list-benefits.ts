@@ -26,4 +26,5 @@ export const herbalifeListBenefits: Record<string, HerbalifeListBenefit> = {
   "herbalife-fish-oil-l879": { label: "辅助降血脂", sourceUrl: "https://www.herbalife.cn/Content/Index/2148" },
   "herbalife-arginine-taurine-1398": { label: "缓解体力疲劳", sourceUrl: "https://xxpl.herbalife.cn/Content/Index/707" },
   "herbalife-cordyceps-1307": { label: "增强免疫力", sourceUrl: "https://www.herbalife.cn/Content/Index/382" },
+  "herbalife-niacinamide-30ml": { label: "提亮肤色 改善皮肤屏障" },
 };
