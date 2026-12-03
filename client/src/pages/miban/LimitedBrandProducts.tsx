@@ -20,6 +20,7 @@ import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollectio
 import { getMibanCountryCollection } from "../../../../shared/miban-country-collections";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
+import { prioritizeHerbalifeSkinProducts } from "../../../../shared/miban-herbalife-skin";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -70,7 +71,7 @@ export default function LimitedBrandProducts() {
     : HERBALIFE_THEME);
   const brandProducts = useMemo(
     () =>
-      catalog.products.filter(
+      prioritizeHerbalifeSkinProducts(catalog.products.filter(
         product =>
           !product.hiddenFromStorefront &&
           product.brand === brand?.brand &&
@@ -82,7 +83,7 @@ export default function LimitedBrandProducts() {
               localPreviewMode
             )
           )
-      ),
+      )),
     [catalog.products, availabilityBySku, availabilityLoading, brand?.brand, localPreviewMode, canPreviewInactive]
   );
 

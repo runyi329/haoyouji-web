@@ -10,9 +10,9 @@ describe("approved next Herbalife catalog", () => {
     expect(mibanNextHerbalifeProducts).toHaveLength(19);
     expect(mibanNextHerbalifeProducts.flatMap(p => p.skus)).toHaveLength(30);
     const all = mibanLimitedProducts.filter(p => p.brand === "康宝莱");
-    expect(all).toHaveLength(36);
-    expect(all.flatMap(p => p.skus)).toHaveLength(50);
-    expect(all.filter(p => !p.key.startsWith("herbalife-next-") && p.key !== "herbalife-niacinamide-30ml")).toHaveLength(16);
+    expect(all).toHaveLength(38);
+    expect(all.flatMap(p => p.skus)).toHaveLength(52);
+    expect(all.filter(p => !p.key.startsWith("herbalife-next-") && !["herbalife-niacinamide-30ml", "herbalife-daycream-spf30-50ml", "herbalife-cleanser-147ml"].includes(p.key))).toHaveLength(16);
     expect(new Set(mibanLimitedProducts.map(p => p.key)).size).toBe(mibanLimitedProducts.length);
     for (const product of mibanNextHerbalifeProducts) {
       expect(product.status).toBe("on_sale");

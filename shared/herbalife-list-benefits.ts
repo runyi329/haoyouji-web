@@ -27,4 +27,6 @@ export const herbalifeListBenefits: Record<string, HerbalifeListBenefit> = {
   "herbalife-arginine-taurine-1398": { label: "缓解体力疲劳", sourceUrl: "https://xxpl.herbalife.cn/Content/Index/707" },
   "herbalife-cordyceps-1307": { label: "增强免疫力", sourceUrl: "https://www.herbalife.cn/Content/Index/382" },
   "herbalife-niacinamide-30ml": { label: "提亮肤色 改善皮肤屏障" },
+  "herbalife-daycream-spf30-50ml": { label: "保湿+防晒 双效护肤" },
+  "herbalife-cleanser-147ml": { label: "洗卸合一 水润不紧绷" },
 };

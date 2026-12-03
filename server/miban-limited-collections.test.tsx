@@ -218,34 +218,34 @@ describe("offline actual collection UI", () => {
     expect(html.match(/data-testid="brand-cta-herbalife"/g)).toHaveLength(1);
     expect(html.match(/data-testid="herbalife-attention"/g)).toHaveLength(1);
   });
-  it("blends all thirty-six Herbalife list image slots without changing product images, links, SKUs or prices", () => {
+  it("blends all thirty-eight Herbalife list image slots without changing product images, links, SKUs or prices", () => {
     setViewer(false, [{ slug: "herbalife", isActive: true }]);
     const products = mibanLimitedProducts.filter(p => p.brand === "康宝莱");
     const before = JSON.stringify(products);
     ui.availability = products.flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: sku.active })));
     const html = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/herbalife"><LimitedBrandProducts /></Router>);
-    expect(products).toHaveLength(36);
-    expect(html.match(/data-testid="herbalife-list-image-blend"/g)).toHaveLength(36);
-    expect(html.match(/<[a-z][^>]*data-product-key="/g)).toHaveLength(36);
-    expect(html.match(/<img /g)).toHaveLength(36);
+    expect(products).toHaveLength(38);
+    expect(html.match(/data-testid="herbalife-list-image-blend"/g)).toHaveLength(38);
+    expect(html.match(/<[a-z][^>]*data-product-key="/g)).toHaveLength(38);
+    expect(html.match(/<img /g)).toHaveLength(38);
     expect(html).toContain("linear-gradient(180deg");
     expect(html).toContain("linear-gradient(90deg");
-    expect(html.match(/data-testid="herbalife-green-card"/g)).toHaveLength(36);
-    expect(Object.keys(herbalifeListBenefits)).toHaveLength(36);
+    expect(html.match(/data-testid="herbalife-green-card"/g)).toHaveLength(38);
+    expect(Object.keys(herbalifeListBenefits)).toHaveLength(38);
     expect(products.every(product => herbalifeListBenefits[product.key]?.label)).toBe(true);
-    expect(html.match(/data-testid="herbalife-benefit-badge"/g)).toHaveLength(36);
-    expect(html.match(/data-label-status="standard"/g)).toHaveLength(36);
+    expect(html.match(/data-testid="herbalife-benefit-badge"/g)).toHaveLength(38);
+    expect(html.match(/data-label-status="standard"/g)).toHaveLength(38);
     expect(html).toContain("改善睡眠");
     expect(html).toContain("改善便秘");
     expect(html).toContain("抗氧化");
     expect(html).not.toContain("2026新版");
     expect(html).not.toContain("新版素材");
     expect(html).not.toContain("herbalife-circle-logo.png");
-    expect(html.match(/data-testid="herbalife-fixed-image"/g)).toHaveLength(36);
+    expect(html.match(/data-testid="herbalife-fixed-image"/g)).toHaveLength(38);
     expect(html).toContain("background:#f4f7ec");
     expect(html).not.toContain("查看商品");
     expect(html).not.toContain("hfl-cta");
-    expect(html.match(/class="hfl-link active:scale-\[0\.99\]"/g)).toHaveLength(36);
+    expect(html.match(/class="hfl-link active:scale-\[0\.99\]"/g)).toHaveLength(38);
     expect(html).toContain("flex-direction:column;justify-content:center;width:58%");
     expect(html).toContain(".hfl-bottom{margin-top:12px;padding-top:0}");
     expect(html).not.toContain(".hfl-bottom{margin-top:auto");
@@ -255,7 +255,7 @@ describe("offline actual collection UI", () => {
     expect(html).toContain("mix-blend-mode:normal");
     expect(html).not.toContain("mix-blend-mode:multiply");
     expect(html).not.toContain("hue-rotate(");
-    expect(html.match(/data-testid="herbalife-normalized-pack"/g)).toHaveLength(36);
+    expect(html.match(/data-testid="herbalife-normalized-pack"/g)).toHaveLength(38);
     expect(html.match(/data-testid="herbalife-soft-grounding"/g)).toHaveLength(2);
     expect(html.match(/data-testid="herbalife-natural-shadow"/g)).toHaveLength(2);
     expect(html).not.toContain("herbalife-soft-light");
@@ -307,6 +307,35 @@ describe("offline actual collection UI", () => {
     const spain = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/spain"><LimitedBrandProducts /></Router>);
     expect(spain).not.toContain('data-testid="herbalife-list-image-blend"');
     expect(spain.match(/data-testid="spain-list-image-blend"/g)).toHaveLength(8);
+  });
+  it("renders serum, daycream and cleanser first while keeping all other Herbalife cards in catalog order and every link/image paired", () => {
+    setViewer(false, [{ slug: "herbalife", isActive: true }]);
+    const products = mibanLimitedProducts.filter(p => p.brand === "康宝莱");
+    const before = JSON.stringify(mibanLimitedProducts);
+    const priority = ["herbalife-niacinamide-30ml", "herbalife-daycream-spf30-50ml", "herbalife-cleanser-147ml"];
+    ui.availability = products.flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: sku.active })));
+    const html = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/herbalife"><LimitedBrandProducts /></Router>);
+    const order = Array.from(html.matchAll(/<a[^>]*data-product-key="([^"]+)"/g)).map(match => match[1]);
+    expect(order).toHaveLength(38);
+    expect(order.slice(0, 3)).toEqual(priority);
+    expect(order.slice(3)).toEqual(products.filter(p => !priority.includes(p.key)).map(p => p.key));
+    expect(order.slice(3)).toHaveLength(35);
+    expect(new Set(order).size).toBe(38);
+    for (const product of products) {
+      const card = html.match(new RegExp(`<a[^>]*data-product-key="${product.key}"[\\s\\S]*?</a>`))?.[0];
+      expect(card).toBeDefined();
+      expect(card).toContain(`href="/p/proj_hzxm2t/limited/${product.key}`);
+      expect(card).toContain(`src="${product.card.image}"`);
+      expect(card!.match(/<img /g)).toHaveLength(1);
+      expect(card).toContain(`≈ ¥${product.skus.find(sku => sku.active)!.priceCny.toFixed(2)}`);
+    }
+    expect(JSON.stringify(mibanLimitedProducts)).toBe(before);
+    setViewer(false, [{ slug: "spain", isActive: true }]);
+    const spainProducts = mibanLimitedProducts.filter(p => p.brand === "西班牙" && !p.hiddenFromStorefront && p.status === "on_sale");
+    ui.availability = spainProducts.flatMap(p => p.skus.map(sku => ({ productKey: p.key, skuId: sku.id, isOnSale: sku.active })));
+    const spainHtml = renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited/spain"><LimitedBrandProducts /></Router>);
+    expect(Array.from(spainHtml.matchAll(/<a[^>]*data-product-key="([^"]+)"/g)).map(match => match[1]))
+      .toEqual(spainProducts.map(p => p.key));
   });
   it("publishes the user-confirmed benefit labels without candidate markers", () => {
     const expected = [
