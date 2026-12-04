@@ -455,6 +455,86 @@ export async function saveProductClassification(
   return buildMoutaiAdminProduct(nextOverrides.get(input.productKey), taxonomy);
 }
 
+export type SaveClassificationBatchInput = {
+  dimensionKey: string;
+  items: Array<{
+    productKey: string;
+    tags: string[];
+  }>;
+};
+
+/**
+ * 按分类批量点亮：同一维度下把一批商品设置为手动标签。
+ * 调用方传入每个商品该维度的完整标签，避免只点亮一个选项时误删其他标签。
+ */
+export async function saveClassificationBatch(
+  connection: ClassificationConnection,
+  input: SaveClassificationBatchInput,
+  actor: string
+): Promise<{ updated: number }> {
+  if (!isDimensionKey(input.dimensionKey)) throw new Error("分类维度无效");
+  if (input.items.length === 0) return { updated: 0 };
+  const [taxonomy, products] = await Promise.all([
+    readClassificationTaxonomy(connection),
+    getResolvedMibanLimitedProducts(connection as any),
+  ]);
+  const dimension = taxonomy.dimensions.find(item => item.key === input.dimensionKey);
+  if (!dimension) throw new Error("分类维度未启用");
+  const allowed = new Set(
+    dimension.options.filter(option => option.isActive).map(option => option.key)
+  );
+  const validProducts = new Set(products.map(product => product.key));
+  validProducts.add("moutai-feitian");
+  const seenProducts = new Set<string>();
+  for (const item of input.items) {
+    if (!validProducts.has(item.productKey)) throw new Error("商品不存在或不可归类");
+    if (seenProducts.has(item.productKey)) throw new Error("同一商品不能重复提交");
+    seenProducts.add(item.productKey);
+    for (const tag of item.tags) {
+      if (!allowed.has(tag)) throw new Error("分类选项无效");
+    }
+  }
+
+  const run = async () => {
+    for (const item of input.items) {
+      await connection.execute(
+        `INSERT INTO miban_product_classification_modes
+         (product_key, dimension_key, mode, updated_by)
+         VALUES (?, ?, 'manual', ?)
+         ON DUPLICATE KEY UPDATE mode = 'manual', updated_by = VALUES(updated_by)`,
+        [item.productKey, input.dimensionKey, actor]
+      );
+      await connection.execute(
+        `DELETE FROM miban_product_classification_tags
+         WHERE product_key = ? AND dimension_key = ?`,
+        [item.productKey, input.dimensionKey]
+      );
+      for (const tag of Array.from(new Set(item.tags))) {
+        await connection.execute(
+          `INSERT INTO miban_product_classification_tags
+           (product_key, dimension_key, option_key, updated_by)
+           VALUES (?, ?, ?, ?)`,
+          [item.productKey, input.dimensionKey, tag, actor]
+        );
+      }
+    }
+  };
+
+  if (connection.beginTransaction && connection.commit && connection.rollback) {
+    await connection.beginTransaction();
+    try {
+      await run();
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    }
+  } else {
+    await run();
+  }
+  return { updated: input.items.length };
+}
+
 export type SaveClassificationOptionInput = {
   dimensionKey: string;
   optionKey?: string;

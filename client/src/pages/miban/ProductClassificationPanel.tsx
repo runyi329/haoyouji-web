@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Eye,
@@ -191,7 +192,7 @@ function ProductClassificationCard({
 
       {open && (
         <div className="border-t border-gray-50 px-3 pb-3">
-          <p className="pt-2.5 text-[10px] leading-4 text-gray-400">每一维可单独选择自动或手动。手动保存后立即覆盖前台归类；没有保存的维度继续使用系统自动匹配。</p>
+          <p className="pt-2.5 text-[10px] leading-4 text-gray-400">直接点标签即可点亮或关闭；点亮后该维度改为手动归类，再点“恢复自动”可回到系统匹配。保存后立即影响前台。</p>
           <div className="mt-2 space-y-3">
             {dimensions.map(dimension => {
               const mode = modes[dimension.key] ?? "auto";
@@ -200,9 +201,11 @@ function ProductClassificationCard({
               const available = dimension.options.filter(option => option.isActive || selected.includes(option.key));
               const labels = new Map(dimension.options.map(option => [option.key, option.label]));
               const toggleTag = (key: string) => {
-                if (mode !== "manual") return;
+                setModes(previous => ({ ...previous, [dimension.key]: "manual" }));
                 setManual(previous => {
-                  const current = previous[dimension.key] ?? [];
+                  const current = mode === "manual"
+                    ? (previous[dimension.key] ?? [])
+                    : [...auto];
                   const next = current.includes(key)
                     ? current.filter(item => item !== key)
                     : [...current, key];
@@ -213,29 +216,41 @@ function ProductClassificationCard({
                 <div key={dimension.key} className="rounded-xl bg-gray-50/70 p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-gray-700">{dimension.label}</span>
-                    <div role="tablist" aria-label={`${dimension.label}归类方式`} className="flex rounded-lg bg-white p-0.5">
-                      {(["auto", "manual"] as const).map(value => (
-                        <button key={value} type="button" role="tab" aria-selected={mode === value}
-                          onClick={() => setModes(previous => ({ ...previous, [dimension.key]: value }))}
-                          className={`min-h-7 rounded-md px-2 text-[10px] font-semibold ${mode === value ? "bg-orange-500 text-white" : "text-gray-400"}`}>
-                          {value === "auto" ? "自动" : "手动"}
+                    <span className="flex items-center gap-1.5">
+                      <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${mode === "auto" ? "bg-gray-100 text-gray-400" : "bg-orange-100 text-orange-600"}`}>
+                        {mode === "auto" ? "自动匹配" : "手动"}
+                      </span>
+                      {mode === "manual" && (
+                        <button type="button"
+                          onClick={() => {
+                            setModes(previous => ({ ...previous, [dimension.key]: "auto" }));
+                            setManual(previous => ({ ...previous, [dimension.key]: [...auto] }));
+                          }}
+                          className="text-[9px] font-medium text-gray-400 underline underline-offset-2">
+                          恢复自动
                         </button>
-                      ))}
-                    </div>
+                      )}
+                    </span>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {mode === "auto" ? (
                       auto.length > 0 ? auto.map(key => (
-                        <TagChip key={key} label={labels.get(key) ?? key} selected disabled />
-                      )) : <span className="text-[10px] text-gray-400">系统未匹配到该维度</span>
+                        <TagChip key={key} label={labels.get(key) ?? key} selected onClick={() => toggleTag(key)} />
+                      )) : <span className="text-[10px] text-gray-400">系统未匹配到该维度，可直接点选项设置</span>
                     ) : available.length > 0 ? available.map(option => (
                       <TagChip key={option.key} label={option.label} selected={selected.includes(option.key)}
                         muted={!option.isActive} onClick={() => toggleTag(option.key)} />
                     )) : <span className="text-[10px] text-gray-400">该维度暂无可用选项</span>}
                   </div>
-                  {mode === "manual" && (
-                    <p className="mt-1.5 text-[9px] text-gray-400">点选标签即可增删；未点选任何标签表示该维度不归类。</p>
+                  {mode === "auto" && available.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {available.filter(option => !auto.includes(option.key)).map(option => (
+                        <TagChip key={option.key} label={option.label} selected={false}
+                          muted={!option.isActive} onClick={() => toggleTag(option.key)} />
+                      ))}
+                    </div>
                   )}
+                  <p className="mt-1.5 text-[9px] text-gray-400">点一下点亮，再点一下取消；没有点选的标签表示该维度不归类。</p>
                 </div>
               );
             })}
@@ -446,9 +461,188 @@ function AddDimensionEditor({
   );
 }
 
+function CategoryBatchPanel({
+  products,
+  taxonomy,
+  preview,
+  onPreviewSave,
+}: {
+  products: AdminProduct[];
+  taxonomy: TaxonomyDimension[];
+  preview: boolean;
+  onPreviewSave: (updates: AdminProduct[]) => void;
+}) {
+  const activeDimensions = taxonomy.filter(dimension => dimension.isActive);
+  const [dimensionKey, setDimensionKey] = useState("");
+  const [optionKey, setOptionKey] = useState("");
+  const [query, setQuery] = useState("");
+  const [draft, setDraft] = useState<Record<string, string[]>>({});
+  const utils = mtrpc.useUtils();
+  const mutation = mtrpc.limitedProduct.adminSaveClassificationBatch.useMutation();
+  const preferredDimension =
+    activeDimensions.find(item => item.key === "nutrition") ?? activeDimensions[0];
+  const dimension = activeDimensions.find(item => item.key === dimensionKey) ?? preferredDimension;
+  const options = dimension?.options.filter(option => option.isActive) ?? [];
+  const option = options.find(item => item.key === optionKey) ?? options[0];
+
+  useEffect(() => {
+    if (!dimension) return;
+    if (dimension.key !== dimensionKey) setDimensionKey(dimension.key);
+    if (option && option.key !== optionKey) setOptionKey(option.key);
+  }, [dimension, dimensionKey, option, optionKey]);
+
+  useEffect(() => {
+    if (!dimension || !option) {
+      setDraft({});
+      return;
+    }
+    setDraft(Object.fromEntries(
+      products.map(product => [
+        product.key,
+        [...(product.effectiveTags[dimension.key] ?? [])],
+      ])
+    ));
+  }, [dimension, option, products]);
+
+  const filtered = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return products;
+    return products.filter(product =>
+      `${product.title} ${product.brand} ${product.category}`.toLowerCase().includes(keyword)
+    );
+  }, [products, query]);
+
+  const changed = useMemo(() => {
+    if (!dimension) return [];
+    return products.filter(product => {
+      const before = product.effectiveTags[dimension.key] ?? [];
+      const after = draft[product.key] ?? before;
+      return before.length !== after.length || before.some(value => !after.includes(value));
+    });
+  }, [products, dimension, draft]);
+
+  const toggle = (product: AdminProduct) => {
+    if (!dimension || !option) return;
+    setDraft(previous => {
+      const current = previous[product.key] ?? product.effectiveTags[dimension.key] ?? [];
+      const next = current.includes(option.key)
+        ? current.filter(value => value !== option.key)
+        : [...current, option.key];
+      return { ...previous, [product.key]: next };
+    });
+  };
+
+  const save = async () => {
+    if (!dimension || !option || changed.length === 0) return;
+    if (preview) {
+      onPreviewSave(changed.map(product => {
+        const tags = draft[product.key] ?? [];
+        return {
+          ...product,
+          modes: { ...product.modes, [dimension.key]: "manual" },
+          manualTags: { ...product.manualTags, [dimension.key]: tags },
+          effectiveTags: { ...product.effectiveTags, [dimension.key]: tags },
+        };
+      }));
+      toast.success(`预览：已点亮 ${changed.length} 个商品`);
+      return;
+    }
+    try {
+      await mutation.mutateAsync({
+        dimensionKey: dimension.key,
+        items: changed.map(product => ({
+          productKey: product.key,
+          tags: draft[product.key] ?? [],
+        })),
+      });
+      toast.success(`已保存 ${changed.length} 个商品的「${option.label}」归类`);
+      await utils.limitedProduct.adminClassificationCatalog.invalidate();
+      await utils.limitedProduct.classificationTags.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "批量归类保存失败，请稍后重试");
+    }
+  };
+
+  if (activeDimensions.length === 0) {
+    return <p className="rounded-xl border border-dashed border-gray-200 bg-white py-8 text-center text-[11px] text-gray-400">暂无启用的分类维度</p>;
+  }
+
+  return (
+    <section className="rounded-2xl border border-orange-100 bg-white p-3" data-testid="category-batch-panel">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h4 className="text-[12px] font-bold text-gray-800">按分类批量点亮</h4>
+          <p className="mt-0.5 text-[9px] leading-4 text-gray-400">先选分类和选项，再点商品后面的“点亮”。可以搜索商品，最后统一保存。</p>
+        </div>
+        <span className="shrink-0 rounded-full bg-orange-50 px-2 py-1 text-[9px] font-semibold text-orange-600">{changed.length} 个待保存</span>
+      </div>
+
+      <div className="mt-3 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {activeDimensions.map(item => (
+          <button key={item.key} type="button" onClick={() => { setDimensionKey(item.key); setOptionKey(""); }}
+            className={`min-h-8 shrink-0 rounded-full border px-2.5 text-[10px] font-semibold ${dimension?.key === item.key ? "border-orange-400 bg-orange-50 text-orange-700" : "border-gray-200 bg-white text-gray-500"}`}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {options.map(item => (
+          <button key={item.key} type="button" onClick={() => setOptionKey(item.key)}
+            className={`min-h-8 rounded-full border px-2.5 text-[10px] font-medium ${option?.key === item.key ? "border-orange-400 bg-orange-50 text-orange-700" : "border-gray-200 bg-white text-gray-500"}`}>
+            {item.label}
+          </button>
+        ))}
+        {options.length === 0 && <span className="text-[10px] text-gray-400">该维度暂无可用选项</span>}
+      </div>
+
+      <div className="relative mt-3">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+        <input value={query} onChange={event => setQuery(event.target.value)}
+          placeholder="搜索商品名称、品牌或品类"
+          className="min-h-10 w-full rounded-xl border border-gray-100 bg-gray-50/60 pl-9 pr-3 text-[11px] text-gray-700 outline-none focus:border-orange-400" />
+      </div>
+
+      <div className="mt-2 space-y-1.5">
+        {filtered.map(product => {
+          const tags = draft[product.key] ?? product.effectiveTags[dimension?.key ?? ""] ?? [];
+          const selected = option ? tags.includes(option.key) : false;
+          return (
+            <button key={product.key} type="button" aria-pressed={selected}
+              data-testid="batch-product-row" onClick={() => toggle(product)}
+              className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-colors ${selected ? "border-orange-200 bg-orange-50/60" : "border-gray-100 bg-white"}`}>
+              <ProductThumb src={product.image} />
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-[11px] font-bold text-gray-800">{product.title}</span>
+                <span className="mt-0.5 block text-[9px] text-gray-400">{product.brand} · {product.category}</span>
+              </span>
+              <span className={`flex min-h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[9px] font-semibold ${selected ? "bg-orange-500 text-white" : "bg-gray-100 text-gray-500"}`}>
+                {selected && <Check className="h-3 w-3" />}
+                {selected ? "已点亮" : "点亮"}
+              </span>
+            </button>
+          );
+        })}
+        {filtered.length === 0 && (
+          <p className="rounded-xl border border-dashed border-gray-200 bg-white py-6 text-center text-[10px] text-gray-400">没有匹配的商品</p>
+        )}
+      </div>
+
+      <div className="sticky bottom-2 z-10 mt-3 rounded-xl bg-white/95 p-1 shadow-sm">
+        <button type="button" onClick={() => void save()} disabled={mutation.isPending || changed.length === 0 || !option}
+          className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-orange-500 px-3 text-[11px] font-bold text-white disabled:opacity-40">
+          {mutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+          保存 {changed.length} 个商品的归类
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function ProductClassificationPanel() {
   const preview = isMibanCategoryPreview();
   const [query, setQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"product" | "category">("product");
   const [showTaxonomy, setShowTaxonomy] = useState(false);
   const [previewProducts, setPreviewProducts] = useState<AdminProduct[]>(buildPreviewProducts);
   const [previewTaxonomy, setPreviewTaxonomy] = useState<TaxonomyDimension[]>(PREVIEW_TAXONOMY);
@@ -495,34 +689,56 @@ export default function ProductClassificationPanel() {
           <span className="rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-semibold text-orange-600">仅管理员可见</span>
         </h3>
         <p className="mt-1 text-[10px] leading-5 text-gray-500">每个商品可按任意多维归类：品牌、品类、营养成分、产地、用途、价格是内置维度，也可以自己新增“功效”“适用人群”“口味”等维度。未设置时系统自动匹配；手动设置后以管理员标签为准。前台只看到归类结果，不会看到后台标签。</p>
+        <p className="mt-1 text-[10px] font-medium leading-5 text-orange-600">两种方式：按商品逐个点亮标签，或按分类反查一批商品批量点亮。</p>
         {preview && (
           <p className="mt-2 rounded-lg bg-white/80 px-2 py-1.5 text-[9px] font-semibold leading-4 text-orange-600">预览模式：归类与选项修改只在本页演示，不会写入数据库。确认界面后再部署。</p>
         )}
         <div className="mt-2 flex flex-wrap gap-1.5 text-[9px] font-semibold text-gray-500">
           <span className="rounded-full bg-white px-2 py-1">{products.length} 个商品</span>
           <span className="rounded-full bg-white px-2 py-1">{taxonomy.filter(dimension => dimension.isActive).length} 个启用维度</span>
-          <span className="rounded-full bg-white px-2 py-1">自动 + 手动双模式</span>
+          <span className="rounded-full bg-white px-2 py-1">点标签即归类</span>
         </div>
       </section>
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
-        <input value={query} onChange={event => setQuery(event.target.value)}
-          placeholder="搜索商品名称、品牌或品类"
-          className="min-h-11 w-full rounded-xl border border-gray-100 bg-white pl-9 pr-3 text-[12px] text-gray-700 shadow-sm outline-none focus:border-orange-400" />
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-gray-100 bg-white p-1">
+        {([
+          ["product", "按商品归类"],
+          ["category", "按分类批量归类"],
+        ] as const).map(([value, label]) => (
+          <button key={value} type="button" onClick={() => setViewMode(value)}
+            className={`min-h-9 rounded-lg text-[11px] font-semibold transition-colors ${viewMode === value ? "bg-orange-500 text-white" : "text-gray-500"}`}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      <div className="space-y-2">
-        {filtered.map(product => (
-          <ProductClassificationCard key={product.key} product={product} taxonomy={taxonomy} preview={preview}
-            onPreviewSave={updated => setPreviewProducts(previous =>
-              previous.map(item => item.key === updated.key ? updated : item)
-            )} />
-        ))}
-        {filtered.length === 0 && (
-          <p className="rounded-xl border border-dashed border-gray-200 bg-white py-8 text-center text-[11px] text-gray-400">没有匹配的商品</p>
-        )}
-      </div>
+      {viewMode === "product" ? (
+        <>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+            <input value={query} onChange={event => setQuery(event.target.value)}
+              placeholder="搜索商品名称、品牌或品类"
+              className="min-h-11 w-full rounded-xl border border-gray-100 bg-white pl-9 pr-3 text-[12px] text-gray-700 shadow-sm outline-none focus:border-orange-400" />
+          </div>
+
+          <div className="space-y-2">
+            {filtered.map(product => (
+              <ProductClassificationCard key={product.key} product={product} taxonomy={taxonomy} preview={preview}
+                onPreviewSave={updated => setPreviewProducts(previous =>
+                  previous.map(item => item.key === updated.key ? updated : item)
+                )} />
+            ))}
+            {filtered.length === 0 && (
+              <p className="rounded-xl border border-dashed border-gray-200 bg-white py-8 text-center text-[11px] text-gray-400">没有匹配的商品</p>
+            )}
+          </div>
+        </>
+      ) : (
+        <CategoryBatchPanel products={products} taxonomy={taxonomy} preview={preview}
+          onPreviewSave={updates => setPreviewProducts(previous =>
+            previous.map(item => updates.find(update => update.key === item.key) ?? item)
+          )} />
+      )}
 
       <section className="rounded-2xl border border-gray-100 bg-gray-50/60 p-3">
         <button type="button" onClick={() => setShowTaxonomy(value => !value)}

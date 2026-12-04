@@ -137,6 +137,7 @@ import {
   readPublicClassificationTags,
   saveClassificationDimension,
   saveClassificationOption,
+  saveClassificationBatch,
   saveProductClassification,
 } from "./miban-product-classification";
 import { resolveSupplierOrderScope } from "../shared/miban-supplier";
@@ -4243,6 +4244,25 @@ export const mibanLimitedProductRouter = router({
       try {
         await ensureClassificationTables(conn);
         return await saveProductClassification(conn, input, String(ctx.user?.id ?? ""));
+      } finally {
+        if ("release" in conn && typeof conn.release === "function") conn.release();
+        else await conn.end();
+      }
+    }),
+  adminSaveClassificationBatch: mibanAdminProcedure
+    .input(z.object({
+      dimensionKey: z.string().trim().min(1).max(32).regex(/^[a-z0-9][a-z0-9_-]*$/),
+      items: z.array(z.object({
+        productKey: z.string().trim().min(1).max(64),
+        tags: z.array(z.string().trim().min(1).max(64)).max(30),
+      })).min(1).max(200),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const conn = await getDbTransactionConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "分类批量保存暂时不可用" });
+      try {
+        await ensureClassificationTables(conn);
+        return await saveClassificationBatch(conn, input, String(ctx.user?.id ?? ""));
       } finally {
         if ("release" in conn && typeof conn.release === "function") conn.release();
         else await conn.end();

@@ -14830,7 +14830,7 @@
     "server/miban-product-basics-router.ts": "22bbdc3505c2f522c40f74c2413a2a95da704da1692081bdd2b8593c0c99e547",
     "server/miban-product-basics-schema.ts": "e85435142e58672e95abde47fcd9e5178c1f7e310b5b955bf9a4176b44e35932",
     "server/miban-product-basics.ts": "ce975e52b4f1df6649c046cd9b1267d480ce9e9d531a25f7a53d55646bfcd428",
-    "server/miban-product-classification.ts": "6d646b48e3b2de936115925085c77010930dbb3e17811a7de32176ed70f3a527",
+    "server/miban-product-classification.ts": "9babbe758fadd328fd32b1ed8cbdd542c71c8b5b4063cb95c620ad238d0d7a21",
     "server/miban-product-management-schema.ts": "a5d1b84a5281812bac66cec8c25531540da705fdb4c0b262e3a7e8cb09970463",
     "server/miban-product-management.ts": "09c3efcaf69a62d87d2551c364cefcfa65877c6e4de6e35b584f47715f7b6a35",
     "server/miban-root-admin-current-role.isolation-setup.ts": "cc5815f1a53de1f78b44f20c1fa05cb77877024a0414a31776ba733d9bd84fb5",
@@ -14848,7 +14848,7 @@
     "server/miban-teams.ts": "68db285b5fd45b9115d4cfd0ddb598f0b29e3f4739777b57a7c3526eba2e0444",
     "server/miban-wallet-payment-quote.ts": "1d101c5fe96fbdfd958ff4337552319cccffba721ee8569cc228261a72d2b8d6",
     "server/miban-wallet-payment-service.ts": "8993488ad105df75d54739454a017a3018c80332ff226131a00630ec2d9f9a40",
-    "server/miban.ts": "ce79ba7499c05a171b9f8d24d154333664959dcc1f89a4a3b9b7faa1ebbcba3d",
+    "server/miban.ts": "62fe7bcaa6dfcdb4c8120741351cc8e68be1e108eeff79cdce0fd79ae1884612",
     "drizzle/miban-architecture-d05-problems-schema.ts": "5af4c794fffb13db98dd8ae0abe493d7998729062c6bc05a8a544d977aed701d",
     "drizzle/miban-architecture-d11-schema.ts": "436b7e20560033fc65f746adad7a95ad1b18453078b14e8fc6a2874eb864a84b",
     "drizzle/miban-architecture-d27-logistics-schema.ts": "4742663d16c318dc4fcf37effccc36bef5f9be8e141b5cfd601ddc3961e0e36b",
@@ -14871,5 +14871,5 @@
   "unresolved": [
     "miban_aftersale_requests:legacy_schema_not_in_canonical_sources"
   ],
-  "hash": "05748535ecadbed8229efad62ee8912821927af070589cef8a59359b37f1440b"
+  "hash": "e7c87e94ddf85deaba712a0600cd9bdec5734dba5224aa409ab48795cbe54fd1"
 }
