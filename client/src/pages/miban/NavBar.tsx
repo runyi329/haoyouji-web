@@ -5,11 +5,12 @@ import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { mtrpc } from "./mibanTrpc";
 import { toast } from "sonner";
-import { Home, Clock, User, ChevronDown, LogOut, Settings, Briefcase, QrCode, X, Copy, Check, Wallet, Store, Truck } from "lucide-react";
+import { Home, Clock, User, ChevronDown, LogOut, Settings, Briefcase, QrCode, X, Copy, Check, Wallet, Store, Truck, Eye } from "lucide-react";
 import AnimatedWalletLogo from "@/components/AnimatedWalletLogo";
 import { clearLedgerViewAsState } from "@/lib/authIdentity";
 import { QRCodeSVG } from "qrcode.react";
 import { useMibanWalletValue } from "./useMibanWalletValue";
+import { isMibanCategoryPreview } from "./useMibanLimitedCollections";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 
 const SITE_URL = typeof window !== "undefined" ? window.location.origin : "";
@@ -359,6 +360,7 @@ function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess }: {
 
 function PersonalWalletEntry() {
   const { value, isLoading, error, isAuthenticated } = useMibanWalletValue();
+  const categoryPreview = isMibanCategoryPreview();
   const walletPath = "/p/proj_hzxm2t/wallet";
   const amount = !isAuthenticated ? "登录查看" : error ? "暂不可用" : isLoading || !value ? "加载中…" : value.availableCny == null ? "估值待更新" : `¥${value.availableCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const amountRef = useRef<HTMLSpanElement>(null);
@@ -393,6 +395,18 @@ function PersonalWalletEntry() {
       document.fonts?.removeEventListener("loadingdone", fitAmount);
     };
   }, [amount]);
+
+  if (categoryPreview) {
+    return (
+      <span
+        className="flex h-9 items-center gap-1 rounded-full border border-[#E5DDD2] bg-white/80 px-2.5 text-[10px] font-medium text-[#8B7A5A]"
+        aria-label="分类筛选预览模式"
+      >
+        <Eye size={12} aria-hidden="true" />
+        预览模式
+      </span>
+    );
+  }
 
   return (
     <Link

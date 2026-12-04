@@ -761,6 +761,178 @@
       "ddl": "CREATE TABLE IF NOT EXISTS d07_auth_versions (\n    user_id VARCHAR(64) PRIMARY KEY, version BIGINT UNSIGNED NOT NULL,\n    changed_at_ms BIGINT UNSIGNED NOT NULL\n  ) ENGINE=InnoDB"
     },
     {
+      "name": "miban_af_gift_links",
+      "columns": [
+        {
+          "name": "id",
+          "type": "int",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": true,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "miban_order_id",
+          "type": "int",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "af_order_id",
+          "type": "int",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "ledger_id",
+          "type": "int",
+          "nullable": false,
+          "defaultValue": "52",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "user_id",
+          "type": "int",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "subscription_group_id",
+          "type": "varchar(64)",
+          "nullable": true,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "gift_base_usdt",
+          "type": "decimal(20,8)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": null,
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "uk_miban_af_gift_order",
+          "columns": [
+            "miban_order_id"
+          ],
+          "unique": true
+        },
+        {
+          "name": "idx_miban_af_gift_af",
+          "columns": [
+            "af_order_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "idx_miban_af_gift_group",
+          "columns": [
+            "subscription_group_id"
+          ],
+          "unique": false
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-af-gift.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_af_gift_links (\n    id INT AUTO_INCREMENT PRIMARY KEY,\n    miban_order_id INT NOT NULL,\n    af_order_id INT NOT NULL,\n    ledger_id INT NOT NULL DEFAULT 52,\n    user_id INT NOT NULL,\n    subscription_group_id VARCHAR(64) NULL,\n    gift_base_usdt DECIMAL(20,8) NOT NULL,\n    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    UNIQUE KEY uk_miban_af_gift_order (miban_order_id),\n    KEY idx_miban_af_gift_af (af_order_id),\n    KEY idx_miban_af_gift_group (subscription_group_id)\n  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    },
+    {
+      "name": "miban_af_gift_settings",
+      "columns": [
+        {
+          "name": "id",
+          "type": "tinyint",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "enabled",
+          "type": "tinyint",
+          "nullable": false,
+          "defaultValue": "0",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "product_keys",
+          "type": "text",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "updated_by",
+          "type": "int",
+          "nullable": true,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": "current_timestamp",
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "id"
+          ],
+          "unique": true
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-af-gift.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_af_gift_settings (\n    id TINYINT NOT NULL PRIMARY KEY,\n    enabled TINYINT NOT NULL DEFAULT 0,\n    product_keys TEXT NOT NULL,\n    updated_by INT NULL,\n    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    },
+    {
       "name": "miban_aftersale_cases",
       "columns": [
         {
@@ -11691,6 +11863,85 @@
       "ddl": null
     },
     {
+      "name": "miban_product_attention_events",
+      "columns": [
+        {
+          "name": "event_id",
+          "type": "char(36)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "product_key",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": null,
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "event_id"
+          ],
+          "unique": true
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-product-attention.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_product_attention_events (\n  event_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,\n  product_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,\n  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'UTC instant: MySQL TIMESTAMP is stored internally in UTC'\n) ENGINE=InnoDB"
+    },
+    {
+      "name": "miban_product_attention_totals",
+      "columns": [
+        {
+          "name": "product_key",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "total_views",
+          "type": "bigint unsigned",
+          "nullable": false,
+          "defaultValue": "0",
+          "auto": false,
+          "update": null,
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "product_key"
+          ],
+          "unique": true
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-product-attention.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_product_attention_totals (\n  product_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,\n  total_views BIGINT UNSIGNED NOT NULL DEFAULT 0\n) ENGINE=InnoDB"
+    },
+    {
       "name": "miban_product_basics",
       "columns": [
         {
@@ -14149,11 +14400,12 @@
   "sourceHashes": {
     "scripts/prepare-miban-supplier-deploy.cjs": "6fc62660a2337557b25c5ebb6cd1eecfdf32d4ca278e26c6bb776aa6c33b1436",
     "server/db-multi-asset-wallet.ts": "f0d1c5e7626f42223a8c933035cee1d928ccb2588860047e3cc7741c2f6aaa78",
+    "server/miban-af-gift.ts": "da51801c5178a8acdc1b89049018eaa7bff0a273f70ede997aae660607fa7fde",
     "server/miban-aftersale-items-schema.ts": "0fa3b03566bdd5e124305d16f80db2408b7b298b0037924911179db77feb942c",
     "server/miban-aftersale-items-terminal.ts": "894b3aae1ec2907158c870a3c31830535fe9ae21792cb87732d67703097ba6b5",
     "server/miban-aftersale-items.ts": "6d496a1b9d0951a1ada298ff687b7e303fd2d430f10edbf3b1a19c42b0787eea",
     "server/miban-aftersale-schema.ts": "c79621e768af81b096ab3984a9b588d164b9b409bcdb674ba7f963638c35e9b0",
-    "server/miban-aftersale.ts": "dcdb348b93a6f6ef4e38e9e970f8dc45e39e508ef88c5b193766a3a055be447d",
+    "server/miban-aftersale.ts": "27987c96ff5d77f26a98c5ebcf061689ed617fdc38bc3007a24e468353f7b241",
     "server/miban-architecture-d01-new-trade.ts": "48d6a7b606d7a56f7762d56149e774b7632213b19517d1f188f11e2e3b09648e",
     "server/miban-architecture-d02-feedback.ts": "9fa049eca549eb7b939c16f19e7fe1cf578b5be3d93092aa2710794f3a5d7ef1",
     "server/miban-architecture-d02-policy.ts": "e7baf0117a5dd873375a778bba999ab1fab15d495b1b3f7feea0abf24646fe8b",
@@ -14285,6 +14537,7 @@
     "server/miban-platform-phase3-health-providers.ts": "871c04206f80b3841d711312357b0d1b643391e5106f3e8f6be1e82250545c1c",
     "server/miban-platform-phase3-operations-source.ts": "4e0da47b8d10cd83948d11506e1ffbdfa0ca0067f2b2dbf67a235c0939af4832",
     "server/miban-platform-phase3-stock-audit.ts": "52bdac38d2c166840400cebf4fe0f131e89c3a1c590ce9c5cc5be07a714ab717",
+    "server/miban-product-attention.ts": "fb081fdaba03ebe1d2b7976e53d5fa6f4f155b3048c00f7622724d0725c9b3e1",
     "server/miban-product-basics-checkout.ts": "8456e775410ec67fc40508dea38b87793287c7388424d3ffce8a7cf2cbaeacd1",
     "server/miban-product-basics-router.ts": "22bbdc3505c2f522c40f74c2413a2a95da704da1692081bdd2b8593c0c99e547",
     "server/miban-product-basics-schema.ts": "e85435142e58672e95abde47fcd9e5178c1f7e310b5b955bf9a4176b44e35932",
@@ -14305,7 +14558,7 @@
     "server/miban-teams.ts": "68db285b5fd45b9115d4cfd0ddb598f0b29e3f4739777b57a7c3526eba2e0444",
     "server/miban-wallet-payment-quote.ts": "1d101c5fe96fbdfd958ff4337552319cccffba721ee8569cc228261a72d2b8d6",
     "server/miban-wallet-payment-service.ts": "8993488ad105df75d54739454a017a3018c80332ff226131a00630ec2d9f9a40",
-    "server/miban.ts": "2f46a49de330d967740e778c537bc7855f7c149f030e04bf3535c18d35fd626b",
+    "server/miban.ts": "c99a1231d110ea3a7d1b278c5506cbc2f09ee941086e1a664f1573d4408f1cc0",
     "drizzle/miban-architecture-d05-problems-schema.ts": "5af4c794fffb13db98dd8ae0abe493d7998729062c6bc05a8a544d977aed701d",
     "drizzle/miban-architecture-d11-schema.ts": "436b7e20560033fc65f746adad7a95ad1b18453078b14e8fc6a2874eb864a84b",
     "drizzle/miban-architecture-d27-logistics-schema.ts": "4742663d16c318dc4fcf37effccc36bef5f9be8e141b5cfd601ddc3961e0e36b",
@@ -14328,5 +14581,5 @@
   "unresolved": [
     "miban_aftersale_requests:legacy_schema_not_in_canonical_sources"
   ],
-  "hash": "42e3738fd379f9f7bbcc33a81c0becbd7e2d316f12277877c8a622a0716dd2ca"
+  "hash": "1950e0c4b3d783a31729fccf2140187169fe9135a986f6f9d02c775f9a80c63f"
 }

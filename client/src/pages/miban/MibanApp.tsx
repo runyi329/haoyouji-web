@@ -14,7 +14,7 @@ import { LimitedProductCartProvider } from "./LimitedProductCart";
 import { getMibanLimitedProduct } from "@shared/miban-limited-products";
 import { getMibanLimitedCollectionSlugForPath } from "@shared/miban-limited-collections";
 import { mibanCountryCollections } from "@shared/miban-country-collections";
-import { LimitedCategoryGate } from "./useMibanLimitedCollections";
+import { LimitedCategoryGate, isMibanCategoryPreview } from "./useMibanLimitedCollections";
 
 // Public product pages do not download admin/editor and unrelated detail pages.
 const Home = lazy(() => import("./Home"));
@@ -64,15 +64,21 @@ function D35MibanContent() {
 
 function MibanAppContent() {
   const [location] = useLocation();
+  const categoryPreview = isMibanCategoryPreview();
   const queryClient = useQueryClient();
   const utils = trpc.useUtils();
   const fetchCurrentUser = useRef(() => utils.auth.me.fetch(undefined, { staleTime: 0, retry: false }));
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(categoryPreview);
   const [identityError, setIdentityError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   useLayoutEffect(() => {
     let mounted = true;
+    if (categoryPreview) {
+      setReady(true);
+      setIdentityError(false);
+      return () => { mounted = false; };
+    }
     setReady(false);
     setIdentityError(false);
     // One cancel/remove barrier covers supplier, benefits, aftersale and private
@@ -83,7 +89,7 @@ function MibanAppContent() {
       .then(() => { if (mounted) setReady(true); })
       .catch(() => { if (mounted) setIdentityError(true); });
     return () => { mounted = false; };
-  }, [queryClient, retryCount]);
+  }, [categoryPreview, queryClient, retryCount]);
 
   if (!ready) return <div className="flex min-h-screen items-center justify-center bg-[#F8F6F3] px-6 text-center">
     <div className="text-sm text-gray-500">

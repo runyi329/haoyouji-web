@@ -1,13 +1,22 @@
 import { Link, useLocation } from "wouter";
-import type { ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Check, ChevronRight, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { mtrpc } from "./mibanTrpc";
 import { MibanImage } from "./MibanImage";
-import { LimitedCollectionCard, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import {
+  LimitedCollectionCard,
+  isMibanCategoryPreview,
+  useMibanLimitedCollections,
+} from "./useMibanLimitedCollections";
 import { WangkaBrandCard } from "./WangkaBrandCard";
 import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-architecture-d38-discovery";
 import { MibanChannelNoticeD09 } from "./MibanChannelNotice-d09";
+import { useMibanProductAttention } from "./useMibanProductAttention";
+import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
+import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
+import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
+import { mibanLimitedProducts } from "../../../../shared/miban-limited-products";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { mibanCountryCollections, getMibanCountryCardImage, type MibanCountryCollection } from "../../../../shared/miban-country-collections";
 import {
@@ -17,6 +26,16 @@ import {
   mibanLimitedBrands,
   type MibanLimitedAttentionSlug,
 } from "../../../../shared/miban-limited-brand-config";
+import {
+  MIBAN_LIMITED_FILTER_GROUPS,
+  matchesMibanLimitedBrand,
+  type MibanLimitedFilterGroupKey,
+} from "../../../../shared/miban-limited-category-meta";
+import {
+  filterMibanProductSearch,
+  getMibanProductBrandSlugs,
+  type MibanProductSearchItem,
+} from "../../../../shared/miban-limited-product-search";
 
 const BRAND_CARD_COS_BASE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v2";
@@ -484,11 +503,374 @@ function AttentionCount({
   );
 }
 
+function LimitedProductResultRow({
+  item,
+  eager = false,
+  viewCount,
+  onAttention,
+}: {
+  item: MibanProductSearchItem;
+  eager?: boolean;
+  viewCount: number;
+  onAttention: (productKey: string) => void;
+}) {
+  const isHerbalife = item.collectionSlug === "herbalife";
+  const usdtCnyRate = useMibanUsdtCnyRate();
+  const herbalifeProduct = isHerbalife
+    ? mibanLimitedProducts.find(product => product.key === item.key)
+    : undefined;
+  const herbalifeSku =
+    herbalifeProduct?.skus.find(sku => sku.active) ?? herbalifeProduct?.skus[0];
+  const priceU = herbalifeSku ? cnyToU(herbalifeSku.priceCny, usdtCnyRate) : null;
+
+  if (isHerbalife && herbalifeProduct) {
+    return (
+      <article className="relative isolate min-w-0">
+        <Link
+          href={item.href}
+          data-product-key={item.key}
+          onClick={() => onAttention(item.key)}
+          className="hfl-link active:scale-[0.99]"
+          style={{ position: "relative" }}
+        >
+          <HerbalifeListCard
+            product={herbalifeProduct}
+            sku={herbalifeSku}
+            priceU={priceU}
+            priority={eager}
+            renderImage={props => <MibanImage {...props} variant="original" priority={eager} />}
+          />
+          <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
+            关注 +{viewCount}
+          </span>
+        </Link>
+      </article>
+    );
+  }
+
+  return (
+    <article
+      className="relative isolate min-w-0 overflow-hidden rounded-[20px] border shadow-[0_6px_16px_rgba(47,62,62,0.05)]"
+      style={{
+        borderColor: item.theme.border,
+        background: isHerbalife ? "#F4F7EC" : "#FFFFFF",
+      }}
+    >
+      <Link
+        href={item.href}
+        data-product-key={item.key}
+        onClick={() => onAttention(item.key)}
+        className={`grid active:scale-[0.99] ${
+          isHerbalife
+            ? "h-[204px] grid-cols-[minmax(0,1fr)_132px]"
+            : "h-[165px] grid-cols-[132px_minmax(0,1fr)]"
+        }`}
+      >
+        <div
+          className={`relative min-w-0 overflow-hidden ${isHerbalife ? "order-2" : ""}`}
+          style={{ background: isHerbalife ? "#F4F7EC" : item.theme.imageBackground }}
+        >
+          {!isHerbalife && item.badge && item.collectionSlug !== "spain" && (
+            <div
+              className="absolute left-0 top-3 z-10 max-w-[calc(100%-8px)] truncate rounded-r-full px-2.5 py-1 text-[9px] font-bold text-white"
+              style={{ background: item.theme.accent }}
+            >
+              {item.badge}
+            </div>
+          )}
+          <MibanImage
+            variant="thumbnail"
+            src={item.image}
+            alt={item.title}
+            className={`h-full w-full ${item.imageFit === "contain" ? "object-contain p-3" : "object-cover"}`}
+            style={{ objectPosition: item.imagePosition ?? "center" }}
+            loading={eager ? "eager" : "lazy"}
+          />
+        </div>
+        <div className={`flex min-w-0 flex-col justify-between px-3.5 py-3 ${isHerbalife ? "order-1" : ""}`}>
+          <div>
+            <p className="truncate text-[10px] font-bold" style={{ color: item.theme.primary }}>{item.categoryLabel}</p>
+            <h3 className="mt-1 line-clamp-1 text-[15px] font-extrabold leading-5" style={{ color: item.theme.navy }}>
+              {item.title}
+            </h3>
+            <p className="mt-1 line-clamp-2 text-[11px] leading-4" style={{ color: item.theme.muted }}>{item.subtitle}</p>
+          </div>
+          <div className="mt-2 flex items-end justify-between gap-2">
+            <p className="min-w-0 truncate text-[18px] font-extrabold leading-6" style={{ color: item.theme.price }}>
+              {item.priceLabel}
+            </p>
+            <span
+              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[10px] font-bold"
+              style={{ color: item.theme.primary, background: item.theme.surfaceMuted }}
+            >
+              查看
+              <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
+            </span>
+          </div>
+        </div>
+      </Link>
+      <button
+        type="button"
+        onClick={event => {
+          event.preventDefault();
+          event.stopPropagation();
+          onAttention(item.key);
+        }}
+        aria-label={`关注${item.title}，当前 ${viewCount} 次`}
+        className="absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/45 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm active:scale-[0.97]"
+      >
+        关注 +{viewCount}
+      </button>
+    </article>
+  );
+}
+
+type LimitedCategoryToolsProps = {
+  query: string;
+  onQueryChange: (value: string) => void;
+  selected: Partial<Record<MibanLimitedFilterGroupKey, string[]>>;
+  onToggle: (group: MibanLimitedFilterGroupKey, value: string) => void;
+  onClear: () => void;
+  resultCount: number;
+  productMode: boolean;
+  availableBrandSlugs: ReadonlySet<string>;
+};
+
+function LimitedCategoryTools({
+  query,
+  onQueryChange,
+  selected,
+  onToggle,
+  onClear,
+  resultCount,
+  productMode,
+  availableBrandSlugs,
+}: LimitedCategoryToolsProps) {
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetGroup, setSheetGroup] = useState<MibanLimitedFilterGroupKey | "all">("brand");
+  const activeChips = MIBAN_LIMITED_FILTER_GROUPS.flatMap(group =>
+    (selected[group.key] ?? []).map(value => ({
+      group: group.key,
+      value,
+      label: group.options.find(option => option.value === value)?.label ?? value,
+    }))
+  );
+  const activeCount = activeChips.length;
+  const groupCount = (key: MibanLimitedFilterGroupKey) => selected[key]?.length ?? 0;
+  const openSheet = (group: MibanLimitedFilterGroupKey | "all" = "brand") => {
+    setSheetGroup(group);
+    setSheetOpen(true);
+  };
+
+  const renderGroup = (group: (typeof MIBAN_LIMITED_FILTER_GROUPS)[number]) => {
+    const options = group.key === "brand" && productMode
+      ? group.options.filter(option =>
+          availableBrandSlugs.has(option.value) || (selected.brand?.includes(option.value) ?? false)
+        )
+      : group.options;
+    return (
+    <section key={group.key}>
+      <div className="flex items-center justify-between">
+        <h3 className="text-[13px] font-semibold text-[#2F3E3E]">{group.label}</h3>
+        {groupCount(group.key) > 0 && (
+          <button
+            type="button"
+            onClick={() => (selected[group.key] ?? []).forEach(value => onToggle(group.key, value))}
+            className="text-[10px] text-[#9A8B75] underline underline-offset-2"
+          >
+            清除本组
+          </button>
+        )}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {options.map(option => {
+          const active = selected[group.key]?.includes(option.value) ?? false;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => onToggle(group.key, option.value)}
+              aria-pressed={active}
+              className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-[12px] transition-colors ${
+                active
+                  ? "border-[#2F4F4F] bg-[#2F4F4F] text-white"
+                  : "border-[#E4DCD1] bg-white text-[#4B5B5B]"
+              }`}
+            >
+              {active && <Check size={12} strokeWidth={2.4} />}
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+    );
+  };
+
+  return (
+    <>
+      <div
+        data-testid="limited-category-tools"
+        className="sticky top-0 z-30 -mx-5 border-b border-[#EDE7DD] bg-[#F8F6F3]/95 px-5 pb-2 pt-2 backdrop-blur"
+      >
+        <div className="flex items-center gap-2">
+          <label className="relative flex h-10 min-w-0 flex-1 items-center">
+            <Search
+              className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#8B9794]"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              inputMode="search"
+              value={query}
+              onChange={event => onQueryChange(event.target.value)}
+              enterKeyHint="search"
+              placeholder="搜索商品，如茅台、红酒、护肤"
+              aria-label="搜索商品，如茅台、红酒、护肤"
+              className="h-10 w-full rounded-full border border-[#E5DDD2] bg-white pl-9 pr-8 text-[12px] text-[#2F3E3E] outline-none placeholder:text-[#A7AEAA] focus:border-[#9BB0AB]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => onQueryChange("")}
+                aria-label="清除搜索"
+                className="absolute right-2 flex h-6 w-6 items-center justify-center rounded-full text-[#8B9794]"
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            )}
+          </label>
+          <button
+            type="button"
+            onClick={() => openSheet()}
+            aria-label={activeCount > 0 ? `筛选，已选${activeCount}项` : "筛选"}
+            className="relative inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-[#2F4F4F] px-4 text-[12px] font-medium text-white active:scale-[0.98]"
+          >
+            筛选
+            {activeCount > 0 && (
+              <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#E9D5A5] px-1 text-[10px] font-semibold text-[#4A3A20]">
+                {activeCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {(query || activeCount > 0) && resultCount > 0 && (
+          <p className="mt-1.5 text-[10px] text-[#8B9794]" role="status">
+            找到 {resultCount} {productMode ? "件商品" : "个精选"}
+          </p>
+        )}
+      </div>
+
+      {sheetOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/35"
+          role="dialog"
+          aria-modal="true"
+          aria-label="分类筛选"
+          onClick={() => setSheetOpen(false)}
+        >
+          <div
+            className="flex max-h-[82vh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-[24px] bg-[#FFFDF9] px-5 pb-[calc(14px+env(safe-area-inset-bottom))] pt-3 shadow-[0_-18px_50px_rgba(47,62,62,0.18)]"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-[#D9D2C7]" />
+            <div className="flex shrink-0 items-center justify-between">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[#2F3E3E]">分类筛选</h2>
+                <p className="mt-0.5 text-[10px] text-[#9A8B75]">可多选，结果会立即更新</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSheetOpen(false)}
+                aria-label="关闭筛选"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3EEE6] text-[#6D7C7C]"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-3 flex shrink-0 gap-1 overflow-x-auto border-b border-[#EEE7DD] pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {MIBAN_LIMITED_FILTER_GROUPS.map(group => (
+                <button
+                  key={group.key}
+                  type="button"
+                  onClick={() => setSheetGroup(group.key)}
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] ${
+                    sheetGroup === group.key ? "bg-[#2F4F4F] text-white" : "text-[#6D7C7C]"
+                  }`}
+                >
+                  {group.label}
+                  {groupCount(group.key) > 0 && (
+                    <span
+                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] ${
+                        sheetGroup === group.key
+                          ? "bg-white/20"
+                          : "bg-[#EFE8DC] text-[#6B5430]"
+                      }`}
+                    >
+                      {groupCount(group.key)}
+                    </span>
+                  )}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSheetGroup("all")}
+                className={`inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[11px] ${
+                  sheetGroup === "all" ? "bg-[#2F4F4F] text-white" : "text-[#6D7C7C]"
+                }`}
+              >
+                全部
+              </button>
+            </div>
+
+            <div className="mt-4 flex-1 space-y-5 overflow-y-auto pb-2">
+              {sheetGroup === "all"
+                ? MIBAN_LIMITED_FILTER_GROUPS.map(renderGroup)
+                : renderGroup(
+                    MIBAN_LIMITED_FILTER_GROUPS.find(group => group.key === sheetGroup) ??
+                      MIBAN_LIMITED_FILTER_GROUPS[0]
+                  )}
+            </div>
+
+            <div className="mt-3 flex shrink-0 gap-2 border-t border-[#EEE7DD] bg-[#FFFDF9] pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  onClear();
+                  onQueryChange("");
+                }}
+                className="inline-flex h-10 w-[92px] items-center justify-center rounded-full border border-[#E4DCD1] text-[12px] text-[#6D7C7C]"
+              >
+                重置
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheetOpen(false)}
+                className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-[#2F4F4F] text-[12px] font-medium text-white"
+              >
+                查看 {resultCount} {productMode ? "件商品" : "个精选"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function LimitedSale() {
   const utils = mtrpc.useUtils();
   const collectionsQuery = useMibanLimitedCollections();
   const { visibleSlugs, inactiveSlugs } = collectionsQuery;
   const [, navigate] = useLocation();
+  const categoryPreview = isMibanCategoryPreview();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedFilters, setSelectedFilters] = useState<
+    Partial<Record<MibanLimitedFilterGroupKey, string[]>>
+  >({});
   const collectionCard = (slug: string, card: ReactNode) => visibleSlugs.has(slug)
     ? <LimitedCollectionCard key={slug} slug={slug} isInactive={inactiveSlugs.has(slug)}>{card}</LimitedCollectionCard> : null;
   const emptyCollectionClick = (slug: BrandSlug, message: string) => {
@@ -499,13 +881,16 @@ export default function LimitedSale() {
   const { data: attentionData } = mtrpc.limitedProduct.brandAttention.useQuery(
     undefined,
     {
+      enabled: !categoryPreview,
       staleTime: 0,
       refetchOnMount: true,
       refetchOnWindowFocus: true,
       refetchInterval: 30000,
     }
   );
-  const brandAttention = attentionData as BrandAttention[] | undefined;
+  const brandAttention = categoryPreview
+    ? []
+    : (attentionData as BrandAttention[] | undefined);
   const recordAttention = mtrpc.limitedProduct.recordBrandAttention.useMutation(
     {
       // TanStack retries the same input, including its eventId, after navigation.
@@ -514,6 +899,7 @@ export default function LimitedSale() {
   );
 
   function recordBrandClick(brandSlug: BrandSlug) {
+    if (categoryPreview) return;
     // Only entry CTA clicks create events; never count the card body, mounts or refetches.
     // A Promise callback survives unmount, unlike mutate(input, { onSuccess }).
     try {
@@ -881,30 +1267,120 @@ export default function LimitedSale() {
     /> },
   ];
   orderedCards.sort((a, b) => Number(inactiveSlugs.has(a.slug)) - Number(inactiveSlugs.has(b.slug)));
+  const visibleCards = orderedCards.filter(({ slug }) => visibleSlugs.has(slug));
+  const filteredCards = useMemo(
+    () =>
+      visibleCards.filter(({ slug }) =>
+        matchesMibanLimitedBrand(slug, searchQuery, selectedFilters)
+      ),
+    [visibleCards, searchQuery, selectedFilters]
+  );
+  const filtersActive =
+    searchQuery.trim().length > 0 || Object.keys(selectedFilters).length > 0;
+  const productMode = filtersActive;
+  const productAttention = useMibanProductAttention();
+  const filteredProducts = useMemo(
+    () =>
+      productMode
+        ? filterMibanProductSearch(
+            searchQuery,
+            selectedFilters,
+            visibleSlugs,
+            productAttention.counts
+          )
+        : [],
+    [productMode, searchQuery, selectedFilters, visibleSlugs, productAttention.counts]
+  );
+  const availableBrandSlugs = useMemo(
+    () => getMibanProductBrandSlugs(searchQuery, visibleSlugs),
+    [searchQuery, visibleSlugs]
+  );
+  const resultCount = productMode ? filteredProducts.length : filteredCards.length;
+  const toggleFilter = (group: MibanLimitedFilterGroupKey, value: string) => {
+    setSelectedFilters(previous => {
+      const current = previous[group] ?? [];
+      const next = current.includes(value)
+        ? current.filter(item => item !== value)
+        : [...current, value];
+      const updated = { ...previous };
+      if (next.length > 0) updated[group] = next;
+      else delete updated[group];
+      return updated;
+    });
+  };
+  const clearAll = () => {
+    setSelectedFilters({});
+    setSearchQuery("");
+  };
 
   return (
     <div
       className="min-h-screen pb-8"
       style={{ background: HERBALIFE_THEME.canvas }}
     >
+      {productMode && <style>{HERBALIFE_LIST_CARD_CSS + HERBALIFE_NEXT_LIST_CARD_CSS}</style>}
       <MibanChannelNoticeD09 />
       <div className="mx-auto max-w-[480px] px-5 pt-3">
-        <Link href="/p/proj_hzxm2t/discover" className="inline-flex min-h-11 items-center text-sm font-medium text-orange-700 focus-visible:outline">搜索商品名称、品牌或类别</Link>
-        <p className="text-[11px] leading-5 text-gray-500">{MIBAN_D38_ATTENTION_EXPLANATION}</p>
+        <LimitedCategoryTools
+          query={searchQuery}
+          onQueryChange={setSearchQuery}
+          selected={selectedFilters}
+          onToggle={toggleFilter}
+          onClear={clearAll}
+          resultCount={resultCount}
+          productMode={productMode}
+          availableBrandSlugs={availableBrandSlugs}
+        />
       </div>
       <section
         className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-4 px-5 pt-6 md:grid-cols-2"
-        aria-label="精选系列"
+        aria-label={productMode ? "商品搜索结果" : "精选系列"}
         data-testid="limited-brand-list"
       >
         {collectionsQuery.isLoading && <p role="status" className="py-8 text-center text-sm text-gray-400">正在加载精选…</p>}
         {collectionsQuery.isError && <button type="button" onClick={() => collectionsQuery.refetch()} className="py-8 text-center text-sm text-gray-400">精选暂时无法读取，点击重试</button>}
-        {orderedCards.map(({ slug, card }) => collectionCard(slug, card))}
+        {!collectionsQuery.isLoading && !collectionsQuery.isError && resultCount === 0 && (
+          <div className="col-span-full rounded-[18px] border border-dashed border-[#DED6CA] bg-white/70 px-5 py-10 text-center">
+            <p className="text-[14px] font-medium text-[#4B5B5B]">
+              {productMode ? "没有找到匹配的商品" : "没有找到匹配的精选"}
+            </p>
+            <p className="mt-1 text-[11px] leading-5 text-[#8B9794]">换个关键词，或减少筛选条件试试。</p>
+            <button
+              type="button"
+              onClick={clearAll}
+              className="mt-4 inline-flex h-9 items-center justify-center rounded-full bg-[#2F4F4F] px-4 text-[12px] font-medium text-white"
+            >
+              清除筛选
+            </button>
+          </div>
+        )}
+        {productMode ? (
+          filteredProducts.length > 0 && (
+            <div className="col-span-full mx-auto w-full max-w-[480px] space-y-3">
+              {filteredProducts.map((item, index) => (
+                <LimitedProductResultRow
+                  key={item.key}
+                  item={item}
+                  eager={index < 3}
+                  viewCount={productAttention.countFor(item.key)}
+                  onAttention={productAttention.record}
+                />
+              ))}
+            </div>
+          )
+        ) : (
+          filteredCards.map(({ slug, card }) => collectionCard(slug, card))
+        )}
       </section>
 
-      <p className="px-5 pt-7 text-center text-[11px] text-[#C6C0BE]">
-        更多健康美丽品牌正在甄选中
-      </p>
+      {!filtersActive && (
+        <>
+          <p className="px-5 pt-4 text-[10px] leading-5 text-gray-400">{MIBAN_D38_ATTENTION_EXPLANATION}</p>
+          <p className="px-5 pt-7 text-center text-[11px] text-[#C6C0BE]">
+            更多健康美丽品牌正在甄选中
+          </p>
+        </>
+      )}
     </div>
   );
 }

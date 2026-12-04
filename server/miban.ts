@@ -126,6 +126,7 @@ import { readMibanInvoiceFavorites, rememberMibanInvoice } from "./miban-invoice
 import { getMibanD16PublicAvailability } from "./miban-architecture-d16-ready";
 import { MIDANIANG_ANNUAL_MONTHS, getMidaniangAnnualShipDates } from "./midaniang-annual-plan";
 import { readBrandAttention, recordBrandAttention } from "./miban-brand-attention";
+import { readProductAttention, recordProductAttention } from "./miban-product-attention";
 import { resolveSupplierOrderScope } from "../shared/miban-supplier";
 import { snapshotMibanSupplierOrderScope } from "./miban-supplier";
 import { rejectLegacyFulfillment } from "./miban-fulfillment";
@@ -4133,6 +4134,35 @@ export const mibanLimitedProductRouter = router({
       try {
         await assertD08RequestTablesReady(conn, ["miban_brand_attention_totals", "miban_brand_attention_events"]);
         return await recordBrandAttention(conn, input, tx => d41AttentionInTransaction(tx, ctx));
+      } finally {
+        if ("release" in conn && typeof conn.release === "function") conn.release();
+        else await conn.end();
+      }
+    }),
+
+  // 商品热度与品牌关注同构：真实点击幂等累计，读取不增加次数。
+  productAttention: publicProcedure.query(async () => {
+    const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品关注度暂时无法读取" });
+    try {
+      await assertD08RequestTablesReady(conn, ["miban_product_attention_totals", "miban_product_attention_events"]);
+      return await readProductAttention(conn);
+    } finally {
+      await conn.end();
+    }
+  }),
+  recordProductAttention: publicProcedure
+    .input(z.object({
+      productKey: z.string().trim().min(1).max(64),
+      eventId: z.string().uuid(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      d41AssertRuntimeReady();
+      const conn = await getDbTransactionConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品关注度暂时无法记录" });
+      try {
+        await assertD08RequestTablesReady(conn, ["miban_product_attention_totals", "miban_product_attention_events"]);
+        return await recordProductAttention(conn, input, tx => d41AttentionInTransaction(tx, ctx));
       } finally {
         if ("release" in conn && typeof conn.release === "function") conn.release();
         else await conn.end();

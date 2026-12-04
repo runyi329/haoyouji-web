@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { BOTTLE_QUANTITIES, money, MOUTAI_HERO, MOUTAI_STORY, MOUTAI_THUMB, MOUTAI_YEARS, OFFICIAL_SOURCE, PRICE_CHECKED_AT } from '@/lib/moutai';
 
 export type MoutaiIdentity = { verified: boolean; name: string; role: string; mibanRole?: string; mode?: string; username?: string | null; avatar?: string | null };
-type Props = { product?: LimitedProduct; catalogReady?: boolean; catalogRevision?: string; identity: MoutaiIdentity | null; identityLoading?: boolean; onRetryIdentity?: () => void; onBack: () => void; usdtCnyRate?: number | null; fxAsOf?: string | null; renderPayment?: (totalCny: number) => ReactNode };
+type Props = { product?: LimitedProduct; catalogReady?: boolean; catalogRevision?: string; identity: MoutaiIdentity | null; identityLoading?: boolean; preview?: boolean; onRetryIdentity?: () => void; onBack: () => void; usdtCnyRate?: number | null; fxAsOf?: string | null; renderPayment?: (totalCny: number) => ReactNode };
 const uAmount = (cny: number | null, rate?: number | null) => cny !== null && typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? (cny / rate).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
 const fxTime = (asOf?: string | null) => asOf && Number.isFinite(Date.parse(asOf)) ? new Date(asOf).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : null;
 
@@ -33,7 +33,7 @@ function YearAndQuantity({ year, quantity, selected, setYear, setQuantity, onSou
   </div>;
 }
 
-export default function MoutaiDetailView({ identity, identityLoading, onRetryIdentity, onBack, usdtCnyRate, fxAsOf, renderPayment, product, catalogReady = false, catalogRevision }: Props) {
+export default function MoutaiDetailView({ identity, identityLoading, preview = false, onRetryIdentity, onBack, usdtCnyRate, fxAsOf, renderPayment, product, catalogReady = false, catalogRevision }: Props) {
   const [year, setYear] = useState(2025);
   const [quantity, setQuantity] = useState(1);
   const [yearSelected, setYearSelected] = useState(false);
@@ -66,7 +66,7 @@ export default function MoutaiDetailView({ identity, identityLoading, onRetryIde
 
   return <main className="moutai-page relative mx-auto min-h-screen w-full max-w-[480px] pb-[106px] text-[var(--mt-ink)]">
     <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between border-b border-[var(--mt-line)] bg-[var(--mt-paper)]/95 px-4 backdrop-blur-md"><button type="button" onClick={onBack} className="flex h-9 items-center gap-1.5 text-[12px] text-[var(--mt-muted)]"><ArrowLeft className="h-4 w-4" />精选商品</button><span className="text-[13px] font-medium tracking-[0.18em]">飞天茅台</span><button type="button" onClick={() => setSourceOpen(true)} aria-label="查看产品与价格出处" className="flex h-9 w-9 items-center justify-end text-[var(--mt-muted)]"><Info className="h-4 w-4" /></button></header>
-    {!isAdmin && <div role="status" className="flex min-h-[24px] items-center justify-between gap-2 bg-[var(--mt-red-soft)] px-4 py-1 text-[10px] text-[var(--mt-red)]" data-testid="account-status"><span>{identityLoading ? '正在加载账户…' : '账户信息加载失败，请重试。'}</span>{!identityLoading && <button type="button" onClick={onRetryIdentity} aria-label="重新加载账户"><RotateCw className="h-3 w-3" /></button>}</div>}
+    {!isAdmin && <div role="status" className="flex min-h-[24px] items-center justify-between gap-2 bg-[var(--mt-red-soft)] px-4 py-1 text-[10px] text-[var(--mt-red)]" data-testid="account-status"><span>{preview ? '预览模式，仅查看商品，暂不可购买。' : identityLoading ? '正在加载账户…' : '账户信息加载失败，请重试。'}</span>{!preview && !identityLoading && <button type="button" onClick={onRetryIdentity} aria-label="重新加载账户"><RotateCw className="h-3 w-3" /></button>}</div>}
     <div className="flex w-full items-center justify-between border-b border-[var(--mt-line)] px-5 py-2"><span className="inline-flex items-center gap-2.5"><strong className="text-[16px] font-semibold text-[var(--mt-red)]" data-testid="hero-year">飞天茅台</strong><span className="h-3.5 w-px bg-[var(--mt-line)]" /><span className="text-[11px] text-[var(--mt-muted)]">大曲酱香 · 53%vol · 500mL</span></span></div>
     <section aria-label="飞天茅台产品主图" data-testid="product-hero"><img src={MOUTAI_HERO} width={1584} height={1600} alt="飞天茅台主视觉，突出生产年份与经典大曲酱香，展示53度500mL瓶身与礼盒。" fetchPriority="high" className="block h-auto w-full" /></section>
     <section id="selection" className="px-5 pb-5 pt-4" aria-label="商品选购区" data-testid="purchase-section">

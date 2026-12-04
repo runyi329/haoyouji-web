@@ -21,6 +21,7 @@ import { getMibanCountryCollection } from "../../../../shared/miban-country-coll
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { prioritizeHerbalifeSkinProducts } from "../../../../shared/miban-herbalife-skin";
+import { useMibanProductAttention } from "./useMibanProductAttention";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -47,6 +48,7 @@ export default function LimitedBrandProducts() {
   const collection = getMibanLimitedCollection(brandSlug);
   const country = getMibanCountryCollection(brandSlug);
   const collectionsQuery = useMibanLimitedCollections();
+  const productAttention = useMibanProductAttention();
   const { canPreviewInactive, viewerUserId } = collectionsQuery;
   const categoryOffShelf = collectionsQuery.inactiveSlugs.has(brandSlug);
   const { data: availability, isLoading: availabilityLoading } =
@@ -69,9 +71,8 @@ export default function LimitedBrandProducts() {
   const theme = brand?.theme ?? (country
     ? { ...HERBALIFE_THEME, primary: country.accent, navy: country.accent, canvas: country.background }
     : HERBALIFE_THEME);
-  const brandProducts = useMemo(
-    () =>
-      prioritizeHerbalifeSkinProducts(catalog.products.filter(
+  const brandProducts = useMemo(() => {
+    const ordered = prioritizeHerbalifeSkinProducts(catalog.products.filter(
         product =>
           !product.hiddenFromStorefront &&
           product.brand === brand?.brand &&
@@ -83,9 +84,13 @@ export default function LimitedBrandProducts() {
               localPreviewMode
             )
           )
-      )),
-    [catalog.products, availabilityBySku, availabilityLoading, brand?.brand, localPreviewMode, canPreviewInactive]
-  );
+      ));
+    return [...ordered].sort(
+      (left, right) =>
+        (productAttention.counts.get(right.key) ?? 0) -
+        (productAttention.counts.get(left.key) ?? 0)
+    );
+  }, [catalog.products, availabilityBySku, availabilityLoading, brand?.brand, localPreviewMode, canPreviewInactive, productAttention.counts]);
 
   if ((!brand && !collection) || (brand && brand.status !== "on_sale" && !localPreviewMode && !canPreviewInactive)) {
     return (
@@ -153,7 +158,9 @@ export default function LimitedBrandProducts() {
                     key={product.key}
                     data-product-key={product.key}
                     href={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
+                    onClick={() => productAttention.record(product.key)}
                     className="hfl-link active:scale-[0.99]"
+                    style={{ position: "relative" }}
                   >
                     <HerbalifeListCard
                       product={product}
@@ -166,6 +173,9 @@ export default function LimitedBrandProducts() {
                       renderImage={props => <MibanImage {...props} variant="original" priority={imageIndex === 0} />}
                     />
                     {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
+                    <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
+                      关注 +{productAttention.countFor(product.key)}
+                    </span>
                   </Link>
                 );
               }
@@ -176,6 +186,7 @@ export default function LimitedBrandProducts() {
                   key={product.key}
                   data-product-key={product.key}
                   href={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
+                  onClick={() => productAttention.record(product.key)}
                   className="relative isolate block overflow-hidden rounded-[20px] border bg-white shadow-[0_6px_16px_rgba(0,0,0,0.05)] active:scale-[0.99]"
                   style={{ borderColor: theme.border }}
                 >
@@ -286,6 +297,9 @@ export default function LimitedBrandProducts() {
                       </div>
                     </div>
                   </article>
+                  <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
+                    关注 +{productAttention.countFor(product.key)}
+                  </span>
                 </Link>
               );
             })}
