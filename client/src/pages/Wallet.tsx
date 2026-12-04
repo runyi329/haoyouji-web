@@ -101,6 +101,60 @@ const MIBAN_WALLET_THEME = {
   "--wallet-sheet-background": "#FFFFFF",
 } as CSSProperties;
 
+// 旺咔：粉 + 米白，沿用商城主色，只替换钱包色调，资金与流水逻辑完全复用。
+const WANGKA_WALLET_THEME = {
+  "--wallet-bg": "#FFF9F3",
+  "--wallet-card": "#FFFFFF",
+  "--wallet-card-border": "#F0DFE6",
+  "--wallet-accent": "#B83367",
+  "--wallet-accent-light": "#8E2B57",
+  "--wallet-accent-muted": "#8A6472",
+  "--wallet-accent-faint": "#FBEAF1",
+  "--wallet-text": "#653A49",
+  "--wallet-text-muted": "#8A6472",
+  "--wallet-surface": "#FBF1F5",
+  "--wallet-divider": "#F1E3E8",
+  "--wallet-income": "#2E9E6B",
+  "--wallet-expense": "#D64545",
+  "--wallet-accent-rgb": "184,51,103",
+  "--wallet-neutral-rgb": "101,58,73",
+  "--wallet-selected-bg": "linear-gradient(135deg, #C94A7A 0%, #B83367 55%, #8E2B57 100%)",
+  "--wallet-button-text": "#FFFFFF",
+  "--wallet-shadow": "0 4px 24px rgba(142,43,87,0.08)",
+  "--wallet-asset-surface": "#FFFCF8",
+  "--wallet-sheet-background": "#FFFFFF",
+} as CSSProperties;
+
+type WalletAppearance = "default" | "miban" | "wangka";
+
+// 以后新增版本只需在这里登记入口、返回位置和主题，不再复制钱包功能。
+const WALLET_VERSION_ENTRIES: Record<Exclude<WalletAppearance, "default">, {
+  basePath: string;
+  returnPath: string;
+  backLabel: string;
+  from: string;
+  theme: CSSProperties;
+  title?: string;
+  logoSrc?: string;
+}> = {
+  miban: {
+    basePath: "/p/proj_hzxm2t/wallet",
+    returnPath: "/p/proj_hzxm2t/",
+    backLabel: "返回米伴首页",
+    from: "miban",
+    theme: MIBAN_WALLET_THEME,
+  },
+  wangka: {
+    basePath: "/p/proj_cg22u3/wallet",
+    returnPath: "/p/proj_cg22u3",
+    backLabel: "返回旺咔首页",
+    from: "wangka",
+    theme: WANGKA_WALLET_THEME,
+    title: "旺咔钱包",
+    logoSrc: "/icons/chongban-logo-symbol-v3.webp",
+  },
+};
+
 type ModalType = "recharge" | "withdraw" | "cny-recharge" | "cny-withdraw" | "transfer" | "crypto-transfer-select" | null;
 type WalletTransferAsset = "USDT" | "CNY" | AiWalletSettlementAsset;
 type WalletAccountAsset = WalletTransferAsset | "CRYPTO";
@@ -836,18 +890,22 @@ export function WalletFxAssetList({ assets, usdtCnyRate, mask }: {
 }
 
 // ─── 主页面 ──────────────────────────────────────────────────
-export default function Wallet({ appearance = "default" }: { appearance?: "default" | "miban" } = {}) {
+export default function Wallet({ appearance = "default" }: { appearance?: WalletAppearance } = {}) {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const searchParams = new URLSearchParams(search);
-  const isMibanWalletEntry = appearance === "miban" || searchParams.get("from") === "miban";
-  const walletBasePath = isMibanWalletEntry ? "/p/proj_hzxm2t/wallet" : "/wallet";
+  const queryFrom = searchParams.get("from");
+  const walletAppearance: WalletAppearance = appearance !== "default"
+    ? appearance
+    : queryFrom === "miban" || queryFrom === "wangka" ? queryFrom : "default";
+  const versionEntry = walletAppearance === "default" ? null : WALLET_VERSION_ENTRIES[walletAppearance];
+  const walletBasePath = versionEntry?.basePath ?? "/wallet";
   // 账本页卸载时会清理临时身份；钱包作为其子页面需从 URL 恢复已授权的查看用户。
-  const viewAsUserId = restoreLedgerViewAsState(isMibanWalletEntry ? null : searchParams.get("viewAs"));
+  const viewAsUserId = restoreLedgerViewAsState(versionEntry ? null : searchParams.get("viewAs"));
   const isReadOnlyMemberView = !!viewAsUserId;
   // 52、37号账本均进入同一个全局钱包视图；账本来源只决定返回位置和 URL 上下文。
-  const isLedger52WalletEntry = !isMibanWalletEntry && searchParams.get("fromLedger") === "52";
-  const isLedger37WalletEntry = !isMibanWalletEntry && searchParams.get("fromLedger") === "37";
+  const isLedger52WalletEntry = !versionEntry && searchParams.get("fromLedger") === "52";
+  const isLedger37WalletEntry = !versionEntry && searchParams.get("fromLedger") === "37";
   const isGlobalWalletLedgerEntry = isLedger52WalletEntry || isLedger37WalletEntry;
   // 钱包资产仅按用户隔离，不按进入的项目隔离；任意入口均显示同一套数字币和人民币账户。
   const isGlobalWalletView = true;
@@ -861,7 +919,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: "defau
     ? "CNY"
     : "CRYPTO";
   const appendWalletAccount = (path: string, account: WalletAccountAsset) => appendViewAs(
-    `${path}${path.includes("?") ? "&" : "?"}account=${account}${walletEntryLedgerId ? `&fromLedger=${walletEntryLedgerId}` : ""}${isMibanWalletEntry ? "&from=miban" : ""}`,
+    `${path}${path.includes("?") ? "&" : "?"}account=${account}${walletEntryLedgerId ? `&fromLedger=${walletEntryLedgerId}` : ""}${versionEntry ? `&from=${versionEntry.from}` : ""}`,
   );
   const [modal, setModal] = useState<ModalType>(null);
   const [hideBalance, setHideBalance] = useState(false);
@@ -880,7 +938,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: "defau
   }, [operationReceipt?.id]);
   // 转账能力属于全局统一钱包；从37、52号账本进入时使用同一套钱包档案与操作入口。
   const walletReturnPath = appendViewAs(
-    isMibanWalletEntry ? "/p/proj_hzxm2t/" : isLedger52WalletEntry ? "/ledger/52" : isLedger37WalletEntry ? "/ledger/37" : "/",
+    versionEntry?.returnPath ?? (isLedger52WalletEntry ? "/ledger/52" : isLedger37WalletEntry ? "/ledger/37" : "/"),
   );
   const walletPolicyQuery = trpc.aiWallet.runtimeProfile.useQuery(
     { targetKey: "ledger:52" },
@@ -1009,7 +1067,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: "defau
   const selectWalletAccount = (account: WalletAccountAsset) => {
     setActiveAsset(account);
     setIsAccountMenuOpen(false);
-    const params = isMibanWalletEntry ? new URLSearchParams() : new URLSearchParams(searchParams);
+    const params = versionEntry ? new URLSearchParams() : new URLSearchParams(searchParams);
     const isDefaultAccount = account === "CRYPTO";
     if (isDefaultAccount) params.delete("account");
     else params.set("account", account);
@@ -1199,7 +1257,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: "defau
               onClick={() => setLocation(walletReturnPath)}
               className="h-7 w-7 shrink-0 rounded-full flex items-center justify-center"
               style={{ background: G.whiteFaint, border: `1px solid ${G.cardBorder}` }}
-              aria-label={isMibanWalletEntry ? "返回米伴首页" : isLedger37WalletEntry ? "返回37号账本" : isLedger52WalletEntry ? "返回52号账本" : "返回首页"}
+              aria-label={versionEntry?.backLabel ?? (isLedger37WalletEntry ? "返回37号账本" : isLedger52WalletEntry ? "返回52号账本" : "返回首页")}
             >
               <ArrowLeft className="w-4 h-4" style={{ color: G.goldLight }} />
             </button>
@@ -1390,13 +1448,20 @@ export default function Wallet({ appearance = "default" }: { appearance?: "defau
   );
 
   return (
-    <div className="min-h-screen" data-wallet-appearance={isMibanWalletEntry ? "miban" : "default"} style={{ ...(isMibanWalletEntry ? MIBAN_WALLET_THEME : {}), background: G.bg }}>
+    <div className="min-h-screen" data-wallet-appearance={walletAppearance} style={{ ...(versionEntry?.theme ?? {}), background: G.bg }}>
 
       {/* ── 账户卡片 ── */}
       <div
         className="px-4 pb-24 space-y-3"
         style={{ paddingTop: "calc(env(safe-area-inset-top, 44px) + 12px)" }}
       >
+
+        {versionEntry?.title ? (
+          <div className="flex items-center gap-2 px-1 pb-1">
+            {versionEntry.logoSrc ? <img src={versionEntry.logoSrc} alt="" className="h-7 w-7 rounded-full object-contain" /> : null}
+            <span className="text-[16px] font-bold" style={{ color: G.goldLight }}>{versionEntry.title}</span>
+          </div>
+        ) : null}
 
         <div style={{ color: G.whiteDim }}>
           <D35ReadStatus query={activeAsset === "CNY" ? cnyBalanceSummaryQuery : activeAsset === "CRYPTO" ? assetsReadQuery : usdtBalanceSummaryQuery} label={activeAsset === "CNY" ? "人民币余额" : "数字资产余额"} valid={activeAsset === "CNY" ? isD35WalletSummary(cnyBalanceSummaryQuery.data) : activeAsset === "CRYPTO" ? isD35WalletSummary(usdtBalanceSummaryQuery.data) && isD35AssetBalances(multiAssetBalancesQuery.data) : isD35WalletSummary(usdtBalanceSummaryQuery.data)} />

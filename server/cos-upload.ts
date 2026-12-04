@@ -65,7 +65,7 @@ async function compressImageToWebP(
  */
 export async function uploadImageToCOS(
   imageData: string | Buffer,
-  folder: 'avatars' | 'ledger-photos' | 'payment-qrcodes' | 'reimbursement-vouchers' | 'recharge-proofs' | 'posters' | 'lottery-images' | 'ag-prompts' | 'beauty-showcase' | 'beauty-material' | 'diet-meals' | 'miban-reviews' | 'signatures' | 'yaban-shop' | 'wecom-materials' = 'avatars',
+  folder: 'avatars' | 'ledger-photos' | 'payment-qrcodes' | 'reimbursement-vouchers' | 'recharge-proofs' | 'posters' | 'lottery-images' | 'ag-prompts' | 'beauty-showcase' | 'beauty-material' | 'diet-meals' | 'miban-reviews' | 'signatures' | 'yaban-shop' | 'wecom-materials' | 'wangka-pets' | 'wangka-home-album' | 'wangka-pet-moments' = 'avatars',
   filename?: string
 ): Promise<string> {
   try {
@@ -207,6 +207,7 @@ export async function uploadFileToCOS(
 // objectKey；每一次预览都必须先在业务路由中做订单归属/项目管理员鉴权，再
 // 临时签发地址。
 const ZIDING_PAYMENT_PROOF_PREFIX = "ziding-commercial-alliance/payment-proofs/v1/";
+const WANGKA_PAYMENT_PROOF_PREFIX = "wangka/payment-proofs/v1/";
 const ZIDING_PAYMENT_PROOF_MAX_BYTES = 10 * 1024 * 1024;
 const ZIDING_PAYMENT_PROOF_MAX_PIXELS = 40_000_000;
 
@@ -228,15 +229,14 @@ function parseZidingProofImage(data: string): { source: Buffer; contentType: str
 }
 
 /**
- * 上传付款凭证到私有 COS 对象。
+ * 上传付款凭证到私有 COS 对象（通用实现）。
  *
  * 图片会被重编码为 WebP，从而移除 EXIF/GPS 等非必要元数据；返回原始图片的
  * SHA-256，方便业务审计追溯。调用方必须在上传前完成“订单属于当前用户”的校验。
  */
-export async function uploadPrivateZidingPaymentProof(input: {
+async function uploadPrivatePaymentProof(input: {
   imageData: string;
-  orderId: number;
-  ownerUserId: number;
+  objectKey: string;
 }): Promise<ZidingPrivatePaymentProof> {
   if (!COS_SECRET_ID || !COS_SECRET_KEY) {
     throw new Error("付款凭证上传服务暂未配置，请稍后再试");
@@ -253,7 +253,7 @@ export async function uploadPrivateZidingPaymentProof(input: {
     .rotate()
     .webp({ quality: 90 })
     .toBuffer();
-  const objectKey = `${ZIDING_PAYMENT_PROOF_PREFIX}order/${input.orderId}/user/${input.ownerUserId}/${crypto.randomUUID()}.webp`;
+  const objectKey = input.objectKey;
 
   try {
     await cos.putObject({
@@ -279,13 +279,36 @@ export async function uploadPrivateZidingPaymentProof(input: {
   };
 }
 
+export async function uploadPrivateZidingPaymentProof(input: {
+  imageData: string;
+  orderId: number;
+  ownerUserId: number;
+}): Promise<ZidingPrivatePaymentProof> {
+  return uploadPrivatePaymentProof({
+    imageData: input.imageData,
+    objectKey: `${ZIDING_PAYMENT_PROOF_PREFIX}order/${input.orderId}/user/${input.ownerUserId}/${crypto.randomUUID()}.webp`,
+  });
+}
+
+export async function uploadPrivateWangkaPaymentProof(input: {
+  imageData: string;
+  orderId: number;
+  ownerUserId: number;
+}): Promise<ZidingPrivatePaymentProof> {
+  return uploadPrivatePaymentProof({
+    imageData: input.imageData,
+    objectKey: `${WANGKA_PAYMENT_PROOF_PREFIX}order/${input.orderId}/user/${input.ownerUserId}/${crypto.randomUUID()}.webp`,
+  });
+}
+
 /** 生成私有付款凭证的短时预览地址；授权由调用方负责。 */
-export async function createZidingPaymentProofViewUrl(
+async function createPrivatePaymentProofViewUrl(
   objectKey: string,
+  prefix: string,
   expiresSeconds = 300,
   download = false,
 ): Promise<{ url: string; expiresAt: string }> {
-  if (!objectKey.startsWith(ZIDING_PAYMENT_PROOF_PREFIX)) {
+  if (!objectKey.startsWith(prefix)) {
     throw new Error("非法的付款凭证对象键");
   }
   const safeExpires = Math.max(60, Math.min(Math.floor(expiresSeconds), 300));
@@ -305,6 +328,22 @@ export async function createZidingPaymentProofViewUrl(
     );
   });
   return { url, expiresAt: new Date(Date.now() + safeExpires * 1000).toISOString() };
+}
+
+export async function createZidingPaymentProofViewUrl(
+  objectKey: string,
+  expiresSeconds = 300,
+  download = false,
+): Promise<{ url: string; expiresAt: string }> {
+  return createPrivatePaymentProofViewUrl(objectKey, ZIDING_PAYMENT_PROOF_PREFIX, expiresSeconds, download);
+}
+
+export async function createWangkaPaymentProofViewUrl(
+  objectKey: string,
+  expiresSeconds = 300,
+  download = false,
+): Promise<{ url: string; expiresAt: string }> {
+  return createPrivatePaymentProofViewUrl(objectKey, WANGKA_PAYMENT_PROOF_PREFIX, expiresSeconds, download);
 }
 
 /** 仅允许由付款凭证业务清理私有对象，避免误删其他 COS 文件。 */

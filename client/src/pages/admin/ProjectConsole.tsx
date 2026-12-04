@@ -1,7 +1,7 @@
 /**
- * ProjectConsole - 项目总控台（伪独立项目管理后台）
+ * ProjectConsole - 版本管理（项目版本总控台）
  *
- * 入口伪装：个人中心「隐私设置」按钮。普通用户点击只会看到「功能开发中」，
+ * 入口：个人中心「版本管理」按钮。普通用户点击只会看到「功能开发中」，
  * 仅超级管理员点击才会进入本页。
  *
  * 安全：本页前端先做 super_admin 校验，非超管一律展示 404 式「页面不存在」，
@@ -293,7 +293,7 @@ export default function ProjectConsole() {
           >
             <ArrowLeft className="w-5 h-5 text-gray-700" />
           </button>
-          <h1 className="text-base font-semibold text-gray-900">项目总控台</h1>
+          <h1 className="text-base font-semibold text-gray-900">版本管理</h1>
           <button
             onClick={() => navigate("/admin/rules")}
             className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FAF3ED] text-[#CBA471] text-xs font-medium active:scale-95 transition-transform"

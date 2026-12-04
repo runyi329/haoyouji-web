@@ -377,6 +377,7 @@ const JiangSmsManage = lazy(() => import("./pages/jiang/JiangSmsManage"));
 // 米伴所有子页面必须复用同一个应用实例。过去为每个嵌套地址分别创建 inline lazy
 // 组件，会在“限时 → 康宝莱系列”等站内跳转时卸载整个米伴应用，重复发起顶栏鉴权查询。
 const MibanApp = lazy(() => import("./pages/miban/MibanApp"));
+const WangkaApp = lazy(() => import("./pages/wangka/WangkaApp"));
 // AB 共享意见本 - 游客扫码页面
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
 // AB 意见本 - 管理者查看页面
@@ -568,6 +569,22 @@ function Router() {
         {/* 紫金商业联盟：项目级商城，后台入口由项目角色控制 */}
         <Route path="/p/proj_stn4q7/:rest*" component={lazy(() => import("./pages/ziding/ZidingApp"))} />
         <Route path="/p/proj_stn4q7" component={lazy(() => import("./pages/ziding/ZidingApp"))} />
+        {/* 旺咔宠物食品商城：与米伴共享商品目录和库存，后台入口由旺咔会员角色控制 */}
+        <Route path="/p/proj_cg22u3/product/:key" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/orders/:id" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/pets/new" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/pets/:id/edit" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/pets/:id" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/cart" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/checkout" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/orders" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/pets" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/addresses" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/me" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/wallet" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/admin" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/:rest*" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3" component={WangkaApp} />
         <Route path="/p/:slug" component={lazy(() => import("./pages/admin/ProjectLanding"))} />
         <Route path="/payment/result" component={PaymentResult} />
 
