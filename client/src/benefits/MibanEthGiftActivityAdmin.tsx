@@ -7,8 +7,6 @@ import { useBenefitCatalog } from "./BenefitCatalogContext";
 import { useUserDirectory } from "./useUserDirectory";
 import type { CatalogProduct, CatalogSku } from "./types";
 
-const ANNUAL_GIFT_PRODUCT_KEYS = ["midaniang-classic-rice-gift", "midaniang-family-rice-gift"] as const;
-const ANNUAL_GIFT_KEY_SET = new Set<string>(ANNUAL_GIFT_PRODUCT_KEYS);
 const SKU_SEPARATOR = "::";
 type ActivityProduct = Omit<CatalogProduct, "productKey" | "skus"> & {
   productKey: string;
@@ -111,8 +109,6 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     if (initialized || !settingsQuery.data) return;
     const keys = new Set(settingsQuery.data.productKeys);
     const userIds = Array.from(new Set((settingsQuery.data.userIds ?? []).map(String)));
-    // 年单商品必须参加；即使历史设置漏存，也要在页面上保持选中。
-    for (const key of ANNUAL_GIFT_PRODUCT_KEYS) keys.add(key);
     setEnabled(settingsQuery.data.enabled);
     setSelected(Array.from(keys));
     setSelectedUsers(userIds);
@@ -173,7 +169,6 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
   }
 
   function toggleSku(product: ActivityProduct, sku: ActivityProduct["skus"][number], checked: boolean) {
-    if (ANNUAL_GIFT_KEY_SET.has(product.productKey)) return;
     setSelected(previous => {
       const next = new Set(previous);
       const token = skuToken(product.productKey, sku.skuId);
@@ -204,18 +199,16 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
         for (const sku of product.skus) next.delete(skuToken(product.productKey, sku.skuId));
         if (checked) next.add(product.productKey);
       }
-      // 年单商品不允许被分类清空。
-      for (const key of ANNUAL_GIFT_PRODUCT_KEYS) next.add(key);
       return Array.from(next);
     });
   }
 
   function selectAll() {
-    setSelected(Array.from(new Set([...products.map(product => product.productKey), ...ANNUAL_GIFT_PRODUCT_KEYS])));
+    setSelected(Array.from(new Set(products.map(product => product.productKey))));
   }
 
   function clearAll() {
-    setSelected([...ANNUAL_GIFT_PRODUCT_KEYS]);
+    setSelected([]);
   }
 
   function toggleUser(userId: string, checked: boolean) {
@@ -241,11 +234,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
 
   async function save(nextEnabled = enabled, successText = "米伴 × 以太坊设置已保存") {
     if (saveMutation.isPending) return;
-    if (nextEnabled && participatingProducts.length === 0) {
-      toast.error("请至少选择一个参加活动的商品");
-      return;
-    }
-    const productKeys = Array.from(new Set([...selected, ...(nextEnabled ? ANNUAL_GIFT_PRODUCT_KEYS : [])]));
+    const productKeys = Array.from(new Set(selected));
     const userIds = Array.from(new Set(selectedUsers));
     try {
       const result = await saveMutation.mutateAsync({ enabled: nextEnabled, productKeys, userIds });
@@ -317,7 +306,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
             <span className="min-w-0">
               <span className="block text-[14px] font-semibold text-gray-900">开启活动</span>
               <span className="mt-1 block text-[11px] leading-5 text-gray-500">
-                关闭后不再生成新米单；年单商品必须参加。
+                关闭后不再生成新米单；年单商品也需手动勾选。
               </span>
             </span>
           </label>
@@ -339,7 +328,10 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
               <p className="mt-0.5 text-[18px] font-bold text-gray-900">{selectedSkuTotal}</p>
             </div>
           </div>
-          <p className="mt-3 text-[11px] leading-5 text-gray-400">商品和用户同时开启才生成米单；年单按全年金额赠送，保存后立即生效。</p>
+          {enabled && participatingProducts.length === 0 && (
+            <p className="mt-2 text-[11px] font-medium text-red-600">当前没有选择任何商品，购买商品不会生成米单。</p>
+          )}
+          <p className="mt-3 text-[11px] leading-5 text-gray-400">商品和用户同时开启才生成米单；所有商品均由管理员手动勾选，年单按全年金额赠送。</p>
         </section>
 
         <div role="tablist" aria-label="米伴 × 以太坊设置" className="flex border-b border-gray-200">
@@ -394,14 +386,12 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
 
           {!loading && !queryError && groups.map(group => {
             const expanded = expandedGroups.has(group.name);
-            const annualOnly = group.products.every(product => ANNUAL_GIFT_KEY_SET.has(product.productKey));
             return (
               <div key={group.name} className="border-b border-gray-100 last:border-b-0">
                 <div className="flex items-center gap-3 bg-gray-50/80 px-4 py-3">
                   <TriStateCheckbox
                     checked={groupFullySelected(group)}
                     indeterminate={groupPartiallySelected(group)}
-                    disabled={annualOnly}
                     label={`选择${group.name}全部商品`}
                     onChange={checked => toggleGroup(group, checked)}
                   />
@@ -421,7 +411,6 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                 </div>
 
                 {expanded && group.products.map(product => {
-                  const annual = ANNUAL_GIFT_KEY_SET.has(product.productKey);
                   const productExpanded = expandedProducts.has(product.productKey);
                   return (
                     <div key={product.productKey} className="border-t border-gray-100">
@@ -429,7 +418,6 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                         <TriStateCheckbox
                           checked={fullySelected(product)}
                           indeterminate={partiallySelected(product)}
-                          disabled={annual}
                           label={`选择${product.name}`}
                           onChange={checked => toggleProduct(product, checked)}
                         />
@@ -441,7 +429,6 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                           <span className="min-w-0 flex-1">
                             <span className="flex flex-wrap items-center gap-1.5">
                               <span className="truncate text-[13px] font-medium text-gray-900">{product.name}</span>
-                              {annual && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">年单 · 必选</span>}
                             </span>
                             <span className="mt-1 block text-[11px] text-gray-500">
                               {product.category} · {product.skus.length} 个规格 · 已选 {selectedSkuCount(product)} 个
@@ -454,13 +441,12 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                       {productExpanded && product.skus.length > 0 && (
                         <div className="space-y-1 pb-3 pl-10 pr-4">
                           {product.skus.map(sku => {
-                            const checked = annual || selectedSet.has(product.productKey) || selectedSet.has(skuToken(product.productKey, sku.skuId));
+                            const checked = selectedSet.has(product.productKey) || selectedSet.has(skuToken(product.productKey, sku.skuId));
                             return (
-                              <label key={sku.skuId} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${annual ? "opacity-80" : "hover:bg-gray-50"}`}>
+                              <label key={sku.skuId} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-gray-50">
                                 <input
                                   type="checkbox"
                                   checked={checked}
-                                  disabled={annual}
                                   onChange={event => toggleSku(product, sku, event.target.checked)}
                                   className="h-[17px] w-[17px] shrink-0 rounded border-gray-300"
                                 />

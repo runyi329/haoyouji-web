@@ -31,11 +31,6 @@ import {
 
 export const MIBAN_AF_GIFT_LEDGER_ID = 52;
 export const MIBAN_AF_GIFT_ORDER_TYPE = "米单";
-// 年单/订阅必须参加米伴 × 以太坊；活动开启时无条件并入商品范围。
-export const MIBAN_ANNUAL_GIFT_PRODUCT_KEYS = [
-  "midaniang-classic-rice-gift",
-  "midaniang-family-rice-gift",
-] as const;
 
 type SqlExecutor = { execute(sql: string, values?: unknown[]): Promise<any> };
 type GiftSettings = { enabled: boolean; productKeys: string[]; userIds: string[] };
@@ -163,11 +158,6 @@ function parseUserIds(raw: unknown): string[] {
   }
 }
 
-function withAnnualGiftProductKeys(productKeys: string[], enabled: boolean): string[] {
-  if (!enabled) return productKeys;
-  return Array.from(new Set([...productKeys, ...MIBAN_ANNUAL_GIFT_PRODUCT_KEYS]));
-}
-
 export async function readMibanAfGiftSettings(): Promise<GiftSettings> {
   await readyMibanAfGiftInfrastructure();
   const conn = await getDbConnection();
@@ -180,7 +170,7 @@ export async function readMibanAfGiftSettings(): Promise<GiftSettings> {
     const enabled = Number(row?.enabled ?? 0) === 1;
     return {
       enabled,
-      productKeys: withAnnualGiftProductKeys(parseProductKeys(row?.product_keys), enabled),
+      productKeys: parseProductKeys(row?.product_keys),
       userIds: parseUserIds(row?.user_ids),
     };
   } finally {
@@ -199,10 +189,9 @@ export async function saveMibanAfGiftSettings(input: {
   actorUserId: number;
 }): Promise<GiftSettings> {
   await readyMibanAfGiftInfrastructure();
-  const productKeys = withAnnualGiftProductKeys(
-    Array.from(new Set(input.productKeys.map(key => key.trim()).filter(Boolean))).slice(0, 500),
-    input.enabled
-  );
+  const productKeys = Array.from(
+    new Set(input.productKeys.map(key => key.trim()).filter(Boolean))
+  ).slice(0, 500);
   const userIds = Array.from(new Set(
     input.userIds.map(id => String(id).trim()).filter(id => /^\d+$/.test(id))
   )).slice(0, 5000);
