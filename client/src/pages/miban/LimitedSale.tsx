@@ -635,6 +635,111 @@ function LimitedProductResultRow({
   );
 }
 
+function NutritionCategoryCard({
+  nutrient,
+  active,
+  onSelect,
+  compact = false,
+}: {
+  nutrient: (typeof mibanNutrientCollections)[number];
+  active: boolean;
+  onSelect: () => void;
+  compact?: boolean;
+}) {
+  const label = nutrient.title.replace("精选", "");
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={active}
+      className={`relative h-[224px] shrink-0 overflow-hidden rounded-[22px] border text-left transition-shadow ${
+        compact ? "w-[260px]" : "w-full"
+      } ${active ? "border-[#2F4F4F]" : "border-[#E8DFD2]"}`}
+      style={{
+        boxShadow: active
+          ? "0 0 0 2px rgba(47,79,79,0.16)"
+          : "0 6px 16px rgba(47,62,62,0.06)",
+      }}
+    >
+      {nutrient.cardImage && (
+        <img
+          src={nutrient.cardImage}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover object-right"
+          loading="lazy"
+        />
+      )}
+      <span
+        className="absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(90deg, rgba(251,247,239,0.99) 0%, rgba(251,247,239,0.96) 34%, rgba(251,247,239,0.78) 52%, rgba(251,247,239,0.12) 72%, rgba(251,247,239,0) 82%)",
+        }}
+        aria-hidden="true"
+      />
+      <span
+        className={`relative z-10 flex h-full flex-col justify-between ${
+          compact ? "max-w-[62%] px-3.5 py-3.5" : "max-w-[58%] px-4 py-4"
+        }`}
+      >
+        <span>
+          <span className={compact ? "flex items-center gap-2" : "flex items-center gap-2.5"}>
+            <span
+              className={`flex shrink-0 items-center justify-center rounded-full border bg-white/80 ${
+                compact ? "h-10 w-10" : "h-11 w-11"
+              }`}
+              style={{ color: nutrient.accent, borderColor: `${nutrient.accent}2e` }}
+            >
+              <NutrientIcon icon={nutrient.icon} size={compact ? 20 : 22} />
+            </span>
+            <span className="text-[10px] font-semibold tracking-[0.14em] text-[#8D7D6C]">
+              {nutrient.index} / 07
+            </span>
+          </span>
+          <span
+            className={`block text-[10px] tracking-[0.16em] text-[#9A8D7E] ${
+              compact ? "mt-2.5" : "mt-3"
+            }`}
+          >
+            {nutrient.english}
+          </span>
+          <span
+            className={`mt-1 block font-serif font-semibold leading-tight text-[#2F3A36] ${
+              compact ? "text-[22px]" : "text-[24px]"
+            }`}
+          >
+            {label}
+          </span>
+          <span
+            className={`mt-1.5 block text-[#8C6B50] ${
+              compact ? "text-[10.5px] leading-4" : "text-[11px] leading-[18px]"
+            }`}
+          >
+            {nutrient.short}
+          </span>
+        </span>
+        <span
+          className={`inline-flex w-fit items-center gap-1.5 rounded-full font-bold text-white ${
+            compact ? "min-h-7 px-2.5 py-1.5 text-[10px]" : "min-h-8 px-3 py-2 text-[11px]"
+          }`}
+          style={{ backgroundColor: nutrient.accent }}
+        >
+          查看{label}
+          <ChevronRight size={compact ? 12 : 14} strokeWidth={2.4} aria-hidden="true" />
+        </span>
+      </span>
+      {active && (
+        <span
+          className="absolute right-2.5 top-2.5 z-20 flex h-6 w-6 items-center justify-center rounded-full text-white shadow-sm"
+          style={{ backgroundColor: nutrient.accent }}
+        >
+          <Check size={13} strokeWidth={2.6} aria-hidden="true" />
+        </span>
+      )}
+    </button>
+  );
+}
+
 function NutritionFilterList({
   selected,
   onSelect,
@@ -644,82 +749,57 @@ function NutritionFilterList({
 }) {
   return (
     <div className="mt-2 flex flex-col gap-2">
-      {mibanNutrientCollections.map(nutrient => {
-        const active = selected.nutrition?.includes(nutrient.key) ?? false;
-        const label = nutrient.title.replace("精选", "");
-        return (
-          <button
-            key={nutrient.key}
-            type="button"
-            onClick={() => onSelect(nutrient.key)}
-            aria-pressed={active}
-            className={`relative h-[224px] w-full shrink-0 overflow-hidden rounded-[22px] border text-left transition-shadow ${
-              active ? "border-[#2F4F4F]" : "border-[#E8DFD2]"
-            }`}
-            style={{
-              boxShadow: active
-                ? "0 0 0 2px rgba(47,79,79,0.16)"
-                : "0 6px 16px rgba(47,62,62,0.06)",
-            }}
-          >
-            {nutrient.cardImage && (
-              <img
-                src={nutrient.cardImage}
-                alt=""
-                className="absolute inset-0 h-full w-full object-cover object-right"
-                loading="lazy"
-              />
-            )}
-            <span
-              className="absolute inset-0"
-              style={{
-                background:
-                  "linear-gradient(90deg, rgba(251,247,239,0.99) 0%, rgba(251,247,239,0.96) 34%, rgba(251,247,239,0.78) 52%, rgba(251,247,239,0.12) 72%, rgba(251,247,239,0) 82%)",
-              }}
-              aria-hidden="true"
+      {mibanNutrientCollections.map(nutrient => (
+        <NutritionCategoryCard
+          key={nutrient.key}
+          nutrient={nutrient}
+          active={selected.nutrition?.includes(nutrient.key) ?? false}
+          onSelect={() => onSelect(nutrient.key)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function NutritionQuickCards({
+  selected,
+  onSelect,
+}: {
+  selected: Partial<Record<MibanLimitedFilterGroupKey, string[]>>;
+  onSelect: (value: string) => void;
+}) {
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = barRef.current;
+    const active = bar?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!bar || !active) return;
+    bar.scrollTo({
+      left: active.offsetLeft - (bar.clientWidth - active.clientWidth) / 2,
+      behavior: "smooth",
+    });
+  }, [selected.nutrition]);
+  return (
+    <div className="relative mt-3">
+      <div
+        ref={barRef}
+        data-testid="nutrition-quick-cards"
+        className="-mx-5 flex snap-x snap-mandatory gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {mibanNutrientCollections.map(nutrient => (
+          <div key={nutrient.key} className="snap-start">
+            <NutritionCategoryCard
+              nutrient={nutrient}
+              compact
+              active={selected.nutrition?.includes(nutrient.key) ?? false}
+              onSelect={() => onSelect(nutrient.key)}
             />
-            <span className="relative z-10 flex h-full max-w-[58%] flex-col justify-between px-4 py-4">
-              <span>
-                <span className="flex items-center gap-2.5">
-                  <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border bg-white/80"
-                    style={{ color: nutrient.accent, borderColor: `${nutrient.accent}2e` }}
-                  >
-                    <NutrientIcon icon={nutrient.icon} size={22} />
-                  </span>
-                  <span className="text-[10px] font-semibold tracking-[0.14em] text-[#8D7D6C]">
-                    {nutrient.index} / 07
-                  </span>
-                </span>
-                <span className="mt-3 block text-[10px] tracking-[0.16em] text-[#9A8D7E]">
-                  {nutrient.english}
-                </span>
-                <span className="mt-1 block font-serif text-[24px] font-semibold leading-tight text-[#2F3A36]">
-                  {label}
-                </span>
-                <span className="mt-1.5 block text-[11px] leading-[18px] text-[#8C6B50]">
-                  {nutrient.short}
-                </span>
-              </span>
-              <span
-                className="inline-flex min-h-[32px] w-fit items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-bold text-white"
-                style={{ backgroundColor: nutrient.accent }}
-              >
-                查看{label}
-                <ChevronRight size={14} strokeWidth={2.4} aria-hidden="true" />
-              </span>
-            </span>
-            {active && (
-              <span
-                className="absolute right-2.5 top-2.5 z-20 flex h-6 w-6 items-center justify-center rounded-full text-white shadow-sm"
-                style={{ backgroundColor: nutrient.accent }}
-              >
-                <Check size={13} strokeWidth={2.6} aria-hidden="true" />
-              </span>
-            )}
-          </button>
-        );
-      })}
+          </div>
+        ))}
+      </div>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#F8F6F3] to-transparent"
+      />
     </div>
   );
 }
@@ -944,7 +1024,7 @@ function LimitedCategoryTools({
           </button>
         </div>
 
-        {visibleFacet && (
+        {visibleFacet && visibleFacet.key !== "nutrition" && (
           <ActiveFilterBar
             group={visibleFacet}
             selectedValues={selected[visibleFacet.key] ?? []}
@@ -958,6 +1038,13 @@ function LimitedCategoryTools({
           </p>
         )}
       </div>
+
+      {visibleFacet?.key === "nutrition" && (
+        <NutritionQuickCards
+          selected={selected}
+          onSelect={value => selectAndTrack("nutrition", value)}
+        />
+      )}
 
       {sheetOpen && (
         <div
