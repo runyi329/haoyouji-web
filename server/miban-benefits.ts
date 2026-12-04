@@ -202,6 +202,35 @@ export async function getMibanBenefitsRules(
   await readyD08Benefits();
   return readConnection(db => readRules(db, userId));
 }
+export type BenefitActivityRule = Rule & {
+  userName: string;
+  userAccount: string;
+};
+/** 全商城仍处于启用状态的常规活动，用于商品活动互斥检查。 */
+export async function getMibanBenefitActivityRules(
+  store = STORE
+): Promise<BenefitActivityRule[]> {
+  storefront(store);
+  await readyD08Benefits();
+  return readConnection(async db => {
+    const list = await rows(
+      db,
+      `SELECT r.*,
+              COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), CONCAT('用户 ', r.user_id)) AS user_name,
+              COALESCE(u.username, '') AS user_account
+         FROM miban_benefit_rules r
+         LEFT JOIN users u ON u.id = r.user_id
+        WHERE r.storefront = ? AND r.state = 'active'
+        ORDER BY r.id`,
+      [STORE]
+    );
+    return list.map(row => ({
+      ...mappedRule(row),
+      userName: String(row.user_name ?? ""),
+      userAccount: String(row.user_account ?? ""),
+    }));
+  });
+}
 export async function getMyMibanBenefits(
   userId: number,
   store = STORE

@@ -96,8 +96,10 @@ import { readCurrentMibanActor } from "./miban-execution-identity";
 import {
   ensureMibanBenefitsInfrastructure, getMibanBenefitQuote, assertMibanBenefitQuote,
   recordMibanBenefitUse, restoreMibanBenefitsForCancelledOrder,
-  assertMibanBenefitOrderCanDelete,
+  assertMibanBenefitOrderCanDelete, getMibanBenefitsCatalog,
+  getMibanBenefitActivityRules,
 } from "./miban-benefits";
+import { findRuleConflicts } from "../shared/miban-activity-conflicts";
 import { splitMibanBenefitPeriodCents, mibanBenefitLineSnapshot } from "./miban-benefits-order";
 import { mibanReceiverPhoneSchema } from "../shared/miban-shipping";
 import { d36AddressFieldsSchema, d36AddressIdSchema, d36ReceiverNameSchema, d36ReceiverAddressSchema } from "../shared/miban-architecture-d36-address";
@@ -5377,6 +5379,24 @@ export const mibanLimitedProductRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       await readyMibanAfGiftInfrastructure();
+      if (input.enabled) {
+        const catalog = await getMibanBenefitsCatalog("miban-limited");
+        const rules = await getMibanBenefitActivityRules("miban-limited");
+        const conflicts = findRuleConflicts(catalog, rules, input.productKeys);
+        if (conflicts.length) {
+          const names = Array.from(
+            new Set(
+              conflicts
+                .slice(0, 5)
+                .map(rule => `${rule.name || "未命名常规活动"}（${rule.userName || `用户 ${rule.userId}`}）`)
+            )
+          );
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `所选商品已参加其他活动：${names.join("、")}。请先停用原活动再保存。`,
+          });
+        }
+      }
       return saveMibanAfGiftSettings({ ...input, actorUserId: ctx.user!.id });
     }),
   // 管理员订单卡反查：哪些米伴订单已经生成52米单。

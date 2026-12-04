@@ -5,7 +5,13 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { useBenefitCatalog } from "./BenefitCatalogContext";
 import { useUserDirectory } from "./useUserDirectory";
-import type { CatalogProduct, CatalogSku } from "./types";
+import { STOREFRONT, type CatalogProduct, type CatalogSku } from "./types";
+import ActivityConflictDialog from "./ActivityConflictDialog";
+import {
+  buildConflictMap,
+  conflictsForSelection,
+  type ActivityConflict,
+} from "./activityConflicts";
 
 const SKU_SEPARATOR = "::";
 type ActivityProduct = Omit<CatalogProduct, "productKey" | "skus"> & {
@@ -87,6 +93,10 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     staleTime: 15_000,
     refetchOnWindowFocus: false,
   });
+  const activityRulesQuery = trpc.benefits.activityRules.useQuery(
+    { storefront: STOREFRONT },
+    { staleTime: 15_000, refetchOnWindowFocus: false }
+  );
   const saveMutation = trpc.limitedProduct.saveAfGiftSettings.useMutation();
 
   const [enabled, setEnabled] = useState(false);
@@ -95,6 +105,10 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
   const [userKeyword, setUserKeyword] = useState("");
   const [activeTab, setActiveTab] = useState<"products" | "users">("products");
   const [initialized, setInitialized] = useState(false);
+  const [conflictDialog, setConflictDialog] = useState<{
+    title: string;
+    conflicts: ActivityConflict[];
+  } | null>(null);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
   const initialSnapshot = useRef("");
@@ -104,6 +118,10 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
   const groups = useMemo(() => groupProducts(products), [products]);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const selectedUserSet = useMemo(() => new Set(selectedUsers), [selectedUsers]);
+  const conflictMap = useMemo(
+    () => buildConflictMap(products, activityRulesQuery.data ?? []),
+    [products, activityRulesQuery.data]
+  );
 
   useEffect(() => {
     if (initialized || !settingsQuery.data) return;
@@ -158,7 +176,27 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     });
   }
 
+  function ensureNoConflicts(keys: string[], title: string): boolean {
+    if (activityRulesQuery.isLoading) {
+      toast.error("正在检查商品活动冲突，请稍候");
+      return false;
+    }
+    if (activityRulesQuery.error) {
+      toast.error("商品活动规则读取失败，暂时无法勾选", {
+        description: "请刷新页面后重试，避免与其他活动叠加。",
+      });
+      return false;
+    }
+    const conflicts = conflictsForSelection(conflictMap, keys);
+    if (conflicts.length) {
+      setConflictDialog({ title, conflicts });
+      return false;
+    }
+    return true;
+  }
+
   function toggleProduct(product: ActivityProduct, checked: boolean) {
+    if (checked && !ensureNoConflicts([product.productKey], "该商品无法参加米伴 × 以太坊")) return;
     setSelected(previous => {
       const next = new Set(previous);
       next.delete(product.productKey);
@@ -169,6 +207,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
   }
 
   function toggleSku(product: ActivityProduct, sku: ActivityProduct["skus"][number], checked: boolean) {
+    if (checked && !ensureNoConflicts([skuToken(product.productKey, sku.skuId)], "该规格无法参加米伴 × 以太坊")) return;
     setSelected(previous => {
       const next = new Set(previous);
       const token = skuToken(product.productKey, sku.skuId);
@@ -192,6 +231,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
   }
 
   function toggleGroup(group: ActivityGroup, checked: boolean) {
+    if (checked && !ensureNoConflicts(group.products.map(product => product.productKey), `「${group.name}」中有商品无法参加活动`)) return;
     setSelected(previous => {
       const next = new Set(previous);
       for (const product of group.products) {
@@ -204,6 +244,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
   }
 
   function selectAll() {
+    if (!ensureNoConflicts(products.map(product => product.productKey), "部分商品无法参加米伴 × 以太坊")) return;
     setSelected(Array.from(new Set(products.map(product => product.productKey))));
   }
 
@@ -234,6 +275,26 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
 
   async function save(nextEnabled = enabled, successText = "米伴 × 以太坊设置已保存") {
     if (saveMutation.isPending) return;
+    if (nextEnabled) {
+      if (activityRulesQuery.isLoading) {
+        toast.error("正在检查商品活动冲突，请稍候再保存");
+        return;
+      }
+      if (activityRulesQuery.error) {
+        toast.error("商品活动规则读取失败，暂时无法保存", {
+          description: "请刷新页面后重试，避免与其他活动叠加。",
+        });
+        return;
+      }
+      const conflicts = conflictsForSelection(conflictMap, selected);
+      if (conflicts.length) {
+        setConflictDialog({
+          title: "已选商品存在活动冲突",
+          conflicts,
+        });
+        return;
+      }
+    }
     const productKeys = Array.from(new Set(selected));
     const userIds = Array.from(new Set(selectedUsers));
     try {
@@ -332,6 +393,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
             <p className="mt-2 text-[11px] font-medium text-red-600">当前没有选择任何商品，购买商品不会生成米单。</p>
           )}
           <p className="mt-3 text-[11px] leading-5 text-gray-400">商品和用户同时开启才生成米单；所有商品均由管理员手动勾选，年单按全年金额赠送。</p>
+          <p className="mt-1 text-[11px] leading-5 text-gray-400">一个商品只能参加一个活动。已有常规活动的商品会标记「冲突」，需先停用原活动再勾选。</p>
         </section>
 
         <div role="tablist" aria-label="米伴 × 以太坊设置" className="flex border-b border-gray-200">
@@ -412,6 +474,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
 
                 {expanded && group.products.map(product => {
                   const productExpanded = expandedProducts.has(product.productKey);
+                  const productConflicts = conflictMap.get(product.productKey) ?? [];
                   return (
                     <div key={product.productKey} className="border-t border-gray-100">
                       <div className="flex items-start gap-3 px-4 py-3">
@@ -429,6 +492,11 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                           <span className="min-w-0 flex-1">
                             <span className="flex flex-wrap items-center gap-1.5">
                               <span className="truncate text-[13px] font-medium text-gray-900">{product.name}</span>
+                              {productConflicts.length > 0 && (
+                                <span className="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-600">
+                                  冲突 {productConflicts.length}
+                                </span>
+                              )}
                             </span>
                             <span className="mt-1 block text-[11px] text-gray-500">
                               {product.category} · {product.skus.length} 个规格 · 已选 {selectedSkuCount(product)} 个
@@ -552,6 +620,13 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
           </Button>
         </div>
       </div>
+
+      <ActivityConflictDialog
+        open={!!conflictDialog}
+        title={conflictDialog?.title}
+        conflicts={conflictDialog?.conflicts ?? []}
+        onClose={() => setConflictDialog(null)}
+      />
     </div>
   );
 }

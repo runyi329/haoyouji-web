@@ -11,6 +11,13 @@ import { BenefitCatalogProvider, useBenefitCatalog } from "./BenefitCatalogConte
 import BenefitEditor from "./BenefitEditor";
 import BenefitSimulator from "./BenefitSimulator";
 import MibanEthGiftActivityAdmin from "./MibanEthGiftActivityAdmin";
+import ActivityConflictDialog from "./ActivityConflictDialog";
+import {
+  customActivityConflicts,
+  regularRuleConflicts,
+  ruleCoveredProductKeys,
+  type ActivityConflict,
+} from "./activityConflicts";
 import { useUserDirectory } from "./useUserDirectory";
 import { STOREFRONT, isCoupon, status, scopeText, valueText, mutationError, type BenefitUser, type Rule, type UserFilter } from "./types";
 import "./benefits.css";
@@ -46,6 +53,11 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
   const [reason, setReason] = useState("");
   const [actionError, setActionError] = useState("");
   const [customer, setCustomer] = useState(false);
+  const [activityMode, setActivityMode] = useState<"custom" | "regular">("custom");
+  const [conflictDialog, setConflictDialog] = useState<{
+    title: string;
+    conflicts: ActivityConflict[];
+  } | null>(null);
   const requestId = useRef(crypto.randomUUID());
   const input = { storefront: STOREFRONT, userId: Number(user?.id ?? 0) };
   const rulesQuery = trpc.benefits.rules.useQuery(input, { enabled: !!user, retry: false, staleTime: 0, refetchOnWindowFocus: !editor });
@@ -54,6 +66,7 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
   const stateMutation = trpc.benefits.state.useMutation();
   // 米伴 × 以太坊是商城级开关，不属于某个用户的优惠档案。
   const afGiftQuery = trpc.limitedProduct.afGiftSettings.useQuery(undefined, { staleTime: 15_000, refetchOnWindowFocus: false });
+  const activityRulesQuery = trpc.benefits.activityRules.useQuery({ storefront: STOREFRONT }, { staleTime: 15_000, refetchOnWindowFocus: false });
   const [afGiftPage, setAfGiftPage] = useState(() => new URLSearchParams(window.location.search).get("activity") === "ethereum");
   const afGiftProducts = catalog.products
     .filter(product => Boolean(product.productKey))
@@ -95,7 +108,7 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
     closeEditor(); setDetail(false); window.scrollTo(0, 0);
   }
   async function invalidate() {
-    await Promise.all([utils.benefits.rules.invalidate(input), utils.benefits.audits.invalidate(input), utils.benefits.users.invalidate(), utils.benefits.my.invalidate(), utils.benefits.preview.invalidate()]);
+    await Promise.all([utils.benefits.rules.invalidate(input), utils.benefits.audits.invalidate(input), utils.benefits.users.invalidate(), utils.benefits.my.invalidate(), utils.benefits.preview.invalidate(), utils.benefits.activityRules.invalidate()]);
   }
   function openAfGiftPage() {
     setAfGiftPage(true);
@@ -113,6 +126,24 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
   async function save(rule: Rule, count: number) {
     if (!user || pending) return;
     setSaveError("");
+    if (rule.state === "active") {
+      if (activityRulesQuery.isLoading) {
+        setSaveError("正在检查商品活动冲突，请稍候再保存。");
+        return;
+      }
+      const candidateKeys = ruleCoveredProductKeys(rule, catalog.products);
+      const conflicts = [
+        ...regularRuleConflicts(catalog.products, activityRulesQuery.data ?? [], candidateKeys, rule.id),
+        ...customActivityConflicts(catalog.products, afGiftQuery.data, candidateKeys),
+      ];
+      if (conflicts.length) {
+        setConflictDialog({
+          title: isCoupon(rule) ? "该优惠券无法保存" : "该优惠无法保存",
+          conflicts,
+        });
+        return;
+      }
+    }
     try {
       await saveMutation.mutateAsync({ ...input, rule, count, requestId: requestId.current });
       setEditor(null); setTab(isCoupon(rule) ? "coupons" : "rights"); setListFilter("全部");
@@ -131,6 +162,20 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
   async function applyAction() {
     if (!action || pending) return;
     if (!reason.trim()) { setActionError("请填写操作原因。"); return; }
+    if (action.next === "active") {
+      if (activityRulesQuery.isLoading) { setActionError("正在检查商品活动冲突，请稍候再恢复。"); return; }
+      if (activityRulesQuery.error) { setActionError("商品活动规则读取失败，暂时无法恢复。"); return; }
+      const candidateKeys = ruleCoveredProductKeys(action.rule, catalog.products);
+      const conflicts = [
+        ...regularRuleConflicts(catalog.products, activityRulesQuery.data ?? [], candidateKeys, action.rule.id),
+        ...customActivityConflicts(catalog.products, afGiftQuery.data, candidateKeys),
+      ];
+      if (conflicts.length) {
+        setAction(null);
+        setConflictDialog({ title: "该优惠无法恢复", conflicts });
+        return;
+      }
+    }
     setActionError("");
     try {
       await stateMutation.mutateAsync({ ...input, ruleId: action.rule.id, version: action.rule.version, next: action.next, reason: reason.trim() });
@@ -142,18 +187,42 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
   return <div className={`miban-benefits ${detail ? "is-user-detail" : ""} ${editor ? "is-editing" : ""} ${embedded ? "is-embedded" : ""}`}>
     {!embedded && <header className="benefits-header"><Link href={`${BASE}/admin/panel`}><ArrowLeft size={18} />管理中心</Link><span className="store-badge">米伴 · 限时商城</span></header>}
     <main className="benefits-main">
-      <div className="page-heading"><div><h1>优惠设置</h1><p>为选定用户设置专属优惠与优惠券。</p></div><BadgePercent size={24} /></div>
-      <div className="store-boundary"><ShieldCheck size={16} /><p>当前范围：<b>限时商城</b>。优惠不跨其他商城，后台按商城与管理员身份复验。</p></div>
-      <button
-        type="button"
-        onClick={openAfGiftPage}
-        aria-label="打开米伴 × 以太坊设置"
-        className="store-boundary"
-        style={{ alignItems: "center", background: "#fef2f2", borderColor: "#fecaca", color: "#b91c1c", width: "100%", textAlign: "left", cursor: "pointer" }}
-      >
-        <p><b>米伴 × 以太坊</b>：{afGiftQuery.data?.enabled ? `已开启 · ${afGiftParticipating} 个商品 · ${afGiftQuery.data.userIds?.length ?? 0} 人` : "未开启"}</p>
-      </button>
+      <div className="page-heading"><div><h1>优惠设置</h1><p>管理定制活动与常规优惠；一个商品同一时间只参加一个活动。</p></div><BadgePercent size={24} /></div>
+      {!editor && <div className="activity-mode-tabs" role="tablist" aria-label="活动类型">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activityMode === "custom"}
+          className={activityMode === "custom" ? "active" : ""}
+          onClick={() => setActivityMode("custom")}
+        >
+          定制活动
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activityMode === "regular"}
+          className={activityMode === "regular" ? "active" : ""}
+          onClick={() => setActivityMode("regular")}
+        >
+          常规活动
+        </button>
+      </div>}
       {catalog.error && <div className="error" role="alert">商品目录读取失败：{catalog.error}<Button variant="outline" onClick={() => void catalog.refresh()}>重新读取商品目录</Button></div>}
+      {activityMode === "custom" ? <>
+        <div className="store-boundary"><ShieldCheck size={16} /><p>当前范围：<b>限时商城</b>。定制活动由独立总开关控制，打开生效，关闭后立即停止生成新米单。</p></div>
+        <button
+          type="button"
+          onClick={openAfGiftPage}
+          aria-label="打开米伴 × 以太坊设置"
+          className="store-boundary"
+          style={{ alignItems: "center", background: "#fef2f2", borderColor: "#fecaca", color: "#b91c1c", width: "100%", textAlign: "left", cursor: "pointer" }}
+        >
+          <p><b>米伴 × 以太坊</b>：{afGiftQuery.data?.enabled ? `已开启 · ${afGiftParticipating} 个商品 · ${afGiftQuery.data.userIds?.length ?? 0} 人` : "未开启"}</p>
+        </button>
+        <p className="activity-policy-note">定制活动有开关控制，打开就有，关掉就没有。一个商品只能参加一个活动；与常规优惠冲突时，需先停用原活动才能勾选。</p>
+      </> : <>
+      <div className="store-boundary"><ShieldCheck size={16} /><p>当前范围：<b>限时商城</b>。常规优惠按用户设置，不跨其他商城；保存前会检查是否与定制活动或其他常规活动冲突。</p></div>
       <div className={`benefits-layout ${detail ? "show-detail" : ""}`}>
         <section className="user-list"><div className="list-heading"><h2>选择用户</h2><span>{directory.loading ? "查询中…" : `${directory.total}位用户`}</span></div>
           <label className="search-field"><Search size={18} /><input aria-label="搜索用户" placeholder="姓名、用户名或用户ID" value={keyword} maxLength={80} onChange={event => setKeyword(event.target.value)} />{keyword && <button aria-label="清空搜索" onClick={() => setKeyword("")}><X size={16} /></button>}</label>
@@ -185,8 +254,15 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
           </>}
         </section>
       </div>
+      </>}
     </main>
     {!editor && <nav className="benefits-bottom" aria-label="优惠页面导航"><Link href={`${BASE}/admin/panel`}><ShieldCheck size={17} />管理中心</Link><button disabled={pending} onClick={goList}><Users size={17} />用户列表</button><span><BadgePercent size={17} />优惠设置</span></nav>}
+    <ActivityConflictDialog
+      open={!!conflictDialog}
+      title={conflictDialog?.title}
+      conflicts={conflictDialog?.conflicts ?? []}
+      onClose={() => setConflictDialog(null)}
+    />
     <Dialog open={!!action} onOpenChange={open => { if (!open && !pending) setAction(null); }}><DialogContent className="miban-benefits miban-benefits-dialog" onEscapeKeyDown={event => { if (pending) event.preventDefault(); }} onInteractOutside={event => { if (pending) event.preventDefault(); }}><DialogHeader><DialogTitle>{action?.next === "revoked" ? "撤销优惠券？" : action?.next === "paused" ? "停用专属优惠？" : "恢复专属优惠？"}</DialogTitle><DialogDescription>{action?.rule.name}。仅影响后续订单，不改变历史成交记录；撤销优惠券不可恢复。</DialogDescription></DialogHeader><label className="field">操作原因<textarea aria-label="操作原因" maxLength={200} value={reason} disabled={pending} onChange={event => setReason(event.target.value)} /></label>{actionError && <div className="error" role="alert">{actionError}{/重新载入/.test(actionError) && <Button disabled={pending} onClick={() => { setAction(null); void rulesQuery.refetch(); }}>重新载入优惠列表</Button>}</div>}<div className="dialog-actions"><Button disabled={pending} variant="outline" onClick={() => setAction(null)}>取消</Button><Button disabled={pending} onClick={() => void applyAction()}>{pending ? "处理中…" : "确认操作"}</Button></div></DialogContent></Dialog>
     <Dialog open={customer} onOpenChange={setCustomer}><DialogContent className="miban-benefits miban-benefits-dialog customer-dialog"><DialogHeader><DialogTitle>用户端预览</DialogTitle><DialogDescription>{user?.name} · 真实已保存优惠，仅查看，不发券、不扣款。</DialogDescription></DialogHeader><h3>我的专属优惠</h3>{activeRights.map(rule => <div className="customer-right" key={rule.id}><BadgePercent size={20} /><div><b>{rule.name}</b><p>{scopeText(rule, catalog.products, true)}</p></div><strong>{valueText(rule)}</strong></div>)}{!activeRights.length && <p className="muted">暂无生效专属优惠</p>}<h3>可用优惠券 · {availableCoupons.length}张</h3>{availableCoupons.map(rule => <div className="coupon-preview small ticket" key={rule.id}><strong>{valueText(rule)}</strong><div><h4>{rule.name}</h4><p>{scopeText(rule, catalog.products, true)}</p><small>有效至{rule.ends} · 每张一次</small></div></div>)}{!availableCoupons.length && <p className="muted">暂无可用优惠券</p>}<p className="helper">仅限限时商城。此处不展示内部管理备注。</p></DialogContent></Dialog>
   </div>;
