@@ -2444,6 +2444,8 @@ export default function CryptoPrediction() {
   // 谷底增筹订单列表筛选
   const [contractStatusFilter, setContractStatusFilter] = useState<'all'|'pending'|'holding'|'selling'|'sold'|'cancelled'>('holding');
   const [contractCoinFilter, setContractCoinFilter] = useState<'all'|'BTC'|'ETH'|'SOL'>('all');
+  // 米伴活动订单可与状态、币种叠加；从米伴结算页带 miban=1 进入时默认开启。
+  const [contractActivityFilter, setContractActivityFilter] = useState<boolean>(() => urlParams.get('miban') === '1');
 
   // 委托交易面板状态
   const [orderSide, setOrderSide] = useState<"buy" | "sell" | "advanced">("buy");
@@ -2654,7 +2656,8 @@ export default function CryptoPrediction() {
         : contractStatusFilter === 'cancelled' ? (o.status === 'cancelled')
         : true;
       const coinMatch = contractCoinFilter === 'all' ? true : (o.coin === contractCoinFilter || o.coinKey === contractCoinFilter);
-      return statusMatch && coinMatch;
+      const activityMatch = !contractActivityFilter || o.orderType === '米单';
+      return statusMatch && coinMatch && activityMatch;
     });
     arr.sort((a, b) => {
       // 已撤单永远排在最后
@@ -2671,7 +2674,7 @@ export default function CryptoPrediction() {
       return 0;
     });
     return arr;
-  }, [orders, orderSortKey, orderSortDir, contractStatusFilter, contractCoinFilter]);
+  }, [orders, orderSortKey, orderSortDir, contractStatusFilter, contractCoinFilter, contractActivityFilter]);
   const handleOrderSort = (key: typeof orderSortKey) => {
     if (orderSortKey === key) {
       setOrderSortDir(prev => prev === 'desc' ? 'asc' : 'desc');
@@ -3510,6 +3513,17 @@ export default function CryptoPrediction() {
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  aria-pressed={contractActivityFilter}
+                  onClick={() => setContractActivityFilter(prev => !prev)}
+                  className="px-2.5 py-1 text-xs font-medium transition-all"
+                  style={contractActivityFilter
+                    ? { background: '#5B47C9', color: '#fff', borderRadius: 4 }
+                    : { background: '#F5F3FF', color: '#6B5A9A', borderRadius: 4, border: '1px solid #D9CCFF' }}
+                >
+                  米伴活动
+                </button>
               </div>
               <div className="flex justify-between items-center mb-2">
                 <span className="text-sm font-semibold" style={{ color: '#1A2340' }}>
@@ -3528,6 +3542,8 @@ export default function CryptoPrediction() {
                 </div>
               ) : orders.length === 0 ? (
                 <div className="text-center py-5 text-gray-500 text-xs">暂无委托记录</div>
+              ) : sortedOrders.length === 0 ? (
+                <div className="text-center py-5 text-gray-500 text-xs">{contractActivityFilter ? '暂无米伴活动订单' : '暂无符合条件的订单'}</div>
               ) : (
                 <div>
                   {/* 表头+数据行合并为同一个 table，列宽自动对齐 */}

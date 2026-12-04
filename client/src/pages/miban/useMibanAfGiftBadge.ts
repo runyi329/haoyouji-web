@@ -5,8 +5,9 @@ function baseProductKey(key: string) {
   return key.split("::")[0];
 }
 
-export function useMibanAfGiftBadge() {
+export function useMibanAfGiftBadge(options?: { enabled?: boolean }) {
   const query = mtrpc.limitedProduct.publicAfGiftBadge.useQuery(undefined, {
+    enabled: options?.enabled ?? true,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     retry: false,
@@ -17,8 +18,10 @@ export function useMibanAfGiftBadge() {
   );
   const rawKeys = query.data?.productKeys ?? [];
   const enabled = Boolean(query.data?.enabled);
+  const eligible = Boolean(query.data?.eligible);
   return {
     enabled,
+    eligible,
     productKeys: keys,
     hasProduct(productKey: string) {
       return enabled && keys.has(baseProductKey(productKey));

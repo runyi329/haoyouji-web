@@ -4199,12 +4199,18 @@ export const mibanLimitedProductRouter = router({
       }
     }),
 
-  // 商品页活动角标只需知道活动是否开启及参加商品，不公开活动用户。
-  publicAfGiftBadge: publicProcedure.query(async () => {
+  // 商品页活动角标只需知道活动是否开启及参加商品，不公开活动用户名单；
+  // 结算页仅用 eligible 判断当前登录用户是否已被管理员加入活动。
+  publicAfGiftBadge: publicProcedure.query(async ({ ctx }) => {
     const settings = await readMibanAfGiftSettings();
     return {
       enabled: settings.enabled,
       productKeys: settings.enabled ? settings.productKeys : [],
+      eligible: Boolean(
+        ctx.user &&
+          settings.enabled &&
+          settings.userIds.includes(String(ctx.user.id))
+      ),
     };
   }),
 

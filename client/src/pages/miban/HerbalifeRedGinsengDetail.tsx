@@ -25,8 +25,6 @@ import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { getMibanLimitedBrandByName } from "../../../../shared/miban-limited-brand-config";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
-import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
-import { MibanEthereumBadge } from "./MibanEthereumBadge";
 import AddressBook from "./AddressBook";
 import { getCities, getDistricts, provinces, withCurrentRegionOption } from "./regionData";
 import { MibanBenefitsQuoteSummary, useMibanBenefitsQuote } from "./useMibanBenefitsQuote";
@@ -43,6 +41,8 @@ import { MibanConnectedPosters } from "./MibanConnectedPosters";
 import { formatMibanPaymentSummary, formatMibanUsdtAmount, type MibanPaymentDeduction } from "../../../../shared/miban-wallet-payment";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { LimitedCartButton, useLimitedProductCart } from "./LimitedProductCart";
+import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
+import { MibanAfGiftCheckoutNotice } from "./MibanAfGiftCheckoutNotice";
 import { toast } from "sonner";
 import { normalizeMibanReceiverPhone, getMibanReceiverPhoneError, formatMibanCheckoutError } from "../../../../shared/miban-shipping";
 import { MibanImage, getMibanPosterParts } from "./MibanImage";
@@ -168,7 +168,6 @@ export default function HerbalifeRedGinsengDetail() {
   const isCheckoutPage = location.split("?")[0] === checkoutPathBase;
   const catalog = useMibanProductCatalog();
   const currentProduct = catalog.getProduct(productKey);
-  const activityBadge = useMibanAfGiftBadge();
   const localPreviewMode = import.meta.env.DEV;
   const annualPaymentBlocked = isAnnualPlan && localPreviewMode;
   const currentBrand = getMibanLimitedBrandByName(currentProduct?.brand ?? "");
@@ -189,6 +188,8 @@ export default function HerbalifeRedGinsengDetail() {
   const { addItem: addCartItem } = useLimitedProductCart();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [selectedSkuId, setSelectedSkuId] = useState(() => checkoutSkuId ?? "");
+  const afGiftBadge = useMibanAfGiftBadge({ enabled: isCheckoutPage && isAuthenticated && !authLoading });
+  const hasAfGiftItem = afGiftBadge.eligible && !!currentProduct && afGiftBadge.hasProductSku(currentProduct.key, selectedSkuId || undefined);
   const [selectionInvalidated, setSelectionInvalidated] = useState(false);
   const [shippingPolicyAcknowledged, setShippingPolicyAcknowledged] = useState(false);
   const [quantity, setQuantity] = useState(() => normalizePurchaseQuantity(checkoutQuery.get("quantity")));
@@ -916,9 +917,6 @@ export default function HerbalifeRedGinsengDetail() {
             </div>
           ))}
         </div>
-        {!isOffShelf && activityBadge.hasProductSku(productKey, selectedSku?.id) && (
-          <MibanEthereumBadge variant="hero" />
-        )}
         {productHeroImages.length > 1 && (
           <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5">
             {productHeroImages.map((image, index) => (
@@ -1491,6 +1489,18 @@ export default function HerbalifeRedGinsengDetail() {
                 </div>
               </div>
 
+              {hasAfGiftItem && (
+                <MibanAfGiftCheckoutNotice
+                  className="mt-4"
+                  actionLabel="先去52号账本看看"
+                  onOpenLedger={() => window.open(
+                    "/ledger/52/crypto-prediction?tab=contract&miban=1",
+                    "_blank",
+                    "noopener,noreferrer"
+                  )}
+                />
+              )}
+
               {supportsAnnualPlan && (
                 <fieldset className="mt-4 space-y-2">
                   <legend className="mb-2 text-[13px] font-bold text-gray-800">购买计划</legend>
@@ -1880,6 +1890,17 @@ export default function HerbalifeRedGinsengDetail() {
                 invoiceDraft={invoiceDraft}
                 userNote={userNote}
               />
+              {hasAfGiftItem && (
+                <MibanAfGiftCheckoutNotice
+                  className="mt-4"
+                  actionLabel="先去52号账本看看"
+                  onOpenLedger={() => window.open(
+                    "/ledger/52/crypto-prediction?tab=contract&miban=1",
+                    "_blank",
+                    "noopener,noreferrer"
+                  )}
+                />
+              )}
               <MibanArchitectureD36AddressConfirmation name={receiverName} phone={normalizeMibanReceiverPhone(receiverPhone)} address={receiverAddress} confirmed={d36AddressConfirmed} onChange={setD36AddressConfirmed} />
               <MibanProductShippingConfirmation products={[currentProduct]} acknowledged={shippingPolicyAcknowledged} accent={accent} className="mt-4 text-gray-500" error={shippingError} />
               <button
@@ -2033,6 +2054,15 @@ export default function HerbalifeRedGinsengDetail() {
                 米伴精选 · 订单凭证
               </div>
             </div>
+            {hasAfGiftItem && (
+              <MibanAfGiftCheckoutNotice
+                className="mt-4 text-left"
+                actionLabel="去52号账本查看米单"
+                onOpenLedger={() => {
+                  navigate("/ledger/52/crypto-prediction?tab=contract&miban=1");
+                }}
+              />
+            )}
             <div
               data-card-export-hide="true"
               className="mt-4 grid grid-cols-2 gap-2"

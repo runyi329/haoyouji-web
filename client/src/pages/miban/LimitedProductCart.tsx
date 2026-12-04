@@ -31,6 +31,8 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { mtrpc } from "./mibanTrpc";
+import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
+import { MibanAfGiftCheckoutNotice } from "./MibanAfGiftCheckoutNotice";
 import { useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { getMibanLimitedProductCollectionSlug } from "@shared/miban-limited-collections";
 import AddressBook from "./AddressBook";
@@ -462,6 +464,10 @@ function LimitedProductCartOverlay() {
   const [d39RequiresAddressSelection, setD39RequiresAddressSelection] = useState(false);
   const [shippingPolicyAcknowledged, setShippingPolicyAcknowledged] = useState(false);
   const catalog = useMibanProductCatalog();
+  const afGiftBadge = useMibanAfGiftBadge({ enabled: open && isAuthenticated && !authLoading });
+  const hasAfGiftItem = afGiftBadge.eligible && items.some(item =>
+    afGiftBadge.hasProductSku(item.productKey, item.skuId)
+  );
   const receiverPhoneError = selectedAddress
     ? getMibanReceiverPhoneError(selectedAddress.phone ?? "")
     : null;
@@ -483,6 +489,8 @@ function LimitedProductCartOverlay() {
   const submissionGuardRef = useRef(false);
   const d03Recovery = useD03PaymentRecovery(user?.id, "cart");
   const [success, setSuccess] = useState<CartCheckoutReceipt | null>(null);
+  // 成功回执生成前购物车会被清空，活动提示必须用提交时的快照。
+  const submittedAfGiftRef = useRef(false);
   // 分组仅用于展示；提交仍发送整车原始商品，由服务端按精选生成独立订单。
   const groups = useMemo(() => {
     const grouped = new Map<
@@ -597,6 +605,7 @@ function LimitedProductCartOverlay() {
       setCheckoutOpen(false);
       setShowAddressBook(false);
       setSuccess(null);
+      submittedAfGiftRef.current = false;
       paymentInitialized.current = false;
     }
   }, [open]);
@@ -795,6 +804,7 @@ function LimitedProductCartOverlay() {
         paymentAssets: preparedPayment.paymentAssets, paymentQuoteToken: preparedPayment.paymentQuoteToken, benefitsQuoteToken: benefitsQuote.quoteToken });
       if (!d36ConfirmedRef.current || !allocationQuote || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
       submittedGroups.current = groups;
+      submittedAfGiftRef.current = hasAfGiftItem;
       const payload = { ...orderInput, ...preparedPayment, benefitsQuoteToken: benefitsQuote.quoteToken, cartAllocationQuoteToken: allocationQuote.cartAllocationQuoteToken, requestId: d03Draft.requestId };
       d03Recovery.submit(d03Draft.requestId, payload);
       createOrder.mutate(payload);
@@ -891,6 +901,16 @@ function LimitedProductCartOverlay() {
                   </span>
                 </div>
               </div>
+              {submittedAfGiftRef.current && receiptOrders.length > 0 && (
+                <MibanAfGiftCheckoutNotice
+                  className="mt-4 w-full text-left"
+                  actionLabel="去52号账本查看米单"
+                  onOpenLedger={() => {
+                    closeCart();
+                    navigate("/ledger/52/crypto-prediction?tab=contract&miban=1");
+                  }}
+                />
+              )}
               <div className="mt-3 w-full min-w-0 space-y-3 text-left">
                 {receiptOrders.map(order => {
                   const group =
@@ -1041,6 +1061,18 @@ function LimitedProductCartOverlay() {
                   ))}
                 </div>
               </section>
+
+              {hasAfGiftItem && (
+                <MibanAfGiftCheckoutNotice
+                  className="mt-3"
+                  actionLabel="先去52号账本看看"
+                  onOpenLedger={() => window.open(
+                    "/ledger/52/crypto-prediction?tab=contract&miban=1",
+                    "_blank",
+                    "noopener,noreferrer"
+                  )}
+                />
+              )}
 
               <section className="mt-3 rounded-[4px] bg-white p-4 shadow-sm">
                 <div className="mb-2 flex items-center justify-between">
@@ -1221,6 +1253,17 @@ function LimitedProductCartOverlay() {
                   invoiceDraft={invoiceDraft}
                   userNote={userNote}
                 />
+                {hasAfGiftItem && (
+                  <MibanAfGiftCheckoutNotice
+                    className="mt-4"
+                    actionLabel="先去52号账本看看"
+                    onOpenLedger={() => window.open(
+                      "/ledger/52/crypto-prediction?tab=contract&miban=1",
+                      "_blank",
+                      "noopener,noreferrer"
+                    )}
+                  />
+                )}
                 <MibanArchitectureD36AddressConfirmation name={selectedAddress.name} phone={normalizeMibanReceiverPhone(selectedAddress.phone)} address={formatAddress(selectedAddress)} confirmed={d36AddressConfirmed} onChange={setD36AddressConfirmed} />
                 <MibanProductShippingConfirmation products={checkoutProducts} acknowledged={shippingPolicyAcknowledged} className="mt-4 text-gray-500" error={shippingError} />
                 <button
