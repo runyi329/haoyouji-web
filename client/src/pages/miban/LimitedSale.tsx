@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronRight, Search, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { mtrpc } from "./mibanTrpc";
 import { MibanImage } from "./MibanImage";
@@ -739,51 +739,6 @@ function NutritionFilterList({
   );
 }
 
-function NutritionQuickCards({
-  selected,
-  onSelect,
-}: {
-  selected: Partial<Record<MibanLimitedFilterGroupKey, string[]>>;
-  onSelect: (value: string) => void;
-}) {
-  const barRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const bar = barRef.current;
-    const active = bar?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
-    if (!bar || !active) return;
-    bar.scrollTo({
-      left: active.offsetLeft - (bar.clientWidth - active.clientWidth) / 2,
-      behavior: "smooth",
-    });
-  }, [selected.nutrition]);
-  return (
-    <div className="relative mt-3">
-      <div
-        ref={barRef}
-        data-testid="nutrition-quick-cards"
-        className="-mx-5 flex snap-x snap-mandatory gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {mibanNutrientCollections.map(nutrient => (
-          <div
-            key={nutrient.key}
-            className="w-[calc(100vw-40px)] max-w-[440px] shrink-0 snap-start"
-          >
-            <NutritionCategoryCard
-              nutrient={nutrient}
-              active={selected.nutrition?.includes(nutrient.key) ?? false}
-              onSelect={() => onSelect(nutrient.key)}
-            />
-          </div>
-        ))}
-      </div>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#F8F6F3] to-transparent"
-      />
-    </div>
-  );
-}
-
 function ActiveFilterBar({
   group,
   selectedValues,
@@ -859,6 +814,9 @@ type LimitedCategoryToolsProps = {
   resultCount: number;
   productMode: boolean;
   availableBrandSlugs: ReadonlySet<string>;
+  nutritionDirectoryOpen: boolean;
+  onOpenNutritionDirectory: () => void;
+  onCloseNutritionDirectory: () => void;
 };
 
 function LimitedCategoryTools({
@@ -871,6 +829,9 @@ function LimitedCategoryTools({
   resultCount,
   productMode,
   availableBrandSlugs,
+  nutritionDirectoryOpen,
+  onOpenNutritionDirectory,
+  onCloseNutritionDirectory,
 }: LimitedCategoryToolsProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetGroup, setSheetGroup] = useState<MibanLimitedFilterGroupKey | "all">("brand");
@@ -895,10 +856,12 @@ function LimitedCategoryTools({
     setSheetOpen(true);
   };
   const toggleAndTrack = (group: MibanLimitedFilterGroupKey, value: string) => {
+    if (group !== "nutrition" && nutritionDirectoryOpen) onCloseNutritionDirectory();
     setActiveFacet(group);
     onToggle(group, value);
   };
   const selectAndTrack = (group: MibanLimitedFilterGroupKey, value: string) => {
+    if (group !== "nutrition" && nutritionDirectoryOpen) onCloseNutritionDirectory();
     setActiveFacet(group);
     onSelectFilter(group, value);
   };
@@ -906,14 +869,21 @@ function LimitedCategoryTools({
   const renderGroup = (group: (typeof MIBAN_LIMITED_FILTER_GROUPS)[number]) => {
     if (group.key === "nutrition") {
       return (
-        <NutritionFilterList
-          key={group.key}
-          selected={selected}
-          onSelect={value => {
-            selectAndTrack("nutrition", value);
-            setSheetOpen(false);
-          }}
-        />
+        <section key={group.key}>
+          <h3 className="text-[13px] font-semibold text-[#2F3E3E]">{group.label}</h3>
+          <p className="mt-1 text-[11px] leading-5 text-[#8B9794]">按人体七大营养素查看商品</p>
+          <button
+            type="button"
+            onClick={() => {
+              onOpenNutritionDirectory();
+              setSheetOpen(false);
+            }}
+            className="mt-3 inline-flex h-10 w-full items-center justify-between rounded-[14px] border border-[#E4DCD1] bg-white px-4 text-[12px] font-medium text-[#2F4F4F]"
+          >
+            查看七类营养
+            <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </section>
       );
     }
     const options = group.key === "brand" && productMode
@@ -1004,7 +974,7 @@ function LimitedCategoryTools({
           </button>
         </div>
 
-        {visibleFacet && visibleFacet.key !== "nutrition" && (
+        {!nutritionDirectoryOpen && visibleFacet && visibleFacet.key !== "nutrition" && (
           <ActiveFilterBar
             group={visibleFacet}
             selectedValues={selected[visibleFacet.key] ?? []}
@@ -1018,13 +988,6 @@ function LimitedCategoryTools({
           </p>
         )}
       </div>
-
-      {visibleFacet?.key === "nutrition" && (
-        <NutritionQuickCards
-          selected={selected}
-          onSelect={value => selectAndTrack("nutrition", value)}
-        />
-      )}
 
       {sheetOpen && (
         <div
@@ -1059,7 +1022,14 @@ function LimitedCategoryTools({
                 <button
                   key={group.key}
                   type="button"
-                  onClick={() => setSheetGroup(group.key)}
+                  onClick={() => {
+                    if (group.key === "nutrition") {
+                      onOpenNutritionDirectory();
+                      setSheetOpen(false);
+                      return;
+                    }
+                    setSheetGroup(group.key);
+                  }}
                   className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] ${
                     sheetGroup === group.key ? "bg-[#2F4F4F] text-white" : "text-[#6D7C7C]"
                   }`}
@@ -1114,7 +1084,9 @@ function LimitedCategoryTools({
                 onClick={() => setSheetOpen(false)}
                 className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-[#2F4F4F] text-[12px] font-medium text-white"
               >
-                查看 {resultCount} {productMode ? "件商品" : "个精选"}
+                {nutritionDirectoryOpen && !productMode
+                  ? "查看七类营养"
+                  : `查看 ${resultCount} ${productMode ? "件商品" : "个精选"}`}
               </button>
             </div>
           </div>
@@ -1131,6 +1103,7 @@ export default function LimitedSale() {
   const [, navigate] = useLocation();
   const categoryPreview = isMibanCategoryPreview();
   const [searchQuery, setSearchQuery] = useState("");
+  const [nutritionDirectoryOpen, setNutritionDirectoryOpen] = useState(false);
   const [selectedFilters, setSelectedFilters] = useState<
     Partial<Record<MibanLimitedFilterGroupKey, string[]>>
   >({});
@@ -1538,9 +1511,13 @@ export default function LimitedSale() {
       ),
     [visibleCards, searchQuery, selectedFilters]
   );
+  const nutritionDirectoryLevel1 =
+    nutritionDirectoryOpen && !(selectedFilters.nutrition?.length);
   const filtersActive =
-    searchQuery.trim().length > 0 || Object.keys(selectedFilters).length > 0;
-  const productMode = filtersActive;
+    nutritionDirectoryOpen ||
+    searchQuery.trim().length > 0 ||
+    Object.keys(selectedFilters).length > 0;
+  const productMode = filtersActive && !nutritionDirectoryLevel1;
   const productAttention = useMibanProductAttention();
   const filteredProducts = useMemo(
     () =>
@@ -1559,6 +1536,10 @@ export default function LimitedSale() {
     [searchQuery, visibleSlugs]
   );
   const resultCount = productMode ? filteredProducts.length : filteredCards.length;
+  const selectedNutrition =
+    selectedFilters.nutrition?.length === 1
+      ? mibanNutrientCollections.find(nutrient => nutrient.key === selectedFilters.nutrition?.[0])
+      : undefined;
   const toggleFilter = (group: MibanLimitedFilterGroupKey, value: string) => {
     setSelectedFilters(previous => {
       const current = previous[group] ?? [];
@@ -1584,6 +1565,33 @@ export default function LimitedSale() {
   const clearAll = () => {
     setSelectedFilters({});
     setSearchQuery("");
+    setNutritionDirectoryOpen(false);
+  };
+  const openNutritionDirectory = () => {
+    setNutritionDirectoryOpen(true);
+    setSelectedFilters({});
+    setSearchQuery("");
+  };
+  const closeNutritionDirectory = () => {
+    setNutritionDirectoryOpen(false);
+  };
+  const backToNutritionDirectory = () => {
+    setSelectedFilters({});
+    setSearchQuery("");
+  };
+  const selectNutritionFromDirectory = (value: string) => {
+    setNutritionDirectoryOpen(true);
+    selectFilterValue("nutrition", value);
+  };
+  const handleQueryChange = (value: string) => {
+    setSearchQuery(value);
+    if (
+      value.trim() &&
+      nutritionDirectoryOpen &&
+      !(selectedFilters.nutrition?.length)
+    ) {
+      setNutritionDirectoryOpen(false);
+    }
   };
 
   return (
@@ -1595,7 +1603,7 @@ export default function LimitedSale() {
       <div className="mx-auto max-w-[480px] px-5 pt-3">
         <LimitedCategoryTools
           query={searchQuery}
-          onQueryChange={setSearchQuery}
+          onQueryChange={handleQueryChange}
           selected={selectedFilters}
           onToggle={toggleFilter}
           onSelectFilter={selectFilterValue}
@@ -1603,46 +1611,129 @@ export default function LimitedSale() {
           resultCount={resultCount}
           productMode={productMode}
           availableBrandSlugs={availableBrandSlugs}
+          nutritionDirectoryOpen={nutritionDirectoryOpen}
+          onOpenNutritionDirectory={openNutritionDirectory}
+          onCloseNutritionDirectory={closeNutritionDirectory}
         />
       </div>
       <section
         className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-4 px-5 pt-6 md:grid-cols-2"
-        aria-label={productMode ? "商品搜索结果" : "精选系列"}
+        aria-label={
+          nutritionDirectoryOpen
+            ? "营养成分分类"
+            : productMode
+              ? "商品搜索结果"
+              : "精选系列"
+        }
         data-testid="limited-brand-list"
       >
-        {collectionsQuery.isLoading && <p role="status" className="py-8 text-center text-sm text-gray-400">正在加载精选…</p>}
-        {collectionsQuery.isError && <button type="button" onClick={() => collectionsQuery.refetch()} className="py-8 text-center text-sm text-gray-400">精选暂时无法读取，点击重试</button>}
-        {!collectionsQuery.isLoading && !collectionsQuery.isError && resultCount === 0 && (
-          <div className="col-span-full rounded-[18px] border border-dashed border-[#DED6CA] bg-white/70 px-5 py-10 text-center">
-            <p className="text-[14px] font-medium text-[#4B5B5B]">
-              {productMode ? "没有找到匹配的商品" : "没有找到匹配的精选"}
-            </p>
-            <p className="mt-1 text-[11px] leading-5 text-[#8B9794]">换个关键词，或减少筛选条件试试。</p>
-            <button
-              type="button"
-              onClick={clearAll}
-              className="mt-4 inline-flex h-9 items-center justify-center rounded-full bg-[#2F4F4F] px-4 text-[12px] font-medium text-white"
+        {nutritionDirectoryOpen ? (
+          nutritionDirectoryLevel1 ? (
+            <div
+              className="col-span-full mx-auto w-full max-w-[480px] pt-1"
+              data-testid="nutrition-directory"
             >
-              清除筛选
-            </button>
-          </div>
-        )}
-        {productMode ? (
-          filteredProducts.length > 0 && (
-            <div className="col-span-full mx-auto w-full max-w-[480px] space-y-3">
-              {filteredProducts.map((item, index) => (
-                <LimitedProductResultRow
-                  key={item.key}
-                  item={item}
-                  eager={index < 3}
-                  viewCount={productAttention.countFor(item.key)}
-                  onAttention={productAttention.record}
-                />
-              ))}
+              <NutritionFilterList
+                selected={selectedFilters}
+                onSelect={selectNutritionFromDirectory}
+              />
+            </div>
+          ) : (
+            <div
+              className="col-span-full mx-auto w-full max-w-[480px]"
+              data-testid="nutrition-directory-products"
+            >
+              <button
+                type="button"
+                onClick={backToNutritionDirectory}
+                className="inline-flex h-8 items-center gap-1 text-[12px] font-medium text-[#5A6B63]"
+              >
+                <ChevronLeft size={16} strokeWidth={2.2} aria-hidden="true" />
+                七类营养
+              </button>
+              <div className="mt-2 flex items-end justify-between gap-3">
+                <div>
+                  {selectedNutrition?.english && (
+                    <p className="text-[10px] tracking-[0.16em] text-[#9A8D7E]">
+                      {selectedNutrition.english}
+                    </p>
+                  )}
+                  <h2 className="mt-0.5 font-serif text-[24px] font-semibold leading-tight text-[#2F3A36]">
+                    {selectedNutrition?.title ?? "营养精选"}
+                  </h2>
+                </div>
+                <span className="pb-0.5 text-[11px] text-[#8B9794]">
+                  {filteredProducts.length} 件
+                </span>
+              </div>
+              {filteredProducts.length > 0 ? (
+                <div className="mt-4 space-y-3">
+                  {filteredProducts.map((item, index) => (
+                    <LimitedProductResultRow
+                      key={item.key}
+                      item={item}
+                      eager={index < 3}
+                      viewCount={productAttention.countFor(item.key)}
+                      onAttention={productAttention.record}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-4 rounded-[18px] border border-dashed border-[#DED6CA] bg-white/70 px-5 py-10 text-center">
+                  <p className="text-[14px] font-medium text-[#4B5B5B]">
+                    该营养分类暂时没有匹配商品
+                  </p>
+                  <p className="mt-1 text-[11px] leading-5 text-[#8B9794]">
+                    换个关键词，或返回七类营养重新选择。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={backToNutritionDirectory}
+                    className="mt-4 inline-flex h-9 items-center justify-center rounded-full bg-[#2F4F4F] px-4 text-[12px] font-medium text-white"
+                  >
+                    返回七类营养
+                  </button>
+                </div>
+              )}
             </div>
           )
         ) : (
-          filteredCards.map(({ slug, card }) => collectionCard(slug, card))
+          <>
+            {collectionsQuery.isLoading && <p role="status" className="py-8 text-center text-sm text-gray-400">正在加载精选…</p>}
+            {collectionsQuery.isError && <button type="button" onClick={() => collectionsQuery.refetch()} className="py-8 text-center text-sm text-gray-400">精选暂时无法读取，点击重试</button>}
+            {!collectionsQuery.isLoading && !collectionsQuery.isError && resultCount === 0 && (
+              <div className="col-span-full rounded-[18px] border border-dashed border-[#DED6CA] bg-white/70 px-5 py-10 text-center">
+                <p className="text-[14px] font-medium text-[#4B5B5B]">
+                  {productMode ? "没有找到匹配的商品" : "没有找到匹配的精选"}
+                </p>
+                <p className="mt-1 text-[11px] leading-5 text-[#8B9794]">换个关键词，或减少筛选条件试试。</p>
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="mt-4 inline-flex h-9 items-center justify-center rounded-full bg-[#2F4F4F] px-4 text-[12px] font-medium text-white"
+                >
+                  清除筛选
+                </button>
+              </div>
+            )}
+            {productMode ? (
+              filteredProducts.length > 0 && (
+                <div className="col-span-full mx-auto w-full max-w-[480px] space-y-3">
+                  {filteredProducts.map((item, index) => (
+                    <LimitedProductResultRow
+                      key={item.key}
+                      item={item}
+                      eager={index < 3}
+                      viewCount={productAttention.countFor(item.key)}
+                      onAttention={productAttention.record}
+                    />
+                  ))}
+                </div>
+              )
+            ) : (
+              filteredCards.map(({ slug, card }) => collectionCard(slug, card))
+            )}
+          </>
         )}
       </section>
 
