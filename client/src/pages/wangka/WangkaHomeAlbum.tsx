@@ -16,6 +16,41 @@ import { WK, WK_BANNER_ASPECT, wkPath } from "./wangka-theme";
 
 const ALBUM_LIMIT = 6;
 const OUTPUT_WIDTH = 1200;
+const MAX_UPLOAD_BYTES = 700 * 1024;
+
+function dataUrlByteSize(dataUrl: string): number {
+  const base64 = dataUrl.split(",")[1] || "";
+  return Math.ceil((base64.length * 3) / 4);
+}
+
+function scaleCanvas(source: HTMLCanvasElement, width: number): HTMLCanvasElement {
+  const target = document.createElement("canvas");
+  target.width = width;
+  target.height = Math.round(width / WK_BANNER_ASPECT);
+  const context = target.getContext("2d");
+  if (!context) return source;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(source, 0, 0, target.width, target.height);
+  return target;
+}
+
+/**
+ * Safari 可能不支持 canvas 输出 WebP，toDataURL 会静默回退成体积很大的 PNG。
+ * 优先 WebP，失败时用 JPEG；仍超过 700KB 则缩小到 1000px 再编码。
+ */
+function canvasToUploadImage(canvas: HTMLCanvasElement): string {
+  const webp = canvas.toDataURL("image/webp", 0.84);
+  if (webp.startsWith("data:image/webp") && dataUrlByteSize(webp) <= MAX_UPLOAD_BYTES) {
+    return webp;
+  }
+
+  const jpeg = canvas.toDataURL("image/jpeg", 0.82);
+  if (dataUrlByteSize(jpeg) <= MAX_UPLOAD_BYTES) return jpeg;
+
+  const smaller = scaleCanvas(canvas, 1000);
+  return smaller.toDataURL("image/jpeg", 0.78);
+}
 
 export function WangkaHomeAlbumPage() {
   const [, navigate] = useLocation();
@@ -82,7 +117,10 @@ export function WangkaHomeAlbumPage() {
       setPendingFile(null);
       toast.success("已添加到首页相册");
     } catch (error: any) {
-      toast.error(error?.message || "照片上传失败，请重试");
+      const message = error?.message === "Load failed"
+        ? "照片上传失败，请检查网络后重试"
+        : error?.message || "照片上传失败，请重试";
+      toast.error(message);
     } finally {
       setUploading(false);
     }
@@ -585,7 +623,7 @@ function WangkaPhotoCropper({
       OUTPUT_WIDTH,
       outputHeight
     );
-    onConfirm(canvas.toDataURL("image/webp", 0.88));
+    onConfirm(canvasToUploadImage(canvas));
   };
 
   return (
@@ -648,7 +686,7 @@ function WangkaPhotoCropper({
         </p>
 
         <div className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[10px] leading-4 text-white/55">
-          照片会在浏览器内裁剪并压缩为 WebP，再上传到腾讯云 COS。首页按此处顺序自动轮播。
+          照片会在浏览器内裁剪并压缩后上传，服务端再统一压缩存储到腾讯云 COS。首页按此处顺序自动轮播。
         </div>
       </div>
 
