@@ -32,8 +32,8 @@ export const WK_BRAND = "旺咔";
 export const WK_PUBLIC_ORIGIN = "https://www.jiangyuchen.cn";
 export const WK_BRAND_LOGO = "/icons/chongban-logo-symbol-v3.webp";
 export const WK_BRAND_CARD = "/miban-wangka/wangka-real-products-abundant-ingredients-v9.webp";
-/** 首页宠物相册横幅比例，约等于 448×208 的横向卡片。 */
-export const WK_BANNER_ASPECT = 2.15;
+/** 首页宠物相册横幅比例，固定为 16:9，手机上高度适中。 */
+export const WK_BANNER_ASPECT = 16 / 9;
 
 export function wkPath(sub = "") {
   if (!sub || sub === "/") return WK_BASE;

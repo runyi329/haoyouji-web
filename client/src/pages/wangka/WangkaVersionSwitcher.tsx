@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { Check, ChevronDown, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { WK, WK_BRAND_LOGO } from "./wangka-theme";
 
@@ -114,15 +114,8 @@ export function WangkaVersionSwitcher() {
           aria-label="切换版本"
           aria-haspopup="menu"
           aria-expanded={open}
-          title="切换版本"
         >
           {logo}
-          <span
-            className="absolute -bottom-0.5 -right-0.5 grid h-[15px] w-[15px] place-items-center rounded-full border-2 border-white shadow-sm"
-            style={{ background: WK.primary, color: "#FFFFFF" }}
-          >
-            <ChevronDown size={8} strokeWidth={3} />
-          </span>
         </button>
       ) : (
         logo

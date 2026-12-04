@@ -148,7 +148,6 @@ export default function WangkaHome() {
             className="relative flex w-full flex-col items-center justify-center overflow-hidden rounded-[26px] px-6 text-center"
             style={{
               aspectRatio: `${WK_BANNER_ASPECT}`,
-              minHeight: 196,
               background: "linear-gradient(135deg, #FFF3F7 0%, #FFF9F3 52%, #FCEEF3 100%)",
               border: "1px dashed rgba(184,51,103,0.28)",
             }}
@@ -286,7 +285,7 @@ function WangkaPetPhotoBanner({
   return (
     <section
       className="relative w-full overflow-hidden rounded-[26px]"
-      style={{ background: WK.primarySoft, aspectRatio: `${WK_BANNER_ASPECT}`, minHeight: 196, touchAction: "pan-y" }}
+      style={{ background: WK.primarySoft, aspectRatio: `${WK_BANNER_ASPECT}`, touchAction: "pan-y" }}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >

@@ -148,7 +148,7 @@ export function WangkaHomeAlbumPage() {
             <div>
               <h2 className="text-[14px] font-bold" style={{ color: WK.ink }}>毛孩子的首页相册</h2>
               <p className="mt-1 text-[11px] leading-5" style={{ color: WK.muted }}>
-                上传宠物照片并裁剪成首页横幅。开启幻灯模式后，首页每 3 秒轮播一张；也可以关闭幻灯模式，只展示选中的照片。
+                首页横幅固定为 16:9，上传时会按这个比例裁剪。开启幻灯模式后，首页每 3 秒轮播一张；也可以关闭幻灯模式，只展示选中的照片。
               </p>
             </div>
             <span className="shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold" style={{ background: WK.primarySoft, color: WK.primary }}>
@@ -178,7 +178,7 @@ export function WangkaHomeAlbumPage() {
             </div>
           </div>
           <p className="mt-2 text-[10px] leading-4" style={{ color: WK.subtle }}>
-            照片会在浏览器内先裁剪、压缩，再上传到腾讯云 COS。
+            照片会在浏览器内按 16:9 裁剪、压缩，再上传到腾讯云 COS。
           </p>
           <button
             type="button"
@@ -338,7 +338,7 @@ export function WangkaHomeAlbumPage() {
 
           <div className="mt-3 flex items-center gap-1.5 text-[10px]" style={{ color: WK.subtle }}>
             <Camera size={12} />
-            建议使用横向宠物照片；竖图也可以拖动、双指缩放选择要显示的部分。
+            首页固定 16:9；建议使用横向宠物照片，竖图也可以拖动、双指缩放选择要显示的部分。
           </div>
         </section>
       </main>
@@ -686,7 +686,7 @@ function WangkaPhotoCropper({
         </p>
 
         <div className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[10px] leading-4 text-white/55">
-          照片会在浏览器内裁剪并压缩后上传，服务端再统一压缩存储到腾讯云 COS。首页按此处顺序自动轮播。
+          首页固定为 16:9 横幅；照片会在浏览器内按此比例裁剪并压缩后上传，服务端再统一压缩存储到腾讯云 COS。
         </div>
       </div>
 
