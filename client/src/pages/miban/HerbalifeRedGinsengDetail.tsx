@@ -1,5 +1,6 @@
 import { useD03PaymentRecovery, D03PaymentRecoveryPanel } from "./miban-architecture-d03-recovery";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useRoute, useSearch } from "wouter";
 import {
   BookMarked,
@@ -1431,7 +1432,7 @@ export default function HerbalifeRedGinsengDetail() {
         />
       )}
 
-      {isCheckoutPage && !orderSuccess && !isPreviewProduct && !isOffShelf && (
+      {isCheckoutPage && !orderSuccess && !isPreviewProduct && !isOffShelf && createPortal(
         <div data-miban-checkout="true" className="fixed inset-0 z-[70] bg-white">
           <div className="mx-auto flex h-full w-full max-w-[480px] flex-col overflow-hidden bg-white">
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
@@ -1817,13 +1818,14 @@ export default function HerbalifeRedGinsengDetail() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {showWalletPayment &&
         isCheckoutPage &&
         !orderSuccess &&
-        !isPreviewProduct && (
+        !isPreviewProduct && createPortal(
           <div
             data-miban-checkout="true"
             className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45"
@@ -1904,7 +1906,8 @@ export default function HerbalifeRedGinsengDetail() {
                 )}
               </button>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
       {orderSuccess && (
