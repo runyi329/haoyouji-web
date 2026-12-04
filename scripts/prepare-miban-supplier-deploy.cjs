@@ -57,6 +57,18 @@ const STRUCTURES = [
   { name: "miban_supplier_order_scope", columns: ["order_id", "series_key", "supplier_id", "source", "created_at", "updated_at"], indexes: { PRIMARY: ["order_id"], miban_supplier_scope_supplier_idx: ["supplier_id", "order_id"], miban_supplier_scope_series_idx: ["series_key", "supplier_id"] }, binary: ["series_key"] },
   { name: "miban_supplier_audit", columns: ["id", "actor_id", "supplier_id", "order_id", "action", "before_json", "after_json", "created_at"], indexes: { PRIMARY: ["id"], miban_supplier_audit_supplier_idx: ["supplier_id", "created_at"], miban_supplier_audit_order_idx: ["order_id"], miban_supplier_audit_actor_idx: ["actor_id", "created_at"] }, json: ["before_json", "after_json"] },
 ];
+// D03 付款协议三表是订单原子回执的前置结构；与供应商五表一起在版本切换前
+// 幂等创建并校验，避免首次付款才在请求连接上尝试建表。
+const D03_TABLES = [
+  `CREATE TABLE IF NOT EXISTS miban_d03_payment_requests (request_id VARCHAR(36) COLLATE utf8mb4_bin PRIMARY KEY,user_id INT NOT NULL,kind VARCHAR(16) NOT NULL,input_hash CHAR(64) NOT NULL,response_hash CHAR(64) NULL,response_json JSON NULL,created_at_ms BIGINT NOT NULL,KEY idx_mb_d03_owner(user_id,created_at_ms)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS miban_d03_payment_orders (request_id VARCHAR(36) COLLATE utf8mb4_bin NOT NULL,order_id VARCHAR(20) COLLATE utf8mb4_bin NOT NULL,order_no VARCHAR(32) NOT NULL,PRIMARY KEY(request_id,order_id),UNIQUE KEY uk_mb_d03_order(order_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS miban_d03_payment_attempts (request_id VARCHAR(36) COLLATE utf8mb4_bin PRIMARY KEY,user_id INT NOT NULL,kind VARCHAR(16) NOT NULL,input_hash CHAR(64) NOT NULL,state VARCHAR(16) NOT NULL,updated_at_ms BIGINT NOT NULL,KEY idx_mb_d03_attempt_owner(user_id,state,request_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+];
+const D03_STRUCTURES = [
+  { name: "miban_d03_payment_requests", columns: ["request_id", "user_id", "kind", "input_hash", "response_hash", "response_json", "created_at_ms"], indexes: { PRIMARY: ["request_id"], idx_mb_d03_owner: ["user_id", "created_at_ms"] }, unique: ["PRIMARY"], binary: ["request_id"] },
+  { name: "miban_d03_payment_orders", columns: ["request_id", "order_id", "order_no"], indexes: { PRIMARY: ["request_id", "order_id"], uk_mb_d03_order: ["order_id"] }, unique: ["PRIMARY", "uk_mb_d03_order"], binary: ["request_id", "order_id"] },
+  { name: "miban_d03_payment_attempts", columns: ["request_id", "user_id", "kind", "input_hash", "state", "updated_at_ms"], indexes: { PRIMARY: ["request_id"], idx_mb_d03_attempt_owner: ["user_id", "state", "request_id"] }, unique: ["PRIMARY"], binary: ["request_id"] },
+];
 function strings(value) {
   return Object.fromEntries(Object.entries(value || {}).filter(([, item]) => typeof item === "string"));
 }
@@ -135,6 +147,14 @@ function columnSpec(structure, name) {
     auto: name === "id",
   };
 }
+function d03ColumnSpec(name) {
+  const lengths = { request_id: 36, order_id: 20, order_no: 32, kind: 16, state: 16 };
+  if (lengths[name]) return { type: `varchar(${lengths[name]})`, nullable: false, default: null };
+  if (name === "input_hash" || name === "response_hash") return { type: "char(64)", nullable: name === "response_hash", default: null };
+  if (name === "response_json") return { type: "json", nullable: true, default: null };
+  if (name === "created_at_ms" || name === "updated_at_ms") return { type: "bigint", nullable: false, default: null };
+  return { type: "int", nullable: false, default: null };
+}
 function verifyColumn(column, spec) {
   const type = String(column.Type).toLowerCase().replace(/^int\(11\)$/, "int");
   const value = column.Default === null ? null : String(column.Default).toLowerCase().replace(/\(\)$/, "");
@@ -202,6 +222,26 @@ async function ensureAndVerify(db) {
   const [released] = await db.execute("SELECT RELEASE_LOCK(?) AS released", [lock]);
   if (Number(released[0]?.released) !== 1) throw new Error("MySQL named-lock session release failed");
 }
+async function ensureD03AndVerify(db) {
+  for (const statement of D03_TABLES) await db.execute(statement);
+  for (const structure of D03_STRUCTURES) {
+    const [columns] = await db.execute(`SHOW FULL COLUMNS FROM \`${structure.name}\``);
+    const byName = new Map(columns.map(column => [column.Field, column]));
+    if (structure.columns.some(name => !byName.has(name))) throw new Error(`D03 payment table columns differ: ${structure.name}`);
+    for (const name of structure.columns) {
+      if (!verifyColumn(byName.get(name), d03ColumnSpec(name))) throw new Error(`D03 payment column attributes differ: ${structure.name}.${name}`);
+    }
+    for (const name of structure.binary || []) if (byName.get(name).Collation !== "utf8mb4_bin") throw new Error(`D03 payment collation differs: ${structure.name}.${name}`);
+    const [indexes] = await db.execute(`SHOW INDEX FROM \`${structure.name}\``);
+    for (const [name, expected] of Object.entries(structure.indexes)) {
+      const actual = indexes.filter(index => index.Key_name === name).sort((a, b) => a.Seq_in_index - b.Seq_in_index);
+      if (JSON.stringify(actual.map(index => index.Column_name)) !== JSON.stringify(expected)) throw new Error(`D03 payment table index differs: ${structure.name}.${name}`);
+      if ((name === "PRIMARY" || structure.unique?.includes(name)) && actual.some(index => Number(index.Non_unique) !== 0)) throw new Error(`D03 payment unique index differs: ${structure.name}.${name}`);
+    }
+    const [engine] = await db.execute("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?", [structure.name]);
+    if (engine[0]?.ENGINE !== "InnoDB") throw new Error(`D03 payment table is not transactional: ${structure.name}`);
+  }
+}
 async function main() {
   const appDir = path.resolve(process.argv[2] || "");
   const releaseDir = path.resolve(process.argv[3] || "");
@@ -224,10 +264,10 @@ async function main() {
   const uri = verifiedMainDatabaseUrl(effective, fallback, previousFallback);
   const created = writeDedicatedSecret(envFile, dotenv.parse, effective, overriding);
   const db = await mysql.createConnection({ uri, connectTimeout: 30000, ssl: /(?:localhost|127\.0\.0\.1)/.test(uri) ? false : { rejectUnauthorized: false }, charset: "utf8mb4" });
-  try { await ensureAndVerify(db); } finally { await db.end(); }
-  console.log(JSON.stringify({ supplierTablesReady: 5, sharedFulfillmentSecretReady: true, dedicatedSecretCreated: created, productionRuntimeVerified: true, namedLockVerified: true, supplierAssignmentsImported: false, orderOrWalletWrites: false }));
+  try { await ensureAndVerify(db); await ensureD03AndVerify(db); } finally { await db.end(); }
+  console.log(JSON.stringify({ supplierTablesReady: 5, d03PaymentTablesReady: 3, sharedFulfillmentSecretReady: true, dedicatedSecretCreated: created, productionRuntimeVerified: true, namedLockVerified: true, supplierAssignmentsImported: false, orderOrWalletWrites: false }));
 }
-module.exports = { TABLES, STRUCTURES, validateRuntime, mainDatabaseUrl, bundleDatabaseFallback, verifiedMainDatabaseUrl, columnSpec, verifyColumn, writeDedicatedSecret, ensureAndVerify };
+module.exports = { TABLES, STRUCTURES, D03_TABLES, D03_STRUCTURES, validateRuntime, mainDatabaseUrl, bundleDatabaseFallback, verifiedMainDatabaseUrl, columnSpec, d03ColumnSpec, verifyColumn, writeDedicatedSecret, ensureAndVerify, ensureD03AndVerify };
 if (require.main === module) main().catch(error => {
   // Database error messages can embed connection details; only emit safe codes.
   const code = typeof error.code === "string" ? error.code : null;

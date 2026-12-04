@@ -14,7 +14,7 @@ type Executor = { execute(sql: string, values?: any[]): Promise<any> };
 type Connection = Executor & { beginTransaction(): Promise<void>; commit(): Promise<void>; rollback(): Promise<void>; release?: () => void; end?: () => Promise<unknown> };
 type Identity = { user: { id: number } | null; realUser?: { id: number } | null; isViewingAs?: boolean };
 type PaymentInput = { requestId: string; d03RetryToken?: string; [key: string]: unknown };
-export type D03Result = { requestId: string; status: "confirmed"; kind: D03PaymentKind; inputHash: string; receipt: any; observedAtMs: number } | { requestId: string; status: "unconfirmed"; retryAllowed: false; observedAtMs: number; message: string };
+export type D03Result = { requestId: string; status: "confirmed"; kind: D03PaymentKind; inputHash: string; receipt: any; observedAtMs: number } | { requestId: string; status: "unconfirmed"; retryAllowed: false; canDismiss: boolean; observedAtMs: number; message: string };
 const pendingMessage = "付款结果尚未确认；缺记录不代表失败。请保留原请求号查询，勿换号再次付款";
 const fail = (message: string): never => { throw new TRPCError({ code: "PRECONDITION_FAILED", message }); };
 const parse = (v: any) => typeof v === "string" ? JSON.parse(v) : v;
@@ -132,11 +132,21 @@ export async function readMibanD03PaymentResult(ctx: Identity, raw: { requestId:
   const { requestId } = d03ResultInputSchema.parse(raw);
   return readTransaction(async db => {
     const current = await readCurrentMibanActor(db, ctx.user!);
-    let prior: any;
+    let prior: any = null;
     try { prior = await persisted(db, current.id, requestId); }
     catch (error: any) { if (error?.code !== "ER_NO_SUCH_TABLE") throw error; }
+    let canDismiss = false;
+    if (!prior) {
+      try {
+        const attempts = await rows(db, "SELECT request_id FROM miban_d03_payment_attempts WHERE request_id=? LIMIT 1", [requestId]);
+        canDismiss = attempts.length === 0;
+      } catch (error: any) {
+        if (error?.code === "ER_NO_SUCH_TABLE") canDismiss = true;
+        else throw error;
+      }
+    }
     return prior ? { requestId, status: "confirmed", kind: prior.record.kind, inputHash: prior.record.input_hash, receipt: prior.receipt, observedAtMs: Date.now() }
-      : { requestId, status: "unconfirmed", retryAllowed: false, observedAtMs: Date.now(), message: pendingMessage };
+      : { requestId, status: "unconfirmed", retryAllowed: false, canDismiss, observedAtMs: Date.now(), message: pendingMessage };
   }, factory);
 }
 export interface D03PaymentSession {
@@ -192,13 +202,20 @@ export async function runMibanD03Payment(ctx: Identity, input: PaymentInput, kin
     if (replay || !admission) return replay;
     // An invalid new payload must not hide an existing uncertain payment, nor
     // turn a prior pending attempt into a definitely-not-started retry.
-    const a = await rows(db, "SELECT * FROM miban_d03_payment_attempts WHERE request_id=? FOR SHARE", [input.requestId]);
-    if (a.length) {
-      if (a.length !== 1 || Number(a[0].user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无本人请求权限" });
-      if (a[0].kind !== kind || a[0].input_hash !== inputHash) throw new TRPCError({ code: "CONFLICT", message: "原请求号已绑定其他参数，不可换号重付" });
-      if (!input.d03RetryToken || a[0].state !== "rolled_back") fail(pendingMessage);
+    let a: any[] = [];
+    let unresolved: any[] = [];
+    try {
+      a = await rows(db, "SELECT * FROM miban_d03_payment_attempts WHERE request_id=? FOR SHARE", [input.requestId]);
+      if (a.length) {
+        if (a.length !== 1 || Number(a[0].user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无本人请求权限" });
+        if (a[0].kind !== kind || a[0].input_hash !== inputHash) throw new TRPCError({ code: "CONFLICT", message: "原请求号已绑定其他参数，不可换号重付" });
+        if (!input.d03RetryToken || a[0].state !== "rolled_back") fail(pendingMessage);
+      }
+      unresolved = await rows(db, "SELECT a.request_id FROM miban_d03_payment_attempts a WHERE a.user_id=? AND a.request_id<>? AND a.state IN ('pending','rolled_back') AND NOT EXISTS (SELECT 1 FROM miban_d03_payment_requests r WHERE r.request_id=a.request_id AND r.user_id=a.user_id AND r.response_json IS NOT NULL) FOR SHARE", [userId, input.requestId]);
+    } catch (error: any) {
+      // 首次付款时三张 D03 表尚未创建；准入阶段会在独立连接上幂等建表。
+      if (error?.code !== "ER_NO_SUCH_TABLE") throw error;
     }
-    const unresolved = await rows(db, "SELECT a.request_id FROM miban_d03_payment_attempts a WHERE a.user_id=? AND a.request_id<>? AND a.state IN ('pending','rolled_back') AND NOT EXISTS (SELECT 1 FROM miban_d03_payment_requests r WHERE r.request_id=a.request_id AND r.user_id=a.user_id AND r.response_json IS NOT NULL) FOR SHARE", [userId, input.requestId]);
     if (unresolved.length) fail(pendingMessage);
     verifyRetry(userId, kind, input);
     await admission({ async execute(statement, values) {

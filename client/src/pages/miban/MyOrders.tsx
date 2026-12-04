@@ -37,19 +37,16 @@ import {
 import { D37Dialog, D37LiveStatus } from "@/components/miban-architecture-d37-accessibility";
 import AddressBook from "./AddressBook";
 import LogisticsDetails from "./LogisticsDetails";
-import { MibanD39OrderImageDownload } from "@/components/miban-architecture-d39-OrderImageDownload";
 import { MibanD39ReorderButton } from "./miban-architecture-d39-ReorderButton";
 import { getMibanOrderWalletPaymentSummary } from "@shared/miban-wallet-payment";
 import type { mibanOrders } from "../../../../drizzle/schema";
 import { MibanOrderInvoiceDetails, type MibanInvoiceRequest } from "./MibanOrderInvoiceDetails";
 import { MibanOrderBenefitsDetails } from "./MibanOrderBenefitsDetails";
-import { D17OrderArchive } from "./MibanArchitecture-d17-Archive";
 import MyBenefits from "./MyBenefits";
 import MibanAftersalePanel, { MibanAftersaleApplication, MibanAftersaleItemsPanel } from "./MibanAftersalePanel";
-import { D05ProblemForm, D05ProblemsPanel, D05CasesIndex } from "./miban-architecture-d05-problems";
-import { canOpenAftersale, canRequestUnshippedRefund } from "./mibanAftersaleState";
+import { D05ProblemsPanel, D05CasesIndex } from "./miban-architecture-d05-problems";
+import { canOpenAftersale } from "./mibanAftersaleState";
 import { MibanSellerInfo } from "./MibanSellerInfo";
-import D30DispatchPanel from "./miban-architecture-d30-DispatchPanel";
 import MibanNotificationInbox from "./MibanNotificationInbox";
 import { MibanArchitectureD04ReceiptSource } from "./MibanArchitectureD04Receipt";
 import { MibanOperationFocusNotice, resolveMibanOperationFocus } from "./mibanOperationFocus";
@@ -61,6 +58,8 @@ type OrderItem = Omit<typeof mibanOrders.$inferSelect, "ingredients"> & {
   userAvatar?: string | null;
   walletPayments?: unknown;
   invoiceRequest?: MibanInvoiceRequest | null;
+  seller?: { legalName?: string | null; supplierId?: number | null; status?: string } | null;
+  afGiftOrderId?: number | null;
 };
 
 function dedupeAddress(addr: string): string {
@@ -69,10 +68,10 @@ function dedupeAddress(addr: string): string {
 
 // ─── 状态映射 ─────────────────────────────────────────────────────────────────
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  pending: { label: "待发货", color: "text-white bg-orange-600" },
-  processing: { label: "处理中", color: "text-white bg-blue-600" },
-  confirmed: { label: "已确认", color: "text-white bg-blue-600" },
-  packing: { label: "打包中", color: "text-white bg-purple-600" },
+  pending: { label: "已付款", color: "text-white bg-orange-600" },
+  processing: { label: "已付款", color: "text-white bg-orange-600" },
+  confirmed: { label: "已付款", color: "text-white bg-orange-600" },
+  packing: { label: "已付款", color: "text-white bg-orange-600" },
   shipped: { label: "已发货", color: "text-white bg-green-600" },
   delivered: { label: "已确认收货", color: "text-white bg-gray-600" },
   cancelled: { label: "已取消", color: "text-white bg-red-600" },
@@ -80,7 +79,7 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
 
 const PERSONAL_ORDER_STATUS_TABS = [
   { value: "all", label: "全部" },
-  { value: "pending", label: "待发货" },
+  { value: "pending", label: "已付款" },
   { value: "shipped", label: "已发货" },
   { value: "delivered", label: "已确认收货" },
   { value: "cancelled", label: "已取消" },
@@ -186,6 +185,15 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchText, setSearchText] = useState("");
+  const hiddenCancelledStorageKey = user?.id ? `miban-hidden-cancelled-orders:${user.id}` : "";
+  const [hiddenCancelledOrderIds, setHiddenCancelledOrderIds] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    if (!hiddenCancelledStorageKey) { setHiddenCancelledOrderIds(new Set()); return; }
+    try {
+      const parsed = JSON.parse(localStorage.getItem(hiddenCancelledStorageKey) || "[]");
+      setHiddenCancelledOrderIds(new Set(Array.isArray(parsed) ? parsed.map(Number).filter(Number.isFinite) : []));
+    } catch { setHiddenCancelledOrderIds(new Set()); }
+  }, [hiddenCancelledStorageKey]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
@@ -226,7 +234,11 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
     );
 
   // 只统计本人接口返回的订单；订阅每一期都是一笔，不以折叠卡片数或商品件数计数。
-  const allOrders = (orders ?? []).filter((order: OrderItem) => focusedOrderId === undefined || order.id === focusedOrderId);
+  // 已取消订单可由买家删除，删除后仅从本人列表隐藏，资金与售后记录仍保留。
+  const allOrders = (orders ?? []).filter((order: OrderItem) =>
+    (focusedOrderId === undefined || order.id === focusedOrderId) &&
+    (focusedOrderId !== undefined || order.status !== "cancelled" || !hiddenCancelledOrderIds.has(order.id))
+  );
   const searchTerms = normalizeOrderKeyword(searchText).trim().split(/\s+/).filter(Boolean);
   const hasSearch = searchTerms.length > 0;
   const matchingOrders = hasSearch ? allOrders.filter((order: OrderItem) => {
@@ -293,6 +305,17 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
 
   // 单个订单卡片渲染函数（提取出来供订阅展开时复用）
   const renderOrderCard = (order: OrderItem, isSubChild = false) => {
+    const deleteCancelledOrder = () => {
+      if (order.status !== "cancelled") return;
+      if (!window.confirm(`删除订单 ${order.orderNo || `#${order.id}`}？删除后不再显示在您的订单列表。`)) return;
+      setHiddenCancelledOrderIds(previous => {
+        const next = new Set(previous);
+        next.add(order.id);
+        try { localStorage.setItem(hiddenCancelledStorageKey, JSON.stringify(Array.from(next))); } catch { /* 本地隐藏失败不改变订单数据。 */ }
+        return next;
+      });
+      toast.success("订单已删除");
+    };
     const status = STATUS_MAP[order.status] ?? {
       label: order.status,
       color: "text-gray-500 bg-gray-100",
@@ -360,27 +383,6 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
         orderIds={[String(order.id)]}
         className="flex h-7 items-center justify-center rounded-[3px] bg-emerald-600 px-2.5 text-[11px] font-semibold text-white max-[360px]:px-1.5"
       />
-    );
-    const renderSaveImageButton = () => (
-      <span data-card-export-hide="true" className="inline-flex shrink-0 [&>button]:rounded-[3px] [&>button]:text-[11px] [&>button]:px-1.5 [&>button]:gap-0.5 [&>button>svg]:h-3 [&>button>svg]:w-3 [&>button]:!bg-violet-600 [&>button]:!text-white [&>button]:!border-0">
-        <MibanD39OrderImageDownload
-          privateFields={{ receiverName: order.receiverName || "未填写收货人", receiverPhone: order.receiverPhone || "", receiverAddress: dedupeAddress(order.receiverAddress || "") || "未填写收货地址", userNote: order.userNote || "" }}
-          targetRef={getOrderCardRef(order.id)}
-          currentUser={user}
-          orderNo={order.orderNo || order.id}
-          color="#FFFFFF"
-          buttonLabel="保存图片"
-          captureFullContent
-          outerPadding={12}
-          fullContentHorizontalBleed={0}
-          fullContentBottomPadding={12}
-          exportBackground="#FFFFFF"
-          watermarkMode="time-only"
-          filenamePrefix="米伴个人订单"
-          previewTitle="订单图片预览"
-          previewHint="保留至下单时间及订单状态，不包含操作按钮"
-        />
-      </span>
     );
     const orderAmountSummary = orderTotalUsdt !== null
       ? singleLine && singleQuantity > 0
@@ -633,10 +635,8 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
           </div>
 
           <div data-d39-export-exclude="true">
-          <MibanSellerInfo orderId={order.id} />
-          {user?.id === order.userId && <D30DispatchPanel key={`d30-buyer:${user.id}:${order.id}`} orderId={String(order.id)} />}
+          {order.seller?.legalName ? <MibanSellerInfo orderId={order.id} /> : null}
           <MibanOrderBenefitsDetails order={order} />
-          <D17OrderArchive key={`d17-order:${order.id}`} orderId={String(order.id)} />
           <MibanOrderInvoiceDetails invoiceRequest={order.invoiceRequest} />
           </div>
 
@@ -668,7 +668,7 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
               </div>
             </div>
             {/* 个人页仅消费订单状态，不开放管理员状态下拉或删单功能。 */}
-            {order.status !== "pending" && (
+            {order.status !== "pending" && order.status !== "cancelled" && (
               <div className="flex shrink-0 items-end">
                 <span className={`flex h-7 items-center justify-center rounded-[3px] px-2.5 text-[11px] font-semibold ${status.color}`}>
                   {status.label}
@@ -737,8 +737,8 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
           )}
 
           {order.status === "pending" && (
-            <div data-personal-order-footer="true" className="flex items-center justify-end gap-1.5 border-t border-gray-100 pt-2 max-[360px]:gap-1">
-              <span className={`flex h-7 items-center justify-center rounded-[3px] px-2.5 text-[11px] font-semibold max-[360px]:px-1.5 ${status.color}`}>
+            <div data-personal-order-footer="true" className={`grid ${order.afGiftOrderId ? "grid-cols-5" : "grid-cols-4"} gap-1.5 border-t border-gray-100 pt-2`}>
+              <span className={`flex h-11 items-center justify-center rounded-[4px] text-[11px] font-semibold ${status.color}`}>
                 {status.label}
               </span>
               <button
@@ -749,12 +749,30 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
                   setEditPhone(order.receiverPhone ?? "");
                   setEditAddress(order.receiverAddress ?? "");
                 }}
-                className="flex h-7 items-center justify-center rounded-[3px] bg-sky-600 px-2.5 text-[11px] font-semibold text-white max-[360px]:px-1.5"
+                className="flex h-11 items-center justify-center rounded-[4px] bg-sky-600 text-[11px] font-semibold text-white active:opacity-80"
               >
                 修改地址
               </button>
-              {renderReorderButton()}
-              {renderSaveImageButton()}
+              <div data-card-export-hide="true" className="min-w-0 [&>button]:h-11 [&>button]:w-full [&>button]:rounded-[4px] [&>button]:px-0">
+                {renderReorderButton()}
+              </div>
+              <button
+                data-card-export-hide="true"
+                type="button"
+                onClick={() => setAftersaleOrder({ id: order.id, orderNo: order.orderNo ?? "", status: order.status })}
+                className="flex h-11 items-center justify-center rounded-[4px] bg-rose-500 text-[11px] font-semibold text-white active:opacity-80"
+              >
+                售后
+              </button>
+              {order.afGiftOrderId && (
+                <a
+                  data-card-export-hide="true"
+                  href={`/ledger/52/crypto-prediction?mibanOrderId=${order.id}`}
+                  className="flex h-11 items-center justify-center rounded-[4px] bg-violet-600 text-[11px] font-semibold text-white active:opacity-80"
+                >
+                  优惠
+                </a>
+              )}
             </div>
           )}
 
@@ -811,24 +829,44 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
               </button>
             </div>
           )}
-          <div data-card-export-hide="true" className="border-t border-gray-100 pt-2">
-            <details><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-orange-700">向平台提交非资金问题（所有本人订单）</summary>
-              <D05ProblemForm key={`d05-order:${user?.id}:${order.id}`} orderId={String(order.id)} />
-            </details>
-          </div>
           {/* 售后独立一行，360px 下不挤压原地址 / 再购 / 保存图片按钮。 */}
-          {canOpenAftersale(order.status) && (
+          {order.status !== "pending" && canOpenAftersale(order.status) && (
             <div data-card-export-hide="true" className="border-t border-gray-100 pt-2">
               <button type="button" onClick={() => setAftersaleOrder({ id: order.id, orderNo: order.orderNo ?? "", status: order.status })} className="flex min-h-11 w-full items-center justify-center rounded-xl border border-orange-200 px-3 py-2 text-sm font-semibold text-orange-700">
-                {canRequestUnshippedRefund(order.status) ? "申请未发货整单退款" : "原资金 / 实物售后入口"}
+                售后
               </button>
             </div>
           )}
           {order.status !== "pending" && (
-            <div data-card-export-hide="true" className="flex items-center justify-end gap-1.5 pt-1">
-              {renderReorderButton()}
-              {renderSaveImageButton()}
-            </div>
+            order.status === "cancelled" ? (
+              <div data-card-export-hide="true" className="grid grid-cols-3 gap-1.5 border-t border-gray-100 pt-2">
+                <span className={`flex h-11 items-center justify-center rounded-[4px] text-[11px] font-semibold ${status.color}`}>
+                  {status.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={deleteCancelledOrder}
+                  className="flex h-11 items-center justify-center rounded-[4px] border border-red-200 bg-red-50 text-[11px] font-semibold text-red-600 active:opacity-80"
+                >
+                  删除
+                </button>
+                <div data-card-export-hide="true" className="min-w-0 [&>button]:h-11 [&>button]:w-full [&>button]:rounded-[4px] [&>button]:px-0">
+                  {renderReorderButton()}
+                </div>
+              </div>
+            ) : (
+              <div data-card-export-hide="true" className="flex items-center justify-end gap-1.5 pt-1">
+                {order.afGiftOrderId && (
+                  <a
+                    href={`/ledger/52/crypto-prediction?mibanOrderId=${order.id}`}
+                    className="flex h-11 items-center justify-center rounded-[4px] bg-violet-600 px-3 text-[11px] font-semibold text-white active:opacity-80"
+                  >
+                    优惠
+                  </a>
+                )}
+                {renderReorderButton()}
+              </div>
+            )
           )}
         </div>
       </div>
@@ -892,7 +930,7 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
         )}
       </div>
       {hasSearch && <p className="text-[11px] text-gray-400">当前筛选 {filteredOrders.length} 笔订单</p>}
-      <div id="d37-personal-order-results" role="tabpanel" aria-labelledby={`d37-order-tab-${statusFilter}`}>
+      <div id="d37-personal-order-results" role="tabpanel" aria-labelledby={`d37-order-tab-${statusFilter}`} className="space-y-3">
       {filteredOrders.length === 0 && (
         <div className="flex flex-col items-center py-12 text-center">
           <Package className="mb-3 h-10 w-10 text-gray-200" />
@@ -979,7 +1017,7 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
                   )}
                   {pendingCount > 0 && (
                     <span className="text-[10px] text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full">
-                      待发货{pendingCount}
+                      已付款{pendingCount}
                     </span>
                   )}
                 </div>
@@ -1834,7 +1872,15 @@ export default function MyOrders() {
   const initialTab = (requestedTab === "wallet" ? "orders" : requestedTab as TabKey) || "orders";
   const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const [notificationFocus, setNotificationFocus] = useState<{ actorId: number; orderId: number } | null>(null);
-  const focusedOrderId = notificationFocus?.actorId === user?.id ? notificationFocus?.orderId : undefined;
+  const requestedOrderId = Number(new URLSearchParams(search).get("orderId") || 0);
+  const [urlFocusOrderId, setUrlFocusOrderId] = useState<number | undefined>(
+    Number.isSafeInteger(requestedOrderId) && requestedOrderId > 0 ? requestedOrderId : undefined
+  );
+  useEffect(() => {
+    const id = Number(new URLSearchParams(search).get("orderId") || 0);
+    if (Number.isSafeInteger(id) && id > 0) setUrlFocusOrderId(id);
+  }, [search]);
+  const focusedOrderId = notificationFocus?.actorId === user?.id ? notificationFocus?.orderId : urlFocusOrderId;
   // 钱包已独立，兼容以前的收藏链接与充值回跳。
   useEffect(() => {
     if (requestedTab === "wallet") setLocation("/p/proj_hzxm2t/wallet", { replace: true });
@@ -1924,7 +1970,11 @@ export default function MyOrders() {
       {/* Tab 内容 */}
       <div className="px-4 py-4 pb-24">
         <MyBenefits />
-        {activeTab === "orders" && <OrdersTab key={`buyer-orders:${user?.id}:${focusedOrderId ?? "all"}`} focusedOrderId={focusedOrderId} onClearFocus={() => setNotificationFocus(null)} />}
+        {activeTab === "orders" && <OrdersTab key={`buyer-orders:${user?.id}:${focusedOrderId ?? "all"}`} focusedOrderId={focusedOrderId} onClearFocus={() => {
+          setNotificationFocus(null);
+          setUrlFocusOrderId(undefined);
+          setLocation("/p/proj_hzxm2t/my-orders", { replace: true });
+        }} />}
         {activeTab === "favorites" && <FavoritesTab />}
         {activeTab === "team" && showTeamTab && <TeamTab />}
         {activeTab === "aftersale" && <MyAftersaleTab key={`d05-my-cases:${user?.id}`} />}

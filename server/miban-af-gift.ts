@@ -668,8 +668,9 @@ export async function attachMibanSourceToAfOrders(orders: any[]): Promise<void> 
     const placeholders = giftOrderIds.map(() => "?").join(",");
     const [rows] = await conn.execute(
       `SELECT l.af_order_id, l.miban_order_id, l.gift_base_usdt, l.subscription_group_id,
-              m.order_no, m.recipe_name, m.product_img, m.total_price, m.created_at,
-              m.subscription_index, m.subscription_months
+              m.orderNo AS order_no, m.recipeName AS recipe_name, m.productImg AS product_img,
+              m.totalPrice AS total_price, m.createdAt AS created_at,
+              m.subscriptionIndex AS subscription_index, m.subscriptionMonths AS subscription_months
        FROM miban_af_gift_links l
        JOIN miban_orders m ON m.id = l.miban_order_id
        WHERE l.af_order_id IN (${placeholders})

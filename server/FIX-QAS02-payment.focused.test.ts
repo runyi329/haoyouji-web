@@ -73,8 +73,10 @@ function fixture() {
         if (q.includes("FROM d07_auth_versions")) return out([{ version: session.sessionVersion }]);
         if (q.includes("FROM d07_auth_devices")) return out([{ session_id: session.sessionId, user_id: "1", version: session.sessionVersion, mode: "native", target_user_id: null, parent_session_id: null, issued_at_ms: session.issuedAtMs, expires_at_ms: session.expiresAtMs, revoked_at_ms: state.revoked ? Date.now() : null }]);
         if (q.includes("FROM users")) return out(state.current ? [{ id: q.includes("CAST(id AS CHAR)") ? "1" : 1, role: "parent", balance: "10000", cny_balance: "10000", isLocked: 0, passwordHash: "QA_ONLY", name: "QA", username: "QA" }] : []);
+        if (q.includes("FROM miban_suppliers")) return out([]);
         if (q.startsWith("SELECT * FROM miban_d03_payment_requests")) return out(state.requests[p[0]] ? [state.requests[p[0]]] : []);
         if (q.startsWith("SELECT * FROM miban_d03_payment_attempts")) return out(state.attempts[p[0]] ? [state.attempts[p[0]]] : []);
+        if (q.startsWith("SELECT request_id FROM miban_d03_payment_attempts")) return out(state.attempts[p[0]] ? [{ request_id: p[0] }] : []);
         if (q.startsWith("SELECT a.request_id")) return out(Object.values(state.attempts).filter((a: any) => a.user_id === p[0] && a.request_id !== p[1] && ["pending", "rolled_back"].includes(a.state) && !state.requests[a.request_id]?.response_json).map((a: any) => ({ request_id: a.request_id })));
         if (q.startsWith("SELECT order_id,order_no")) return out(state.links.filter((l: any) => l.request_id === p[0]));
         if (q.includes("FROM miban_orders")) return out(state.orders.filter((o: any) => p.includes(o.id)));

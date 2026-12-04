@@ -497,7 +497,7 @@ export function MibanPaymentConfirmation({ payment, disabled = false, accent = "
     <div data-payment-deduction-details className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums text-gray-700">
       {deductions.length ? deductions.map((row, index) => <span key={row.assetCode} data-payment-deduction-asset={row.assetCode} className="min-w-0 break-all">
         {index > 0 && <span aria-hidden="true" className="mr-1.5 text-gray-400">+</span>}
-        {row.amount} {row.assetCode === "CNY" ? "人民币" : row.assetCode}
+        {displayCoinAmount(row.assetCode, row.amount)} {row.assetCode === "CNY" ? "人民币" : row.assetCode}
       </span>) : <span className="text-gray-500">付款信息待核验</span>}
     </div>
     <p data-payment-total-cny className="break-words text-[11px] tabular-nums" style={{ color: accent }}>合计 ≈ {displayUsdt(totalUsdt)} U · ¥{displayCny(payment.totalValueCny)}</p>

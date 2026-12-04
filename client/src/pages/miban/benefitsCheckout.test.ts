@@ -112,11 +112,18 @@ describe("all limited checkout paths and disabled guards", () => {
 });
 
 describe("compact price-area states and personal rule list", () => {
-  it("shows original amount and automatic saving, never exchange-rate explanations", () => {
+  it("shows automatic saving without original-price or mutual-exclusion explanations", () => {
     const html = summaryMarkup();
-    expect(html).toContain("商品原价 ¥200.00");
     expect(html).toContain("已自动选用：本人折扣 / 已优惠¥20.00");
+    expect(html).not.toContain("商品原价");
+    expect(html).not.toContain("优惠互斥");
     expect(html).not.toMatch(/汇率|1 U|定时|<input|<select/);
+  });
+  it("formats USDT deductions to two decimals without changing the payment amount", () => {
+    const payment = { deductions: [{ assetCode: "USDT", amount: "21.714285714285714285", cnyValue: "152" }], selectedCodes: ["USDT"], totalValueCny: "152", remainingCny: "0", usdtCnyRate: 7, refreshing: false, ready: true, canPay: true, statusMessage: "" } as unknown as MibanMixedPayment;
+    const html = renderToStaticMarkup(React.createElement(MibanPaymentConfirmation, { payment }));
+    expect(html).toContain("21.71 USDT");
+    expect(html).not.toContain("21.714285714285714285");
   });
   it("keeps the previous real net quote and fixed row height while loading or error, error includes retry", () => {
     for (const override of [{ loading: true }, { error: "优惠报价读取失败，请重试" }]) {

@@ -33,7 +33,7 @@ const BUY_PRICE_OPTIONS: Record<string, number[]> = {
 // 委卖价格档位（高于市价，止盈用）
 const SELL_PRICE_OPTIONS: Record<string, number[]> = {
   BTC: [100000, 99000, 98000, 97000, 96000, 95000, 94000, 93000, 92000, 91000, 90000, 89000, 88000, 87000, 86000, 85000, 84000, 83000, 82000, 81000, 80000, 79000, 78000, 77000, 76000, 75000],
-  ETH: [5000, 4900, 4800, 4700, 4600, 4500, 4400, 4300, 4200, 4100, 4000, 3900, 3800, 3700, 3600, 3500, 3400, 3300, 3200, 3100, 3000, 2900, 2800, 2700, 2600, 2500, 2400, 2300],
+  ETH: [5000, 4900, 4800, 4700, 4600, 4500, 4400, 4300, 4200, 4100, 4000, 3900, 3800, 3700, 3600, 3500, 3400, 3300, 3200, 3100, 3000, 2900, 2800, 2700, 2600, 2500, 2400, 2300, 2200, 2100, 2000],
   SOL: [150, 145, 140, 135, 130, 125, 120, 115, 110, 105, 100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50],
 };
 
@@ -1436,6 +1436,12 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
   const orderUtils = trpc.useUtils();
   // 每分钟刷新一次详情中的委托时长与累计预估收益；实时行情查询仍保持原有3秒刷新。
   const [advancedDetailNowMs, setAdvancedDetailNowMs] = useState(() => Date.now());
+  const [showMibanSource, setShowMibanSource] = useState(false);
+  const [mibanInfoOpen, setMibanInfoOpen] = useState(false);
+  const [mibanFeeOpen, setMibanFeeOpen] = useState(false);
+  const { data: detailMe } = trpc.auth.me.useQuery();
+  const mibanOrdererName = order.userName || order.userUsername || order.username
+    || (detailMe as any)?.name || (detailMe as any)?.username || '--';
   useEffect(() => {
     const timer = window.setInterval(() => setAdvancedDetailNowMs(Date.now()), 60_000);
     return () => window.clearInterval(timer);
@@ -1491,66 +1497,242 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
   if (order.orderType === '米单') {
     const mibanSource = (order as any).mibanSource as {
       orderNo?: string; productName?: string; productImage?: string; purchaseCny?: number;
-      purchaseAt?: string | null; orderCount?: number; isAnnual?: boolean;
+      purchaseAt?: string | null; orderCount?: number; isAnnual?: boolean; mibanOrderIds?: number[];
     } | null;
     const purchaseCny = Number(mibanSource?.purchaseCny || 0);
+    // afGetOrders 的 createdAt 是北京时间原始字符串（无时区）；米伴 purchaseAt 是 ISO(UTC)。
+    const formatTradeTime = (value: any): string => {
+      if (!value) return "--";
+      const raw = String(value);
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+      if (m && !/(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+        return `${m[1]}年${Number(m[2])}月${Number(m[3])}日 ${m[4]}:${m[5]}`;
+      }
+      const dt = new Date(raw);
+      if (Number.isNaN(dt.getTime())) return raw;
+      return new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai", year: "numeric", month: "long", day: "numeric",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      }).format(dt);
+    };
+    const tradeTimeLabel = formatTradeTime(order.createdAt);
+    const purchaseTimeLabel = formatTradeTime(mibanSource?.purchaseAt);
     return (
-      <div className="mt-2 rounded-xl p-3 space-y-2 text-[13px]" style={{ backgroundColor: '#FFFFFF', border: '1px solid #E0E8FF', boxShadow: '0 2px 8px rgba(26,86,219,0.06)' }}>
-        <div className="flex justify-between items-center">
-          <span className="text-[#9CA3AF]">订单类型</span>
-          <span className="text-[#1E293B] font-medium">
-            <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold mr-1.5" style={{ backgroundColor: '#FDF2F8', color: '#BE185D' }}>米单</span>
-            <span style={{ color: order.sellStatus === 'sold' ? '#6B7280' : order.status === 'completed' ? '#0EA56A' : '#94A3B8' }}>
-              {order.sellStatus === 'sold' ? '已卖出' : order.sellStatus === 'selling' ? '委卖中' : order.status === 'completed' ? '持仓中' : '已撤单'}
-            </span>
-          </span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-[#9CA3AF]">成交价</span>
-          <span className="text-[#1E293B]">{parseFloat(order.limitPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT</span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-[#9CA3AF]">持仓数量</span>
-          <span className="text-[#1E293B] font-medium">{formatCoinQty(parseFloat(order.quantity), order.coin)} {order.coin}</span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-[#9CA3AF]">赠送金额</span>
-          <span className="font-semibold" style={{ color: '#BE185D' }}>{parseFloat(order.amount).toFixed(2)} USDT</span>
-        </div>
-        {order.sellStatus === 'sold' && order.sellPrice && (
-          <div className="flex justify-between items-center">
-            <span className="text-[#9CA3AF]">卖出价</span>
-            <span className="text-[#EF4444] font-medium">{parseFloat(order.sellPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT</span>
-          </div>
-        )}
-        {mibanSource?.orderNo && (
-          <div className="rounded-lg px-3 py-2.5" style={{ backgroundColor: '#FFF7FB', border: '1px solid #FBCFE8' }}>
-            <div className="text-[11px] mb-2" style={{ color: '#9D174D' }}>
-              来自米伴订单{mibanSource.isAnnual ? `（年单 · 共${mibanSource.orderCount || 1}笔）` : ''}
+      <>
+      {(() => {
+        const qty = parseFloat(order.quantity);
+        const cost = parseFloat(order.amount);
+        const buyPrice = parseFloat(order.limitPrice);
+        const sellPrice = order.sellPrice ? parseFloat(order.sellPrice) : 0;
+        const statusLabel = order.sellStatus === 'sold' ? '已卖出' : order.sellStatus === 'selling' ? '委卖中' : order.status === 'completed' ? '持仓中' : '已撤单';
+        const statusColor = order.sellStatus === 'sold' ? '#6B7280' : order.status === 'completed' ? '#0EA56A' : '#94A3B8';
+        const feeEndDate = order.sellStatus === 'sold' && order.sellConfirmedAt ? new Date(order.sellConfirmedAt) : new Date();
+        const feeStartDate = feeStartAt ? new Date(feeStartAt) : null;
+        const feeStartDay = feeStartDate ? new Date(feeStartDate.getFullYear(), feeStartDate.getMonth(), feeStartDate.getDate()) : null;
+        const feeEndDay = new Date(feeEndDate.getFullYear(), feeEndDate.getMonth(), feeEndDate.getDate());
+        const holdDays = feeStartDay ? Math.max(1, Math.floor((feeEndDay.getTime() - feeStartDay.getTime()) / 86400000) + 1) : 0;
+        const dailyFee = cost * 0.16 / 365;
+        const managementFee = dailyFee * holdDays;
+        const prepaidFee = Math.max(0, parseFloat(String((order as any).prepaidFee || 0)) || 0);
+        const dueManagementFee = Math.max(0, managementFee - prepaidFee);
+        const sellRefPrice = sellPrice > 0 ? sellPrice : Number(livePrice || 0);
+        const handlingFee = cost * 0.001 + qty * sellRefPrice * 0.001;
+        const grossProfit = sellPrice > 0 ? Math.max(0, (sellPrice - buyPrice) * qty) : 0;
+        const netReturn = Math.max(0, grossProfit - dueManagementFee - handlingFee);
+        const fmtDay = (d: Date | null) => d ? `${d.getMonth() + 1}月${d.getDate()}日` : '--';
+        const buyDayMatch = String(order.createdAt || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        const buyDayLabel = buyDayMatch ? `${Number(buyDayMatch[2])}月${Number(buyDayMatch[3])}日` : '';
+        const isSold = order.sellStatus === 'sold' && sellPrice > 0;
+        return (
+          <div className="mt-2 rounded-xl overflow-hidden text-[13px]" style={{ backgroundColor: '#FFFFFF', border: '1px solid #E5E7EB' }}>
+            {/* 订单数据（固定展开） */}
+            <div className="px-3 py-3 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-bold" style={{ color: '#E53935' }}>订单数据</span>
+                <span className="inline-flex items-center rounded-[2px] px-1.5 py-0.5 text-[10px] font-medium leading-none text-white" style={{ backgroundColor: '#BE185D' }}>米单</span>
+                <span className="inline-flex items-center rounded-[2px] px-1.5 py-0.5 text-[10px] font-medium leading-none text-white" style={{ backgroundColor: '#374151' }}>{order.coin}</span>
+                <span className="inline-flex items-center rounded-[2px] px-1.5 py-0.5 text-[10px] font-medium leading-none text-white" style={{ backgroundColor: statusColor }}>{statusLabel}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="shrink-0" style={{ color: '#111827' }}>米伴实付</span>
+                <span className="font-medium" style={{ color: '#111827' }}>¥{purchaseCny.toFixed(2)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="shrink-0" style={{ color: '#111827' }}>赠送价值</span>
+                <span className="font-medium" style={{ color: '#111827' }}>{cost.toFixed(2)} u</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="shrink-0" style={{ color: '#111827' }}>买入价{buyDayLabel && <span className="ml-1 text-[10px]" style={{ color: '#9CA3AF' }}>{buyDayLabel}</span>}</span>
+                <span className="font-medium" style={{ color: '#111827' }}>{buyPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })} u</span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="shrink-0" style={{ color: '#111827' }}>数量</span>
+                <span className="flex shrink-0 items-baseline gap-1 font-medium" style={{ color: '#111827' }}>
+                  <span className="whitespace-nowrap font-normal text-[11px]" style={{ color: '#9CA3AF' }}>{cost.toFixed(2)} ÷ {buyPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })} =</span>
+                  <span>{order.coin === 'ETH' ? qty.toFixed(4) : formatCoinQty(qty, order.coin)} {order.coin}</span>
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="shrink-0" style={{ color: '#111827' }}>开仓时间</span>
+                <span className="font-medium" style={{ color: '#111827' }}>{tradeTimeLabel}</span>
+              </div>
+              {livePrice > 0 && !isSold && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="shrink-0" style={{ color: '#111827' }}>当前价格</span>
+                  <span className="font-medium" style={{ color: Number(livePrice) >= buyPrice ? '#EF4444' : '#0EA56A' }}>{Number(livePrice).toLocaleString('en-US', { maximumFractionDigits: 2 })} u</span>
+                </div>
+              )}
+              {isSold && (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>卖出价</span>
+                    <span className="font-medium" style={{ color: '#EF4444' }}>{sellPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })} u</span>
+                  </div>
+                  {order.sellConfirmedAt && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="shrink-0" style={{ color: '#111827' }}>卖出时间</span>
+                      <span style={{ color: '#6B7280' }}>{formatTradeTime(order.sellConfirmedAt)}</span>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
-            <div className="flex items-center gap-2.5">
+
+            {/* 订单信息（含订单来源与订单号，默认收起） */}
+            <div className="border-t px-3 py-2.5" style={{ borderColor: '#E5E7EB' }}>
+              <button type="button" onClick={() => setMibanInfoOpen(v => !v)} aria-expanded={mibanInfoOpen} className="flex w-full items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: '#E53935' }}>
+                  订单信息
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mibanInfoOpen ? '' : '-rotate-90'}`} />
+                </span>
+                {!mibanInfoOpen && <span className="min-w-0 truncate text-right text-[11px] font-medium" style={{ color: '#111827' }}>{mibanSource?.productName || '米伴订单'}</span>}
+              </button>
+              {mibanInfoOpen && (
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="inline-flex shrink-0 items-center rounded-[2px] px-1.5 py-0.5 text-[10px] font-medium leading-none text-white" style={{ backgroundColor: '#BE185D' }}>来源</span>
+                      <button type="button" onClick={() => setShowMibanSource(true)} className="min-w-0 truncate text-left font-medium underline decoration-dotted underline-offset-2" style={{ color: '#BE185D' }}>
+                        {mibanSource?.productName || '米伴商品'}
+                      </button>
+                    </span>
+                    <span className="shrink-0 font-medium" style={{ color: '#111827' }}>{cost.toFixed(2)} u</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>下单人</span>
+                    <span className="min-w-0 truncate text-right font-medium" style={{ color: '#374151' }}>{mibanOrdererName}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>下单时间</span>
+                    <span style={{ color: '#374151' }}>{purchaseTimeLabel}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>本单编号</span>
+                    <span className="font-mono" style={{ color: '#374151' }}>{orderNo}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>米伴订单编号</span>
+                    <span className="min-w-0 truncate font-mono" style={{ color: '#374151' }}>{mibanSource?.orderNo || '--'}</span>
+                  </div>
+                  <button type="button" onClick={() => setShowMibanSource(true)} className="w-full rounded-lg py-1.5 text-[11px] font-semibold" style={{ backgroundColor: '#FDF2F8', color: '#BE185D' }}>
+                    查看米伴订单详情 →
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 管理费（默认收起，覆盖原结算明细） */}
+            <div className="border-t px-3 py-2.5" style={{ borderColor: '#E5E7EB' }}>
+              <button type="button" onClick={() => setMibanFeeOpen(v => !v)} aria-expanded={mibanFeeOpen} className="flex w-full items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: '#E53935' }}>
+                  管理费
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${mibanFeeOpen ? '' : '-rotate-90'}`} />
+                </span>
+                {!mibanFeeOpen && <span className="shrink-0 text-[11px]" style={{ color: '#6B7280' }}>{fmtDay(feeStartDay)}至{fmtDay(feeEndDay)}，共{holdDays}天</span>}
+              </button>
+              {mibanFeeOpen && (
+                <div className="mt-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>计费区间</span>
+                    <span className="font-medium" style={{ color: '#111827' }}>{fmtDay(feeStartDay)}至{fmtDay(feeEndDay)}，共{holdDays}天</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>每日费用</span>
+                    <span className="flex shrink-0 items-baseline gap-1 font-medium" style={{ color: '#111827' }}>
+                      <span className="whitespace-nowrap font-normal text-[11px]" style={{ color: '#9CA3AF' }}>{cost.toFixed(2)} × 年化16% ÷ 365 =</span>
+                      <span>{dailyFee.toFixed(2)} u</span>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>手续费</span>
+                    <span className="flex shrink-0 items-baseline gap-1 font-medium" style={{ color: '#111827' }}>
+                      <span className="whitespace-nowrap font-normal text-[11px]" style={{ color: '#9CA3AF' }}>买入0.1% + 卖出0.1% =</span>
+                      <span>{handlingFee.toFixed(2)} u</span>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="shrink-0" style={{ color: '#111827' }}>{isSold ? '已扣管理费' : '应付管理费'}</span>
+                    <span className="font-medium" style={{ color: '#111827' }}>{dueManagementFee.toFixed(2)} u</span>
+                  </div>
+                  {isSold && (
+                    <>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="shrink-0" style={{ color: '#111827' }}>收益</span>
+                        <span className="font-semibold" style={{ color: '#0EA56A' }}>+{grossProfit.toFixed(2)} u</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 border-t pt-2" style={{ borderColor: '#E5E7EB' }}>
+                        <span className="font-semibold" style={{ color: '#111827' }}>净收益<span className="ml-1 text-[10px] font-normal" style={{ color: '#9CA3AF' }}>（本金不返）</span></span>
+                        <span className="text-base font-bold" style={{ color: '#0EA56A' }}>+{netReturn.toFixed(2)} u</span>
+                      </div>
+                    </>
+                  )}
+                  {!isSold && (
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t pt-2" style={{ borderColor: '#E5E7EB' }}>
+                      <span style={{ color: '#111827' }}>应付费用</span>
+                      <span className="ml-auto text-right" style={{ color: '#9CA3AF' }}>
+                        管理费 {dueManagementFee.toFixed(2)} u + 手续费 {handlingFee.toFixed(2)} u =
+                        <span className="ml-1 font-medium" style={{ color: '#111827' }}>{(dueManagementFee + handlingFee).toFixed(2)} u</span>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+      {showMibanSource && mibanSource && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }} onClick={() => setShowMibanSource(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-sm font-bold" style={{ color: '#1E293B' }}>米伴订单详情</span>
+              <button type="button" onClick={() => setShowMibanSource(false)} className="text-[#9CA3AF] text-xl leading-none px-1">×</button>
+            </div>
+            <div className="flex gap-3">
               {mibanSource.productImage ? (
-                <img src={mibanSource.productImage} alt="" className="w-11 h-11 rounded-lg object-cover shrink-0" style={{ border: '1px solid #F9D5E5' }} />
+                <img src={mibanSource.productImage} alt="" className="w-20 h-20 rounded-xl object-cover shrink-0" style={{ border: '1px solid #F9D5E5' }} />
               ) : (
-                <div className="w-11 h-11 rounded-lg shrink-0 flex items-center justify-center text-[10px]" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>米伴</div>
+                <div className="w-20 h-20 rounded-xl shrink-0 flex items-center justify-center text-xs" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>米伴</div>
               )}
               <div className="min-w-0">
-                <div className="font-mono text-[12px] text-[#1E293B] break-all">{mibanSource.orderNo}</div>
-                <div className="text-[11px] text-[#64748B] truncate">{mibanSource.productName || '米伴商品'}</div>
-                <div className="text-[11px] text-[#64748B]">
-                  {mibanSource.purchaseAt ? formatOrderDateTime(mibanSource.purchaseAt) : '--'}
-                  <span className="mx-1">·</span>
-                  {mibanSource.isAnnual ? '年单 ' : ''}{purchaseCny.toFixed(2)} 元
-                </div>
+                <div className="text-[13px] font-medium" style={{ color: '#1E293B' }}>{mibanSource.productName || '米伴商品'}</div>
+                <div className="mt-1 font-mono text-[12px] break-all" style={{ color: '#64748B' }}>{mibanSource.orderNo}</div>
+                <div className="mt-1 text-[11px]" style={{ color: '#64748B' }}>{purchaseTimeLabel}</div>
+                {mibanSource.isAnnual && <div className="mt-1 text-[11px]" style={{ color: '#BE185D' }}>年单 · 共{mibanSource.orderCount || 1}笔</div>}
               </div>
             </div>
+            <div className="mt-3 space-y-1.5 text-[13px]">
+              <div className="flex justify-between"><span className="text-[#9CA3AF]">下单人</span><span className="font-medium" style={{ color: '#1E293B' }}>{mibanOrdererName}</span></div>
+              <div className="flex justify-between"><span className="text-[#9CA3AF]">实付金额</span><span className="font-semibold" style={{ color: '#1E293B' }}>{purchaseCny.toFixed(2)} 元</span></div>
+              <div className="flex justify-between"><span className="text-[#9CA3AF]">赠送米单</span><span className="font-semibold" style={{ color: '#BE185D' }}>{parseFloat(order.amount).toFixed(2)} u</span></div>
+            </div>
+            {Array.isArray(mibanSource.mibanOrderIds) && mibanSource.mibanOrderIds.length > 0 && (
+              <a href={`/p/proj_hzxm2t/my-orders?orderId=${mibanSource.mibanOrderIds[0]}&tab=orders`} className="mt-3 block w-full rounded-xl py-2 text-center text-[13px] font-semibold text-white" style={{ backgroundColor: '#BE185D' }}>查看米伴订单 →</a>
+            )}
           </div>
-        )}
-        <div className="flex justify-between items-center">
-          <span className="text-[#9CA3AF]">订单编号</span>
-          <span className="font-mono text-[12px] text-[#64748B] tracking-wide">{orderNo}</span>
         </div>
-      </div>
+      )}
+      </>
     );
   }
 
@@ -2446,6 +2628,11 @@ export default function CryptoPrediction() {
   const [contractCoinFilter, setContractCoinFilter] = useState<'all'|'BTC'|'ETH'|'SOL'>('all');
   // 米伴活动订单可与状态、币种叠加；从米伴结算页带 miban=1 进入时默认开启。
   const [contractActivityFilter, setContractActivityFilter] = useState<boolean>(() => urlParams.get('miban') === '1');
+  // 从米伴订单页“优惠”进入：只聚焦该米伴订单对应的米单，并自动展开详情。
+  const [mibanFocusOrderId, setMibanFocusOrderId] = useState<number | null>(() => {
+    const raw = Number(urlParams.get('mibanOrderId'));
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  });
 
   // 委托交易面板状态
   const [orderSide, setOrderSide] = useState<"buy" | "sell" | "advanced">("buy");
@@ -2648,6 +2835,11 @@ export default function CryptoPrediction() {
   const sortedOrders = useMemo(() => {
     // 先按状态和币种过滤
     const arr = orders.filter((o: any) => {
+      // 米伴聚焦：只保留来源为该米伴订单的米单，忽略状态/币种筛选。
+      if (mibanFocusOrderId) {
+        const ids = Array.isArray(o.mibanSource?.mibanOrderIds) ? o.mibanSource.mibanOrderIds : [];
+        return ids.map(Number).includes(mibanFocusOrderId);
+      }
       const statusMatch = contractStatusFilter === 'all' ? true
         : contractStatusFilter === 'pending' ? (o.status === 'pending' && !o.sellStatus)
         : contractStatusFilter === 'holding' ? (o.status === 'completed' && (!o.sellStatus || o.sellStatus === 'sell_cancelled'))
@@ -2674,7 +2866,30 @@ export default function CryptoPrediction() {
       return 0;
     });
     return arr;
-  }, [orders, orderSortKey, orderSortDir, contractStatusFilter, contractCoinFilter, contractActivityFilter]);
+  }, [orders, orderSortKey, orderSortDir, contractStatusFilter, contractCoinFilter, contractActivityFilter, mibanFocusOrderId]);
+  // 聚焦米单时自动展开一次订单详情（用户手动关闭后不再自动弹开）。
+  const mibanFocusOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!mibanFocusOrderId || mibanFocusOpenedRef.current) return;
+    const target = orders.find((o: any) =>
+      (Array.isArray(o.mibanSource?.mibanOrderIds) ? o.mibanSource.mibanOrderIds : []).map(Number).includes(mibanFocusOrderId)
+    );
+    if (target) {
+      setOrderDetailId(target.id);
+      mibanFocusOpenedRef.current = true;
+    }
+  }, [mibanFocusOrderId, orders]);
+  // 退出米伴聚焦（不显示提示条；用户点击任意筛选时自动恢复全部订单）。
+  const clearMibanFocus = () => {
+    if (!mibanFocusOrderId) return;
+    setMibanFocusOrderId(null);
+    setOrderDetailId(null);
+    mibanFocusOpenedRef.current = false;
+    const params = new URLSearchParams(window.location.search);
+    params.delete('mibanOrderId');
+    const qs = params.toString();
+    setLocation(`/ledger/${ledgerId}/crypto-prediction${qs ? '?' + qs : ''}`);
+  };
   const handleOrderSort = (key: typeof orderSortKey) => {
     if (orderSortKey === key) {
       setOrderSortDir(prev => prev === 'desc' ? 'asc' : 'desc');
@@ -3034,6 +3249,9 @@ export default function CryptoPrediction() {
                     ) : (
                       <>
                         <option value="">选择价格</option>
+                        {orderPrice && !(SELL_PRICE_OPTIONS[coin.name] || []).map(String).includes(orderPrice) && (
+                          <option value={orderPrice}>平均成本· {Number(orderPrice).toLocaleString('en-US', { maximumFractionDigits: 2 })} u</option>
+                        )}
                         {(SELL_PRICE_OPTIONS[coin.name] || []).map((p) => (
                           <option key={p} value={p.toString()}>{p.toLocaleString()} USDT</option>
                         ))}
@@ -3494,18 +3712,25 @@ export default function CryptoPrediction() {
                   { type: 'coin', key: 'BTC', label: 'BTC' },
                   { type: 'coin', key: 'ETH', label: 'ETH' },
                   { type: 'coin', key: 'SOL', label: 'SOL' },
-                ] as const).map(({ type, key, label }) => {
+                ] as const).filter(({ type, key }) => !((mibanFocusOrderId || contractActivityFilter) && type === 'coin' && (key === 'BTC' || key === 'SOL'))).map(({ type, key, label }) => {
                   const isActive = type === 'status'
                     ? contractStatusFilter === key
                     : contractCoinFilter === (key as any);
+                  // 米伴活动开启后为排他筛选：仅“全部 / 已卖出”可叠加，币种筛选禁用。
+                  const isExclusiveDisabled = contractActivityFilter
+                    && ((type === 'status' && key !== 'all' && key !== 'sold') || type === 'coin');
                   return (
                     <button
                       key={`${type}-${key}`}
-                      onClick={() => type === 'status'
-                        ? setContractStatusFilter(key as any)
-                        : setContractCoinFilter(key as any)}
-                      className="px-2.5 py-1 text-xs font-medium transition-all"
-                      style={isActive
+                      disabled={isExclusiveDisabled}
+                      onClick={() => {
+                        if (isExclusiveDisabled) return;
+                        clearMibanFocus();
+                        if (type === 'status') setContractStatusFilter(key as any);
+                        else setContractCoinFilter(key as any);
+                      }}
+                      className={`px-2.5 py-1 text-xs font-medium transition-all ${isExclusiveDisabled ? 'cursor-not-allowed opacity-40' : ''}`}
+                      style={isActive && !isExclusiveDisabled
                         ? { background: '#1A56DB', color: '#fff', borderRadius: 4 }
                         : { background: '#F0F4FF', color: '#6B7A9A', borderRadius: 4, border: '1px solid #D0DBFF' }}
                     >
@@ -3516,15 +3741,82 @@ export default function CryptoPrediction() {
                 <button
                   type="button"
                   aria-pressed={contractActivityFilter}
-                  onClick={() => setContractActivityFilter(prev => !prev)}
+                  onClick={() => {
+                    clearMibanFocus();
+                    setContractActivityFilter(prev => {
+                      const next = !prev;
+                      if (next) {
+                        // 只允许与“全部 / 已卖出”叠加，开启时重置其他筛选。
+                        setContractStatusFilter(cur => (cur === 'sold' ? cur : 'all'));
+                        setContractCoinFilter('all');
+                      }
+                      return next;
+                    });
+                  }}
                   className="px-2.5 py-1 text-xs font-medium transition-all"
                   style={contractActivityFilter
                     ? { background: '#5B47C9', color: '#fff', borderRadius: 4 }
                     : { background: '#F5F3FF', color: '#6B5A9A', borderRadius: 4, border: '1px solid #D9CCFF' }}
                 >
-                  米伴活动
+                  米单
                 </button>
               </div>
+              {contractActivityFilter && !ordersLoading && (() => {
+                const list = sortedOrders.filter((o: any) => o.orderType === '米单');
+                if (list.length === 0) return null;
+                const totalQty = list.reduce((sum: number, o: any) => sum + Number(o.quantity || 0), 0);
+                const totalAmount = list.reduce((sum: number, o: any) => sum + Number(o.amount || 0), 0);
+                const avgCost = totalQty > 0 ? totalAmount / totalQty : 0;
+                const sellableList = orders.filter((o: any) => o.orderType === '米单' && o.status === 'completed'
+                  && o.sellStatus !== 'selling' && o.sellStatus !== 'sold');
+                const sellableQty = sellableList.reduce((sum: number, o: any) => sum + Number(o.quantity || 0), 0);
+                const sellableAmount = sellableList.reduce((sum: number, o: any) => sum + Number(o.amount || 0), 0);
+                const sellableAvg = sellableQty > 0 ? sellableAmount / sellableQty : avgCost;
+                const marketPrice = Number((cryptoPrices as any)?.ETH || 0);
+                const avgColor = marketPrice > avgCost ? '#EF4444' : marketPrice < avgCost ? '#0EA56A' : '#BE185D';
+                return (
+                  <div className="mb-3 rounded-xl px-3.5 py-3" style={{ background: '#FFF7FB', border: '1px solid #FBCFE8' }}>
+                    <div className="flex items-center justify-between mb-2.5">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-sm font-bold" style={{ color: '#9D174D' }}>米单汇总</span>
+                        <span className="text-[11px]" style={{ color: '#BE185D' }}>共 {list.length} 单</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (sellableList.length === 0) { toast.error('暂无可委卖的米单'); return; }
+                          setShowOrderForm(true);
+                          setOrderSide('sell');
+                          setOrderAmount('');
+                          setSliderPct(0);
+                          setCoinKey('ETH');
+                          setOrderPrice(sellableAvg.toFixed(2));
+                          setSelectedSellOrderIds(new Set(sellableList.map((o: any) => o.id)));
+                          toast.success(`已选中 ${sellableList.length} 笔米单`, { description: `委托价 ${sellableAvg.toFixed(2)} u，请确认委托` });
+                        }}
+                        className="rounded-full px-3 py-1 text-[11px] font-semibold text-white active:opacity-80"
+                        style={{ backgroundColor: '#EF4444' }}
+                      >
+                        一键委卖
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 divide-x divide-[#F9D5E5]">
+                      <div className="text-center px-1">
+                        <div className="text-[11px] mb-1" style={{ color: '#9CA3AF' }}>总数量</div>
+                        <div className="text-sm font-semibold" style={{ color: '#1E293B' }}>{totalQty.toFixed(4)} <span className="text-[11px]">ETH</span></div>
+                      </div>
+                      <div className="text-center px-1">
+                        <div className="text-[11px] mb-1" style={{ color: '#9CA3AF' }}>总金额</div>
+                        <div className="text-sm font-semibold" style={{ color: '#1E293B' }}>{totalAmount.toFixed(2)} <span className="text-[11px]">u</span></div>
+                      </div>
+                      <div className="text-center px-1">
+                        <div className="text-[11px] mb-1" style={{ color: '#9CA3AF' }}>平均成本</div>
+                        <div className="text-sm font-bold" style={{ color: avgColor }}>{avgCost.toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-[11px]">u</span></div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="flex justify-between items-center mb-2">
                 <span className="text-sm font-semibold" style={{ color: '#1A2340' }}>
                   {`当前订单${!ordersLoading && sortedOrders.length > 0 ? `（${sortedOrders.length}单）` : ''}`}
@@ -3543,7 +3835,7 @@ export default function CryptoPrediction() {
               ) : orders.length === 0 ? (
                 <div className="text-center py-5 text-gray-500 text-xs">暂无委托记录</div>
               ) : sortedOrders.length === 0 ? (
-                <div className="text-center py-5 text-gray-500 text-xs">{contractActivityFilter ? '暂无米伴活动订单' : '暂无符合条件的订单'}</div>
+                <div className="text-center py-5 text-gray-500 text-xs">{mibanFocusOrderId ? '未找到对应的米单' : contractActivityFilter ? '暂无米单' : '暂无符合条件的订单'}</div>
               ) : (
                 <div>
                   {/* 表头+数据行合并为同一个 table，列宽自动对齐 */}
@@ -3557,7 +3849,7 @@ export default function CryptoPrediction() {
                           <button onClick={() => handleOrderSort('coin')} className="flex items-center gap-0.5 mx-auto">币 {orderSortKey === 'coin' ? (orderSortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />) : <ChevronsUpDown className="w-3 h-3 opacity-40" />}</button>
                         </th>
                         <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>类型</th>
-                        <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>档</th>
+                        <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>{mibanFocusOrderId || contractActivityFilter ? '成本' : '档'}</th>
                         <th className="text-right pb-1.5 px-2" style={{ color: orderSortKey === 'amount' ? '#2563EB' : '#9CA3AF', fontWeight: orderSortKey === 'amount' ? 600 : 400, whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>
                           <button onClick={() => handleOrderSort('amount')} className="flex items-center gap-0.5 ml-auto">数量 {orderSortKey === 'amount' ? (orderSortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />) : <ChevronsUpDown className="w-3 h-3 opacity-40" />}</button>
                         </th>
@@ -3623,8 +3915,14 @@ export default function CryptoPrediction() {
                             <td className="py-2 px-1 text-center" style={{ whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF', verticalAlign: 'middle' }}>
                               {(() => {
                                 if (order.status !== 'completed') return null;
-                                // 米单不参与收益权档位，档位列留空
-                                if ((order as any).orderType === '米单') return null;
+                                // 米单不参与收益权档位，成本列显示买入价。
+                                if ((order as any).orderType === '米单') {
+                                  const costPrice = parseFloat(order.limitPrice);
+                                  const marketPrice = Number((cryptoPrices as any)?.[order.coin] || 0);
+                                  // 现价高于成本显示红色，低于成本显示绿色。
+                                  const costColor = marketPrice > costPrice ? '#EF4444' : marketPrice < costPrice ? '#0EA56A' : '#BE185D';
+                                  return <span className="font-bold text-[11px]" style={{ color: costColor }}>{costPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>;
+                                }
                                 // 线性模式显示L
                                 if ((order as any).tierMode === 'linear') {
                                   return <span className="font-bold text-[11px]" style={{ color: '#3B82F6' }}>L</span>;
@@ -3641,6 +3939,7 @@ export default function CryptoPrediction() {
                               <span className="tabular-nums" style={{ color: (order as any).sellStatus === 'sold' ? '#9CA3AF' : '#1A2340' }}>
                                 {(() => {
                                   const q = parseFloat(order.quantity);
+                                  if ((order as any).orderType === '米单') return q.toFixed(4);
                                   if ((order as any).coin === 'ETH') return q.toFixed(2);
                                   if (q === 0) return '0';
                                   const intDigits = Math.max(1, Math.floor(Math.abs(q)).toString().length);
@@ -3698,18 +3997,25 @@ export default function CryptoPrediction() {
                 const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || o.orderType === '米单'));
                 const activeFeeOrders = feeOrders.filter((o: any) => o.sellStatus !== 'sold');
                 if (activeFeeOrders.length === 0) return null;
-                let totalFee = 0;
+                let totalManagementFee = 0;
+                let totalHandlingFee = 0;
                 activeFeeOrders.forEach((o: any) => {
                   const amount = parseFloat(o.amount);
+                  const isMiban = o.orderType === '米单';
                   const tradeValue = o.isGift ? amount : amount * orderMultiplier;
-                  const dailyFee = tradeValue / 0.75 * 0.12 / 365;
+                  const dailyFee = isMiban ? amount * 0.16 / 365 : tradeValue / 0.75 * 0.12 / 365;
                   const feeStartAt = getAfManagementFeeStartAt(o);
                   const startDate = feeStartAt ? new Date(feeStartAt) : null;
                   const startDay = startDate ? new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate()) : null;
                   const endDay = new Date(); endDay.setHours(0,0,0,0);
                   const holdDays = !startDay ? 0 : Math.max(1, Math.floor((endDay.getTime() - startDay.getTime()) / (1000*60*60*24)) + 1);
-                  totalFee += startDay ? dailyFee * holdDays : 0;
+                  totalManagementFee += startDay ? dailyFee * holdDays : 0;
+                  if (isMiban) {
+                    const qty = parseFloat(String(o.quantity || '0'));
+                    totalHandlingFee += amount * 0.001 + qty * Number(cryptoPrices?.[o.coin] || 0) * 0.001;
+                  }
                 });
+                const totalFee = totalManagementFee + totalHandlingFee;
                 return (
                   <button
                     onClick={() => setShowFeeModal(true)}
@@ -3717,6 +4023,7 @@ export default function CryptoPrediction() {
                     style={{ borderTop: '1px dashed #CBD5E1' }}
                   >
                     <span className="text-xs" style={{ color: '#9CA3AF' }}>管理费明细</span>
+                    <span className="text-xs font-semibold" style={{ color: '#1A56DB' }}>{totalFee.toFixed(2)}u</span>
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 3L7.5 6L4.5 9" stroke="#9CA3AF" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
                   </button>
                 );
@@ -3726,14 +4033,18 @@ export default function CryptoPrediction() {
                 const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || o.orderType === '米单') && o.sellStatus !== 'sold');
                 const feeItems = feeOrders.map((o: any) => {
                   const amount = parseFloat(o.amount);
+                  const isMiban = o.orderType === '米单';
                   const tradeValue = o.isGift ? amount : amount * orderMultiplier;
-                  const dailyFee = tradeValue / 0.75 * 0.12 / 365;
+                  const dailyFee = isMiban ? amount * 0.16 / 365 : tradeValue / 0.75 * 0.12 / 365;
                   const feeStartAt = getAfManagementFeeStartAt(o);
                   const startDate = feeStartAt ? new Date(feeStartAt) : null;
                   const startDay = startDate ? new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate()) : null;
                   const endDay = new Date(); endDay.setHours(0,0,0,0);
                   const holdDays = !startDay ? 0 : Math.max(1, Math.floor((endDay.getTime() - startDay.getTime()) / (1000*60*60*24)) + 1);
                   const fee = startDay ? dailyFee * holdDays : 0;
+                  const qty = parseFloat(String(o.quantity || '0'));
+                  const sellRefPrice = Number(cryptoPrices?.[o.coin] || 0);
+                  const handlingFee = isMiban ? amount * 0.001 + qty * sellRefPrice * 0.001 : 0;
                   const dateStr = (() => {
                     if (!startDate) return o.status === 'pending' ? '成交后开始计费' : '成交时间待核对';
                     const d = startDate;
@@ -3741,9 +4052,11 @@ export default function CryptoPrediction() {
                   })();
                   const showFulfillmentFeeStart = o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || !feeStartAt
                     || new Date(feeStartAt).getTime() !== new Date(o.createdAt).getTime();
-                  return { id: o.id, coin: o.coin, amount, dateStr, holdDays, dailyFee, fee, showFulfillmentFeeStart };
+                  return { id: o.id, coin: o.coin, amount, dateStr, holdDays, dailyFee, fee, handlingFee, isMiban, showFulfillmentFeeStart };
                 });
-                const totalFee = feeItems.reduce((s: number, i: any) => s + i.fee, 0);
+                const totalManagementFee = feeItems.reduce((s: number, i: any) => s + i.fee, 0);
+                const totalHandlingFee = feeItems.reduce((s: number, i: any) => s + i.handlingFee, 0);
+                const totalFee = totalManagementFee + totalHandlingFee;
                 return (
                   <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }} onClick={() => setShowFeeModal(false)}>
                     <div className="w-full max-w-md rounded-t-3xl pb-8 pt-5 px-5" style={{ backgroundColor: '#FAFBFF', boxShadow: '0 -4px 32px rgba(26,86,219,0.12)' }} onClick={(e: React.MouseEvent) => e.stopPropagation()}>
@@ -3752,7 +4065,7 @@ export default function CryptoPrediction() {
                       {/* 标题 */}
                       <div className="text-center mb-4">
                         <div className="text-base font-bold" style={{ color: '#1A2340' }}>管理费明细</div>
-                        <div className="text-xs mt-0.5" style={{ color: '#9CA3AF' }}>持仓中订单 · 年化12%</div>
+                        <div className="text-xs mt-0.5" style={{ color: '#9CA3AF' }}>持仓中订单 · 普通年化12% / 米单年化16%</div>
                       </div>
                       {/* 小票内容 */}
                       <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #E0E8FF', backgroundColor: '#fff' }}>
@@ -3767,20 +4080,28 @@ export default function CryptoPrediction() {
                         {feeItems.map((item: any, idx: number) => (
                           <div key={item.id} className="grid text-xs py-2.5 px-4 items-center" style={{ gridTemplateColumns: '3fr 2fr 2fr 3fr', borderBottom: idx < feeItems.length - 1 ? '1px dashed #EEF2FF' : 'none' }}>
                             <span style={{ color: '#6B7A9A' }}>{item.dateStr}{item.showFulfillmentFeeStart && <span className="block text-[10px] mt-0.5" style={{ color: '#9CA3AF' }}>成交日起计费</span>}</span>
-                            <span className="text-center font-medium" style={{ color: '#1A2340' }}>{item.coin}</span>
+                            <span className="text-center font-medium" style={{ color: '#1A2340' }}>{item.coin}{item.isMiban && <span className="block text-[10px] mt-0.5" style={{ color: '#1A56DB' }}>米单</span>}</span>
                             <span className="text-center" style={{ color: '#6B7A9A' }}>{item.holdDays}天</span>
-                            <span className="text-right font-semibold" style={{ color: '#1A2340' }}>{item.fee.toFixed(4)}u</span>
+                            <span className="text-right font-semibold" style={{ color: '#1A2340' }}>{item.fee.toFixed(4)}u{item.isMiban && <span className="block text-[10px] mt-0.5" style={{ color: '#EF4444' }}>手续费 {item.handlingFee.toFixed(4)}u</span>}</span>
                           </div>
                         ))}
                         {/* 合计行 */}
-                        <div className="flex justify-between items-center py-3 px-4" style={{ borderTop: '1px solid #E0E8FF', backgroundColor: '#F8FAFF' }}>
-                          <span className="text-sm font-bold" style={{ color: '#1A2340' }}>合计</span>
-                          <span className="text-base font-bold" style={{ color: '#0EA56A' }}>{totalFee.toFixed(4)} u</span>
+                        <div className="py-3 px-4" style={{ borderTop: '1px solid #E0E8FF', backgroundColor: '#F8FAFF' }}>
+                          {totalHandlingFee > 0 && (
+                            <div className="flex justify-between items-center text-[11px] mb-1" style={{ color: '#6B7A9A' }}>
+                              <span>管理费 {totalManagementFee.toFixed(4)}u · 手续费 {totalHandlingFee.toFixed(4)}u</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between items-center">
+                            <span className="text-sm font-bold" style={{ color: '#1A2340' }}>合计</span>
+                            <span className="text-base font-bold" style={{ color: '#0EA56A' }}>{totalFee.toFixed(4)} u</span>
+                          </div>
                         </div>
                       </div>
                       {/* 说明 */}
-                      <div className="mt-3 text-center text-xs" style={{ color: '#9CA3AF' }}>
-                        管理费 = 本金 × {orderMultiplier} ÷ 0.75 × 12% ÷ 365 × 持有天数
+                      <div className="mt-3 text-center text-xs space-y-0.5" style={{ color: '#9CA3AF' }}>
+                        <div>普通管理费 = 本金 × {orderMultiplier} ÷ 0.75 × 12% ÷ 365 × 持有天数</div>
+                        <div>米单管理费 = 本金 × 16% ÷ 365 × 持有天数；手续费 = 买入0.1% + 卖出0.1%（按现价估算）</div>
                       </div>
                       {/* 关闭按钮 */}
                       <button onClick={() => setShowFeeModal(false)} className="w-full mt-4 py-3 rounded-2xl text-sm font-semibold" style={{ backgroundColor: '#1A56DB', color: '#fff' }}>

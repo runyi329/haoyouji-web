@@ -378,6 +378,24 @@ async function deleteUserRecipe(id: number, userId: number) {
     );
 }
 
+/**
+ * D12 的 canonicalEvidence 只适用于存在已核实卖家档案的订单。
+ * 旧站点直营/卖家尚未建档的精选单只写 supplier scope，不写 miban_order_sellers；
+ * 这类订单仍需完成 paid 快照，但不能伪造卖家证据。
+ */
+async function hasCanonicalMibanSellerSnapshot(transaction: any, orderId: number): Promise<boolean> {
+  try {
+    const [rows] = (await transaction.execute(
+      "SELECT supplier_id AS supplierId FROM miban_order_sellers WHERE order_id = ? LIMIT 1",
+      [orderId]
+    )) as any[];
+    return Number(rows?.[0]?.supplierId) > 0;
+  } catch (error: any) {
+    if (error?.code === "ER_NO_SUCH_TABLE") return false;
+    throw error;
+  }
+}
+
 async function createOrder(
   data: typeof mibanOrders.$inferInsert,
   transaction?: any
@@ -851,7 +869,28 @@ async function getUserOrders(userId: number) {
   const payments = await readMibanOrderWalletPayments(rows.map(row => row.id));
   const invoiceRequests = await readMibanOrderInvoiceRequests(rows.map(row => row.id));
   const sellers = await readAuthorizedMibanOrderSellers(rows.map(row => row.id));
-  return rows.map(row => ({ ...serializeOrder(row), walletPayments: payments.get(row.id) ?? [], invoiceRequest: invoiceRequests.get(row.id) ?? null, seller: sellers.get(row.id) ?? unknownMibanSeller() }));
+  // 活动米单关联：仅用于在买家订单卡片上提供进入52号账本米单的入口。
+  const afGiftByOrder = new Map<number, number>();
+  try {
+    if (rows.length) {
+      const conn = await getDbConnection();
+      if (conn) {
+        try {
+          const placeholders = rows.map(() => "?").join(",");
+          const [linkRows]: any = await (conn as any).execute(
+            `SELECT miban_order_id, af_order_id FROM miban_af_gift_links WHERE miban_order_id IN (${placeholders})`,
+            rows.map(row => row.id)
+          );
+          for (const link of Array.isArray(linkRows) ? linkRows : []) {
+            afGiftByOrder.set(Number(link.miban_order_id), Number(link.af_order_id));
+          }
+        } finally {
+          try { await (conn as any).end(); } catch {}
+        }
+      }
+    }
+  } catch { /* 活动关联表尚未初始化时不影响本人订单列表。 */ }
+  return rows.map(row => ({ ...serializeOrder(row), walletPayments: payments.get(row.id) ?? [], invoiceRequest: invoiceRequests.get(row.id) ?? null, seller: sellers.get(row.id) ?? unknownMibanSeller(), afGiftOrderId: afGiftByOrder.get(row.id) ?? null }));
 }
 
 async function getAllOrders() {
@@ -4946,8 +4985,12 @@ export const mibanLimitedProductRouter = router({
         await debitMibanWalletPayment({ transaction, userId, payment, orders: createdOrders });
         await recordMibanBenefitUse(transaction, userId, subscriptionGroupId, benefitQuote.result,
           createdOrders.map((order, index) => ({ orderId: order.orderId, totalCents: periodTotals[index] })));
+        const paidEvidenceOrders: Array<{ orderId: string; canonicalEvidence: boolean }> = [];
+        for (const created of createdOrders) {
+          paidEvidenceOrders.push({ orderId: String(created.orderId), canonicalEvidence: await hasCanonicalMibanSellerSnapshot(transaction, created.orderId) });
+        }
         await completeMibanD12PaidOrdersInTransaction(transaction,
-          createdOrders.map(created => ({ orderId: String(created.orderId), canonicalEvidence: true })), userId);
+          paidEvidenceOrders, userId);
         if (afGiftQuote.enabled && afGiftQuote.productKeys.has(product.key)) {
           const giftRate = Number(payment.usdtCnyRate);
           // 赠送基数为商品预先标好的 U 价（商品原价按付款报价汇率折算），不随优惠折扣缩水。
@@ -5163,7 +5206,7 @@ export const mibanLimitedProductRouter = router({
         await recordMibanBenefitUse(transaction, userId, orderNo, benefitQuote.result,
           [{ orderId: createdOrderId, totalCents: benefitQuote.result.totalCents }]);
         await completeMibanD12PaidOrdersInTransaction(transaction,
-          [{ orderId: String(createdOrderId), canonicalEvidence: true }], userId);
+          [{ orderId: String(createdOrderId), canonicalEvidence: await hasCanonicalMibanSellerSnapshot(transaction, createdOrderId) }], userId);
         if (afGiftQuote.enabled && afGiftQuote.productKeys.has(product.key)) {
           await createMibanAfGiftForOrderInTransaction(transaction, {
             userId,
@@ -5516,8 +5559,12 @@ export const mibanLimitedProductRouter = router({
         await debitMibanWalletPayment({ transaction, userId, payment, orders: snapshots });
         await recordMibanBenefitUse(transaction, userId, checkoutNo, benefitQuote.result,
           createdOrders.map(order => ({ orderId: order.orderId, totalCents: Math.round(order.totalCny * 100) })));
+        const paidEvidenceOrders: Array<{ orderId: string; canonicalEvidence: boolean }> = [];
+        for (const created of createdOrders) {
+          paidEvidenceOrders.push({ orderId: String(created.orderId), canonicalEvidence: await hasCanonicalMibanSellerSnapshot(transaction, created.orderId) });
+        }
         await completeMibanD12PaidOrdersInTransaction(transaction,
-          createdOrders.map(created => ({ orderId: String(created.orderId), canonicalEvidence: true })), userId);
+          paidEvidenceOrders, userId);
         if (afGiftQuote.enabled) {
           const giftRate = Number(payment?.usdtCnyRate ?? usdtRate);
           for (const order of createdOrders) {

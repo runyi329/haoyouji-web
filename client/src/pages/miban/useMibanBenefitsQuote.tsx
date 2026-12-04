@@ -8,8 +8,6 @@ import {
   type BenefitResult,
 } from "../../../../shared/miban-benefits";
 
-import { MibanD23BenefitsExplanation } from "./miban-architecture-d23-benefits-explanation";
-
 export type BenefitsQuoteInput = {
   storefront: typeof MIBAN_BENEFITS_STOREFRONT;
   items: BenefitCartItem[];
@@ -149,6 +147,9 @@ export function useMibanBenefitsQuote({ items, mode = "once", enabled, userId, c
       if (result.isError || !validBenefitsQuote(result.data, current.input)) throw new Error("优惠报价读取失败，请重试；未提交订单");
       const fresh = result.data;
       adopt(fresh, current.scope, current.owner);
+      // refetch 已在本次 await 内完成；React Query 的 isFetching 可能仍停留在上一次渲染，
+      // 会让紧接着的 isCurrent(fresh) 误判为“正在刷新”而静默放弃本次提交。
+      latestQueryState.current = { ...latestQueryState.current, fetching: false, error: false };
       if (confirm && displayed && benefitsNeedReconfirmation(displayed, fresh)) {
         setNotice("金额/优惠已更新，请核对后再次确认支付");
         return null; // Never call the wallet using a stale total from this click.
@@ -212,14 +213,13 @@ export function useMibanBenefitsQuote({ items, mode = "once", enabled, userId, c
   };
 }
 
-export function MibanBenefitsQuoteSummary({ benefits, originalCny, accent = "#0D7A3E" }: {
+export function MibanBenefitsQuoteSummary({ benefits, accent = "#0D7A3E" }: {
   benefits: Pick<ReturnType<typeof useMibanBenefitsQuote>, "displayQuote" | "loading" | "error" | "notice" | "retry">;
   originalCny: number;
   accent?: string;
 }) {
   const result = benefits.displayQuote?.result;
   return <div data-benefits-quote-summary aria-busy={benefits.loading} className="min-h-[64px] min-w-0 py-2 text-[11px] leading-5">
-    <p className="text-gray-400">商品原价 ¥{(result ? result.originalCents / 100 : originalCny).toFixed(2)}（仅指本次优惠前计价基数，不是历史成交价或促销比较价承诺）</p>
     <p className="truncate" title={result?.summary} style={{ color: result?.savedCents ? accent : "#6b7280" }}>
       {result ? result.savedCents > 0 ? `已自动选用：${result.summary} / 已优惠¥${(result.savedCents / 100).toFixed(2)}` : "正常售价，暂无可用优惠" : "正在查询本人优惠…"}
     </p>
@@ -227,6 +227,5 @@ export function MibanBenefitsQuoteSummary({ benefits, originalCny, accent = "#0D
       <span className="truncate">{benefits.error ?? benefits.notice ?? (benefits.loading ? "正在核验优惠报价，暂不可付款" : "付款前再次核验优惠")}</span>
       {benefits.error && <button type="button" onClick={benefits.retry} className="shrink-0 font-semibold underline" style={{ color: accent }}>重试</button>}
     </p>
-    <MibanD23BenefitsExplanation explanation={result?.explanation} />
   </div>;
 }

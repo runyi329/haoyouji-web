@@ -22546,7 +22546,9 @@ ${klinesSummary}
           // 管理费基数：赠予订单用订单价值，普通订单使用当前开关对应的主订单倍数。
           const activeOrderMultiplier = await getAfOrderMultiplierForLedger(await (await import('./db')).getDbConnection(), input.ledgerId);
           const tradeValue = isGiftSettlement ? oldAmount : oldAmount * activeOrderMultiplier;
-          const dailyFee = tradeValue / 0.75 * 0.12 / 365;
+          // 米单按年化16%逐日计管理费；其他赠单沿用 12%/0.75（等效16%）口径。
+          const managementAnnualRate = isMibanGiftOrder ? 0.16 : 0.12 / 0.75;
+          const dailyFee = tradeValue * managementAnnualRate / 365;
           const totalManagementFee = dailyFee * holdDays;
           // 查询该订单已预收的管理费
           const prepaidFeeRow = await db.execute(
@@ -22556,8 +22558,11 @@ ${klinesSummary}
           const managementFee = Math.max(0, totalManagementFee - prepaidFee);
           console.log(`[AF卖出成交] 管理费: 本金=${principal}, 成交价值=${tradeValue.toFixed(2)}, 计费起始日=${confirmedDate.toISOString().slice(0,10)}, 持有天数=${holdDays}, 总管理费=${totalManagementFee.toFixed(4)}, 已预收=${prepaidFee.toFixed(4)}, 待付管理费=${managementFee.toFixed(4)}`);
 
-          // 所有赠单均按赠送价值收取一次性2‰手续费；它不从正单本金中扣除。
-          const handlingFee = isGiftSettlement ? oldAmount * 0.002 : 0;
+          // 米单按买卖双边各千分之一计交易手续费；其他赠单沿用一次性2‰。
+          const mibanSellNotional = effectiveQty * Math.max(0, actualSellPrice);
+          const handlingFee = isMibanGiftOrder
+            ? oldAmount * 0.001 + mibanSellNotional * 0.001
+            : (isGiftSettlement ? oldAmount * 0.002 : 0);
           const settlementFee = managementFee + handlingFee;
 
           // 新创建的52号正单：本金此前只冻结、未扣减总额。卖出时必须先释放该笔本金，

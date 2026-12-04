@@ -2,6 +2,7 @@ import React, { type CSSProperties, type ReactNode } from "react";
 import type { LimitedProduct, LimitedProductSku } from "../../../../shared/miban-limited-products";
 import { herbalifeListImageBounds } from "../../../../shared/herbalife-list-image-bounds";
 import { herbalifeListBenefits } from "../../../../shared/herbalife-list-benefits";
+import { MibanEthActivityBadge } from "./MibanEthActivityBadge";
 
 /** Shared verbatim by the storefront and script-free preview. No filters touch the product. */
 export const HERBALIFE_LIST_CARD_CSS = `
@@ -17,7 +18,6 @@ export const HERBALIFE_LIST_CARD_CSS = `
 .hfl-picture img{display:block;box-sizing:border-box;max-width:none;object-fit:contain;object-position:center;filter:none;mix-blend-mode:normal;opacity:1}
 .hfl-edge{pointer-events:none;position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,#f4f7ec 0%,transparent 4%,transparent 97%,#f4f7ec 100%),linear-gradient(180deg,#f4f7ec 0%,transparent 3%,transparent 97%,#f4f7ec 100%)}
 .hfl-copy{position:relative;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;width:58%;height:100%;padding:12px 0 12px 12px;z-index:1}
-.hfl-copy-activity{padding-top:34px}
 .hfl-badge{display:block;align-self:flex-start;box-sizing:border-box;max-width:100%;padding:2px 7px;border:1px solid #d7e5c7;border-radius:4px;background:#e8f0df;color:#426c2c;font-size:10px;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hfl-candidate{font-size:8px;line-height:0;vertical-align:super;margin-left:2px}
 .hfl-title{margin:5px 0 4px;color:#192a1c;font-size:16px;font-weight:800;line-height:21px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -93,6 +93,7 @@ export function HerbalifeListCard({
   };
   return (
     <article className={`hfl-card${compact ? " hfl-card--compact" : ""}`} data-testid="herbalife-green-card">
+      {activityBadge && <MibanEthActivityBadge size={78} />}
       <div className="hfl-picture" data-testid="herbalife-fixed-image">
         {hasSoftGrounding ? <div className="hfl-pack-stage" style={{ width: frameStyle.width }} data-testid="herbalife-soft-grounding">
           <span aria-hidden="true" className="hfl-natural-shadow" data-testid="herbalife-natural-shadow">
@@ -103,7 +104,7 @@ export function HerbalifeListCard({
         </div> : pack}
         <div aria-hidden="true" className="hfl-edge" data-testid="herbalife-list-image-blend" />
       </div>
-      <div className={`hfl-copy${activityBadge ? " hfl-copy-activity" : ""}`}>
+      <div className="hfl-copy">
         <div className="hfl-badge" data-testid="herbalife-benefit-badge" data-label-status={isCandidateLabel ? "candidate" : "standard"} title={isCandidateLabel ? "候选文案：产品作用及实物标签待核对，不代表已确认功效" : undefined}>{benefitLabel}{isCandidateLabel && <sup className="hfl-candidate" aria-label="候选文案待核">＊</sup>}</div>
         <h2 className="hfl-title">{product.card.title}</h2>
         <p className="hfl-subtitle">{product.card.subtitle}</p>

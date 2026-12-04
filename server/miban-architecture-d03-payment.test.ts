@@ -32,6 +32,7 @@ function sqlFixture() {
         if (sql.startsWith("SELECT a.request_id FROM miban_d03_payment_attempts")) return rows(Object.entries(state.attempts).filter(([k, v]: any) => k !== values[1] && v.user_id === values[0] && ["pending", "rolled_back"].includes(v.state) && !state.requests[k]?.response_json).map(([k]) => ({ request_id: k })));
         if (sql.startsWith("SELECT * FROM miban_d03_payment_requests")) return rows(state.requests[values[0]] ? [state.requests[values[0]]] : []);
         if (sql.startsWith("SELECT * FROM miban_d03_payment_attempts")) return rows(state.attempts[values[0]] ? [state.attempts[values[0]]] : []);
+        if (sql.startsWith("SELECT request_id FROM miban_d03_payment_attempts")) return rows(state.attempts[values[0]] ? [{ request_id: values[0] }] : []);
         if (sql.startsWith("SELECT order_id,order_no FROM miban_d03_payment_orders")) return rows(state.links.filter((l: any) => l.request_id === values[0]));
         if (sql.includes("FROM af_manual_balances")) return rows([{ id: values[0], user_id: 7, amount: state.entryAmount, note: state.entryNote, created_at: "2026-11-28T00:00:00Z" }]);
         if (sql.includes("WHERE payment_entry_id=?")) return rows(state.payments.filter((p: any) => p.payment_entry_id === values[0] && p.asset_code === values[1]));
@@ -192,7 +193,13 @@ describe("D03 atomic request receipt and honest outcome recovery", () => {
   });
   it("no-record read creates no tables and returns unconfirmed, never false failure", async () => {
     const f = sqlFixture(); const r = await readMibanD03PaymentResult(owner, { requestId: UUID }, f.factory);
-    expect(r).toMatchObject({ status: "unconfirmed", retryAllowed: false }); expect(f.calls.every(c => c.sql.startsWith("SELECT"))).toBe(true);
+    expect(r).toMatchObject({ status: "unconfirmed", retryAllowed: false, canDismiss: true }); expect(f.calls.every(c => c.sql.startsWith("SELECT"))).toBe(true);
+  });
+  it("only a missing admission record is dismissible; a pending attempt stays locked", async () => {
+    const f = sqlFixture();
+    expect(await readMibanD03PaymentResult(owner, { requestId: UUID }, f.factory)).toMatchObject({ status: "unconfirmed", canDismiss: true });
+    f.state().attempts[UUID] = { request_id: UUID, user_id: 7, kind: "cart", input_hash: "pending", state: "pending", updated_at_ms: 1 };
+    expect(await readMibanD03PaymentResult(owner, { requestId: UUID }, f.factory)).toMatchObject({ status: "unconfirmed", canDismiss: false });
   });
   it("preflight rollback failure prevents any DDL or operation", async () => {
     const f = sqlFixture(); f.failures.preflightRollback = true; const operation = vi.fn();
@@ -207,7 +214,7 @@ describe("D03 atomic request receipt and honest outcome recovery", () => {
   });
 });
 describe("D03 stable client request across quotes, lost response and reload", () => {
-  function fixture(ownerId = "7") { const values = new Map<string, string>(); const storage = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); } }; const uuid = vi.fn(() => UUID); return { values, storage, uuid, store: createD03ClientStore(storage, ownerId, uuid) }; }
+  function fixture(ownerId = "7") { const values = new Map<string, string>(); const storage = { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); }, removeItem: (k: string) => { values.delete(k); } }; const uuid = vi.fn(() => UUID); return { values, storage, uuid, store: createD03ClientStore(storage, ownerId, uuid) }; }
   it("reserve before any quote hook binds the eventual full input to the very same request ID", () => {
     const f = fixture(); const beforeQuote = f.store.reserve("single");
     expect(beforeQuote.requestId).toBe(UUID);

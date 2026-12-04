@@ -1,6 +1,6 @@
 export type D03ClientKind = "single" | "cart" | "annual";
 export type D03Attempt = { requestId: string; kind: D03ClientKind; intent: string; phase: "draft" | "submitted" | "unconfirmed" | "rolled_back" | "confirmed"; payload?: Record<string, unknown>; receipt?: any; retryToken?: string };
-type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
+type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 export function d03ClientCanonical(v: unknown): string {
   return JSON.stringify(v, (_key, value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return value;
@@ -23,6 +23,8 @@ export function createD03ClientStore(storage: Storage, owner: string, uuid: () =
   const write = (a: D03Attempt) => { storage.setItem(key, JSON.stringify(a)); return a; };
   return {
     read,
+    /** 只在服务端确认没有准入/请求记录后调用；不重试、不退款、不改动任何业务数据。 */
+    discard(): void { storage.removeItem(key); },
     reserve(kind: D03ClientKind): D03Attempt {
       const a = read();
       if (a && a.phase !== "confirmed") return a;

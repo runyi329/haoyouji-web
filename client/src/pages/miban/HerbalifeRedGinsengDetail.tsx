@@ -728,7 +728,7 @@ export default function HerbalifeRedGinsengDetail() {
   };
 
   const handleConfirmWalletPayment = async () => {
-    if (!d36AddressConfirmed) { toast.error("请完整核对收货信息并确认后再付款"); return; }
+    if (!d36AddressConfirmed) { toast.error("请先勾选上方“我已完整核对收货信息”，再点击确认支付"); return; }
     // DEV 热预览连接生产旧后端：在准备报价前阻断年付，且绝不降级到 createOrder。
     if (annualPaymentBlocked) {
       toast.info(ANNUAL_PREVIEW_NOTICE);
@@ -738,7 +738,10 @@ export default function HerbalifeRedGinsengDetail() {
       toast.error("此商品不支持全年计划，请选择普通购买");
       return;
     }
-    if (checkoutBusy || submissionGuardRef.current || !benefits.ready || !showWalletPayment || !walletPayment.canPay || !isCheckoutPage || !isOnSale) return;
+    if (checkoutBusy || submissionGuardRef.current) return;
+    if (!benefits.ready) { toast.error("优惠报价已过期，请返回刷新后重试"); return; }
+    if (!walletPayment.canPay) { toast.error(walletPayment.statusMessage || "钱包报价未就绪，请刷新后重试"); return; }
+    if (!showWalletPayment || !isCheckoutPage || !isOnSale) return;
     if (!validateShipping()) {
       cancelWalletPayment();
       return;
@@ -784,7 +787,10 @@ export default function HerbalifeRedGinsengDetail() {
         }
       }
       const preparedPayment = await walletPayment.preparePayment();
-      if (!d36ConfirmedRef.current || !preparedPayment || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      if (attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      if (!d36ConfirmedRef.current) { toast.error("收货信息已变动，请重新勾选“我已完整核对收货信息”后再支付"); return; }
+      if (!preparedPayment) { toast.info("报价已更新，请核对最新金额后再点一次确认支付"); return; }
+      if (!benefits.isCurrent(benefitsQuote)) { toast.info("优惠报价正在刷新，请核对最新金额后再点一次确认支付"); return; }
       // 可选地址保存与付款分离：只有订单成功后才保存，失败重试不新增重复地址。
       const addressToSave = saveToBook && currentProduct.orderPolicy.allowAddressBook ? {
         name: receiverName.trim(),
@@ -945,8 +951,8 @@ export default function HerbalifeRedGinsengDetail() {
             ))}
           </div>
           )}
+        {showAfGiftBadge && <MibanEthActivityBadge size={104} />}
         </div>
-        {showAfGiftBadge && <MibanEthActivityBadge size={40} top={44} left={-8} />}
       </div>
 
       {isPreviewProduct && (
@@ -1498,6 +1504,8 @@ export default function HerbalifeRedGinsengDetail() {
               {hasAfGiftItem && (
                 <MibanAfGiftCheckoutNotice
                   className="mt-4"
+                  payableCny={payableTotalCny}
+                  usdtCnyRate={usdtCnyRate}
                   actionLabel="先去52号账本看看"
                   onOpenLedger={() => window.open(
                     "/ledger/52/crypto-prediction?tab=contract&miban=1",
@@ -1884,6 +1892,20 @@ export default function HerbalifeRedGinsengDetail() {
                 <MibanPaymentConfirmation payment={walletPayment} disabled={checkoutBusy} accent={accent} />
               </MibanCheckoutPaymentAmount>
 
+              {hasAfGiftItem && (
+                <MibanAfGiftCheckoutNotice
+                  className="mt-4"
+                  payableCny={payableTotalCny}
+                  usdtCnyRate={usdtCnyRate}
+                  actionLabel="先去52号账本看看"
+                  onOpenLedger={() => window.open(
+                    "/ledger/52/crypto-prediction?tab=contract&miban=1",
+                    "_blank",
+                    "noopener,noreferrer"
+                  )}
+                />
+              )}
+
               {annualPaymentBlocked && (
                 <p role="status" className="mt-4 rounded-xl bg-amber-50 px-3 py-3 text-[12px] font-bold leading-5 text-amber-800">{ANNUAL_PREVIEW_NOTICE}。本预览不会提交全年计划或普通付款订单。</p>
               )}
@@ -1896,23 +1918,13 @@ export default function HerbalifeRedGinsengDetail() {
                 invoiceDraft={invoiceDraft}
                 userNote={userNote}
               />
-              {hasAfGiftItem && (
-                <MibanAfGiftCheckoutNotice
-                  className="mt-4"
-                  actionLabel="先去52号账本看看"
-                  onOpenLedger={() => window.open(
-                    "/ledger/52/crypto-prediction?tab=contract&miban=1",
-                    "_blank",
-                    "noopener,noreferrer"
-                  )}
-                />
-              )}
               <MibanArchitectureD36AddressConfirmation name={receiverName} phone={normalizeMibanReceiverPhone(receiverPhone)} address={receiverAddress} confirmed={d36AddressConfirmed} onChange={setD36AddressConfirmed} />
               <MibanProductShippingConfirmation products={[currentProduct]} acknowledged={shippingPolicyAcknowledged} accent={accent} className="mt-4 text-gray-500" error={shippingError} />
+              {!d36AddressConfirmed && <p className="mt-3 text-center text-[11px] font-semibold text-[#B5122A]">请先勾选上方“我已完整核对收货信息”，再点击确认支付</p>}
               <button
                 type="button"
                 onClick={handleConfirmWalletPayment}
-                disabled={!d36AddressConfirmed || !combinedPaymentAvailable || !isOnSale || !!shippingError || checkoutBusy || annualPaymentBlocked || annualPlanUnavailable}
+                disabled={!combinedPaymentAvailable || !isOnSale || !!shippingError || checkoutBusy || annualPaymentBlocked || annualPlanUnavailable}
                 className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 break-all rounded-xl px-3 py-3 text-[13px] font-extrabold text-white disabled:bg-gray-300"
                 style={{
                   background: combinedPaymentAvailable && !checkoutBusy && !annualPaymentBlocked && !annualPlanUnavailable ? accent : undefined,

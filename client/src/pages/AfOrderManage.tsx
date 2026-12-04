@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
-import { useLocation, useParams } from "wouter";
+import { useLocation, useParams, useSearch } from "wouter";
 import { ArrowLeft, Pencil, Check, X, ChevronRight, ChevronDown, Trash2, Search, MoreHorizontal } from "lucide-react";
 import {
   AlertDialog,
@@ -342,7 +342,9 @@ function FeeRow({ order, ledgerId, orderMultiplier, isExpanded = true, onToggle 
 export default function AfOrderManage() {
   const params = useParams();
   const [, setLocation] = useLocation();
+  const search = useSearch();
   const ledgerId = params?.id ? parseInt(params.id) : 0;
+  const mibanFocusOrderId = Number(new URLSearchParams(search).get('mibanOrderId') || 0) || null;
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editState, setEditState] = useState<EditState | null>(null);
@@ -634,9 +636,13 @@ export default function AfOrderManage() {
   //   委卖中  = sellStatus=selling（优先级高于持仓中）
   //   已卖出  = sellStatus=sold
   //   持仓中  = completed 且 sellStatus 不是 sold/selling（即 null 或 sell_cancelled）
-  const filteredOrders = (orders as any[] | undefined)?.filter((order: any) =>
-    matchesOrderStatusFilter(order, statusFilter)
-  ) ?? [];
+  const filteredOrders = (orders as any[] | undefined)?.filter((order: any) => {
+    if (mibanFocusOrderId) {
+      const sourceIds = (order.mibanSource?.mibanOrderIds ?? []).map((id: any) => Number(id));
+      return order.orderType === '米单' && sourceIds.includes(mibanFocusOrderId);
+    }
+    return matchesOrderStatusFilter(order, statusFilter);
+  }) ?? [];
 
   // 搜索过滤（支持订单号、币种、用户名、昵称）
   const searchedOrders = searchQuery.trim()
@@ -649,6 +655,12 @@ export default function AfOrderManage() {
         return orderNo.includes(q) || coin.includes(q) || nickname.includes(q) || username.includes(q);
       })
     : filteredOrders;
+
+  const focusedMibanOrderNo = mibanFocusOrderId
+    ? ((orders as any[] | undefined)?.find((order: any) =>
+        (order.mibanSource?.mibanOrderIds ?? []).map((id: any) => Number(id)).includes(mibanFocusOrderId)
+      )?.mibanSource?.orderNo ?? null)
+    : null;
 
   // 日期格式化：完整时间（用于气泡）
   const formatDateFull = (d: any) => {
@@ -905,11 +917,14 @@ export default function AfOrderManage() {
                             <div className="text-[11px] text-pink-700">来自米伴订单{mibanSource.isAnnual ? `（年单 · 共${mibanSource.orderCount || 1}笔）` : ''}</div>
                             <div className="break-all font-mono text-[11px] text-gray-800">{mibanSource.orderNo}</div>
                             <div className="truncate text-[10px] text-gray-500">{mibanSource.productName || '米伴商品'}</div>
-                            <div className="text-[10px] text-gray-500">{mibanSource.purchaseAt ? formatDate(mibanSource.purchaseAt) : '--'} · {mibanSource.isAnnual ? '年单 ' : ''}¥{Number(mibanSource.purchaseCny || 0).toFixed(2)}</div>
-                          </div>
+                          <div className="text-[10px] text-gray-500">{mibanSource.purchaseAt ? formatDate(mibanSource.purchaseAt) : '--'} · {mibanSource.isAnnual ? '年单 ' : ''}¥{Number(mibanSource.purchaseCny || 0).toFixed(2)}</div>
                         </div>
                       </div>
-                    )}
+                      {mibanSource.mibanOrderIds?.[0] && (
+                        <a href={`/p/proj_hzxm2t/my-orders?orderId=${mibanSource.mibanOrderIds[0]}&tab=orders`} className="mt-1.5 inline-flex items-center text-[11px] font-semibold text-pink-700 underline">查看米伴订单详情 →</a>
+                      )}
+                    </div>
+                  )}
                     <div className="space-y-2 text-xs">
                     {/* 主单投入（左列） */}
                     {(() => {
@@ -1980,6 +1995,14 @@ return (
           </div>
         </div>
         {/* 第一行：状态筛选（胶囊按钮样式） */}
+        {mibanFocusOrderId && (
+          <div className="px-3 pt-2">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-pink-200 bg-pink-50 px-3 py-2 text-xs text-pink-700">
+              <span className="min-w-0 truncate">正在查看米伴订单{focusedMibanOrderNo ? ` ${focusedMibanOrderNo}` : ''} 对应的米单</span>
+              <button type="button" onClick={() => setLocation(`/ledger/${ledgerId}/af-order-manage`)} className="shrink-0 font-semibold underline">查看全部</button>
+            </div>
+          </div>
+        )}
         <div className="px-3 pt-2 pb-1">
           <div className="flex rounded p-0.5 gap-0.5" style={{ background: '#f3f4f6' }}>
             {([
@@ -2569,7 +2592,7 @@ return (
                   const hasActiveOrders = groupOrders.some((o: any) => o.status !== 'cancelled');
                   if (!hasActiveOrders) return null;
                 }
-                const isOpen = expandedDates[dateKey] ?? false;
+                const isOpen = mibanFocusOrderId ? true : (expandedDates[dateKey] ?? false);
                 // 是否该日期所有正单（含其嵌套赠与单）已全部卖出
                 // 在「卖出」 Tab 下所有订单本就是已卖出的，不需要用灰色标注
                 const allSold = statusFilter !== 'sold' && groupOrders.every((o: any) => o.sellStatus === 'sold');

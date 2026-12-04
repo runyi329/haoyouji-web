@@ -22,7 +22,6 @@ import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife
 import { prioritizeHerbalifeSkinProducts } from "../../../../shared/miban-herbalife-skin";
 import { useMibanProductAttention } from "./useMibanProductAttention";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
-import { MibanEthActivityBadge } from "./MibanEthActivityBadge";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -176,7 +175,6 @@ export default function LimitedBrandProducts() {
                       />
                       {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
                     </Link>
-                    {showActivityBadge && <MibanEthActivityBadge />}
                   </div>
                 );
               }

@@ -727,8 +727,10 @@ function LimitedProductCartOverlay() {
   };
 
   const handlePay = async () => {
-    if (!d36AddressConfirmed) { toast.error("请完整核对收货信息并确认后再付款"); return; }
-    if (!validBenefitCart || checkoutBusy || submissionGuardRef.current || !benefits.ready || !canCheckCartAllocation || !open || !checkoutOpen || !showWalletPayment || !isAuthenticated || !items.length) return;
+    if (!d36AddressConfirmed) { toast.error("请先勾选上方“我已完整核对收货信息”，再点击确认支付"); return; }
+    if (!validBenefitCart || checkoutBusy || submissionGuardRef.current || !open || !checkoutOpen || !showWalletPayment || !isAuthenticated || !items.length) return;
+    if (!benefits.ready) { toast.error("优惠报价已过期，请返回刷新后重试"); return; }
+    if (!canCheckCartAllocation) { toast.error("子单报价尚未就绪，请稍候再试"); return; }
     if (!selectedAddress) {
       toast.error("请先选择收货地址");
       return;
@@ -799,10 +801,16 @@ function LimitedProductCartOverlay() {
         }
       }
       const preparedPayment = await payment.preparePayment();
-      if (!d36ConfirmedRef.current || !preparedPayment || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      if (attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      if (!d36ConfirmedRef.current) { toast.error("收货信息已变动，请重新勾选“我已完整核对收货信息”后再支付"); return; }
+      if (!preparedPayment) { toast.info("报价已更新，请核对最新金额后再点一次确认支付"); return; }
+      if (!benefits.isCurrent(benefitsQuote)) { toast.info("优惠报价正在刷新，请核对最新金额后再点一次确认支付"); return; }
       const allocationQuote = await cartAllocation.prepareForConfirmation({ items: orderInput.items,
         paymentAssets: preparedPayment.paymentAssets, paymentQuoteToken: preparedPayment.paymentQuoteToken, benefitsQuoteToken: benefitsQuote.quoteToken });
-      if (!d36ConfirmedRef.current || !allocationQuote || !benefits.isCurrent(benefitsQuote) || attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      if (attempt !== paymentAttemptRef.current || scope !== latestCheckoutScope.current || !submissionGuardRef.current) return;
+      if (!d36ConfirmedRef.current) { toast.error("收货信息已变动，请重新勾选“我已完整核对收货信息”后再支付"); return; }
+      if (!allocationQuote) { toast.info("整车分摊报价已更新，请核对最新金额后再点一次确认支付"); return; }
+      if (!benefits.isCurrent(benefitsQuote)) { toast.info("优惠报价正在刷新，请核对最新金额后再点一次确认支付"); return; }
       submittedGroups.current = groups;
       submittedAfGiftRef.current = hasAfGiftItem;
       const payload = { ...orderInput, ...preparedPayment, benefitsQuoteToken: benefitsQuote.quoteToken, cartAllocationQuoteToken: allocationQuote.cartAllocationQuoteToken, requestId: d03Draft.requestId };
@@ -1065,6 +1073,8 @@ function LimitedProductCartOverlay() {
               {hasAfGiftItem && (
                 <MibanAfGiftCheckoutNotice
                   className="mt-3"
+                  payableCny={payableTotalCny}
+                  usdtCnyRate={usdtCnyRate}
                   actionLabel="先去52号账本看看"
                   onOpenLedger={() => window.open(
                     "/ledger/52/crypto-prediction?tab=contract&miban=1",
@@ -1243,6 +1253,19 @@ function LimitedProductCartOverlay() {
                   <MibanBenefitsQuoteSummary benefits={benefits} originalCny={totalCny} />
                   <MibanPaymentConfirmation payment={payment} disabled={checkoutBusy} accent="#0D7A3E" />
                 </MibanCheckoutPaymentAmount>
+                {hasAfGiftItem && (
+                  <MibanAfGiftCheckoutNotice
+                    className="mt-4"
+                    payableCny={payableTotalCny}
+                    usdtCnyRate={usdtCnyRate}
+                    actionLabel="先去52号账本看看"
+                    onOpenLedger={() => window.open(
+                      "/ledger/52/crypto-prediction?tab=contract&miban=1",
+                      "_blank",
+                      "noopener,noreferrer"
+                    )}
+                  />
+                )}
                 <div className="mt-3"><MibanD20CartAllocationDetails allocation={cartAllocation} /></div>
                 <MibanCheckoutConfirmationDetails
                   items={items.map(item => ({ name: item.productName, image: item.image, specification: `${item.skuName} · ${item.netContentText}`, quantity: `${item.quantity}${item.unitLabel}` }))}
@@ -1253,23 +1276,13 @@ function LimitedProductCartOverlay() {
                   invoiceDraft={invoiceDraft}
                   userNote={userNote}
                 />
-                {hasAfGiftItem && (
-                  <MibanAfGiftCheckoutNotice
-                    className="mt-4"
-                    actionLabel="先去52号账本看看"
-                    onOpenLedger={() => window.open(
-                      "/ledger/52/crypto-prediction?tab=contract&miban=1",
-                      "_blank",
-                      "noopener,noreferrer"
-                    )}
-                  />
-                )}
                 <MibanArchitectureD36AddressConfirmation name={selectedAddress.name} phone={normalizeMibanReceiverPhone(selectedAddress.phone)} address={formatAddress(selectedAddress)} confirmed={d36AddressConfirmed} onChange={setD36AddressConfirmed} />
                 <MibanProductShippingConfirmation products={checkoutProducts} acknowledged={shippingPolicyAcknowledged} className="mt-4 text-gray-500" error={shippingError} />
+                {!d36AddressConfirmed && <p className="mt-3 text-center text-[11px] font-semibold text-[#B5122A]">请先勾选上方“我已完整核对收货信息”，再点击确认支付</p>}
                 <button
                   type="button"
                   onClick={handlePay}
-                  disabled={!d36AddressConfirmed || !validBenefitCart || !!shippingError || !benefits.ready || !payment.canPay || !canCheckCartAllocation || checkoutBusy}
+                  disabled={!validBenefitCart || !!shippingError || !benefits.ready || !payment.canPay || !canCheckCartAllocation || checkoutBusy}
                   className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 break-all rounded-[4px] bg-[#0D7A3E] px-3 py-3 text-[13px] font-extrabold text-white disabled:bg-gray-300"
                 >
                   {checkoutBusy ? <><Loader2 className="h-4 w-4 animate-spin" />{preparingPayment ? "正在核验付款信息…" : "正在提交订单…"}</> : `确认支付 · ${payment.paymentSummary.replace(" U", " USDT")}`}

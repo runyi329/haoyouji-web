@@ -12,6 +12,12 @@ test('deployment uses exactly the same five DDL statements as startup',()=>{
  assert.equal(ddl.length,5);assert.deepEqual(gate.TABLES.map(normalize),ddl);
  assert(gate.TABLES.every(sql=>/^CREATE TABLE IF NOT EXISTS miban_supplier/.test(sql)));
 });
+test('deployment creates exactly the same three D03 payment tables as the schema module',()=>{
+ const text=fs.readFileSync(path.join(__dirname,'../server/miban-architecture-d03-schema.ts'),'utf8');
+ const ddl=[...text.matchAll(/`(CREATE TABLE[\s\S]*?)`/g)].map(m=>normalize(m[1]));
+ assert.equal(ddl.length,3);assert.deepEqual(gate.D03_TABLES.map(normalize),ddl);
+ assert(gate.D03_TABLES.every(sql=>/^CREATE TABLE IF NOT EXISTS miban_d03_/.test(sql)));
+});
 function runtime(config={},running=[],file={},shell={}){
  return gate.validateRuntime('/app',{apps:[{name:'haoyouji-web',cwd:'/app',script:'/app/dist/index.js',...config}]},running,file,shell);
 }
@@ -119,9 +125,9 @@ test('symlink environment is not replaced',()=>envFile(file=>{
 function fake(options={}){
  const log=[];
  return {log,async execute(sql){log.push(sql);if(sql.startsWith('CREATE TABLE'))return [[]];
-  const structure=gate.STRUCTURES.find(s=>sql.includes('`'+s.name+'`'));
+  const structure=[...gate.STRUCTURES,...gate.D03_STRUCTURES].find(s=>sql.includes('`'+s.name+'`'));
   if(sql.startsWith('SHOW FULL COLUMNS'))return [structure.columns.filter(name=>!(options.missing && name==='supplier_id')).map(name=>{
-   const spec=gate.columnSpec(structure,name);return {Field:name,Collation:structure.binary?.includes(name)?(options.collation||'utf8mb4_bin'):null,Type:structure.json?.includes(name)?(options.jsonType||'json'):options.badType||spec.type,Null:options.badNull?'YES':spec.nullable?'YES':'NO',Default:options.badDefault?'wrong':spec.default,Extra:options.badExtra?'':spec.auto?'auto_increment':spec.update?'DEFAULT_GENERATED on update CURRENT_TIMESTAMP':''};
+   const spec=structure.name.startsWith('miban_d03_')?gate.d03ColumnSpec(name):gate.columnSpec(structure,name);return {Field:name,Collation:structure.binary?.includes(name)?(options.collation||'utf8mb4_bin'):null,Type:structure.json?.includes(name)?(options.jsonType||'json'):options.badType||spec.type,Null:options.badNull?'YES':spec.nullable?'YES':'NO',Default:options.badDefault?'wrong':spec.default,Extra:options.badExtra?'':spec.auto?'auto_increment':spec.update?'DEFAULT_GENERATED on update CURRENT_TIMESTAMP':''};
   })];
   if(sql.startsWith('SHOW INDEX'))return [Object.entries(structure.indexes).flatMap(([name,columns])=>columns.map((column,i)=>({Key_name:name,Column_name:column,Seq_in_index:i+1,Non_unique:name==='PRIMARY'||structure.unique?.includes(name)?(options.nonUnique||0):1})))];
   if(sql.startsWith('SELECT ENGINE'))return [[{ENGINE:options.engine||'InnoDB'}]];
@@ -132,6 +138,10 @@ function fake(options={}){
 }
 test('creates/verifies exactly five tables, named locks; never assigns orders or wallets',async()=>{
  const db=fake();await gate.ensureAndVerify(db);assert.equal(db.log.filter(sql=>sql.startsWith('CREATE TABLE')).length,5);
+ assert(db.log.every(sql=>/^(CREATE TABLE|SHOW |SELECT )/.test(sql)));assert(!db.log.some(sql=>/^(INSERT|UPDATE|DELETE|ALTER|DROP)\b/.test(sql)));
+});
+test('creates/verifies the three D03 payment tables without business writes',async()=>{
+ const db=fake();await gate.ensureD03AndVerify(db);assert.equal(db.log.filter(sql=>sql.startsWith('CREATE TABLE')).length,3);
  assert(db.log.every(sql=>/^(CREATE TABLE|SHOW |SELECT )/.test(sql)));assert(!db.log.some(sql=>/^(INSERT|UPDATE|DELETE|ALTER|DROP)\b/.test(sql)));
 });
 test('wrong table columns, uniqueness, binary collation, JSON or engine fail closed',async()=>{
