@@ -455,7 +455,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
           >
             活动用户
             <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeTab === "users" ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-500"}`}>
-              {selectedUsers.length} 人
+              全部
             </span>
           </button>
         </div>
@@ -575,11 +575,11 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-[14px] font-bold text-gray-900">活动用户</h2>
-                <p className="mt-0.5 text-[11px] text-gray-500">用户默认关闭，需要手动开启</p>
+                <p className="mt-0.5 text-[11px] text-gray-500">用户默认全部开启</p>
               </div>
               <div className="shrink-0 text-right">
-                <p className="text-[11px] text-gray-500">已开启</p>
-                <p className="text-[16px] font-bold text-red-600">{selectedUsers.length} 人</p>
+                <p className="text-[11px] text-gray-500">活动用户</p>
+                <p className="text-[16px] font-bold text-red-600">全部</p>
               </div>
             </div>
             <div className="mt-3 flex items-center gap-2">
@@ -640,10 +640,8 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
             </button>
           )}
 
-          <p className={`border-t border-gray-100 px-4 py-3 text-[11px] leading-5 ${enabled && selectedUsers.length === 0 ? "text-red-600" : "text-gray-400"}`}>
-            {enabled && selectedUsers.length === 0
-              ? "当前没有开启任何用户，购买活动商品也不会生成米单。"
-              : "用户和商品两项都开启才会生成米单；已开启但不在当前列表中的用户会继续保留。"}
+          <p className="border-t border-gray-100 px-4 py-3 text-[11px] leading-5 text-gray-400">
+            活动用户默认全部开启，商品开启后所有用户购买活动商品都会生成米单；后台用户筛选待修复后再启用。
           </p>
         </section>
 

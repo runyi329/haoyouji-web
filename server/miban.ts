@@ -4416,11 +4416,8 @@ export const mibanLimitedProductRouter = router({
     return {
       enabled: settings.enabled,
       productKeys: settings.enabled ? settings.productKeys : [],
-      eligible: Boolean(
-        ctx.user &&
-          settings.enabled &&
-          settings.userIds.includes(String(ctx.user.id))
-      ),
+      // 活动用户默认全部开启；后台用户搜索修复后再恢复 user_ids 白名单。
+      eligible: Boolean(ctx.user && settings.enabled),
     };
   }),
 

@@ -230,11 +230,12 @@ export type MibanAfGiftQuote = {
  */
 export async function getMibanAfGiftQuote(userId: number, lines: MibanAfGiftLine[]): Promise<MibanAfGiftQuote> {
   const settings = await readMibanAfGiftSettings();
-  const userEnabled = settings.userIds.includes(String(userId));
-  const matched = userEnabled ? lines.filter(line =>
+  // 活动用户暂时默认全部开启；后台“活动用户”搜索修复后再恢复按 user_ids 白名单控制。
+  const userEnabled = true;
+  const matched = lines.filter(line =>
     settings.productKeys.includes(line.productKey) ||
     settings.productKeys.includes(mibanAfGiftLineKey(line.productKey, line.skuId))
-  ) : [];
+  );
   if (!settings.enabled || !userEnabled || matched.length === 0) {
     return { enabled: false, ethPrice: 0, productKeys: new Set(), lineKeys: new Set(), priceSource: "none", priceUpdatedAt: null };
   }
