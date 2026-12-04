@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type {
-  MibanClassificationDimensionKey,
   MibanClassificationTags,
 } from "@shared/miban-product-classification";
 import { MIBAN_CLASSIFICATION_DIMENSIONS } from "@shared/miban-product-classification";
@@ -21,18 +20,17 @@ import { MIBAN_PRODUCT_SEARCH_INDEX } from "@shared/miban-limited-product-search
 import { mtrpc } from "./mibanTrpc";
 import { isMibanCategoryPreview } from "./useMibanLimitedCollections";
 
-type DimensionKey = MibanClassificationDimensionKey;
-
 type TaxonomyOption = { key: string; label: string; isActive: boolean };
 
 type TaxonomyDimension = {
-  key: DimensionKey;
+  key: string;
   label: string;
   sortOrder: number;
+  isActive: boolean;
   options: TaxonomyOption[];
 };
 
-type ClassificationModes = Record<DimensionKey, "auto" | "manual">;
+type ClassificationModes = Record<string, "auto" | "manual">;
 
 type AdminProduct = {
   key: string;
@@ -50,18 +48,15 @@ const PREVIEW_TAXONOMY: TaxonomyDimension[] = MIBAN_CLASSIFICATION_DIMENSIONS.ma
   key: dimension.key,
   label: dimension.label,
   sortOrder: dimension.sortOrder,
+  isActive: true,
   options: dimension.options.map(option => ({ ...option, isActive: true })),
 }));
 
 function buildPreviewProducts(): AdminProduct[] {
   return MIBAN_PRODUCT_SEARCH_INDEX.map(item => {
-    const tags: MibanClassificationTags = {
-      brand: item.brandKeys,
-      category: item.categoryKeys,
-      origin: item.originKeys,
-      use: item.useKeys,
-      price: item.priceKeys,
-    };
+    const tags: MibanClassificationTags = Object.fromEntries(
+      Object.entries(item.tags).map(([key, values]) => [key, [...values]])
+    );
     return {
       key: item.key,
       title: item.title,
@@ -77,7 +72,7 @@ function buildPreviewProducts(): AdminProduct[] {
 }
 
 function emptyTags(): MibanClassificationTags {
-  return { brand: [], category: [], origin: [], use: [], price: [] };
+  return {};
 }
 
 function TagChip({
@@ -144,14 +139,15 @@ function ProductClassificationCard({
   const utils = mtrpc.useUtils();
   const mutation = mtrpc.limitedProduct.adminSaveProductClassification.useMutation();
 
-  const dimensions = taxonomy.length > 0 ? taxonomy : [];
+  const dimensions = taxonomy.filter(dimension => dimension.isActive);
   const save = async () => {
     if (preview) {
       const effectiveTags = emptyTags();
       for (const dimension of dimensions) {
-        effectiveTags[dimension.key] = modes[dimension.key] === "manual"
-          ? manual[dimension.key]
-          : product.autoTags[dimension.key];
+        const mode = modes[dimension.key] ?? "auto";
+        effectiveTags[dimension.key] = mode === "manual"
+          ? (manual[dimension.key] ?? [])
+          : (product.autoTags[dimension.key] ?? []);
       }
       onPreviewSave({ ...product, modes, manualTags: manual, effectiveTags });
       toast.success(`${product.title} 的预览归类已更新（未写数据库）`);
@@ -162,8 +158,8 @@ function ProductClassificationCard({
         productKey: product.key,
         dimensions: dimensions.map(dimension => ({
           dimensionKey: dimension.key,
-          mode: modes[dimension.key],
-          tags: modes[dimension.key] === "manual" ? manual[dimension.key] : [],
+          mode: modes[dimension.key] ?? "auto",
+          tags: modes[dimension.key] === "manual" ? (manual[dimension.key] ?? []) : [],
         })),
       })) as AdminProduct;
       setModes(updated.modes);
@@ -196,7 +192,7 @@ function ProductClassificationCard({
           <p className="pt-2.5 text-[10px] leading-4 text-gray-400">每一维可单独选择自动或手动。手动保存后立即覆盖前台归类；没有保存的维度继续使用系统自动匹配。</p>
           <div className="mt-2 space-y-3">
             {dimensions.map(dimension => {
-              const mode = modes[dimension.key];
+              const mode = modes[dimension.key] ?? "auto";
               const selected = manual[dimension.key] ?? [];
               const auto = product.autoTags[dimension.key] ?? [];
               const available = dimension.options.filter(option => option.isActive || selected.includes(option.key));
@@ -268,6 +264,7 @@ function DimensionOptionEditor({
   const [label, setLabel] = useState("");
   const utils = mtrpc.useUtils();
   const mutation = mtrpc.limitedProduct.adminSaveClassificationOption.useMutation();
+  const dimensionMutation = mtrpc.limitedProduct.adminSaveClassificationDimension.useMutation();
 
   const saveOption = async (input: {
     optionKey?: string;
@@ -313,11 +310,44 @@ function DimensionOptionEditor({
     setLabel("");
   };
 
+  const toggleDimension = async () => {
+    const isActive = !dimension.isActive;
+    if (preview) {
+      onPreviewChange({ ...dimension, isActive });
+      toast.success(`预览维度已${isActive ? "恢复" : "隐藏"}（未写数据库）`);
+      return;
+    }
+    try {
+      await dimensionMutation.mutateAsync({
+        dimensionKey: dimension.key,
+        label: dimension.label,
+        sortOrder: dimension.sortOrder,
+        isActive,
+      });
+      toast.success(`分类维度已${isActive ? "恢复" : "隐藏"}`);
+      await utils.limitedProduct.adminClassificationCatalog.invalidate();
+      await utils.limitedProduct.classificationTaxonomy.invalidate();
+      await utils.limitedProduct.classificationTags.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "分类维度更新失败");
+    }
+  };
+
   return (
-    <div className="rounded-xl border border-gray-100 bg-white p-3">
+    <div className={`rounded-xl border bg-white p-3 ${dimension.isActive ? "border-gray-100" : "border-dashed border-gray-300 opacity-75"}`}>
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-[12px] font-bold text-gray-800">{dimension.label}</h4>
-        <span className="text-[9px] text-gray-400">{dimension.options.length} 个选项</span>
+        <h4 className="flex min-w-0 items-center gap-1.5 text-[12px] font-bold text-gray-800">
+          <span className="truncate">{dimension.label}</span>
+          {!dimension.isActive && <span className="shrink-0 rounded-full bg-gray-100 px-1.5 py-0.5 text-[8px] font-semibold text-gray-400">已隐藏</span>}
+        </h4>
+        <span className="flex shrink-0 items-center gap-1.5 text-[9px] text-gray-400">
+          {dimension.options.length} 个选项
+          <button type="button" aria-label={dimension.isActive ? `隐藏${dimension.label}维度` : `恢复${dimension.label}维度`}
+            disabled={dimensionMutation.isPending} onClick={() => void toggleDimension()}
+            className="text-gray-400 hover:text-orange-500 disabled:opacity-40">
+            {dimension.isActive ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          </button>
+        </span>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {dimension.options.map((option, index) => (
@@ -344,10 +374,70 @@ function DimensionOptionEditor({
         <input value={label} onChange={event => setLabel(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") void add(); }}
           maxLength={64} placeholder={`新增${dimension.label}选项`}
-          className="min-h-9 min-w-0 flex-1 rounded-lg border border-gray-200 px-2 text-[11px] text-gray-700 outline-none focus:border-orange-400" />
-        <button type="button" onClick={() => void add()} disabled={!label.trim() || mutation.isPending}
+          disabled={!dimension.isActive}
+          className="min-h-9 min-w-0 flex-1 rounded-lg border border-gray-200 px-2 text-[11px] text-gray-700 outline-none focus:border-orange-400 disabled:bg-gray-50" />
+        <button type="button" onClick={() => void add()} disabled={!label.trim() || mutation.isPending || !dimension.isActive}
           className="flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-orange-50 px-2.5 text-[10px] font-semibold text-orange-600 disabled:opacity-40">
           <Plus className="h-3 w-3" />添加
+        </button>
+      </div>
+      {!dimension.isActive && <p className="mt-1.5 text-[9px] text-gray-400">维度已隐藏，前台不再显示；恢复后可继续维护选项。</p>}
+    </div>
+  );
+}
+
+function AddDimensionEditor({
+  preview,
+  onPreviewAdd,
+  nextSortOrder,
+}: {
+  preview: boolean;
+  onPreviewAdd: (dimension: TaxonomyDimension) => void;
+  nextSortOrder: number;
+}) {
+  const [label, setLabel] = useState("");
+  const utils = mtrpc.useUtils();
+  const mutation = mtrpc.limitedProduct.adminSaveClassificationDimension.useMutation();
+
+  const add = async () => {
+    const value = label.trim();
+    if (!value) return;
+    if (preview) {
+      onPreviewAdd({
+        key: `preview-dim-${Date.now()}`,
+        label: value,
+        sortOrder: nextSortOrder,
+        isActive: true,
+        options: [],
+      });
+      setLabel("");
+      toast.success("预览分类维度已新增（未写数据库）");
+      return;
+    }
+    try {
+      await mutation.mutateAsync({ label: value, sortOrder: nextSortOrder });
+      setLabel("");
+      toast.success("分类维度已新增");
+      await utils.limitedProduct.adminClassificationCatalog.invalidate();
+      await utils.limitedProduct.classificationTaxonomy.invalidate();
+      await utils.limitedProduct.classificationTags.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "分类维度新增失败");
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-orange-100 bg-orange-50/50 p-3">
+      <p className="text-[10px] font-semibold text-orange-700">新增分类维度</p>
+      <p className="mt-0.5 text-[9px] leading-4 text-gray-400">维度不限于品牌、品类、产地、用途、价格。比如“功效”“适用人群”“口味”，新增后再添加选项。</p>
+      <div className="mt-2 flex gap-1.5">
+        <input value={label} onChange={event => setLabel(event.target.value)}
+          onKeyDown={event => { if (event.key === "Enter") void add(); }}
+          maxLength={32} placeholder="例如：功效、适用人群"
+          className="min-h-9 min-w-0 flex-1 rounded-lg border border-orange-100 bg-white px-2 text-[11px] text-gray-700 outline-none focus:border-orange-400" />
+        <button type="button" onClick={() => void add()} disabled={!label.trim() || mutation.isPending}
+          className="flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-orange-500 px-2.5 text-[10px] font-semibold text-white disabled:opacity-40">
+          <Plus className="h-3 w-3" />新增维度
         </button>
       </div>
     </div>
@@ -402,13 +492,13 @@ export default function ProductClassificationPanel() {
           <ShieldCheck className="h-4 w-4 text-orange-500" />产品分类管理
           <span className="rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-semibold text-orange-600">仅管理员可见</span>
         </h3>
-        <p className="mt-1 text-[10px] leading-5 text-gray-500">每个商品可按品牌、品类、产地、用途、价格多维归类。未设置时系统自动匹配；手动设置后以管理员标签为准。前台只看到归类结果，不会看到后台标签。</p>
+        <p className="mt-1 text-[10px] leading-5 text-gray-500">每个商品可按任意多维归类：品牌、品类、产地是内置维度，也可以自己新增“功效”“适用人群”“口味”等维度。未设置时系统自动匹配；手动设置后以管理员标签为准。前台只看到归类结果，不会看到后台标签。</p>
         {preview && (
           <p className="mt-2 rounded-lg bg-white/80 px-2 py-1.5 text-[9px] font-semibold leading-4 text-orange-600">预览模式：归类与选项修改只在本页演示，不会写入数据库。确认界面后再部署。</p>
         )}
         <div className="mt-2 flex flex-wrap gap-1.5 text-[9px] font-semibold text-gray-500">
           <span className="rounded-full bg-white px-2 py-1">{products.length} 个商品</span>
-          <span className="rounded-full bg-white px-2 py-1">{taxonomy.length} 个维度</span>
+          <span className="rounded-full bg-white px-2 py-1">{taxonomy.filter(dimension => dimension.isActive).length} 个启用维度</span>
           <span className="rounded-full bg-white px-2 py-1">自动 + 手动双模式</span>
         </div>
       </section>
@@ -436,8 +526,8 @@ export default function ProductClassificationPanel() {
         <button type="button" onClick={() => setShowTaxonomy(value => !value)}
           className="flex w-full items-center justify-between gap-2 text-left">
           <span>
-            <span className="block text-[12px] font-bold text-gray-800">分类选项维护</span>
-            <span className="mt-0.5 block text-[9px] text-gray-400">新增选项、隐藏不再使用的选项；品牌也在这里维护。</span>
+            <span className="block text-[12px] font-bold text-gray-800">分类维度与选项维护</span>
+            <span className="mt-0.5 block text-[9px] text-gray-400">可新增任意维度，再添加选项；维度或选项都可以隐藏和恢复。</span>
           </span>
           <span className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-orange-600">
             {showTaxonomy ? "收起" : "展开"}
@@ -445,13 +535,17 @@ export default function ProductClassificationPanel() {
           </span>
         </button>
         {showTaxonomy && (
-          <div className="mt-3 grid grid-cols-1 gap-2 min-[520px]:grid-cols-2">
+          <div className="mt-3 space-y-2">
+            <AddDimensionEditor preview={preview} nextSortOrder={taxonomy.length}
+              onPreviewAdd={dimension => setPreviewTaxonomy(previous => [...previous, dimension])} />
+            <div className="grid grid-cols-1 gap-2 min-[520px]:grid-cols-2">
             {taxonomy.map(dimension => (
               <DimensionOptionEditor key={dimension.key} dimension={dimension} preview={preview}
                 onPreviewChange={updated => setPreviewTaxonomy(previous =>
                   previous.map(item => item.key === updated.key ? updated : item)
                 )} />
             ))}
+            </div>
           </div>
         )}
       </section>

@@ -64,6 +64,24 @@ describe("米伴产品分类管理服务", () => {
     expect(conn.calls[0].sql).not.toContain("WHERE is_active = 1");
   });
 
+  it("读取后台新增的任意维度，而不是只认固定五维", async () => {
+    const conn = new FakeConnection({
+      dimensions: [
+        { dimension_key: "brand", label: "品牌", sort_order: 0, is_active: 1 },
+        { dimension_key: "custom-efficacy", label: "功效", sort_order: 9, is_active: 1 },
+      ],
+      options: [
+        { dimension_key: "custom-efficacy", option_key: "sleep", label: "助眠", is_active: 1 },
+      ],
+    });
+    const taxonomy = await readClassificationTaxonomy(conn, true);
+    expect(taxonomy.dimensions.map(dimension => dimension.key)).toContain("custom-efficacy");
+    expect(taxonomy.dimensions.find(dimension => dimension.key === "custom-efficacy")?.label).toBe("功效");
+    expect(taxonomy.dimensions.find(dimension => dimension.key === "custom-efficacy")?.options).toEqual([
+      { key: "sleep", label: "助眠", isActive: true },
+    ]);
+  });
+
   it("公开 taxonomy 只读取启用维度与选项", async () => {
     const conn = new FakeConnection();
     await readClassificationTaxonomy(conn);
@@ -76,23 +94,23 @@ describe("米伴产品分类管理服务", () => {
       modes: [
         { product_key: "p1", dimension_key: "category", mode: "manual" },
         { product_key: "p1", dimension_key: "brand", mode: "auto" },
-        { product_key: "p1", dimension_key: "unknown", mode: "manual" },
+        { product_key: "p1", dimension_key: "bad key", mode: "manual" },
       ],
       tags: [
         { product_key: "p1", dimension_key: "category", option_key: "食品" },
         { product_key: "p1", dimension_key: "category", option_key: "营养保健" },
-        { product_key: "p1", dimension_key: "unknown", option_key: "忽略" },
+        { product_key: "p1", dimension_key: "bad key", option_key: "忽略" },
       ],
     });
     const overrides = await readClassificationOverrides(conn);
     expect(overrides.get("p1")?.modes.category).toBe("manual");
     expect(overrides.get("p1")?.modes.brand).toBe("auto");
     expect(overrides.get("p1")?.tags.category).toEqual(["食品", "营养保健"]);
-    expect(overrides.get("p1")?.tags.unknown).toBeUndefined();
+    expect(overrides.get("p1")?.tags["bad key"]).toBeUndefined();
   });
 
   it("新增或修改选项时生成稳定键并写入排序与启停状态", async () => {
-    const conn = new FakeConnection();
+    const conn = new FakeConnection({ dimensions: [{ dimension_key: "category" }] });
     const created = await saveClassificationOption(conn, {
       dimensionKey: "category",
       label: "  广西特产  ",
@@ -100,13 +118,13 @@ describe("米伴产品分类管理服务", () => {
     }, "admin-1");
     expect(created.label).toBe("广西特产");
     expect(created.key).toMatch(/^custom-[a-f0-9]{10}$/);
-    const insert = conn.calls[0];
+    const insert = conn.calls.find(call => call.sql.includes("INSERT INTO miban_product_classification_options"))!;
     expect(insert.sql).toContain("ON DUPLICATE KEY UPDATE");
     expect(insert.values).toEqual(["category", created.key, "广西特产", 8, 1, "admin-1"]);
   });
 
   it("可隐藏已有选项并修改维度排序，不误删历史标签", async () => {
-    const conn = new FakeConnection();
+    const conn = new FakeConnection({ dimensions: [{ dimension_key: "brand" }] });
     await saveClassificationOption(conn, {
       dimensionKey: "brand",
       optionKey: "spain",
@@ -114,14 +132,35 @@ describe("米伴产品分类管理服务", () => {
       sortOrder: 1,
       isActive: false,
     }, "admin-1");
-    expect(conn.calls[0].values).toEqual(["brand", "spain", "西班牙精选", 1, 0, "admin-1"]);
+    const optionInsert = conn.calls.find(call => call.sql.includes("INSERT INTO miban_product_classification_options"))!;
+    expect(optionInsert.values).toEqual(["brand", "spain", "西班牙精选", 1, 0, "admin-1"]);
 
     await saveClassificationDimension(conn, {
       dimensionKey: "category",
       label: "商品品类",
       isActive: false,
     }, "admin-1");
-    expect(conn.calls[1].sql).toContain("UPDATE miban_product_classification_dimensions");
-    expect(conn.calls[1].values).toEqual(["商品品类", null, 0, "admin-1", "category"]);
+    const dimensionUpdate = conn.calls.find(call => call.sql.includes("INSERT INTO miban_product_classification_dimensions"))!;
+    expect(dimensionUpdate.sql).toContain("ON DUPLICATE KEY UPDATE");
+    expect(dimensionUpdate.values).toEqual(["category", "商品品类", 100, 0, "admin-1"]);
+  });
+
+  it("新增自定义维度时自动生成稳定键，并可继续添加选项", async () => {
+    const conn = new FakeConnection({ dimensions: [{ dimension_key: "custom-efficacy" }] });
+    const created = await saveClassificationDimension(conn, {
+      label: "功效",
+      sortOrder: 9,
+    }, "admin-1");
+    expect(created.key).toMatch(/^custom-[a-f0-9]{10}$/);
+    expect(created.label).toBe("功效");
+    expect(conn.calls[0].values).toEqual([created.key, "功效", 9, 1, "admin-1"]);
+
+    const option = await saveClassificationOption(conn, {
+      dimensionKey: "custom-efficacy",
+      label: "助眠",
+      sortOrder: 0,
+    }, "admin-1");
+    expect(option.label).toBe("助眠");
+    expect(conn.calls.some(call => call.sql.includes("SELECT dimension_key FROM miban_product_classification_dimensions"))).toBe(true);
   });
 });

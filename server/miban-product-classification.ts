@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import {
   MIBAN_CLASSIFICATION_DIMENSIONS,
-  type MibanClassificationDimensionKey,
   type MibanClassificationTags,
 } from "../shared/miban-product-classification";
 import {
@@ -19,20 +18,21 @@ export interface ClassificationConnection {
 }
 
 export type ClassificationMode = "auto" | "manual";
-export type ClassificationModes = Record<MibanClassificationDimensionKey, ClassificationMode>;
+export type ClassificationModes = Record<string, ClassificationMode>;
 
 export type ClassificationTaxonomy = {
   dimensions: Array<{
-    key: MibanClassificationDimensionKey;
+    key: string;
     label: string;
     sortOrder: number;
+    isActive: boolean;
     options: Array<{ key: string; label: string; isActive: boolean }>;
   }>;
 };
 
 export type ClassificationOverride = {
-  modes: Partial<Record<MibanClassificationDimensionKey, ClassificationMode>>;
-  tags: Partial<Record<MibanClassificationDimensionKey, string[]>>;
+  modes: Record<string, ClassificationMode>;
+  tags: Record<string, string[]>;
 };
 
 export type ClassificationAdminProduct = {
@@ -47,8 +47,11 @@ export type ClassificationAdminProduct = {
   effectiveTags: MibanClassificationTags;
 };
 
-const DIMENSION_KEYS = MIBAN_CLASSIFICATION_DIMENSIONS.map(item => item.key);
-const DIMENSION_KEY_SET = new Set<string>(DIMENSION_KEYS);
+const DIMENSION_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+function isDimensionKey(value: string): boolean {
+  return DIMENSION_KEY_PATTERN.test(value);
+}
 
 const createDimensionsTable = `CREATE TABLE IF NOT EXISTS miban_product_classification_dimensions (
   dimension_key VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -116,18 +119,22 @@ export async function ensureClassificationTables(
   }
 }
 
+function rowsOf<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
 export async function readClassificationTaxonomy(
   connection: ClassificationConnection,
   includeInactive = false
 ): Promise<ClassificationTaxonomy> {
   const [dimensionRows] = await connection.execute(
-    `SELECT dimension_key, label, sort_order
+    `SELECT dimension_key, label, sort_order, is_active
      FROM miban_product_classification_dimensions
      ${includeInactive ? "" : "WHERE is_active = 1"}
      ORDER BY sort_order, dimension_key`
   );
   const [optionRows] = await connection.execute(
-     `SELECT dimension_key, option_key, label, is_active
+    `SELECT dimension_key, option_key, label, is_active
      FROM miban_product_classification_options
      ${includeInactive ? "" : "WHERE is_active = 1"}
      ORDER BY dimension_key, sort_order, label`
@@ -136,19 +143,30 @@ export async function readClassificationTaxonomy(
     throw new Error("Invalid classification taxonomy rows");
   }
   const options = new Map<string, Array<{ key: string; label: string; isActive: boolean }>>();
-  for (const row of optionRows as Array<{ dimension_key: string; option_key: string; label: string; is_active: number | boolean }>) {
-    if (!DIMENSION_KEY_SET.has(row.dimension_key)) continue;
+  for (const row of rowsOf<{
+    dimension_key: string;
+    option_key: string;
+    label: string;
+    is_active: number | boolean;
+  }>(optionRows)) {
+    if (!isDimensionKey(row.dimension_key)) continue;
     const list = options.get(row.dimension_key) ?? [];
     list.push({ key: row.option_key, label: row.label, isActive: Boolean(Number(row.is_active)) });
     options.set(row.dimension_key, list);
   }
   return {
-    dimensions: (dimensionRows as Array<{ dimension_key: string; label: string; sort_order: number }>)
-      .filter(row => DIMENSION_KEY_SET.has(row.dimension_key))
+    dimensions: rowsOf<{
+      dimension_key: string;
+      label: string;
+      sort_order: number;
+      is_active: number | boolean;
+    }>(dimensionRows)
+      .filter(row => isDimensionKey(row.dimension_key))
       .map(row => ({
-        key: row.dimension_key as MibanClassificationDimensionKey,
+        key: row.dimension_key,
         label: row.label,
         sortOrder: Number(row.sort_order),
+        isActive: Boolean(Number(row.is_active)),
         options: options.get(row.dimension_key) ?? [],
       })),
   };
@@ -175,47 +193,65 @@ export async function readClassificationOverrides(
     }
     return entry;
   };
-  for (const row of modeRows as Array<{ product_key: string; dimension_key: string; mode: string }>) {
-    if (!DIMENSION_KEY_SET.has(row.dimension_key)) continue;
+  for (const row of rowsOf<{ product_key: string; dimension_key: string; mode: string }>(modeRows)) {
+    if (!isDimensionKey(row.dimension_key)) continue;
     const entry = get(row.product_key);
-    entry.modes[row.dimension_key as MibanClassificationDimensionKey] =
-      row.mode === "manual" ? "manual" : "auto";
+    entry.modes[row.dimension_key] = row.mode === "manual" ? "manual" : "auto";
   }
-  for (const row of tagRows as Array<{ product_key: string; dimension_key: string; option_key: string }>) {
-    if (!DIMENSION_KEY_SET.has(row.dimension_key)) continue;
+  for (const row of rowsOf<{ product_key: string; dimension_key: string; option_key: string }>(tagRows)) {
+    if (!isDimensionKey(row.dimension_key)) continue;
     const entry = get(row.product_key);
-    const key = row.dimension_key as MibanClassificationDimensionKey;
-    entry.tags[key] = [...(entry.tags[key] ?? []), row.option_key];
+    entry.tags[row.dimension_key] = [...(entry.tags[row.dimension_key] ?? []), row.option_key];
   }
   return result;
 }
 
 function cloneTags(tags: MibanClassificationTags): MibanClassificationTags {
-  return {
-    brand: [...tags.brand],
-    category: [...tags.category],
-    origin: [...tags.origin],
-    use: [...tags.use],
-    price: [...tags.price],
-  };
+  return Object.fromEntries(
+    Object.entries(tags).map(([key, values]) => [key, [...values]])
+  );
+}
+
+function taxonomyKeys(taxonomy?: ClassificationTaxonomy): string[] {
+  return taxonomy?.dimensions.map(dimension => dimension.key) ?? [];
+}
+
+function ensureAutoTags(
+  autoTags: MibanClassificationTags,
+  taxonomy?: ClassificationTaxonomy
+): MibanClassificationTags {
+  const result = cloneTags(autoTags);
+  for (const key of taxonomyKeys(taxonomy)) {
+    if (!result[key]) result[key] = [];
+  }
+  return result;
 }
 
 function effectiveTags(
   autoTags: MibanClassificationTags,
-  override: ClassificationOverride | undefined
+  override: ClassificationOverride | undefined,
+  taxonomy?: ClassificationTaxonomy
 ): { modes: ClassificationModes; manualTags: MibanClassificationTags; effective: MibanClassificationTags } {
-  const manualTags = cloneTags(autoTags);
-  const modes = Object.fromEntries(DIMENSION_KEYS.map(key => [key, "auto"])) as ClassificationModes;
-  for (const key of DIMENSION_KEYS) {
+  const auto = ensureAutoTags(autoTags, taxonomy);
+  const keys = new Set([
+    ...Object.keys(auto),
+    ...taxonomyKeys(taxonomy),
+    ...Object.keys(override?.modes ?? {}),
+    ...Object.keys(override?.tags ?? {}),
+  ]);
+  const modes: ClassificationModes = {};
+  const manualTags: MibanClassificationTags = {};
+  const effective: MibanClassificationTags = {};
+  for (const key of keys) {
+    if (!isDimensionKey(key)) continue;
     modes[key] = override?.modes[key] === "manual" ? "manual" : "auto";
     // 首次切换到手动时以系统底稿为起点；已保存的手动空集合仍保持为空。
     manualTags[key] = modes[key] === "manual"
       ? [...(override?.tags[key] ?? [])]
-      : [...autoTags[key]];
-  }
-  const effective = cloneTags(autoTags);
-  for (const key of DIMENSION_KEYS) {
-    if (modes[key] === "manual") effective[key] = [...manualTags[key]];
+      : [...(auto[key] ?? [])];
+    effective[key] = modes[key] === "manual"
+      ? [...manualTags[key]]
+      : [...(auto[key] ?? [])];
   }
   return { modes, manualTags, effective };
 }
@@ -224,19 +260,14 @@ function filterActiveTags(
   tags: MibanClassificationTags,
   taxonomy: ClassificationTaxonomy
 ): MibanClassificationTags {
-  const active = new Map(
-    taxonomy.dimensions.map(dimension => [
-      dimension.key,
-      new Set(dimension.options.filter(option => option.isActive).map(option => option.key)),
-    ])
-  );
-  return {
-    brand: tags.brand.filter(value => active.get("brand")?.has(value) ?? false),
-    category: tags.category.filter(value => active.get("category")?.has(value) ?? false),
-    origin: tags.origin.filter(value => active.get("origin")?.has(value) ?? false),
-    use: tags.use.filter(value => active.get("use")?.has(value) ?? false),
-    price: tags.price.filter(value => active.get("price")?.has(value) ?? false),
-  };
+  const result: MibanClassificationTags = {};
+  for (const dimension of taxonomy.dimensions) {
+    const active = new Set(
+      dimension.options.filter(option => option.isActive).map(option => option.key)
+    );
+    result[dimension.key] = (tags[dimension.key] ?? []).filter(value => active.has(value));
+  }
+  return result;
 }
 
 const MOUTAI_AUTO_TAGS: MibanClassificationTags = {
@@ -251,8 +282,8 @@ function buildMoutaiAdminProduct(
   override: ClassificationOverride | undefined,
   taxonomy: ClassificationTaxonomy
 ): ClassificationAdminProduct {
-  const autoTags = cloneTags(MOUTAI_AUTO_TAGS);
-  const { modes, manualTags, effective } = effectiveTags(autoTags, override);
+  const autoTags = ensureAutoTags(MOUTAI_AUTO_TAGS, taxonomy);
+  const { modes, manualTags, effective } = effectiveTags(autoTags, override, taxonomy);
   return {
     key: "moutai-feitian",
     title: "飞天茅台",
@@ -275,10 +306,11 @@ export async function readClassificationAdminCatalog(
     getResolvedMibanLimitedProducts(connection as any),
   ]);
   const rows = products.map(product => {
-    const autoTags = getMibanProductAutoTags(product);
+    const autoTags = ensureAutoTags(getMibanProductAutoTags(product), taxonomy);
     const { modes, manualTags, effective } = effectiveTags(
       autoTags,
-      overrides.get(product.key)
+      overrides.get(product.key),
+      taxonomy
     );
     return {
       key: product.key,
@@ -309,8 +341,8 @@ export async function readPublicClassificationTags(
   const rows = products
     .filter(product => visibleKeys.has(product.key))
     .map(product => {
-      const autoTags = getMibanProductAutoTags(product);
-      const { effective } = effectiveTags(autoTags, overrides.get(product.key));
+      const autoTags = ensureAutoTags(getMibanProductAutoTags(product), taxonomy);
+      const { effective } = effectiveTags(autoTags, overrides.get(product.key), taxonomy);
       return {
         productKey: product.key,
         tags: filterActiveTags(effective, taxonomy),
@@ -324,7 +356,7 @@ export async function readPublicClassificationTags(
 export type SaveClassificationInput = {
   productKey: string;
   dimensions: Array<{
-    dimensionKey: MibanClassificationDimensionKey;
+    dimensionKey: string;
     mode: ClassificationMode;
     tags: string[];
   }>;
@@ -344,18 +376,16 @@ export async function saveProductClassification(
   if (!product && input.productKey !== "moutai-feitian") {
     throw new Error("商品不存在或不可归类");
   }
-  const optionSets = new Map(
-    taxonomy.dimensions.map(dimension => [
-      dimension.key,
-      new Set(dimension.options.map(option => option.key)),
-    ])
-  );
+  const dimensions = new Map(taxonomy.dimensions.map(dimension => [dimension.key, dimension]));
   for (const dimension of input.dimensions) {
-    if (!DIMENSION_KEY_SET.has(dimension.dimensionKey)) {
+    if (!isDimensionKey(dimension.dimensionKey)) {
       throw new Error("分类维度无效");
     }
-    const allowed = optionSets.get(dimension.dimensionKey);
-    if (!allowed) throw new Error("分类维度未启用");
+    const target = dimensions.get(dimension.dimensionKey);
+    if (!target) throw new Error("分类维度未启用");
+    const allowed = new Set(
+      target.options.filter(option => option.isActive).map(option => option.key)
+    );
     for (const tag of dimension.tags) {
       if (!allowed.has(tag)) throw new Error("分类选项无效");
     }
@@ -403,10 +433,11 @@ export async function saveProductClassification(
 
   const nextOverrides = await readClassificationOverrides(connection);
   if (product) {
-    const autoTags = getMibanProductAutoTags(product);
+    const autoTags = ensureAutoTags(getMibanProductAutoTags(product), taxonomy);
     const { modes, manualTags, effective } = effectiveTags(
       autoTags,
-      nextOverrides.get(product.key)
+      nextOverrides.get(product.key),
+      taxonomy
     );
     return {
       key: product.key,
@@ -424,7 +455,7 @@ export async function saveProductClassification(
 }
 
 export type SaveClassificationOptionInput = {
-  dimensionKey: MibanClassificationDimensionKey;
+  dimensionKey: string;
   optionKey?: string;
   label: string;
   sortOrder?: number;
@@ -436,7 +467,15 @@ export async function saveClassificationOption(
   input: SaveClassificationOptionInput,
   actor: string
 ): Promise<{ key: string; label: string }> {
-  if (!DIMENSION_KEY_SET.has(input.dimensionKey)) throw new Error("分类维度无效");
+  if (!isDimensionKey(input.dimensionKey)) throw new Error("分类维度无效");
+  const [dimensionRows] = await connection.execute(
+    `SELECT dimension_key FROM miban_product_classification_dimensions
+     WHERE dimension_key = ? AND is_active = 1`,
+    [input.dimensionKey]
+  );
+  if (!Array.isArray(dimensionRows) || dimensionRows.length === 0) {
+    throw new Error("分类维度不存在或已隐藏");
+  }
   const label = input.label.trim();
   if (!label || label.length > 64) throw new Error("分类选项名称须为1至64个字符");
   const key =
@@ -461,8 +500,8 @@ export async function saveClassificationOption(
 }
 
 export type SaveClassificationDimensionInput = {
-  dimensionKey: MibanClassificationDimensionKey;
-  label?: string;
+  dimensionKey?: string;
+  label: string;
   sortOrder?: number;
   isActive?: boolean;
 };
@@ -471,25 +510,23 @@ export async function saveClassificationDimension(
   connection: ClassificationConnection,
   input: SaveClassificationDimensionInput,
   actor: string
-): Promise<void> {
-  if (!DIMENSION_KEY_SET.has(input.dimensionKey)) throw new Error("分类维度无效");
-  const label = input.label?.trim();
-  if (label !== undefined && (!label || label.length > 32)) {
+): Promise<{ key: string; label: string; isActive: boolean }> {
+  const label = input.label.trim();
+  if (!label || label.length > 32) {
     throw new Error("分类维度名称须为1至32个字符");
   }
+  const key =
+    input.dimensionKey?.trim() ||
+    `custom-${createHash("sha1").update(label).digest("hex").slice(0, 10)}`;
+  if (!isDimensionKey(key)) throw new Error("分类维度键无效");
+  const isActive = input.isActive !== false;
   await connection.execute(
-    `UPDATE miban_product_classification_dimensions
-     SET label = COALESCE(?, label),
-         sort_order = COALESCE(?, sort_order),
-         is_active = COALESCE(?, is_active),
-         updated_by = ?
-     WHERE dimension_key = ?`,
-    [
-      label ?? null,
-      input.sortOrder ?? null,
-      input.isActive === undefined ? null : input.isActive ? 1 : 0,
-      actor,
-      input.dimensionKey,
-    ]
+    `INSERT INTO miban_product_classification_dimensions
+     (dimension_key, label, sort_order, is_active, updated_by)
+     VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE label = VALUES(label), sort_order = VALUES(sort_order),
+       is_active = VALUES(is_active), updated_by = VALUES(updated_by)`,
+    [key, label, input.sortOrder ?? 100, isActive ? 1 : 0, actor]
   );
+  return { key, label, isActive };
 }

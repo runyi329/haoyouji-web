@@ -165,4 +165,17 @@ describe("米伴限时商品级搜索", () => {
     expect(filterMibanProductSearch("", { category: ["宠物"] }, ALL_BRANDS, undefined, index)
       .some(item => item.key === target)).toBe(false);
   });
+
+  it("后台新增的任意维度同样参与筛选与关键词搜索", () => {
+    const target = "wangka-granatapet-surf-turf";
+    const tags = new Map([[target, { "custom-efficacy": ["sleep"] }]]);
+    const labels = new Map([["custom-efficacy:sleep", "助眠"]]);
+    const index = applyMibanClassificationTags(MIBAN_PRODUCT_SEARCH_INDEX, tags, labels);
+    expect(filterMibanProductSearch("", { "custom-efficacy": ["sleep"] }, ALL_BRANDS, undefined, index)
+      .map(item => item.key)).toContain(target);
+    expect(filterMibanProductSearch("", { "custom-efficacy": ["美白"] }, ALL_BRANDS, undefined, index)
+      .map(item => item.key)).not.toContain(target);
+    expect(filterMibanProductSearch("助眠", {}, ALL_BRANDS, undefined, index)
+      .map(item => item.key)).toContain(target);
+  });
 });

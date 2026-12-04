@@ -5,13 +5,8 @@
  * 接口返回的分类组、选项和商品归类，组件本身不需要重写。
  */
 
-export type MibanLimitedFilterGroupKey =
-  | "brand"
-  | "category"
-  | "nutrition"
-  | "origin"
-  | "use"
-  | "price";
+/** 后台可新增任意维度；品牌、品类、营养成分、产地、用途、价格是内置底稿。 */
+export type MibanLimitedFilterGroupKey = string;
 
 export type MibanLimitedFilterGroup = {
   key: MibanLimitedFilterGroupKey;

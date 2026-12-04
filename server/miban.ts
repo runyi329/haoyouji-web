@@ -4232,10 +4232,10 @@ export const mibanLimitedProductRouter = router({
     .input(z.object({
       productKey: z.string().trim().min(1).max(64),
       dimensions: z.array(z.object({
-        dimensionKey: z.enum(["brand", "category", "origin", "use", "price"]),
+        dimensionKey: z.string().trim().min(1).max(32).regex(/^[a-z0-9][a-z0-9_-]*$/),
         mode: z.enum(["auto", "manual"]),
         tags: z.array(z.string().trim().min(1).max(64)).max(30),
-      })).min(1).max(5),
+      })).min(1).max(30),
     }))
     .mutation(async ({ input, ctx }) => {
       const conn = await getDbTransactionConnection();
@@ -4250,7 +4250,7 @@ export const mibanLimitedProductRouter = router({
     }),
   adminSaveClassificationOption: mibanAdminProcedure
     .input(z.object({
-      dimensionKey: z.enum(["brand", "category", "origin", "use", "price"]),
+      dimensionKey: z.string().trim().min(1).max(32).regex(/^[a-z0-9][a-z0-9_-]*$/),
       optionKey: z.string().trim().min(1).max(64).optional(),
       label: z.string().trim().min(1).max(64),
       sortOrder: z.number().int().min(0).max(10000).optional(),
@@ -4269,8 +4269,8 @@ export const mibanLimitedProductRouter = router({
     }),
   adminSaveClassificationDimension: mibanAdminProcedure
     .input(z.object({
-      dimensionKey: z.enum(["brand", "category", "origin", "use", "price"]),
-      label: z.string().trim().min(1).max(32).optional(),
+      dimensionKey: z.string().trim().min(1).max(32).regex(/^[a-z0-9][a-z0-9_-]*$/).optional(),
+      label: z.string().trim().min(1).max(32),
       sortOrder: z.number().int().min(0).max(10000).optional(),
       isActive: z.boolean().optional(),
     }))
@@ -4279,8 +4279,7 @@ export const mibanLimitedProductRouter = router({
       if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "分类维度暂时无法保存" });
       try {
         await ensureClassificationTables(conn);
-        await saveClassificationDimension(conn, input, String(ctx.user?.id ?? ""));
-        return { ok: true };
+        return await saveClassificationDimension(conn, input, String(ctx.user?.id ?? ""));
       } finally {
         if ("release" in conn && typeof conn.release === "function") conn.release();
         else await conn.end();

@@ -21,6 +21,8 @@ type ClassificationTaxonomy = {
   dimensions: Array<{
     key: string;
     label: string;
+    sortOrder: number;
+    isActive: boolean;
     options: Array<{ key: string; label: string; isActive: boolean }>;
   }>;
 };
@@ -48,25 +50,38 @@ export function useMibanClassification() {
     const tagsByProduct = new Map(
       rows.map(row => [row.productKey, row.tags] as const)
     );
-    return applyMibanClassificationTags(MIBAN_PRODUCT_SEARCH_INDEX, tagsByProduct);
-  }, [query.data]);
+    const taxonomy = taxonomyQuery.data as ClassificationTaxonomy | undefined;
+    const labels = new Map<string, string>();
+    taxonomy?.dimensions.forEach(dimension => {
+      dimension.options.forEach(option => {
+        labels.set(`${dimension.key}:${option.key}`, option.label);
+      });
+    });
+    return applyMibanClassificationTags(MIBAN_PRODUCT_SEARCH_INDEX, tagsByProduct, labels);
+  }, [query.data, taxonomyQuery.data]);
 
   const groups = useMemo<MibanLimitedFilterGroup[]>(() => {
     const taxonomy = taxonomyQuery.data as ClassificationTaxonomy | undefined;
     if (!taxonomy?.dimensions?.length) return MIBAN_LIMITED_FILTER_GROUPS;
-    return MIBAN_LIMITED_FILTER_GROUPS.map(group => {
-      const dimension = taxonomy.dimensions.find(item => item.key === group.key);
-      if (!dimension) return group;
-      const merged = new Map(group.options.map(option => [option.value, option] as const));
+    const baseGroups = new Map(MIBAN_LIMITED_FILTER_GROUPS.map(group => [group.key, group] as const));
+    const dynamic = taxonomy.dimensions
+      .filter(dimension => dimension.isActive !== false)
+      .sort((left, right) => left.sortOrder - right.sortOrder)
+      .map(dimension => {
+      const base = baseGroups.get(dimension.key);
+      const merged = new Map((base?.options ?? []).map(option => [option.value, option] as const));
       dimension.options
         .filter(option => option.isActive)
         .forEach(option => merged.set(option.key, { value: option.key, label: option.label }));
       return {
-        ...group,
-        label: dimension.label || group.label,
+        key: dimension.key,
+        label: dimension.label || base?.label || dimension.key,
+        shortLabel: dimension.label || base?.shortLabel || dimension.key,
         options: Array.from(merged.values()),
       };
     });
+    const missing = MIBAN_LIMITED_FILTER_GROUPS.filter(group => !taxonomy.dimensions.some(item => item.key === group.key));
+    return [...dynamic, ...missing];
   }, [taxonomyQuery.data]);
 
   return {

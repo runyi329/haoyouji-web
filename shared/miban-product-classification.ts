@@ -37,7 +37,7 @@ const optionLabels = new Map(
 );
 
 export function getMibanClassificationOptionLabel(
-  dimension: MibanClassificationDimensionKey,
+  dimension: string,
   value: string
 ): string {
   const direct = optionLabels.get(`${dimension}:${value}`);
@@ -49,5 +49,5 @@ export function getMibanClassificationOptionLabel(
 }
 
 export function emptyMibanClassificationTags(): MibanClassificationTags {
-  return { brand: [], category: [], origin: [], use: [], price: [] };
+  return {};
 }
