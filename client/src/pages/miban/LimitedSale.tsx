@@ -11,7 +11,6 @@ import {
 } from "./useMibanLimitedCollections";
 import { WangkaBrandCard } from "./WangkaBrandCard";
 import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-architecture-d38-discovery";
-import { MibanChannelNoticeD09 } from "./MibanChannelNotice-d09";
 import { useMibanProductAttention } from "./useMibanProductAttention";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
@@ -1319,7 +1318,6 @@ export default function LimitedSale() {
       style={{ background: HERBALIFE_THEME.canvas }}
     >
       {productMode && <style>{HERBALIFE_LIST_CARD_CSS + HERBALIFE_NEXT_LIST_CARD_CSS}</style>}
-      <MibanChannelNoticeD09 />
       <div className="mx-auto max-w-[480px] px-5 pt-3">
         <LimitedCategoryTools
           query={searchQuery}

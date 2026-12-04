@@ -1,6 +1,5 @@
 import { useMibanProductCatalog } from "./useMibanProductCatalog";
 import { useMibanChannelD09 } from "./useMibanChannel-d09";
-import { MibanChannelNoticeD09 } from "./MibanChannelNotice-d09";
 import { MIBAN_D09_OPERATING_SPACE_ID } from "@shared/miban-architecture-d09-channels";
 import { MibanImage } from "./MibanImage";
 import { useMemo } from "react";
@@ -125,7 +124,6 @@ export default function LimitedBrandProducts() {
       </header>
 
       {brandSlug === "wangka" && <ChongbanSectionTabs active="shop" />}
-      <MibanChannelNoticeD09 />
 
       <section
         className="mx-auto mt-3 w-[calc(100%-2rem)] max-w-[480px]"

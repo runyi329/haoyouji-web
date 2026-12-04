@@ -28,7 +28,5 @@ describe("D09 actual root and existing-page integration", () => {
     const brand = source("../client/src/pages/miban/LimitedBrandProducts.tsx");
     expect(brand).toContain("useMibanChannelD09(`${MIBAN_D09_OPERATING_SPACE_ID}:brand:${brandSlug}`)");
     expect(brand).toContain("!channel.ready");
-    expect(brand).toContain("<MibanChannelNoticeD09 />");
-    expect(source("../client/src/pages/miban/LimitedSale.tsx")).toContain("<MibanChannelNoticeD09 />");
   });
 });
