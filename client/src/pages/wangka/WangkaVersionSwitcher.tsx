@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { WK, WK_BRAND_LOGO } from "./wangka-theme";
 
@@ -68,7 +68,12 @@ export function WangkaVersionSwitcher() {
     | { versionKey?: string; switchableVersionKeys?: string[] }
     | undefined;
 
-  const openSet = new Set<string>(version?.switchableVersionKeys || []);
+  const isSuperAdmin = (user as any)?.role === "super_admin";
+  const openSet = new Set<string>(
+    isSuperAdmin && versions?.length
+      ? versions.map((item: any) => item.versionKey as string)
+      : version?.switchableVersionKeys || []
+  );
   if (version?.versionKey) openSet.add(version.versionKey);
   openSet.add(CURRENT_VERSION_KEY);
 
@@ -105,11 +110,19 @@ export function WangkaVersionSwitcher() {
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="block rounded-full active:opacity-70"
+          className="relative block rounded-full active:opacity-70"
           aria-label="切换版本"
+          aria-haspopup="menu"
           aria-expanded={open}
+          title="切换版本"
         >
           {logo}
+          <span
+            className="absolute -bottom-0.5 -right-0.5 grid h-[15px] w-[15px] place-items-center rounded-full border-2 border-white shadow-sm"
+            style={{ background: WK.primary, color: "#FFFFFF" }}
+          >
+            <ChevronDown size={8} strokeWidth={3} />
+          </span>
         </button>
       ) : (
         logo
