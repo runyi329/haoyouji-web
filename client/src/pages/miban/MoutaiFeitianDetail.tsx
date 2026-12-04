@@ -30,7 +30,7 @@ export default function MoutaiFeitianDetail() {
       <button type="button" onClick={() => setLocation('/p/proj_hzxm2t/limited')} className="mt-5 rounded-[8px] bg-[#9E2528] px-5 py-2.5 text-white">返回精选商品</button>
     </div>;
   }
-  return <><MoutaiDetailView
+  return <MoutaiDetailView
     product={catalog.getProduct("moutai-feitian")}
     catalogReady={catalog.ready}
     catalogRevision={catalog.paymentRevision}
