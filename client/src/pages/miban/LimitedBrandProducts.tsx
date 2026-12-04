@@ -175,9 +175,6 @@ export default function LimitedBrandProducts() {
                         renderImage={props => <MibanImage {...props} variant="original" priority={imageIndex === 0} />}
                       />
                       {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
-                      <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
-                        关注 +{productAttention.countFor(product.key)}
-                      </span>
                     </Link>
                     {showActivityBadge && <MibanEthActivityBadge />}
                   </div>
@@ -301,9 +298,6 @@ export default function LimitedBrandProducts() {
                       </div>
                     </div>
                   </article>
-                  <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
-                    关注 +{productAttention.countFor(product.key)}
-                  </span>
                 </Link>
               );
             })}

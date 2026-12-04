@@ -507,12 +507,10 @@ function AttentionCount({
 function LimitedProductResultRow({
   item,
   eager = false,
-  viewCount,
   onAttention,
 }: {
   item: MibanProductSearchItem;
   eager?: boolean;
-  viewCount: number;
   onAttention: (productKey: string) => void;
 }) {
   const isHerbalife = item.collectionSlug === "herbalife";
@@ -544,9 +542,6 @@ function LimitedProductResultRow({
             compact
             renderImage={props => <MibanImage {...props} variant="original" priority={eager} />}
           />
-          <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
-            关注 +{viewCount}
-          </span>
         </Link>
       </article>
     );
@@ -619,18 +614,6 @@ function LimitedProductResultRow({
           </div>
         </div>
       </Link>
-      <button
-        type="button"
-        onClick={event => {
-          event.preventDefault();
-          event.stopPropagation();
-          onAttention(item.key);
-        }}
-        aria-label={`关注${item.title}，当前 ${viewCount} 次`}
-        className="absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/45 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm active:scale-[0.97]"
-      >
-        关注 +{viewCount}
-      </button>
     </article>
   );
 }
@@ -1673,7 +1656,6 @@ export default function LimitedSale() {
                       key={item.key}
                       item={item}
                       eager={index < 3}
-                      viewCount={productAttention.countFor(item.key)}
                       onAttention={productAttention.record}
                     />
                   ))}
@@ -1724,7 +1706,6 @@ export default function LimitedSale() {
                       key={item.key}
                       item={item}
                       eager={index < 3}
-                      viewCount={productAttention.countFor(item.key)}
                       onAttention={productAttention.record}
                     />
                   ))}

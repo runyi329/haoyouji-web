@@ -227,6 +227,7 @@ describe("offline actual collection UI", () => {
     expect(products).toHaveLength(38);
     expect(html.match(/data-testid="herbalife-list-image-blend"/g)).toHaveLength(38);
     expect(html.match(/<[a-z][^>]*data-product-key="/g)).toHaveLength(38);
+    expect(html).not.toContain("关注 +");
     expect(html.match(/<img /g)).toHaveLength(38);
     expect(html).toContain("linear-gradient(180deg");
     expect(html).toContain("linear-gradient(90deg");
