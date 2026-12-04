@@ -6,7 +6,8 @@
  * 后台分类管理上线后，只需要把这里换成接口返回的商品归类即可。
  */
 import { mibanLimitedProducts, type LimitedProduct } from "./miban-limited-products";
-import { getMibanLimitedBrandByName } from "./miban-limited-brand-config";
+import { getMibanLimitedBrandByName, getMibanLimitedChannelTheme } from "./miban-limited-brand-config";
+import { getMibanLimitedCollection } from "./miban-limited-collections";
 import {
   getMibanLimitedBrandMeta,
   type MibanLimitedFilterGroupKey,
@@ -80,6 +81,7 @@ export function classifyMibanProductCategories(product: Pick<LimitedProduct, "ca
   if (/猫|犬|宠物/.test(text)) return ["宠物"];
   if (/牙膏|漱口|洗洁精|口腔|家居清洁/.test(text)) return ["日用清洁"];
   if (/护肤|美肤|精华|面霜|眼霜|洁面|爽肤|唇膏|身体乳|沐浴/.test(text)) return ["美妆护肤"];
+  if (/海味|海鲜|水产|干货/.test(text)) return ["食品"];
   if (/水果|鲜果|柚/.test(text)) return ["生鲜"];
   if (/大米|火腿|茶饮/.test(text)) return ["食品"];
   return ["营养保健"];
@@ -159,26 +161,35 @@ function activePrices(product: LimitedProduct) {
     .filter((price): price is number => Number.isFinite(price));
 }
 
-function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanProductSearchItem | null {
+function buildSellableItem(product: LimitedProduct, sortOrder: number, collectionSlug?: string): MibanProductSearchItem | null {
   if (product.status !== "on_sale" || product.hiddenFromStorefront) return null;
   const brand = getMibanLimitedBrandByName(product.brand);
-  if (!brand) return null;
-  const meta = getMibanLimitedBrandMeta(brand.slug);
+  const primarySlug = product.collectionSlug ?? brand?.slug;
+  if (!primarySlug) return null;
+  const slug = collectionSlug ?? primarySlug;
+  const collection = getMibanLimitedCollection(slug);
+  if (!collection) return null;
+  const collectionTitle = collection.title;
+  const theme = brand && slug === brand.slug
+    ? brand.theme
+    : getMibanLimitedChannelTheme(slug);
+  const meta = getMibanLimitedBrandMeta(slug);
   const categoryKeys = classifyMibanProductCategories(product);
   const nutritionKeys = getMibanProductNutritionTags(product);
   const prices = activePrices(product);
   const priceCny = prices.length > 0 ? Math.min(...prices) : null;
   const priceMax = prices.length > 0 ? Math.max(...prices) : null;
   const keywords = getProductKeywords(categoryKeys, product.category);
-  if (brand.slug === "spain" && /火腿/.test(product.category)) keywords.push("西班牙火腿");
-  if (brand.slug === "spain" && /葡萄酒/.test(product.category)) keywords.push("西班牙红酒");
+  if (slug === "spain" && /火腿/.test(product.category)) keywords.push("西班牙火腿");
+  if (slug === "spain" && /葡萄酒/.test(product.category)) keywords.push("西班牙红酒");
   const skuNames = product.skus.map(sku => `${sku.name} ${sku.subtitle}`).join(" ");
   const nutritionText = nutritionKeys
     .map(key => `${MIBAN_PRODUCT_NUTRITION_LABELS[key]} ${MIBAN_PRODUCT_NUTRITION_ALIASES[key].join(" ")}`)
     .join(" ");
   const priceKeys = priceKeysFor(priceCny);
   const tags = {
-    brand: [brand.slug],
+    // 跨精选商品会按频道生成副本，品牌筛选要跟随当前频道而不是原始品牌。
+    brand: [slug],
     category: categoryKeys,
     nutrition: nutritionKeys,
     origin: meta.origins,
@@ -192,7 +203,8 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanPro
       product.card.badge,
       product.category,
       product.brand,
-      brand.title,
+      brand?.title ?? product.brand,
+      collectionTitle,
       ...categoryKeys,
       ...keywords,
       ...nutritionKeys,
@@ -206,11 +218,11 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanPro
     key: product.key,
     title: product.card.title,
     subtitle: product.card.subtitle,
-    brandName: brand.brand,
-    collectionSlug: brand.slug,
-    brandKeys: [brand.slug],
+    brandName: brand?.brand ?? product.brand,
+    collectionSlug: slug,
+    brandKeys: [slug],
     tags,
-    collectionTitle: brand.title,
+    collectionTitle,
     categoryLabel: product.category,
     categoryKeys,
     nutritionKeys,
@@ -228,14 +240,14 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanPro
     theme: {
       accent: product.card.theme.accent,
       imageBackground: product.card.theme.background,
-      primary: brand.theme.primary,
-      navy: brand.theme.navy,
-      price: brand.theme.price,
-      muted: brand.theme.muted,
-      border: brand.theme.border,
-      surfaceMuted: brand.theme.surfaceMuted,
+      primary: theme.primary,
+      navy: theme.navy,
+      price: theme.price,
+      muted: theme.muted,
+      border: theme.border,
+      surfaceMuted: theme.surfaceMuted,
     },
-    href: `/p/proj_hzxm2t/limited/${product.key}`,
+    href: product.detailPath ?? `/p/proj_hzxm2t/limited/${product.key}`,
     searchText,
     sortOrder,
   };
@@ -295,7 +307,10 @@ function buildMoutaiItem(): MibanProductSearchItem {
 export const MIBAN_PRODUCT_SEARCH_INDEX: MibanProductSearchItem[] = [
   buildMoutaiItem(),
   ...mibanLimitedProducts
-    .map((product, index) => buildSellableItem(product, index))
+    .flatMap((product, index) => [
+      buildSellableItem(product, index),
+      ...(product.collections ?? []).map(slug => buildSellableItem(product, index, slug)),
+    ])
     .filter((item): item is MibanProductSearchItem => item !== null),
 ];
 
@@ -339,6 +354,7 @@ export function filterMibanProductSearch(
   index: readonly MibanProductSearchItem[] = MIBAN_PRODUCT_SEARCH_INDEX
 ): MibanProductSearchItem[] {
   const tokens = tokenize(query);
+  const seen = new Set<string>();
   return index
     .filter(item => visibleSlugs.has(item.collectionSlug))
     .filter(item => matchesQuery(item, tokens))
@@ -349,6 +365,12 @@ export function filterMibanProductSearch(
       if (views !== 0) return views;
       const score = relevance(right, tokens) - relevance(left, tokens);
       return score !== 0 ? score : left.sortOrder - right.sortOrder;
+    })
+    // 同一商品可同时出现在江海和广西；没有品牌筛选时只展示一次，选了品牌则保留对应归属。
+    .filter(item => {
+      if (seen.has(item.key)) return false;
+      seen.add(item.key);
+      return true;
     });
 }
 

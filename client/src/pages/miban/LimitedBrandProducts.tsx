@@ -9,12 +9,12 @@ import {
   type LimitedProduct,
 } from "../../../../shared/miban-limited-products";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
-import { getMibanLimitedBrandBySlug } from "../../../../shared/miban-limited-brand-config";
+import { getMibanLimitedBrandBySlug, getMibanLimitedChannelTheme } from "../../../../shared/miban-limited-brand-config";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedCartButton } from "./LimitedProductCart";
 import ChongbanSectionTabs from "@/components/ChongbanSectionTabs";
-import { getMibanLimitedCollection } from "../../../../shared/miban-limited-collections";
+import { getMibanLimitedCollection, isMibanLimitedProductInCollection } from "../../../../shared/miban-limited-collections";
 import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { getMibanCountryCollection } from "../../../../shared/miban-country-collections";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
@@ -47,6 +47,7 @@ export default function LimitedBrandProducts() {
   const channel = useMibanChannelD09(`${MIBAN_D09_OPERATING_SPACE_ID}:brand:${brandSlug}`);
   const collection = getMibanLimitedCollection(brandSlug);
   const country = getMibanCountryCollection(brandSlug);
+  const useFreshChannelCard = brandSlug === "jianghai" || brandSlug === "guangxi";
   const collectionsQuery = useMibanLimitedCollections();
   const productAttention = useMibanProductAttention();
   const afGiftBadge = useMibanAfGiftBadge();
@@ -55,7 +56,7 @@ export default function LimitedBrandProducts() {
   const { data: availability, isLoading: availabilityLoading } =
     mtrpc.limitedProduct.publicAvailability.useQuery({ viewerUserId }, {
       // 本地热预览不触发真实数据库的SKU初始化；生产始终读取运营库存状态。
-      enabled: (!localPreviewMode || canPreviewInactive) && catalog.products.some(product => product.brand === brand?.brand),
+      enabled: (!localPreviewMode || canPreviewInactive) && catalog.products.some(product => isMibanLimitedProductInCollection(product, brandSlug)),
       staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true, refetchInterval: 15_000,
     });
   const availabilityBySku = useMemo(
@@ -69,14 +70,16 @@ export default function LimitedBrandProducts() {
     [availability]
   );
 
-  const theme = brand?.theme ?? (country
+  const theme = brand?.theme ?? (collection
+    ? getMibanLimitedChannelTheme(brandSlug)
+    : country
     ? { ...HERBALIFE_THEME, primary: country.accent, navy: country.accent, canvas: country.background }
     : HERBALIFE_THEME);
   const brandProducts = useMemo(() => {
     const ordered = prioritizeHerbalifeSkinProducts(catalog.products.filter(
         product =>
           !product.hiddenFromStorefront &&
-          product.brand === brand?.brand &&
+          isMibanLimitedProductInCollection(product, brandSlug) &&
           (canPreviewInactive || product.status === "on_sale" || (product.status === "draft" && product.publicPreview === true)) &&
           Boolean(
             canPreviewInactive ? (!availabilityLoading && product.skus[0]) : getActiveSku(
@@ -91,7 +94,7 @@ export default function LimitedBrandProducts() {
         (productAttention.counts.get(right.key) ?? 0) -
         (productAttention.counts.get(left.key) ?? 0)
     );
-  }, [catalog.products, availabilityBySku, availabilityLoading, brand?.brand, localPreviewMode, canPreviewInactive, productAttention.counts]);
+  }, [catalog.products, availabilityBySku, availabilityLoading, brandSlug, localPreviewMode, canPreviewInactive, productAttention.counts]);
 
   if ((!brand && !collection) || (brand && brand.status !== "on_sale" && !localPreviewMode && !canPreviewInactive)) {
     return (
@@ -152,6 +155,100 @@ export default function LimitedBrandProducts() {
               const useAdaptiveProductCard =
                 brandSlug === "tuoquetang" || brandSlug === "lingchuang";
               const useBlendedWineCard = brandSlug === "spain";
+              if (useFreshChannelCard) {
+                const freshPrices = Array.from(new Set(
+                  product.skus.filter(item => item.active).map(item => item.priceCny),
+                ));
+                const freshSamePrice = freshPrices.length === 1;
+                const freshNet = sku?.netContentText.split("/")[0]?.trim() || sku?.unitLabel || "";
+                const detailHref = product.detailPath
+                  ?? `/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`;
+                return (
+                  <Link
+                    key={product.key}
+                    data-product-key={product.key}
+                    href={detailHref}
+                    onClick={() => productAttention.record(product.key)}
+                    className="relative isolate block overflow-hidden rounded-[20px] border bg-white shadow-[0_6px_16px_rgba(0,0,0,0.05)] active:scale-[0.99]"
+                    style={{ borderColor: theme.border }}
+                  >
+                    {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
+                    <article className="grid h-[165px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
+                      <div
+                        className="relative min-w-0 overflow-hidden"
+                        style={{ background: product.card.theme.background }}
+                      >
+                        <MibanImage
+                          variant="thumbnail"
+                          priority={imageIndex === 0}
+                          src={product.card.image || sku?.image || product.detail.productImage}
+                          alt={product.card.title}
+                          className="h-full w-full object-cover object-center"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0 right-0 w-10"
+                          style={{ background: "linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.62) 58%,#FFFFFF 100%)" }}
+                        />
+                        <span
+                          className="absolute left-0 top-3 z-10 rounded-r-full px-2.5 py-1 text-[9px] font-bold text-white"
+                          style={{ background: product.card.theme.accent }}
+                        >
+                          {product.card.badge}
+                        </span>
+                      </div>
+
+                      <div className="flex min-w-0 flex-col justify-between px-3.5 py-3 max-[360px]:px-2.5">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold" style={{ color: theme.primary }}>
+                            {product.category}
+                          </span>
+                          <h2
+                            className="mt-1 truncate text-[16px] font-extrabold leading-5"
+                            style={{ color: theme.navy }}
+                          >
+                            {product.card.title}
+                          </h2>
+                          <p
+                            className="mt-1 line-clamp-2 text-[11px] leading-4"
+                            style={{ color: theme.muted }}
+                          >
+                            {product.card.subtitle}
+                          </p>
+                          <span
+                            className="mt-2 inline-flex max-w-full truncate rounded-full px-2 py-0.5 text-[9px] font-medium"
+                            style={{ color: theme.primary, background: theme.surfaceMuted }}
+                          >
+                            {product.card.highlights[0]}
+                          </span>
+                        </div>
+
+                        <div className="mt-2 flex items-end justify-between gap-2">
+                          <div className="min-w-0 tabular-nums leading-none" style={{ color: theme.price }}>
+                            <div className="flex items-baseline gap-0.5 whitespace-nowrap">
+                              <span className="text-[12px] font-bold">¥</span>
+                              <span className="text-[23px] font-extrabold tracking-[-0.04em]">
+                                {sku ? sku.priceCny.toFixed(0) : "--"}
+                              </span>
+                              <span className="text-[9px] font-medium opacity-70">/{freshNet}</span>
+                            </div>
+                            <div className="mt-1 text-[9px] text-gray-500">
+                              {freshSamePrice ? "三种规格同价" : "不同规格不同价"}
+                            </div>
+                          </div>
+                          <span
+                            aria-hidden="true"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white"
+                            style={{ background: "#C6A15B" }}
+                          >
+                            <ChevronRight className="h-4 w-4" strokeWidth={2.5} />
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  </Link>
+                );
+              }
               if (brandSlug === "herbalife") {
                 const showActivityBadge = !isOffShelf && afGiftBadge.enabled && afGiftBadge.hasProduct(product.key);
                 return (

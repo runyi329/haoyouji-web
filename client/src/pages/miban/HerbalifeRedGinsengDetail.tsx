@@ -22,7 +22,8 @@ import { useMibanProductCatalog } from "./useMibanProductCatalog";
 import { getMibanProductShippingError, MibanProductBasicsInfo, MibanProductShippingConfirmation } from "./MibanProductBasicsInfo";
 import { midaniangSelectionCatalog } from "../../../../shared/midaniang-selection-catalog";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
-import { getMibanLimitedBrandByName } from "../../../../shared/miban-limited-brand-config";
+import { getMibanLimitedBrandByName, getMibanLimitedChannelTheme } from "../../../../shared/miban-limited-brand-config";
+import { getMibanLimitedProductCollectionSlug } from "../../../../shared/miban-limited-collections";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import AddressBook from "./AddressBook";
@@ -172,12 +173,15 @@ export default function HerbalifeRedGinsengDetail() {
   const localPreviewMode = import.meta.env.DEV;
   const annualPaymentBlocked = isAnnualPlan && localPreviewMode;
   const currentBrand = getMibanLimitedBrandByName(currentProduct?.brand ?? "");
-  const theme = currentBrand?.theme ?? HERBALIFE_THEME;
+  const currentCollectionSlug = getMibanLimitedProductCollectionSlug(currentProduct);
+  const theme = currentBrand?.theme ?? (currentCollectionSlug
+    ? getMibanLimitedChannelTheme(currentCollectionSlug)
+    : HERBALIFE_THEME);
   const isSpainProduct = currentBrand?.slug === "spain";
   const isSpainWineProduct = isSpainProduct && currentProduct?.checkoutGroupKey === "spain-wines";
   const isSpainHamProduct = isSpainProduct && currentProduct?.checkoutGroupKey === "spain-ham";
   const isSpainHamPosterProduct = isSpainHamProduct && currentProduct?.key.startsWith("spain-ham-") === true;
-  const brandPagePath = `/p/proj_hzxm2t/limited/${currentBrand?.slug ?? "herbalife"}${localPreviewMode ? "?preview=1" : ""}`;
+  const brandPagePath = `/p/proj_hzxm2t/limited/${currentBrand?.slug ?? currentCollectionSlug ?? "herbalife"}${localPreviewMode ? "?preview=1" : ""}`;
   const isPreviewProduct = Boolean(
     currentProduct?.status === "draft" &&
       (localPreviewMode || currentProduct?.publicPreview === true)
@@ -185,7 +189,7 @@ export default function HerbalifeRedGinsengDetail() {
   const { isAuthenticated, loading: authLoading, user } = useAuth();
   const collectionsQuery = useMibanLimitedCollections();
   const { canPreviewInactive, viewerUserId } = collectionsQuery;
-  const isCollectionActive = collectionsQuery.activeSlugs.has(currentBrand?.slug ?? "");
+  const isCollectionActive = collectionsQuery.activeSlugs.has(currentCollectionSlug ?? "");
   const { addItem: addCartItem } = useLimitedProductCart();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [selectedSkuId, setSelectedSkuId] = useState(() => checkoutSkuId ?? "");
@@ -296,7 +300,7 @@ export default function HerbalifeRedGinsengDetail() {
   const selectedSkuValid = !!activeSkuId && selectedSku?.id === activeSkuId && !selectionInvalidated;
   const runtimeSkuOnSale = !!currentProduct && !!selectedSku && availabilityBySku.get(`${currentProduct.key}:${selectedSku.id}`)?.isOnSale === true;
   // 正式红酒报价须等待SKU运行状态就绪；不让首次上架的公开初始化与优惠报价抢跑。
-  const isOffShelf = collectionsQuery.inactiveSlugs.has(currentBrand?.slug ?? "") ||
+  const isOffShelf = collectionsQuery.inactiveSlugs.has(currentCollectionSlug ?? "") ||
     (canPreviewInactive && (currentProduct?.status !== "on_sale" || selectedSku?.active === false || availabilityBySku.get(`${currentProduct?.key}:${selectedSku?.id}`)?.isOffShelf === true));
   const showAfGiftBadge = !!currentProduct && !isOffShelf && afGiftBadge.enabled &&
     afGiftBadge.hasProductSku(currentProduct.key, activeSkuId || undefined);
@@ -890,7 +894,7 @@ export default function HerbalifeRedGinsengDetail() {
             <div
               key={image}
               className="relative w-full flex-none"
-              style={{ aspectRatio: isSpainHamPosterProduct ? "9 / 16" : "1 / 1" }}
+              style={{ aspectRatio: isSpainHamPosterProduct ? "9 / 16" : currentProduct?.detail.heroAspect ?? "1 / 1" }}
             >
               {heroBackgroundImage && index === 0 && (
                 <MibanImage
@@ -912,6 +916,8 @@ export default function HerbalifeRedGinsengDetail() {
                     ? "block h-full w-full object-contain"
                     : heroBackgroundImage && index === 0
                     ? "relative z-10 h-full w-full object-contain p-3 drop-shadow-[0_18px_16px_rgba(0,0,0,0.24)]"
+                    : currentProduct?.detail.heroAspect
+                      ? "h-full w-full object-cover"
                     : hasSkuHeroCarousel || index > 0
                       ? "h-full w-full object-cover"
                       : "h-full w-full object-contain p-5"

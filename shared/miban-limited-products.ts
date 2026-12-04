@@ -23,6 +23,7 @@ import { mibanSpanishHamProduct, mibanSpanishHamProducts } from "./miban-spanish
 import { mibanNextHerbalifeProducts } from "./miban-herbalife-next";
 import { mibanHerbalifeSkinProducts } from "./miban-herbalife-skin";
 import { WANGKA_ASSETS } from "./wangka-selection-assets";
+import { mibanJianghaiProducts } from "./miban-jianghai-products";
 
 export type LimitedProductSku = {
   id: string;
@@ -67,6 +68,12 @@ export type LimitedProductSku = {
 export type LimitedProduct = {
   key: string;
   status: "draft" | "on_sale" | "off_sale";
+  /** 非品牌型频道（如江海鲜选）的主归属；未设置时按品牌名解析。 */
+  collectionSlug?: string;
+  /** 除主品牌频道外，商品还可同时归属的产地/主题频道。 */
+  collections?: string[];
+  /** 独立设计的商品故事页；设置后列表直接进入该页，购买仍走统一结算路由。 */
+  detailPath?: string;
   /** 退场商品从前台列表彻底隐藏，后台与历史订单身份仍保留。 */
   hiddenFromStorefront?: boolean;
   /** 只读解析后的基础资料版本，报价指纹必须包含version与shipping。 */
@@ -100,6 +107,8 @@ export type LimitedProduct = {
     /** 多SKU商品在前台选择区的称呼；食品口味、箱装规格与价格可分别准确表述。 */
     skuSelectionLabel?: "口味" | "规格" | "价格";
     heroImages: string[];
+    /** 首屏商品图比例；独立故事页常用的 4:5 竖图可满铺显示。 */
+    heroAspect?: "1/1" | "4/5" | "3/2";
     /** 首屏使用真实透明产品图时，可单独提供背景层，避免重绘包装。 */
     heroBackgroundImage?: string;
     detailImage?: string;
@@ -1637,6 +1646,7 @@ export const mibanLimitedProducts: LimitedProduct[] = [
     ],
     orderPolicy: domesticOrderPolicy,
   },
+  ...mibanJianghaiProducts,
 ];
 
 export function getMibanLimitedProduct(

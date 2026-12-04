@@ -16,34 +16,40 @@ import { mibanLimitedProducts } from "../shared/miban-limited-products";
 
 // 仅导入纯 UI 与共享静态配置；不导入后端路由、DB、认证或生产客户端。
 describe("商品管理后台分组与真实目录归属（纯离线）", () => {
-  it("prepends one UI-only grain group to all nineteen shared collections, without duplicates", () => {
-    expect(mibanLimitedCollections).toHaveLength(19);
-    expect(mibanProductManagementCollections).toHaveLength(20);
+  it("prepends one UI-only grain group to all shared collections, without duplicates", () => {
+    expect(mibanLimitedCollections).toHaveLength(53);
+    expect(mibanProductManagementCollections).toHaveLength(54);
     expect(mibanProductManagementCollections[0]).toEqual({
       slug: "grains", title: "五谷杂粮精选", source: "grain",
     });
-    expect(new Set(mibanProductManagementCollections.map(c => c.slug)).size).toBe(20);
+    expect(new Set(mibanProductManagementCollections.map(c => c.slug)).size).toBe(54);
     expect(mibanProductManagementCollections.slice(1)).toEqual(
       mibanLimitedCollections.map(c => ({ slug: c.slug, title: c.title, source: "sku" })),
     );
     expect(mibanLimitedCollections.some(c => c.slug === "grains")).toBe(false);
   });
 
-  it("partitions every real product exactly once using the existing brand mapping", () => {
+  it("partitions every real product once by primary channel and keeps extra channel listings", () => {
     const beforeCatalog = JSON.stringify(mibanLimitedProducts);
     const beforeCollections = JSON.stringify(mibanLimitedCollections);
     const beforeBrands = JSON.stringify(mibanLimitedBrands);
     const partition = mibanProductManagementCollections.flatMap(collection =>
       filterProductManagementCatalog(mibanLimitedProducts, collection.slug),
     );
-    expect(partition).toHaveLength(mibanLimitedProducts.length);
+    expect(partition).toHaveLength(mibanLimitedProducts.reduce(
+      (total, product) => total + 1 + (product.collections?.length ?? 0),
+      0,
+    ));
     expect(new Set(partition.map(p => p.key)).size).toBe(mibanLimitedProducts.length);
     expect(new Set(partition)).toEqual(new Set(mibanLimitedProducts));
     for (const product of mibanLimitedProducts) {
       const owners = mibanProductManagementCollections.filter(collection =>
         filterProductManagementCatalog([product], collection.slug).length > 0,
       );
-      expect(owners.map(c => c.slug)).toEqual([getMibanLimitedProductCollectionSlug(product)]);
+      expect(owners.map(c => c.slug)).toEqual([
+        getMibanLimitedProductCollectionSlug(product),
+        ...(product.collections ?? []),
+      ]);
     }
     expect(JSON.stringify(mibanLimitedProducts)).toBe(beforeCatalog);
     expect(JSON.stringify(mibanLimitedCollections)).toBe(beforeCollections);
@@ -79,7 +85,18 @@ describe("商品管理后台分组与真实目录归属（纯离线）", () => {
       .toEqual({ slug: country.slug, title: country.title, source: "sku" });
   });
 
-  it.each(["wangka", "guizhou", "amway", "marykay", "nuskin", "jianghai", "grains", "unknown"])(
+  it("lists the real Jianghai ganbei product under its primary channel", () => {
+    expect(filterProductManagementCatalog(mibanLimitedProducts, "jianghai").map(product => product.key))
+      .toEqual(["jianghai-ganbei-yaozhu"]);
+  });
+
+  it("lists the real Wangka products without inventing catalog entries", () => {
+    const expected = mibanLimitedProducts.filter(product => product.brand === "旺咔");
+    expect(expected.length).toBeGreaterThan(0);
+    expect(filterProductManagementCatalog(mibanLimitedProducts, "wangka")).toEqual(expected);
+  });
+
+  it.each(["guizhou", "amway", "marykay", "nuskin", "grains", "unknown"])(
     "%s creates no fake catalog entries", slug => {
       expect(filterProductManagementCatalog(mibanLimitedProducts, slug)).toEqual([]);
     },

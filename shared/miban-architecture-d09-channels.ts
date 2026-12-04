@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MIBAN_PRODUCT_BASICS_STOREFRONT } from "./miban-product-basics";
 import { mibanLimitedBrands } from "./miban-limited-brand-config";
+import { mibanProvinceCollections } from "./miban-province-collections";
 import { supplierProductPermissionIdentities } from "./miban-supplier-product-permissions";
 
 /** The existing storefront is the sole operating-space identity, not a second tenant source. */
@@ -26,6 +27,15 @@ export const MIBAN_D09_CHANNELS: readonly MibanD09Channel[] = Object.freeze([
     id: `${MIBAN_D09_OPERATING_SPACE_ID}:brand:${brand.slug}`,
     operatingSpaceId: MIBAN_D09_OPERATING_SPACE_ID, storefront: MIBAN_PRODUCT_BASICS_STOREFRONT,
     title: brand.title, kind: "display_channel" as const, seriesKey: brand.slug,
+    independentSellerPricingEnabled: false as const, notice: MIBAN_D09_CHANNEL_NOTICE,
+  })),
+  ...([
+    { slug: "jianghai", title: "江海鲜选" },
+    ...mibanProvinceCollections.map(collection => ({ slug: collection.slug, title: collection.name })),
+  ] as const).map(channel => Object.freeze({
+    id: `${MIBAN_D09_OPERATING_SPACE_ID}:brand:${channel.slug}`,
+    operatingSpaceId: MIBAN_D09_OPERATING_SPACE_ID, storefront: MIBAN_PRODUCT_BASICS_STOREFRONT,
+    title: channel.title, kind: "display_channel" as const, seriesKey: channel.slug,
     independentSellerPricingEnabled: false as const, notice: MIBAN_D09_CHANNEL_NOTICE,
   })),
 ]);

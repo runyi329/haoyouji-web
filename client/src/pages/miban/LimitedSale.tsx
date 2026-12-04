@@ -21,9 +21,13 @@ import { mibanNutrientCollections } from "../../../../shared/miban-nutrition-col
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { mibanCountryCollections, getMibanCountryCardImage, type MibanCountryCollection } from "../../../../shared/miban-country-collections";
 import {
+  GUANGXI_THEME,
+  HEILONGJIANG_THEME,
   LINGCHUANG_THEME,
   MIDANIANG_THEME,
+  TIBET_THEME,
   TUOQUETANG_THEME,
+  XINJIANG_THEME,
   mibanLimitedBrands,
   type MibanLimitedAttentionSlug,
 } from "../../../../shared/miban-limited-brand-config";
@@ -63,6 +67,7 @@ const NUSKIN_BEAUTY_PRODUCTS_STAGE = "/miban-nuskin/nuskin-products-stage-v2-cle
 const NUSKIN_OFFICIAL_LOGO = "/miban-nuskin/nuskin-official-logo.png";
 
 const JIANGHAI_FRESH_SELECTION_STAGE = "/miban-jianghai/jianghai-fresh-selection-stage-v13.webp";
+const GUANGXI_SELECTION_STAGE = "/miban-guangxi/guangxi-selection-stage-v1.webp";
 
 const SPAIN_SELECTION_STAGE = "/miban-spain/spain-bodega-stage-v1.webp";
 const SPAIN_SELECTION_FLAG = "/miban-spain/spain-flag-r1.webp";
@@ -77,7 +82,9 @@ const BRAND_CARD_CTA_CLASS =
 const BRAND_CARD_CTA_ICON_CLASS = "h-3.5 w-3.5";
 
 const WINE_TASTING_PREVIEW = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guizhou/brand-card/v1/guizhou-original-stage-bd73885a1d59.webp";
-const MOUTAI_OFFICIAL_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guizhou/brand-card/v1/moutai-original-logo-6f22c1e6e462.webp";
+const XINJIANG_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/xinjiang/v3/brand-hero-v1.webp";
+const TIBET_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/tibet/v2/brand-hero-v1.webp";
+const HEILONGJIANG_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/heilongjiang/v5/brand-hero-v1.webp";
 
 // 西班牙沿用已确认的国别卡片，固定在贵州后；不再进入常规品牌排序重复渲染。
 const BRAND_ORDER = mibanLimitedBrands.filter(brand => brand.slug !== "spain").map(brand => brand.slug);
@@ -118,22 +125,15 @@ function WineTastingPreviewCard({ onClick, viewCount }: PreviewCardProps) {
       />
       <div className={BRAND_CARD_CONTENT_CLASS}>
         <div>
-          <div className="flex items-center gap-2">
-            <MibanImage
-              variant="icon"
-              src={MOUTAI_OFFICIAL_LOGO}
-              alt="贵州茅台官方品牌标识"
-              className="h-[68px] w-[68px] shrink-0 object-contain"
-              loading="lazy"
-            />
-            <p className="shrink-0 border-l border-[#A98A63]/35 pl-2 text-[10px] font-medium leading-[18px] tracking-[0.04em] text-[#8C6B50]">
-              贵州仁怀<br />茅台镇
+          <div className="flex min-h-[34px] items-center">
+            <p className="min-w-0 text-[11px] font-medium leading-[17px] text-[#8C6B50]">
+              赤水河谷 · 酱香精选
             </p>
           </div>
-          <h3 className={`mt-1.5 ${BRAND_CARD_TITLE_CLASS} text-[#5A331B]`}>
+          <h3 className={`mt-2 ${BRAND_CARD_TITLE_CLASS} text-[#5A331B]`}>
             贵州精选
           </h3>
-          <p className="mt-1.5 text-[11px] leading-[18px] text-[#8C6B50]">
+          <p className="mt-2 text-[11px] leading-[18px] text-[#8C6B50]">
             酱香突出，<br />幽雅细腻。
           </p>
         </div>
@@ -148,6 +148,180 @@ function WineTastingPreviewCard({ onClick, viewCount }: PreviewCardProps) {
         </Link>
       </div>
       <AttentionCount brandSlug="guizhou" viewCount={viewCount} />
+    </article>
+  );
+}
+
+function XinjiangSelectionPreviewCard({ onClick, viewCount }: PreviewCardProps) {
+  return (
+    <article
+      className={`${BRAND_CARD_FRAME_CLASS} isolate`}
+      data-testid="brand-card-xinjiang"
+      data-brand-slug="xinjiang"
+      style={{
+        background: "#F5F1E7",
+        clipPath: "inset(0 round 22px)",
+        boxShadow: "0 14px 32px rgba(47,93,58,0.18)",
+      }}
+      aria-label="新疆精选，乌苏啤酒与沉浸式主视觉，烤串、馕、葡萄干、哈密瓜、蜜枣与马奶环绕"
+    >
+      <MibanImage
+        variant="card"
+        src={XINJIANG_BRAND_HERO}
+        alt="乌苏啤酒居中立于新疆庭院餐桌，烤串、馕、葡萄干、哈密瓜、蜜枣与马奶环绕，前后景深"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[64%_center]"
+        loading="eager"
+        priority
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(90deg,rgba(245,241,231,0.99) 0%,rgba(245,241,231,0.97) 27%,rgba(245,241,231,0.86) 40%,rgba(245,241,231,0.46) 53%,rgba(245,241,231,0.12) 67%,rgba(245,241,231,0) 78%)",
+        }}
+      />
+      <div className={BRAND_CARD_CONTENT_CLASS}>
+        <div>
+          <div className="flex min-h-[34px] items-center">
+            <p className="min-w-0 text-[11px] font-medium leading-[17px]" style={{ color: XINJIANG_THEME.muted }}>
+              天山南北 · 西域风物
+            </p>
+          </div>
+          <h3 className={`mt-2 ${BRAND_CARD_TITLE_CLASS}`} style={{ color: XINJIANG_THEME.navy }}>
+            新疆精选
+          </h3>
+          <p className="mt-2 text-[11px] leading-[18px]" style={{ color: XINJIANG_THEME.muted }}>
+            乌苏麦香，<br />草原牛羊与火洲瓜果。
+          </p>
+        </div>
+        <Link
+          href="/p/proj_hzxm2t/limited/xinjiang"
+          onClick={onClick}
+          data-testid="brand-cta-xinjiang"
+          className={`mt-3 ${BRAND_CARD_CTA_CLASS} text-[#FFF9F0] transition-colors hover:bg-[#264B2F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2F5D3A] active:scale-[0.985]`}
+          style={{ background: XINJIANG_THEME.primary }}
+        >
+          查看新疆精选
+          <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
+        </Link>
+      </div>
+      <AttentionCount brandSlug="xinjiang" viewCount={viewCount} />
+    </article>
+  );
+}
+
+function TibetSelectionPreviewCard({ onClick, viewCount }: PreviewCardProps) {
+  return (
+    <article
+      className={`${BRAND_CARD_FRAME_CLASS} isolate`}
+      data-testid="brand-card-tibet"
+      data-brand-slug="tibet"
+      style={{
+        background: "#F1F7F8",
+        clipPath: "inset(0 round 22px)",
+        boxShadow: "0 14px 32px rgba(61,127,150,0.18)",
+      }}
+      aria-label="西藏精选，5100 冰川矿泉水与沉浸式主视觉，牦牛肉干、青稞饼、酥油茶、奶渣与核桃环绕"
+    >
+      <MibanImage
+        variant="card"
+        src={TIBET_BRAND_HERO}
+        alt="5100 冰川矿泉水居中立于高原石台，牦牛肉干、青稞饼、酥油茶、奶渣与核桃环绕，前后景深"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[45%_center]"
+        loading="eager"
+        priority
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(90deg,rgba(241,247,248,0.99) 0%,rgba(241,247,248,0.97) 27%,rgba(241,247,248,0.86) 40%,rgba(241,247,248,0.46) 53%,rgba(241,247,248,0.12) 67%,rgba(241,247,248,0) 78%)",
+        }}
+      />
+      <div className={BRAND_CARD_CONTENT_CLASS}>
+        <div>
+          <div className="flex min-h-[34px] items-center">
+            <p className="min-w-0 text-[11px] font-medium leading-[17px]" style={{ color: TIBET_THEME.muted }}>
+              雪域高原 · 冰川风物
+            </p>
+          </div>
+          <h3 className={`mt-2 ${BRAND_CARD_TITLE_CLASS}`} style={{ color: TIBET_THEME.navy }}>
+            西藏精选
+          </h3>
+          <p className="mt-2 text-[11px] leading-[18px]" style={{ color: TIBET_THEME.muted }}>
+            冰川好水，<br />牦牛与青稞的高原风味。
+          </p>
+        </div>
+        <Link
+          href="/p/proj_hzxm2t/limited/tibet"
+          onClick={onClick}
+          data-testid="brand-cta-tibet"
+          className={`mt-3 ${BRAND_CARD_CTA_CLASS} text-white transition-colors hover:bg-[#326B80] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3D7F96] active:scale-[0.985]`}
+          style={{ background: TIBET_THEME.primary }}
+        >
+          查看西藏精选
+          <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
+        </Link>
+      </div>
+      <AttentionCount brandSlug="tibet" viewCount={viewCount} />
+    </article>
+  );
+}
+
+function HeilongjiangSelectionPreviewCard({ onClick, viewCount }: PreviewCardProps) {
+  return (
+    <article
+      className={`${BRAND_CARD_FRAME_CLASS} isolate`}
+      data-testid="brand-card-heilongjiang"
+      data-brand-slug="heilongjiang"
+      style={{
+        background: "#F7F1E8",
+        clipPath: "inset(0 round 22px)",
+        boxShadow: "0 14px 32px rgba(142,47,42,0.16)",
+      }}
+      aria-label="黑龙江精选，秋林里道斯哈尔滨红肠与五常大米、冰糖葫芦、大列巴、俄式奶酪、木耳、蜂蜜、蓝莓、松子、玉米、土豆和麦穗组成五谷丰登桌面"
+    >
+      <MibanImage
+        variant="card"
+        src={HEILONGJIANG_BRAND_HERO}
+        alt="秋林里道斯哈尔滨红肠与红肠切片、五常大米袋与米饭、冰糖葫芦、大列巴、俄式奶酪、东宁黑木耳、饶河蜂蜜、蓝莓、松子、玉米、土豆和麦穗组成五谷丰登桌面，窗外雪松木屋"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[100%_center]"
+        loading="eager"
+        priority
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(90deg,rgba(247,241,232,0.99) 0%,rgba(247,241,232,0.985) 18%,rgba(247,241,232,0.95) 30%,rgba(247,241,232,0.86) 40%,rgba(247,241,232,0.66) 50%,rgba(247,241,232,0.38) 60%,rgba(247,241,232,0.14) 70%,rgba(247,241,232,0.03) 78%,rgba(247,241,232,0) 85%)",
+        }}
+      />
+      <div className={BRAND_CARD_CONTENT_CLASS}>
+        <div>
+          <div className="flex min-h-[34px] items-center">
+            <p className="min-w-0 text-[11px] font-medium leading-[17px]" style={{ color: HEILONGJIANG_THEME.muted }}>
+              黑土雪原 · 五谷丰登
+            </p>
+          </div>
+          <h3 className={`mt-2 ${BRAND_CARD_TITLE_CLASS}`} style={{ color: HEILONGJIANG_THEME.navy }}>
+            黑龙江精选
+          </h3>
+          <p className="mt-2 text-[11px] leading-[18px]" style={{ color: HEILONGJIANG_THEME.muted }}>
+            百年秋林，<br />红肠五常米香。
+          </p>
+        </div>
+        <Link
+          href="/p/proj_hzxm2t/limited/heilongjiang"
+          onClick={onClick}
+          data-testid="brand-cta-heilongjiang"
+          className={`mt-3 ${BRAND_CARD_CTA_CLASS} text-[#FFF9F0] transition-colors hover:bg-[#74231F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8E2F2A] active:scale-[0.985]`}
+          style={{ background: HEILONGJIANG_THEME.primary }}
+        >
+          查看黑龙江精选
+          <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
+        </Link>
+      </div>
+      <AttentionCount brandSlug="heilongjiang" viewCount={viewCount} />
     </article>
   );
 }
@@ -468,17 +642,74 @@ function JianghaiFreshPreviewCard({ onClick, viewCount }: PreviewCardProps) {
             甄选江海好味，<br />丰富日常餐桌。
           </p>
         </div>
-        <button
-          type="button"
+        <Link
+          href="/p/proj_hzxm2t/limited/jianghai"
           onClick={onClick}
           data-testid="brand-cta-jianghai"
           className={`mt-3 ${BRAND_CARD_CTA_CLASS} bg-[#163F48] text-white transition-colors hover:bg-[#12363E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.985]`}
         >
           查看江海鲜选
           <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
-        </button>
+        </Link>
       </div>
       <AttentionCount brandSlug="jianghai" viewCount={viewCount} />
+    </article>
+  );
+}
+
+function GuangxiSelectionPreviewCard({ onClick, viewCount }: PreviewCardProps) {
+  return (
+    <article
+      className={`${BRAND_CARD_FRAME_CLASS} isolate`}
+      data-testid="brand-card-guangxi"
+      data-brand-slug="guangxi"
+      style={{
+        background: "#F4E9D8",
+        clipPath: "inset(0 round 22px)",
+        boxShadow: "0 14px 32px rgba(122,75,42,0.14)",
+      }}
+      aria-label="广西精选，六堡茶、柿饼、罗汉果、海鸭蛋与北部湾干贝陈列预览"
+    >
+      <MibanImage
+        variant="card"
+        src={GUANGXI_SELECTION_STAGE}
+        alt="暖木桌上陈列六堡茶、恭城柿饼、永福罗汉果、北部湾海鸭蛋与干贝"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right"
+        loading="lazy"
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "linear-gradient(90deg,rgba(250,245,236,0.99) 0%,rgba(250,245,236,0.97) 28%,rgba(250,245,236,0.88) 42%,rgba(250,245,236,0.42) 56%,rgba(250,245,236,0.04) 72%,rgba(250,245,236,0) 82%)",
+        }}
+      />
+      <div className={BRAND_CARD_CONTENT_CLASS}>
+        <div>
+          <div className="flex min-h-[34px] items-center">
+            <p className="min-w-0 text-[11px] font-medium leading-[17px]" style={{ color: GUANGXI_THEME.muted }}>
+              山海之间 · 桂味精选
+            </p>
+          </div>
+          <h3 className={`mt-2 ${BRAND_CARD_TITLE_CLASS}`} style={{ color: GUANGXI_THEME.navy }}>
+            广西精选
+          </h3>
+          <p className="mt-2 text-[11px] leading-[18px]" style={{ color: GUANGXI_THEME.muted }}>
+            北部湾海味，<br />八桂茶果香。
+          </p>
+        </div>
+        <Link
+          href="/p/proj_hzxm2t/limited/guangxi"
+          onClick={onClick}
+          data-testid="brand-cta-guangxi"
+          className={`mt-3 ${BRAND_CARD_CTA_CLASS} text-white transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.985]`}
+          style={{ background: GUANGXI_THEME.primary }}
+        >
+          查看广西精选
+          <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
+        </Link>
+      </div>
+      <AttentionCount brandSlug="guangxi" viewCount={viewCount} />
     </article>
   );
 }
@@ -1473,6 +1704,22 @@ export default function LimitedSale() {
       onClick={() => recordBrandClick("guizhou")}
       viewCount={viewCountFor("guizhou")}
     /> },
+    { slug: "xinjiang", card: <XinjiangSelectionPreviewCard
+      onClick={() => recordBrandClick("xinjiang")}
+      viewCount={viewCountFor("xinjiang")}
+    /> },
+    { slug: "tibet", card: <TibetSelectionPreviewCard
+      onClick={() => recordBrandClick("tibet")}
+      viewCount={viewCountFor("tibet")}
+    /> },
+    { slug: "guangxi", card: <GuangxiSelectionPreviewCard
+      onClick={() => recordBrandClick("guangxi")}
+      viewCount={viewCountFor("guangxi")}
+    /> },
+    { slug: "heilongjiang", card: <HeilongjiangSelectionPreviewCard
+      onClick={() => recordBrandClick("heilongjiang")}
+      viewCount={viewCountFor("heilongjiang")}
+    /> },
     { slug: "spain", card: <SpainSelectionPreviewCard
       onClick={() => recordBrandClick("spain")}
       viewCount={viewCountFor("spain")}
@@ -1494,7 +1741,7 @@ export default function LimitedSale() {
       viewCount={viewCountFor("nuskin")}
     /> },
     { slug: "jianghai", card: <JianghaiFreshPreviewCard
-      onClick={() => emptyCollectionClick("jianghai", "江海鲜选商品尚未上架，敬请期待。")}
+      onClick={() => recordBrandClick("jianghai")}
       viewCount={viewCountFor("jianghai")}
     /> },
   ];

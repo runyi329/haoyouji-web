@@ -19,7 +19,7 @@ const normalizeSql = (sql: string) => sql.replace(/\s+/g, " ").trim();
 const uuid = (id: number) =>
   `00000000-0000-4000-8000-${id.toString(16).padStart(12, "0")}`;
 const slugs = mibanLimitedAttentionSlugs;
-const previewSlugs = ["guizhou", "amway", "marykay", "nuskin", "jianghai"] as const;
+const previewSlugs = ["guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "amway", "marykay", "nuskin", "jianghai", "provinces"] as const;
 // Spain is now an on-sale entrance, but keeps the same real attention contract.
 const countrySlugs = mibanCountryCollections.map(c => c.slug);
 const newlyTrackedSlugs = ["spain", ...previewSlugs, ...countrySlugs] as const;
@@ -242,12 +242,12 @@ describe("miban brand attention: offline transaction fixtures", () => {
     expect(new Set(slugs).size).toBe(slugs.length);
   });
 
-  it("starts at real zero for nineteen attention categories, in registry order, with integer counts", async () => {
+  it("starts at real zero for twenty-four attention categories, in registry order, with integer counts", async () => {
     const { db, connection } = await fixture();
     const values = await readBrandAttention(connection);
     expect(slugs).toEqual([
       "herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka",
-      "spain", "guizhou", "amway", "marykay", "nuskin", "jianghai",
+      "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "amway", "marykay", "nuskin", "jianghai", "provinces",
       "france", "germany", "belgium", "netherlands", "italy", "switzerland", "norway",
     ]);
     expect(values).toEqual(
@@ -436,10 +436,15 @@ describe("miban brand attention: offline transaction fixtures", () => {
       { brandSlug: "wangka", viewCount: 0 },
       { brandSlug: "spain", viewCount: 0 },
       { brandSlug: "guizhou", viewCount: 0 },
+      { brandSlug: "guangxi", viewCount: 0 },
+      { brandSlug: "xinjiang", viewCount: 0 },
+      { brandSlug: "tibet", viewCount: 0 },
+      { brandSlug: "heilongjiang", viewCount: 0 },
       { brandSlug: "amway", viewCount: 0 },
       { brandSlug: "marykay", viewCount: 0 },
       { brandSlug: "nuskin", viewCount: 0 },
       { brandSlug: "jianghai", viewCount: 0 },
+      { brandSlug: "provinces", viewCount: 0 },
       ...countrySlugs.map(brandSlug => ({ brandSlug, viewCount: 0 })),
     ]);
     expect(values.every(row => Number.isSafeInteger(row.viewCount))).toBe(true);

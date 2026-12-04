@@ -8,35 +8,46 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 // no fixture data, fake counts or fake transport is added to the application.
 const boundary = vi.hoisted(() => ({
   cache: undefined as { brandSlug: string; viewCount: number }[] | undefined,
+  collections: [] as { slug: string; isActive: boolean }[],
   mutateAsync: vi.fn(),
   invalidate: vi.fn(),
   setData: vi.fn(),
   toast: vi.fn(),
 }));
+vi.mock("../client/src/_core/hooks/useAuth", () => ({
+  useAuth: () => ({ user: null, loading: false }),
+}));
 vi.mock("../client/src/pages/miban/mibanTrpc", () => ({
   mtrpc: {
-    useUtils: () => ({ limitedProduct: { brandAttention: {
-      setData: boundary.setData, invalidate: boundary.invalidate,
-    } } }),
+    useUtils: () => ({ limitedProduct: {
+      brandAttention: { setData: boundary.setData, invalidate: boundary.invalidate },
+      productAttention: { setData: vi.fn(), invalidate: vi.fn() },
+    } }),
     limitedProduct: {
       brandAttention: { useQuery: () => ({ data: boundary.cache }) },
       recordBrandAttention: { useMutation: () => ({ mutateAsync: boundary.mutateAsync }) },
+      productAttention: { useQuery: () => ({ data: [] }) },
+      recordProductAttention: { useMutation: () => ({ mutateAsync: vi.fn() }) },
+      publicCollections: { useQuery: () => ({
+        data: { viewerUserId: null, collections: boundary.collections, canPreviewInactive: false },
+        isLoading: false, isError: false, isFetchedAfterMount: true,
+      }) },
+      classificationTags: { useQuery: () => ({ data: [], isLoading: false }) },
+      classificationTaxonomy: { useQuery: () => ({ data: undefined, isLoading: false }) },
     },
   },
 }));
 vi.mock("sonner", () => ({ toast: { info: boundary.toast } }));
 import LimitedSale from "../client/src/pages/miban/LimitedSale";
 import { mibanLimitedAttentionSlugs } from "../shared/miban-limited-brand-config";
+import { mibanCountryCollections } from "../shared/miban-country-collections";
 
 const expectedSlugs = [
   "herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka",
-  "spain", "guizhou", "amway", "marykay", "nuskin", "jianghai",
+  "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "amway", "marykay", "nuskin", "jianghai",
 ];
-const navigationSlugs = ["herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka", "spain", "guizhou", "amway", "marykay", "nuskin"];
+const navigationSlugs = ["herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka", "spain", "guizhou", "amway", "marykay", "nuskin", "jianghai", "guangxi", "xinjiang", "tibet", "heilongjiang"];
 const navigationHref = (slug: string) => `/p/proj_hzxm2t/limited/${slug === "guizhou" ? "moutai-feitian" : slug}`;
-const previewMessages: Record<string, string> = {
-  jianghai: "江海鲜选商品尚未上架，敬请期待。",
-};
 function expand(node: unknown): ReactElement<any>[] {
   if (Array.isArray(node)) return node.flatMap(expand);
   if (!React.isValidElement(node)) return [];
@@ -48,9 +59,21 @@ function expand(node: unknown): ReactElement<any>[] {
   return [el, ...expand(el.props.children)];
 }
 function cardFor(slug: string) {
-  const cards = expand(LimitedSale()).filter(el => el.props["data-testid"] === `brand-card-${slug}`);
+  const cards = expand(limitedSaleTree()).filter(el => el.props["data-testid"] === `brand-card-${slug}`);
   expect(cards, `${slug} must have one card`).toHaveLength(1);
   return cards[0];
+}
+function limitedSaleTree() {
+  let captured: ReactElement | undefined;
+  function Capture() {
+    captured = LimitedSale() as ReactElement;
+    return null;
+  }
+  renderToStaticMarkup(
+    React.createElement(Router, { ssrPath: "/p/proj_hzxm2t/limited" }, React.createElement(Capture)),
+  );
+  expect(captured, "LimitedSale must render").toBeDefined();
+  return captured!;
 }
 function ctaFor(slug: string, card = cardFor(slug)) {
   const ctas = expand(card).filter(el => el.props["data-testid"] === `brand-cta-${slug}`);
@@ -67,6 +90,7 @@ beforeEach(() => {
   let sequence = 0;
   vi.stubGlobal("crypto", { randomUUID: () => `11111111-1111-4111-8111-${String(++sequence).padStart(12, "0")}` });
   boundary.cache = mibanLimitedAttentionSlugs.map(brandSlug => ({ brandSlug, viewCount: 0 }));
+  boundary.collections = expectedSlugs.map(slug => ({ slug, isActive: true }));
   boundary.mutateAsync.mockReset().mockImplementation(async ({ brandSlug }) => {
     const current = boundary.cache?.find(row => row.brandSlug === brandSlug)?.viewCount ?? 0;
     return { brandSlug, viewCount: current + 1, counted: true };
@@ -78,8 +102,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("all limited brand cards record attention only through their CTA", () => {
-  it("renders all 12 series with one right-bottom counter and one CTA each, without counting renders", () => {
-    expect([...mibanLimitedAttentionSlugs]).toEqual(expectedSlugs);
+  it("renders every visible series with one right-bottom counter and one CTA each, without counting renders", () => {
+    expect([...mibanLimitedAttentionSlugs]).toEqual([
+      ...expectedSlugs,
+      "provinces",
+      ...mibanCountryCollections.map(collection => collection.slug),
+    ]);
     const html = markupFor(React.createElement(LimitedSale));
     for (const slug of expectedSlugs) {
       expect(html.match(new RegExp(`data-testid="brand-card-${slug}"`, "g")), slug).toHaveLength(1);
@@ -94,9 +122,26 @@ describe("all limited brand cards record attention only through their CTA", () =
     expect(html).toContain("jianghai-fresh-selection-stage-v13.webp");
     expect(html).toContain("spain-bodega-stage-v1.webp");
     expect(html).toContain("查看西班牙精选");
+    expect(html).toContain("查看新疆精选");
+    expect(html).toContain("查看西藏精选");
+    expect(html).toContain("查看黑龙江精选");
+    expect(html).toContain("provinces/xinjiang/v3/brand-hero-v1.webp");
+    expect(html).toContain("provinces/tibet/v2/brand-hero-v1.webp");
+    expect(html).toContain("provinces/heilongjiang/v5/brand-hero-v1.webp");
+    expect(html).not.toContain("moutai-original-logo");
+    expect(html).not.toContain("provinces/xinjiang/v3/badge-logo-v1.webp");
+    expect(html).not.toContain("provinces/tibet/v2/badge-logo-v2.webp");
+    expect(html).not.toContain("provinces/heilongjiang/v3/badge-logo-v1.webp");
+    expect(html).toContain("赤水河谷 · 酱香精选");
+    expect(html).toContain("天山南北 · 西域风物");
+    expect(html).toContain("雪域高原 · 冰川风物");
+    expect(html).toContain("黑土雪原 · 五谷丰登");
+    expect(html).toContain("秋林里道斯");
+    expect(html).toContain("百年秋林");
+    expect(html).toContain("红肠五常米香");
   });
 
-  it("keeps SpainSelectionPreviewCard once, fixed immediately after Guizhou even when attention changes", () => {
+  it("keeps Xinjiang, Tibet, Guangxi and Heilongjiang after Guizhou in fixed order even when attention changes", () => {
     const source = readFileSync(new URL("../client/src/pages/miban/LimitedSale.tsx", import.meta.url), "utf8");
     expect(source).toContain("function SpainSelectionPreviewCard(");
     expect(source.match(/<SpainSelectionPreviewCard\b/g)).toHaveLength(1);
@@ -105,11 +150,11 @@ describe("all limited brand cards record attention only through their CTA", () =
       boundary.cache = expectedSlugs.map(brandSlug => ({
         brandSlug, viewCount: brandSlug === "spain" ? counts.spain : brandSlug === "guizhou" ? counts.guizhou : 50,
       }));
-      const cards = expand(LimitedSale()).filter(el => el.props["data-brand-slug"]);
+      const cards = expand(limitedSaleTree()).filter(el => el.props["data-brand-slug"]);
       const order = cards.map(el => el.props["data-brand-slug"]);
       expect(order).toHaveLength(expectedSlugs.length);
       expect(new Set(order).size).toBe(expectedSlugs.length);
-      expect(order.slice(0, 2)).toEqual(["guizhou", "spain"]);
+      expect(order.slice(0, 5)).toEqual(["guizhou", "xinjiang", "tibet", "guangxi", "heilongjiang"]);
       expect(boundary.mutateAsync).not.toHaveBeenCalled();
       expect(boundary.toast).not.toHaveBeenCalled();
     }
@@ -157,7 +202,7 @@ describe("all limited brand cards record attention only through their CTA", () =
     expect(boundary.mutateAsync).not.toHaveBeenCalled();
   });
 
-  it("an empty completed GET never fabricates twelve zero values", () => {
+  it("an empty completed GET never fabricates zero values", () => {
     boundary.cache = [];
     const html = markupFor(React.createElement(LimitedSale));
     expect(html.match(/关注 --/g)).toHaveLength(expectedSlugs.length);
@@ -214,12 +259,7 @@ describe("all limited brand cards record attention only through their CTA", () =
     expect(counter.props["data-view-count"]).toBe("1");
     expect(boundary.setData).toHaveBeenCalledTimes(1);
     expect(boundary.invalidate).toHaveBeenCalledTimes(1);
-    if (previewMessages[slug]) {
-      expect(boundary.toast).toHaveBeenCalledTimes(1);
-      expect(boundary.toast).toHaveBeenCalledWith(previewMessages[slug]);
-    } else {
-      expect(boundary.toast).not.toHaveBeenCalled();
-    }
+    expect(boundary.toast).not.toHaveBeenCalled();
   });
 
   it.each(expectedSlugs)("two separate %s CTA clicks use different UUIDs and accumulate twice", async slug => {
@@ -258,12 +298,12 @@ describe("all limited brand cards record attention only through their CTA", () =
     ctaFor("jianghai").props.onClick();
     await flush();
     expect(boundary.mutateAsync).toHaveBeenCalledTimes(1);
-    expect(boundary.toast).toHaveBeenCalledWith(previewMessages.jianghai);
+    expect(boundary.toast).not.toHaveBeenCalled();
     expect(boundary.cache).toBeUndefined();
     expect(markupFor(React.createElement(LimitedSale)).match(/关注 --/g)).toHaveLength(expectedSlugs.length);
   });
 
-  it.each(expectedSlugs)("failed %s statistics neither intercept navigation nor suppress the preview hint", async slug => {
+  it.each(expectedSlugs)("failed %s statistics neither intercept navigation nor show a false hint", async slug => {
     boundary.cache = undefined;
     boundary.mutateAsync.mockRejectedValue(new Error("offline statistic transport"));
     const cta = ctaFor(slug);
@@ -276,17 +316,13 @@ describe("all limited brand cards record attention only through their CTA", () =
     expect(boundary.cache).toBeUndefined();
     expect(boundary.setData).not.toHaveBeenCalled();
     expect(boundary.invalidate).not.toHaveBeenCalled();
-    if (previewMessages[slug]) {
-      expect(boundary.toast).toHaveBeenCalledTimes(1);
-      expect(boundary.toast).toHaveBeenCalledWith(previewMessages[slug]);
-    } else {
-      expect(cta.type).toBe(Link);
+    expect(boundary.toast).not.toHaveBeenCalled();
+    if (cta.type === Link) {
       expect(cta.props.href).toBe(navigationHref(slug));
-      expect(boundary.toast).not.toHaveBeenCalled();
     }
   });
 
-  it.each(["herbalife", "guizhou", "spain", "jianghai"])("unavailable crypto for %s does not block navigation or the preview hint", slug => {
+  it.each(["herbalife", "guizhou", "spain", "jianghai", "guangxi"])("unavailable crypto for %s does not block navigation", slug => {
     vi.stubGlobal("crypto", { randomUUID: () => { throw new Error("offline crypto"); } });
     const cta = ctaFor(slug);
     const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
@@ -294,12 +330,8 @@ describe("all limited brand cards record attention only through their CTA", () =
     expect(event.preventDefault).not.toHaveBeenCalled();
     expect(event.stopPropagation).not.toHaveBeenCalled();
     expect(boundary.mutateAsync).not.toHaveBeenCalled();
-    if (previewMessages[slug]) {
-      expect(boundary.toast).toHaveBeenCalledTimes(1);
-      expect(boundary.toast).toHaveBeenCalledWith(previewMessages[slug]);
-    } else {
-      expect(cta.props.href).toBe(navigationHref(slug));
-      expect(boundary.toast).not.toHaveBeenCalled();
-    }
+    expect(cta.type).toBe(Link);
+    expect(cta.props.href).toBe(navigationHref(slug));
+    expect(boundary.toast).not.toHaveBeenCalled();
   });
 });

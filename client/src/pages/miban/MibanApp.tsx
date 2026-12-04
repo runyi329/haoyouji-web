@@ -14,6 +14,8 @@ import { LimitedProductCartProvider } from "./LimitedProductCart";
 import { getMibanLimitedProduct } from "@shared/miban-limited-products";
 import { getMibanLimitedCollectionSlugForPath } from "@shared/miban-limited-collections";
 import { mibanCountryCollections } from "@shared/miban-country-collections";
+import { MIBAN_PROVINCE_ROUTE_SLUGS } from "@shared/miban-province-route-slugs";
+import { MIBAN_PROVINCE_FIRST_BATCH_SLUGS } from "@shared/miban-province-first-batch";
 import { LimitedCategoryGate, isMibanCategoryPreview } from "./useMibanLimitedCollections";
 
 // Public product pages do not download admin/editor and unrelated detail pages.
@@ -43,6 +45,10 @@ const TianguiPearDetail = lazy(() => import("./TianguiPearDetail"));
 const ReviewPage = lazy(() => import("./ReviewPage"));
 const HerbalifeRedGinsengDetail = lazy(() => import("./HerbalifeRedGinsengDetail"));
 const LimitedBrandProducts = lazy(() => import("./LimitedBrandProducts"));
+const ProvinceSelection = lazy(() => import("./ProvinceSelection"));
+const ProvinceFeaturePage = lazy(() => import("./ProvinceFeaturePage"));
+const ProvinceFeatureDetailPage = lazy(() => import("./ProvinceFeatureDetailPage"));
+const ProvinceSourcingPage = lazy(() => import("./ProvinceSourcingPage"));
 const SeasonalFruitSelection = lazy(() => import("./SeasonalFruitSelection"));
 const MidaniangSelection = lazy(() => import("./MidaniangSelection"));
 const MidaniangSelectionDetail = lazy(() => import("./MidaniangSelectionDetail"));
@@ -200,6 +206,17 @@ function MibanAppContent() {
               component={LimitedBrandProducts}
             />
             <Route path={`${BASE}/limited/jianghai`} component={LimitedBrandProducts} />
+            <Route path={`${BASE}/limited/provinces`} component={ProvinceSelection} />
+            <Route path={`${BASE}/limited/xinjiang`} component={LimitedBrandProducts} />
+            <Route path={`${BASE}/limited/tibet`} component={LimitedBrandProducts} />
+            <Route path={`${BASE}/limited/heilongjiang`} component={LimitedBrandProducts} />
+            <Route path={`${BASE}/limited/:slug/feature`} component={ProvinceFeatureDetailPage} />
+            {MIBAN_PROVINCE_FIRST_BATCH_SLUGS.filter(slug => slug !== "xinjiang" && slug !== "heilongjiang").map(slug => (
+              <Route key={`batch-${slug}`} path={`${BASE}/limited/${slug}`} component={ProvinceFeaturePage} />
+            ))}
+            {MIBAN_PROVINCE_ROUTE_SLUGS.filter(slug => slug !== "guizhou" && !MIBAN_PROVINCE_FIRST_BATCH_SLUGS.includes(slug)).map(slug => (
+              <Route key={slug} path={`${BASE}/limited/${slug}`} component={ProvinceSourcingPage} />
+            ))}
             {mibanCountryCollections.map(collection => (
               <Route key={collection.slug} path={`${BASE}/limited/${collection.slug}`} component={LimitedBrandProducts} />
             ))}

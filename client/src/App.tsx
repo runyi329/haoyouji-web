@@ -555,6 +555,7 @@ function Router() {
         <Route path="/p/proj_hzxm2t/limited/official/:productKey" component={MibanApp} />
         <Route path="/p/proj_hzxm2t/limited/midaniang/:selectionKey" component={MibanApp} />
         <Route path="/p/proj_hzxm2t/limited/:productKey/buy" component={MibanApp} />
+        <Route path="/p/proj_hzxm2t/limited/:slug/feature" component={MibanApp} />
         <Route path="/p/proj_hzxm2t/limited/herbalife-red-ginseng" component={MibanApp} />
         <Route path="/p/proj_hzxm2t/limited/herbalife" component={MibanApp} />
         <Route path="/p/proj_hzxm2t/limited/fruits" component={MibanApp} />
