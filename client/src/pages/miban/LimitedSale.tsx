@@ -653,7 +653,7 @@ function NutritionFilterList({
             type="button"
             onClick={() => onSelect(nutrient.key)}
             aria-pressed={active}
-            className={`relative h-[104px] w-full shrink-0 overflow-hidden rounded-[16px] border text-left transition-shadow ${
+            className={`relative h-[224px] w-full shrink-0 overflow-hidden rounded-[22px] border text-left transition-shadow ${
               active ? "border-[#2F4F4F]" : "border-[#E8DFD2]"
             }`}
             style={{
@@ -678,27 +678,35 @@ function NutritionFilterList({
               }}
               aria-hidden="true"
             />
-            <span className="relative z-10 flex h-full max-w-[62%] flex-col justify-between px-3 py-2.5">
-              <span className="flex items-center gap-2">
-                <span
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-white/80"
-                  style={{ color: nutrient.accent, borderColor: `${nutrient.accent}2e` }}
-                >
-                  <NutrientIcon icon={nutrient.icon} size={15} />
+            <span className="relative z-10 flex h-full max-w-[58%] flex-col justify-between px-4 py-4">
+              <span>
+                <span className="flex items-center gap-2.5">
+                  <span
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border bg-white/80"
+                    style={{ color: nutrient.accent, borderColor: `${nutrient.accent}2e` }}
+                  >
+                    <NutrientIcon icon={nutrient.icon} size={22} />
+                  </span>
+                  <span className="text-[10px] font-semibold tracking-[0.14em] text-[#8D7D6C]">
+                    {nutrient.index} / 07
+                  </span>
                 </span>
-                <span className="text-[9px] font-semibold tracking-[0.14em] text-[#8D7D6C]">
-                  {nutrient.index} / 07
+                <span className="mt-3 block text-[10px] tracking-[0.16em] text-[#9A8D7E]">
+                  {nutrient.english}
+                </span>
+                <span className="mt-1 block font-serif text-[24px] font-semibold leading-tight text-[#2F3A36]">
+                  {label}
+                </span>
+                <span className="mt-1.5 block text-[11px] leading-[18px] text-[#8C6B50]">
+                  {nutrient.short}
                 </span>
               </span>
-              <span className="flex items-end justify-between gap-2">
-                <span>
-                  <span className="block text-[8px] tracking-[0.16em] text-[#9A8D7E]">
-                    {nutrient.english}
-                  </span>
-                  <span className="block font-serif text-[18px] font-semibold leading-tight text-[#2F3A36]">
-                    {label}
-                  </span>
-                </span>
+              <span
+                className="inline-flex min-h-[32px] w-fit items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-bold text-white"
+                style={{ backgroundColor: nutrient.accent }}
+              >
+                查看{label}
+                <ChevronRight size={14} strokeWidth={2.4} aria-hidden="true" />
               </span>
             </span>
             {active && (
