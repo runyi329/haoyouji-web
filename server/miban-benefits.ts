@@ -288,7 +288,7 @@ export async function getMibanBenefitsUsers(input: {
     );
     const found = await rows(
       db,
-      `SELECT u.id,u.name,u.username,(SELECT COUNT(*) FROM miban_benefit_rules r WHERE ${active}) AS activeCount FROM users u WHERE ${search}${filter} ORDER BY u.id LIMIT ? OFFSET ?`,
+      `SELECT u.id,u.name,u.username,u.balance,u.role,(SELECT COUNT(*) FROM miban_benefit_rules r WHERE ${active}) AS activeCount FROM users u WHERE ${search}${filter} ORDER BY u.id LIMIT ? OFFSET ?`,
       [STORE, today, today, ...searchValues, limit, offset]
     );
     const colors = ["orange", "green", "blue", "purple", "rose"];
@@ -299,6 +299,8 @@ export async function getMibanBenefitsUsers(input: {
         account: String(u.username || u.id),
         color: colors[Number(u.id) % colors.length],
         activeCount: Number(u.activeCount),
+        balance: Number(u.balance ?? 0),
+        isAdmin: u.role === "super_admin" || u.role === "admin",
       })),
       total: Number(count[0]?.total ?? 0),
       offset,

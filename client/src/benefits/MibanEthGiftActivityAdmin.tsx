@@ -47,6 +47,13 @@ function groupProducts(products: ActivityProduct[]): ActivityGroup[] {
   return Array.from(groups, ([name, items]) => ({ name, products: items }));
 }
 
+function formatUserBalance(value: number | undefined) {
+  return Number(value ?? 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+}
+
 function TriStateCheckbox({
   checked,
   indeterminate = false,
@@ -88,6 +95,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
   const [selected, setSelected] = useState<string[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
   const [userKeyword, setUserKeyword] = useState("");
+  const [activeTab, setActiveTab] = useState<"products" | "users">("products");
   const [initialized, setInitialized] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
@@ -334,14 +342,40 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
           <p className="mt-3 text-[11px] leading-5 text-gray-400">商品和用户同时开启才生成米单；年单按全年金额赠送，保存后立即生效。</p>
         </section>
 
-        <div className="grid grid-cols-2 divide-x divide-gray-200">
-        <section className="border-b border-gray-100">
-          <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-3">
+        <div role="tablist" aria-label="米伴 × 以太坊设置" className="flex border-b border-gray-200">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "products"}
+            onClick={() => setActiveTab("products")}
+            className={`flex flex-1 items-center justify-center gap-2 border-b-2 py-3 text-[13px] font-semibold ${activeTab === "products" ? "-mb-px border-red-600 text-red-600" : "border-transparent text-gray-500"}`}
+          >
+            活动商品
+            <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeTab === "products" ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-500"}`}>
+              {participatingProducts.length}/{products.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "users"}
+            onClick={() => setActiveTab("users")}
+            className={`flex flex-1 items-center justify-center gap-2 border-b-2 py-3 text-[13px] font-semibold ${activeTab === "users" ? "-mb-px border-red-600 text-red-600" : "border-transparent text-gray-500"}`}
+          >
+            活动用户
+            <span className={`rounded-full px-2 py-0.5 text-[10px] ${activeTab === "users" ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-500"}`}>
+              {selectedUsers.length} 人
+            </span>
+          </button>
+        </div>
+
+        <section className={`border-b border-gray-100 ${activeTab === "products" ? "" : "hidden"}`}>
+          <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
             <div className="min-w-0">
               <h2 className="text-[14px] font-bold text-gray-900">活动商品</h2>
-              <p className="mt-0.5 hidden text-[11px] text-gray-500">按精选分类展开，可勾选商品或规格</p>
+              <p className="mt-0.5 text-[11px] text-gray-500">按精选分类展开，可勾选商品或规格</p>
             </div>
-            <div className="flex shrink-0 items-center gap-2 text-[11px]">
+            <div className="flex shrink-0 items-center gap-3 text-[12px]">
               <button type="button" onClick={selectAll} disabled={loading} className="font-semibold text-red-600 disabled:opacity-50">全选</button>
               <button type="button" onClick={clearAll} disabled={loading} className="text-gray-500 disabled:opacity-50">清空</button>
             </div>
@@ -363,7 +397,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
             const annualOnly = group.products.every(product => ANNUAL_GIFT_KEY_SET.has(product.productKey));
             return (
               <div key={group.name} className="border-b border-gray-100 last:border-b-0">
-                <div className="flex items-center gap-2 bg-gray-50/80 px-3 py-3">
+                <div className="flex items-center gap-3 bg-gray-50/80 px-4 py-3">
                   <TriStateCheckbox
                     checked={groupFullySelected(group)}
                     indeterminate={groupPartiallySelected(group)}
@@ -391,7 +425,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                   const productExpanded = expandedProducts.has(product.productKey);
                   return (
                     <div key={product.productKey} className="border-t border-gray-100">
-                      <div className="flex items-start gap-2 px-3 py-3">
+                      <div className="flex items-start gap-3 px-4 py-3">
                         <TriStateCheckbox
                           checked={fullySelected(product)}
                           indeterminate={partiallySelected(product)}
@@ -418,7 +452,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                       </div>
 
                       {productExpanded && product.skus.length > 0 && (
-                        <div className="space-y-1 pb-3 pl-8 pr-3">
+                        <div className="space-y-1 pb-3 pl-10 pr-4">
                           {product.skus.map(sku => {
                             const checked = annual || selectedSet.has(product.productKey) || selectedSet.has(skuToken(product.productKey, sku.skuId));
                             return (
@@ -445,8 +479,8 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
           })}
         </section>
 
-        <section className="border-b border-gray-100">
-          <div className="border-b border-gray-100 px-3 py-3">
+        <section className={`border-b border-gray-100 ${activeTab === "users" ? "" : "hidden"}`}>
+          <div className="border-b border-gray-100 px-4 py-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-[14px] font-bold text-gray-900">活动用户</h2>
@@ -457,36 +491,34 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                 <p className="text-[16px] font-bold text-red-600">{selectedUsers.length} 人</p>
               </div>
             </div>
-            <div className="mt-3 space-y-1.5">
+            <div className="mt-3 flex items-center gap-2">
               <input
                 type="search"
                 value={userKeyword}
                 onChange={event => setUserKeyword(event.target.value)}
                 placeholder="姓名 / 账号 / ID"
-                className="h-9 w-full rounded-xl border border-gray-200 bg-gray-50 px-2.5 text-[12px] text-gray-900 outline-none placeholder:text-gray-400 focus:border-red-300 focus:bg-white"
+                className="h-9 min-w-0 flex-1 rounded-xl border border-gray-200 bg-gray-50 px-3 text-[12px] text-gray-900 outline-none placeholder:text-gray-400 focus:border-red-300 focus:bg-white"
               />
-              <div className="flex items-center justify-end gap-3 text-[11px]">
-                <button type="button" onClick={selectCurrentUsers} disabled={userDirectory.items.length === 0 || userDirectory.loading} className="font-semibold text-red-600 disabled:opacity-40">全选当前</button>
-                <button type="button" onClick={() => setSelectedUsers([])} disabled={selectedUsers.length === 0} className="text-gray-500 disabled:opacity-40">清空</button>
-              </div>
+              <button type="button" onClick={selectCurrentUsers} disabled={userDirectory.items.length === 0 || userDirectory.loading} className="shrink-0 text-[12px] font-semibold text-red-600 disabled:opacity-40">全选当前</button>
+              <button type="button" onClick={() => setSelectedUsers([])} disabled={selectedUsers.length === 0} className="shrink-0 text-[12px] text-gray-500 disabled:opacity-40">清空</button>
             </div>
           </div>
 
-          {userDirectory.loading && <p role="status" className="px-3 py-5 text-center text-[12px] text-gray-400">正在读取用户…</p>}
+          {userDirectory.loading && <p role="status" className="px-4 py-5 text-center text-[12px] text-gray-400">正在读取用户…</p>}
           {!userDirectory.loading && userDirectory.error && (
-            <div role="alert" className="px-3 py-5 text-center text-[12px] text-red-600">
+            <div role="alert" className="px-4 py-5 text-center text-[12px] text-red-600">
               {userDirectory.error}
               <button type="button" onClick={userDirectory.reload} className="ml-2 font-semibold text-[#FF6900]">重新读取</button>
             </div>
           )}
           {!userDirectory.loading && !userDirectory.error && userDirectory.items.length === 0 && (
-            <p className="px-3 py-5 text-center text-[12px] text-gray-400">没有找到匹配的用户。</p>
+            <p className="px-4 py-5 text-center text-[12px] text-gray-400">没有找到匹配的用户。</p>
           )}
 
           {!userDirectory.loading && !userDirectory.error && userDirectory.items.map(user => {
             const checked = selectedUserSet.has(user.id);
             return (
-              <label key={user.id} className="flex cursor-pointer items-center gap-2 border-t border-gray-100 px-3 py-3 hover:bg-gray-50">
+              <label key={user.id} className="flex cursor-pointer items-center gap-3 border-t border-gray-100 px-4 py-3 hover:bg-gray-50">
                 <input
                   type="checkbox"
                   checked={checked}
@@ -494,10 +526,17 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
                   className="h-[18px] w-[18px] shrink-0 rounded border-gray-300"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-gray-900">{user.name}</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-gray-500">@{user.account} · ID {user.id}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-[13px] font-medium text-gray-900">{user.name}</span>
+                    {user.isAdmin && (
+                      <span className="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-600">管理员</span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-gray-500">
+                    钱包余额：{formatUserBalance(user.balance)} USDT
+                  </span>
                 </span>
-                <span className={`shrink-0 text-[10px] font-semibold ${checked ? "text-red-600" : "text-gray-400"}`}>
+                <span className={`shrink-0 text-[11px] font-semibold ${checked ? "text-red-600" : "text-gray-400"}`}>
                   {checked ? "已开启" : "未开启"}
                 </span>
               </label>
@@ -510,13 +549,12 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
             </button>
           )}
 
-          <p className={`border-t border-gray-100 px-3 py-3 text-[11px] leading-5 ${enabled && selectedUsers.length === 0 ? "text-red-600" : "text-gray-400"}`}>
+          <p className={`border-t border-gray-100 px-4 py-3 text-[11px] leading-5 ${enabled && selectedUsers.length === 0 ? "text-red-600" : "text-gray-400"}`}>
             {enabled && selectedUsers.length === 0
               ? "当前没有开启任何用户，购买活动商品也不会生成米单。"
               : "用户和商品两项都开启才会生成米单；已开启但不在当前列表中的用户会继续保留。"}
           </p>
         </section>
-        </div>
 
       </div>
 

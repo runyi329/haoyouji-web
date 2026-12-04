@@ -42,6 +42,8 @@ export type BenefitUser = {
   account: string;
   color: string;
   activeCount?: number;
+  balance?: number;
+  isAdmin?: boolean;
 };
 export type CatalogSku = {
   id: string;
