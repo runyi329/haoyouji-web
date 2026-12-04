@@ -11,6 +11,12 @@ import {
   getMibanLimitedBrandMeta,
   type MibanLimitedFilterGroupKey,
 } from "./miban-limited-category-meta";
+import {
+  getMibanProductNutritionTags,
+  MIBAN_PRODUCT_NUTRITION_ALIASES,
+  MIBAN_PRODUCT_NUTRITION_LABELS,
+  type MibanProductNutritionKey,
+} from "./miban-product-nutrition";
 
 export type MibanProductSearchFilters = Partial<
   Record<MibanLimitedFilterGroupKey, string[]>
@@ -25,6 +31,7 @@ export type MibanProductSearchItem = {
   collectionTitle: string;
   categoryLabel: string;
   categoryKeys: string[];
+  nutritionKeys: MibanProductNutritionKey[];
   originKeys: string[];
   useKeys: string[];
   priceKeys: string[];
@@ -136,6 +143,7 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanPro
   if (!brand) return null;
   const meta = getMibanLimitedBrandMeta(brand.slug);
   const categoryKeys = classifyMibanProductCategories(product);
+  const nutritionKeys = getMibanProductNutritionTags(product);
   const prices = activePrices(product);
   const priceCny = prices.length > 0 ? Math.min(...prices) : null;
   const priceMax = prices.length > 0 ? Math.max(...prices) : null;
@@ -143,6 +151,9 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanPro
   if (brand.slug === "spain" && /火腿/.test(product.category)) keywords.push("西班牙火腿");
   if (brand.slug === "spain" && /葡萄酒/.test(product.category)) keywords.push("西班牙红酒");
   const skuNames = product.skus.map(sku => `${sku.name} ${sku.subtitle}`).join(" ");
+  const nutritionText = nutritionKeys
+    .map(key => `${MIBAN_PRODUCT_NUTRITION_LABELS[key]} ${MIBAN_PRODUCT_NUTRITION_ALIASES[key].join(" ")}`)
+    .join(" ");
   const searchText = normalize(
     [
       product.card.title,
@@ -153,6 +164,8 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanPro
       brand.title,
       ...categoryKeys,
       ...keywords,
+      ...nutritionKeys,
+      nutritionText,
       ...product.card.highlights,
       ...product.detail.tags,
       skuNames,
@@ -167,6 +180,7 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanPro
     collectionTitle: brand.title,
     categoryLabel: product.category,
     categoryKeys,
+    nutritionKeys,
     originKeys: meta.origins,
     useKeys: meta.uses,
     priceKeys: priceKeysFor(priceCny),
@@ -207,6 +221,7 @@ function buildMoutaiItem(): MibanProductSearchItem {
     collectionTitle: "贵州精选",
     categoryLabel: category,
     categoryKeys: ["酒水"],
+    nutritionKeys: [],
     originKeys: ["中国"],
     useKeys: ["送礼", "自用"],
     priceKeys: priceKeysFor(1850),
@@ -257,6 +272,12 @@ function matchesQuery(item: MibanProductSearchItem, tokens: string[]) {
 function matchesFilters(item: MibanProductSearchItem, selected: MibanProductSearchFilters) {
   if (selected.brand?.length && !selected.brand.includes(item.collectionSlug)) return false;
   if (selected.category?.length && !selected.category.some(value => item.categoryKeys.includes(value))) return false;
+  if (
+    selected.nutrition?.length &&
+    !selected.nutrition.some(value => item.nutritionKeys.includes(value as MibanProductNutritionKey))
+  ) {
+    return false;
+  }
   if (selected.origin?.length && !selected.origin.some(value => item.originKeys.includes(value))) return false;
   if (selected.use?.length && !selected.use.some(value => item.useKeys.includes(value))) return false;
   if (selected.price?.length && !selected.price.some(value => item.priceKeys.includes(value))) return false;

@@ -4,7 +4,6 @@ import { Check, ChevronRight, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { mtrpc } from "./mibanTrpc";
 import { MibanImage } from "./MibanImage";
-import { NutritionEntryCard } from "./NutritionEntryCard";
 import {
   LimitedCollectionCard,
   isMibanCategoryPreview,
@@ -17,6 +16,7 @@ import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard"
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { mibanLimitedProducts } from "../../../../shared/miban-limited-products";
+import { mibanNutrientCollections } from "../../../../shared/miban-nutrition-collections";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { mibanCountryCollections, getMibanCountryCardImage, type MibanCountryCollection } from "../../../../shared/miban-country-collections";
 import {
@@ -36,6 +36,7 @@ import {
   getMibanProductBrandSlugs,
   type MibanProductSearchItem,
 } from "../../../../shared/miban-limited-product-search";
+import { NutrientIcon } from "./NutritionIcon";
 
 const BRAND_CARD_COS_BASE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v2";
@@ -625,6 +626,87 @@ function LimitedProductResultRow({
   );
 }
 
+function NutritionFilterList({
+  selected,
+  onToggle,
+}: {
+  selected: Partial<Record<MibanLimitedFilterGroupKey, string[]>>;
+  onToggle: (group: MibanLimitedFilterGroupKey, value: string) => void;
+}) {
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      {mibanNutrientCollections.map(nutrient => {
+        const active = selected.nutrition?.includes(nutrient.key) ?? false;
+        const label = nutrient.title.replace("精选", "");
+        return (
+          <button
+            key={nutrient.key}
+            type="button"
+            onClick={() => onToggle("nutrition", nutrient.key)}
+            aria-pressed={active}
+            className={`relative h-[104px] w-full shrink-0 overflow-hidden rounded-[16px] border text-left transition-shadow ${
+              active ? "border-[#2F4F4F]" : "border-[#E8DFD2]"
+            }`}
+            style={{
+              boxShadow: active
+                ? "0 0 0 2px rgba(47,79,79,0.16)"
+                : "0 6px 16px rgba(47,62,62,0.06)",
+            }}
+          >
+            {nutrient.cardImage && (
+              <img
+                src={nutrient.cardImage}
+                alt=""
+                className="absolute inset-0 h-full w-full object-cover object-right"
+                loading="lazy"
+              />
+            )}
+            <span
+              className="absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(90deg, rgba(251,247,239,0.99) 0%, rgba(251,247,239,0.96) 34%, rgba(251,247,239,0.78) 52%, rgba(251,247,239,0.12) 72%, rgba(251,247,239,0) 82%)",
+              }}
+              aria-hidden="true"
+            />
+            <span className="relative z-10 flex h-full max-w-[62%] flex-col justify-between px-3 py-2.5">
+              <span className="flex items-center gap-2">
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-white/80"
+                  style={{ color: nutrient.accent, borderColor: `${nutrient.accent}2e` }}
+                >
+                  <NutrientIcon icon={nutrient.icon} size={15} />
+                </span>
+                <span className="text-[9px] font-semibold tracking-[0.14em] text-[#8D7D6C]">
+                  {nutrient.index} / 07
+                </span>
+              </span>
+              <span className="flex items-end justify-between gap-2">
+                <span>
+                  <span className="block text-[8px] tracking-[0.16em] text-[#9A8D7E]">
+                    {nutrient.english}
+                  </span>
+                  <span className="block font-serif text-[18px] font-semibold leading-tight text-[#2F3A36]">
+                    {label}
+                  </span>
+                </span>
+              </span>
+            </span>
+            {active && (
+              <span
+                className="absolute right-2.5 top-2.5 z-20 flex h-6 w-6 items-center justify-center rounded-full text-white shadow-sm"
+                style={{ backgroundColor: nutrient.accent }}
+              >
+                <Check size={13} strokeWidth={2.6} aria-hidden="true" />
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 type LimitedCategoryToolsProps = {
   query: string;
   onQueryChange: (value: string) => void;
@@ -663,6 +745,9 @@ function LimitedCategoryTools({
   };
 
   const renderGroup = (group: (typeof MIBAN_LIMITED_FILTER_GROUPS)[number]) => {
+    if (group.key === "nutrition") {
+      return <NutritionFilterList key={group.key} selected={selected} onToggle={onToggle} />;
+    }
     const options = group.key === "brand" && productMode
       ? group.options.filter(option =>
           availableBrandSlugs.has(option.value) || (selected.brand?.includes(option.value) ?? false)
@@ -801,7 +886,7 @@ function LimitedCategoryTools({
                     sheetGroup === group.key ? "bg-[#2F4F4F] text-white" : "text-[#6D7C7C]"
                   }`}
                 >
-                  {group.label}
+                  {group.shortLabel}
                   {groupCount(group.key) > 0 && (
                     <span
                       className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] ${
@@ -1331,20 +1416,6 @@ export default function LimitedSale() {
           availableBrandSlugs={availableBrandSlugs}
         />
       </div>
-      <section
-        className="mx-auto w-full max-w-[560px] px-5 pt-6"
-        aria-label="营养精选"
-        data-testid="nutrition-section"
-      >
-        <div className="mb-2 flex items-end justify-between gap-3">
-          <div>
-            <p className="text-[9px] font-semibold tracking-[0.18em] text-[#9c5b3f]">NUTRITION EDIT</p>
-            <h2 className="mt-1 font-serif text-[19px] font-semibold tracking-[0.03em] text-[#2f3a36]">人体七大营养</h2>
-          </div>
-          <span className="pb-0.5 text-[10px] tracking-[0.12em] text-[#a09180]">01 / 07</span>
-        </div>
-        <NutritionEntryCard />
-      </section>
       <section
         className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-4 px-5 pt-6 md:grid-cols-2"
         aria-label={productMode ? "商品搜索结果" : "精选系列"}

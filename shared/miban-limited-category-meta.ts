@@ -8,6 +8,7 @@
 export type MibanLimitedFilterGroupKey =
   | "brand"
   | "category"
+  | "nutrition"
   | "origin"
   | "use"
   | "price";
@@ -58,6 +59,20 @@ export const MIBAN_LIMITED_FILTER_GROUPS: MibanLimitedFilterGroup[] = [
       { value: "日用清洁", label: "日用清洁" },
       { value: "宠物", label: "宠物" },
       { value: "生鲜", label: "生鲜" },
+    ],
+  },
+  {
+    key: "nutrition",
+    label: "营养成分",
+    shortLabel: "营养",
+    options: [
+      { value: "protein", label: "蛋白质" },
+      { value: "fat", label: "脂肪" },
+      { value: "carbs", label: "碳水" },
+      { value: "vitamins", label: "维生素" },
+      { value: "minerals", label: "矿物质" },
+      { value: "water", label: "水" },
+      { value: "fiber", label: "膳食纤维" },
     ],
   },
   {

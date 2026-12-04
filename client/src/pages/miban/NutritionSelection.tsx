@@ -1,20 +1,12 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  Apple,
   ArrowLeft,
-  Bean,
-  Beef,
   ChevronRight,
-  Droplets,
   Dumbbell,
-  Egg,
-  Fish,
   Leaf,
-  Milk,
   ShieldCheck,
   Sparkles,
-  Wheat,
 } from "lucide-react";
 import { getMibanLimitedProduct } from "@shared/miban-limited-products";
 import {
@@ -22,25 +14,15 @@ import {
   getMibanNutrient,
   mibanNutrientCollections,
   type MibanNutrientCollection,
-  type MibanNutrientIcon,
   type MibanProteinFoodGroup,
 } from "@shared/miban-nutrition-collections";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { LimitedCartButton } from "./LimitedProductCart";
 import { MibanImage } from "./MibanImage";
+import { NutrientIcon } from "./NutritionIcon";
 import "./NutritionSelection.css";
 
 const LIMITED_PATH = "/p/proj_hzxm2t/limited";
-
-const NUTRIENT_ICONS = {
-  protein: Beef,
-  fat: Fish,
-  carbs: Wheat,
-  vitamins: Apple,
-  minerals: Leaf,
-  water: Droplets,
-  fiber: Bean,
-} satisfies Record<MibanNutrientIcon, typeof Beef>;
 
 const PROTEIN_GROUP_LABELS: Array<{ key: MibanProteinFoodGroup; label: string }> = [
   { key: "redMeat", label: "红肉" },
@@ -85,11 +67,6 @@ function NutritionHeader({
       <LimitedCartButton compact accent="#9c5b3f" />
     </header>
   );
-}
-
-function NutrientIcon({ icon, size = 20 }: { icon: MibanNutrientIcon; size?: number }) {
-  const Icon = NUTRIENT_ICONS[icon];
-  return <Icon size={size} strokeWidth={1.7} aria-hidden="true" />;
 }
 
 function NutritionGalleryCard({ nutrient }: { nutrient: MibanNutrientCollection }) {

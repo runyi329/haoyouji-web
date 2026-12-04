@@ -4,6 +4,10 @@ import {
   filterMibanProductSearch,
   getMibanProductBrandSlugs,
 } from "../shared/miban-limited-product-search";
+import {
+  MIBAN_PRODUCT_NUTRITION_ORDER,
+  getMibanProductNutritionTags,
+} from "../shared/miban-product-nutrition";
 
 const ALL_BRANDS = new Set(MIBAN_PRODUCT_SEARCH_INDEX.map(item => item.collectionSlug));
 
@@ -85,5 +89,49 @@ describe("米伴限时商品级搜索", () => {
     expect(spanishHam).toHaveLength(5);
     expect(spanishHam.every(item => item.categoryLabel === "西班牙火腿")).toBe(true);
     expect(getMibanProductBrandSlugs("酒", visible).has("spain")).toBe(false);
+  });
+
+  it("营养成分筛选返回带对应标签的商品，并可与品牌组合", () => {
+    const protein = filterMibanProductSearch("", { nutrition: ["protein"] }, ALL_BRANDS);
+    expect(protein).toHaveLength(16);
+    expect(protein.every(item => item.nutritionKeys.includes("protein"))).toBe(true);
+    expect(protein.map(item => item.key)).toContain("herbalife-protein-400g");
+    expect(protein.map(item => item.key)).toContain("spain-ham-clover-white");
+    expect(protein.map(item => item.key)).not.toContain("spain-romanico");
+    expect(protein.map(item => item.key)).not.toContain("wangka-granatapet-surf-turf");
+
+    const spanishProtein = filterMibanProductSearch(
+      "",
+      { brand: ["spain"], nutrition: ["protein"] },
+      ALL_BRANDS
+    );
+    expect(spanishProtein).toHaveLength(5);
+    expect(spanishProtein.every(item => item.collectionSlug === "spain")).toBe(true);
+  });
+
+  it("搜索营养成分名称可以命中所有带该标签的商品", () => {
+    const results = filterMibanProductSearch("蛋白质", {}, ALL_BRANDS);
+    expect(results).toHaveLength(16);
+    expect(results.every(item => item.nutritionKeys.includes("protein"))).toBe(true);
+    expect(filterMibanProductSearch("膳食纤维", {}, ALL_BRANDS)).toHaveLength(11);
+    expect(filterMibanProductSearch("微量元素", {}, ALL_BRANDS)).toHaveLength(21);
+  });
+
+  it("七类营养都有商品，非人体营养商品不进入营养筛选", () => {
+    for (const key of MIBAN_PRODUCT_NUTRITION_ORDER) {
+      expect(filterMibanProductSearch("", { nutrition: [key] }, ALL_BRANDS).length).toBeGreaterThan(0);
+    }
+    const nutritionProducts = MIBAN_PRODUCT_SEARCH_INDEX.filter(
+      item => getMibanProductNutritionTags(item).length > 0
+    );
+    expect(nutritionProducts).toHaveLength(45);
+    for (const item of nutritionProducts) {
+      expect(item.nutritionKeys).toEqual(getMibanProductNutritionTags(item));
+      for (const key of item.nutritionKeys) {
+        expect(MIBAN_PRODUCT_NUTRITION_ORDER).toContain(key);
+      }
+    }
+    expect(filterMibanProductSearch("", { nutrition: ["protein"] }, ALL_BRANDS).map(item => item.key))
+      .not.toContain("moutai-feitian");
   });
 });
