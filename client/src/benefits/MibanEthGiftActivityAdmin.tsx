@@ -239,22 +239,22 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     onBack();
   }
 
-  async function save() {
+  async function save(nextEnabled = enabled, successText = "米伴 × 以太坊设置已保存") {
     if (saveMutation.isPending) return;
-    if (enabled && participatingProducts.length === 0) {
+    if (nextEnabled && participatingProducts.length === 0) {
       toast.error("请至少选择一个参加活动的商品");
       return;
     }
-    const productKeys = Array.from(new Set([...selected, ...(enabled ? ANNUAL_GIFT_PRODUCT_KEYS : [])]));
+    const productKeys = Array.from(new Set([...selected, ...(nextEnabled ? ANNUAL_GIFT_PRODUCT_KEYS : [])]));
     const userIds = Array.from(new Set(selectedUsers));
     try {
-      const result = await saveMutation.mutateAsync({ enabled, productKeys, userIds });
+      const result = await saveMutation.mutateAsync({ enabled: nextEnabled, productKeys, userIds });
       setEnabled(result.enabled);
       setSelected(result.productKeys);
       setSelectedUsers(result.userIds ?? []);
       initialSnapshot.current = JSON.stringify([result.enabled, [...result.productKeys].sort(), [...(result.userIds ?? [])].sort()]);
       await utils.limitedProduct.afGiftSettings.invalidate();
-      toast.success("米伴 × 以太坊设置已保存");
+      toast.success(successText);
     } catch (error: unknown) {
       toast.error("米伴 × 以太坊保存失败", {
         description: error instanceof Error ? error.message : String(error),
@@ -262,11 +262,21 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     }
   }
 
+  function toggleActivity() {
+    if (saveMutation.isPending) return;
+    const nextEnabled = !enabled;
+    if (!nextEnabled) {
+      const extra = dirty ? "当前商品和用户设置也会一起保存。" : "";
+      if (!window.confirm(`关闭后不再生成新米单，已生成的米单不受影响。${extra}确认关闭？`)) return;
+    }
+    void save(nextEnabled, nextEnabled ? "米伴 × 以太坊活动已开启" : "米伴 × 以太坊活动已关闭");
+  }
+
   const loading = settingsQuery.isLoading || catalog.loading;
   const queryError = settingsQuery.error || (catalog.error ? new Error(catalog.error) : null);
 
   return (
-    <div className="miban-benefits min-h-screen bg-[#f6f7f9] pb-28">
+    <div className="miban-benefits min-h-screen bg-white pb-28">
       <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3">
         <button
           type="button"
@@ -279,13 +289,24 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[16px] font-bold text-gray-900">米伴 × 以太坊</h1>
         </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${enabled ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-500"}`}>
-          {enabled ? "已开启" : "未开启"}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${enabled ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-500"}`}>
+            {enabled ? "已开启" : "未开启"}
+          </span>
+          <button
+            type="button"
+            onClick={toggleActivity}
+            aria-label={enabled ? "关闭米伴 × 以太坊活动" : "开启米伴 × 以太坊活动"}
+            disabled={saveMutation.isPending || loading || !!queryError}
+            className="rounded-full border border-red-600 bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+          >
+            {saveMutation.isPending ? "处理中…" : enabled ? "关闭活动" : "开启活动"}
+          </button>
+        </div>
       </header>
 
-      <div className="mx-auto max-w-3xl space-y-4 px-4 py-4">
-        <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+      <div className="w-full">
+        <section className="border-b border-gray-100 px-4 py-4">
           <label className="flex items-start gap-3">
             <input
               type="checkbox"
@@ -300,20 +321,20 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
               </span>
             </span>
           </label>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-gray-50 px-2 py-2.5 text-center">
+          <div className="mt-4 grid grid-cols-4 divide-x divide-gray-100">
+            <div className="px-1 text-center">
               <p className="text-[11px] text-gray-500">全部商品</p>
               <p className="mt-0.5 text-[18px] font-bold text-gray-900">{products.length}</p>
             </div>
-            <div className="rounded-xl bg-red-50 px-2 py-2.5 text-center">
+            <div className="px-1 text-center">
               <p className="text-[11px] text-red-700">已参加</p>
               <p className="mt-0.5 text-[18px] font-bold text-red-600">{participatingProducts.length}</p>
             </div>
-            <div className="rounded-xl bg-red-50 px-2 py-2.5 text-center">
+            <div className="px-1 text-center">
               <p className="text-[11px] text-red-700">已开启用户</p>
               <p className="mt-0.5 text-[18px] font-bold text-red-600">{selectedUsers.length}</p>
             </div>
-            <div className="rounded-xl bg-gray-50 px-2 py-2.5 text-center">
+            <div className="px-1 text-center">
               <p className="text-[11px] text-gray-500">已选规格</p>
               <p className="mt-0.5 text-[18px] font-bold text-gray-900">{selectedSkuTotal}</p>
             </div>
@@ -321,7 +342,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
           <p className="mt-3 text-[11px] leading-5 text-gray-400">商品和用户同时开启才生成米单；年单按全年金额赠送，保存后立即生效。</p>
         </section>
 
-        <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+        <section className="border-b border-gray-100">
           <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
             <div className="min-w-0">
               <h2 className="text-[14px] font-bold text-gray-900">活动商品</h2>
@@ -431,7 +452,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
           })}
         </section>
 
-        <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+        <section className="border-b border-gray-100">
           <div className="border-b border-gray-100 px-4 py-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
