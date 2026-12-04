@@ -639,12 +639,10 @@ function NutritionCategoryCard({
   nutrient,
   active,
   onSelect,
-  compact = false,
 }: {
   nutrient: (typeof mibanNutrientCollections)[number];
   active: boolean;
   onSelect: () => void;
-  compact?: boolean;
 }) {
   const label = nutrient.title.replace("精选", "");
   return (
@@ -652,9 +650,9 @@ function NutritionCategoryCard({
       type="button"
       onClick={onSelect}
       aria-pressed={active}
-      className={`relative h-[224px] shrink-0 overflow-hidden rounded-[22px] border text-left transition-shadow ${
-        compact ? "w-[260px]" : "w-full"
-      } ${active ? "border-[#2F4F4F]" : "border-[#E8DFD2]"}`}
+      className={`relative h-[224px] w-full shrink-0 overflow-hidden rounded-[22px] border text-left transition-shadow ${
+        active ? "border-[#2F4F4F]" : "border-[#E8DFD2]"
+      }`}
       style={{
         boxShadow: active
           ? "0 0 0 2px rgba(47,79,79,0.16)"
@@ -677,55 +675,35 @@ function NutritionCategoryCard({
         }}
         aria-hidden="true"
       />
-      <span
-        className={`relative z-10 flex h-full flex-col justify-between ${
-          compact ? "max-w-[62%] px-3.5 py-3.5" : "max-w-[58%] px-4 py-4"
-        }`}
-      >
+      <span className="relative z-10 flex h-full max-w-[58%] flex-col justify-between px-4 py-4">
         <span>
-          <span className={compact ? "flex items-center gap-2" : "flex items-center gap-2.5"}>
+          <span className="flex items-center gap-2.5">
             <span
-              className={`flex shrink-0 items-center justify-center rounded-full border bg-white/80 ${
-                compact ? "h-10 w-10" : "h-11 w-11"
-              }`}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border bg-white/80"
               style={{ color: nutrient.accent, borderColor: `${nutrient.accent}2e` }}
             >
-              <NutrientIcon icon={nutrient.icon} size={compact ? 20 : 22} />
+              <NutrientIcon icon={nutrient.icon} size={22} />
             </span>
             <span className="text-[10px] font-semibold tracking-[0.14em] text-[#8D7D6C]">
               {nutrient.index} / 07
             </span>
           </span>
-          <span
-            className={`block text-[10px] tracking-[0.16em] text-[#9A8D7E] ${
-              compact ? "mt-2.5" : "mt-3"
-            }`}
-          >
+          <span className="mt-3 block text-[10px] tracking-[0.16em] text-[#9A8D7E]">
             {nutrient.english}
           </span>
-          <span
-            className={`mt-1 block font-serif font-semibold leading-tight text-[#2F3A36] ${
-              compact ? "text-[22px]" : "text-[24px]"
-            }`}
-          >
+          <span className="mt-1 block font-serif text-[24px] font-semibold leading-tight text-[#2F3A36]">
             {label}
           </span>
-          <span
-            className={`mt-1.5 block text-[#8C6B50] ${
-              compact ? "text-[10.5px] leading-4" : "text-[11px] leading-[18px]"
-            }`}
-          >
+          <span className="mt-1.5 block text-[11px] leading-[18px] text-[#8C6B50]">
             {nutrient.short}
           </span>
         </span>
         <span
-          className={`inline-flex w-fit items-center gap-1.5 rounded-full font-bold text-white ${
-            compact ? "min-h-7 px-2.5 py-1.5 text-[10px]" : "min-h-8 px-3 py-2 text-[11px]"
-          }`}
+          className="inline-flex min-h-8 w-fit items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-bold text-white"
           style={{ backgroundColor: nutrient.accent }}
         >
           查看{label}
-          <ChevronRight size={compact ? 12 : 14} strokeWidth={2.4} aria-hidden="true" />
+          <ChevronRight size={14} strokeWidth={2.4} aria-hidden="true" />
         </span>
       </span>
       {active && (
@@ -786,10 +764,12 @@ function NutritionQuickCards({
         className="-mx-5 flex snap-x snap-mandatory gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {mibanNutrientCollections.map(nutrient => (
-          <div key={nutrient.key} className="snap-start">
+          <div
+            key={nutrient.key}
+            className="w-[calc(100vw-40px)] max-w-[440px] shrink-0 snap-start"
+          >
             <NutritionCategoryCard
               nutrient={nutrient}
-              compact
               active={selected.nutrition?.includes(nutrient.key) ?? false}
               onSelect={() => onSelect(nutrient.key)}
             />
