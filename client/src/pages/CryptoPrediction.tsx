@@ -1487,7 +1487,7 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
     ? (order as any).simulationOrderNo
     : `AF${yy}${mm}${dd}${String(order.id).padStart(6, '0')}`;
 
-  // 米单是米瓣商城付款后赠送的ETH订单：不参与档位/收益权/管理费展示，只保留成交与来源。
+  // 米单是米伴商城付款后赠送的ETH订单：不参与档位/收益权/管理费展示，只保留成交与来源。
   if (order.orderType === '米单') {
     const mibanSource = (order as any).mibanSource as {
       orderNo?: string; productName?: string; productImage?: string; purchaseCny?: number;
@@ -1526,17 +1526,17 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
         {mibanSource?.orderNo && (
           <div className="rounded-lg px-3 py-2.5" style={{ backgroundColor: '#FFF7FB', border: '1px solid #FBCFE8' }}>
             <div className="text-[11px] mb-2" style={{ color: '#9D174D' }}>
-              来自米瓣订单{mibanSource.isAnnual ? `（年单 · 共${mibanSource.orderCount || 1}笔）` : ''}
+              来自米伴订单{mibanSource.isAnnual ? `（年单 · 共${mibanSource.orderCount || 1}笔）` : ''}
             </div>
             <div className="flex items-center gap-2.5">
               {mibanSource.productImage ? (
                 <img src={mibanSource.productImage} alt="" className="w-11 h-11 rounded-lg object-cover shrink-0" style={{ border: '1px solid #F9D5E5' }} />
               ) : (
-                <div className="w-11 h-11 rounded-lg shrink-0 flex items-center justify-center text-[10px]" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>米瓣</div>
+                <div className="w-11 h-11 rounded-lg shrink-0 flex items-center justify-center text-[10px]" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>米伴</div>
               )}
               <div className="min-w-0">
                 <div className="font-mono text-[12px] text-[#1E293B] break-all">{mibanSource.orderNo}</div>
-                <div className="text-[11px] text-[#64748B] truncate">{mibanSource.productName || '米瓣商品'}</div>
+                <div className="text-[11px] text-[#64748B] truncate">{mibanSource.productName || '米伴商品'}</div>
                 <div className="text-[11px] text-[#64748B]">
                   {mibanSource.purchaseAt ? formatOrderDateTime(mibanSource.purchaseAt) : '--'}
                   <span className="mx-1">·</span>

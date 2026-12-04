@@ -22417,19 +22417,19 @@ ${klinesSummary}
         ) as any;
         const order = (orderRows[0]?.[0] ?? orderRows[0]);
         if (!order) throw new Error('订单不存在');
-        // 米单由米瓣已付款订单生成，金额与成交价只能由米瓣侧决定；52后台只允许卖出结算。
-        // 退单必须走“同步退米瓣订单”，以免在这里产生无依据的52钱包退款或重复赠单。
+        // 米单由米伴已付款订单生成，金额与成交价只能由米伴侧决定；52后台只允许卖出结算。
+        // 退单必须走“同步退米伴订单”，以免在这里产生无依据的52钱包退款或重复赠单。
         const isMibanGiftOrder = input.ledgerId === 52 && String((order as any).order_type || '') === '米单';
         if (isMibanGiftOrder) {
           if (input.amount !== undefined || input.limitPrice !== undefined || input.quantity !== undefined) {
-            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '米单的赠送金额与成交价由米瓣订单决定，不能在52号账本单独修改' });
+            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '米单的赠送金额与成交价由米伴订单决定，不能在52号账本单独修改' });
           }
           if (input.status !== undefined && input.status !== 'completed') {
-            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '米单需与米瓣订单同步退出，请使用「同步退米瓣订单」' });
+            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '米单需与米伴订单同步退出，请使用「同步退米伴订单」' });
           }
         }
         // 历史遗留赠单不能绕过已撤销/未成交正单，先校验再执行任何成交或钱包结算。
-        // 米单来源是米瓣订单，不是52正单，单独走上方米单规则，不适用该来源校验。
+        // 米单来源是米伴订单，不是52正单，单独走上方米单规则，不适用该来源校验。
         if (input.ledgerId === 52 && Number(order.is_gift) === 1 && String((order as any).order_type || '') !== '米单') {
           const sourceRows = await db.execute(sql`SELECT status FROM af_orders
             WHERE id = ${order.source_order_id} AND ledger_id = ${input.ledgerId}
@@ -23166,12 +23166,12 @@ ${klinesSummary}
         ) as any;
         const order = (orderRows[0]?.[0] ?? orderRows[0]);
         if (!order) throw new Error('订单不存在');
-        // 米单是米瓣已收款订单的赠单，删除52行等于抹掉赠单凭证；
-        // 统一走“同步退米瓣订单”，由米瓣原路退款后再同事务删除米单。
+        // 米单是米伴已收款订单的赠单，删除52行等于抹掉赠单凭证；
+        // 统一走“同步退米伴订单”，由米伴原路退款后再同事务删除米单。
         if (input.ledgerId === 52 && String((order as any).order_type || '') === '米单') {
           throw new TRPCError({
             code: 'PRECONDITION_FAILED',
-            message: '米单不能单独删除。如需退单，请在订单操作中使用「同步退米瓣订单」，两边会同时取消并删除。',
+            message: '米单不能单独删除。如需退单，请在订单操作中使用「同步退米伴订单」，两边会同时取消并删除。',
           });
         }
         if (input.ledgerId === 52) {
@@ -23229,7 +23229,7 @@ ${klinesSummary}
         console.log(`[afAdminDeleteOrder] 管理员(${ctx.user.id})删除订单#${input.orderId} 范围:${input.deleteScope} 退款:${input.refund} 币种:${order.coin} 金额:${amount}`);
         return { success: true };
       }),
-    // 管理员：同步退出米单（原路退米瓣订单，并在同一事务内删除52米单）
+    // 管理员：同步退出米单（原路退米伴订单，并在同一事务内删除52米单）
     afAdminRefundMibanGift: protectedProcedure
       .input(z.object({ ledgerId: z.number(), orderId: z.number() }))
       .mutation(async ({ ctx, input }) => {

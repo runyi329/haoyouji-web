@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { D02_BENEFIT_FUNDING_SHORT } from "@shared/miban-architecture-d02-policy";
 import { Link } from "wouter";
-import { ArrowLeft, BadgePercent, Calculator, ChevronRight, Eye, Gift, History, Plus, Search, ShieldCheck, Ticket, Users, X } from "lucide-react";
+import { ArrowLeft, BadgePercent, Calculator, ChevronRight, Eye, History, Plus, Search, ShieldCheck, Ticket, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { BenefitCatalogProvider, useBenefitCatalog } from "./BenefitCatalogContext";
 import BenefitEditor from "./BenefitEditor";
 import BenefitSimulator from "./BenefitSimulator";
+import MibanEthGiftActivityAdmin from "./MibanEthGiftActivityAdmin";
 import { useUserDirectory } from "./useUserDirectory";
 import { STOREFRONT, isCoupon, status, scopeText, valueText, mutationError, type BenefitUser, type Rule, type UserFilter } from "./types";
 import "./benefits.css";
@@ -19,8 +20,6 @@ type Editor = { mode: "right" | "coupon"; editing?: Rule };
 type StateAction = { rule: Rule; next: "active" | "paused" | "revoked" };
 const tabs: { key: Tab; name: string }[] = [{ key: "rights", name: "专属优惠" }, { key: "coupons", name: "优惠券" }, { key: "records", name: "记录" }, { key: "trial", name: "试算" }];
 const BASE = "/p/proj_hzxm2t";
-const ANNUAL_GIFT_PRODUCT_KEYS = ["midaniang-classic-rice-gift", "midaniang-family-rice-gift"];
-
 export default function BenefitsAdmin({ embedded = false, onLockChange }: { embedded?: boolean; onLockChange?: (locked: boolean) => void }) {
   const auth = useAuth();
   if (auth.loading) return <div className="miban-benefits directory-status" role="status">正在验证管理员权限…</div>;
@@ -53,23 +52,20 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
   const auditsQuery = trpc.benefits.audits.useQuery(input, { enabled: !!user && tab === "records", retry: false, staleTime: 0 });
   const saveMutation = trpc.benefits.save.useMutation();
   const stateMutation = trpc.benefits.state.useMutation();
-  // 米单活动是商城级开关，不属于某个用户的优惠档案。
+  // 米伴 × 以太坊是商城级开关，不属于某个用户的优惠档案。
   const afGiftQuery = trpc.limitedProduct.afGiftSettings.useQuery(undefined, { staleTime: 15_000, refetchOnWindowFocus: false });
-  const afGiftSaveMutation = trpc.limitedProduct.saveAfGiftSettings.useMutation();
-  const [afGiftOpen, setAfGiftOpen] = useState(false);
-  const [afGiftEnabled, setAfGiftEnabled] = useState(false);
-  const [afGiftKeys, setAfGiftKeys] = useState<string[]>([]);
-  useEffect(() => {
-    if (!afGiftQuery.data) return;
-    setAfGiftEnabled(afGiftQuery.data.enabled);
-    setAfGiftKeys(afGiftQuery.data.productKeys);
-  }, [afGiftQuery.data]);
+  const [afGiftPage, setAfGiftPage] = useState(() => new URLSearchParams(window.location.search).get("activity") === "ethereum");
   const afGiftProducts = catalog.products
     .filter(product => Boolean(product.productKey))
     .slice()
     .sort((a, b) => (a.brand || "").localeCompare(b.brand || "") || a.name.localeCompare(b.name));
-  const pending = saveMutation.isPending || stateMutation.isPending || afGiftSaveMutation.isPending;
-  const locked = !!editor || pending || !!action;
+  const afGiftKeys = afGiftQuery.data?.productKeys ?? [];
+  const afGiftParticipating = afGiftProducts.filter(product =>
+    afGiftKeys.includes(product.productKey!) ||
+    product.skus.some(sku => afGiftKeys.includes(`${product.productKey}::${sku.skuId || sku.id.split(":").pop() || sku.id}`))
+  ).length;
+  const pending = saveMutation.isPending || stateMutation.isPending;
+  const locked = !!editor || pending || !!action || afGiftPage;
   useEffect(() => { onLockChange?.(locked); return () => onLockChange?.(false); }, [locked, onLockChange]);
   useEffect(() => {
     if (!locked) return;
@@ -101,23 +97,18 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
   async function invalidate() {
     await Promise.all([utils.benefits.rules.invalidate(input), utils.benefits.audits.invalidate(input), utils.benefits.users.invalidate(), utils.benefits.my.invalidate(), utils.benefits.preview.invalidate()]);
   }
-  async function saveAfGiftSettings() {
-    // 年单商品由服务端强制并入；前端校验也必须把它们算作有效选择。
-    const effectiveKeys = afGiftEnabled
-      ? Array.from(new Set([...afGiftKeys, ...ANNUAL_GIFT_PRODUCT_KEYS]))
-      : afGiftKeys;
-    if (afGiftEnabled && effectiveKeys.length === 0) {
-      toast.error("请至少选择一个参加米单活动的商品");
-      return;
-    }
-    try {
-      await afGiftSaveMutation.mutateAsync({ enabled: afGiftEnabled, productKeys: effectiveKeys });
-      toast.success("米单活动设置已保存");
-      setAfGiftOpen(false);
-      await afGiftQuery.refetch();
-    } catch (error: unknown) {
-      toast.error("米单活动保存失败", { description: error instanceof Error ? error.message : String(error) });
-    }
+  function openAfGiftPage() {
+    setAfGiftPage(true);
+    const params = new URLSearchParams(window.location.search);
+    params.set("activity", "ethereum");
+    window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+  }
+  function closeAfGiftPage() {
+    setAfGiftPage(false);
+    const params = new URLSearchParams(window.location.search);
+    params.delete("activity");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
   }
   async function save(rule: Rule, count: number) {
     if (!user || pending) return;
@@ -147,19 +138,21 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
     } catch (error: unknown) { setActionError(mutationError(error)); }
   }
   const listed = (tab === "coupons" ? coupons : rights).filter(rule => listFilter === "全部" || status(rule) === (listFilter === "可用" ? "生效中" : listFilter));
+  if (afGiftPage) return <MibanEthGiftActivityAdmin onBack={closeAfGiftPage} />;
   return <div className={`miban-benefits ${detail ? "is-user-detail" : ""} ${editor ? "is-editing" : ""} ${embedded ? "is-embedded" : ""}`}>
     {!embedded && <header className="benefits-header"><Link href={`${BASE}/admin/panel`}><ArrowLeft size={18} />管理中心</Link><span className="store-badge">米伴 · 限时商城</span></header>}
     <main className="benefits-main">
       <div className="page-heading"><div><h1>优惠设置</h1><p>为选定用户设置专属优惠与优惠券。</p></div><BadgePercent size={24} /></div>
       <div className="store-boundary"><ShieldCheck size={16} /><p>当前范围：<b>限时商城</b>。优惠不跨其他商城，后台按商城与管理员身份复验。</p></div>
-      <div className="store-boundary" style={{ alignItems: "center", background: "#fff7fb", borderColor: "#fbcfe8", color: "#9d174d" }}>
-        <Gift size={16} />
-        <div style={{ flex: 1 }}>
-          <p><b>米单活动</b>：{afGiftQuery.data?.enabled ? `已开启 · ${afGiftQuery.data.productKeys.length} 个商品` : "未开启"}</p>
-          <p style={{ fontSize: 11, opacity: 0.78 }}>参加活动的商品付款到账后，52号谷底增筹自动生成等值ETH米单；不降档、不分层，年单按全年金额赠送。</p>
-        </div>
-        <Button variant="outline" onClick={() => setAfGiftOpen(true)}>设置活动</Button>
-      </div>
+      <button
+        type="button"
+        onClick={openAfGiftPage}
+        aria-label="打开米伴 × 以太坊设置"
+        className="store-boundary"
+        style={{ alignItems: "center", background: "#fef2f2", borderColor: "#fecaca", color: "#b91c1c", width: "100%", textAlign: "left", cursor: "pointer" }}
+      >
+        <p><b>米伴 × 以太坊</b>：{afGiftQuery.data?.enabled ? `已开启 · ${afGiftParticipating} 个商品` : "未开启"}</p>
+      </button>
       {catalog.error && <div className="error" role="alert">商品目录读取失败：{catalog.error}<Button variant="outline" onClick={() => void catalog.refresh()}>重新读取商品目录</Button></div>}
       <div className={`benefits-layout ${detail ? "show-detail" : ""}`}>
         <section className="user-list"><div className="list-heading"><h2>选择用户</h2><span>{directory.loading ? "查询中…" : `${directory.total}位用户`}</span></div>
@@ -196,55 +189,6 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
     {!editor && <nav className="benefits-bottom" aria-label="优惠页面导航"><Link href={`${BASE}/admin/panel`}><ShieldCheck size={17} />管理中心</Link><button disabled={pending} onClick={goList}><Users size={17} />用户列表</button><span><BadgePercent size={17} />优惠设置</span></nav>}
     <Dialog open={!!action} onOpenChange={open => { if (!open && !pending) setAction(null); }}><DialogContent className="miban-benefits miban-benefits-dialog" onEscapeKeyDown={event => { if (pending) event.preventDefault(); }} onInteractOutside={event => { if (pending) event.preventDefault(); }}><DialogHeader><DialogTitle>{action?.next === "revoked" ? "撤销优惠券？" : action?.next === "paused" ? "停用专属优惠？" : "恢复专属优惠？"}</DialogTitle><DialogDescription>{action?.rule.name}。仅影响后续订单，不改变历史成交记录；撤销优惠券不可恢复。</DialogDescription></DialogHeader><label className="field">操作原因<textarea aria-label="操作原因" maxLength={200} value={reason} disabled={pending} onChange={event => setReason(event.target.value)} /></label>{actionError && <div className="error" role="alert">{actionError}{/重新载入/.test(actionError) && <Button disabled={pending} onClick={() => { setAction(null); void rulesQuery.refetch(); }}>重新载入优惠列表</Button>}</div>}<div className="dialog-actions"><Button disabled={pending} variant="outline" onClick={() => setAction(null)}>取消</Button><Button disabled={pending} onClick={() => void applyAction()}>{pending ? "处理中…" : "确认操作"}</Button></div></DialogContent></Dialog>
     <Dialog open={customer} onOpenChange={setCustomer}><DialogContent className="miban-benefits miban-benefits-dialog customer-dialog"><DialogHeader><DialogTitle>用户端预览</DialogTitle><DialogDescription>{user?.name} · 真实已保存优惠，仅查看，不发券、不扣款。</DialogDescription></DialogHeader><h3>我的专属优惠</h3>{activeRights.map(rule => <div className="customer-right" key={rule.id}><BadgePercent size={20} /><div><b>{rule.name}</b><p>{scopeText(rule, catalog.products, true)}</p></div><strong>{valueText(rule)}</strong></div>)}{!activeRights.length && <p className="muted">暂无生效专属优惠</p>}<h3>可用优惠券 · {availableCoupons.length}张</h3>{availableCoupons.map(rule => <div className="coupon-preview small ticket" key={rule.id}><strong>{valueText(rule)}</strong><div><h4>{rule.name}</h4><p>{scopeText(rule, catalog.products, true)}</p><small>有效至{rule.ends} · 每张一次</small></div></div>)}{!availableCoupons.length && <p className="muted">暂无可用优惠券</p>}<p className="helper">仅限限时商城。此处不展示内部管理备注。</p></DialogContent></Dialog>
-    <Dialog open={afGiftOpen} onOpenChange={open => { if (!afGiftSaveMutation.isPending) setAfGiftOpen(open); }}>
-      <DialogContent className="miban-benefits miban-benefits-dialog" style={{ maxWidth: 640 }}>
-        <DialogHeader>
-          <DialogTitle>米单活动</DialogTitle>
-          <DialogDescription>勾选参加活动的米瓣商品。付款到账后，系统按商品U价赠送等值ETH，成交价取52号账本T+0永续合约标记价。</DialogDescription>
-        </DialogHeader>
-        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "10px 12px", border: "1px solid #fbcfe8", background: "#fff7fb", borderRadius: 8, fontSize: 13 }}>
-          <input type="checkbox" checked={afGiftEnabled} onChange={event => {
-            const enabled = event.target.checked;
-            setAfGiftEnabled(enabled);
-            // 年单/订阅必须参加，开启活动时自动并入。
-            if (enabled) setAfGiftKeys(keys => Array.from(new Set([...keys, ...ANNUAL_GIFT_PRODUCT_KEYS])));
-          }} style={{ width: 18, height: 18, marginTop: 1 }} />
-          <span><b>开启米单活动</b><span style={{ display: "block", fontSize: 11, color: "#9d174d", opacity: 0.8 }}>关闭后新订单不再生成米单，已生成的米单不受影响。</span></span>
-        </label>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
-          <span style={{ fontSize: 12, color: "#6b7280" }}>活动商品（已选 {new Set([...afGiftKeys, ...(afGiftEnabled ? ANNUAL_GIFT_PRODUCT_KEYS : [])]).size} / {afGiftProducts.length}）</span>
-          <div style={{ display: "flex", gap: 10 }}>
-            <button type="button" className="text-link" onClick={() => setAfGiftKeys(afGiftProducts.map(product => product.productKey!))}>全选</button>
-            <button type="button" className="text-link" onClick={() => setAfGiftKeys(afGiftEnabled ? [...ANNUAL_GIFT_PRODUCT_KEYS] : [])}>清空</button>
-          </div>
-        </div>
-        <div style={{ maxHeight: "46vh", overflowY: "auto", border: "1px solid #e5e7eb", borderRadius: 8, marginTop: 8 }}>
-          {catalog.loading && <p style={{ padding: 12, fontSize: 12 }}>正在读取商品目录…</p>}
-          {!catalog.loading && afGiftProducts.length === 0 && <p style={{ padding: 12, fontSize: 12 }}>商品目录为空。</p>}
-          {afGiftProducts.map(product => {
-            const annual = ANNUAL_GIFT_PRODUCT_KEYS.includes(product.productKey!);
-            return (
-            <label key={product.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 12px", borderBottom: "1px solid #f3f4f6", fontSize: 13, opacity: afGiftEnabled ? 1 : 0.55 }}>
-              <input
-                type="checkbox"
-                disabled={!afGiftEnabled || annual}
-                checked={annual ? afGiftEnabled : afGiftKeys.includes(product.productKey!)}
-                onChange={event => setAfGiftKeys(keys => event.target.checked
-                  ? Array.from(new Set([...keys, product.productKey!]))
-                  : keys.filter(key => key !== product.productKey))}
-              />
-              <span style={{ flex: 1, minWidth: 0 }}>{product.name}<span style={{ display: "block", fontSize: 11, color: "#9ca3af" }}>{product.brand || product.category} · {product.skus.length}个规格</span></span>
-              {annual && <span style={{ fontSize: 10, padding: "2px 6px", borderRadius: 4, background: "#fce7f3", color: "#be185d" }}>年单 · 必选</span>}
-            </label>
-          );})}
-        </div>
-        <p style={{ fontSize: 11, color: "#6b7280", lineHeight: 1.7, marginTop: 10 }}>年单按全年商品U价只生成一张米单，且必须参加活动。米瓣取消/退款会同步撤销米单；52后台「同步退米瓣订单」会原路退款并删除米单。米单已卖出结算时，两侧都会阻止退款。</p>
-        <div className="dialog-actions" style={{ marginTop: 14 }}>
-          <Button variant="outline" disabled={afGiftSaveMutation.isPending} onClick={() => setAfGiftOpen(false)}>取消</Button>
-          <Button disabled={afGiftSaveMutation.isPending || (afGiftEnabled && new Set([...afGiftKeys, ...ANNUAL_GIFT_PRODUCT_KEYS]).size === 0)} onClick={() => void saveAfGiftSettings()}>{afGiftSaveMutation.isPending ? "保存中…" : "保存"}</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   </div>;
 }
 function Empty({ title, text }: { title: string; text: string }) { return <div className="empty"><BadgePercent size={28} /><h3>{title}</h3><p>{text}</p></div>; }

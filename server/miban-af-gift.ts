@@ -1,13 +1,13 @@
 /**
- * 米瓣商城买赠 52 号账本「米单」。
+ * 米伴商城买赠 52 号账本「米单」。
  *
  * 规则：
- * - 商品在米瓣后台「优惠设置 → 米单活动」中显式开启后才参与；
+ * - 商品在米伴后台「优惠设置 → 米伴 × 以太坊」中显式开启后才参与；
  * - 成交后按商品原价折算的 USDT 商品价赠送等值 ETH，不使用优惠后实付；
  * - ETH 成交价取 52 号账本 T+0 永续合约标记价；
  * - 不降档、不分层、不产生上级赠单，只给买家本人；
  * - 米单只返收益、不返本金；
- * - 米瓣订单整单退款/取消时，同一事务内撤销米单；年单按剩余月份重算。
+ * - 米伴订单整单退款/取消时，同一事务内撤销米单；年单按剩余月份重算。
  */
 import { TRPCError } from "@trpc/server";
 import { getDbConnection } from "./db";
@@ -30,7 +30,7 @@ import {
 
 export const MIBAN_AF_GIFT_LEDGER_ID = 52;
 export const MIBAN_AF_GIFT_ORDER_TYPE = "米单";
-// 年单/订阅必须参加米单活动；活动开启时无条件并入商品范围。
+// 年单/订阅必须参加米伴 × 以太坊；活动开启时无条件并入商品范围。
 export const MIBAN_ANNUAL_GIFT_PRODUCT_KEYS = [
   "midaniang-classic-rice-gift",
   "midaniang-family-rice-gift",
@@ -38,6 +38,12 @@ export const MIBAN_ANNUAL_GIFT_PRODUCT_KEYS = [
 
 type SqlExecutor = { execute(sql: string, values?: unknown[]): Promise<any> };
 type GiftSettings = { enabled: boolean; productKeys: string[] };
+export type MibanAfGiftLine = { productKey: string; skuId: string };
+
+/** 商品级键直接存 productKey；规格级键用 productKey::skuId，兼容旧设置。 */
+export function mibanAfGiftLineKey(productKey: string, skuId: string): string {
+  return `${productKey}::${skuId}`;
+}
 
 export type MibanAfGiftSource = {
   orderNo: string;
@@ -97,7 +103,7 @@ export async function readyMibanAfGiftInfrastructure(): Promise<void> {
   if (!infrastructureReady) {
     infrastructureReady = (async () => {
       const conn = await getDbConnection();
-      if (!conn) throw new Error("数据库连接失败，无法初始化米单活动");
+      if (!conn) throw new Error("数据库连接失败，无法初始化米伴 × 以太坊");
       try {
         await conn.execute(CREATE_SETTINGS_TABLE);
         await conn.execute(CREATE_LINKS_TABLE);
@@ -143,7 +149,7 @@ function withAnnualGiftProductKeys(productKeys: string[], enabled: boolean): str
 export async function readMibanAfGiftSettings(): Promise<GiftSettings> {
   await readyMibanAfGiftInfrastructure();
   const conn = await getDbConnection();
-  if (!conn) throw new Error("数据库连接失败，无法读取米单活动设置");
+  if (!conn) throw new Error("数据库连接失败，无法读取米伴 × 以太坊设置");
   try {
     const [rows] = await conn.execute(
       "SELECT enabled, product_keys FROM miban_af_gift_settings WHERE id = 1 LIMIT 1"
@@ -171,7 +177,7 @@ export async function saveMibanAfGiftSettings(input: {
     input.enabled
   );
   const conn = await getDbConnection();
-  if (!conn) throw new Error("数据库连接失败，无法保存米单活动设置");
+  if (!conn) throw new Error("数据库连接失败，无法保存米伴 × 以太坊设置");
   try {
     await conn.execute(
       `INSERT INTO miban_af_gift_settings (id, enabled, product_keys, updated_by)
@@ -194,6 +200,7 @@ export type MibanAfGiftQuote = {
   enabled: boolean;
   ethPrice: number;
   productKeys: Set<string>;
+  lineKeys: Set<string>;
   priceSource: string;
   priceUpdatedAt: string | null;
 };
@@ -202,11 +209,14 @@ export type MibanAfGiftQuote = {
  * 下单前一次性锁定活动商品与 T+0 永续价。行情缺失时在扣款前失败，
  * 绝不用现货价或事后退补替代用户要求的 52 号 T+0 成交价。
  */
-export async function getMibanAfGiftQuote(productKeys: string[]): Promise<MibanAfGiftQuote> {
+export async function getMibanAfGiftQuote(lines: MibanAfGiftLine[]): Promise<MibanAfGiftQuote> {
   const settings = await readMibanAfGiftSettings();
-  const matched = productKeys.filter(key => settings.productKeys.includes(key));
+  const matched = lines.filter(line =>
+    settings.productKeys.includes(line.productKey) ||
+    settings.productKeys.includes(mibanAfGiftLineKey(line.productKey, line.skuId))
+  );
   if (!settings.enabled || matched.length === 0) {
-    return { enabled: false, ethPrice: 0, productKeys: new Set(), priceSource: "none", priceUpdatedAt: null };
+    return { enabled: false, ethPrice: 0, productKeys: new Set(), lineKeys: new Set(), priceSource: "none", priceUpdatedAt: null };
   }
   const mark = getT0EthPerpetualMark();
   if (!mark.price || !Number.isFinite(mark.price) || mark.price <= 0) {
@@ -218,7 +228,8 @@ export async function getMibanAfGiftQuote(productKeys: string[]): Promise<MibanA
   return {
     enabled: true,
     ethPrice: mark.price,
-    productKeys: new Set(matched),
+    productKeys: new Set(matched.map(line => line.productKey)),
+    lineKeys: new Set(matched.map(line => mibanAfGiftLineKey(line.productKey, line.skuId))),
     priceSource: mark.source,
     priceUpdatedAt: mark.updatedAt,
   };
@@ -266,7 +277,7 @@ async function insertMibanGiftAfOrder(
        (ledger_id, user_id, coin, side, limit_price, original_limit_price, amount, quantity, status,
         order_type, is_gift, gift_multiplier, source_order_id, source_user_id, source_amount,
         tier_mode, confirmed_at, is_simulated, created_at, updated_at)
-     -- source_order_id 必须为 NULL：米瓣订单ID与52订单ID是两套序列，
+     -- source_order_id 必须为 NULL：米伴订单ID与52订单ID是两套序列，
      -- 写入后可能被52正单撤销/赠单联动误命中；真实来源由 miban_af_gift_links 保存。
      VALUES (?, ?, 'ETH', 'buy', ?, ?, ?, ?, 'completed', ?, 1, '1', NULL, NULL, ?, 'step', NOW(), 0, ${createdAtSql}, NOW())`,
     [
@@ -308,7 +319,7 @@ async function insertMibanGiftLink(
   );
 }
 
-/** 单品 / 购物车：一张米瓣订单对应一张米单。 */
+/** 单品 / 购物车：一张米伴订单对应一张米单。 */
 export async function createMibanAfGiftForOrderInTransaction(
   transaction: SqlExecutor,
   input: {
@@ -345,7 +356,7 @@ export async function createMibanAfGiftForOrderInTransaction(
 }
 
 /**
- * 年单：全年只生成一张米单，链接表保留 12 个月的米瓣订单与各自基数。
+ * 年单：全年只生成一张米单，链接表保留 12 个月的米伴订单与各自基数。
  * 任一月份整单退款时只扣减对应月份；12 个月全部退款后米单自动删除。
  */
 export async function createMibanAfGiftForAnnualInTransaction(
@@ -388,7 +399,7 @@ export async function createMibanAfGiftForAnnualInTransaction(
 }
 
 /**
- * 米瓣订单整单退款/取消时，在同一钱包事务内撤销或按剩余月份重算米单。
+ * 米伴订单整单退款/取消时，在同一钱包事务内撤销或按剩余月份重算米单。
  * 已卖出结算的米单拒绝退款，避免客户既保留赠单收益又退回商品款。
  */
 export async function voidMibanAfGiftForCancelledOrderInTransaction(
@@ -422,7 +433,7 @@ export async function voidMibanAfGiftForCancelledOrderInTransaction(
   if (String(afOrder.sell_status || "") === "sold" || afOrder.sell_confirmed_at) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
-      message: "该米瓣订单对应的52号米单已卖出结算，请先在52号账本处理米单后再退款",
+      message: "该米伴订单对应的52号米单已卖出结算，请先在52号账本处理米单后再退款",
     });
   }
 
@@ -448,7 +459,7 @@ export async function voidMibanAfGiftForCancelledOrderInTransaction(
     }
     await transaction.execute("DELETE FROM af_orders WHERE id = ? AND ledger_id = 52", [afOrderId]);
     await transaction.execute("DELETE FROM miban_af_gift_links WHERE af_order_id = ?", [afOrderId]);
-    console.log(`[MibanAfGift] 米瓣订单#${mibanOrderId} 退款，已删除米单#${afOrderId}（操作人#${actorUserId}）`);
+    console.log(`[MibanAfGift] 米伴订单#${mibanOrderId} 退款，已删除米单#${afOrderId}（操作人#${actorUserId}）`);
     return { afOrderId, deleted: true, remainingBaseUsdt: 0 };
   }
 
@@ -459,13 +470,13 @@ export async function voidMibanAfGiftForCancelledOrderInTransaction(
      WHERE id = ? AND ledger_id = 52`,
     [decimalText(remainingBase), decimalText(quantity), decimalText(remainingBase), afOrderId]
   );
-  console.log(`[MibanAfGift] 米瓣订单#${mibanOrderId} 退款，年单米单#${afOrderId} 重算为 ${remainingBase} USDT（操作人#${actorUserId}）`);
+  console.log(`[MibanAfGift] 米伴订单#${mibanOrderId} 退款，年单米单#${afOrderId} 重算为 ${remainingBase} USDT（操作人#${actorUserId}）`);
   return { afOrderId, deleted: false, remainingBaseUsdt: remainingBase };
 }
 
 /**
- * 52 后台「同步退米瓣订单」：一次性整单退款全部关联米瓣订单，并删除米单。
- * 所有米瓣订单同属一个买家，使用同一钱包事务，任何一笔不可退则全部回滚。
+ * 52 后台「同步退米伴订单」：一次性整单退款全部关联米伴订单，并删除米单。
+ * 所有米伴订单同属一个买家，使用同一钱包事务，任何一笔不可退则全部回滚。
  */
 export async function refundMibanGiftOrderAsAdmin(input: {
   actorUserId: number;
@@ -504,9 +515,9 @@ export async function refundMibanGiftOrderAsAdmin(input: {
   }
   if (!afOrder) throw new TRPCError({ code: "NOT_FOUND", message: "米单不存在" });
   if (String(afOrder.order_type || "") !== MIBAN_AF_GIFT_ORDER_TYPE) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "只有米单可以使用同步退米瓣订单" });
+    throw new TRPCError({ code: "BAD_REQUEST", message: "只有米单可以使用同步退米伴订单" });
   }
-  if (links.length === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "该米单没有关联的米瓣订单" });
+  if (links.length === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "该米单没有关联的米伴订单" });
   if (String(afOrder.sell_status || "") === "sold" || afOrder.sell_confirmed_at) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "米单已卖出结算，不能直接同步退单" });
   }
@@ -518,7 +529,7 @@ export async function refundMibanGiftOrderAsAdmin(input: {
 
   const userId = Number(afOrder.user_id);
   return withGlobalWalletTransaction(userId, async transaction => {
-    // 授权由调用方（52号账本 owner/admin）完成；这里不能再要求米瓣总管理员身份，
+    // 授权由调用方（52号账本 owner/admin）完成；这里不能再要求米伴总管理员身份，
     // 否则52号账本管理员无法执行同步退单。
     const [lockedAfRows] = await transaction.execute(
       "SELECT id, user_id, status, sell_status, sell_confirmed_at FROM af_orders WHERE id = ? AND ledger_id = 52 FOR UPDATE",
@@ -534,7 +545,7 @@ export async function refundMibanGiftOrderAsAdmin(input: {
       [input.afOrderId]
     );
     const orderIds = (Array.isArray(lockedLinks) ? lockedLinks : []).map((row: any) => Number(row.miban_order_id));
-    if (orderIds.length === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "该米单没有关联的米瓣订单" });
+    if (orderIds.length === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "该米单没有关联的米伴订单" });
 
     let refundedOrderCount = 0;
     let alreadyCancelledCount = 0;
@@ -593,7 +604,7 @@ export async function refundMibanGiftOrderAsAdmin(input: {
     await transaction.execute("DELETE FROM af_orders WHERE id = ? AND ledger_id = 52", [input.afOrderId]);
     await transaction.execute("DELETE FROM miban_af_gift_links WHERE af_order_id = ?", [input.afOrderId]);
     console.log(
-      `[MibanAfGift] 52后台同步退单：米单#${input.afOrderId}，米瓣订单${orderIds.join(",")}，` +
+      `[MibanAfGift] 52后台同步退单：米单#${input.afOrderId}，米伴订单${orderIds.join(",")}，` +
       `新退款${refundedOrderCount}笔，已取消${alreadyCancelledCount}笔（操作人#${input.actorUserId}）`
     );
     return {
@@ -621,7 +632,7 @@ export async function deleteMibanAfGiftLinksForAfOrderInTransaction(
 }
 
 /**
- * 给 52 用户端/管理端订单补上米瓣来源信息。
+ * 给 52 用户端/管理端订单补上米伴来源信息。
  * 只处理 orderType === '米单' 的行，其他订单零额外查询。
  */
 export async function attachMibanSourceToAfOrders(orders: any[]): Promise<void> {
@@ -682,7 +693,7 @@ export async function attachMibanSourceToAfOrders(orders: any[]): Promise<void> 
       order.mibanPurchaseAt = source.purchaseAt;
     }
   } catch (error) {
-    if (!isMissingTableError(error)) console.error("[MibanAfGift] 查询米瓣来源失败:", error);
+    if (!isMissingTableError(error)) console.error("[MibanAfGift] 查询米伴来源失败:", error);
   } finally {
     try {
       await conn.end();
@@ -692,7 +703,7 @@ export async function attachMibanSourceToAfOrders(orders: any[]): Promise<void> 
   }
 }
 
-/** 米瓣后台订单卡使用的反向链接列表。 */
+/** 米伴后台订单卡使用的反向链接列表。 */
 export async function listMibanAfGiftLinksForAdmin(): Promise<MibanAfGiftLinkRow[]> {
   await readyMibanAfGiftInfrastructure();
   const conn = await getDbConnection();

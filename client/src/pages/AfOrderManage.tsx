@@ -503,14 +503,14 @@ export default function AfOrderManage() {
     onError: (e) => toast.error("删除失败：" + e.message),
   });
 
-  // 米单不能单独删除；从52后台发起时由米瓣原路退款，两边同事务退出。
+  // 米单不能单独删除；从52后台发起时由米伴原路退款，两边同事务退出。
   const refundMibanMutation = trpc.ledger.afAdminRefundMibanGift.useMutation({
     onSuccess: (result) => {
       const refundText = result.refundAssets?.length
         ? result.refundAssets.map((asset: { assetCode: string; amount: number }) =>
             `${Number(asset.amount).toFixed(asset.assetCode === "USDT" ? 2 : 6)} ${asset.assetCode}`).join(" + ")
         : `¥${result.refundCny.toFixed(2)} / ${result.refundUsdt.toFixed(2)} USDT`;
-      toast.success("已同步退米瓣订单", {
+      toast.success("已同步退米伴订单", {
         description: `新退款 ${result.refundedOrderCount} 笔${result.alreadyCancelledCount > 0 ? `，此前已取消 ${result.alreadyCancelledCount} 笔` : ''}；退款 ${refundText}。`,
       });
       setDeleteTarget(null);
@@ -594,7 +594,7 @@ export default function AfOrderManage() {
       return;
     }
 
-    // 米单金额/成交价由米瓣订单决定，52后台只提交卖出状态，避免重算数量或改价。
+    // 米单金额/成交价由米伴订单决定，52后台只提交卖出状态，避免重算数量或改价。
     if (editingOrder?.orderType === '米单') {
       updateMutation.mutate({
         ledgerId,
@@ -740,7 +740,7 @@ export default function AfOrderManage() {
                             </button>
                             {isMibanOrder ? (
                               <button type="button" onClick={() => setDeleteTarget(order)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-600 hover:bg-red-50">
-                                <Trash2 className="h-3.5 w-3.5" /> 同步退米瓣订单
+                                <Trash2 className="h-3.5 w-3.5" /> 同步退米伴订单
                               </button>
                             ) : (
                               <button type="button" onClick={() => { setDeleteTarget(order); const isGift = order.isGift === true || order.isGift === 1; setDeleteScope(isGift ? 'all' : 'all'); setSelectedGiftIds([]); setRefundChecked(order.status === 'pending' && !isGift); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-600 hover:bg-red-50">
@@ -802,7 +802,7 @@ export default function AfOrderManage() {
                                 onClick={() => setDeleteTarget(order)}
                                 className="inline-flex items-center gap-1 text-[11px] font-medium text-red-500 bg-red-50 hover:bg-red-100 rounded-lg px-2.5 py-1 transition-colors"
                               >
-                                <Trash2 className="w-3 h-3" /> 同步退米瓣订单
+                                <Trash2 className="w-3 h-3" /> 同步退米伴订单
                               </button>
                             ) : (
                               <button
@@ -899,12 +899,12 @@ export default function AfOrderManage() {
                           {mibanSource.productImage ? (
                             <img src={mibanSource.productImage} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" style={{ border: '1px solid #F9D5E5' }} />
                           ) : (
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[10px]" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>米瓣</div>
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[10px]" style={{ backgroundColor: '#FCE7F3', color: '#BE185D' }}>米伴</div>
                           )}
                           <div className="min-w-0">
-                            <div className="text-[11px] text-pink-700">来自米瓣订单{mibanSource.isAnnual ? `（年单 · 共${mibanSource.orderCount || 1}笔）` : ''}</div>
+                            <div className="text-[11px] text-pink-700">来自米伴订单{mibanSource.isAnnual ? `（年单 · 共${mibanSource.orderCount || 1}笔）` : ''}</div>
                             <div className="break-all font-mono text-[11px] text-gray-800">{mibanSource.orderNo}</div>
-                            <div className="truncate text-[10px] text-gray-500">{mibanSource.productName || '米瓣商品'}</div>
+                            <div className="truncate text-[10px] text-gray-500">{mibanSource.productName || '米伴商品'}</div>
                             <div className="text-[10px] text-gray-500">{mibanSource.purchaseAt ? formatDate(mibanSource.purchaseAt) : '--'} · {mibanSource.isAnnual ? '年单 ' : ''}¥{Number(mibanSource.purchaseCny || 0).toFixed(2)}</div>
                           </div>
                         </div>
@@ -916,7 +916,7 @@ export default function AfOrderManage() {
                       if (isMibanOrder) {
                         return (
                           <div className="flex items-center justify-between gap-3">
-                            <span className="min-w-0 text-gray-900">米瓣实付</span>
+                            <span className="min-w-0 text-gray-900">米伴实付</span>
                             <span className="flex shrink-0 items-baseline gap-1 font-medium text-gray-900 whitespace-nowrap">
                               <span>¥{Number(mibanSource?.purchaseCny || 0).toFixed(2)}</span>
                             </span>
@@ -2863,16 +2863,16 @@ return (
               <div className="space-y-3 text-sm text-gray-600">
                 {deleteTarget?.orderType === '米单' ? (
                   <div className="space-y-2">
-                    <p>该订单为米单，不能单独删除。确认后将由米瓣原路退款、回补库存，并在52号账本删除这张米单，两边同时退出。</p>
+                    <p>该订单为米单，不能单独删除。确认后将由米伴原路退款、回补库存，并在52号账本删除这张米单，两边同时退出。</p>
                     {deleteTarget?.mibanSource?.orderNo && (
                       <div className="rounded-lg border border-pink-200 bg-pink-50 px-3 py-2 text-xs">
-                        <div className="text-pink-700">来自米瓣订单</div>
+                        <div className="text-pink-700">来自米伴订单</div>
                         <div className="mt-1 break-all font-mono text-gray-800">{deleteTarget.mibanSource.orderNo}</div>
                         <div className="mt-0.5 truncate text-gray-500">{deleteTarget.mibanSource.productName}</div>
                         <div className="mt-0.5 text-gray-500">{deleteTarget.mibanSource.isAnnual ? `年单 · 共${deleteTarget.mibanSource.orderCount || 1}笔 · ` : ''}实付 ¥{Number(deleteTarget.mibanSource.purchaseCny || 0).toFixed(2)}</div>
                       </div>
                     )}
-                    <p className="text-xs text-gray-500">退款金额以米瓣订单原币支付记录为准；如米单已卖出结算，系统会阻止本次退单。</p>
+                    <p className="text-xs text-gray-500">退款金额以米伴订单原币支付记录为准；如米单已卖出结算，系统会阻止本次退单。</p>
                   </div>
                 ) : (
                   <>

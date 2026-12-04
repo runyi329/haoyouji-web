@@ -4752,7 +4752,7 @@ function SalesPanel() {
               {/* 职级体系 */}
               <div>
                 <p className="text-[13px] font-bold text-black mb-2">
-                  六、职级体系参考（米瓣版）
+                  六、职级体系参考（米伴版）
                 </p>
                 <div className="space-y-1.5">
                   {[

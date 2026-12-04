@@ -73,6 +73,7 @@ import {
   getMibanAfGiftQuote,
   listMibanAfGiftLinksForAdmin,
   mibanGiftBaseFromCny,
+  mibanAfGiftLineKey,
   readMibanAfGiftSettings,
   readyMibanAfGiftInfrastructure,
   saveMibanAfGiftSettings,
@@ -3854,7 +3855,7 @@ export const mibanOrderRouter = router({
           `管理员取消订单 #${cancelled.order.orderNo}，回补库存`, bumpMibanStockVersionInTransaction);
         await recordMibanRestockedOrderAuditInTransaction(transaction, input.id, ctx.user!.id);
         await syncMibanOrderOperationsInTransaction(transaction, input.id, ctx.user!.id, `admin-refund:${input.id}`, "refund_updated");
-        // 防退单套赠品：米瓣整单退款与52米单撤销必须同事务，米单已卖出则拒绝本次退款。
+        // 防退单套赠品：米伴整单退款与52米单撤销必须同事务，米单已卖出则拒绝本次退款。
         const afGift = await voidMibanAfGiftForCancelledOrderInTransaction(transaction, input.id, ctx.user!.id);
         return { ...cancelled, restocked, afGift };
       });
@@ -4706,7 +4707,7 @@ export const mibanLimitedProductRouter = router({
       };
 
       // 年单同样按付款前锁定的52号T+0永续价，全年只生成一张米单。
-      const afGiftQuote = await getMibanAfGiftQuote([product.key]);
+      const afGiftQuote = await getMibanAfGiftQuote([{ productKey: product.key, skuId: sku.id }]);
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -4934,7 +4935,7 @@ export const mibanLimitedProductRouter = router({
       };
 
       // 付款前锁定活动商品与52号T+0永续价；行情缺失时在扣款前失败。
-      const afGiftQuote = await getMibanAfGiftQuote([product.key]);
+      const afGiftQuote = await getMibanAfGiftQuote([{ productKey: product.key, skuId: sku.id }]);
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -5265,7 +5266,7 @@ export const mibanLimitedProductRouter = router({
         (sum, line) => sum + line.quantity,
         0
       );
-      const afGiftQuote = await getMibanAfGiftQuote(resolvedLines.map(line => line.productKey));
+      const afGiftQuote = await getMibanAfGiftQuote(resolvedLines.map(line => ({ productKey: line.productKey, skuId: line.skuId })));
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -5333,7 +5334,7 @@ export const mibanLimitedProductRouter = router({
           const giftRate = Number(payment?.usdtCnyRate ?? usdtRate);
           for (const order of createdOrders) {
             const eligibleCny = order.lines
-              .filter(line => afGiftQuote.productKeys.has(line.productKey))
+              .filter(line => afGiftQuote.lineKeys.has(mibanAfGiftLineKey(line.productKey, line.skuId)))
               .reduce((sum, line) => sum + Number(line.originalLineTotalCny || 0), 0);
             if (eligibleCny > 0) {
               await createMibanAfGiftForOrderInTransaction(transaction, {
@@ -5365,18 +5366,18 @@ export const mibanLimitedProductRouter = router({
       return receipt;
     }, rootPaymentConnectionFactory(ctx), db => admitMibanD03NewPayment(db, ctx.user!.id, input, input.items, "once"), true)),
 
-  // 米单活动：米瓣后台「优惠设置」内按商品开启；默认关闭，年单商品同样可选。
+  // 米伴 × 以太坊：米伴后台「优惠设置」内按商品或规格开启；默认关闭，年单商品必选。
   afGiftSettings: mibanAdminProcedure.query(async () => readMibanAfGiftSettings()),
   saveAfGiftSettings: mibanAdminProcedure
     .input(z.object({
       enabled: z.boolean(),
-      productKeys: z.array(z.string().trim().min(1).max(80)).max(500),
+      productKeys: z.array(z.string().trim().min(1).max(160)).max(500),
     }))
     .mutation(async ({ ctx, input }) => {
       await readyMibanAfGiftInfrastructure();
       return saveMibanAfGiftSettings({ ...input, actorUserId: ctx.user!.id });
     }),
-  // 管理员订单卡反查：哪些米瓣订单已经生成52米单。
+  // 管理员订单卡反查：哪些米伴订单已经生成52米单。
   afGiftLinks: mibanAdminProcedure.query(async () => listMibanAfGiftLinksForAdmin()),
 
 });

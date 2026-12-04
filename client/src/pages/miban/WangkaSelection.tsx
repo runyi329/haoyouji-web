@@ -155,7 +155,7 @@ function OriginalPackageDialog() {
 }
 
 export function WangkaProductList() {
-  useWangkaPage("旺咔宠物口粮精选 · 米瓣商城");
+  useWangkaPage("旺咔宠物口粮精选 · 米伴商城");
   const { priceCny, unitPriceLabel, formatU, quoteTitle } = useWangkaProduct();
   const uLabel = formatU(priceCny);
 
@@ -165,10 +165,10 @@ export function WangkaProductList() {
         <Link
           href={SELECTION_PATH}
           className="wangka-back-link"
-          aria-label="返回米瓣精选商品"
+          aria-label="返回米伴精选商品"
         >
           <ArrowLeft size={18} aria-hidden="true" />
-          <span>米瓣精选</span>
+          <span>米伴精选</span>
         </Link>
         <span className="wangka-topbar-title">旺咔精选</span>
         <span className="wangka-topbar-spacer" aria-hidden="true" />
