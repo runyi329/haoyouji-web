@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { Users, Wallet, Plus, Wine, Cpu } from "lucide-react";
+import { Check, ChevronsUpDown, Users, Wallet, Plus, Wine, Cpu } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { VersionIcon } from "./VersionIcon";
 
 interface BottomNavProps {
   /** 
@@ -12,15 +13,6 @@ interface BottomNavProps {
   onJoinLedger?: () => void;
   onCreateLedger?: () => void;
 }
-
-// versionKey → 版本图标。未知版本回退到通用切换图标。
-const VERSION_ICONS: Record<string, string> = {
-  maidong: "/maidong-switch-icon.webp",
-  yaban:
-    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/yaban/yaban_logo_bottomnav.webp",
-  proj_hzxm2t:
-    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/miban/rice_logo_final.webp",
-};
 
 // 奢贝设备网站入口图标（liulifan 专属，非正式版本体系）
 const SHEBEI_ICON = "/shebei-icon.webp";
@@ -42,7 +34,7 @@ type CustomEntryDef = {
 };
 const CUSTOM_ENTRIES: CustomEntryDef[] = [
   { key: "wine", name: "红酒商会", icon: undefined, path: "/wine", matchUsername: "cx8618", pageMatch: (l) => l.startsWith("/wine") },
-  { key: "jiang", name: "润仪算力研发中心", icon: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/avatars/bottomnav-r1.jpg", path: "/jiang", matchUsername: "jiang", pageMatch: (l) => l.startsWith("/jiang") },
+  { key: "jiang", name: "润仪算力研发中心", icon: "/icons/versions/runyi-center-96.webp", path: "/jiang", matchUsername: "jiang", pageMatch: (l) => l.startsWith("/jiang") },
   { key: "idealight", name: "IDEALIGHT 红颜派", icon: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/idealight-icon-white.png", path: "/idealight", matchUsername: "STEVEN_HUANG", pageMatch: (l) => l.startsWith("/idealight") },
   { key: "hanming", name: "汉明专属", icon: undefined, path: "/hanming", matchId: 4957321, pageMatch: (l) => l.startsWith("/hanming") },
   { key: "yunting", name: "算力中心商城", icon: undefined, path: "/jiang/shop", matchId: 540801, pageMatch: (l) => l.startsWith("/jiang/shop") },
@@ -125,7 +117,7 @@ export default function BottomNav({ onJoinLedger, onCreateLedger }: BottomNavPro
         switchItems.push({
           key: v.versionKey,
           name: v.name,
-          icon: VERSION_ICONS[v.versionKey],
+          icon: undefined,
           path: v.landingPath || "/",
           viewingKey: v.versionKey,
           active: v.versionKey === activeVersionKey,
@@ -273,31 +265,27 @@ export default function BottomNav({ onJoinLedger, onCreateLedger }: BottomNavPro
       {/* 版本/入口切换弹出菜单 */}
       {showSwitchMenu && (
         <div className="fixed left-0 right-0 z-50 flex justify-center" style={{ bottom: '80px' }}>
-          <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden" style={{ width: 'auto', minWidth: '240px', maxWidth: '320px' }}>
-            <div className="px-5 py-2.5 text-xs text-gray-400 border-b border-gray-50">
+          <div className="w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xl">
+            <div className="flex items-center gap-1 border-b border-gray-50 px-3.5 py-2.5 text-[10px] font-medium text-gray-400">
+              <ChevronsUpDown size={11} />
               切换版本 / 入口
             </div>
             {menuItems.map((item) => (
               <button
                 key={item.key}
                 type="button"
-                className={`w-full flex items-center gap-3 px-5 py-3.5 hover:bg-[#FFF3F3] transition-colors border-b border-gray-50 last:border-b-0 text-gray-800`}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[12px] text-gray-800 transition-colors hover:bg-[#FFF3F3]"
                 onClick={() => handleSwitchItemClick(item)}
               >
-                <span className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 bg-gray-50">
-                  {item.icon ? (
-                    <img src={item.icon} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M17 1l4 4-4 4" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><path d="M7 23l-4-4 4-4" /><path d="M21 13v2a4 4 0 0 1-4 4H3" />
-                    </svg>
-                  )}
-                </span>
-                <span className="text-left flex-1 text-sm">{item.name}</span>
+                <VersionIcon
+                  versionKey={item.viewingKey || item.key}
+                  name={item.name}
+                  src={item.icon}
+                  size={24}
+                />
+                <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
                 {item.active && (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
+                  <Check size={14} className="shrink-0" />
                 )}
               </button>
             ))}
@@ -399,9 +387,13 @@ export default function BottomNav({ onJoinLedger, onCreateLedger }: BottomNavPro
               <div className={`w-14 h-14 rounded-full flex flex-col items-center justify-center shadow-lg transition-all duration-200 overflow-hidden ${centerBtnBg}`}>
                 {showSwitcher ? (
                   // 切换键：显示当前所在版本/入口的图标
-                  currentSwitchItem?.icon ? (
-                    // 图标铺满圆形容器（由父层 rounded-full + overflow-hidden 裁切为圆）
-                    <img src={currentSwitchItem.icon} className="w-full h-full object-cover rounded-full" alt={currentSwitchItem.name} />
+                  currentSwitchItem ? (
+                    <VersionIcon
+                      versionKey={currentSwitchItem.viewingKey || currentSwitchItem.key}
+                      name={currentSwitchItem.name}
+                      src={currentSwitchItem.icon}
+                      size={56}
+                    />
                   ) : (
                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#D32F2F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M17 1l4 4-4 4" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><path d="M7 23l-4-4 4-4" /><path d="M21 13v2a4 4 0 0 1-4 4H3" />
@@ -410,13 +402,13 @@ export default function BottomNav({ onJoinLedger, onCreateLedger }: BottomNavPro
                 ) : isCx8618 ? (
                   <Wine className="w-7 h-7 text-[#C9A84C]" />
                 ) : isJiang ? (
-                  <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/avatars/bottomnav-r1.jpg" className="w-10 h-10 object-cover rounded-full" alt="R1" />
+                  <img src="/icons/versions/runyi-center-96.webp" className="w-10 h-10 object-cover rounded-full" alt="R1" />
                 ) : isStevenHuang ? (
                   <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/idealight-icon-white.png" className="w-full h-full object-cover" alt="IDEALIGHT" />
                 ) : isHanming ? (
                   <span className="text-white text-xs font-bold leading-tight text-center">汉明</span>
                 ) : isYaban ? (
-                  <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/yaban/yaban_logo_bottomnav.webp" className="w-full h-full object-cover" alt="牙伴" />
+                  <img src="/icons/versions/yaban-96.webp" className="w-full h-full object-cover" alt="牙伴" />
                 ) : isYunting ? (
                   <Cpu className="w-7 h-7 text-white" />
                 ) : (

@@ -4,8 +4,8 @@ import { CalendarDays, Camera, Check, Download, PawPrint, PencilLine, Plus, Tras
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { BottomNav, Button, EmptyState, Field, Loading, PageShell, TopBar, inputStyle } from "./WangkaUi";
+import { WangkaPhotoCropper } from "./WangkaPhotoCropper";
 import {
-  compressPetImage,
   GENDER_LABEL,
   petAge,
   SPECIES_LABEL,
@@ -297,6 +297,7 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
   const [form, setForm] = useState<PetForm>(EMPTY_FORM);
   const [loaded, setLoaded] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
 
   useEffect(() => {
     if (!petId || loaded || !pets.data) return;
@@ -352,15 +353,20 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
     onError: (error) => toast.error(error.message || "删除失败"),
   });
 
-  const pickPhoto = async (file: File | undefined) => {
+  const pickPhoto = (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) return toast.error("请选择图片文件");
     if (form.photos.length >= 6) return toast.error("最多上传 6 张照片");
+    setPendingPhoto(file);
+  };
+
+  const uploadCroppedPhoto = async (imageData: string) => {
+    if (uploading) return;
     try {
       setUploading(true);
-      const imageData = await compressPetImage(file);
       const result = await uploadPhoto.mutateAsync({ imageData });
       setForm((current) => ({ ...current, photos: [...current.photos, result.url].slice(0, 6) }));
+      setPendingPhoto(null);
       setUploading(false);
     } catch (error: any) {
       toast.error(error?.message || "照片处理失败");
@@ -441,11 +447,11 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
             accept="image/*"
             className="hidden"
             onChange={(event) => {
-              void pickPhoto(event.target.files?.[0]);
+              pickPhoto(event.target.files?.[0]);
               event.currentTarget.value = "";
             }}
           />
-          <p className="mt-2 text-[10px]" style={{ color: WK.subtle }}>第一张作为封面，最多 6 张。照片会自动压缩后上传。</p>
+          <p className="mt-2 text-[10px]" style={{ color: WK.subtle }}>第一张作为封面，最多 6 张。选好照片后可拖动、缩放裁剪，确认后再上传。</p>
         </div>
 
         <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
@@ -575,6 +581,20 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
           </Button>
         ) : null}
       </main>
+
+      {pendingPhoto ? (
+        <WangkaPhotoCropper
+          file={pendingPhoto}
+          uploading={uploading}
+          aspect={4 / 3}
+          title="裁剪档案照片"
+          note="照片会按 4:3 裁剪并压缩后上传，第一张作为封面。服务端再统一压缩存储到腾讯云 COS。"
+          onCancel={() => {
+            if (!uploading) setPendingPhoto(null);
+          }}
+          onConfirm={uploadCroppedPhoto}
+        />
+      ) : null}
     </PageShell>
   );
 }
@@ -597,6 +617,7 @@ function PetMomentsSection({ petId, petName }: { petId: number; petName: string 
   const [happenedAt, setHappenedAt] = useState(todayText());
   const [photos, setPhotos] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
 
   const uploadPhoto = trpc.wangka.pets.uploadPhoto.useMutation({
     onError: (error) => toast.error(error.message || "照片上传失败"),
@@ -621,15 +642,20 @@ function PetMomentsSection({ petId, petName }: { petId: number; petName: string 
     onError: (error) => toast.error(error.message || "删除失败"),
   });
 
-  const pickPhoto = async (file: File | undefined) => {
+  const pickPhoto = (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) return toast.error("请选择图片文件");
     if (photos.length >= 6) return toast.error("每条记录最多 6 张照片");
+    setPendingPhoto(file);
+  };
+
+  const uploadCroppedPhoto = async (imageData: string) => {
+    if (uploading) return;
     try {
       setUploading(true);
-      const imageData = await compressPetImage(file);
       const result = await uploadPhoto.mutateAsync({ imageData, purpose: "moment" });
       setPhotos((current) => [...current, result.url].slice(0, 6));
+      setPendingPhoto(null);
     } catch (error: any) {
       toast.error(error?.message || "照片处理失败");
     } finally {
@@ -648,7 +674,7 @@ function PetMomentsSection({ petId, petName }: { petId: number; petName: string 
     <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
       <div className="text-[13px] font-bold" style={{ color: WK.ink }}>时光相册</div>
       <p className="mt-1 text-[10px]" style={{ color: WK.subtle }}>
-        记录{petName || "它"}的日常，按日期倒序排列。照片自动压缩，仅自己可见。
+        记录{petName || "它"}的日常，按日期倒序排列。照片可拖动、缩放裁剪，仅自己可见。
       </p>
 
       <div className="mt-3 rounded-2xl p-3" style={{ background: "#FBF6F8" }}>
@@ -703,7 +729,7 @@ function PetMomentsSection({ petId, petName }: { petId: number; petName: string 
           accept="image/*"
           className="hidden"
           onChange={(event) => {
-            void pickPhoto(event.target.files?.[0]);
+            pickPhoto(event.target.files?.[0]);
             event.currentTarget.value = "";
           }}
         />
@@ -767,6 +793,20 @@ function PetMomentsSection({ petId, petName }: { petId: number; petName: string 
         )}
       </div>
       <p className="mt-2 text-[9px]" style={{ color: WK.subtle }}>点照片可查看原图，长按或点右下角图标保存到手机。</p>
+
+      {pendingPhoto ? (
+        <WangkaPhotoCropper
+          file={pendingPhoto}
+          uploading={uploading}
+          aspect={1}
+          title="裁剪时光照片"
+          note="照片会按 1:1 裁剪并压缩后上传，仅自己可见。服务端再统一压缩存储到腾讯云 COS。"
+          onCancel={() => {
+            if (!uploading) setPendingPhoto(null);
+          }}
+          onConfirm={uploadCroppedPhoto}
+        />
+      ) : null}
     </div>
   );
 }

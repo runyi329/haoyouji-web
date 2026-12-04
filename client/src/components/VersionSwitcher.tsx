@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { VersionIcon } from "./VersionIcon";
 
 /**
  * VersionSwitcher - 多版本快捷切换器（圆形版本图标 + 点击弹出下拉）
@@ -16,58 +18,6 @@ import { trpc } from "@/lib/trpc";
  */
 type Variant = "floating" | "inline";
 type MenuAlign = "left" | "right";
-
-// versionKey → 版本图标。未知版本回退到通用切换图标。
-const VERSION_ICONS: Record<string, string> = {
-  maidong: "/maidong-switch-icon.webp",
-  yaban:
-    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/yaban/yaban_logo_bottomnav.webp",
-  proj_hzxm2t:
-    "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/miban/rice_logo_final.webp",
-};
-
-function VersionIcon({
-  versionKey,
-  size,
-  className,
-}: {
-  versionKey: string;
-  size: number;
-  className?: string;
-}) {
-  const src = VERSION_ICONS[versionKey];
-  if (src) {
-    return (
-      <img
-        src={src}
-        alt=""
-        width={size}
-        height={size}
-        className={`object-cover rounded-full ${className || ""}`}
-        style={{ width: size, height: size }}
-      />
-    );
-  }
-  // 回退：通用切换箭头图标
-  return (
-    <svg
-      width={size * 0.7}
-      height={size * 0.7}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`text-gray-700 ${className || ""}`}
-    >
-      <path d="M17 1l4 4-4 4" />
-      <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-      <path d="M7 23l-4-4 4-4" />
-      <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-    </svg>
-  );
-}
 
 export default function VersionSwitcher({
   variant = "floating",
@@ -129,6 +79,7 @@ export default function VersionSwitcher({
     }));
 
   if (options.length < 2) return null;
+  const currentName = options.find((opt) => opt.versionKey === currentKey)?.name || "版本";
 
   const handleSwitch = (target: { versionKey: string; landingPath: string }) => {
     setOpen(false);
@@ -142,8 +93,9 @@ export default function VersionSwitcher({
 
   // 下拉菜单（两种模式共用）
   const Dropdown = (
-    <div className={`absolute ${menuAlign === "left" ? "left-0" : "right-0"} mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-50`}>
-      <div className="px-3 py-2 text-xs text-gray-400 border-b border-gray-50">
+    <div className={`absolute ${menuAlign === "left" ? "left-0" : "right-0"} z-50 mt-2 w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xl`}>
+      <div className="flex items-center gap-1 border-b border-gray-50 px-3.5 py-2.5 text-[10px] font-medium text-gray-400">
+        <ChevronsUpDown size={11} />
         切换版本
       </div>
       {options.map((opt) => {
@@ -153,26 +105,13 @@ export default function VersionSwitcher({
             key={opt.versionKey}
             type="button"
             onClick={() => handleSwitch(opt)}
-            className={`w-full text-left px-3 py-2.5 text-sm flex items-center gap-2.5 hover:bg-gray-50 ${
-              active ? "text-[#D32F2F] font-semibold" : "text-gray-700"
+            className={`flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[12px] transition-colors hover:bg-[#FFF3F3] ${
+              active ? "bg-[#FFF3F3] font-semibold text-[#D32F2F]" : "text-gray-700"
             }`}
           >
-            <VersionIcon versionKey={opt.versionKey} size={24} />
-            <span className="flex-1">{opt.name}</span>
-            {active && (
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
-            )}
+            <VersionIcon versionKey={opt.versionKey} name={opt.name} size={24} />
+            <span className="min-w-0 flex-1 truncate">{opt.name}</span>
+            {active && <Check size={14} className="shrink-0" />}
           </button>
         );
       })}
@@ -190,7 +129,7 @@ export default function VersionSwitcher({
           title="切换版本"
           aria-label="切换版本"
         >
-          <VersionIcon versionKey={currentKey} size={32} />
+          <VersionIcon versionKey={currentKey} name={currentName} size={32} />
         </button>
         {open && (
           <>
@@ -213,7 +152,7 @@ export default function VersionSwitcher({
           title="切换版本"
           aria-label="切换版本"
         >
-          <VersionIcon versionKey={currentKey} size={40} />
+          <VersionIcon versionKey={currentKey} name={currentName} size={40} />
         </button>
         {open && (
           <>

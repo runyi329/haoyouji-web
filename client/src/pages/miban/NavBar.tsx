@@ -6,13 +6,14 @@ import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { mtrpc } from "./mibanTrpc";
 import { toast } from "sonner";
-import { Home, Clock, User, ChevronDown, LogOut, Settings, Briefcase, QrCode, X, Copy, Check, Wallet, Store, Truck, Eye } from "lucide-react";
+import { Home, Clock, User, ChevronDown, ChevronsUpDown, LogOut, Settings, Briefcase, QrCode, X, Copy, Check, Wallet, Store, Truck, Eye } from "lucide-react";
 import AnimatedWalletLogo from "@/components/AnimatedWalletLogo";
 import { clearLedgerViewAsState } from "@/lib/authIdentity";
 import { QRCodeSVG } from "qrcode.react";
 import { useMibanWalletValue } from "./useMibanWalletValue";
 import { isMibanCategoryPreview } from "./useMibanLimitedCollections";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { VersionIcon } from "@/components/VersionIcon";
 
 const SITE_URL = typeof window !== "undefined" ? window.location.origin : "";
 
@@ -94,14 +95,7 @@ const tabItems = [
   { href: "/p/proj_hzxm2t/my-orders", label: "我的", icon: User },
 ];
 
-const MIBAN_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/miban/rice_logo_final.webp";
-
-// 版本图标映射
-const VERSION_ICONS: Record<string, string> = {
-  maidong: "/maidong-switch-icon.webp",
-  yaban: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/yaban/yaban_logo_bottomnav.webp",
-  proj_hzxm2t: MIBAN_LOGO,
-};
+const MIBAN_LOGO = "/icons/versions/miban-96.webp";
 
 // ─── Logo + 版本切换 ─────────────────────────────────────────────────────────
 function LogoWithVersionSwitch() {
@@ -181,39 +175,25 @@ function LogoWithVersionSwitch() {
       {open && options.length > 0 && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-10 w-44 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-50">
-            <div className="px-3 py-2 text-xs text-gray-400 border-b border-gray-50">
+          <div className="absolute left-0 top-full z-50 mt-2 w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_16px_40px_rgba(0,0,0,0.12)]">
+            <div className="flex items-center gap-1 border-b border-gray-50 px-3.5 py-2.5 text-[10px] font-medium text-gray-400">
+              <ChevronsUpDown size={11} />
               切换版本
             </div>
-            <div className="w-full text-left px-3 py-2.5 text-sm flex items-center gap-2.5 text-[#FF6900] font-semibold bg-orange-50/50">
+            <div className="flex w-full items-center gap-2.5 bg-orange-50/50 px-3.5 py-2.5 text-left text-[12px] font-semibold text-[#FF6900]">
               <MibanImage variant="icon" priority src={MIBAN_LOGO} alt="" width={24} height={24} className="rounded-full object-cover" style={{ width: 24, height: 24 }} />
-              <span className="flex-1">米伴</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
+              <span className="min-w-0 flex-1 truncate">米伴</span>
+              <Check size={14} className="shrink-0" />
             </div>
             {options.map((opt) => (
               <button
                 key={opt.versionKey}
                 type="button"
                 onClick={() => handleSwitch(opt)}
-                className="w-full text-left px-3 py-2.5 text-sm flex items-center gap-2.5 hover:bg-gray-50 text-gray-700"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[12px] text-gray-700 transition-colors hover:bg-gray-50"
               >
-                {VERSION_ICONS[opt.versionKey] ? (
-                  <MibanImage variant="icon" priority
-                    src={VERSION_ICONS[opt.versionKey]}
-                    alt=""
-                    width={24}
-                    height={24}
-                    className="rounded-full object-cover"
-                    style={{ width: 24, height: 24 }}
-                  />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center text-xs text-gray-500">
-                    {opt.name.charAt(0)}
-                  </div>
-                )}
-                <span className="flex-1">{opt.name}</span>
+                <VersionIcon versionKey={opt.versionKey} name={opt.name} size={24} />
+                <span className="min-w-0 flex-1 truncate font-medium">{opt.name}</span>
               </button>
             ))}
           </div>

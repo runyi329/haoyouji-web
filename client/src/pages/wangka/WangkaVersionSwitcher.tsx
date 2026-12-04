@@ -2,32 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { VersionIcon } from "@/components/VersionIcon";
 import { WK, WK_BRAND_LOGO } from "./wangka-theme";
 
 const CURRENT_VERSION_KEY = "proj_cg22u3";
-
-// 已知版本图标；未知版本用名称首字回退。
-const VERSION_ICONS: Record<string, string> = {
-  maidong: "/maidong-switch-icon.webp",
-  yaban: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/yaban/yaban_logo_bottomnav.webp",
-  proj_hzxm2t: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/miban/rice_logo_final.webp",
-  proj_cg22u3: WK_BRAND_LOGO,
-};
-
-function VersionIcon({ versionKey, name }: { versionKey: string; name: string }) {
-  const src = VERSION_ICONS[versionKey];
-  if (src) {
-    return <img src={src} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" />;
-  }
-  return (
-    <span
-      className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[10px] font-bold"
-      style={{ background: WK.primarySoft, color: WK.primary }}
-    >
-      {name.slice(0, 1)}
-    </span>
-  );
-}
 
 /**
  * 旺咔左上角 Logo 的隐藏式版本切换。
@@ -145,7 +123,7 @@ export function WangkaVersionSwitcher() {
                     color: active ? WK.primary : WK.text,
                   }}
                 >
-                  <VersionIcon versionKey={option.versionKey} name={option.name} />
+                  <VersionIcon versionKey={option.versionKey} name={option.name} size={24} />
                   <span className="min-w-0 flex-1 truncate font-medium">{option.name}</span>
                   {active ? <Check size={14} className="shrink-0" /> : null}
                 </button>
