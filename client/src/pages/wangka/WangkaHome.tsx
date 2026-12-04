@@ -24,11 +24,11 @@ import {
 } from "./WangkaUi";
 import { useWangkaCart } from "./WangkaCart";
 import { useWangkaPreviewMode } from "./wangka-preview";
+import { WangkaVersionSwitcher } from "./WangkaVersionSwitcher";
 import {
   money,
   WK,
   WK_BANNER_ASPECT,
-  WK_BRAND_LOGO,
   wkPath,
 } from "./wangka-theme";
 
@@ -64,7 +64,7 @@ export default function WangkaHome() {
   return (
     <PageShell className="pb-[86px]">
       <header className="flex items-center gap-2.5 px-4 pb-2 pt-4">
-        <img src={WK_BRAND_LOGO} alt="旺咔" className="h-11 w-11 object-contain" />
+        <WangkaVersionSwitcher />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <h1 className="truncate text-[19px] font-black" style={{ color: WK.ink }}>旺咔宠物</h1>
