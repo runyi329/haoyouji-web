@@ -4707,7 +4707,7 @@ export const mibanLimitedProductRouter = router({
       };
 
       // 年单同样按付款前锁定的52号T+0永续价，全年只生成一张米单。
-      const afGiftQuote = await getMibanAfGiftQuote([{ productKey: product.key, skuId: sku.id }]);
+      const afGiftQuote = await getMibanAfGiftQuote(userId, [{ productKey: product.key, skuId: sku.id }]);
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -4935,7 +4935,7 @@ export const mibanLimitedProductRouter = router({
       };
 
       // 付款前锁定活动商品与52号T+0永续价；行情缺失时在扣款前失败。
-      const afGiftQuote = await getMibanAfGiftQuote([{ productKey: product.key, skuId: sku.id }]);
+      const afGiftQuote = await getMibanAfGiftQuote(userId, [{ productKey: product.key, skuId: sku.id }]);
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -5266,7 +5266,7 @@ export const mibanLimitedProductRouter = router({
         (sum, line) => sum + line.quantity,
         0
       );
-      const afGiftQuote = await getMibanAfGiftQuote(resolvedLines.map(line => ({ productKey: line.productKey, skuId: line.skuId })));
+      const afGiftQuote = await getMibanAfGiftQuote(userId, resolvedLines.map(line => ({ productKey: line.productKey, skuId: line.skuId })));
       const receipt = await d03Session.runBusiness(() => withGlobalWalletTransaction(userId, async transaction => {
         await assertRootPaymentSessionInTransaction(transaction, ctx);
         const priorReceipt = await d03Session.begin(transaction);
@@ -5367,11 +5367,13 @@ export const mibanLimitedProductRouter = router({
     }, rootPaymentConnectionFactory(ctx), db => admitMibanD03NewPayment(db, ctx.user!.id, input, input.items, "once"), true)),
 
   // 米伴 × 以太坊：米伴后台「优惠设置」内按商品或规格开启；默认关闭，年单商品必选。
+  // 用户也必须由管理员在活动里手动开启；商品和用户两项同时满足才参与。
   afGiftSettings: mibanAdminProcedure.query(async () => readMibanAfGiftSettings()),
   saveAfGiftSettings: mibanAdminProcedure
     .input(z.object({
       enabled: z.boolean(),
       productKeys: z.array(z.string().trim().min(1).max(160)).max(500),
+      userIds: z.array(z.string().trim().regex(/^\d+$/)).max(5000).default([]),
     }))
     .mutation(async ({ ctx, input }) => {
       await readyMibanAfGiftInfrastructure();

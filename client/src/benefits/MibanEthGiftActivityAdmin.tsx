@@ -4,11 +4,19 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { useBenefitCatalog } from "./BenefitCatalogContext";
+import { useUserDirectory } from "./useUserDirectory";
 import type { CatalogProduct, CatalogSku } from "./types";
 
 const ANNUAL_GIFT_PRODUCT_KEYS = ["midaniang-classic-rice-gift", "midaniang-family-rice-gift"] as const;
 const ANNUAL_GIFT_KEY_SET = new Set<string>(ANNUAL_GIFT_PRODUCT_KEYS);
 const SKU_SEPARATOR = "::";
+const USER_COLOR_HEX: Record<string, string> = {
+  orange: "#fb923c",
+  green: "#4ade80",
+  blue: "#60a5fa",
+  purple: "#c084fc",
+  rose: "#fb7185",
+};
 
 type ActivityProduct = Omit<CatalogProduct, "productKey" | "skus"> & {
   productKey: string;
@@ -86,23 +94,29 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
 
   const [enabled, setEnabled] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [userKeyword, setUserKeyword] = useState("");
   const [initialized, setInitialized] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
   const initialSnapshot = useRef("");
+  const userDirectory = useUserDirectory(userKeyword, "all");
 
   const products = useMemo(() => normalizeProducts(catalog.products), [catalog.products]);
   const groups = useMemo(() => groupProducts(products), [products]);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const selectedUserSet = useMemo(() => new Set(selectedUsers), [selectedUsers]);
 
   useEffect(() => {
     if (initialized || !settingsQuery.data) return;
     const keys = new Set(settingsQuery.data.productKeys);
+    const userIds = Array.from(new Set((settingsQuery.data.userIds ?? []).map(String)));
     // 年单商品必须参加；即使历史设置漏存，也要在页面上保持选中。
     for (const key of ANNUAL_GIFT_PRODUCT_KEYS) keys.add(key);
     setEnabled(settingsQuery.data.enabled);
     setSelected(Array.from(keys));
-    initialSnapshot.current = JSON.stringify([settingsQuery.data.enabled, Array.from(keys).sort()]);
+    setSelectedUsers(userIds);
+    initialSnapshot.current = JSON.stringify([settingsQuery.data.enabled, Array.from(keys).sort(), [...userIds].sort()]);
     setInitialized(true);
   }, [initialized, settingsQuery.data]);
 
@@ -128,7 +142,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     group.products.filter(participating).length;
 
   const dirty = initialized &&
-    JSON.stringify([enabled, [...selected].sort()]) !== initialSnapshot.current;
+    JSON.stringify([enabled, [...selected].sort(), [...selectedUsers].sort()]) !== initialSnapshot.current;
 
   function toggleGroupExpanded(name: string) {
     setExpandedGroups(previous => {
@@ -204,6 +218,22 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     setSelected([...ANNUAL_GIFT_PRODUCT_KEYS]);
   }
 
+  function toggleUser(userId: string, checked: boolean) {
+    setSelectedUsers(previous => {
+      const next = new Set(previous);
+      if (checked) next.add(userId);
+      else next.delete(userId);
+      return Array.from(next);
+    });
+  }
+
+  function selectCurrentUsers() {
+    setSelectedUsers(previous => Array.from(new Set([
+      ...previous,
+      ...userDirectory.items.map(user => user.id),
+    ])));
+  }
+
   function handleBack() {
     if (dirty && !window.confirm("当前设置尚未保存，返回后会丢失。确认返回？")) return;
     onBack();
@@ -216,11 +246,13 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
       return;
     }
     const productKeys = Array.from(new Set([...selected, ...(enabled ? ANNUAL_GIFT_PRODUCT_KEYS : [])]));
+    const userIds = Array.from(new Set(selectedUsers));
     try {
-      const result = await saveMutation.mutateAsync({ enabled, productKeys });
+      const result = await saveMutation.mutateAsync({ enabled, productKeys, userIds });
       setEnabled(result.enabled);
       setSelected(result.productKeys);
-      initialSnapshot.current = JSON.stringify([result.enabled, [...result.productKeys].sort()]);
+      setSelectedUsers(result.userIds ?? []);
+      initialSnapshot.current = JSON.stringify([result.enabled, [...result.productKeys].sort(), [...(result.userIds ?? [])].sort()]);
       await utils.limitedProduct.afGiftSettings.invalidate();
       toast.success("米伴 × 以太坊设置已保存");
     } catch (error: unknown) {
@@ -268,7 +300,7 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
               </span>
             </span>
           </label>
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <div className="rounded-xl bg-gray-50 px-2 py-2.5 text-center">
               <p className="text-[11px] text-gray-500">全部商品</p>
               <p className="mt-0.5 text-[18px] font-bold text-gray-900">{products.length}</p>
@@ -277,12 +309,16 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
               <p className="text-[11px] text-red-700">已参加</p>
               <p className="mt-0.5 text-[18px] font-bold text-red-600">{participatingProducts.length}</p>
             </div>
+            <div className="rounded-xl bg-red-50 px-2 py-2.5 text-center">
+              <p className="text-[11px] text-red-700">已开启用户</p>
+              <p className="mt-0.5 text-[18px] font-bold text-red-600">{selectedUsers.length}</p>
+            </div>
             <div className="rounded-xl bg-gray-50 px-2 py-2.5 text-center">
               <p className="text-[11px] text-gray-500">已选规格</p>
               <p className="mt-0.5 text-[18px] font-bold text-gray-900">{selectedSkuTotal}</p>
             </div>
           </div>
-          <p className="mt-3 text-[11px] leading-5 text-gray-400">付款到账后生成米单；年单按全年金额赠送，保存后立即生效。</p>
+          <p className="mt-3 text-[11px] leading-5 text-gray-400">商品和用户同时开启才生成米单；年单按全年金额赠送，保存后立即生效。</p>
         </section>
 
         <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
@@ -393,6 +429,81 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
               </div>
             );
           })}
+        </section>
+
+        <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+          <div className="border-b border-gray-100 px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-[14px] font-bold text-gray-900">活动用户</h2>
+                <p className="mt-0.5 text-[11px] text-gray-500">用户默认关闭，需要手动开启</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-[11px] text-gray-500">已开启</p>
+                <p className="text-[16px] font-bold text-red-600">{selectedUsers.length} 人</p>
+              </div>
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <input
+                type="search"
+                value={userKeyword}
+                onChange={event => setUserKeyword(event.target.value)}
+                placeholder="搜索姓名、账号或用户 ID"
+                className="h-9 min-w-0 flex-1 rounded-xl border border-gray-200 bg-gray-50 px-3 text-[12px] text-gray-900 outline-none placeholder:text-gray-400 focus:border-red-300 focus:bg-white"
+              />
+              <button type="button" onClick={selectCurrentUsers} disabled={userDirectory.items.length === 0 || userDirectory.loading} className="shrink-0 text-[12px] font-semibold text-red-600 disabled:opacity-40">全选当前</button>
+              <button type="button" onClick={() => setSelectedUsers([])} disabled={selectedUsers.length === 0} className="shrink-0 text-[12px] text-gray-500 disabled:opacity-40">清空</button>
+            </div>
+          </div>
+
+          {userDirectory.loading && <p role="status" className="px-4 py-5 text-center text-[12px] text-gray-400">正在读取用户…</p>}
+          {!userDirectory.loading && userDirectory.error && (
+            <div role="alert" className="px-4 py-5 text-center text-[12px] text-red-600">
+              {userDirectory.error}
+              <button type="button" onClick={userDirectory.reload} className="ml-2 font-semibold text-[#FF6900]">重新读取</button>
+            </div>
+          )}
+          {!userDirectory.loading && !userDirectory.error && userDirectory.items.length === 0 && (
+            <p className="px-4 py-5 text-center text-[12px] text-gray-400">没有找到匹配的用户。</p>
+          )}
+
+          {!userDirectory.loading && !userDirectory.error && userDirectory.items.map(user => {
+            const checked = selectedUserSet.has(user.id);
+            return (
+              <label key={user.id} className="flex cursor-pointer items-center gap-3 border-t border-gray-100 px-4 py-3 hover:bg-gray-50">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={event => toggleUser(user.id, event.target.checked)}
+                  className="h-[18px] w-[18px] shrink-0 rounded border-gray-300"
+                />
+                <span
+                  className="h-7 w-7 shrink-0 rounded-full"
+                  style={{ backgroundColor: user.color?.startsWith("#") ? user.color : USER_COLOR_HEX[user.color] ?? "#f3f4f6" }}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium text-gray-900">{user.name}</span>
+                  <span className="mt-0.5 block truncate text-[11px] text-gray-500">@{user.account} · ID {user.id}</span>
+                </span>
+                <span className={`shrink-0 text-[11px] font-semibold ${checked ? "text-red-600" : "text-gray-400"}`}>
+                  {checked ? "已开启" : "未开启"}
+                </span>
+              </label>
+            );
+          })}
+
+          {!userDirectory.loading && !userDirectory.error && userDirectory.hasMore && (
+            <button type="button" onClick={userDirectory.loadMore} className="block w-full border-t border-gray-100 py-3 text-center text-[12px] font-semibold text-red-600">
+              加载更多
+            </button>
+          )}
+
+          <p className={`border-t border-gray-100 px-4 py-3 text-[11px] leading-5 ${enabled && selectedUsers.length === 0 ? "text-red-600" : "text-gray-400"}`}>
+            {enabled && selectedUsers.length === 0
+              ? "当前没有开启任何用户，购买活动商品也不会生成米单。"
+              : "用户和商品两项都开启才会生成米单；已开启但不在当前列表中的用户会继续保留。"}
+          </p>
         </section>
 
       </div>

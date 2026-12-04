@@ -3,6 +3,7 @@
  *
  * 规则：
  * - 商品在米伴后台「优惠设置 → 米伴 × 以太坊」中显式开启后才参与；
+ * - 用户也必须由管理员在活动里手动开启；商品和用户两项同时满足才参与；
  * - 成交后按商品原价折算的 USDT 商品价赠送等值 ETH，不使用优惠后实付；
  * - ETH 成交价取 52 号账本 T+0 永续合约标记价；
  * - 不降档、不分层、不产生上级赠单，只给买家本人；
@@ -37,7 +38,7 @@ export const MIBAN_ANNUAL_GIFT_PRODUCT_KEYS = [
 ] as const;
 
 type SqlExecutor = { execute(sql: string, values?: unknown[]): Promise<any> };
-type GiftSettings = { enabled: boolean; productKeys: string[] };
+type GiftSettings = { enabled: boolean; productKeys: string[]; userIds: string[] };
 export type MibanAfGiftLine = { productKey: string; skuId: string };
 
 /** 商品级键直接存 productKey；规格级键用 productKey::skuId，兼容旧设置。 */
@@ -75,6 +76,7 @@ const CREATE_SETTINGS_TABLE = `
     id TINYINT NOT NULL PRIMARY KEY,
     enabled TINYINT NOT NULL DEFAULT 0,
     product_keys TEXT NOT NULL,
+    user_ids TEXT NULL,
     updated_by INT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -107,8 +109,17 @@ export async function readyMibanAfGiftInfrastructure(): Promise<void> {
       try {
         await conn.execute(CREATE_SETTINGS_TABLE);
         await conn.execute(CREATE_LINKS_TABLE);
+        try {
+          await conn.execute(
+            "ALTER TABLE miban_af_gift_settings ADD COLUMN user_ids TEXT NULL AFTER product_keys"
+          );
+        } catch (error) {
+          const code = String((error as any)?.code ?? "");
+          const errno = Number((error as any)?.errno ?? 0);
+          if (code !== "ER_DUP_FIELDNAME" && code !== "1060" && errno !== 1060) throw error;
+        }
         await conn.execute(
-          "INSERT IGNORE INTO miban_af_gift_settings (id, enabled, product_keys) VALUES (1, 0, '[]')"
+          "INSERT IGNORE INTO miban_af_gift_settings (id, enabled, product_keys, user_ids) VALUES (1, 0, '[]', '[]')"
         );
       } finally {
         try {
@@ -141,6 +152,17 @@ function parseProductKeys(raw: unknown): string[] {
   }
 }
 
+function parseUserIds(raw: unknown): string[] {
+  try {
+    const parsed = JSON.parse(String(raw ?? "[]"));
+    return Array.isArray(parsed)
+      ? Array.from(new Set(parsed.map(value => String(value)).filter(value => /^\d+$/.test(value))))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 function withAnnualGiftProductKeys(productKeys: string[], enabled: boolean): string[] {
   if (!enabled) return productKeys;
   return Array.from(new Set([...productKeys, ...MIBAN_ANNUAL_GIFT_PRODUCT_KEYS]));
@@ -152,11 +174,15 @@ export async function readMibanAfGiftSettings(): Promise<GiftSettings> {
   if (!conn) throw new Error("数据库连接失败，无法读取米伴 × 以太坊设置");
   try {
     const [rows] = await conn.execute(
-      "SELECT enabled, product_keys FROM miban_af_gift_settings WHERE id = 1 LIMIT 1"
+      "SELECT enabled, product_keys, user_ids FROM miban_af_gift_settings WHERE id = 1 LIMIT 1"
     );
     const row = (Array.isArray(rows) ? rows : [])[0] as any;
     const enabled = Number(row?.enabled ?? 0) === 1;
-    return { enabled, productKeys: withAnnualGiftProductKeys(parseProductKeys(row?.product_keys), enabled) };
+    return {
+      enabled,
+      productKeys: withAnnualGiftProductKeys(parseProductKeys(row?.product_keys), enabled),
+      userIds: parseUserIds(row?.user_ids),
+    };
   } finally {
     try {
       await conn.end();
@@ -169,6 +195,7 @@ export async function readMibanAfGiftSettings(): Promise<GiftSettings> {
 export async function saveMibanAfGiftSettings(input: {
   enabled: boolean;
   productKeys: string[];
+  userIds: string[];
   actorUserId: number;
 }): Promise<GiftSettings> {
   await readyMibanAfGiftInfrastructure();
@@ -176,17 +203,20 @@ export async function saveMibanAfGiftSettings(input: {
     Array.from(new Set(input.productKeys.map(key => key.trim()).filter(Boolean))).slice(0, 500),
     input.enabled
   );
+  const userIds = Array.from(new Set(
+    input.userIds.map(id => String(id).trim()).filter(id => /^\d+$/.test(id))
+  )).slice(0, 5000);
   const conn = await getDbConnection();
   if (!conn) throw new Error("数据库连接失败，无法保存米伴 × 以太坊设置");
   try {
     await conn.execute(
-      `INSERT INTO miban_af_gift_settings (id, enabled, product_keys, updated_by)
-       VALUES (1, ?, ?, ?)
+      `INSERT INTO miban_af_gift_settings (id, enabled, product_keys, user_ids, updated_by)
+       VALUES (1, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), product_keys = VALUES(product_keys),
-         updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP`,
-      [input.enabled ? 1 : 0, JSON.stringify(productKeys), input.actorUserId]
+         user_ids = VALUES(user_ids), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP`,
+      [input.enabled ? 1 : 0, JSON.stringify(productKeys), JSON.stringify(userIds), input.actorUserId]
     );
-    return { enabled: input.enabled, productKeys };
+    return { enabled: input.enabled, productKeys, userIds };
   } finally {
     try {
       await conn.end();
@@ -209,13 +239,14 @@ export type MibanAfGiftQuote = {
  * 下单前一次性锁定活动商品与 T+0 永续价。行情缺失时在扣款前失败，
  * 绝不用现货价或事后退补替代用户要求的 52 号 T+0 成交价。
  */
-export async function getMibanAfGiftQuote(lines: MibanAfGiftLine[]): Promise<MibanAfGiftQuote> {
+export async function getMibanAfGiftQuote(userId: number, lines: MibanAfGiftLine[]): Promise<MibanAfGiftQuote> {
   const settings = await readMibanAfGiftSettings();
-  const matched = lines.filter(line =>
+  const userEnabled = settings.userIds.includes(String(userId));
+  const matched = userEnabled ? lines.filter(line =>
     settings.productKeys.includes(line.productKey) ||
     settings.productKeys.includes(mibanAfGiftLineKey(line.productKey, line.skuId))
-  );
-  if (!settings.enabled || matched.length === 0) {
+  ) : [];
+  if (!settings.enabled || !userEnabled || matched.length === 0) {
     return { enabled: false, ethPrice: 0, productKeys: new Set(), lineKeys: new Set(), priceSource: "none", priceUpdatedAt: null };
   }
   const mark = getT0EthPerpetualMark();

@@ -151,7 +151,7 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
         className="store-boundary"
         style={{ alignItems: "center", background: "#fef2f2", borderColor: "#fecaca", color: "#b91c1c", width: "100%", textAlign: "left", cursor: "pointer" }}
       >
-        <p><b>米伴 × 以太坊</b>：{afGiftQuery.data?.enabled ? `已开启 · ${afGiftParticipating} 个商品` : "未开启"}</p>
+        <p><b>米伴 × 以太坊</b>：{afGiftQuery.data?.enabled ? `已开启 · ${afGiftParticipating} 个商品 · ${afGiftQuery.data.userIds?.length ?? 0} 人` : "未开启"}</p>
       </button>
       {catalog.error && <div className="error" role="alert">商品目录读取失败：{catalog.error}<Button variant="outline" onClick={() => void catalog.refresh()}>重新读取商品目录</Button></div>}
       <div className={`benefits-layout ${detail ? "show-detail" : ""}`}>
