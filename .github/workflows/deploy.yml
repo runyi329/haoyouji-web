@@ -107,7 +107,30 @@ jobs:
           # 构建会重置静态文件时间戳，因此明确不保留时间戳；否则内容相同的资源
           # 仍会因mtime不同而被重新跨网传输约百兆图片、音频和模型文件。
           REMOTE_CURRENT_DIST=$(${SSH_CMD} "${REMOTE}" "readlink -f '${APP_DIR}/dist' 2>/dev/null || true")
-          RSYNC_DIST_ARGS=(-azc --no-times --delete --partial --timeout=90 --human-readable --info=progress2)
+          SHARED_ASSETS_DIR="${APP_DIR}/shared-assets"
+          # 内容哈希静态资源跨版本共享：新版本只同步本次构建的文件，
+          # 不再把历史资源逐版硬链接进每个 release（十几万文件是发布慢的主因）。
+          # 首次遇到实体 assets 目录时做一次受控迁移；数量不足则停止发布。
+          ${SSH_CMD} "${REMOTE}" "CURRENT_DIST='${REMOTE_CURRENT_DIST}' SHARED='${SHARED_ASSETS_DIR}' bash -s" <<'ENDSSH'
+          set -euo pipefail
+          mkdir -p "$SHARED"
+          if [ -n "$CURRENT_DIST" ] && [ -d "$CURRENT_DIST/public/assets" ] && [ ! -L "$CURRENT_DIST/public/assets" ]; then
+            echo "迁移历史静态资源到共享目录…"
+            cp -aln "$CURRENT_DIST/public/assets/." "$SHARED/"
+            SRC_COUNT=$(find "$CURRENT_DIST/public/assets" -type f | wc -l)
+            SHARED_COUNT=$(find "$SHARED" -type f | wc -l)
+            if [ "$SHARED_COUNT" -lt "$SRC_COUNT" ]; then
+              echo "共享资源数量不足，停止发布。" >&2
+              exit 1
+            fi
+            BACKUP="$CURRENT_DIST/public/assets.real-$(date +%s)"
+            mv "$CURRENT_DIST/public/assets" "$BACKUP"
+            ln -s "$SHARED" "$CURRENT_DIST/public/assets"
+            rm -rf "$BACKUP"
+            echo "共享资源迁移完成：$SHARED_COUNT 个文件。"
+          fi
+          ENDSSH
+          RSYNC_DIST_ARGS=(-azc --no-times --delete --partial --timeout=90 --human-readable --info=progress2 --exclude=/public/assets/)
           if [ -n "${REMOTE_CURRENT_DIST}" ]; then
             RSYNC_DIST_ARGS+=("--link-dest=${REMOTE_CURRENT_DIST}")
             echo "复用当前发布目录：${REMOTE_CURRENT_DIST}"
@@ -142,6 +165,15 @@ jobs:
           echo "同步构建产物至新发布目录…"
           ${SSH_CMD} "${REMOTE}" "mkdir -p '${RELEASE_DIR}' '${APP_DIR}/server'"
           sync_dist_with_retry
+          if [ ! -d dist/public/assets ]; then
+            echo "构建产物缺少 public/assets，停止发布。" >&2
+            exit 1
+          fi
+          echo "同步本次构建的静态资源到共享目录…"
+          ${SSH_CMD} "${REMOTE}" "mkdir -p '${SHARED_ASSETS_DIR}'"
+          (cd dist/public/assets && find . -type f -print0 | rsync -az --from0 --files-from=- -e "${SSH_CMD}" . "${REMOTE}:${SHARED_ASSETS_DIR}/")
+          # 新 release 的 assets 指向共享目录；旧 release 通过各自的软链接继续可读。
+          ${SSH_CMD} "${REMOTE}" "rm -rf '${RELEASE_DIR}/public/assets' && ln -s '${SHARED_ASSETS_DIR}' '${RELEASE_DIR}/public/assets'"
           rsync -az -e "${SSH_CMD}" package.json pnpm-lock.yaml "${REMOTE}:${APP_DIR}/"
           rsync -az -e "${SSH_CMD}" server/git-log.json "${REMOTE}:${APP_DIR}/server/git-log.json"
           rsync -az -e "${SSH_CMD}" nginx.conf "${REMOTE}:${APP_DIR}/nginx.conf"
@@ -220,16 +252,9 @@ jobs:
             echo "未找到 $NGINX_SITE；未修改 Nginx 配置。"
           fi
 
-          # 将上一版的内容哈希资源补入新目录。旧会话仍可完成已触发的懒加载，
-          # 而新的 index.html 只会引用本次构建的哈希文件。
+          # 历史哈希资源已通过 shared-assets 软链接共享，不再逐版复制；
+          # 旧会话仍可完成已触发的懒加载，新版本只引用本次构建文件。
           CURRENT_DIST="$(readlink -f "$APP_DIR/dist" 2>/dev/null || true)"
-          if [ -n "$CURRENT_DIST" ] && [ -d "$CURRENT_DIST/public/assets" ]; then
-            # 同一文件系统内优先硬链接，避免旧哈希资源保留时再次复制大量文件；
-            # 若服务器目录跨文件系统，则安全降级为普通复制。
-            cp -al -n "$CURRENT_DIST/public/assets/." "$RELEASE_DIR/public/assets/" \
-              || cp -a -n "$CURRENT_DIST/public/assets/." "$RELEASE_DIR/public/assets/"
-          fi
-
           # 新构建完全同步和校验通过后才原子切换 dist 软链接。
           if [ ! -L "$APP_DIR/dist" ] && [ -d "$APP_DIR/dist" ]; then
             LEGACY_RELEASE="$RELEASES_DIR/legacy-before-$EXPECTED_SHA"
