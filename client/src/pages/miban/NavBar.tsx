@@ -203,12 +203,13 @@ function LogoWithVersionSwitch() {
 }
 
 // ─── 用户菜单（角色感知） ─────────────────────────────────────────────────────
-function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess }: {
+function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess, compact = false }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   user: any;
   isAuthenticated: boolean;
   onLogout: () => void;
   hasSupplierAccess: boolean;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -261,21 +262,23 @@ function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess }: {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-10 w-44 bg-white border border-black/10 rounded-2xl shadow-xl overflow-hidden z-50">
-          <div className="px-4 py-3 border-b border-black/5">
-            <p className="text-sm font-semibold text-black truncate">{user?.name ?? "用户"}</p>
-            <p className="text-xs text-black/40 mt-0.5">
-              {isMibanAdmin ? "管理员" : rankName}
-            </p>
-          </div>
+        <div className={`absolute right-0 top-10 bg-white border border-black/10 rounded-2xl shadow-xl overflow-hidden z-50 ${compact ? "w-36" : "w-44"}`}>
+          {!compact && (
+            <div className="px-4 py-3 border-b border-black/5">
+              <p className="text-sm font-semibold text-black truncate">{user?.name ?? "用户"}</p>
+              <p className="text-xs text-black/40 mt-0.5">
+                {isMibanAdmin ? "管理员" : rankName}
+              </p>
+            </div>
+          )}
 
-          {hasSupplierAccess && (
+          {!compact && hasSupplierAccess && (
             <Link href="/p/proj_hzxm2t/supplier" onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-3 text-sm text-black/70 hover:bg-black/5 transition-colors">
               <Store className="w-4 h-4 text-[#FF6900]" />
               供货商中心
             </Link>
           )}
-          {user?.role === "super_admin" && (
+          {!compact && user?.role === "super_admin" && (
             <Link href="/p/proj_hzxm2t/admin/logistics" onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-3 text-sm text-black/70 hover:bg-black/5 transition-colors">
               <Truck className="w-4 h-4 shrink-0 text-[#FF6900]" />
               <span className="min-w-0 break-words">物流服务状态</span>
@@ -283,7 +286,7 @@ function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess }: {
           )}
 
           {/* 米商入口（仅普通米商显示） */}
-          {isMibanAgent && !isMibanAdmin && (
+          {!compact && isMibanAgent && !isMibanAdmin && (
             <Link
               href="/p/proj_hzxm2t/agent"
               onClick={() => setOpen(false)}
@@ -295,7 +298,7 @@ function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess }: {
           )}
 
           {/* 管理员入口（管理员显示，包含订单/米库/用户/团队等全部功能） */}
-          {isMibanAdmin && (
+          {!compact && isMibanAdmin && (
             <>
               <Link
                 href="/p/proj_hzxm2t/admin"
@@ -322,7 +325,7 @@ function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess }: {
             className="w-full flex items-center gap-3 px-4 py-3 text-sm text-black/70 hover:bg-black/5 transition-colors"
           >
             <QrCode className="w-4 h-4 text-[#FF6900]" />
-            扫码邀请
+            {compact ? "邀请好友" : "扫码邀请"}
           </button>
           <button
             onClick={() => { setOpen(false); onLogout(); }}
@@ -402,6 +405,39 @@ function PersonalWalletEntry() {
         <span ref={amountRef} className="block whitespace-nowrap text-[12px] font-bold leading-[14px] text-[#B08B32] tabular-nums" data-header-wallet-balance>{amount}</span>
       </span>
     </Link>
+  );
+}
+
+/**
+ * 米瓣统一的钱包 + 头像组合。
+ * 钱包和头像共处一个圆角容器，视觉上是一个整体；头像菜单内展示身份。
+ * 旺咔独立视觉页也复用这一组件，保证与米瓣首页一致。
+ */
+export function MibanWalletAvatarGroup({ compact = false }: { compact?: boolean } = {}) {
+  const { user, isAuthenticated } = useAuth();
+  const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
+  const supplierAccess = trpc.supplier.access.useQuery(undefined, {
+    enabled: validIdentity,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const supplierAdmin = validIdentity && !supplierAccess.error && supplierAccess.data?.isAdmin === true;
+  const hasSupplierAccess = validIdentity && !supplierAccess.error && (supplierAdmin || (supplierAccess.data?.suppliers.length ?? 0) > 0);
+  const logout = trpc.auth.logout.useMutation({
+    onSuccess: () => { window.location.href = compact ? "/login" : "/p/proj_hzxm2t/"; },
+    onError: () => toast.error("退出失败，请重试"),
+  });
+
+  return (
+    <div
+      className="flex h-10 min-w-0 items-center gap-1 rounded-xl border border-gray-200 bg-white pl-1 pr-0.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)]"
+      data-wallet-avatar-group="true"
+    >
+      <PersonalWalletEntry />
+      <span aria-hidden="true" className="h-5 w-px shrink-0 bg-orange-100" />
+      <UserMenu user={user} isAuthenticated={isAuthenticated} hasSupplierAccess={hasSupplierAccess} onLogout={() => logout.mutate()} compact={compact} />
+    </div>
   );
 }
 

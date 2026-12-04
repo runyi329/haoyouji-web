@@ -53,7 +53,7 @@ describe("商品管理后台分组与真实目录归属（纯离线）", () => {
   it.each([
     ["herbalife", "康宝莱"], ["tuoquetang", "佗鹊堂"],
     ["lingchuang", "凌创生物"], ["fruits", "四季水果精选"],
-    ["midaniang", "米大娘"], ["spain", "西班牙"],
+    ["midaniang", "米大娘"], ["wangka", "旺咔"], ["spain", "西班牙"],
   ])("%s retains real %s products, identities, order and SKU objects", (slug, brand) => {
     const filtered = filterProductManagementCatalog(mibanLimitedProducts, slug);
     const expected = mibanLimitedProducts.filter(product => product.brand === brand);
@@ -79,7 +79,7 @@ describe("商品管理后台分组与真实目录归属（纯离线）", () => {
       .toEqual({ slug: country.slug, title: country.title, source: "sku" });
   });
 
-  it.each(["wangka", "guizhou", "amway", "marykay", "nuskin", "jianghai", "grains", "unknown"])(
+  it.each(["guizhou", "amway", "marykay", "nuskin", "jianghai", "grains", "unknown"])(
     "%s creates no fake catalog entries", slug => {
       expect(filterProductManagementCatalog(mibanLimitedProducts, slug)).toEqual([]);
     },

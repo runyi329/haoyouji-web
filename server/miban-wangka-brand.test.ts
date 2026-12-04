@@ -30,7 +30,7 @@ describe("approved Wangka public brand entrance (offline)", () => {
     expect(list).toContain("<WangkaBrandCard");
     expect(list).toContain('onClick={() => recordBrandClick("wangka")}');
     expect(list).toContain('viewCount={viewCountFor("wangka")}');
-    expect(list).toContain("sortedBrands.map(brandSlug => brandCards[brandSlug])");
+    expect(list).toContain("sortedBrands.map(slug => ({ slug, card: brandCards[slug] }))");
   });
 
   it("resolves the explicit brand route before the generic product route", () => {
@@ -38,15 +38,17 @@ describe("approved Wangka public brand entrance (offline)", () => {
     const brandRoute = app.indexOf('path={`${BASE}/limited/wangka`}');
     expect(brandRoute).toBeGreaterThan(0);
     expect(brandRoute).toBeLessThan(app.indexOf('path={`${BASE}/limited/:productKey`}'));
-    expect(app.slice(brandRoute, brandRoute + 130)).toContain("component={LimitedBrandProducts}");
+    expect(app.slice(brandRoute, brandRoute + 130)).toContain("component={WangkaProductList}");
     expect(WANGKA_BRAND_PATH).not.toContain("pet-platform");
   });
 
-  it("opens a real empty brand page without fabricating products, SKUs or prices", () => {
+  it("opens a real brand page listing real products, SKUs and prices", () => {
     expect(getMibanLimitedBrandBySlug("wangka")).toMatchObject({ brand: "旺咔", title: "旺咔宠物口粮精选", status: "on_sale" });
-    expect(mibanLimitedProducts.filter(product => product.brand === "旺咔")).toEqual([]);
-    const page = source("../client/src/pages/miban/LimitedBrandProducts.tsx");
-    expect(page).toContain("图片为精选陈列展示，具体商品与规格确认后开放购买。");
-    expect(page).toContain("enabled: !localPreviewMode && catalog.products.some");
+    const wangkaProducts = mibanLimitedProducts.filter(product => product.brand === "旺咔");
+    expect(wangkaProducts.length).toBeGreaterThan(0);
+    expect(wangkaProducts.every(product => product.skus.every(sku => sku.priceCny === 45))).toBe(true);
+    const page = source("../client/src/pages/miban/WangkaSelection.tsx");
+    expect(page).toContain("WANGKA_CONTENT[productKey]");
+    expect(page).toContain("getMibanLimitedProduct(productKey)");
   });
 });

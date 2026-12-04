@@ -51,6 +51,7 @@ const WangkaProductList = lazy(() => import("./WangkaSelection").then(module => 
 const WangkaProductDetail = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductDetail })));
 const NutritionHub = lazy(() => import("./NutritionSelection").then(module => ({ default: module.NutritionHub })));
 const NutritionDetail = lazy(() => import("./NutritionSelection").then(module => ({ default: module.NutritionDetail })));
+const WangkaBatchOverview = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaBatchOverview })));
 
 const MibanD06RulesPage = lazy(() => import("./miban-architecture-d06-rules-page"));
 const BASE = "/p/proj_hzxm2t";
@@ -130,19 +131,22 @@ function MibanAppContent() {
     </Switch></Suspense>;
   }
 
-  // 旺咔保留已确认的独立列表/连续详情；购买路由仍由原统一结算页处理。
-  if (cleanPath === `${BASE}/limited/wangka` || cleanPath === `${BASE}/limited/wangka-granatapet-surf-turf`) {
-    return <LimitedProductCartProvider><Suspense fallback={<MibanPageLoading />}><Switch>
-      <Route path={`${BASE}/limited/wangka`} component={WangkaProductList} />
-      <Route path={`${BASE}/limited/wangka-granatapet-surf-turf`} component={WangkaProductDetail} />
-    </Switch></Suspense></LimitedProductCartProvider>;
-  }
-
   // 营养精选是非品牌栏目，使用独立总览/详情，不进入品牌商品筛选。
   if (cleanPath === `${BASE}/limited/nutrition` || cleanPath.startsWith(`${BASE}/limited/nutrition/`)) {
     return <LimitedProductCartProvider><Suspense fallback={<MibanPageLoading />}><Switch>
       <Route path={`${BASE}/limited/nutrition`} component={NutritionHub} />
       <Route path={`${BASE}/limited/nutrition/:nutrientKey`} component={NutritionDetail} />
+    </Switch></Suspense></LimitedProductCartProvider>;
+  }
+
+  // 独立视觉页不叠加商城导航，/buy 仍走原来的统一结算。
+  const isWangkaVisualPath = cleanPath === `${BASE}/limited/wangka` ||
+    new RegExp(`^${BASE}/limited/wangka-[^/]+$`).test(cleanPath);
+  if (isWangkaVisualPath) {
+    return <LimitedProductCartProvider><Suspense fallback={<MibanPageLoading />}><Switch>
+      <Route path={`${BASE}/limited/wangka`} component={WangkaProductList} />
+      <Route path={`${BASE}/limited/wangka-overview`} component={WangkaBatchOverview} />
+      <Route path={`${BASE}/limited/:productKey`} component={WangkaProductDetail} />
     </Switch></Suspense></LimitedProductCartProvider>;
   }
 
