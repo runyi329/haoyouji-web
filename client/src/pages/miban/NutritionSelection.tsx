@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Bean,
   Beef,
+  ChevronRight,
   Droplets,
   Dumbbell,
   Egg,
@@ -91,20 +92,34 @@ function NutrientIcon({ icon, size = 20 }: { icon: MibanNutrientIcon; size?: num
 
 function NutritionGalleryCard({ nutrient }: { nutrient: MibanNutrientCollection }) {
   if (!nutrient.cardImage) return null;
+  const label = nutrient.title.replace("精选", "");
   const content = (
     <>
       <img src={nutrient.cardImage} alt={`${nutrient.title}食材静物`} loading="lazy" />
       <span className="nutrition-gallery-wash" aria-hidden="true" />
-      <span className="nutrition-gallery-number">{nutrient.index}</span>
-      <span className="nutrition-gallery-label">
-        <small>{nutrient.english}</small>
-        <strong>{nutrient.title.replace("精选", "")}</strong>
+      <span className="nutrition-gallery-content">
+        <span className="nutrition-gallery-top">
+          <span
+            className="nutrition-gallery-icon"
+            style={{ color: nutrient.accent, borderColor: `${nutrient.accent}2e` }}
+          >
+            <NutrientIcon icon={nutrient.icon} size={19} />
+          </span>
+          <span className="nutrition-gallery-index">{nutrient.index} / 07</span>
+        </span>
+        <span className="nutrition-gallery-copy">
+          <small>{nutrient.english}</small>
+          <strong>{label}</strong>
+          <span className="nutrition-gallery-short">{nutrient.short}</span>
+        </span>
+        <span
+          className="nutrition-gallery-cta"
+          style={{ backgroundColor: nutrient.accent }}
+        >
+          查看{label}
+          <ChevronRight size={13} strokeWidth={2.4} aria-hidden="true" />
+        </span>
       </span>
-      <span
-        className="nutrition-gallery-accent"
-        style={{ backgroundColor: nutrient.accent }}
-        aria-hidden="true"
-      />
     </>
   );
 
@@ -112,7 +127,7 @@ function NutritionGalleryCard({ nutrient }: { nutrient: MibanNutrientCollection 
     <Link
       href={`${MIBAN_NUTRITION_PATH}/${nutrient.key}`}
       className="nutrition-gallery-card"
-      aria-label={`查看${nutrient.title}`}
+      aria-label={`查看${label}分类`}
     >
       {content}
     </Link>
@@ -125,17 +140,17 @@ function NutritionGalleryCard({ nutrient }: { nutrient: MibanNutrientCollection 
 }
 
 export function NutritionHub() {
-  useNutritionTitle("营养精选 · 米伴的限时");
+  useNutritionTitle("营养分类 · 米伴的限时");
 
   return (
     <div className="nutrition-page nutrition-hub">
-      <NutritionHeader title="营养精选" backHref={LIMITED_PATH} backLabel="米伴的限时" />
+      <NutritionHeader title="营养分类" backHref={LIMITED_PATH} backLabel="米伴的限时" />
       <main>
         <section className="nutrition-hub-hero">
-          <p className="nutrition-eyebrow">NUTRITION EDIT</p>
-          <h1>人体七大营养</h1>
+          <p className="nutrition-eyebrow">NUTRITION CATEGORIES</p>
+          <h1>按营养成分</h1>
           <p>
-            蛋白质、脂肪、碳水、维生素、矿物质、水和膳食纤维。不是一张复杂的表格，而是每天餐桌上可以慢慢做对的七件小事。
+            选择一种营养成分，查看米伴里归入这一类的产品。同一款产品可以同时出现在多个分类中。
           </p>
         </section>
 
@@ -143,12 +158,12 @@ export function NutritionHub() {
           <div className="nutrition-section-heading">
             <span className="nutrition-section-index">01</span>
             <div>
-              <h2 id="nutrition-list-title">七大营养</h2>
-              <p>ONE SYSTEM · SEVEN COLORS</p>
+              <h2 id="nutrition-list-title">七大营养素</h2>
+              <p>SEVEN NUTRIENT GROUPS</p>
             </div>
           </div>
           <p className="nutrition-gallery-note">
-            同一套奶油静物画风，用七种低饱和食物色区分。点开任意一张，进入对应的营养精选。
+            点开任意一类，查看这一类里的产品。产品可以同时带有多个营养标签。
           </p>
           <div className="nutrition-gallery-grid">
             {mibanNutrientCollections.map(item => (
@@ -158,7 +173,7 @@ export function NutritionHub() {
         </section>
 
         <p className="nutrition-disclaimer">
-          营养内容用于日常饮食科普，不替代医疗建议。孕期、哺乳期、儿童、老年人及慢性病人群，请按医生或营养师建议调整。
+          分类用于选购筛选，不替代医疗建议。孕期、哺乳期、儿童、老年人及慢性病人群，请按医生或营养师建议调整。
         </p>
       </main>
     </div>
