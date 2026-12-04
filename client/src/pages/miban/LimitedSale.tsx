@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronRight, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { mtrpc } from "./mibanTrpc";
@@ -637,10 +637,10 @@ function LimitedProductResultRow({
 
 function NutritionFilterList({
   selected,
-  onToggle,
+  onSelect,
 }: {
   selected: Partial<Record<MibanLimitedFilterGroupKey, string[]>>;
-  onToggle: (group: MibanLimitedFilterGroupKey, value: string) => void;
+  onSelect: (value: string) => void;
 }) {
   return (
     <div className="mt-2 flex flex-col gap-2">
@@ -651,7 +651,7 @@ function NutritionFilterList({
           <button
             key={nutrient.key}
             type="button"
-            onClick={() => onToggle("nutrition", nutrient.key)}
+            onClick={() => onSelect(nutrient.key)}
             aria-pressed={active}
             className={`relative h-[104px] w-full shrink-0 overflow-hidden rounded-[16px] border text-left transition-shadow ${
               active ? "border-[#2F4F4F]" : "border-[#E8DFD2]"
@@ -716,11 +716,77 @@ function NutritionFilterList({
   );
 }
 
+function ActiveFilterBar({
+  group,
+  selectedValues,
+  onSelect,
+}: {
+  group: (typeof MIBAN_LIMITED_FILTER_GROUPS)[number];
+  selectedValues: string[];
+  onSelect: (value: string) => void;
+}) {
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = barRef.current;
+    const active = bar?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!bar || !active) return;
+    bar.scrollTo({
+      left: active.offsetLeft - (bar.clientWidth - active.clientWidth) / 2,
+      behavior: "smooth",
+    });
+  }, [selectedValues]);
+  const options = group.key === "nutrition"
+    ? mibanNutrientCollections.map(nutrient => ({
+        value: nutrient.key,
+        label: nutrient.title.replace("精选", ""),
+        icon: nutrient.icon,
+      }))
+    : group.options.map(option => ({
+        value: option.value,
+        label: option.label,
+        icon: null,
+      }));
+  return (
+    <div className="relative mt-2">
+      <div
+        ref={barRef}
+        data-testid="active-filter-bar"
+        className="flex gap-1.5 overflow-x-auto pb-0.5 pr-7 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {options.map(option => {
+          const active = selectedValues.includes(option.value);
+          return (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => onSelect(option.value)}
+              aria-pressed={active}
+              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
+                active
+                  ? "border-[#2F4F4F] bg-[#2F4F4F] text-white"
+                  : "border-[#E4DCD1] bg-white text-[#4B5B5B]"
+              }`}
+            >
+              {option.icon && <NutrientIcon icon={option.icon} size={13} />}
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#F8F6F3] to-transparent"
+      />
+    </div>
+  );
+}
+
 type LimitedCategoryToolsProps = {
   query: string;
   onQueryChange: (value: string) => void;
   selected: Partial<Record<MibanLimitedFilterGroupKey, string[]>>;
   onToggle: (group: MibanLimitedFilterGroupKey, value: string) => void;
+  onSelectFilter: (group: MibanLimitedFilterGroupKey, value: string) => void;
   onClear: () => void;
   resultCount: number;
   productMode: boolean;
@@ -732,6 +798,7 @@ function LimitedCategoryTools({
   onQueryChange,
   selected,
   onToggle,
+  onSelectFilter,
   onClear,
   resultCount,
   productMode,
@@ -739,6 +806,7 @@ function LimitedCategoryTools({
 }: LimitedCategoryToolsProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetGroup, setSheetGroup] = useState<MibanLimitedFilterGroupKey | "all">("brand");
+  const [activeFacet, setActiveFacet] = useState<MibanLimitedFilterGroupKey | null>(null);
   const activeChips = MIBAN_LIMITED_FILTER_GROUPS.flatMap(group =>
     (selected[group.key] ?? []).map(value => ({
       group: group.key,
@@ -748,14 +816,37 @@ function LimitedCategoryTools({
   );
   const activeCount = activeChips.length;
   const groupCount = (key: MibanLimitedFilterGroupKey) => selected[key]?.length ?? 0;
-  const openSheet = (group: MibanLimitedFilterGroupKey | "all" = "brand") => {
+  const fallbackFacet =
+    MIBAN_LIMITED_FILTER_GROUPS.find(group => groupCount(group.key) > 0) ?? null;
+  const visibleFacet =
+    activeFacet && groupCount(activeFacet) > 0
+      ? MIBAN_LIMITED_FILTER_GROUPS.find(group => group.key === activeFacet) ?? fallbackFacet
+      : fallbackFacet;
+  const openSheet = (group: MibanLimitedFilterGroupKey | "all" = activeFacet ?? "brand") => {
     setSheetGroup(group);
     setSheetOpen(true);
+  };
+  const toggleAndTrack = (group: MibanLimitedFilterGroupKey, value: string) => {
+    setActiveFacet(group);
+    onToggle(group, value);
+  };
+  const selectAndTrack = (group: MibanLimitedFilterGroupKey, value: string) => {
+    setActiveFacet(group);
+    onSelectFilter(group, value);
   };
 
   const renderGroup = (group: (typeof MIBAN_LIMITED_FILTER_GROUPS)[number]) => {
     if (group.key === "nutrition") {
-      return <NutritionFilterList key={group.key} selected={selected} onToggle={onToggle} />;
+      return (
+        <NutritionFilterList
+          key={group.key}
+          selected={selected}
+          onSelect={value => {
+            selectAndTrack("nutrition", value);
+            setSheetOpen(false);
+          }}
+        />
+      );
     }
     const options = group.key === "brand" && productMode
       ? group.options.filter(option =>
@@ -769,7 +860,7 @@ function LimitedCategoryTools({
         {groupCount(group.key) > 0 && (
           <button
             type="button"
-            onClick={() => (selected[group.key] ?? []).forEach(value => onToggle(group.key, value))}
+            onClick={() => (selected[group.key] ?? []).forEach(value => toggleAndTrack(group.key, value))}
             className="text-[10px] text-[#9A8B75] underline underline-offset-2"
           >
             清除本组
@@ -783,7 +874,7 @@ function LimitedCategoryTools({
             <button
               key={option.value}
               type="button"
-              onClick={() => onToggle(group.key, option.value)}
+              onClick={() => toggleAndTrack(group.key, option.value)}
               aria-pressed={active}
               className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-[12px] transition-colors ${
                 active
@@ -820,8 +911,8 @@ function LimitedCategoryTools({
               value={query}
               onChange={event => onQueryChange(event.target.value)}
               enterKeyHint="search"
-              placeholder="搜索商品，如茅台、红酒、护肤"
-              aria-label="搜索商品，如茅台、红酒、护肤"
+              placeholder="搜索商品，如茅台、红酒、蛋白质"
+              aria-label="搜索商品，如茅台、红酒、蛋白质"
               className="h-10 w-full rounded-full border border-[#E5DDD2] bg-white pl-9 pr-8 text-[12px] text-[#2F3E3E] outline-none placeholder:text-[#A7AEAA] focus:border-[#9BB0AB]"
             />
             {query && (
@@ -838,17 +929,20 @@ function LimitedCategoryTools({
           <button
             type="button"
             onClick={() => openSheet()}
-            aria-label={activeCount > 0 ? `筛选，已选${activeCount}项` : "筛选"}
-            className="relative inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-[#2F4F4F] px-4 text-[12px] font-medium text-white active:scale-[0.98]"
+            aria-label="筛选"
+            className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-[#2F4F4F] px-4 text-[12px] font-medium text-white active:scale-[0.98]"
           >
             筛选
-            {activeCount > 0 && (
-              <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#E9D5A5] px-1 text-[10px] font-semibold text-[#4A3A20]">
-                {activeCount}
-              </span>
-            )}
           </button>
         </div>
+
+        {visibleFacet && (
+          <ActiveFilterBar
+            group={visibleFacet}
+            selectedValues={selected[visibleFacet.key] ?? []}
+            onSelect={value => selectAndTrack(visibleFacet.key, value)}
+          />
+        )}
 
         {(query || activeCount > 0) && resultCount > 0 && (
           <p className="mt-1.5 text-[10px] text-[#8B9794]" role="status">
@@ -1402,6 +1496,16 @@ export default function LimitedSale() {
       return updated;
     });
   };
+  const selectFilterValue = (group: MibanLimitedFilterGroupKey, value: string) => {
+    setSelectedFilters(previous => {
+      const current = previous[group] ?? [];
+      const isSame = current.length === 1 && current[0] === value;
+      const updated = { ...previous };
+      if (isSame) delete updated[group];
+      else updated[group] = [value];
+      return updated;
+    });
+  };
   const clearAll = () => {
     setSelectedFilters({});
     setSearchQuery("");
@@ -1419,6 +1523,7 @@ export default function LimitedSale() {
           onQueryChange={setSearchQuery}
           selected={selectedFilters}
           onToggle={toggleFilter}
+          onSelectFilter={selectFilterValue}
           onClear={clearAll}
           resultCount={resultCount}
           productMode={productMode}
