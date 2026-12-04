@@ -19,6 +19,7 @@ import {
 } from "../shared/miban-merchant";
 import { MIBAN_MERCHANT_DDL } from "./miban-merchant-schema";
 import { assertMibanD13NewOrdersAllowedInTransaction } from "./miban-architecture-d13";
+import { hasMibanSupplierProfilesInTransaction } from "./miban-supplier-presence";
 
 export interface MerchantSqlExecutor { execute(sql: string, values?: unknown[]): Promise<unknown> }
 export interface MerchantTransactionConnection extends MerchantSqlExecutor {
@@ -194,11 +195,15 @@ export async function assertMibanNewTradeSellerInTransaction(db: MerchantSqlExec
   // D16/inventory use this same hierarchy; never acquire another merchant after SKU.
   await getResolvedMibanLimitedProducts(db, true);
   await rows(db, "SELECT series_key AS seriesKey,CAST(supplier_id AS CHAR) AS supplierId FROM miban_supplier_series ORDER BY series_key FOR UPDATE");
-  await rows(db, "SELECT CAST(id AS CHAR) AS id,active FROM miban_suppliers ORDER BY id FOR UPDATE");
+  const suppliers = await rows(db, "SELECT CAST(id AS CHAR) AS id,active FROM miban_suppliers ORDER BY id FOR UPDATE");
   const assignments = await rows<{ supplierId: number | null }>(db,
     "SELECT supplier_id AS supplierId FROM miban_supplier_series WHERE series_key=? FOR UPDATE", [seriesKey]);
-  if (assignments.length !== 1 || assignments[0].supplierId == null)
+  // 旧站点尚未录入任何卖家档案：保留历史直营成交，订单卖家显示为待确认。
+  // 只要存在卖家档案，系列未归属或停用仍然严格拒绝新交易。
+  if (assignments.length !== 1 || assignments[0].supplierId == null) {
+    if (suppliers.length === 0) return unknownMibanSeller();
     fail("PRECONDITION_FAILED", "法定卖家待确认，暂不接受新交易；旧单仍可人工核对");
+  }
   const supplierId = merchantIdSchema.parse(Number(assignments[0].supplierId));
   const supplier = await supplierExists(db, supplierId, true);
   await assertMibanD10NewOrdersInTransaction(db, String(supplierId));
@@ -227,8 +232,13 @@ export async function snapshotMibanOrderSeller(db: MerchantSqlExecutor, orderId:
   if (!scope && limited.length) fail("PRECONDITION_FAILED", "必须先保存可信订单商家归属快照");
   if (scope && (!limited.length || limited.length !== keys.length || limited.some(key => catalog.find(item => item.productKey === key)?.seriesKey !== scope.seriesKey)))
     fail("BAD_REQUEST", "商品与可信订单系列归属不一致");
-  if (!scope || scope.supplierId == null)
-    fail("PRECONDITION_FAILED", "新交易必须保存明确有效的法定卖家归属，不能使用待确认例外");
+  // 旧站点没有卖家档案时只保留系列作用域，订单卖家保持“待确认”；
+  // 一旦配置卖家，下面的当前卖家与快照一致性校验继续严格生效。
+  if (!scope || scope.supplierId == null) {
+    if (await hasMibanSupplierProfilesInTransaction(db))
+      fail("PRECONDITION_FAILED", "新交易必须保存明确有效的法定卖家归属，不能使用待确认例外");
+    return;
+  }
   const seller = await assertMibanNewTradeSellerInTransaction(db, scope.seriesKey, limited);
   if (seller.supplierId !== Number(scope.supplierId))
     fail("CONFLICT", "当前卖家与原事务归属不一致，请重新确认");

@@ -40,7 +40,10 @@ class FakeConnection implements MerchantTransactionConnection {
     const result = (data: unknown[]) => [data, []];
     if (sql.startsWith("CREATE")) { this.store.ensures++; return [{ affectedRows: 0 }, []]; }
     if (sql.startsWith("SELECT role FROM users")) return result(s.roles[Number(values[0])] ? [{ role: s.roles[Number(values[0])] }] : []);
-    if (sql.startsWith("SELECT id,active FROM miban_suppliers")) return result(s.suppliers[Number(values[0])] ? [s.suppliers[Number(values[0])]] : []);
+    if (sql.startsWith("SELECT id,active FROM miban_suppliers")) {
+      if (values.length) return result(s.suppliers[Number(values[0])] ? [{ id: Number(values[0]), ...s.suppliers[Number(values[0])] }] : []);
+      return result(Object.entries(s.suppliers).map(([id, supplier]) => ({ id: Number(id), ...supplier })));
+    }
     if (sql.startsWith("SELECT active FROM miban_supplier_members")) return result([{ active: s.members[`${values[0]}:${values[1]}`] ?? 0 }]);
     if (sql.startsWith("SELECT version,profile_json")) return result(s.profiles[Number(values[0])] ? [s.profiles[Number(values[0])]] : []);
     if (sql.includes("FROM miban_merchant_requests")) return result(s.requests[String(values[0])] ? [s.requests[String(values[0])]] : []);

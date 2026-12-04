@@ -43,6 +43,7 @@ import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { LimitedCartButton, useLimitedProductCart } from "./LimitedProductCart";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 import { MibanAfGiftCheckoutNotice } from "./MibanAfGiftCheckoutNotice";
+import { MibanEthActivityBadge } from "./MibanEthActivityBadge";
 import { toast } from "sonner";
 import { normalizeMibanReceiverPhone, getMibanReceiverPhoneError, formatMibanCheckoutError } from "../../../../shared/miban-shipping";
 import { MibanImage, getMibanPosterParts } from "./MibanImage";
@@ -188,7 +189,7 @@ export default function HerbalifeRedGinsengDetail() {
   const { addItem: addCartItem } = useLimitedProductCart();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [selectedSkuId, setSelectedSkuId] = useState(() => checkoutSkuId ?? "");
-  const afGiftBadge = useMibanAfGiftBadge({ enabled: isCheckoutPage && isAuthenticated && !authLoading });
+  const afGiftBadge = useMibanAfGiftBadge();
   const hasAfGiftItem = afGiftBadge.eligible && !!currentProduct && afGiftBadge.hasProductSku(currentProduct.key, selectedSkuId || undefined);
   const [selectionInvalidated, setSelectionInvalidated] = useState(false);
   const [shippingPolicyAcknowledged, setShippingPolicyAcknowledged] = useState(false);
@@ -297,6 +298,8 @@ export default function HerbalifeRedGinsengDetail() {
   // 正式红酒报价须等待SKU运行状态就绪；不让首次上架的公开初始化与优惠报价抢跑。
   const isOffShelf = collectionsQuery.inactiveSlugs.has(currentBrand?.slug ?? "") ||
     (canPreviewInactive && (currentProduct?.status !== "on_sale" || selectedSku?.active === false || availabilityBySku.get(`${currentProduct?.key}:${selectedSku?.id}`)?.isOffShelf === true));
+  const showAfGiftBadge = !!currentProduct && !isOffShelf && afGiftBadge.enabled &&
+    afGiftBadge.hasProductSku(currentProduct.key, activeSkuId || undefined);
   const isOnSale = catalog.ready && isCollectionActive && !isOffShelf && currentProduct?.status === "on_sale" && selectedSkuValid && selectedSku?.active === true &&
     !(localPreviewMode && selectedSku?.productBasics?.isNew) &&
     ((localPreviewMode && !canPreviewInactive) ||
@@ -866,9 +869,10 @@ export default function HerbalifeRedGinsengDetail() {
       </div>
 
       {isOffShelf && <div data-testid="limited-product-off-shelf" className="flex items-center gap-2 border-y border-gray-200 bg-gray-50 px-4 py-2 text-[12px] text-gray-500"><LimitedOffShelfBadge />仅供查看，不可购买或加购</div>}
-      <div
-        className="relative overflow-hidden"
-        style={{ background: theme.canvas }}
+      <div className="relative">
+        <div
+          className="relative overflow-hidden"
+          style={{ background: theme.canvas }}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
@@ -940,7 +944,9 @@ export default function HerbalifeRedGinsengDetail() {
               />
             ))}
           </div>
-        )}
+          )}
+        </div>
+        {showAfGiftBadge && <MibanEthActivityBadge size={40} top={44} left={-8} />}
       </div>
 
       {isPreviewProduct && (

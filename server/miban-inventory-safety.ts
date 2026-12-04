@@ -1,6 +1,7 @@
 import { assertD19PhysicalQuotaLinesInTransaction } from "./miban-architecture-d19-physical-quota";
 import { assertD19PhysicalQuotaStock } from "../shared/miban-architecture-d19-physical-quota";
 import { assertMibanD16ReadyInTransaction, assertMibanD16UnlimitedWriteInTransaction, invalidateMibanD16CountInTransaction } from "./miban-architecture-d16-ready";
+import { hasMibanSupplierProfilesInTransaction } from "./miban-supplier-presence";
 import { TRPCError } from "@trpc/server";
 import type { MibanStockVersionHook } from "./miban-inventory-version";
 import { readCurrentMibanActor } from "./miban-execution-identity";
@@ -40,14 +41,20 @@ export async function lockMibanLimitedSkuLinesInTransaction(transaction: MibanIn
   // D16: current resolved seller/count/permit before taking ANY stock row lock.
   // Every root checkout using the shared reservation path borrows this executor.
   const ordered = sortedLines(lines);
-  await assertD19PhysicalQuotaLinesInTransaction(transaction, ordered);
+  // 旧站点没有卖家与商品基础表时，D16/D19 无法成立；沿用历史 SKU 台账成交。
+  // 只要配置了卖家，下面的实物额度、盘点与许可校验全部恢复严格模式。
+  const enforcePhysicalInventory = await hasMibanSupplierProfilesInTransaction(transaction);
+  if (enforcePhysicalInventory) await assertD19PhysicalQuotaLinesInTransaction(transaction, ordered);
   // Collection off-shelf is orthogonal to seller/physical evidence. Preserve it
   // on the actual shared transaction, not the retired standalone stock helpers.
   const collectionStates = await readMibanLimitedCollectionStates(transaction, true);
   if (ordered.some(line => !isMibanLimitedProductCollectionActive(getMibanLimitedProduct(line.productKey), collectionStates))) {
     throw new TRPCError({ code: "NOT_FOUND", message: "购物车中有精选分类已下架，请刷新后重试" });
   }
-  for (const line of ordered) await assertMibanD16ReadyInTransaction(transaction, line);
+  // 旧站点还没有卖家归属时保留原有 SKU 台账成交；配置卖家后自动恢复严格 D16。
+  if (enforcePhysicalInventory) {
+    for (const line of ordered) await assertMibanD16ReadyInTransaction(transaction, line);
+  }
   for (const line of ordered) {
     const [rows] = await transaction.execute(
       `SELECT is_active, stock_qty FROM miban_limited_sku_state
@@ -55,7 +62,7 @@ export async function lockMibanLimitedSkuLinesInTransaction(transaction: MibanIn
     const state = rowsOf(rows)[0];
     if (!state || Number(state.is_active) !== 1) throw new TRPCError({ code: "NOT_FOUND", message: "该商品规格已下架" });
     const stockBefore = stockValue(state.stock_qty);
-    assertD19PhysicalQuotaStock(stockBefore);
+    if (enforcePhysicalInventory) assertD19PhysicalQuotaStock(stockBefore);
     if (stockBefore >= 0 && stockBefore < line.quantity) throw new TRPCError({ code: "BAD_REQUEST", message: `库存不足，当前仅剩 ${stockBefore} 件` });
     locked.push({ ...line, stockBefore });
   }

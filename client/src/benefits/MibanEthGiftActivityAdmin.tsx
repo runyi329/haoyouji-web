@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -98,6 +98,8 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     { staleTime: 15_000, refetchOnWindowFocus: false }
   );
   const saveMutation = trpc.limitedProduct.saveAfGiftSettings.useMutation();
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "success" | "error">("idle");
+  const [saveMessage, setSaveMessage] = useState("");
 
   const [enabled, setEnabled] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -275,12 +277,21 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
 
   async function save(nextEnabled = enabled, successText = "米伴 × 以太坊设置已保存") {
     if (saveMutation.isPending) return;
+    if (!dirty && nextEnabled === enabled) {
+      setSaveStatus("success");
+      setSaveMessage("设置没有变化，当前已是最新");
+      return;
+    }
     if (nextEnabled) {
       if (activityRulesQuery.isLoading) {
+        setSaveStatus("error");
+        setSaveMessage("正在检查商品活动冲突，请稍候再保存");
         toast.error("正在检查商品活动冲突，请稍候再保存");
         return;
       }
       if (activityRulesQuery.error) {
+        setSaveStatus("error");
+        setSaveMessage("商品活动规则读取失败，暂时无法保存，请刷新页面后重试");
         toast.error("商品活动规则读取失败，暂时无法保存", {
           description: "请刷新页面后重试，避免与其他活动叠加。",
         });
@@ -288,6 +299,8 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
       }
       const conflicts = conflictsForSelection(conflictMap, selected);
       if (conflicts.length) {
+        setSaveStatus("error");
+        setSaveMessage("已选商品存在活动冲突，请先处理冲突后再保存");
         setConflictDialog({
           title: "已选商品存在活动冲突",
           conflicts,
@@ -297,6 +310,8 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
     }
     const productKeys = Array.from(new Set(selected));
     const userIds = Array.from(new Set(selectedUsers));
+    setSaveStatus("saving");
+    setSaveMessage("正在保存设置，请稍候…");
     try {
       const result = await saveMutation.mutateAsync({ enabled: nextEnabled, productKeys, userIds });
       setEnabled(result.enabled);
@@ -304,8 +319,12 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
       setSelectedUsers(result.userIds ?? []);
       initialSnapshot.current = JSON.stringify([result.enabled, [...result.productKeys].sort(), [...(result.userIds ?? [])].sort()]);
       await utils.limitedProduct.afGiftSettings.invalidate();
+      setSaveStatus("success");
+      setSaveMessage(`${successText} · ${result.enabled ? "已开启" : "未开启"} · ${result.productKeys.length} 个商品 · ${result.userIds?.length ?? 0} 位用户`);
       toast.success(successText);
     } catch (error: unknown) {
+      setSaveStatus("error");
+      setSaveMessage(error instanceof Error ? error.message : String(error));
       toast.error("米伴 × 以太坊保存失败", {
         description: error instanceof Error ? error.message : String(error),
       });
@@ -324,9 +343,27 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
 
   const loading = settingsQuery.isLoading || catalog.loading;
   const queryError = settingsQuery.error || (catalog.error ? new Error(catalog.error) : null);
+  const feedbackTone = saveMutation.isPending || saveStatus === "saving"
+    ? "saving"
+    : saveStatus === "error"
+      ? "error"
+      : dirty
+        ? "dirty"
+        : saveStatus === "success"
+          ? "success"
+          : "idle";
+  const feedbackText = feedbackTone === "saving"
+    ? "正在保存设置，请稍候…"
+    : feedbackTone === "error"
+      ? saveMessage || "保存失败，请重试"
+      : feedbackTone === "dirty"
+        ? "有未保存的修改，点击「保存设置」生效"
+        : feedbackTone === "success"
+          ? saveMessage || "设置已保存"
+          : "当前设置已是最新";
 
   return (
-    <div className="miban-benefits min-h-screen bg-white pb-28">
+    <div className="miban-benefits min-h-screen bg-white pb-36">
       <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3">
         <button
           type="button"
@@ -613,10 +650,48 @@ export default function MibanEthGiftActivityAdmin({ onBack }: { onBack: () => vo
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white px-4 pt-3" style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom))" }}>
+        <div
+          role="status"
+          aria-live="polite"
+          className={`mb-2 flex items-start gap-2 rounded-xl px-3 py-2 text-[12px] leading-5 ${
+            feedbackTone === "saving"
+              ? "bg-blue-50 text-blue-700"
+              : feedbackTone === "error"
+                ? "bg-red-50 text-red-700"
+                : feedbackTone === "dirty"
+                  ? "bg-amber-50 text-amber-800"
+                  : feedbackTone === "success"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-gray-50 text-gray-500"
+          }`}
+        >
+          {feedbackTone === "saving" ? (
+            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+          ) : feedbackTone === "error" || feedbackTone === "dirty" ? (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          ) : (
+            <Check className="mt-0.5 h-4 w-4 shrink-0" />
+          )}
+          <span className="min-w-0 flex-1">{feedbackText}</span>
+        </div>
         <div className="flex w-full gap-3">
-          <Button type="button" variant="outline" className="flex-1" onClick={handleBack} disabled={saveMutation.isPending}>取消</Button>
+          <Button type="button" variant="outline" className="flex-1" onClick={handleBack} disabled={saveMutation.isPending}>{dirty ? "取消" : "返回"}</Button>
           <Button type="button" className="flex-[2]" onClick={() => void save()} disabled={saveMutation.isPending || loading || !!queryError}>
-            {saveMutation.isPending ? "保存中…" : "保存设置"}
+            {saveMutation.isPending ? (
+              <>
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                保存中…
+              </>
+            ) : saveStatus === "success" && !dirty ? (
+              <>
+                <Check className="mr-1.5 h-4 w-4" />
+                已保存
+              </>
+            ) : saveStatus === "error" ? (
+              "重新保存"
+            ) : (
+              "保存设置"
+            )}
           </Button>
         </div>
       </div>

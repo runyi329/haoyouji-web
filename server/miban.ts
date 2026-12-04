@@ -4180,7 +4180,6 @@ export const mibanLimitedProductRouter = router({
       if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "库存状态暂不可读取，请稍后重试" });
       try {
         const products = await getResolvedMibanLimitedProducts(conn as any);
-        const ready = await getMibanD16PublicAvailability(conn as any);
         const [rows] = await (conn as any).execute(
           `SELECT product_key, sku_id, is_active, stock_qty FROM miban_limited_sku_state`
         );
@@ -4190,6 +4189,44 @@ export const mibanLimitedProductRouter = router({
             { isActive: Number(row.is_active) === 1, stockQty: Number(row.stock_qty) },
           ])
         );
+        // 旧站点尚未配置卖家/系列归属时，D16 会让整页商品变成待核对。
+        // 此时沿用原有 SKU 上架与库存状态，避免历史商品全部消失；一旦配置卖家体系即恢复严格 D16 校验。
+        let supplierCount = 0;
+        try {
+          const [supplierRows]: any = await (conn as any).execute(
+            "SELECT COUNT(*) AS total FROM miban_suppliers"
+          );
+          supplierCount = Number(Array.isArray(supplierRows) ? supplierRows[0]?.total : 0) || 0;
+        } catch (error: any) {
+          if ((error?.code ?? error?.cause?.code) !== "ER_NO_SUCH_TABLE") throw error;
+        }
+        const ready = supplierCount > 0
+          ? await getMibanD16PublicAvailability(conn as any)
+          : products.flatMap(product =>
+              product.skus.map(sku => {
+                const state = states.get(`${product.key}:${sku.id}`);
+                const stockQty = state?.stockQty ?? null;
+                const isOnSale = Boolean(
+                  state?.isActive &&
+                    sku.active &&
+                    product.status === "on_sale" &&
+                    stockQty !== null &&
+                    stockQty !== 0
+                );
+                return {
+                  productKey: product.key,
+                  skuId: sku.id,
+                  isOnSale,
+                  stockQty,
+                  inventoryConfirmation:
+                    stockQty === null
+                      ? ("pending_check" as const)
+                      : stockQty === -1
+                        ? ("ready_unlimited" as const)
+                        : ("ready_finite" as const),
+                };
+              })
+            );
         const collectionStates = await readMibanLimitedCollectionStates(conn as any);
         return applyMibanLimitedInventoryReadiness(
           buildMibanLimitedPublicAvailability(products, states, collectionStates, ctx.user), ready,

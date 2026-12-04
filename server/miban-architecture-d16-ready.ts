@@ -33,7 +33,8 @@ export async function readMibanD16ReadyInTransaction(db: MibanStockExecutor, sku
   const identity = supplierProductPermissionIdentities().find(p => p.productKey === sku.productKey);
   const series = await d16Rows(db, `SELECT series_key AS seriesKey,CAST(supplier_id AS CHAR) AS supplierId FROM miban_supplier_series ORDER BY series_key${locking ? " FOR UPDATE" : ""}`);
   const owner = series.filter(s => s.seriesKey === identity?.seriesKey);
-  const supplierId = owner.length === 1 ? inventoryIdSchema.parse(owner[0].supplierId) : "";
+  const ownerSupplierId = owner.length === 1 ? inventoryIdSchema.safeParse(owner[0].supplierId) : null;
+  const supplierId = ownerSupplierId?.success ? ownerSupplierId.data : "";
   if (!supplierId || (expectedSupplierId && supplierId !== expectedSupplierId)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "库存卖家归属待核对，未开放上架或交易" });
   const suppliers = await d16Rows(db, `SELECT CAST(id AS CHAR) AS id,active FROM miban_suppliers ORDER BY id${locking ? " FOR UPDATE" : ""}`);
   const active = suppliers.some(s => s.id === supplierId && [1, "1", true].includes(s.active));

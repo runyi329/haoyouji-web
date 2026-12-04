@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { supplierProductPermissionIdentities } from "../shared/miban-supplier-product-permissions";
 import { readCurrentMibanActor } from "./miban-execution-identity";
+import { hasMibanSupplierProfilesInTransaction } from "./miban-supplier-presence";
 import { loadD08RuntimeManifest } from "./miban-architecture-d08-router";
 import { d08Rows, inspectD08Schema, type D08Executor } from "./miban-architecture-d08-inspector";
 import { assertD08WriteReadyInTransaction } from "./miban-architecture-d08-service";
@@ -68,6 +69,8 @@ export async function assertD08RequestTablesReady(db: D08Executor, names: readon
 /** Caller owns the same money transaction. Fresh actor + active assignment locks; seller profile/business checks remain in canonical createOrder. */
 export async function assertD08RootCheckoutReady(db: D08Executor, actorId: number, entry: "annual" | "single" | "cart", productKeys: string[], assetCodes: string[]): Promise<void> {
   await readCurrentMibanActor(db, { id: actorId });
+  // 尚未配置卖家档案的旧站点保留历史直营结算；配置卖家后恢复 D08 发布闸门。
+  if (!(await hasMibanSupplierProfilesInTransaction(db))) return;
   const keys = Array.from(new Set(productKeys)).sort(); const identities = supplierProductPermissionIdentities(); const supplierIds: string[] = [];
   if (!keys.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "未取得真实商品归属，写入口关闭" });
   for (const key of keys) { const identity = identities.find(i => i.productKey === key); if (!identity) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "商品不在批准首发范围" }); const assigned = await d08Rows(db, "SELECT CAST(s.supplier_id AS CHAR) AS supplier_id,p.active FROM miban_supplier_series s JOIN miban_suppliers p ON p.id=s.supplier_id WHERE s.series_key=? FOR SHARE", [identity.seriesKey]); if (assigned.length !== 1 || ![1, "1", true].includes(assigned[0].active) || !assigned[0].supplier_id) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "销售商家归属未知或停用，不开放新单" }); supplierIds.push(String(assigned[0].supplier_id)); }

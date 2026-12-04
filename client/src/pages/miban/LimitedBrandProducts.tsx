@@ -21,6 +21,8 @@ import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard"
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { prioritizeHerbalifeSkinProducts } from "../../../../shared/miban-herbalife-skin";
 import { useMibanProductAttention } from "./useMibanProductAttention";
+import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
+import { MibanEthActivityBadge } from "./MibanEthActivityBadge";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -48,6 +50,7 @@ export default function LimitedBrandProducts() {
   const country = getMibanCountryCollection(brandSlug);
   const collectionsQuery = useMibanLimitedCollections();
   const productAttention = useMibanProductAttention();
+  const afGiftBadge = useMibanAfGiftBadge();
   const { canPreviewInactive, viewerUserId } = collectionsQuery;
   const categoryOffShelf = collectionsQuery.inactiveSlugs.has(brandSlug);
   const { data: availability, isLoading: availabilityLoading } =
@@ -151,30 +154,33 @@ export default function LimitedBrandProducts() {
                 brandSlug === "tuoquetang" || brandSlug === "lingchuang";
               const useBlendedWineCard = brandSlug === "spain";
               if (brandSlug === "herbalife") {
+                const showActivityBadge = !isOffShelf && afGiftBadge.enabled && afGiftBadge.hasProduct(product.key);
                 return (
-                  <Link
-                    key={product.key}
-                    data-product-key={product.key}
-                    href={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
-                    onClick={() => productAttention.record(product.key)}
-                    className="hfl-link active:scale-[0.99]"
-                    style={{ position: "relative" }}
-                  >
-                    <HerbalifeListCard
-                      product={product}
-                      sku={sku}
-                      priceU={priceU}
-                      priority={imageIndex === 0}
-                      isOffShelf={isOffShelf}
-                      isDraftPreview={isDraftPreview}
-                      availabilityNotice={isOffShelf ? <LimitedOffShelfBadge /> : hasInactiveSku ? "部分规格已下架" : undefined}
-                      renderImage={props => <MibanImage {...props} variant="original" priority={imageIndex === 0} />}
-                    />
-                    {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
-                    <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
-                      关注 +{productAttention.countFor(product.key)}
-                    </span>
-                  </Link>
+                  <div key={product.key} className="relative">
+                    <Link
+                      data-product-key={product.key}
+                      href={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
+                      onClick={() => productAttention.record(product.key)}
+                      className="hfl-link active:scale-[0.99]"
+                    >
+                      <HerbalifeListCard
+                        product={product}
+                        sku={sku}
+                        priceU={priceU}
+                        priority={imageIndex === 0}
+                        isOffShelf={isOffShelf}
+                        isDraftPreview={isDraftPreview}
+                        activityBadge={showActivityBadge}
+                        availabilityNotice={isOffShelf ? <LimitedOffShelfBadge /> : hasInactiveSku ? "部分规格已下架" : undefined}
+                        renderImage={props => <MibanImage {...props} variant="original" priority={imageIndex === 0} />}
+                      />
+                      {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
+                      <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
+                        关注 +{productAttention.countFor(product.key)}
+                      </span>
+                    </Link>
+                    {showActivityBadge && <MibanEthActivityBadge />}
+                  </div>
                 );
               }
               // 火腿使用专用竖构图，完整居中显示；不能沿用横向红酒的裁切。
