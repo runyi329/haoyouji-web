@@ -523,6 +523,8 @@ function LimitedProductResultRow({
   const herbalifeSku =
     herbalifeProduct?.skus.find(sku => sku.active) ?? herbalifeProduct?.skus[0];
   const priceU = herbalifeSku ? cnyToU(herbalifeSku.priceCny, usdtCnyRate) : null;
+  const isCenteredHam =
+    item.collectionSlug === "spain" && item.categoryLabel.includes("火腿");
 
   if (isHerbalife && herbalifeProduct) {
     return (
@@ -539,6 +541,7 @@ function LimitedProductResultRow({
             sku={herbalifeSku}
             priceU={priceU}
             priority={eager}
+            compact
             renderImage={props => <MibanImage {...props} variant="original" priority={eager} />}
           />
           <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">
@@ -583,7 +586,13 @@ function LimitedProductResultRow({
             variant="thumbnail"
             src={item.image}
             alt={item.title}
-            className={`h-full w-full ${item.imageFit === "contain" ? "object-contain p-3" : "object-cover"}`}
+            className={`h-full w-full ${
+              isCenteredHam
+                ? "object-contain object-center"
+                : item.imageFit === "contain"
+                  ? "object-contain p-3"
+                  : "object-cover"
+            }`}
             style={{ objectPosition: item.imagePosition ?? "center" }}
             loading={eager ? "eager" : "lazy"}
           />

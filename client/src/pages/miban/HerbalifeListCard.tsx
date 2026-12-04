@@ -28,12 +28,22 @@ export const HERBALIFE_LIST_CARD_CSS = `
 .hfl-cny{color:#7c867a;font-size:11px;line-height:16px;margin-top:1px;font-variant-numeric:tabular-nums}
 .hfl-state{font-size:10px;color:#74806d;line-height:15px}
 @media(max-width:360px){.hfl-card{height:204px}.hfl-copy{width:59%;padding-left:10px}.hfl-title{font-size:15px}.hfl-picture{width:42%}}
+.hfl-card.hfl-card--compact{height:165px}
+.hfl-card--compact .hfl-picture{padding:8px 8px 8px 0}
+.hfl-card--compact .hfl-copy{width:60%;padding:8px 0 8px 10px}
+.hfl-card--compact .hfl-badge{font-size:9px;line-height:14px;padding:1px 6px}
+.hfl-card--compact .hfl-title{margin:3px 0 2px;font-size:15px;line-height:19px}
+.hfl-card--compact .hfl-subtitle{font-size:10px;line-height:14px}
+.hfl-card--compact .hfl-state{font-size:9px;line-height:13px}
+.hfl-card--compact .hfl-bottom{margin-top:5px}
+.hfl-card--compact .hfl-price{font-size:19px;line-height:22px}
+.hfl-card--compact .hfl-cny{font-size:10px;line-height:14px;margin-top:0}
 `;
 
 type ImageProps = { src: string; alt: string; className: string; loading: "eager" | "lazy"; style: CSSProperties };
 export function HerbalifeListCard({
   product, sku, priceU, priority = false,
-  availabilityNotice, renderImage, previewBenefitLabels = false, activityBadge = false,
+  availabilityNotice, renderImage, previewBenefitLabels = false, activityBadge = false, compact = false,
 }: {
   product: LimitedProduct;
   sku?: LimitedProductSku;
@@ -45,6 +55,7 @@ export function HerbalifeListCard({
   renderImage?: (props: ImageProps) => ReactNode;
   previewBenefitLabels?: boolean;
   activityBadge?: boolean;
+  compact?: boolean;
 }) {
   const measurement = herbalifeListImageBounds[product.key];
   const benefit = herbalifeListBenefits[product.key];
@@ -81,7 +92,7 @@ export function HerbalifeListCard({
     backgroundImage: `url("${imageProps.src}")`,
   };
   return (
-    <article className="hfl-card" data-testid="herbalife-green-card">
+    <article className={`hfl-card${compact ? " hfl-card--compact" : ""}`} data-testid="herbalife-green-card">
       <div className="hfl-picture" data-testid="herbalife-fixed-image">
         {hasSoftGrounding ? <div className="hfl-pack-stage" style={{ width: frameStyle.width }} data-testid="herbalife-soft-grounding">
           <span aria-hidden="true" className="hfl-natural-shadow" data-testid="herbalife-natural-shadow">

@@ -193,7 +193,7 @@ import { LimitedCategoryGate } from "../client/src/pages/miban/useMibanLimitedCo
 import LimitedSale from "../client/src/pages/miban/LimitedSale";
 import LimitedProductsPanel from "../client/src/pages/miban/LimitedProductsPanel";
 import LimitedBrandProducts from "../client/src/pages/miban/LimitedBrandProducts";
-import { HerbalifeListCard } from "../client/src/pages/miban/HerbalifeListCard";
+import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "../client/src/pages/miban/HerbalifeListCard";
 const render = (node: React.ReactNode) => renderToStaticMarkup(<Router ssrPath="/p/proj_hzxm2t/limited">{node}</Router>);
 
 const setViewer = (admin: boolean, collections: any[]) => {
@@ -351,6 +351,14 @@ describe("offline actual collection UI", () => {
       expect(html).not.toContain("候选文案");
       expect(html).toContain(label);
     }
+  });
+  it("uses a 165px compact card in product search results", () => {
+    const product = getMibanLimitedProduct("herbalife-protein-400g")!;
+    const html = render(
+      <HerbalifeListCard product={product} sku={product.skus[0]} priceU={1} compact />
+    );
+    expect(html).toContain("hfl-card--compact");
+    expect(HERBALIFE_LIST_CARD_CSS).toContain(".hfl-card.hfl-card--compact{height:165px}");
   });
   it("keeps the ten newly verified China products, prices, COS assets and vitamin C flavor selection intact", () => {
     const newKeys = [
