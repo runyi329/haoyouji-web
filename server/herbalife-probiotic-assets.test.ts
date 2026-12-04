@@ -7,7 +7,7 @@ const probioticDetailPattern = new RegExp(
   `^${probioticBase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(0[1-9])-[a-f0-9]{12}\\.jpg$`,
 );
 const probioticCardImage =
-  "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/TfYBGwbRmmAKQDek.png";
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-probiotic-1829/pack-332d49ab65.webp";
 const probioticOriginalBase =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/";
 const garden9Base =

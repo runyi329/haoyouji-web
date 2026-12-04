@@ -402,8 +402,8 @@ type HerbalifeNewConfig = {
 
 // Transparent cutouts are list-only. Official detail and SKU photographs stay intact.
 const HERBALIFE_LIST_CARD_IMAGE_OVERRIDES: Partial<Record<HerbalifeNewConfig["asset"], string>> = {
-  protein: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/AFXOsDAQpAvslefz.png",
-  probiotic: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/TfYBGwbRmmAKQDek.png",
+  protein: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-protein-400g/pack-4310dde65c.webp",
+  probiotic: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-probiotic-1829/pack-332d49ab65.webp",
 };
 
 function createHerbalifeNewProduct(config: HerbalifeNewConfig): LimitedProduct {

@@ -541,7 +541,7 @@ function LimitedProductResultRow({
             priceU={priceU}
             priority={eager}
             compact
-            renderImage={props => <MibanImage {...props} variant="original" priority={eager} />}
+            renderImage={props => <MibanImage {...props} variant="thumbnail" priority={eager} />}
           />
         </Link>
       </article>

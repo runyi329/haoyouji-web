@@ -3,6 +3,7 @@ import type { LimitedProduct, LimitedProductSku } from "../../../../shared/miban
 import { herbalifeListImageBounds } from "../../../../shared/herbalife-list-image-bounds";
 import { herbalifeListBenefits } from "../../../../shared/herbalife-list-benefits";
 import { MibanEthActivityBadge } from "./MibanEthActivityBadge";
+import { getMibanImageSource } from "./MibanImage";
 
 /** Shared verbatim by the storefront and script-free preview. No filters touch the product. */
 export const HERBALIFE_LIST_CARD_CSS = `
@@ -89,7 +90,7 @@ export function HerbalifeListCard({
   // The pack above stays byte-for-byte the same: no tint, relighting or blur.
   const contactMaskStyle: CSSProperties = {
     ...imageProps.style,
-    backgroundImage: `url("${imageProps.src}")`,
+    backgroundImage: `url("${getMibanImageSource(imageProps.src, "thumbnail")}")`,
   };
   return (
     <article className={`hfl-card${compact ? " hfl-card--compact" : ""}`} data-testid="herbalife-green-card">

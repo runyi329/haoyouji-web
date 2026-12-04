@@ -171,7 +171,7 @@ export default function LimitedBrandProducts() {
                         isDraftPreview={isDraftPreview}
                         activityBadge={showActivityBadge}
                         availabilityNotice={isOffShelf ? <LimitedOffShelfBadge /> : hasInactiveSku ? "部分规格已下架" : undefined}
-                        renderImage={props => <MibanImage {...props} variant="original" priority={imageIndex === 0} />}
+                        renderImage={props => <MibanImage {...props} variant="thumbnail" priority={imageIndex === 0} />}
                       />
                       {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
                     </Link>

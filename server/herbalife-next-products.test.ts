@@ -18,7 +18,7 @@ describe("approved next Herbalife catalog", () => {
       expect(product.status).toBe("on_sale");
       expect(product.publicPreview).toBeUndefined();
       expect(product.checkoutGroupKey).toBe("herbalife-limited");
-      expect(product.card.image).toMatch(/^https:\/\/files\.manuscdn\.com\//);
+      expect(product.card.image).toMatch(/^https:\/\/haoyouji-images-1396946788\.cos\.ap-shanghai\.myqcloud\.com\/miban-shebei\/herbalife\/imported-20261204\//);
       expect(product.orderPolicy.commissionEligible).toBe(false);
       expect(herbalifeListBenefits[product.key].label).toBeTruthy();
       expect(herbalifeListImageBounds[product.key].bounds).toHaveLength(4);

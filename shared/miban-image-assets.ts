@@ -953,6 +953,534 @@ export const mibanImageAssets: Record<string, MibanImageAsset> = {
       }
     }
   },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-0267/pack-42bb5f1ed9.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-0267/pack-42bb5f1ed9.webp",
+    "width": 365,
+    "height": 447,
+    "bytes": 32134,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/9c55370931606d5e7159-365w.webp",
+        "width": 365,
+        "height": 447,
+        "bytes": 23016
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-0267/pack-42bb5f1ed9.webp",
+        "width": 365,
+        "height": 447,
+        "bytes": 32134
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-265ec6cd53.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-265ec6cd53.webp",
+    "width": 1527,
+    "height": 1280,
+    "bytes": 152244,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4a93ba22728db75c328c-400w.webp",
+        "width": 400,
+        "height": 335,
+        "bytes": 23484
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/9337fcacccd21afed1cc-1280w.webp",
+        "width": 1280,
+        "height": 1073,
+        "bytes": 122738
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-335e06580e.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-335e06580e.webp",
+    "width": 322,
+    "height": 618,
+    "bytes": 39834,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/befba871a6549d580f49-322w.webp",
+        "width": 322,
+        "height": 618,
+        "bytes": 26426
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-335e06580e.webp",
+        "width": 322,
+        "height": 618,
+        "bytes": 39834
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-3a5a73476d.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-3a5a73476d.webp",
+    "width": 322,
+    "height": 618,
+    "bytes": 40138,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/92eae20c0caa9955d535-322w.webp",
+        "width": 322,
+        "height": 618,
+        "bytes": 26274
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-3a5a73476d.webp",
+        "width": 322,
+        "height": 618,
+        "bytes": 40138
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-540f9567d2.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-540f9567d2.webp",
+    "width": 321,
+    "height": 618,
+    "bytes": 40468,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/98570fb9a08aecb8add5-321w.webp",
+        "width": 321,
+        "height": 618,
+        "bytes": 28048
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-540f9567d2.webp",
+        "width": 321,
+        "height": 618,
+        "bytes": 40468
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-b876bca484.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-b876bca484.webp",
+    "width": 321,
+    "height": 618,
+    "bytes": 39604,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b7cfa8e43cc862dd6e6c-321w.webp",
+        "width": 321,
+        "height": 618,
+        "bytes": 27850
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-b876bca484.webp",
+        "width": 321,
+        "height": 618,
+        "bytes": 39604
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1324/pack-3e6155a431.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1324/pack-3e6155a431.webp",
+    "width": 242,
+    "height": 459,
+    "bytes": 23902,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/65811ac7fd512638ffa8-242w.webp",
+        "width": 242,
+        "height": 459,
+        "bytes": 17278
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1324/pack-3e6155a431.webp",
+        "width": 242,
+        "height": 459,
+        "bytes": 23902
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1343/pack-d443401270.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1343/pack-d443401270.webp",
+    "width": 166,
+    "height": 308,
+    "bytes": 12100,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/c33c858682573648e630-166w.webp",
+        "width": 166,
+        "height": 308,
+        "bytes": 8626
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1343/pack-d443401270.webp",
+        "width": 166,
+        "height": 308,
+        "bytes": 12100
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1375/pack-53199a1c96.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1375/pack-53199a1c96.webp",
+    "width": 270,
+    "height": 513,
+    "bytes": 28270,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4af7e86ae38d0d96a4f8-270w.webp",
+        "width": 270,
+        "height": 513,
+        "bytes": 20098
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1375/pack-53199a1c96.webp",
+        "width": 270,
+        "height": 513,
+        "bytes": 28270
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-55ab22af10.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-55ab22af10.webp",
+    "width": 1280,
+    "height": 520,
+    "bytes": 52742,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/1e3a331088cbc2deba58-400w.webp",
+        "width": 400,
+        "height": 162,
+        "bytes": 6564
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-55ab22af10.webp",
+        "width": 1280,
+        "height": 520,
+        "bytes": 52742
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-ccc95d20e1.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-ccc95d20e1.webp",
+    "width": 443,
+    "height": 255,
+    "bytes": 19274,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/817029752b3a23425831-400w.webp",
+        "width": 400,
+        "height": 230,
+        "bytes": 10518
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-ccc95d20e1.webp",
+        "width": 443,
+        "height": 255,
+        "bytes": 19274
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-f2bd3cd27f.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-f2bd3cd27f.webp",
+    "width": 422,
+    "height": 520,
+    "bytes": 32982,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b64de0e956268a3a7aae-400w.webp",
+        "width": 400,
+        "height": 493,
+        "bytes": 18426
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-f2bd3cd27f.webp",
+        "width": 422,
+        "height": 520,
+        "bytes": 32982
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1439/pack-ca904d90a6.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1439/pack-ca904d90a6.webp",
+    "width": 541,
+    "height": 1000,
+    "bytes": 103316,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/56e154f5f0d87e919fc2-400w.webp",
+        "width": 400,
+        "height": 739,
+        "bytes": 50756
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1439/pack-ca904d90a6.webp",
+        "width": 541,
+        "height": 1000,
+        "bytes": 103316
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l848/pack-9830b147cc.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l848/pack-9830b147cc.webp",
+    "width": 419,
+    "height": 519,
+    "bytes": 42304,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/d255e5caf4cda3755ac7-400w.webp",
+        "width": 400,
+        "height": 495,
+        "bytes": 24326
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l848/pack-9830b147cc.webp",
+        "width": 419,
+        "height": 519,
+        "bytes": 42304
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l849/pack-df95e61460.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l849/pack-df95e61460.webp",
+    "width": 250,
+    "height": 491,
+    "bytes": 24810,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/dcf6aed0226e009d3670-250w.webp",
+        "width": 250,
+        "height": 491,
+        "bytes": 17824
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l849/pack-df95e61460.webp",
+        "width": 250,
+        "height": 491,
+        "bytes": 24810
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l850/pack-6bb6484aa7.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l850/pack-6bb6484aa7.webp",
+    "width": 307,
+    "height": 568,
+    "bytes": 23220,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/e80d8c9ded4b60f7152b-307w.webp",
+        "width": 307,
+        "height": 568,
+        "bytes": 15778
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l850/pack-6bb6484aa7.webp",
+        "width": 307,
+        "height": 568,
+        "bytes": 23220
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l851/pack-4d43ba29dc.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l851/pack-4d43ba29dc.webp",
+    "width": 160,
+    "height": 296,
+    "bytes": 12358,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/abce0c77eb901e6a35e0-160w.webp",
+        "width": 160,
+        "height": 296,
+        "bytes": 8922
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l851/pack-4d43ba29dc.webp",
+        "width": 160,
+        "height": 296,
+        "bytes": 12358
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l855/pack-937fdbdae7.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l855/pack-937fdbdae7.webp",
+    "width": 270,
+    "height": 581,
+    "bytes": 23176,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/933652a7d2cec8cb4a67-270w.webp",
+        "width": 270,
+        "height": 581,
+        "bytes": 15924
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l855/pack-937fdbdae7.webp",
+        "width": 270,
+        "height": 581,
+        "bytes": 23176
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l857/pack-e47d99bef8.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l857/pack-e47d99bef8.webp",
+    "width": 222,
+    "height": 437,
+    "bytes": 23644,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/56e96c15950f59b2e38b-222w.webp",
+        "width": 222,
+        "height": 437,
+        "bytes": 17148
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l857/pack-e47d99bef8.webp",
+        "width": 222,
+        "height": 437,
+        "bytes": 23644
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l858/pack-d326aeca28.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l858/pack-d326aeca28.webp",
+    "width": 229,
+    "height": 449,
+    "bytes": 23892,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/fe91c7d0aebddccff42c-229w.webp",
+        "width": 229,
+        "height": 449,
+        "bytes": 17170
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l858/pack-d326aeca28.webp",
+        "width": 229,
+        "height": 449,
+        "bytes": 23892
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l859/pack-2276e1d839.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l859/pack-2276e1d839.webp",
+    "width": 311,
+    "height": 604,
+    "bytes": 49670,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/2557cae8d8aadaebeef6-311w.webp",
+        "width": 311,
+        "height": 604,
+        "bytes": 33124
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l859/pack-2276e1d839.webp",
+        "width": 311,
+        "height": 604,
+        "bytes": 49670
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l860/pack-e8561f4830.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l860/pack-e8561f4830.webp",
+    "width": 241,
+    "height": 484,
+    "bytes": 25786,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/fbf74cc2dd1c5ed6e8e1-241w.webp",
+        "width": 241,
+        "height": 484,
+        "bytes": 18554
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l860/pack-e8561f4830.webp",
+        "width": 241,
+        "height": 484,
+        "bytes": 25786
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l862/pack-2f2e846f36.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l862/pack-2f2e846f36.webp",
+    "width": 385,
+    "height": 529,
+    "bytes": 52034,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/6c6926dfc2868d4058f1-385w.webp",
+        "width": 385,
+        "height": 529,
+        "bytes": 34826
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l862/pack-2f2e846f36.webp",
+        "width": 385,
+        "height": 529,
+        "bytes": 52034
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l863/pack-5085ab2a5c.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l863/pack-5085ab2a5c.webp",
+    "width": 255,
+    "height": 244,
+    "bytes": 15214,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/315f069550a012444852-255w.webp",
+        "width": 255,
+        "height": 244,
+        "bytes": 10654
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l863/pack-5085ab2a5c.webp",
+        "width": 255,
+        "height": 244,
+        "bytes": 15214
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l882/pack-76e92dfde0.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l882/pack-76e92dfde0.webp",
+    "width": 350,
+    "height": 536,
+    "bytes": 29174,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/90ebaeb4c1dceaa3dab4-350w.webp",
+        "width": 350,
+        "height": 536,
+        "bytes": 18762
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l882/pack-76e92dfde0.webp",
+        "width": 350,
+        "height": 536,
+        "bytes": 29174
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-probiotic-1829/pack-332d49ab65.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-probiotic-1829/pack-332d49ab65.webp",
+    "width": 1600,
+    "height": 1600,
+    "bytes": 65160,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/19eae0158dbd8cd79584-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 7120
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-protein-400g/pack-4310dde65c.webp": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-protein-400g/pack-4310dde65c.webp",
+    "width": 1600,
+    "height": 1600,
+    "bytes": 88570,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/ded7147a5b3b0d82dc9e-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12704
+      }
+    }
+  },
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v1/aloe-nutrition/product-main.png": {
     "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v1/aloe-nutrition/product-main.png",
     "width": 800,
@@ -2570,6 +3098,1208 @@ export const mibanImageAssets: Record<string, MibanImageAsset> = {
         "width": 750,
         "height": 750,
         "bytes": 48280
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/01.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/01.png",
+    "width": 400,
+    "height": 400,
+    "bytes": 83252,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/210452b3b65e1abdfb98-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 10850
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4e71fa6598a12b4f87fd-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12412
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4e71fa6598a12b4f87fd-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12412
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/02.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/02.png",
+    "width": 400,
+    "height": 400,
+    "bytes": 83252,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4e71fa6598a12b4f87fd-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12412
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4e71fa6598a12b4f87fd-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12412
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/03.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/03.jpg",
+    "width": 400,
+    "height": 400,
+    "bytes": 103775,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/262f81f2b763a23cd53e-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 37446
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/04.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/arginine-taurine-1398/04.jpg",
+    "width": 400,
+    "height": 400,
+    "bytes": 103775,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/262f81f2b763a23cd53e-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 37446
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/01-c19efed09367.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/01-c19efed09367.jpg",
+    "width": 750,
+    "height": 1420,
+    "bytes": 250467,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/c7357dd1a7051634e722-750w.webp",
+        "width": 750,
+        "height": 1420,
+        "bytes": 220470
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/02-abd7a0c13890.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/02-abd7a0c13890.jpg",
+    "width": 750,
+    "height": 1190,
+    "bytes": 125184,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/93b8a94d504261e23f38-750w.webp",
+        "width": 750,
+        "height": 1190,
+        "bytes": 79894
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/03-38b1f71132b3.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/03-38b1f71132b3.jpg",
+    "width": 750,
+    "height": 2878,
+    "bytes": 333909,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/62d658f2b71440b155c1-750w.webp",
+        "width": 750,
+        "height": 2878,
+        "bytes": 235102
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/04-cce3bffc9283.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/04-cce3bffc9283.jpg",
+    "width": 750,
+    "height": 2193,
+    "bytes": 251586,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4032a6dd7d3de5f9fa00-750w.webp",
+        "width": 750,
+        "height": 2193,
+        "bytes": 185362
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/05-7ba335c64f7f.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/05-7ba335c64f7f.jpg",
+    "width": 750,
+    "height": 3212,
+    "bytes": 372679,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/d448151366bf9b017db2-750w.webp",
+        "width": 750,
+        "height": 3212,
+        "bytes": 255998
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/06-18f859aaac39.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/06-18f859aaac39.jpg",
+    "width": 750,
+    "height": 1834,
+    "bytes": 203207,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b3a86eb80118864a8a48-750w.webp",
+        "width": 750,
+        "height": 1834,
+        "bytes": 134182
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/07-88234a06e8ae.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/07-88234a06e8ae.jpg",
+    "width": 750,
+    "height": 1789,
+    "bytes": 301604,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/c63da9c364f4b6b91ce6-750w.webp",
+        "width": 750,
+        "height": 1789,
+        "bytes": 230920
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/08-f53d9b06bdf0.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cleanser-147ml/user-cleanser-20261203/08-f53d9b06bdf0.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 117167,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/146f3db5a3d9f6ac576a-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 6778
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/af4ff03758cd995a1f41-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 13648
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/01.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/01.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 157140,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/072c5f9e07a94947d2cd-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 8838
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/7ebab0613c3a94c6b314-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 21332
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/7ebab0613c3a94c6b314-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 21332
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/02.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/02.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 157140,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/7ebab0613c3a94c6b314-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 21332
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/7ebab0613c3a94c6b314-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 21332
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/03.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/03.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 230886,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/c15f3de33218d5e5bc99-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 122572
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/04.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/cordyceps-1307/04.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 230886,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/c15f3de33218d5e5bc99-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 122572
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/01-159e966b1f5b.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/01-159e966b1f5b.jpg",
+    "width": 750,
+    "height": 1419,
+    "bytes": 158855,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/cc0db0cd0bba990ff640-750w.webp",
+        "width": 750,
+        "height": 1419,
+        "bytes": 100132
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/02-39c269a7ef4d.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/02-39c269a7ef4d.jpg",
+    "width": 750,
+    "height": 1192,
+    "bytes": 136730,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/eee1d1e124025edc4e23-750w.webp",
+        "width": 750,
+        "height": 1192,
+        "bytes": 83102
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/03-7ac4b1eb11d7.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/03-7ac4b1eb11d7.jpg",
+    "width": 750,
+    "height": 2876,
+    "bytes": 351538,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/278392c0ac00d3453469-750w.webp",
+        "width": 750,
+        "height": 2876,
+        "bytes": 247752
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/04-59d2c2720106.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/04-59d2c2720106.jpg",
+    "width": 750,
+    "height": 2407,
+    "bytes": 275117,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/91775abd50592a89a643-750w.webp",
+        "width": 750,
+        "height": 2407,
+        "bytes": 200948
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/05-bdb960533dd6.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/05-bdb960533dd6.jpg",
+    "width": 750,
+    "height": 3009,
+    "bytes": 374008,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/dc4bda6960267744c99c-750w.webp",
+        "width": 750,
+        "height": 3009,
+        "bytes": 258954
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/06-cccea0bf98b5.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/06-cccea0bf98b5.jpg",
+    "width": 750,
+    "height": 1876,
+    "bytes": 237455,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/f9f024175f43bb42e92c-750w.webp",
+        "width": 750,
+        "height": 1876,
+        "bytes": 174690
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/07-ca00d78db75d.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/07-ca00d78db75d.jpg",
+    "width": 750,
+    "height": 2089,
+    "bytes": 354011,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/207474ef26770c649139-750w.webp",
+        "width": 750,
+        "height": 2089,
+        "bytes": 286288
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/08-dae16ee31b07.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/daycream-spf30-50ml/user-daycream-20261203/08-dae16ee31b07.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 177614,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/f5df86a9c729fa7cd2a0-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 10698
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/34a1033baac9664cda8e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 23978
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/01.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/01.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 243707,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/bb4f3ec2df551c253305-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 11416
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b53312eb18abee3bfe3e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 26946
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b53312eb18abee3bfe3e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 26946
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/02.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/02.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 243707,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b53312eb18abee3bfe3e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 26946
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b53312eb18abee3bfe3e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 26946
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/03.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/03.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 687079,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/d2060dbe5a13f6c1ef08-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 170010
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/04.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fiber-1330/04.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 687079,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/d2060dbe5a13f6c1ef08-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 170010
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/01.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/01.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 170789,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/5d9125d8fac70832449e-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 8864
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/91f5a69156e3c248c352-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 21072
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/91f5a69156e3c248c352-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 21072
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/02.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/02.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 170789,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/91f5a69156e3c248c352-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 21072
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/91f5a69156e3c248c352-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 21072
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/03.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/03.jpg",
+    "width": 4912,
+    "height": 4918,
+    "bytes": 1641707,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/066a6e85b7099a6f3624-1280w.webp",
+        "width": 1280,
+        "height": 1282,
+        "bytes": 75024
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/04.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/fish-oil-l879/04.jpg",
+    "width": 4912,
+    "height": 4918,
+    "bytes": 1641707,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/066a6e85b7099a6f3624-1280w.webp",
+        "width": 1280,
+        "height": 1282,
+        "bytes": 75024
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/01.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/01.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 173215,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/324ae5d1c36a71e1e89e-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 9666
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/cc1dbd98e9e54359969a-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 24160
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/02.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/02.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 173215,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/cc1dbd98e9e54359969a-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 24160
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/01-68c0c39ced8a.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/01-68c0c39ced8a.jpg",
+    "width": 1080,
+    "height": 2012,
+    "bytes": 1372130,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/8ebff748ad15554b5017-1080w.webp",
+        "width": 1080,
+        "height": 2012,
+        "bytes": 242144
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/02-9ac4a375911c.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/02-9ac4a375911c.jpg",
+    "width": 1080,
+    "height": 1974,
+    "bytes": 1476291,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/e3491c86498654ff0ad8-1080w.webp",
+        "width": 1080,
+        "height": 1974,
+        "bytes": 290786
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/03-1d3ea6561961.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/03-1d3ea6561961.jpg",
+    "width": 1080,
+    "height": 2095,
+    "bytes": 1269463,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/d121365c324ec2ff15f1-1080w.webp",
+        "width": 1080,
+        "height": 2095,
+        "bytes": 226976
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/04-99446aad0e63.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/04-99446aad0e63.jpg",
+    "width": 1080,
+    "height": 1652,
+    "bytes": 936896,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/95f0c4293adb4807505a-1080w.webp",
+        "width": 1080,
+        "height": 1652,
+        "bytes": 190536
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/05-9f126560163f.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/05-9f126560163f.jpg",
+    "width": 1080,
+    "height": 1638,
+    "bytes": 809662,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/9e182b1ee6f6dd16df33-1080w.webp",
+        "width": 1080,
+        "height": 1638,
+        "bytes": 141472
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/06-6fdf47771d78.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/garden9-1229/user-20261202/06-6fdf47771d78.png",
+    "width": 652,
+    "height": 909,
+    "bytes": 159768,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/97606c426ca25504e6a4-652w.webp",
+        "width": 652,
+        "height": 909,
+        "bytes": 41000
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/01.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/01.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 186552,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/6fb59026f8d1fc59bd72-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 9964
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4c9240c7d13c9c2a4e5e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 23312
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4c9240c7d13c9c2a4e5e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 23312
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/02.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/02.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 186552,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4c9240c7d13c9c2a4e5e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 23312
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4c9240c7d13c9c2a4e5e-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 23312
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/03.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/03.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 737633,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/9670ccf08db352ab9a12-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 242002
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/04.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/left-carnitine-1309/04.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 737633,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/9670ccf08db352ab9a12-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 242002
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/01-520f2ea1cd7a.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/01-520f2ea1cd7a.jpg",
+    "width": 750,
+    "height": 1419,
+    "bytes": 158923,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/f40627ccbf5101ef980f-750w.webp",
+        "width": 750,
+        "height": 1419,
+        "bytes": 97250
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/02-ea468ac52d44.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/02-ea468ac52d44.jpg",
+    "width": 750,
+    "height": 1192,
+    "bytes": 130330,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/ee30938fc0183d0b154a-750w.webp",
+        "width": 750,
+        "height": 1192,
+        "bytes": 80882
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/03-d2df81300ca3.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/03-d2df81300ca3.jpg",
+    "width": 750,
+    "height": 2558,
+    "bytes": 289795,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/6d2ef4b075b7aedf43d6-750w.webp",
+        "width": 750,
+        "height": 2558,
+        "bytes": 204924
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/04-f39fb509e31f.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/04-f39fb509e31f.jpg",
+    "width": 750,
+    "height": 2186,
+    "bytes": 248561,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/cdd34267182f73596314-750w.webp",
+        "width": 750,
+        "height": 2186,
+        "bytes": 174866
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/05-4af219dfe874.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/05-4af219dfe874.jpg",
+    "width": 750,
+    "height": 2848,
+    "bytes": 304001,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/d7fcb6f366de18b28ee1-750w.webp",
+        "width": 750,
+        "height": 2848,
+        "bytes": 206308
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/06-7c0af754b324.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/06-7c0af754b324.jpg",
+    "width": 750,
+    "height": 1851,
+    "bytes": 206834,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/7a7a05c2e3b6182c7d65-750w.webp",
+        "width": 750,
+        "height": 1851,
+        "bytes": 138336
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/07-408b436e322b.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/07-408b436e322b.jpg",
+    "width": 750,
+    "height": 2121,
+    "bytes": 366317,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/056fa41e086200e20d75-750w.webp",
+        "width": 750,
+        "height": 2121,
+        "bytes": 294992
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/08-2e3229cc2aaf.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/niacinamide-30ml/user-niacinamide-20261203/08-2e3229cc2aaf.png",
+    "width": 750,
+    "height": 750,
+    "bytes": 170745,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/0fc50a57e0c17a5bf904-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 7770
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/e25602f209bded3e03dd-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 16236
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/01.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/01.jpg",
+    "width": 2600,
+    "height": 2600,
+    "bytes": 225294,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/ad32a5f9ff796c006337-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 5538
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/bdd1d2e5bcf73dd93471-1280w.webp",
+        "width": 1280,
+        "height": 1280,
+        "bytes": 40896
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/02.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/02.jpg",
+    "width": 2600,
+    "height": 2600,
+    "bytes": 225294,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/bdd1d2e5bcf73dd93471-1280w.webp",
+        "width": 1280,
+        "height": 1280,
+        "bytes": 40896
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/01-7e8619290743.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/01-7e8619290743.jpg",
+    "width": 750,
+    "height": 1275,
+    "bytes": 138312,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/12b596a8eeeb222d144f-750w.webp",
+        "width": 750,
+        "height": 1275,
+        "bytes": 89160
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/02-859ed1a7773c.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/02-859ed1a7773c.jpg",
+    "width": 750,
+    "height": 1414,
+    "bytes": 143531,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b3123eefa865d9a32849-750w.webp",
+        "width": 750,
+        "height": 1414,
+        "bytes": 84820
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/03-1f15b9dc12b8.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/03-1f15b9dc12b8.jpg",
+    "width": 750,
+    "height": 2237,
+    "bytes": 245299,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/a64a3d4651bbad04b94b-750w.webp",
+        "width": 750,
+        "height": 2237,
+        "bytes": 168876
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/04-5360af7ae914.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/04-5360af7ae914.jpg",
+    "width": 750,
+    "height": 2313,
+    "bytes": 225872,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b1a7a490dc6f1755cabc-750w.webp",
+        "width": 750,
+        "height": 2313,
+        "bytes": 149358
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/05-0563441fc287.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/05-0563441fc287.jpg",
+    "width": 750,
+    "height": 2889,
+    "bytes": 251135,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/92fff5f352f5f2262ffc-750w.webp",
+        "width": 750,
+        "height": 2889,
+        "bytes": 160328
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/06-7195ac7ab551.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/06-7195ac7ab551.jpg",
+    "width": 750,
+    "height": 1465,
+    "bytes": 157703,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/925dde6aea96e788728f-750w.webp",
+        "width": 750,
+        "height": 1465,
+        "bytes": 99382
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/07-eefd8ed91bb3.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/07-eefd8ed91bb3.jpg",
+    "width": 750,
+    "height": 1518,
+    "bytes": 131231,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/281dc62248adc39c5aef-750w.webp",
+        "width": 750,
+        "height": 1518,
+        "bytes": 81462
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/08-f77a44cc6011.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/08-f77a44cc6011.jpg",
+    "width": 750,
+    "height": 2347,
+    "bytes": 273813,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/6746f852b59b531c3b26-750w.webp",
+        "width": 750,
+        "height": 2347,
+        "bytes": 192612
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/09-86eac0367b78.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/probiotic-1829/user-probiotic-20261202/09-86eac0367b78.jpg",
+    "width": 750,
+    "height": 937,
+    "bytes": 119048,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/1f226c6cf0c2d9bb1a04-750w.webp",
+        "width": 750,
+        "height": 937,
+        "bytes": 77164
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/01.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/01.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 138956,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/ae061247f2086ed23e2b-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 10060
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b412a10f2d198bc092e0-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 29582
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b412a10f2d198bc092e0-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 29582
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/02.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/02.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 138956,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b412a10f2d198bc092e0-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 29582
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/b412a10f2d198bc092e0-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 29582
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/03.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/03.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 232934,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/69a3059bde1162dd5b19-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 51568
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/04.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/protein-400g/04.jpg",
+    "width": 750,
+    "height": 750,
+    "bytes": 232934,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/69a3059bde1162dd5b19-750w.webp",
+        "width": 750,
+        "height": 750,
+        "bytes": 51568
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/01.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/01.png",
+    "width": 400,
+    "height": 400,
+    "bytes": 81977,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/4754146bb5cebaf86c7e-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 10756
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/89a404566d25c721e103-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12284
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/89a404566d25c721e103-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12284
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/02.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/02.png",
+    "width": 400,
+    "height": 400,
+    "bytes": 81977,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/89a404566d25c721e103-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12284
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/89a404566d25c721e103-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12284
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/03.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/03.jpg",
+    "width": 400,
+    "height": 400,
+    "bytes": 86882,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/da2360c0f66ddeeee96a-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 27942
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/04.jpg": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-b-1345/04.jpg",
+    "width": 400,
+    "height": 400,
+    "bytes": 86882,
+    "variants": {
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/da2360c0f66ddeeee96a-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 27942
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-c/orange.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-c/orange.png",
+    "width": 400,
+    "height": 400,
+    "bytes": 77502,
+    "variants": {
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/e496e83039ef24997015-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12478
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/e496e83039ef24997015-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 12478
+      },
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/84d71c5bf794515f28e6-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 10896
+      }
+    }
+  },
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-c/strawberry.png": {
+    "original": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/v2/vitamin-c/strawberry.png",
+    "width": 400,
+    "height": 400,
+    "bytes": 78983,
+    "variants": {
+      "thumbnail": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/a2a7eeeecab3b3aed2ce-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 10466
+      },
+      "hero": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/d7d9d239d52317021725-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 11706
+      },
+      "poster": {
+        "src": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/optimized-images/v1/d7d9d239d52317021725-400w.webp",
+        "width": 400,
+        "height": 400,
+        "bytes": 11706
       }
     }
   },

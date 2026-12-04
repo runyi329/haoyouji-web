@@ -13,7 +13,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "蛋白混合饮料",
       "subtitle": "Formula 1 · 550克 · 11种口味",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/FRIvVuUkTNyQPOec.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-265ec6cd53.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -28,9 +28,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "口味",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/FRIvVuUkTNyQPOec.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-265ec6cd53.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/FRIvVuUkTNyQPOec.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-265ec6cd53.webp",
       "description": "Formula 1奶昔商品包含本页11种国内口味。中国官网部分口味名称为蛋白混合饮料，其他口味名称为蛋白营养粉；按口味合并选购，不代表各口味配方、注册名称或食用建议完全相同。",
       "usage": "不同口味的配方与食用建议可能不同，请按下方所选口味的官方资料及实物标签使用。",
       "warning": "保健食品不是药物，不能代替药物治疗疾病。各口味适用人群与注意事项以所选口味资料和实物标签为准。",
@@ -161,7 +161,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "黑芝麻口味 · 550克",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/RrtUhwDBBTkCleKM.webp",
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-335e06580e.webp",
         "description": "由大豆分离蛋白为主要原料，添加多种膳食纤维、维生素和矿物质等多种营养素精制而成，帮助您补充营养，达到每日膳食平衡",
         "usage": "将25克（约两勺）蛋白营养粉与240毫升牛奶、豆浆、水或其他饮料混合搅拌后即可享用",
         "warning": "本品含菊粉，每天食用本品不宜超过250克"
@@ -177,7 +177,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "椰子口味 · 550克",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/CkVqmocybQddgEZj.webp",
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-3a5a73476d.webp",
         "description": "由大豆分离蛋白为主要原料，添加多种膳食纤维、维生素和矿物质等多种营养素精制而成，帮助您补充营养，达到每日膳食平衡",
         "usage": "将25克（约2勺）蛋白营养粉与240毫升牛奶、豆浆、水或其他饮料混合搅拌后即可享用",
         "warning": "本品含菊粉，每天食用本品不宜超过250克"
@@ -209,7 +209,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "红豆薏苡仁口味 · 550克",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/VkqthlYYeISLsBVs.webp",
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-b876bca484.webp",
         "description": "由大豆分离蛋白为主要原料，添加多种膳食纤维、维生素和矿物质等多种营养素精制而成，帮助您补充营养，达到每日膳食平衡",
         "usage": "将25克（约2勺）蛋白营养粉（红豆薏苡仁口味）与240毫升牛奶、豆浆、水或其他饮料混合搅拌后即可享用",
         "warning": "本品含菊粉，每天食用本品不宜超过250克"
@@ -225,7 +225,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "抹茶口味 · 550克",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/CbHwmsRzbKunBaRp.webp",
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1316/pack-540f9567d2.webp",
         "description": "蛋白营养粉（抹茶口味）由大豆分离蛋白为主要原料，添加多种膳食纤维、维生素和矿物质等多种营养素精制而成，帮助您补充营养，达到每日膳食平衡。",
         "usage": "将25g（约两勺）蛋白营养粉与240毫升牛奶、豆浆、水或者其他饮料混合搅拌后即可享用；冷热均宜，热饮时，水温建议控制在60℃以下，避免维生素和微量元素的受损。",
         "warning": "本品含菊粉，每天食用本品不宜超过250克。"
@@ -265,7 +265,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "宁悠然蛋白营养粉",
       "subtitle": "550克",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/lFWVRjiSXsKUoeQQ.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l859/pack-2276e1d839.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -280,9 +280,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/lFWVRjiSXsKUoeQQ.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l859/pack-2276e1d839.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/lFWVRjiSXsKUoeQQ.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l859/pack-2276e1d839.webp",
       "description": "本品每瓶添加210克大豆分离蛋白并特别添加2299毫克γ-氨基丁酸（GABA），搭配多种维生素和矿物质",
       "usage": "将25克（约2勺）蛋白营养粉与240毫升牛奶、豆浆、水或其他饮料混合搅拌后即可享用",
       "warning": "本品添加菊粉和γ-氨基丁酸，每天食用本品不宜超过113.6克",
@@ -341,7 +341,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "550克",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/lFWVRjiSXsKUoeQQ.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l859/pack-2276e1d839.webp"
       }
     ],
     "orderPolicy": {
@@ -362,7 +362,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "膳康维睿多种维生素矿物质片",
       "subtitle": "68.4克（90片）",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/kDDrFRBlSlokJqiu.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l858/pack-d326aeca28.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -377,9 +377,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/kDDrFRBlSlokJqiu.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l858/pack-d326aeca28.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/kDDrFRBlSlokJqiu.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l858/pack-d326aeca28.webp",
       "description": "本品精选优质原料，含有多种维生素和矿物质，为您补充身体所需营养。",
       "usage": "每日1次，每次2片，口服。",
       "warning": "1. 保健食品不是药物，不能代替药物治疗疾病。 2. 选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。 3. 请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。 4. 消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -442,7 +442,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "68.4克（90片）",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/kDDrFRBlSlokJqiu.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l858/pack-d326aeca28.webp"
       }
     ],
     "orderPolicy": {
@@ -463,7 +463,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "膳康维姿多种维生素钙镁铁锌硒片",
       "subtitle": "73.44克（90片）",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/ZfHdSyqdFWNcIWkl.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l857/pack-e47d99bef8.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -478,9 +478,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/ZfHdSyqdFWNcIWkl.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l857/pack-e47d99bef8.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/ZfHdSyqdFWNcIWkl.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l857/pack-e47d99bef8.webp",
       "description": "本品精选优质原料，含有多种维生素和矿物质，为您补充身体所需营养。",
       "usage": "每日1次，每次2片，口服。",
       "warning": "1. 保健食品不是药物，不能代替药物治疗疾病。 2. 选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。 3. 请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。 4. 消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -543,7 +543,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "73.44克（90片）",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/ZfHdSyqdFWNcIWkl.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l857/pack-e47d99bef8.webp"
       }
     ],
     "orderPolicy": {
@@ -564,7 +564,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "膳康维健多种维生素钙镁锌硒片",
       "subtitle": "63克（90片）",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/qKAPSzShJtjhECgK.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l849/pack-df95e61460.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -579,9 +579,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/qKAPSzShJtjhECgK.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l849/pack-df95e61460.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/qKAPSzShJtjhECgK.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l849/pack-df95e61460.webp",
       "description": "本品精选优质原料，含有多种维生素和矿物质，为您补充身体所需营养。",
       "usage": "每日1次，每次2片；口服",
       "warning": "1. 保健食品不是药物，不能代替药物治疗疾病。 2. 选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。 3. 请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。 4. 消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -644,7 +644,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "63克（90片）",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/qKAPSzShJtjhECgK.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l849/pack-df95e61460.webp"
       }
     ],
     "orderPolicy": {
@@ -665,7 +665,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "纤维素片",
       "subtitle": "150片",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/PydrUiHlXrsRKbAO.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1375/pack-53199a1c96.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -680,9 +680,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/PydrUiHlXrsRKbAO.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1375/pack-53199a1c96.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/PydrUiHlXrsRKbAO.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1375/pack-53199a1c96.webp",
       "description": "本品是以磷酸氢钙、卵磷脂、碳酸钙、二氧化硅、硬脂酸镁、糊精、麦芽糖糊精、羧甲基纤维素钠、柠檬酸钠、苹果纤维、纤维素、洋槐花、柑橘（桔）纤维、燕麦纤维为主要原料制成的保健食品，经动物实验评价，本品具有改善胃肠道功能（润肠通便）的保健功能。",
       "usage": "每次1-2片，每日3次，饭后即服。",
       "warning": "1.\t保健食品不是药物，不能代替药物治疗疾病。\n2.\t选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。\n3.\t请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。\n4.\t消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -745,7 +745,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "150片",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/PydrUiHlXrsRKbAO.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1375/pack-53199a1c96.webp"
       }
     ],
     "orderPolicy": {
@@ -766,7 +766,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "普莱乐奶昔伴侣",
       "subtitle": "7天装 / 22天装",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/BuLFWQdKQCHqubKs.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-55ab22af10.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -781,9 +781,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/BuLFWQdKQCHqubKs.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-55ab22af10.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/BuLFWQdKQCHqubKs.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-55ab22af10.webp",
       "description": "本品含有萃取自红花油的共轭亚油酸及棕榈油粉末",
       "usage": "每次1勺（约10.6克），每日1次",
       "warning": "本品不适宜怀孕和哺乳期妇女食用。避免儿童误食本品。开封前请摇匀，产品灌装以实际重量为准，并非体积。静置后粉末体积可能会有减小",
@@ -842,7 +842,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "22天装 · 233克",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/lvuKpnCNbCDAVNmZ.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-f2bd3cd27f.webp"
       },
       {
         "id": "cn-1419",
@@ -855,7 +855,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "7天装 · 10.6克×7袋",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/pomqFInRWogIiKfp.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1409/pack-ccc95d20e1.webp"
       }
     ],
     "orderPolicy": {
@@ -876,7 +876,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "葡萄籽灵芝孢子粉胶囊",
       "subtitle": "60粒",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/UDbgAUAGpQfeLxUv.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1343/pack-d443401270.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -891,9 +891,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/UDbgAUAGpQfeLxUv.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1343/pack-d443401270.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/UDbgAUAGpQfeLxUv.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1343/pack-d443401270.webp",
       "description": "本品是以柠檬酸镁、氯化钾、肌醇、葡萄籽提取物、红景天提取物、破壁灵芝孢子粉、香菇粉、二氧化硅、硬脂酸镁为主要原料制成的保健食品，经动物功能和人体试食试验证明，具有抗氧化的保健功能。",
       "usage": "每日2次，每次1粒，以温开水送食。",
       "warning": "1. 保健食品不是药物，不能代替药物治疗疾病。\n2. 本品添加了营养素，与同类营养素同时食用不宜超过推荐量。\n3. 选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。\n4. 请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。\n5. 消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -956,7 +956,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "60粒",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/UDbgAUAGpQfeLxUv.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1343/pack-d443401270.webp"
       }
     ],
     "orderPolicy": {
@@ -977,7 +977,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "智满星DHA藻油软糖",
       "subtitle": "240克（4克×60）",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/BIwoSlikKWFoUGcB.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l862/pack-2f2e846f36.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -992,9 +992,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/BIwoSlikKWFoUGcB.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l862/pack-2f2e846f36.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/BIwoSlikKWFoUGcB.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l862/pack-2f2e846f36.webp",
       "description": "进口来源DHA藻油，采用微囊包埋工艺避免腥味。低糖果味配方，美味易咀嚼，帮助轻松获取DHA。",
       "usage": "咀嚼食用，勿一口吞食",
       "warning": "致敏物提示：本品含有乳制品。温馨提示：本品含有DHA藻油，推荐食用量≤6粒/天。4至6岁儿童需在家长监护下食用。",
@@ -1053,7 +1053,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "240克（4克×60）",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/BIwoSlikKWFoUGcB.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l862/pack-2f2e846f36.webp"
       }
     ],
     "orderPolicy": {
@@ -1074,7 +1074,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "蔓越莓蓝莓越橘胶囊",
       "subtitle": "60粒",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/VUUusgOCSXXfBhYp.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l851/pack-4d43ba29dc.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1089,9 +1089,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/VUUusgOCSXXfBhYp.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l851/pack-4d43ba29dc.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/VUUusgOCSXXfBhYp.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l851/pack-4d43ba29dc.webp",
       "description": "本品是以蔓越莓粉末、越橘提取物、蓝莓粉、碳酸钙、二氧化硅和硬脂酸镁为主要原料制成的保健食品，经动物实验评价，具有增强免疫力的保健功能。",
       "usage": "每日2次，每次1粒，口服。",
       "warning": "1. 保健食品不是药物，不能代替药物治疗疾病。 2. 选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。 3. 请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。 4. 消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -1154,7 +1154,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "60粒",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/VUUusgOCSXXfBhYp.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l851/pack-4d43ba29dc.webp"
       }
     ],
     "orderPolicy": {
@@ -1175,7 +1175,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "膳康维佳儿童维生素咀嚼片",
       "subtitle": "105.3克（90片）",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/FZknMXfGYihBTKTx.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l860/pack-e8561f4830.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1190,9 +1190,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/FZknMXfGYihBTKTx.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l860/pack-e8561f4830.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/FZknMXfGYihBTKTx.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l860/pack-e8561f4830.webp",
       "description": "本品精选优质原料，含有多种维生素和矿物质，为儿童补充身体所需营养。",
       "usage": "每日1次，每次3片，咀嚼食用。",
       "warning": "1. 保健食品不是药物，不能代替药物治疗疾病。 2. 选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。 3. 请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。 4. 消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -1255,7 +1255,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "105.3克（90片） · 详情描述复合水果、香甜菠萝口感，未见可选口味控件",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/FZknMXfGYihBTKTx.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l860/pack-e8561f4830.webp"
       }
     ],
     "orderPolicy": {
@@ -1276,7 +1276,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "血橙胶原蛋白肽粉",
       "subtitle": "210克",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/fyfcIVHWzQdGQkCq.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l848/pack-9830b147cc.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1291,9 +1291,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/fyfcIVHWzQdGQkCq.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l848/pack-9830b147cc.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/fyfcIVHWzQdGQkCq.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l848/pack-9830b147cc.webp",
       "description": "本品由胶原蛋白肽、N-乙酰神经氨酸（燕窝酸*）、血橙粉浓缩汁等精制而成。 * 每份（7克）含有100毫克N-乙酰神经氨酸，该成分又称燕窝酸、唾液酸，是燕窝的主要成分。",
       "usage": "每份7克（约两勺），将每份产品加入240毫升的清水中调匀饮用",
       "warning": "产品中含有鱼类及其制品",
@@ -1348,7 +1348,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "210克 · 血橙口感，未见可选口味控件",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/fyfcIVHWzQdGQkCq.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l848/pack-9830b147cc.webp"
       }
     ],
     "orderPolicy": {
@@ -1369,7 +1369,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "接骨木莓胶原蛋白饮品",
       "subtitle": "300毫升（30毫升×10袋） · 接骨木莓风味",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/GJOpPaUZLVdELBmh.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l863/pack-5085ab2a5c.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1384,9 +1384,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/GJOpPaUZLVdELBmh.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l863/pack-5085ab2a5c.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/GJOpPaUZLVdELBmh.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l863/pack-5085ab2a5c.webp",
       "description": "接骨木莓胶原蛋白饮品优选活性肽鱼胶原蛋白，特别添加接骨木莓浓缩汁，魔芋粉以及酵母抽提物，带来活力明亮每一天。",
       "usage": "饮用前请先摇匀，开袋即饮，冷藏后饮用口感更佳。",
       "warning": "本产品含有胶原蛋白，植物成分和浓缩果汁，如有沉淀或颜色变化为自然现象，请安心饮用。若发现破损或胀袋，请勿饮用。",
@@ -1437,7 +1437,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "300毫升（30毫升×10袋） · 接骨木莓风味",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/GJOpPaUZLVdELBmh.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l863/pack-5085ab2a5c.webp"
       }
     ],
     "orderPolicy": {
@@ -1458,7 +1458,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "大蒜素片",
       "subtitle": "120片",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/DNKKmZHKECJJlLwv.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1324/pack-3e6155a431.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1473,9 +1473,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/DNKKmZHKECJJlLwv.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1324/pack-3e6155a431.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/DNKKmZHKECJJlLwv.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1324/pack-3e6155a431.webp",
       "description": "本品是以大蒜粉、洋葱粉、姜、碳酸钙等为主要原料制成的保健食品，经动物实验评价，本品具有免疫调节的保健功能。",
       "usage": "每次2片，每日2次，饭后即服",
       "warning": "1.\t保健食品不是药物，不能代替药物治疗疾病。\n2.\t选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。\n3.\t请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。\n4.\t消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -1538,7 +1538,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "120片",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/DNKKmZHKECJJlLwv.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1324/pack-3e6155a431.webp"
       }
     ],
     "orderPolicy": {
@@ -1559,7 +1559,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "沛拓燕麦菁华粉",
       "subtitle": "229克/瓶",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/niVfBmDkwuKPZyLY.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-0267/pack-42bb5f1ed9.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1574,9 +1574,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/niVfBmDkwuKPZyLY.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-0267/pack-42bb5f1ed9.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/niVfBmDkwuKPZyLY.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-0267/pack-42bb5f1ed9.webp",
       "description": "沛拓燕麦菁华粉富含燕麦β-葡聚糖，帮助身体补充营养。",
       "usage": "每日推荐食用1次，每次将1勺或2勺（每勺约7.625克）本品与250毫升水、果汁或奶昔混合搅拌后饮用。\n*推荐选购沛拓专用量勺",
       "warning": "燕麦麸中含有燕麦β-葡聚糖，每天食用本品不建议超过3勺（约22.875克）。",
@@ -1631,7 +1631,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "229克/瓶",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/niVfBmDkwuKPZyLY.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-0267/pack-42bb5f1ed9.webp"
       }
     ],
     "orderPolicy": {
@@ -1652,7 +1652,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "多种矿物质维生素D片",
       "subtitle": "120片",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/ngstxKUFKAYDqENc.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1439/pack-ca904d90a6.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1667,9 +1667,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/ngstxKUFKAYDqENc.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1439/pack-ca904d90a6.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/ngstxKUFKAYDqENc.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1439/pack-ca904d90a6.webp",
       "description": "本品是以碳酸钙、碳酸镁、柠檬酸苹果酸钙、硫酸锌、葡萄糖酸铜、硫酸锰、维生素D3为原料制成的保健食品，具有补充多种矿物质、维生素D的保健功能。(新旧包装替换中，新产品名为：多种矿物质维生素D片 )",
       "usage": "每日2次，每次2片，口服",
       "warning": "1.\t保健食品不是药物；不宜超过推荐量或与同类营养素补充剂同时食用。\n2.\t选购保健食品要认清、认准产品包装上的保健食品标志及保健食品批准文号，依据其功能和适宜人群科学选用并按标签、说明书的要求食用。保健食品产品注册信息可在国家市场监督管理总局网站查询。\n3.\t请通过康宝莱营销人员或者康宝莱官方订购渠道选购康宝莱保健食品。康宝莱会随订单提供购货凭证，并在获得开票信息后及时开具电子发票。\n4.\t消费者如对所购买的保健食品有任何问题，请拨打康宝莱（中国）服务热线：400-888-6880（免付长途话费）。",
@@ -1732,7 +1732,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "120片",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/ngstxKUFKAYDqENc.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-1439/pack-ca904d90a6.webp"
       }
     ],
     "orderPolicy": {
@@ -1753,7 +1753,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "悦启力运动能量粉",
       "subtitle": "378克（27克×14）/盒 · 易享装独立包装",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/UocqlghfNWBvAcfs.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l882/pack-76e92dfde0.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1768,9 +1768,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/UocqlghfNWBvAcfs.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l882/pack-76e92dfde0.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/UocqlghfNWBvAcfs.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l882/pack-76e92dfde0.webp",
       "description": "康宝莱悦启力™运动能量粉是传统运动饮料的升级版，可以为您快速补充能量，从而提升运动表现。独立便携包装，细致便利，灵活食用。",
       "usage": "每日1-2次，每次13.5克，用240ml水冲调后食用；运动前：储备营养唤醒活力，运动中：及时补充身体所耗，运动后：帮助快速补充能量。",
       "warning": "请按包装说明使用；特殊健康情况请先咨询专业人士。",
@@ -1829,7 +1829,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "巴西莓口味 · 378克（27克×14）/盒 · 易享装独立包装",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/UocqlghfNWBvAcfs.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l882/pack-76e92dfde0.webp"
       }
     ],
     "orderPolicy": {
@@ -1850,7 +1850,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "运动营养粉",
       "subtitle": "870克/罐",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/JFMevnjHkuSrrbNp.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l850/pack-6bb6484aa7.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1865,9 +1865,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/JFMevnjHkuSrrbNp.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l850/pack-6bb6484aa7.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/JFMevnjHkuSrrbNp.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l850/pack-6bb6484aa7.webp",
       "description": "本品以牛奶蛋白为主要原料，添加多种维生素和矿物质，帮助运动人群补充营养，控制能量摄入，可随时食用，以获得更好的运动表现。",
       "usage": "每次食用前请轻轻摇晃罐体，将每份29克（约2勺）运动营养粉与240毫升水或脱脂牛奶搅拌混匀，\n也可加入水果或冰块制作您专属的运动营养奶昔，每日一次，每次两份。",
       "warning": "致敏物提示：产品中含有乳及乳制品、大豆及其制品",
@@ -1922,7 +1922,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "香草口味 · 870克/罐",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/JFMevnjHkuSrrbNp.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l850/pack-6bb6484aa7.webp"
       }
     ],
     "orderPolicy": {
@@ -1943,7 +1943,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       "title": "机量蛋白粉",
       "subtitle": "1.01千克/罐",
       "highlights": [],
-      "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/vHmCIGCEXWEjvYFU.webp",
+      "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l855/pack-937fdbdae7.webp",
       "theme": {
         "accent": "#427b2d",
         "background": "#f4f7ec"
@@ -1958,9 +1958,9 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
       ],
       "skuSelectionLabel": "规格",
       "heroImages": [
-        "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/vHmCIGCEXWEjvYFU.webp"
+        "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l855/pack-937fdbdae7.webp"
       ],
-      "productImage": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/vHmCIGCEXWEjvYFU.webp",
+      "productImage": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l855/pack-937fdbdae7.webp",
       "description": "本品包含了牛奶蛋白、乳清蛋白、酪蛋白以及胶原蛋白肽，香浓巧克力口味，在锻炼后来一杯，可以及时补充身体所需的蛋白质，从而帮助锻炼后营养补充及运动后恢复。",
       "usage": "每次50.5克（约2勺），用240毫升水冲调后食用。每日一次。",
       "warning": "请按包装说明使用；特殊健康情况请先咨询专业人士。",
@@ -2019,7 +2019,7 @@ export const mibanNextHerbalifeProducts: LimitedProduct[] = [
         "netContentText": "香浓巧克力口味 · 1.01千克/罐",
         "maxPurchaseQty": 10,
         "active": true,
-        "image": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663304753420/vHmCIGCEXWEjvYFU.webp"
+        "image": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/herbalife/imported-20261204/herbalife-next-l855/pack-937fdbdae7.webp"
       }
     ],
     "orderPolicy": {
