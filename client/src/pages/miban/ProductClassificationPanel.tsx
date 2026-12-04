@@ -65,7 +65,9 @@ function buildPreviewProducts(): AdminProduct[] {
       image: item.image,
       autoTags: tags,
       manualTags: tags,
-      modes: { brand: "auto", category: "auto", origin: "auto", use: "auto", price: "auto" },
+      modes: Object.fromEntries(
+        MIBAN_CLASSIFICATION_DIMENSIONS.map(dimension => [dimension.key, "auto"])
+      ) as ClassificationModes,
       effectiveTags: tags,
     };
   });
@@ -429,7 +431,7 @@ function AddDimensionEditor({
   return (
     <div className="rounded-xl border border-orange-100 bg-orange-50/50 p-3">
       <p className="text-[10px] font-semibold text-orange-700">新增分类维度</p>
-      <p className="mt-0.5 text-[9px] leading-4 text-gray-400">维度不限于品牌、品类、产地、用途、价格。比如“功效”“适用人群”“口味”，新增后再添加选项。</p>
+      <p className="mt-0.5 text-[9px] leading-4 text-gray-400">维度不限于品牌、品类、营养成分、产地、用途、价格。比如“功效”“适用人群”“口味”，新增后再添加选项。</p>
       <div className="mt-2 flex gap-1.5">
         <input value={label} onChange={event => setLabel(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") void add(); }}
@@ -492,7 +494,7 @@ export default function ProductClassificationPanel() {
           <ShieldCheck className="h-4 w-4 text-orange-500" />产品分类管理
           <span className="rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-semibold text-orange-600">仅管理员可见</span>
         </h3>
-        <p className="mt-1 text-[10px] leading-5 text-gray-500">每个商品可按任意多维归类：品牌、品类、产地是内置维度，也可以自己新增“功效”“适用人群”“口味”等维度。未设置时系统自动匹配；手动设置后以管理员标签为准。前台只看到归类结果，不会看到后台标签。</p>
+        <p className="mt-1 text-[10px] leading-5 text-gray-500">每个商品可按任意多维归类：品牌、品类、营养成分、产地、用途、价格是内置维度，也可以自己新增“功效”“适用人群”“口味”等维度。未设置时系统自动匹配；手动设置后以管理员标签为准。前台只看到归类结果，不会看到后台标签。</p>
         {preview && (
           <p className="mt-2 rounded-lg bg-white/80 px-2 py-1.5 text-[9px] font-semibold leading-4 text-orange-600">预览模式：归类与选项修改只在本页演示，不会写入数据库。确认界面后再部署。</p>
         )}

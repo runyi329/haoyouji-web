@@ -273,6 +273,7 @@ function filterActiveTags(
 const MOUTAI_AUTO_TAGS: MibanClassificationTags = {
   brand: ["guizhou"],
   category: ["酒水"],
+  nutrition: [],
   origin: ["中国"],
   use: ["送礼", "自用"],
   price: ["1000元以上"],

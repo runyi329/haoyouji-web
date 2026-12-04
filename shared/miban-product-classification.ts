@@ -15,7 +15,7 @@ export type MibanClassificationDimension = {
   options: Array<{ key: string; label: string }>;
 };
 
-/** 当前固定的五个维度；以后新增维度只需在后台选项表和这里同步登记。 */
+/** 系统内置底稿：品牌、品类、营养成分、产地、用途、价格；后台仍可任意新增。 */
 export const MIBAN_CLASSIFICATION_DIMENSIONS: MibanClassificationDimension[] =
   MIBAN_LIMITED_FILTER_GROUPS.map((group, index) => ({
     key: group.key,

@@ -705,13 +705,18 @@ function NutritionCategoryCard({
 function NutritionFilterList({
   selected,
   onSelect,
+  availableKeys,
 }: {
   selected: Partial<Record<MibanLimitedFilterGroupKey, string[]>>;
   onSelect: (value: string) => void;
+  availableKeys?: ReadonlySet<string>;
 }) {
+  const nutrients = availableKeys
+    ? mibanNutrientCollections.filter(nutrient => availableKeys.has(nutrient.key))
+    : mibanNutrientCollections;
   return (
     <div className="mt-2 flex flex-col gap-2">
-      {mibanNutrientCollections.map(nutrient => (
+      {nutrients.map(nutrient => (
         <NutritionCategoryCard
           key={nutrient.key}
           nutrient={nutrient}
@@ -1511,6 +1516,14 @@ export default function LimitedSale() {
   const productMode = filtersActive && !nutritionDirectoryLevel1;
   const productAttention = useMibanProductAttention();
   const classification = useMibanClassification();
+  const nutritionDirectoryKeys = useMemo(() => {
+    const group = classification.groups.find(item => item.key === "nutrition");
+    const options = group?.options ?? mibanNutrientCollections.map(nutrient => ({
+      value: nutrient.key,
+      label: nutrient.title,
+    }));
+    return new Set(options.map(option => option.value));
+  }, [classification.groups]);
   const filteredProducts = useMemo(
     () =>
       productMode
@@ -1630,6 +1643,7 @@ export default function LimitedSale() {
               <NutritionFilterList
                 selected={selectedFilters}
                 onSelect={selectNutritionFromDirectory}
+                availableKeys={nutritionDirectoryKeys}
               />
             </div>
           ) : (

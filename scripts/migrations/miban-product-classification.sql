@@ -71,6 +71,14 @@ INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_k
 INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('category', '日用清洁', '日用清洁', 4, 1, '');
 INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('category', '宠物', '宠物', 5, 1, '');
 INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('category', '生鲜', '生鲜', 6, 1, '');
+INSERT IGNORE INTO miban_product_classification_dimensions (dimension_key, label, sort_order, is_active, updated_by) VALUES ('nutrition', '营养成分', 2, 1, '');
+INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('nutrition', 'protein', '蛋白质', 0, 1, '');
+INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('nutrition', 'fat', '脂肪', 1, 1, '');
+INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('nutrition', 'carbs', '碳水', 2, 1, '');
+INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('nutrition', 'vitamins', '维生素', 3, 1, '');
+INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('nutrition', 'minerals', '矿物质', 4, 1, '');
+INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('nutrition', 'water', '水', 5, 1, '');
+INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('nutrition', 'fiber', '膳食纤维', 6, 1, '');
 INSERT IGNORE INTO miban_product_classification_dimensions (dimension_key, label, sort_order, is_active, updated_by) VALUES ('origin', '产地', 2, 1, '');
 INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('origin', '中国', '中国', 0, 1, '');
 INSERT IGNORE INTO miban_product_classification_options (dimension_key, option_key, label, sort_order, is_active, updated_by) VALUES ('origin', '西班牙', '西班牙', 1, 1, '');

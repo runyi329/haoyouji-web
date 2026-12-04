@@ -134,6 +134,8 @@ describe("米伴限时商品级搜索", () => {
     }
     expect(filterMibanProductSearch("", { nutrition: ["protein"] }, ALL_BRANDS).map(item => item.key))
       .not.toContain("moutai-feitian");
+  });
+
   it("后台手动分类会覆盖自动标签并立即影响筛选与品牌聚合", () => {
     const target = "wangka-granatapet-surf-turf";
     const tags = new Map([

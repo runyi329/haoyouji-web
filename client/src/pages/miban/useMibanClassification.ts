@@ -69,10 +69,11 @@ export function useMibanClassification() {
       .sort((left, right) => left.sortOrder - right.sortOrder)
       .map(dimension => {
       const base = baseGroups.get(dimension.key);
-      const merged = new Map((base?.options ?? []).map(option => [option.value, option] as const));
+      // 已有后台维度时以数据库启用项为准，避免已隐藏的内置选项继续出现在前台。
+      const merged = new Map<string, { value: string; label: string }>();
       dimension.options
         .filter(option => option.isActive)
-        .forEach(option => merged.set(option.key, { value: option.key, label: option.label }));
+        .forEach(option => merged.set(option.key, { value: option.key, label: option.label || option.key }));
       return {
         key: dimension.key,
         label: dimension.label || base?.label || dimension.key,

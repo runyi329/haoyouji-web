@@ -31,7 +31,7 @@ class FakeConnection {
 }
 
 describe("米伴产品分类管理服务", () => {
-  it("幂等创建四张表并写入固定维度与选项种子", async () => {
+  it("幂等创建四张表并写入内置维度与选项种子", async () => {
     const conn = new FakeConnection();
     await ensureClassificationTables(conn);
     const creates = conn.calls.filter(call => call.sql.startsWith("CREATE TABLE IF NOT EXISTS"));
@@ -43,6 +43,8 @@ describe("米伴产品分类管理服务", () => {
     ]);
     expect(conn.calls.some(call => call.sql.includes("INSERT IGNORE INTO miban_product_classification_dimensions"))).toBe(true);
     expect(conn.calls.some(call => call.sql.includes("INSERT IGNORE INTO miban_product_classification_options"))).toBe(true);
+    expect(conn.calls.some(call => call.values?.[0] === "nutrition")).toBe(true);
+    expect(conn.calls.some(call => call.values?.[0] === "nutrition" && call.values?.[1] === "protein")).toBe(true);
     expect(conn.calls.length).toBeGreaterThan(40);
   });
 
