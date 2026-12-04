@@ -2,6 +2,7 @@ import React, { type CSSProperties, type ReactNode } from "react";
 import type { LimitedProduct, LimitedProductSku } from "../../../../shared/miban-limited-products";
 import { herbalifeListImageBounds } from "../../../../shared/herbalife-list-image-bounds";
 import { herbalifeListBenefits } from "../../../../shared/herbalife-list-benefits";
+import { MibanEthereumBadge } from "./MibanEthereumBadge";
 
 /** Shared verbatim by the storefront and script-free preview. No filters touch the product. */
 export const HERBALIFE_LIST_CARD_CSS = `
@@ -32,7 +33,7 @@ export const HERBALIFE_LIST_CARD_CSS = `
 type ImageProps = { src: string; alt: string; className: string; loading: "eager" | "lazy"; style: CSSProperties };
 export function HerbalifeListCard({
   product, sku, priceU, priority = false,
-  availabilityNotice, renderImage, previewBenefitLabels = false,
+  availabilityNotice, renderImage, previewBenefitLabels = false, activityBadge = false,
 }: {
   product: LimitedProduct;
   sku?: LimitedProductSku;
@@ -43,6 +44,7 @@ export function HerbalifeListCard({
   availabilityNotice?: ReactNode;
   renderImage?: (props: ImageProps) => ReactNode;
   previewBenefitLabels?: boolean;
+  activityBadge?: boolean;
 }) {
   const measurement = herbalifeListImageBounds[product.key];
   const benefit = herbalifeListBenefits[product.key];
@@ -80,6 +82,7 @@ export function HerbalifeListCard({
   };
   return (
     <article className="hfl-card" data-testid="herbalife-green-card">
+      {activityBadge && <MibanEthereumBadge />}
       <div className="hfl-picture" data-testid="herbalife-fixed-image">
         {hasSoftGrounding ? <div className="hfl-pack-stage" style={{ width: frameStyle.width }} data-testid="herbalife-soft-grounding">
           <span aria-hidden="true" className="hfl-natural-shadow" data-testid="herbalife-natural-shadow">

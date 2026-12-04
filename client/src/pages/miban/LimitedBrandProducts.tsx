@@ -21,6 +21,7 @@ import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard"
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { prioritizeHerbalifeSkinProducts } from "../../../../shared/miban-herbalife-skin";
 import { useMibanProductAttention } from "./useMibanProductAttention";
+import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -48,6 +49,7 @@ export default function LimitedBrandProducts() {
   const country = getMibanCountryCollection(brandSlug);
   const collectionsQuery = useMibanLimitedCollections();
   const productAttention = useMibanProductAttention();
+  const activityBadge = useMibanAfGiftBadge();
   const { canPreviewInactive, viewerUserId } = collectionsQuery;
   const categoryOffShelf = collectionsQuery.inactiveSlugs.has(brandSlug);
   const { data: availability, isLoading: availabilityLoading } =
@@ -169,6 +171,7 @@ export default function LimitedBrandProducts() {
                       isDraftPreview={isDraftPreview}
                       availabilityNotice={isOffShelf ? <LimitedOffShelfBadge /> : hasInactiveSku ? "部分规格已下架" : undefined}
                       renderImage={props => <MibanImage {...props} variant="original" priority={imageIndex === 0} />}
+                      activityBadge={!isOffShelf && activityBadge.hasProduct(product.key)}
                     />
                     {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
                     <span className="pointer-events-none absolute bottom-2 left-2 z-20 inline-flex h-7 items-center rounded-full bg-black/40 px-2.5 text-[10px] font-medium text-white backdrop-blur-sm">

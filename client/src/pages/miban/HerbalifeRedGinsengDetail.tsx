@@ -25,6 +25,8 @@ import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { getMibanLimitedBrandByName } from "../../../../shared/miban-limited-brand-config";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
+import { MibanEthereumBadge } from "./MibanEthereumBadge";
 import AddressBook from "./AddressBook";
 import { getCities, getDistricts, provinces, withCurrentRegionOption } from "./regionData";
 import { MibanBenefitsQuoteSummary, useMibanBenefitsQuote } from "./useMibanBenefitsQuote";
@@ -166,6 +168,7 @@ export default function HerbalifeRedGinsengDetail() {
   const isCheckoutPage = location.split("?")[0] === checkoutPathBase;
   const catalog = useMibanProductCatalog();
   const currentProduct = catalog.getProduct(productKey);
+  const activityBadge = useMibanAfGiftBadge();
   const localPreviewMode = import.meta.env.DEV;
   const annualPaymentBlocked = isAnnualPlan && localPreviewMode;
   const currentBrand = getMibanLimitedBrandByName(currentProduct?.brand ?? "");
@@ -913,6 +916,9 @@ export default function HerbalifeRedGinsengDetail() {
             </div>
           ))}
         </div>
+        {!isOffShelf && activityBadge.hasProductSku(productKey, selectedSku?.id) && (
+          <MibanEthereumBadge variant="hero" />
+        )}
         {productHeroImages.length > 1 && (
           <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5">
             {productHeroImages.map((image, index) => (

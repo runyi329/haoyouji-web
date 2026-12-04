@@ -4199,6 +4199,15 @@ export const mibanLimitedProductRouter = router({
       }
     }),
 
+  // 商品页活动角标只需知道活动是否开启及参加商品，不公开活动用户。
+  publicAfGiftBadge: publicProcedure.query(async () => {
+    const settings = await readMibanAfGiftSettings();
+    return {
+      enabled: settings.enabled,
+      productKeys: settings.enabled ? settings.productKeys : [],
+    };
+  }),
+
   // 只统计 ingredients 中明确标记为 limited_product 的订单，避免混入普通米伴订单。
   // 按下单创建日（中国时间）归集；已取消订单单列，不能当成有效销售额。
   adminSalesStats: mibanAdminProcedure
