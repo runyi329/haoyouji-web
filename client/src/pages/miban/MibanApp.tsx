@@ -48,6 +48,8 @@ const MidaniangSelectionDetail = lazy(() => import("./MidaniangSelectionDetail")
 const MoutaiFeitianDetail = lazy(() => import("./MoutaiFeitianDetail"));
 const WangkaProductList = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductList })));
 const WangkaProductDetail = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductDetail })));
+const NutritionHub = lazy(() => import("./NutritionSelection").then(module => ({ default: module.NutritionHub })));
+const NutritionDetail = lazy(() => import("./NutritionSelection").then(module => ({ default: module.NutritionDetail })));
 
 const MibanD06RulesPage = lazy(() => import("./miban-architecture-d06-rules-page"));
 const BASE = "/p/proj_hzxm2t";
@@ -129,6 +131,14 @@ function MibanAppContent() {
     return <LimitedProductCartProvider><Suspense fallback={<MibanPageLoading />}><Switch>
       <Route path={`${BASE}/limited/wangka`} component={WangkaProductList} />
       <Route path={`${BASE}/limited/wangka-granatapet-surf-turf`} component={WangkaProductDetail} />
+    </Switch></Suspense></LimitedProductCartProvider>;
+  }
+
+  // 营养精选是非品牌栏目，使用独立总览/详情，不进入品牌商品筛选。
+  if (cleanPath === `${BASE}/limited/nutrition` || cleanPath.startsWith(`${BASE}/limited/nutrition/`)) {
+    return <LimitedProductCartProvider><Suspense fallback={<MibanPageLoading />}><Switch>
+      <Route path={`${BASE}/limited/nutrition`} component={NutritionHub} />
+      <Route path={`${BASE}/limited/nutrition/:nutrientKey`} component={NutritionDetail} />
     </Switch></Suspense></LimitedProductCartProvider>;
   }
 

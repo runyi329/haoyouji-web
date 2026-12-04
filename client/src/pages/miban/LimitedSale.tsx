@@ -4,6 +4,7 @@ import { Check, ChevronRight, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { mtrpc } from "./mibanTrpc";
 import { MibanImage } from "./MibanImage";
+import { NutritionEntryCard } from "./NutritionEntryCard";
 import {
   LimitedCollectionCard,
   isMibanCategoryPreview,
@@ -1330,6 +1331,20 @@ export default function LimitedSale() {
           availableBrandSlugs={availableBrandSlugs}
         />
       </div>
+      <section
+        className="mx-auto w-full max-w-[560px] px-5 pt-6"
+        aria-label="营养精选"
+        data-testid="nutrition-section"
+      >
+        <div className="mb-2 flex items-end justify-between gap-3">
+          <div>
+            <p className="text-[9px] font-semibold tracking-[0.18em] text-[#9c5b3f]">NUTRITION EDIT</p>
+            <h2 className="mt-1 font-serif text-[19px] font-semibold tracking-[0.03em] text-[#2f3a36]">人体七大营养</h2>
+          </div>
+          <span className="pb-0.5 text-[10px] tracking-[0.12em] text-[#a09180]">01 / 07</span>
+        </div>
+        <NutritionEntryCard />
+      </section>
       <section
         className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-4 px-5 pt-6 md:grid-cols-2"
         aria-label={productMode ? "商品搜索结果" : "精选系列"}
