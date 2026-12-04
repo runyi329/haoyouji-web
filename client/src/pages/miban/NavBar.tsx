@@ -1,5 +1,6 @@
 import { MibanImage } from "./MibanImage";
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -449,12 +450,18 @@ export default function NavBar() {
     return location.startsWith(href);
   };
 
-  return (
+  const chrome = (
     <>
       {/* ─── 固定顶部栏 52px ─────────────────────────────────────────── */}
       <header
-        className="fixed top-0 left-0 right-0 z-50 bg-white"
-        style={{ borderBottom: "1px solid #E8E8E8", height: "52px" }}
+        className="fixed top-0 left-0 right-0 z-40 bg-white"
+        data-testid="miban-top-chrome"
+        style={{
+          borderBottom: "1px solid #E8E8E8",
+          height: "52px",
+          transform: "translate3d(0, 0, 0)",
+          willChange: "transform",
+        }}
       >
         <div className="max-w-[480px] mx-auto flex items-center justify-between px-4 h-full gap-1 max-[350px]:px-3">
           {/* Logo + 版本切换 */}
@@ -474,12 +481,15 @@ export default function NavBar() {
         </div>
       </header>
 
-      {/* ─── 固定底部Tab导航 56px ────────────────────────────────────── */}
+      {/* ─── 固定底部Tab导航 64px ────────────────────────────────────── */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-50 bg-white"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white"
+        data-testid="miban-bottom-nav"
         style={{
           borderTop: "1px solid #E8E8E8",
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
+          transform: "translate3d(0, 0, 0)",
+          willChange: "transform",
         }}
       >
         <div className="max-w-[480px] mx-auto flex items-center h-16">
@@ -510,4 +520,8 @@ export default function NavBar() {
       </nav>
     </>
   );
+
+  // 顶部栏和底部 Tab 不放在页面滚动容器内，避免移动端浏览器把 fixed
+  // 元素当成页面内容一起滚动；挂到 body 后始终固定在视口。
+  return typeof document === "undefined" ? chrome : createPortal(chrome, document.body);
 }
