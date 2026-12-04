@@ -4147,6 +4147,8 @@ export const mibanLimitedProductRouter = router({
       if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "精选分类暂不可用" });
       try {
         await assertD08RequestTablesReady(conn as any, ["miban_limited_collection_state"]);
+        // 新频道上线后首次公开读取即补齐行；INSERT IGNORE 不会覆盖管理员已保存的上下架状态。
+        await ensureMibanLimitedCollectionTables(conn as any);
         return {
           viewerUserId: ctx.user?.id ?? null,
           canPreviewInactive,

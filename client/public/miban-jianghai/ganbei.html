@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>干贝瑶柱 · 大粒淡干 · 粤式海味</title>
+<style>
+  @font-face{
+    font-family:"MaShanZheng";
+    src:url("fonts/ma-shan-zheng.woff2") format("woff2");
+    font-weight:400;font-style:normal;font-display:swap;
+  }
+  :root{
+    --ink:#1E3B34;
+    --ink-deep:#102923;
+    --ivory:#F3EAD9;
+    --ivory-soft:#FAF4E8;
+    --gold:#C39A52;
+    --gold-soft:#E3C98F;
+    --red:#A33A2A;
+    --red-deep:#6E241C;
+    --muted:#747266;
+    --line:rgba(195,154,82,.42);
+    --pad:clamp(21px,6.8vw,32px);
+    --serif:"Noto Serif CJK SC","Songti SC","STSong","Noto Serif SC",serif;
+    --sans:"Noto Sans CJK SC","PingFang SC","Noto Sans SC",sans-serif;
+    --brush:"MaShanZheng","Noto Serif CJK SC","Songti SC",serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth;}
+  html,body{background:#CFC3AF;}
+  body{
+    font-family:var(--serif);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  img{display:block;}
+  .page{
+    width:100%;max-width:480px;margin:0 auto;
+    background:var(--ivory);overflow:hidden;position:relative;
+    box-shadow:0 0 60px rgba(0,0,0,.16);
+  }
+  .brush{font-family:var(--brush);font-weight:400;}
+  .serif{font-family:var(--serif);}
+  .sans{font-family:var(--sans);}
+  .paper{
+    background-color:var(--ivory);
+    background-image:url(paper-texture.jpg);
+    background-size:320px;
+    background-blend-mode:soft-light;
+  }
+  .paper-soft{
+    background-color:var(--ivory-soft);
+    background-image:url(paper-texture.jpg);
+    background-size:320px;
+    background-blend-mode:soft-light;
+  }
+  .eyebrow{
+    font-family:var(--sans);
+    font-size:9.5px;letter-spacing:.24em;color:var(--gold);
+    font-weight:600;line-height:1.6;
+  }
+  .eyebrow:before{
+    content:"";display:inline-block;width:16px;height:1px;
+    background:var(--gold);vertical-align:middle;margin-right:8px;
+  }
+  .dark .eyebrow,.dark-eyebrow{color:var(--gold-soft);}
+  .dark .eyebrow:before,.dark-eyebrow:before{background:var(--gold-soft);}
+  .topbar{
+    background:var(--red-deep);color:var(--gold-soft);
+    font-family:var(--sans);font-size:9px;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:9px 14px;border-bottom:1px solid rgba(195,154,82,.4);
+  }
+  .topbar span{letter-spacing:.22em;text-align:center;flex:1;}
+  .topbar a{color:var(--gold-soft);text-decoration:none;font-size:10px;letter-spacing:.08em;min-width:44px;}
+  .topbar a:last-child{text-align:right;}
+
+  /* ---------- 1. 主图 ---------- */
+  .hero{
+    position:relative;height:clamp(560px,148vw,690px);
+    background:var(--ink-deep);overflow:hidden;
+  }
+  .hero>img{
+    width:100%;height:100%;object-fit:cover;object-position:center 56%;
+  }
+  .hero:after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(9,24,20,.9) 0%,rgba(9,24,20,.58) 27%,rgba(9,24,20,.06) 54%,rgba(9,24,20,.35) 78%,rgba(16,41,35,.96) 100%);
+  }
+  .hero-sign{
+    position:absolute;z-index:2;left:0;top:0;bottom:90px;width:30px;
+    background:linear-gradient(180deg,var(--red-deep),var(--red));
+    color:var(--gold-soft);
+    writing-mode:vertical-rl;text-orientation:upright;
+    font-family:var(--brush);font-size:16px;letter-spacing:.28em;
+    display:flex;align-items:center;justify-content:center;
+    border-right:1px solid rgba(195,154,82,.55);
+  }
+  .hero-sign:after{
+    content:"";position:absolute;left:5px;right:5px;top:14px;bottom:14px;
+    border:1px solid rgba(227,201,143,.4);
+  }
+  .hero-copy{
+    position:absolute;z-index:3;left:calc(var(--pad) + 18px);right:calc(var(--pad) + 58px);
+    top:clamp(38px,9vw,52px);color:var(--ivory);
+  }
+  .hero-copy .eyebrow{color:var(--gold-soft);}
+  .hero-copy .eyebrow:before{background:var(--gold-soft);}
+  .hero h1{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(34px,10vw,46px);line-height:1.12;
+    letter-spacing:.03em;margin-top:14px;
+    text-shadow:0 2px 20px rgba(9,24,20,.7);
+  }
+  .hero h1 span{display:block;}
+  .hero .sub{
+    margin-top:15px;font-family:var(--sans);
+    font-size:clamp(11px,3.1vw,12.5px);letter-spacing:.1em;
+    color:rgba(243,234,217,.9);text-shadow:0 1px 14px rgba(9,24,20,.8);
+  }
+  .hero-tag{
+    position:absolute;z-index:5;right:var(--pad);top:0;
+    width:58px;padding:14px 5px 12px;
+    background:var(--ivory-soft);
+    border:1px solid var(--line);border-top:0;
+    text-align:center;color:var(--red);
+    box-shadow:0 12px 26px rgba(0,0,0,.32);
+  }
+  .hero-tag:before{
+    content:"";position:absolute;left:50%;top:6px;
+    width:5px;height:5px;border-radius:50%;
+    background:var(--ivory);border:1px solid var(--gold);
+    transform:translateX(-50%);
+  }
+  .hero-tag:after{
+    content:"";position:absolute;left:50%;top:-20px;
+    width:1px;height:20px;background:var(--gold);
+  }
+  .hero-tag .t1{
+    font-family:var(--brush);font-size:15px;line-height:1.25;
+    margin-top:8px;letter-spacing:.04em;
+  }
+  .hero-tag .t2{
+    font-family:var(--sans);font-size:7.5px;line-height:1.55;
+    margin-top:3px;letter-spacing:.02em;color:var(--ink);
+  }
+  .hero-meta{
+    position:absolute;z-index:3;left:calc(var(--pad) + 18px);right:var(--pad);
+    bottom:clamp(86px,22vw,104px);
+    display:flex;align-items:flex-end;justify-content:space-between;
+    color:var(--ivory);
+  }
+  .hero-meta .line{width:46px;height:1px;background:var(--gold);margin-bottom:9px;}
+  .hero-meta .small{
+    font-family:var(--sans);font-size:clamp(9.5px,2.7vw,10.5px);
+    letter-spacing:.09em;line-height:1.8;
+    color:rgba(243,234,217,.88);text-shadow:0 1px 12px rgba(9,24,20,.95);
+  }
+  .hero-meta .right{
+    text-align:right;font-family:var(--brush);font-size:15px;
+    color:var(--gold-soft);line-height:1.4;letter-spacing:.08em;
+  }
+
+  /* ---------- 商品购买区 ---------- */
+  .buybox{
+    position:relative;z-index:6;
+    margin:-30px var(--pad) 30px;
+    scroll-margin-top:14px;
+    padding:20px 18px 16px;
+    background:var(--ivory-soft);
+    border:1px solid var(--line);
+    border-top:3px solid var(--red);
+    border-radius:20px;
+    box-shadow:0 18px 40px rgba(9,24,20,.28);
+  }
+  .buybox .buy-top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;}
+  .buy-price{display:flex;align-items:baseline;color:var(--red);}
+  .buy-price .yen{font-family:var(--serif);font-size:20px;font-weight:600;}
+  .buy-price b{
+    font-family:var(--serif);font-weight:700;
+    font-size:clamp(38px,11vw,46px);line-height:1;letter-spacing:-.02em;
+  }
+  .buy-price small{
+    font-family:var(--sans);font-size:9.5px;color:var(--muted);
+    margin-left:6px;letter-spacing:.04em;
+  }
+  .buy-stock{
+    font-family:var(--sans);font-size:9px;color:var(--muted);
+    line-height:1.6;text-align:right;
+  }
+  .buy-stock b{display:block;color:var(--red);font-size:10px;font-weight:500;}
+  .buy-label{
+    margin-top:15px;font-family:var(--sans);font-size:9px;
+    letter-spacing:.16em;color:var(--gold);
+  }
+  .buy-specs{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:7px;}
+  .buy-spec{
+    appearance:none;text-align:left;padding:9px 8px 8px;
+    background:#fffaf0;border:1px solid rgba(30,59,52,.18);
+    cursor:pointer;transition:border-color .15s,background .15s;
+  }
+  .buy-spec b{
+    display:block;font-family:var(--brush);font-weight:400;
+    font-size:17px;color:var(--ink);line-height:1.2;
+  }
+  .buy-spec span{
+    display:block;margin-top:3px;font-family:var(--sans);
+    font-size:8px;line-height:1.5;color:var(--muted);
+  }
+  .buy-spec.active{
+    border-color:var(--red);background:rgba(163,58,42,.06);
+    box-shadow:inset 0 0 0 1px var(--red);
+  }
+  .buy-spec.active b{color:var(--red);}
+  .buy-qty{display:flex;align-items:center;gap:10px;margin-top:14px;}
+  .buy-qty>span{font-family:var(--sans);font-size:9.5px;color:var(--muted);}
+  .stepper{display:flex;align-items:center;border:1px solid rgba(30,59,52,.2);}
+  .stepper button{
+    width:30px;height:30px;border:0;background:transparent;
+    font-size:17px;color:var(--ink);cursor:pointer;line-height:1;
+  }
+  .stepper b{
+    width:34px;text-align:center;font-family:var(--sans);
+    font-size:11px;font-weight:500;
+  }
+  .qty-note{margin-left:auto;font-family:var(--sans);font-size:8.5px;color:var(--muted);}
+  .buy-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:15px;}
+  .buy-actions button{
+    height:44px;border:0;font-family:var(--sans);font-size:12.5px;
+    letter-spacing:.08em;cursor:pointer;
+  }
+  .buy-cart{background:transparent;border:1px solid var(--red)!important;color:var(--red);}
+  .buy-now{background:var(--red);color:var(--ivory);}
+  .buy-services{
+    display:flex;justify-content:space-between;gap:6px;
+    margin-top:12px;padding-top:10px;border-top:1px solid rgba(30,59,52,.1);
+  }
+  .buy-services span{
+    display:inline-flex;align-items:center;gap:4px;
+    font-family:var(--sans);font-size:8px;color:var(--muted);letter-spacing:.03em;
+  }
+  .buy-services svg{width:11px;height:11px;stroke:var(--gold);fill:none;stroke-width:1.7;}
+  .buy-hint{margin-top:9px;font-family:var(--sans);font-size:8.5px;line-height:1.6;color:var(--gold);}
+  .buy-demo{margin-top:3px;font-family:var(--sans);font-size:8px;color:rgba(116,114,102,.8);}
+  .toast{
+    position:fixed;z-index:99;left:50%;bottom:26px;transform:translate(-50%,20px);
+    max-width:82vw;padding:10px 16px;background:var(--ink-deep);color:var(--ivory);
+    font-family:var(--sans);font-size:11px;line-height:1.5;letter-spacing:.03em;
+    box-shadow:0 10px 30px rgba(0,0,0,.25);opacity:0;pointer-events:none;
+    transition:opacity .2s,transform .2s;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0);}
+
+  /* ---------- 2. 什么是瑶柱 ---------- */
+  .intro{
+    position:relative;z-index:3;
+    padding:52px var(--pad) 52px;
+  }
+  .intro:before{
+    content:"";position:absolute;left:var(--pad);right:var(--pad);top:14px;
+    height:1px;background:linear-gradient(90deg,rgba(195,154,82,0),var(--line),rgba(195,154,82,0));
+  }
+  .intro h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(30px,8.4vw,36px);line-height:1.25;
+    letter-spacing:.03em;margin-top:10px;
+  }
+  .intro p{
+    margin-top:15px;font-size:clamp(13px,3.55vw,14px);
+    line-height:2.05;color:#3C4841;
+  }
+  .intro .note{
+    margin-top:10px;font-family:var(--sans);font-size:10px;
+    color:var(--muted);letter-spacing:.04em;line-height:1.7;
+  }
+  .mounted-photo{
+    position:relative;margin:28px 0 0;
+    padding:8px;background:var(--ivory-soft);
+    border:1px solid var(--line);
+    box-shadow:0 16px 34px rgba(16,41,35,.12);
+  }
+  .mounted-photo .frame{
+    position:relative;height:clamp(220px,62vw,290px);overflow:hidden;
+    background:var(--ink-deep);
+  }
+  .mounted-photo img{width:100%;height:100%;object-fit:cover;}
+  .mounted-photo .frame:after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(16,41,35,.18),rgba(16,41,35,0) 48%,rgba(16,41,35,.72));
+  }
+  .mounted-photo .caption{
+    position:absolute;z-index:2;left:16px;right:16px;bottom:12px;
+    font-family:var(--sans);font-size:9.5px;letter-spacing:.08em;
+    color:rgba(243,234,217,.9);text-shadow:0 1px 8px rgba(0,0,0,.5);
+  }
+  .mounted-photo .handnote{
+    display:flex;align-items:center;gap:8px;
+    padding:10px 2px 2px;font-family:var(--brush);
+    font-size:14px;color:var(--red);letter-spacing:.06em;
+  }
+  .mounted-photo .handnote i{flex:1;height:1px;background:var(--line);}
+
+  /* ---------- 3. 瑶柱从哪里来 ---------- */
+  .origin{
+    position:relative;background:var(--ink-deep);color:var(--ivory);
+    padding:56px var(--pad) 54px;margin-top:2px;overflow:hidden;
+  }
+  .origin:before{
+    content:"";position:absolute;z-index:5;left:0;right:0;top:-1px;height:15px;
+    background:var(--ivory);pointer-events:none;
+    clip-path:polygon(0 0,100% 0,100% 42%,96.5% 66%,93% 40%,89.5% 62%,86% 36%,82.5% 60%,79% 34%,75.5% 58%,72% 36%,68.5% 62%,65% 38%,61.5% 60%,58% 34%,54.5% 58%,51% 36%,47.5% 62%,44% 38%,40.5% 60%,37% 34%,33.5% 58%,30% 36%,26.5% 62%,23% 38%,19.5% 60%,16% 34%,12.5% 58%,9% 36%,5.5% 60%,2% 40%,0 55%);
+  }
+  .origin-head{position:relative;}
+  .origin-head .eyebrow{color:var(--gold-soft);}
+  .origin-head .eyebrow:before{background:var(--gold-soft);}
+  .origin-head h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(29px,8vw,35px);line-height:1.24;
+    margin-top:9px;letter-spacing:.03em;
+  }
+  .origin-head p{
+    margin-top:10px;font-size:clamp(12px,3.2vw,12.8px);
+    line-height:1.9;color:rgba(243,234,217,.84);
+  }
+  .origin-diagram{
+    position:relative;margin:22px 0 0;
+    padding:17px 16px 14px;
+    background:var(--ivory-soft);
+    border:1px solid var(--line);
+    box-shadow:0 20px 44px rgba(0,0,0,.28);
+    color:var(--ink);
+  }
+  .origin-diagram .diagram-title{
+    font-family:var(--brush);font-size:15px;color:var(--gold);
+    letter-spacing:.12em;text-align:center;
+  }
+  .origin-diagram svg{width:100%;height:auto;display:block;margin-top:4px;}
+  .diagram-legend{
+    margin-top:6px;border-top:1px solid var(--line);
+  }
+  .diagram-legend div{
+    display:flex;gap:10px;align-items:flex-start;
+    padding:9px 0;border-bottom:1px solid rgba(30,59,52,.1);
+  }
+  .diagram-legend div:last-child{border-bottom:0;padding-bottom:0;}
+  .diagram-legend b{
+    flex:0 0 auto;width:26px;font-family:var(--brush);font-weight:400;
+    font-size:14px;color:var(--gold);line-height:1.5;
+  }
+  .diagram-legend span{
+    font-size:10.5px;line-height:1.75;color:#4A554D;
+  }
+  .diagram-legend strong{
+    font-family:var(--brush);font-weight:400;font-size:15px;
+    color:var(--red);letter-spacing:.04em;margin-right:6px;
+  }
+  .diagram-note{
+    margin-top:10px;padding-top:9px;border-top:1px solid rgba(30,59,52,.1);
+    font-family:var(--sans);font-size:8.5px;line-height:1.7;color:var(--muted);
+  }
+  .origin-card{
+    position:relative;z-index:4;margin:18px 0 0;
+    padding:24px 19px 20px;
+    background:var(--ivory-soft);
+    border:1px solid var(--line);
+    box-shadow:0 20px 44px rgba(0,0,0,.28);
+    color:var(--ink);
+  }
+  .origin-card h3{
+    font-family:var(--brush);font-weight:400;
+    font-size:23px;line-height:1.3;letter-spacing:.03em;
+  }
+  .origin-card .lead{
+    margin-top:8px;font-size:12px;line-height:1.85;color:#4A554D;
+  }
+  .origin-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:14px;
+    margin-top:16px;padding-top:14px;border-top:1px solid var(--line);
+  }
+  .origin-grid b{
+    display:block;font-family:var(--brush);font-weight:400;
+    font-size:18px;color:var(--red);letter-spacing:.06em;
+  }
+  .origin-grid p{
+    margin-top:5px;font-size:10.5px;line-height:1.75;color:#5B665E;
+  }
+  .origin-card .fine{
+    margin-top:14px;padding-top:10px;border-top:1px solid rgba(30,59,52,.1);
+    font-family:var(--sans);font-size:9px;line-height:1.7;color:var(--muted);
+  }
+
+  /* ---------- 4. 大中小三档 ---------- */
+  .section{position:relative;padding:56px var(--pad) 0;}
+  .section h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(30px,8.4vw,36px);line-height:1.25;
+    letter-spacing:.03em;margin-top:10px;
+  }
+  .section p{
+    margin-top:15px;font-size:clamp(13px,3.55vw,14px);
+    line-height:2.05;color:#3C4841;
+  }
+  .compare-frame{
+    position:relative;margin:26px calc(-1 * var(--pad)) 0;
+    height:clamp(300px,80vw,380px);overflow:hidden;background:var(--ink-deep);
+  }
+  .compare-frame img{width:100%;height:100%;object-fit:cover;}
+  .compare-frame:after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(16,41,35,.05),rgba(16,41,35,0) 52%,rgba(16,41,35,.88));
+  }
+  .compare-labels{
+    position:absolute;z-index:2;left:var(--pad);right:var(--pad);bottom:50px;
+    display:flex;justify-content:space-between;align-items:flex-end;
+  }
+  .compare-labels span{
+    font-family:var(--sans);font-size:9.5px;letter-spacing:.08em;
+    color:rgba(243,234,217,.78);line-height:1.6;
+    text-shadow:0 1px 8px rgba(0,0,0,.7);
+  }
+  .compare-labels b{
+    display:block;font-family:var(--brush);font-size:17px;
+    color:var(--gold-soft);font-weight:400;letter-spacing:.05em;
+  }
+  .compare-labels .large{text-align:right;}
+  .compare-labels .large b{color:var(--ivory);}
+  .spec-panel{
+    position:relative;z-index:3;margin:-34px var(--pad) 0;
+    display:grid;grid-template-columns:repeat(3,1fr);
+    background:var(--ink);color:var(--ivory);
+    border:1px solid rgba(195,154,82,.35);
+    box-shadow:0 16px 32px rgba(16,41,35,.2);
+  }
+  .spec{
+    padding:17px 4px;text-align:center;
+    border-right:1px solid rgba(195,154,82,.18);
+  }
+  .spec:last-child{border-right:0;}
+  .spec b{
+    display:block;font-family:var(--brush);font-weight:400;
+    font-size:clamp(19px,5.4vw,23px);color:var(--gold-soft);line-height:1.2;
+  }
+  .spec span{
+    display:block;margin-top:5px;font-family:var(--sans);
+    font-size:clamp(8.5px,2.5vw,9.5px);letter-spacing:.06em;
+    color:rgba(243,234,217,.62);line-height:1.55;
+  }
+  .quality-row{
+    display:flex;justify-content:space-between;gap:8px;
+    padding:13px 0;border-bottom:1px solid var(--line);
+  }
+  .quality-row span{
+    flex:1;text-align:center;font-family:var(--sans);
+    font-size:clamp(9.5px,2.7vw,10.5px);letter-spacing:.1em;color:var(--gold);
+  }
+  .quality-row span:before{
+    content:"";display:inline-block;width:4px;height:4px;
+    background:var(--gold);border-radius:50%;margin-right:6px;vertical-align:middle;
+  }
+
+  /* ---------- 5. 加工工艺 ---------- */
+  .craft{position:relative;margin-top:50px;}
+  .craft-photo{
+    position:relative;height:clamp(480px,135vw,560px);
+    overflow:hidden;background:var(--ink-deep);
+  }
+  .craft-photo:before{
+    content:"";position:absolute;z-index:3;left:0;right:0;top:0;height:1px;
+    background:linear-gradient(90deg,rgba(195,154,82,0),rgba(195,154,82,.8),rgba(195,154,82,0));
+  }
+  .craft-photo img{width:100%;height:100%;object-fit:cover;object-position:center 55%;}
+  .craft-photo:after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(16,41,35,.5),rgba(16,41,35,.03) 36%,rgba(16,41,35,.1) 62%,rgba(16,41,35,.94) 100%);
+  }
+  .craft-photo .overlay{
+    position:absolute;z-index:2;left:var(--pad);right:var(--pad);
+    bottom:clamp(64px,16vw,84px);color:var(--ivory);
+  }
+  .craft-photo .overlay .eyebrow{color:var(--gold-soft);}
+  .craft-photo .overlay .eyebrow:before{background:var(--gold-soft);}
+  .craft-photo .overlay .eyebrow{text-shadow:0 1px 3px rgba(16,41,35,.95),0 2px 10px rgba(16,41,35,.8);}
+  .craft-photo .overlay h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(29px,8vw,35px);line-height:1.24;
+    letter-spacing:.03em;margin-top:9px;
+    text-shadow:0 1px 2px rgba(16,41,35,.95),0 4px 18px rgba(16,41,35,.9),0 0 36px rgba(16,41,35,.7);
+  }
+  .craft-photo .overlay p{
+    margin-top:9px;font-size:clamp(12px,3.2vw,12.8px);
+    line-height:1.9;color:rgba(243,234,217,.9);
+    text-shadow:0 1px 2px rgba(16,41,35,.95),0 2px 12px rgba(16,41,35,.85);
+  }
+  .steps{
+    position:relative;z-index:3;margin:-44px var(--pad) 0;
+    padding:26px 19px 30px;
+    background:var(--ivory-soft);
+    border:1px solid var(--line);
+    box-shadow:0 20px 42px rgba(0,0,0,.26);
+  }
+  .steps-head{display:flex;align-items:center;gap:12px;margin-bottom:18px;}
+  .steps-head span{
+    font-family:var(--brush);font-size:18px;letter-spacing:.08em;color:var(--ink);
+  }
+  .steps-head i{flex:1;height:1px;background:var(--line);}
+  .step-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;}
+  .step{border-top:1px solid var(--line);padding-top:11px;}
+  .step b{
+    font-family:var(--brush);font-weight:400;
+    font-size:13px;color:var(--gold);letter-spacing:.08em;
+  }
+  .step h4{font-family:var(--brush);font-size:16px;margin-top:4px;font-weight:400;}
+  .step p{
+    font-size:clamp(10.5px,2.9vw,11px);line-height:1.75;
+    color:#5B665E;margin-top:4px;
+  }
+
+  /* ---------- 6. 怎么挑 ---------- */
+  .choose{
+    position:relative;background:var(--ink-deep);color:var(--ivory);
+    padding:56px var(--pad) 0;margin-top:2px;overflow:hidden;
+  }
+  .choose-photo{
+    position:relative;margin:22px calc(-1 * var(--pad)) 0;
+    height:clamp(560px,152vw,660px);overflow:hidden;background:var(--ink-deep);
+  }
+  .choose-photo>img{width:100%;height:100%;object-fit:cover;object-position:center 50%;}
+  .choose-photo:before{
+    content:"";position:absolute;inset:0;z-index:1;
+    background:linear-gradient(180deg,rgba(16,41,35,.95) 0%,rgba(16,41,35,.58) 27%,rgba(16,41,35,.1) 46%,rgba(16,41,35,.05) 64%,rgba(16,41,35,.9) 100%);
+  }
+  .choose-head{
+    position:absolute;z-index:3;left:var(--pad);right:var(--pad);
+    top:26px;
+  }
+  .choose-head .eyebrow{color:var(--gold-soft);}
+  .choose-head .eyebrow:before{background:var(--gold-soft);}
+  .choose-head h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(30px,8.4vw,36px);line-height:1.22;
+    letter-spacing:.03em;margin-top:8px;
+  }
+  .choose-head .sub{
+    margin-top:7px;font-family:var(--sans);
+    font-size:clamp(8.5px,2.5vw,9.5px);letter-spacing:.12em;
+    color:rgba(227,201,143,.82);
+  }
+  .callout{
+    position:absolute;z-index:3;width:38%;
+    font-family:var(--sans);font-size:8.5px;line-height:1.55;
+    color:rgba(243,234,217,.82);letter-spacing:.02em;
+    text-shadow:0 1px 4px rgba(0,0,0,.95),0 0 12px rgba(0,0,0,.75);
+  }
+  .callout b{
+    display:block;font-family:var(--brush);font-weight:400;
+    font-size:clamp(17px,4.8vw,20px);line-height:1.2;
+    color:var(--gold-soft);letter-spacing:.06em;
+  }
+  .callout em{display:block;font-style:normal;margin-top:2px;}
+  .callout:before{
+    content:"";position:absolute;width:44px;height:1px;
+    background:linear-gradient(90deg,rgba(227,201,143,.85),rgba(227,201,143,.05));
+  }
+  .callout:after{
+    content:"";position:absolute;width:5px;height:5px;border-radius:50%;
+    background:var(--gold-soft);box-shadow:0 0 0 4px rgba(227,201,143,.16);
+  }
+  .callout.tl{left:var(--pad);top:clamp(176px,45vw,208px);}
+  .callout.tl:before{right:-46px;bottom:9px;transform:rotate(26deg);transform-origin:left center;}
+  .callout.tl:after{right:-50px;bottom:5px;}
+  .callout.tr{right:var(--pad);top:clamp(176px,45vw,208px);text-align:right;}
+  .callout.tr:before{left:-46px;bottom:9px;transform:rotate(-26deg);transform-origin:right center;background:linear-gradient(270deg,rgba(227,201,143,.85),rgba(227,201,143,.05));}
+  .callout.tr:after{left:-50px;bottom:5px;}
+  .callout.bl{left:var(--pad);bottom:clamp(108px,28vw,128px);}
+  .callout.bl:before{right:-46px;top:9px;transform:rotate(-26deg);transform-origin:left center;}
+  .callout.bl:after{right:-50px;top:5px;}
+  .callout.br{right:var(--pad);bottom:clamp(108px,28vw,128px);text-align:right;}
+  .callout.br:before{left:-46px;top:9px;transform:rotate(26deg);transform-origin:right center;background:linear-gradient(270deg,rgba(227,201,143,.85),rgba(227,201,143,.05));}
+  .callout.br:after{left:-50px;top:5px;}
+  .choose-card{
+    position:relative;z-index:4;margin:-40px 0 0;
+    padding:24px 19px 20px;background:var(--ivory-soft);color:var(--ink);
+    border:1px solid var(--line);box-shadow:0 20px 44px rgba(0,0,0,.3);
+  }
+  .choose-card h3{
+    font-family:var(--brush);font-weight:400;
+    font-size:25px;line-height:1.25;letter-spacing:.03em;
+  }
+  .choose-card .lead{
+    margin-top:7px;font-family:var(--brush);font-size:16px;
+    color:var(--red);letter-spacing:.04em;
+  }
+  .choose-card p{
+    margin-top:9px;font-size:12px;line-height:1.9;color:#4A554D;
+  }
+  .checks{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px;}
+  .checks span{
+    display:inline-flex;align-items:center;gap:5px;
+    border:1px solid var(--line);padding:5px 8px;
+    font-family:var(--sans);font-size:9px;letter-spacing:.06em;color:var(--red);
+  }
+  .checks svg{width:11px;height:11px;stroke:var(--gold);fill:none;stroke-width:2;}
+
+  .colors{padding:46px var(--pad) 48px;}
+  .colors h3{
+    font-family:var(--brush);font-weight:400;
+    font-size:26px;line-height:1.28;letter-spacing:.03em;
+  }
+  .colors .lead{
+    margin-top:7px;font-size:12px;line-height:1.85;color:rgba(243,234,217,.72);
+  }
+  .grade-row{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:18px;}
+  .grade{text-align:center;}
+  .grade .circle{
+    position:relative;width:100%;aspect-ratio:1;border-radius:50%;
+    overflow:hidden;background-color:#D8C9B4;
+    border:1px solid rgba(195,154,82,.45);
+    box-shadow:inset 0 0 0 5px rgba(250,244,232,.62);
+  }
+  .grade .circle img{width:100%;height:100%;object-fit:cover;display:block;}
+  .grade.good .circle{
+    border:2px solid var(--gold);
+    box-shadow:0 0 0 4px rgba(195,154,82,.14),inset 0 0 0 5px rgba(250,244,232,.62);
+  }
+  .grade b{
+    display:block;font-family:var(--brush);font-weight:400;
+    font-size:17px;margin-top:9px;line-height:1.2;
+  }
+  .grade span{
+    display:block;font-family:var(--sans);font-size:8.5px;
+    color:var(--muted);line-height:1.5;margin-top:2px;
+  }
+  .pull{
+    margin:24px 0 0;padding:17px 17px;
+    border-left:2px solid var(--gold);
+    background:rgba(195,154,82,.08);
+    font-size:12px;line-height:1.9;color:#3C4841;
+  }
+  .colors .pull{
+    border-left-color:var(--gold-soft);
+    background:rgba(243,234,217,.06);
+    color:rgba(243,234,217,.82);
+  }
+  .sense-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:16px;
+    margin-top:20px;
+  }
+  .sense{border-top:1px solid var(--line);padding-top:13px;}
+  .sense svg{width:20px;height:20px;stroke:var(--gold);fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;}
+  .sense b{
+    display:block;font-family:var(--brush);font-weight:400;
+    font-size:18px;margin-top:7px;line-height:1.2;
+  }
+  .sense p{font-size:10.5px;line-height:1.8;color:#5B665E;margin-top:3px;}
+  .colors .sense b{color:var(--gold-soft);}
+  .colors .sense p{color:rgba(243,234,217,.7);}
+  .colors .sense svg{stroke:var(--gold-soft);}
+
+  /* ---------- 7. 怎么泡发 ---------- */
+  .soak{position:relative;padding:56px var(--pad) 0;}
+  .soak h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(30px,8.4vw,36px);line-height:1.25;
+    letter-spacing:.03em;margin-top:10px;
+  }
+  .soak>.lead{
+    margin-top:14px;font-size:13px;line-height:2;color:#3C4841;
+  }
+  .soak-layout{position:relative;margin-top:22px;}
+  .soak-layout:before{
+    content:"泡发";position:absolute;left:0;top:18px;
+    writing-mode:vertical-rl;text-orientation:upright;
+    font-family:var(--brush);font-size:22px;letter-spacing:.16em;
+    color:var(--gold);opacity:.85;line-height:1;
+  }
+  .soak-layout:after{
+    content:"";position:absolute;left:12px;top:150px;
+    width:1px;height:112px;background:var(--line);
+  }
+  .soak-photo{
+    position:relative;width:80%;margin-left:auto;
+    height:clamp(360px,100vw,440px);overflow:hidden;
+    border:1px solid var(--line);background:var(--ink-deep);
+  }
+  .soak-photo img{width:100%;height:100%;object-fit:cover;}
+  .soak-photo:after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(16,41,35,.12),rgba(16,41,35,0) 55%,rgba(243,234,217,.92) 100%);
+  }
+  .soak-card{
+    position:relative;z-index:3;margin:-76px 0 0;
+    width:84%;padding:22px 18px 18px;
+    background:var(--ivory-soft);
+    border:1px solid var(--line);
+    box-shadow:0 18px 38px rgba(16,41,35,.16);
+  }
+  .soak-card h3{
+    font-family:var(--brush);font-weight:400;
+    font-size:21px;line-height:1.25;letter-spacing:.03em;
+  }
+  .soak-step{
+    display:flex;gap:10px;padding:9px 0;
+    border-bottom:1px solid rgba(30,59,52,.1);
+  }
+  .soak-step:last-child{border-bottom:0;padding-bottom:0;}
+  .soak-step b{
+    flex:0 0 auto;width:24px;font-family:var(--brush);font-weight:400;
+    font-size:15px;color:var(--gold);line-height:1.5;
+  }
+  .soak-step p{
+    font-size:11.5px;line-height:1.7;color:#4A554D;margin:0;
+  }
+  .soak-note{
+    margin-top:14px;font-family:var(--sans);font-size:9.5px;
+    line-height:1.7;color:var(--muted);
+  }
+
+  /* ---------- 8. 怎么吃 ---------- */
+  .recipes{position:relative;padding:56px var(--pad) 0;}
+  .recipes h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(30px,8.4vw,36px);line-height:1.25;
+    letter-spacing:.03em;margin-top:10px;
+  }
+  .recipes .lead{
+    margin-top:13px;font-size:13px;line-height:1.95;color:#4A554D;
+  }
+  .recipe{
+    margin-top:22px;background:var(--ivory-soft);
+    border:1px solid var(--line);overflow:hidden;
+    box-shadow:0 16px 34px rgba(16,41,35,.1);
+  }
+  .recipe.featured{
+    margin-top:24px;background:var(--ink);color:var(--ivory);
+    border-color:rgba(195,154,82,.35);
+    box-shadow:0 20px 42px rgba(16,41,35,.2);
+  }
+  .recipe img{width:100%;height:clamp(190px,54vw,230px);object-fit:cover;}
+  .recipe.featured img{height:clamp(230px,64vw,300px);}
+  .recipe .body{padding:18px 17px 19px;}
+  .recipe .tag{
+    font-family:var(--sans);font-size:9px;letter-spacing:.14em;color:var(--gold);
+  }
+  .recipe.featured .tag{color:var(--gold-soft);}
+  .recipe .body h3{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(20px,5.4vw,23px);margin-top:5px;line-height:1.25;
+  }
+  .recipe .body p{
+    font-size:clamp(11.5px,3.1vw,12px);line-height:1.9;
+    color:#4A554D;margin-top:7px;
+  }
+  .recipe.featured .body p{color:rgba(243,234,217,.8);}
+  .dose{
+    margin-top:9px;font-family:var(--sans);font-size:9.5px;
+    letter-spacing:.03em;color:var(--gold-soft);
+  }
+  .mini-steps{display:flex;flex-wrap:wrap;gap:5px;margin-top:11px;}
+  .mini-steps span{
+    font-family:var(--sans);font-size:9px;letter-spacing:.04em;
+    color:var(--gold-soft);border:1px solid rgba(195,154,82,.3);padding:4px 7px;
+  }
+  .recipe-variant{
+    margin-top:11px;padding-top:9px;border-top:1px solid rgba(195,154,82,.22);
+    font-size:11px;line-height:1.8;color:rgba(243,234,217,.65);
+  }
+  .recipe-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;
+  }
+  .recipe-grid .recipe{margin-top:0;}
+  .recipe-grid .recipe img{height:clamp(130px,36vw,170px);}
+  .recipe-grid .recipe .body{padding:13px 12px 15px;}
+  .recipe-grid .recipe h3{font-size:clamp(17px,4.6vw,19px);}
+  .recipe-grid .recipe p{font-size:clamp(10px,2.8vw,10.8px);line-height:1.8;}
+  .recipe .fit{
+    display:inline-block;margin-top:9px;padding:3px 7px;
+    font-family:var(--sans);font-size:8.5px;letter-spacing:.08em;
+    color:var(--red);border:1px solid rgba(163,58,42,.3);
+    background:rgba(163,58,42,.04);
+  }
+  .recipe.featured .fit{
+    color:var(--gold-soft);border-color:rgba(227,201,143,.35);
+    background:rgba(227,201,143,.06);
+  }
+  .recipe-grid .recipe .fit{margin-top:7px;font-size:8px;padding:2px 6px;}
+  .recipe-note{
+    margin-top:16px;padding:10px 0 0 11px;
+    border-left:2px solid var(--gold);
+    font-size:10.5px;line-height:1.85;color:var(--muted);
+  }
+  .cook-card{
+    position:relative;margin-top:18px;padding:20px 18px 16px;
+    background:var(--ivory-soft);border:1px solid var(--line);
+    box-shadow:0 16px 34px rgba(16,41,35,.1);
+  }
+  .cook-card h3{
+    font-family:var(--brush);font-weight:400;
+    font-size:21px;line-height:1.25;letter-spacing:.03em;
+  }
+  .cook-card .cook-lead{
+    margin-top:6px;font-size:11.5px;line-height:1.8;color:#4A554D;
+  }
+  .cook-tip{
+    display:flex;gap:10px;padding:10px 0;
+    border-bottom:1px solid rgba(30,59,52,.1);
+  }
+  .cook-tip:last-of-type{border-bottom:0;padding-bottom:0;}
+  .cook-tip b{
+    flex:0 0 38px;font-family:var(--brush);font-weight:400;
+    font-size:15px;color:var(--red);line-height:1.5;
+  }
+  .cook-tip p{font-size:11.5px;line-height:1.75;color:#4A554D;margin:0;}
+
+  /* ---------- 9. 营养 ---------- */
+  .nutrition{
+    position:relative;background:var(--ink);color:var(--ivory);
+    padding:56px var(--pad) 50px;margin-top:2px;
+    border-top:3px solid var(--red);
+  }
+  .nutrition .eyebrow{color:var(--gold-soft);}
+  .nutrition .eyebrow:before{background:var(--gold-soft);}
+  .nutrition h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(30px,8.4vw,36px);line-height:1.25;
+    letter-spacing:.03em;margin-top:10px;
+  }
+  .nutrition p{
+    margin-top:14px;font-size:clamp(12.5px,3.4vw,13.5px);
+    line-height:2;color:rgba(243,234,217,.82);
+  }
+  .nutri-hero{
+    display:flex;align-items:flex-end;gap:12px;margin-top:20px;
+    padding-bottom:14px;border-bottom:1px solid rgba(227,201,143,.25);
+  }
+  .nutri-hero b{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(58px,17vw,72px);line-height:.85;
+    color:var(--gold-soft);letter-spacing:-.02em;
+  }
+  .nutri-hero b small{font-size:.36em;margin-left:2px;}
+  .nutri-hero span{
+    font-family:var(--sans);font-size:10px;line-height:1.6;
+    color:rgba(243,234,217,.65);letter-spacing:.05em;padding-bottom:6px;
+  }
+  .compare-bars{margin-top:16px;}
+  .compare-bars .row{
+    display:grid;grid-template-columns:58px 1fr 54px;
+    align-items:center;gap:9px;margin-top:9px;
+  }
+  .compare-bars .name{
+    font-family:var(--sans);font-size:9.5px;color:rgba(243,234,217,.75);
+  }
+  .compare-bars .track{height:7px;background:rgba(243,234,217,.1);overflow:hidden;}
+  .compare-bars .track i{display:block;height:100%;background:var(--gold-soft);}
+  .compare-bars .row.muted .track i{background:rgba(243,234,217,.35);}
+  .compare-bars .val{
+    font-family:var(--sans);font-size:9.5px;color:var(--gold-soft);text-align:right;
+  }
+  .compare-bars .cap{
+    margin-top:8px;font-family:var(--sans);font-size:8.5px;
+    color:rgba(243,234,217,.45);line-height:1.6;
+  }
+  .nutri-group{margin-top:18px;}
+  .nutri-group h4{
+    font-family:var(--brush);font-weight:400;font-size:15px;
+    color:var(--gold-soft);letter-spacing:.1em;padding-bottom:6px;
+    border-bottom:1px solid rgba(227,201,143,.25);
+  }
+  .nutri-rows{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;}
+  .nutri-row{
+    display:flex;justify-content:space-between;align-items:baseline;gap:6px;
+    padding:7px 0;border-bottom:1px dotted rgba(227,201,143,.18);
+  }
+  .nutri-row span{
+    font-family:var(--sans);font-size:9px;color:rgba(243,234,217,.6);
+  }
+  .nutri-row b{
+    font-family:var(--sans);font-weight:500;font-size:10.5px;
+    color:var(--ivory);white-space:nowrap;
+  }
+  .nutri-row b small{font-size:8px;color:rgba(243,234,217,.5);margin-left:1px;}
+  .serving{
+    margin-top:20px;padding:15px 14px;
+    border:1px solid rgba(227,201,143,.28);background:rgba(227,201,143,.06);
+  }
+  .serving b{
+    font-family:var(--brush);font-weight:400;font-size:16px;
+    color:var(--gold-soft);
+  }
+  .serving p{
+    margin-top:5px;font-size:10.5px;line-height:1.8;
+    color:rgba(243,234,217,.75);
+  }
+  .nutri-grid{
+    display:grid;grid-template-columns:repeat(3,1fr);
+    margin-top:22px;
+    border-top:1px solid rgba(227,201,143,.28);
+    border-bottom:1px solid rgba(227,201,143,.28);
+  }
+  .nutri-grid div{
+    padding:17px 4px;text-align:center;
+    border-right:1px solid rgba(227,201,143,.18);
+  }
+  .nutri-grid div:last-child{border-right:0;}
+  .nutri-grid b{
+    display:block;font-family:var(--brush);font-weight:400;
+    font-size:clamp(26px,7.4vw,32px);color:var(--gold-soft);line-height:1.1;
+  }
+  .nutri-grid span{
+    display:block;margin-top:5px;font-family:var(--sans);
+    font-size:clamp(8.5px,2.5vw,9.5px);color:rgba(243,234,217,.65);letter-spacing:.06em;
+  }
+  .nutrition .bless{
+    margin-top:16px;font-family:var(--brush);font-size:17px;
+    color:var(--gold-soft);letter-spacing:.1em;
+  }
+  .nutrition .note{
+    margin-top:8px;font-family:var(--sans);font-size:9px;
+    color:rgba(243,234,217,.5);line-height:1.7;
+  }
+
+  /* ---------- 10. 规格与发货 ---------- */
+  .shipping{position:relative;padding:56px var(--pad) 48px;}
+  .shipping h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(30px,8.4vw,36px);line-height:1.25;
+    letter-spacing:.03em;margin-top:10px;
+  }
+  .shipping>.lead{
+    margin-top:14px;font-size:13px;line-height:2;color:#3C4841;
+  }
+  .origin-story{
+    position:relative;margin:24px 0 0;padding:17px 16px;
+    background:rgba(195,154,82,.07);
+    border:1px solid var(--line);
+  }
+  .origin-story .coord{
+    font-family:var(--sans);font-size:8.5px;letter-spacing:.2em;color:var(--gold);
+  }
+  .origin-story p{
+    margin-top:7px;font-size:11.5px;line-height:1.9;color:#4A554D;
+  }
+  .label-card{
+    position:relative;z-index:2;margin:22px 0 0;
+    padding:22px 17px;
+    background:var(--ivory-soft);
+    border:1px solid var(--line);
+    display:grid;grid-template-columns:1fr 1fr;gap:10px 15px;
+    box-shadow:0 18px 38px rgba(16,41,35,.1);
+  }
+  .label-card div{
+    border-bottom:1px solid rgba(30,59,52,.1);
+    padding-bottom:8px;min-width:0;
+  }
+  .label-card div.wide{grid-column:1/-1;}
+  .label-card span{
+    display:block;font-family:var(--sans);font-size:8.5px;
+    letter-spacing:.12em;color:var(--gold);
+  }
+  .label-card b{
+    display:block;font-size:clamp(11.5px,3.1vw,12px);
+    margin-top:3px;font-weight:600;line-height:1.6;
+  }
+  .shipping-note{
+    margin-top:14px;font-family:var(--sans);font-size:9px;
+    line-height:1.8;color:var(--muted);
+  }
+
+  /* ---------- 11. 购买 ---------- */
+  .cta{
+    background:var(--ink-deep);color:var(--ivory);
+    padding:56px var(--pad) 42px;text-align:center;margin-top:2px;
+  }
+  .cta-tag{
+    position:relative;display:inline-block;
+    padding:9px 14px 8px;background:var(--ivory-soft);
+    color:var(--red);font-family:var(--brush);font-size:15px;
+    line-height:1.3;letter-spacing:.08em;
+    box-shadow:0 8px 18px rgba(0,0,0,.22);
+  }
+  .cta-tag:before{
+    content:"";position:absolute;top:5px;left:50%;
+    width:4px;height:4px;border-radius:50%;
+    background:var(--ivory);border:1px solid var(--gold);
+    transform:translateX(-50%);
+  }
+  .cta-tag:after{
+    content:"";position:absolute;top:-16px;left:50%;
+    width:1px;height:16px;background:var(--gold);
+  }
+  .cta h2{
+    font-family:var(--brush);font-weight:400;
+    font-size:clamp(26px,7.2vw,31px);line-height:1.3;
+    letter-spacing:.03em;margin-top:18px;
+  }
+  .cta .price{
+    font-family:var(--brush);font-size:clamp(36px,10vw,44px);
+    color:var(--gold-soft);margin-top:14px;line-height:1.1;
+  }
+  .cta .price small{
+    font-family:var(--sans);font-size:clamp(9.5px,2.6vw,11px);
+    color:rgba(243,234,217,.6);
+  }
+  .cta .btn{
+    display:block;margin:24px auto 0;width:min(230px,82%);padding:14px 0;
+    background:var(--gold);color:var(--ink-deep);
+    font-family:var(--sans);font-size:13px;font-weight:700;letter-spacing:.14em;
+  }
+  .cta a.btn{text-decoration:none;}
+  .cta .fine{
+    margin-top:16px;font-family:var(--sans);font-size:9px;
+    line-height:1.8;color:rgba(243,234,217,.45);
+  }
+  .foot{
+    background:var(--ink-deep);color:rgba(243,234,217,.35);
+    font-family:var(--sans);font-size:9px;text-align:center;
+    padding:0 20px 24px;line-height:1.8;
+  }
+
+  @media (max-width:360px){
+    .recipe-grid{grid-template-columns:1fr;}
+    .recipe-grid .recipe img{height:clamp(180px,52vw,220px);}
+    .label-card{grid-template-columns:1fr;}
+    .label-card div.wide{grid-column:auto;}
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <div class="topbar"><a href="/p/proj_hzxm2t/limited/jianghai">‹ 返回</a><span>海味铺 · 干贝瑶柱</span><a href="/p/proj_hzxm2t/limited/jianghai">购物袋</a></div>
+
+  <section class="hero">
+    <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/hero-oldshop.jpg" alt="老海味铺竹匾里的大粒干贝瑶柱">
+    <div class="hero-sign brush">海味</div>
+    <div class="hero-copy">
+      <div class="eyebrow">DRIED SCALLOP · 北部湾</div>
+      <h1><span>海味铺里，</span><span>只挑好瑶柱</span></h1>
+      <div class="sub">干贝瑶柱 · 大中小三档 · 广西北海</div>
+    </div>
+    <div class="hero-tag">
+      <div class="t1">渔民自晒</div>
+      <div class="t2">滋补营养佳品</div>
+    </div>
+    <div class="hero-meta">
+      <div>
+        <div class="line"></div>
+        <div class="small">广西北海 · 北部湾<br>150g/份 · 三种规格</div>
+      </div>
+      <div class="right">淡干<br>不糖干</div>
+    </div>
+  </section>
+
+  <section class="buybox" id="buy">
+    <div class="buy-top">
+      <div class="buy-price"><span class="yen">¥</span><b>100</b><small>/ 150g</small></div>
+      <div class="buy-stock"><b>三种规格同价</b>库存 1000 件 · 每单限购 10 件</div>
+    </div>
+    <div class="buy-label">选择规格</div>
+    <div class="buy-specs">
+      <button class="buy-spec active" data-spec="大粒 40-60 头/斤"><b>大粒</b><span>40-60 头/斤</span></button>
+      <button class="buy-spec" data-spec="中粒 80-120 头/斤"><b>中粒</b><span>80-120 头/斤</span></button>
+      <button class="buy-spec" data-spec="小粒 200-500 头/斤"><b>小粒</b><span>200-500 头/斤</span></button>
+    </div>
+    <div class="buy-qty">
+      <span>数量</span>
+      <div class="stepper"><button id="qtyMinus" aria-label="减少">−</button><b id="qtyValue">1</b><button id="qtyPlus" aria-label="增加">+</button></div>
+      <span class="qty-note">库存 1000 件</span>
+    </div>
+    <div class="buy-actions">
+      <button class="buy-cart" id="buyCart">加入购物车</button>
+      <button class="buy-now" id="buyNow">立即购买</button>
+    </div>
+    <div class="buy-services">
+      <span><svg viewBox="0 0 24 24"><path d="M14 18V6a1 1 0 0 0-1-1H2a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/><path d="M14 9h4l4 4v4a1 1 0 0 1-1 1h-1"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>顺丰包邮</span>
+      <span><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>7 天无理由</span>
+      <span><svg viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>食品级密封</span>
+    </div>
+    <div class="buy-hint" id="buyHint">已选：大粒 40-60 头/斤 · 150g，¥100 × 1</div>
+    <div class="buy-demo">图片为原料与吃法示意，包装以实际发货为准；规格以实际称重为准。</div>
+  </section>
+
+  <section class="choose">
+    <div class="eyebrow">01 · 怎么挑</div>
+    <div class="choose-photo">
+      <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/detail-01.jpg" alt="大粒干贝瑶柱的品质特写">
+      <div class="choose-head">
+        <div class="eyebrow">GOOD DRIED SCALLOP</div>
+        <h2>好干贝，<br>认准这几点</h2>
+        <div class="sub">无污染水域 · 新鲜捕捞 · 手工挑选 · 天然淡晒</div>
+      </div>
+
+      <div class="callout tl">
+        <b>鲜香甘爽</b>
+        <em>海味香，不刺鼻</em>
+      </div>
+      <div class="callout tr">
+        <b>肉丝分明</b>
+        <em>掰开见丝，不散</em>
+      </div>
+      <div class="callout bl">
+        <b>个大饱满</b>
+        <em>短圆柱，肚胀</em>
+      </div>
+      <div class="callout br">
+        <b>色泽自然</b>
+        <em>淡黄到浅棕，有光</em>
+      </div>
+    </div>
+
+    <div class="choose-card">
+      <h3>黄金干度</h3>
+      <div class="lead">淡干不油腻，干爽鲜香</div>
+      <p>抓一把，手上不留油；掰开，肉丝能见；闻一闻，是海味香，不是氨味。干度够了，煲粥才不腥，蒸蛋才不塌。</p>
+      <div class="checks">
+        <span><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>不糖干</span>
+        <span><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>不染色</span>
+        <span><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>不加防腐剂</span>
+      </div>
+    </div>
+
+    <div class="colors">
+      <h3>颜色，是最直观的一眼</h3>
+      <div class="lead">不是越白越好，也不是越黄越好。自然金黄、有光泽，才是晒足日头的颜色。</div>
+      <div class="grade-row">
+        <div class="grade">
+          <div class="circle"><img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/grade-white.jpg" alt="惨白瑶柱"></div>
+          <b>惨白</b>
+          <span>漂白或陈货</span>
+        </div>
+        <div class="grade center good">
+          <div class="circle"><img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/grade-gold.jpg" alt="自然金黄瑶柱"></div>
+          <b>自然金黄</b>
+          <span>本品</span>
+        </div>
+        <div class="grade right">
+          <div class="circle"><img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/grade-dark.jpg" alt="焦褐瑶柱"></div>
+          <b>焦褐</b>
+          <span>过干或陈货</span>
+        </div>
+      </div>
+      <div class="pull">“表面有一层薄薄的白粉，是风干时盐分析出的盐霜，不是霉；如果有绿毛、黑斑、黏手，就不能要。”</div>
+      <div class="sense-grid">
+        <div class="sense">
+          <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+          <b>摸手感</b>
+          <p>干爽、坚硬、不粘手；捏一下，能回弹。</p>
+        </div>
+        <div class="sense">
+          <svg viewBox="0 0 24 24"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 1.3 0 1.9-.5 2.5-1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 1.3 0 1.9-.5 2.5-1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 1.3 0 1.9-.5 2.5-1"/></svg>
+          <b>闻香味</b>
+          <p>海味香、微咸；刺鼻氨味、酸味不要。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="nutrition">
+    <div class="eyebrow">02 · 营养</div>
+    <h2>每 100g，<br>一半以上是蛋白质</h2>
+    <p>干贝是浓缩的贝肉：鲜贝柱晒到三成重，蛋白质、钾、磷、硒跟着浓缩。按干重算，它的蛋白质比鸡蛋、鸡胸肉都高，脂肪却很低。</p>
+    <div class="nutri-hero">
+      <b>55.6<small>g</small></b>
+      <span>蛋白质 / 每 100g 干贝<br>约是同样重量鸡蛋的 4 倍</span>
+    </div>
+    <div class="nutri-grid">
+      <div><b>264</b><span>kcal 热量</span></div>
+      <div><b>2.4</b><span>g 脂肪</span></div>
+      <div><b>969</b><span>mg 钾</span></div>
+    </div>
+    <div class="compare-bars">
+      <div class="row"><span class="name">干贝</span><div class="track"><i style="width:100%"></i></div><span class="val">55.6g</span></div>
+      <div class="row muted"><span class="name">鸡胸肉</span><div class="track"><i style="width:43%"></i></div><span class="val">约 24g</span></div>
+      <div class="row muted"><span class="name">鸡蛋</span><div class="track"><i style="width:24%"></i></div><span class="val">约 13g</span></div>
+      <div class="cap">按同样 100g 可食部比较；干贝为干品，鸡蛋、鸡胸肉为鲜品。</div>
+    </div>
+    <div class="nutri-group">
+      <h4>一般成分 · 每 100g</h4>
+      <div class="nutri-rows">
+        <div class="nutri-row"><span>水分</span><b>27.4<small>g</small></b></div>
+        <div class="nutri-row"><span>能量</span><b>264<small>kcal</small></b></div>
+        <div class="nutri-row"><span>蛋白质</span><b>55.6<small>g</small></b></div>
+        <div class="nutri-row"><span>脂肪</span><b>2.4<small>g</small></b></div>
+        <div class="nutri-row"><span>碳水化合物</span><b>5.1<small>g</small></b></div>
+        <div class="nutri-row"><span>胆固醇</span><b>348<small>mg</small></b></div>
+      </div>
+    </div>
+    <div class="nutri-group">
+      <h4>矿物质</h4>
+      <div class="nutri-rows">
+        <div class="nutri-row"><span>钙</span><b>77<small>mg</small></b></div>
+        <div class="nutri-row"><span>磷</span><b>504<small>mg</small></b></div>
+        <div class="nutri-row"><span>钾</span><b>969<small>mg</small></b></div>
+        <div class="nutri-row"><span>钠</span><b>306.4<small>mg</small></b></div>
+        <div class="nutri-row"><span>镁</span><b>106<small>mg</small></b></div>
+        <div class="nutri-row"><span>铁</span><b>5.6<small>mg</small></b></div>
+        <div class="nutri-row"><span>锌</span><b>5.05<small>mg</small></b></div>
+        <div class="nutri-row"><span>硒</span><b>76.35<small>μg</small></b></div>
+      </div>
+    </div>
+    <div class="nutri-group">
+      <h4>维生素</h4>
+      <div class="nutri-rows">
+        <div class="nutri-row"><span>维生素 A</span><b>11<small>μg</small></b></div>
+        <div class="nutri-row"><span>维生素 E</span><b>1.53<small>mg</small></b></div>
+        <div class="nutri-row"><span>维生素 B2</span><b>0.21<small>mg</small></b></div>
+        <div class="nutri-row"><span>烟酸</span><b>2.5<small>mg</small></b></div>
+      </div>
+    </div>
+    <div class="serving">
+      <b>一次吃多少</b>
+      <p>一锅粥放 4-6 粒，约 40-60g，就有 22-33g 蛋白质，够一家人分。干贝本身带咸味，调味先尝再加盐。</p>
+    </div>
+    <div class="bless">渔民自晒，滋补营养佳品</div>
+    <div class="note">数据来源：中国食物成分表，扇贝（干）/干贝，编号 12-4-112，每 100g 可食部；数值因产地、品种、干度不同会有差异。本品为食品，不作功效宣传。</div>
+  </section>
+
+  <section class="recipes paper">
+    <div class="eyebrow">03 · 怎么吃</div>
+    <h2>一桌瑶柱菜，<br>从粥到宴客</h2>
+    <div class="lead">广州人叫它瑶柱。茶楼的一碗粥、酒楼的一碟扒豆苗、家里的一盘蒸蛋，都靠它提鲜。下面这些菜，食材简单，鲜味不简单。</div>
+
+    <div class="recipe featured">
+      <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/detail-03.jpg" alt="干贝鲜虾粥">
+      <div class="body">
+        <div class="tag">CONGEE · 先学这一碗</div>
+        <h3>干贝鲜虾粥</h3>
+        <p>大米先泡 30 分钟；干贝温水泡 30 分钟，撕成丝；鲜虾去壳开背。水开下米，煮到米开花，下干贝丝、姜片，小火 10 分钟，再下鲜虾煮 2 分钟，撒葱花，少许盐。</p>
+        <div class="dose">干贝 4-6 粒 · 大米 80g · 鲜虾 6 只 · 水 1L</div>
+        <div class="mini-steps">
+          <span>泡米</span><span>泡干贝</span><span>煮到米开花</span><span>下干贝</span><span>下鲜虾</span><span>小火 2 分钟</span>
+        </div>
+        <div class="recipe-variant">不加虾，就是一碗清甜的干贝粥；加虾，就是干贝鲜虾粥。整粒放也可以，口感更满足。</div>
+        <div class="fit">适合全家 · 早餐或宵夜</div>
+      </div>
+    </div>
+
+    <div class="recipe-grid">
+      <div class="recipe">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/recipe-steamed-egg.jpg" alt="瑶柱蒸蛋">
+        <div class="body">
+          <div class="tag">STEAMED EGG</div>
+          <h3>瑶柱蒸蛋</h3>
+          <p>蛋液过筛，用泡发水代水，蒸得像布丁；瑶柱丝鲜甜，拌饭能吃一碗。</p>
+          <div class="fit">嫩滑 · 小孩老人</div>
+        </div>
+      </div>
+      <div class="recipe">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/detail-08.jpg" alt="瑶柱扒豆苗">
+        <div class="body">
+          <div class="tag">BANQUET · 广州酒楼</div>
+          <h3>瑶柱扒豆苗</h3>
+          <p>豆苗清甜，瑶柱丝勾薄芡，鲜味挂在菜叶上。酒楼常点，家里也能做。</p>
+          <div class="fit">宴客 · 清鲜</div>
+        </div>
+      </div>
+      <div class="recipe">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/recipe-braised-radish.jpg" alt="瑶柱焖萝卜">
+        <div class="body">
+          <div class="tag">BRAISED · 家常</div>
+          <h3>瑶柱焖萝卜</h3>
+          <p>萝卜吸饱瑶柱汁，比肉还甜；冬天一锅，暖胃又下饭。</p>
+          <div class="fit">吸汁 · 下饭</div>
+        </div>
+      </div>
+      <div class="recipe">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/recipe-steamed-pork.jpg" alt="瑶柱蒸肉饼">
+        <div class="body">
+          <div class="tag">STEAMED PORK · 下饭</div>
+          <h3>瑶柱蒸肉饼</h3>
+          <p>肉饼拌入瑶柱丝，蒸出来的汁拌饭，小孩最爱。</p>
+          <div class="fit">下饭 · 小孩</div>
+        </div>
+      </div>
+      <div class="recipe">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/recipe-fried-rice.jpg" alt="瑶柱蛋白炒饭">
+        <div class="body">
+          <div class="tag">FRIED RICE · 镬气</div>
+          <h3>瑶柱蛋白炒饭</h3>
+          <p>隔夜饭加蛋清、瑶柱丝，大火快炒，粒粒分明。</p>
+          <div class="fit">带饭 · 镬气</div>
+        </div>
+      </div>
+      <div class="recipe">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/recipe-baby-cabbage.jpg" alt="瑶柱粉丝蒸娃娃菜">
+        <div class="body">
+          <div class="tag">STEAMED · 一锅蒸</div>
+          <h3>瑶柱粉丝娃娃菜</h3>
+          <p>粉丝垫底，娃娃菜铺面，蒜蓉和瑶柱一起蒸，清甜不腻。</p>
+          <div class="fit">清淡 · 一锅蒸</div>
+        </div>
+      </div>
+      <div class="recipe">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/recipe-chicken-soup.jpg" alt="瑶柱炖鸡汤">
+        <div class="body">
+          <div class="tag">SOUP · 老火汤</div>
+          <h3>瑶柱炖鸡汤</h3>
+          <p>整粒瑶柱和鸡块慢炖，汤清味厚，不用放味精。</p>
+          <div class="fit">老火汤 · 全家</div>
+        </div>
+      </div>
+      <div class="recipe">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/recipe-soup.jpg" alt="瑶柱冬瓜汤">
+        <div class="body">
+          <div class="tag">SOUP · 夏天</div>
+          <h3>瑶柱冬瓜汤</h3>
+          <p>冬瓜煮到透明，瑶柱鲜甜，夏天一碗，清清爽爽。</p>
+          <div class="fit">消暑 · 清汤</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="recipe-note">老广的酒楼还有一道“玉环瑶柱甫”：白萝卜切环，酿进整粒瑶柱，蒸透后淋瑶柱芡。萝卜清甜，瑶柱鲜，是宴席上的体面菜。</div>
+  </section>
+
+  <section class="intro paper">
+    <div class="eyebrow">04 · 什么是瑶柱</div>
+    <h2>一只扇贝，<br>只留一块肉</h2>
+    <p>瑶柱是扇贝的闭壳肌。一只扇贝只取这一块，晒干后体积缩到鲜贝的三成，所以大粒的瑶柱一直不便宜。广东人叫它瑶柱，煲汤、蒸蛋、煮粥，都靠它提鲜。</p>
+    <div class="note">海八珍之一，也是老海味铺里最见功夫的一味。</div>
+
+    <div class="mounted-photo">
+      <div class="frame">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/detail-02.jpg" alt="干贝瑶柱特写">
+        <div class="caption">自然金黄 · 放射状纹理 · 干爽不粘手</div>
+      </div>
+      <div class="handnote"><i></i>这一把，是晒足日头的颜色<i></i></div>
+    </div>
+  </section>
+
+  <section class="origin">
+    <div class="origin-head">
+      <div class="eyebrow">05 · 瑶柱从哪里来</div>
+      <h2>好瑶柱，<br>先从海里来</h2>
+      <p>北海的扇贝，长在北部湾的浅海。渔民清早出海，回港开壳、去裙边，只取中间那块白肉。扇贝不止一种，这一块肉，才是瑶柱。</p>
+    </div>
+
+    <div class="origin-diagram">
+      <div class="diagram-title">一只扇贝，只有一块瑶柱</div>
+      <svg viewBox="0 0 320 220" role="img" aria-label="扇贝结构示意图">
+        <defs>
+          <linearGradient id="shellGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#F7F0DE"/>
+            <stop offset="1" stop-color="#E9DDC3"/>
+          </linearGradient>
+        </defs>
+        <path d="M160 186 C 150 185 142 182 136 177 C 116 166 98 150 86 130 C 68 102 70 72 90 58 C 110 44 134 38 160 38 C 186 38 210 44 230 58 C 250 72 252 102 234 130 C 222 150 204 166 184 177 C 178 182 170 185 160 186 Z" fill="url(#shellGrad)" stroke="#B08A4F" stroke-width="1.6"/>
+        <path d="M136 177 C 128 178 122 175 120 168 C 126 170 132 172 138 172 Z" fill="#E9DDC3" stroke="#B08A4F" stroke-width="1.2"/>
+        <path d="M184 177 C 192 178 198 175 200 168 C 194 170 188 172 182 172 Z" fill="#E9DDC3" stroke="#B08A4F" stroke-width="1.2"/>
+        <g stroke="#C9A96A" stroke-width="1" opacity=".65">
+          <line x1="160" y1="180" x2="86" y2="60"/>
+          <line x1="160" y1="180" x2="102" y2="50"/>
+          <line x1="160" y1="180" x2="120" y2="43"/>
+          <line x1="160" y1="180" x2="140" y2="39"/>
+          <line x1="160" y1="180" x2="160" y2="38"/>
+          <line x1="160" y1="180" x2="180" y2="39"/>
+          <line x1="160" y1="180" x2="200" y2="43"/>
+          <line x1="160" y1="180" x2="218" y2="50"/>
+          <line x1="160" y1="180" x2="234" y2="60"/>
+        </g>
+        <path d="M160 174 C 152 173 146 170 140 166 C 122 156 106 142 96 124 C 80 100 82 76 98 64 C 116 51 138 46 160 46 C 182 46 204 51 222 64 C 238 76 240 100 224 124 C 214 142 198 156 180 166 C 174 170 168 173 160 174 Z" fill="none" stroke="#B4553F" stroke-width="1.4" stroke-dasharray="4 4" opacity=".85"/>
+        <ellipse cx="160" cy="124" rx="27" ry="25" fill="#FBF7EC" stroke="#B08A4F" stroke-width="1.4"/>
+        <ellipse cx="160" cy="124" rx="18" ry="16" fill="none" stroke="#D8C39A" stroke-width="1"/>
+        <g font-family="serif" font-size="11" text-anchor="middle">
+          <circle cx="70" cy="92" r="9" fill="#9E3B2E"/><text x="70" y="96" fill="#fff">1</text>
+          <circle cx="160" cy="124" r="9" fill="#9E3B2E"/><text x="160" y="128" fill="#fff">2</text>
+          <circle cx="226" cy="144" r="9" fill="#9E3B2E"/><text x="226" y="148" fill="#fff">3</text>
+        </g>
+        <text x="160" y="207" text-anchor="middle" font-size="9" fill="#7B7263" letter-spacing="2">结构示意 · 不代表具体品种</text>
+      </svg>
+      <div class="diagram-legend">
+        <div><b>①</b><span><strong>贝壳</strong>两片壳，靠闭壳肌开合</span></div>
+        <div><b>②</b><span><strong>闭壳肌</strong>这块白肉晒干，才是瑶柱</span></div>
+        <div><b>③</b><span><strong>裙边</strong>开壳后去掉，只留贝柱</span></div>
+      </div>
+      <div class="diagram-note">北海的扇贝不止一种：暖水的华贵栉孔扇贝、北方的栉孔扇贝、冷水里个头大的虾夷扇贝，都有拿来做干贝的。品种不同，粒头、纤维和甜味也不一样；本品具体品种，以原料批次为准。</div>
+    </div>
+
+    <div class="origin-card">
+      <h3>海里长的，还是挂养的？</h3>
+      <div class="lead">北部湾的扇贝，有野生，也有挂养。野生长得慢、产量少；挂养规格稳、供应足。我们优先收野生海区、当天开壳的货。</div>
+      <div class="origin-grid">
+        <div>
+          <b>野生</b>
+          <p>自然海区生长，生长周期长，产量少；要有捕捞证明。</p>
+        </div>
+        <div>
+          <b>挂养</b>
+          <p>北部湾主流方式，海里挂养，规格稳定，全年有货。</p>
+        </div>
+      </div>
+      <div class="fine">野生、挂养和具体品种，以实际批次和供应商证明为准。页面不拿一种扇贝，替所有批次的货说话。</div>
+    </div>
+  </section>
+
+  <section class="section paper">
+    <div class="eyebrow">06 · 大中小三档</div>
+    <h2>大粒小粒，<br>各有吃法</h2>
+    <p>干贝按头数分档，各有各的用法。大粒 40-60 头/斤，整粒蒸蛋、煲粥，吃的是肉感；中粒撕成丝，炒饭、扒豆苗，鲜味挂得住；小粒 200-500 头/斤，煲汤、熬粥底，提鲜最划算。我们做大中小多个规格，不拿一个规格替所有人说话。</p>
+
+    <div class="compare-frame">
+      <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/small-vs-large.jpg" alt="小粒瑶柱与大粒瑶柱对比">
+      <div class="compare-labels">
+        <span>小粒<b>200-500 头</b></span>
+        <span class="large">大粒<b>40-60 头</b></span>
+      </div>
+    </div>
+    <div class="spec-panel">
+      <div class="spec"><b>大粒</b><span>40-60 头<br>整粒吃</span></div>
+      <div class="spec"><b>中粒</b><span>撕丝用<br>炒饭扒菜</span></div>
+      <div class="spec"><b>小粒</b><span>200-500 头<br>煲汤提鲜</span></div>
+    </div>
+    <div class="quality-row">
+      <span>不混级</span>
+      <span>不碎贝</span>
+      <span>不糖干</span>
+    </div>
+  </section>
+
+  <section class="craft">
+    <div class="craft-photo">
+      <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/detail-06.jpg" alt="北部湾瑶柱晒场">
+      <div class="overlay">
+        <div class="eyebrow">07 · 加工工艺</div>
+        <h2>海水煮，海风吹，<br>慢慢晒</h2>
+        <p>捕捞、开壳、取柱、海水煮、上匾晒、分级。煮柱不超过 3 分钟，晒足 5-7 天，水分控制在 8%-12%。当天开壳，当天上匾，不隔夜。</p>
+      </div>
+    </div>
+    <div class="steps paper-soft">
+      <div class="steps-head"><span>老师傅的六步</span><i></i></div>
+      <div class="step-grid">
+        <div class="step"><b>01</b><h4>选料</h4><p>北部湾扇贝，当天到港，当天加工。</p></div>
+        <div class="step"><b>02</b><h4>开壳</h4><p>只取闭壳肌，刀口避开贝柱，不做碎贝。</p></div>
+        <div class="step"><b>03</b><h4>海水煮</h4><p>海水煮柱，不加盐也鲜；淡水煮则加 3% 盐。</p></div>
+        <div class="step"><b>04</b><h4>上匾晒</h4><p>海边晒场，晒 5-7 天，水分降到 8%-12%。</p></div>
+        <div class="step"><b>05</b><h4>分级</h4><p>按头数分档，40-60 头单独装，不混级。</p></div>
+        <div class="step"><b>06</b><h4>密封</h4><p>避光防潮；开封后密封冷藏，2 周内吃完。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="soak paper">
+    <div class="eyebrow">08 · 泡发与烹饪</div>
+    <h2>先泡发，<br>再下锅</h2>
+    <div class="lead">干贝不是越泡越久越好。冲洗、温水半小时、去筋留水，几步就够；下锅前再按菜式决定整粒还是撕丝。</div>
+    <div class="soak-layout">
+      <div class="soak-photo">
+        <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/detail-07.jpg" alt="干贝瑶柱泡发">
+      </div>
+      <div class="soak-card">
+        <h3>四步泡发</h3>
+        <div class="soak-step"><b>01</b><p>快速冲洗：冲掉表面浮盐和灰尘，不要用力搓。</p></div>
+        <div class="soak-step"><b>02</b><p>温水 30-45 分钟：温水没过瑶柱，泡到能捏动。</p></div>
+        <div class="soak-step"><b>03</b><p>去老筋：泡软后去掉边上的老筋，口感更细。</p></div>
+        <div class="soak-step"><b>04</b><p>留泡发水：过滤后留着蒸蛋、煮粥、炖汤。</p></div>
+        <div class="soak-note">不要用滚水猛泡，外面烂了，里面还是硬的。</div>
+      </div>
+    </div>
+    <div class="cook-card">
+      <h3>泡发之后，怎么下锅</h3>
+      <div class="cook-lead">同一包干贝，整粒、撕丝、剁碎，口感不一样。按菜选做法，鲜味才不浪费。</div>
+      <div class="cook-tip"><b>蒸蛋</b><p>蛋液和温水 1:1.5，用泡发水代替清水；过筛后中小火蒸 10-12 分钟，表面才滑。</p></div>
+      <div class="cook-tip"><b>煮粥</b><p>米开花再下瑶柱丝，小火 10 分钟；想整粒吃，先把整粒蒸 15 分钟再下锅。</p></div>
+      <div class="cook-tip"><b>煲汤</b><p>整粒和姜片先煲 20 分钟，再下冬瓜或鸡；盐最后放，鲜味才不被压住。</p></div>
+      <div class="cook-tip"><b>炒饭</b><p>泡软撕丝、沥干水，起锅前再下，饭才粒粒分明，不出水。</p></div>
+      <div class="soak-note">泡发水要过滤、煮沸后再用；拿不准就倒掉，换清水。干贝本身带咸味，调味先尝再加盐。</div>
+    </div>
+  </section>
+
+  <section class="shipping paper">
+    <div class="eyebrow">09 · 规格与发货</div>
+    <h2>规格说明</h2>
+    <div class="lead">大中小三档，净含量 150g/份；主推大粒 40-60 头/斤，约 12-18 粒。其他规格以实际称重为准；包装以实际发货为准，图片为原料和吃法示意，不代表最终包装。</div>
+
+    <div class="origin-story">
+      <div class="coord">北纬 21° · 北部湾</div>
+      <p>北海，北部湾畔。清早出海，回港开壳，海水煮柱，上匾晾晒。海风、日头和盐分，把一块白肉慢慢收成金黄色。</p>
+    </div>
+
+    <div class="label-card">
+      <div><span>品名</span><b>干贝瑶柱</b></div>
+      <div><span>规格</span><b>大中小三档 · 主推大粒</b></div>
+      <div class="wide"><span>净含量</span><b>150g/份（以实际称重为准）</b></div>
+      <div><span>配料</span><b>扇贝闭壳肌</b></div>
+      <div><span>产地</span><b>广西北海（北部湾）</b></div>
+      <div><span>工艺</span><b>渔民自晒 · 淡干</b></div>
+      <div><span>保存</span><b>阴凉干燥，开封冷藏</b></div>
+      <div><span>包装</span><b>以实际发货为准</b></div>
+      <div><span>泡发</span><b>温水 30-45 分钟</b></div>
+      <div class="wide"><span>标签</span><b>渔民自晒，滋补营养佳品</b></div>
+    </div>
+    <div class="shipping-note">野生/养殖以实际批次为准；本品为食品，不作功效宣传。</div>
+  </section>
+
+  <section class="cta">
+    <div class="cta-tag">渔民自晒</div>
+    <h2>干贝瑶柱 · 大中小三档</h2>
+    <div class="price">100 <small>元 / 150g</small></div>
+    <a class="btn" href="#buy">回到选购</a>
+    <div class="fine">图片为原料和吃法示意，包装以实际发货为准。<br>规格以实际称重为准；本品为食品，不作功效宣传。</div>
+  </section>
+
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+  var specs=document.querySelectorAll('.buy-spec');
+  var hint=document.getElementById('buyHint');
+  var qtyEl=document.getElementById('qtyValue');
+  var minus=document.getElementById('qtyMinus');
+  var plus=document.getElementById('qtyPlus');
+  var toast=document.getElementById('toast');
+  var spec='大粒 40-60 头/斤';
+  var qty=1;
+  var timer=null;
+  var skuMap={
+    '大粒 40-60 头/斤':'large-40-60',
+    '中粒 80-120 头/斤':'medium-80-120',
+    '小粒 200-500 头/斤':'small-200-500'
+  };
+  var product={
+    checkoutGroupKey:'jianghai-ganbei',
+    groupLabel:'江海鲜选',
+    productKey:'jianghai-ganbei-yaozhu',
+    productName:'干贝瑶柱',
+    image:'https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/jianghai/ganbei/v1/list-card.jpg',
+    unitLabel:'份',
+    netContentText:'150g/份',
+    priceCny:100,
+    maxPurchaseQty:10,
+    accent:'#9A6B2F'
+  };
+  function show(msg){
+    toast.textContent=msg;
+    toast.classList.add('show');
+    clearTimeout(timer);
+    timer=setTimeout(function(){toast.classList.remove('show');},1800);
+  }
+  function render(){
+    hint.textContent='已选：'+spec+' · 150g，¥100 × '+qty;
+    qtyEl.textContent=qty;
+  }
+  specs.forEach(function(btn){
+    btn.addEventListener('click',function(){
+      specs.forEach(function(b){b.classList.remove('active');});
+      btn.classList.add('active');
+      spec=btn.getAttribute('data-spec');
+      render();
+    });
+  });
+  minus.addEventListener('click',function(){
+    if(qty<=1){show('至少购买 1 件');return;}
+    qty--;render();
+  });
+  plus.addEventListener('click',function(){
+    if(qty>=10){show('每单限购 10 件');return;}
+    qty++;render();
+  });
+  function cartItem(){
+    return Object.assign({}, product, {
+      skuId:skuMap[spec],
+      skuName:spec,
+      quantity:qty
+    });
+  }
+  function addToCart(){
+    try{
+      var key='miban-limited-product-cart-v1';
+      var list=JSON.parse(localStorage.getItem(key)||'[]');
+      if(!Array.isArray(list)) list=[];
+      var item=cartItem();
+      var found=false;
+      list=list.map(function(current){
+        if(current && current.productKey===item.productKey && current.skuId===item.skuId){
+          found=true;
+          return Object.assign({}, current, item, {quantity:Math.min(10, Number(current.quantity||0)+qty)});
+        }
+        return current;
+      });
+      if(!found) list.push(item);
+      localStorage.setItem(key, JSON.stringify(list));
+      show('已加入购物袋');
+      setTimeout(function(){location.href='/p/proj_hzxm2t/limited/jianghai';},550);
+    }catch(error){
+      show('购物袋暂时不可用，请直接购买');
+    }
+  }
+  function buyNow(){
+    var sku=skuMap[spec];
+    location.href='/p/proj_hzxm2t/limited/jianghai-ganbei-yaozhu/buy?sku='+encodeURIComponent(sku)+'&quantity='+qty;
+  }
+  document.getElementById('buyCart').addEventListener('click',addToCart);
+  document.getElementById('buyNow').addEventListener('click',buyNow);
+  render();
+})();
+</script>
+</body>
+</html>

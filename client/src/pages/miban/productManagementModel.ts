@@ -1,5 +1,5 @@
 import {
-  getMibanLimitedProductCollectionSlug,
+  isMibanLimitedProductInCollection,
   mibanLimitedCollections,
 } from "@shared/miban-limited-collections";
 
@@ -75,11 +75,11 @@ export function buildProductManagementLocation(
 }
 
 /** 商品归属仍由既有品牌映射决定，粮食目录与 SKU 目录始终分离。 */
-export function filterProductManagementCatalog<T extends { brand: string }>(
+export function filterProductManagementCatalog<T extends { brand: string; collections?: string[] }>(
   catalog: T[],
   collectionSlug: string,
 ): T[] {
   const collection = mibanProductManagementCollections.find(item => item.slug === collectionSlug);
   if (!collection || collection.source !== "sku") return [];
-  return catalog.filter(product => getMibanLimitedProductCollectionSlug(product) === collectionSlug);
+  return catalog.filter(product => isMibanLimitedProductInCollection(product, collectionSlug));
 }

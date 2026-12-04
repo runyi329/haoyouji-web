@@ -26,7 +26,9 @@ export function defaultSupplierProductPermissions(): ProductPermissions {
 export function supplierProductPermissionIdentities(): SupplierProductPermissionIdentity[] {
   return mibanLimitedProducts.flatMap(product => {
     const series = mibanLimitedBrands.filter(series => series.brand === product.brand);
-    return series.length === 1 ? [{ productKey: product.key, seriesKey: series[0].slug }] : [];
+    // 频道可以没有独立品牌注册（例如“江海鲜选”），此时使用商品显式声明的主归属频道。
+    const seriesKey = product.collectionSlug ?? (series.length === 1 ? series[0].slug : undefined);
+    return seriesKey ? [{ productKey: product.key, seriesKey }] : [];
   });
 }
 

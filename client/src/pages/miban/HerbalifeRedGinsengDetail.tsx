@@ -1,6 +1,6 @@
 import { useD03PaymentRecovery, D03PaymentRecoveryPanel } from "./miban-architecture-d03-recovery";
-import { D33PublicReviews } from "./miban-architecture-d33-reviews";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useRoute, useSearch } from "wouter";
 import {
   BookMarked,
@@ -22,7 +22,8 @@ import { useMibanProductCatalog } from "./useMibanProductCatalog";
 import { getMibanProductShippingError, MibanProductBasicsInfo, MibanProductShippingConfirmation } from "./MibanProductBasicsInfo";
 import { midaniangSelectionCatalog } from "../../../../shared/midaniang-selection-catalog";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
-import { getMibanLimitedBrandByName } from "../../../../shared/miban-limited-brand-config";
+import { getMibanLimitedBrandByName, getMibanLimitedChannelTheme } from "../../../../shared/miban-limited-brand-config";
+import { getMibanLimitedProductCollectionSlug } from "../../../../shared/miban-limited-collections";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import AddressBook from "./AddressBook";
@@ -170,14 +171,19 @@ export default function HerbalifeRedGinsengDetail() {
   const catalog = useMibanProductCatalog();
   const currentProduct = catalog.getProduct(productKey);
   const localPreviewMode = import.meta.env.DEV;
+  // 本地预览没有登录态，强制展示活动提示，便于确认文案与排版；正式环境仍按活动资格判断。
+  const previewAfGiftNotice = localPreviewMode && checkoutQuery.get("preview") === "1";
   const annualPaymentBlocked = isAnnualPlan && localPreviewMode;
   const currentBrand = getMibanLimitedBrandByName(currentProduct?.brand ?? "");
-  const theme = currentBrand?.theme ?? HERBALIFE_THEME;
+  const currentCollectionSlug = getMibanLimitedProductCollectionSlug(currentProduct);
+  const theme = currentBrand?.theme ?? (currentCollectionSlug
+    ? getMibanLimitedChannelTheme(currentCollectionSlug)
+    : HERBALIFE_THEME);
   const isSpainProduct = currentBrand?.slug === "spain";
   const isSpainWineProduct = isSpainProduct && currentProduct?.checkoutGroupKey === "spain-wines";
   const isSpainHamProduct = isSpainProduct && currentProduct?.checkoutGroupKey === "spain-ham";
   const isSpainHamPosterProduct = isSpainHamProduct && currentProduct?.key.startsWith("spain-ham-") === true;
-  const brandPagePath = `/p/proj_hzxm2t/limited/${currentBrand?.slug ?? "herbalife"}${localPreviewMode ? "?preview=1" : ""}`;
+  const brandPagePath = `/p/proj_hzxm2t/limited/${currentBrand?.slug ?? currentCollectionSlug ?? "herbalife"}${localPreviewMode ? "?preview=1" : ""}`;
   const isPreviewProduct = Boolean(
     currentProduct?.status === "draft" &&
       (localPreviewMode || currentProduct?.publicPreview === true)
@@ -185,12 +191,12 @@ export default function HerbalifeRedGinsengDetail() {
   const { isAuthenticated, loading: authLoading, user } = useAuth();
   const collectionsQuery = useMibanLimitedCollections();
   const { canPreviewInactive, viewerUserId } = collectionsQuery;
-  const isCollectionActive = collectionsQuery.activeSlugs.has(currentBrand?.slug ?? "");
+  const isCollectionActive = collectionsQuery.activeSlugs.has(currentCollectionSlug ?? "");
   const { addItem: addCartItem } = useLimitedProductCart();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [selectedSkuId, setSelectedSkuId] = useState(() => checkoutSkuId ?? "");
   const afGiftBadge = useMibanAfGiftBadge();
-  const hasAfGiftItem = afGiftBadge.eligible && !!currentProduct && afGiftBadge.hasProductSku(currentProduct.key, selectedSkuId || undefined);
+  const hasAfGiftItem = previewAfGiftNotice || (afGiftBadge.eligible && !!currentProduct && afGiftBadge.hasProductSku(currentProduct.key, selectedSkuId || undefined));
   const [selectionInvalidated, setSelectionInvalidated] = useState(false);
   const [shippingPolicyAcknowledged, setShippingPolicyAcknowledged] = useState(false);
   const [quantity, setQuantity] = useState(() => normalizePurchaseQuantity(checkoutQuery.get("quantity")));
@@ -287,7 +293,6 @@ export default function HerbalifeRedGinsengDetail() {
         : []);
   const selectedDescription = selectedSku?.description ?? currentProduct?.detail.description;
   const selectedUsage = selectedSku?.usage ?? currentProduct?.detail.usage;
-  const selectedWarning = selectedSku?.warning ?? currentProduct?.detail.warning;
   const isContinuousDetailPoster =
     currentProduct?.key === "herbalife-ningyouran-sleep-5in1" ||
     currentProduct?.key === "lingchuang-amino-sugar-hyaluronate";
@@ -296,7 +301,7 @@ export default function HerbalifeRedGinsengDetail() {
   const selectedSkuValid = !!activeSkuId && selectedSku?.id === activeSkuId && !selectionInvalidated;
   const runtimeSkuOnSale = !!currentProduct && !!selectedSku && availabilityBySku.get(`${currentProduct.key}:${selectedSku.id}`)?.isOnSale === true;
   // 正式红酒报价须等待SKU运行状态就绪；不让首次上架的公开初始化与优惠报价抢跑。
-  const isOffShelf = collectionsQuery.inactiveSlugs.has(currentBrand?.slug ?? "") ||
+  const isOffShelf = collectionsQuery.inactiveSlugs.has(currentCollectionSlug ?? "") ||
     (canPreviewInactive && (currentProduct?.status !== "on_sale" || selectedSku?.active === false || availabilityBySku.get(`${currentProduct?.key}:${selectedSku?.id}`)?.isOffShelf === true));
   const showAfGiftBadge = !!currentProduct && !isOffShelf && afGiftBadge.enabled &&
     afGiftBadge.hasProductSku(currentProduct.key, activeSkuId || undefined);
@@ -366,11 +371,17 @@ export default function HerbalifeRedGinsengDetail() {
   });
   const walletPayment = useMibanMixedPayment(payableTotalCny, isAuthenticated && isOnSale);
   const publicDisplayRate = useMibanUsdtCnyRate();
+  // 预览环境没有登录态和钱包报价，仅用于把页面价格显示完整；正式环境不启用兜底。
+  const previewDisplayRate = localPreviewMode && checkoutQuery.get("preview") === "1" ? 6.67 : 0;
   // 资料页与专区使用同一公开汇率，未登录也能看U价；结算绝不以公开行情代替钱包报价。
-  const usdtCnyRate = isCheckoutPage ? walletPayment.usdtCnyRate : publicDisplayRate;
+  const usdtCnyRate = isCheckoutPage
+    ? (walletPayment.usdtCnyRate > 0 ? walletPayment.usdtCnyRate : previewDisplayRate)
+    : (publicDisplayRate > 0 ? publicDisplayRate : previewDisplayRate);
   const trpcUtils = trpc.useUtils();
   const mibanUtils = mtrpc.useUtils();
-  const totalPriceU = cnyToU(payableTotalCny, usdtCnyRate);
+  // 预览环境没有优惠报价，用商品原价兜底展示；正式环境仍以 payableTotalCny 为准。
+  const displayPayableCny = previewAfGiftNotice && !(payableTotalCny > 0) ? totalPrice : payableTotalCny;
+  const totalPriceU = cnyToU(displayPayableCny, usdtCnyRate);
   const cnyDeductAmount = walletPayment.cnyAmount;
   const combinedPaymentAvailable = benefits.ready && walletPayment.canPay;
   const hasAvailablePaymentWallet = benefits.ready && walletPayment.ready && Number(walletPayment.availableValueCny) >= payableTotalCny;
@@ -890,7 +901,7 @@ export default function HerbalifeRedGinsengDetail() {
             <div
               key={image}
               className="relative w-full flex-none"
-              style={{ aspectRatio: isSpainHamPosterProduct ? "9 / 16" : "1 / 1" }}
+              style={{ aspectRatio: isSpainHamPosterProduct ? "9 / 16" : currentProduct?.detail.heroAspect ?? "1 / 1" }}
             >
               {heroBackgroundImage && index === 0 && (
                 <MibanImage
@@ -912,6 +923,8 @@ export default function HerbalifeRedGinsengDetail() {
                     ? "block h-full w-full object-contain"
                     : heroBackgroundImage && index === 0
                     ? "relative z-10 h-full w-full object-contain p-3 drop-shadow-[0_18px_16px_rgba(0,0,0,0.24)]"
+                    : currentProduct?.detail.heroAspect
+                      ? "h-full w-full object-cover"
                     : hasSkuHeroCarousel || index > 0
                       ? "h-full w-full object-cover"
                       : "h-full w-full object-contain p-5"
@@ -1006,14 +1019,15 @@ export default function HerbalifeRedGinsengDetail() {
             <span className="font-medium text-gray-500">规格 / 净含量</span>
             <span className="text-gray-700">{selectedSku.netContentText}</span>
           </div>
-          <p className="mt-2 text-[11px] text-gray-400">
-            {isPreviewProduct
+          {(() => {
+            const note = isPreviewProduct
               ? "商品视觉以用户提供的真实包装为参考，当前仅作设计与信息核验"
               : currentProduct.detail.sourceNote ||
                 (currentProduct.detail.isOverseas
                   ? "海外购商品，税费以订单实际申报为准"
-                  : "商品资料整理自品牌公开信息，包装以到货实物为准")}
-          </p>
+                  : "");
+            return note ? <p className="mt-2 text-[11px] text-gray-400">{note}</p> : null;
+          })()}
         </div>
       </section>
 
@@ -1100,15 +1114,6 @@ export default function HerbalifeRedGinsengDetail() {
       <section className="border-b border-gray-100 bg-white">
         <div className="px-5 pb-3 pt-5">
           <h2 className="text-[17px] font-extrabold text-gray-900">商品详情</h2>
-          {!currentProduct.detail.posterPresentation && <p className="mt-1 text-[11px] text-gray-400">
-            {isPreviewProduct
-              ? currentProduct.detail.detailImagesCaption ||
-                "以下为基于真实包装的二次视觉设计，仅供本地设计与信息核验"
-              : currentProduct.detail.detailImagesCaption ||
-                (detailImages.length > 0
-                  ? "以下图文按官方公开商品资料顺序展示"
-                  : "以下商品信息整理自品牌公开资料")}
-          </p>}
         </div>
         {detailImages.length > 0 && (currentProduct.detail.posterPresentation ? (
           <MibanConnectedPosters
@@ -1244,8 +1249,7 @@ export default function HerbalifeRedGinsengDetail() {
         ) : null}
         {(selectedDescription ||
           currentProduct.detail.introImage ||
-          selectedUsage ||
-          selectedWarning) && (
+          selectedUsage) && (
           <div className="space-y-4 px-5 pb-5 text-[13px] leading-6 text-gray-600">
             {(selectedDescription ||
               currentProduct.detail.introImage) && (
@@ -1280,12 +1284,6 @@ export default function HerbalifeRedGinsengDetail() {
                 <p className="mt-1">{selectedUsage}</p>
               </div>
             )}
-            {selectedWarning && (
-              <div className="rounded-xl bg-amber-50 px-3 py-2.5 text-[12px] leading-5 text-amber-800">
-                <span className="font-bold">注意事项：</span>
-                {selectedWarning}
-              </div>
-            )}
           </div>
         )}
       </section>
@@ -1308,7 +1306,7 @@ export default function HerbalifeRedGinsengDetail() {
         </section>
       )}
 
-      {(currentProduct.detail.logistics.length > 0 || currentProduct.detail.notices.length > 0) && <section className="border-b border-gray-100 bg-white px-5 py-5">
+      {currentProduct.detail.logistics.length > 0 && <section className="border-b border-gray-100 bg-white px-5 py-5">
         <h2 className="text-[17px] font-extrabold text-gray-900">
           订单与售后说明
         </h2>
@@ -1338,24 +1336,11 @@ export default function HerbalifeRedGinsengDetail() {
           ))}
         </div>
         <div className="mt-4 space-y-2.5">
-          {currentProduct.detail.notices.filter(notice => !/^(产地|产区|原产地|产区资料|执行标准|产品标准|标准|储存|储存方式|储存条件|贮存|贮存条件|保存方式|保质期|生产商|生产厂家|生产企业|制造商|发货地|发货地点|发货地址|发货地区)$/.test(notice.label)).map(notice => (
-            <p
-              key={notice.label}
-              className="text-[12px] leading-relaxed text-gray-500"
-            >
-              <span className="font-semibold text-gray-700">
-                {notice.label}：
-              </span>
-              {notice.text}
-            </p>
-          ))}
           <MibanProductBasicsInfo product={currentProduct} className="space-y-2.5 text-[12px] leading-relaxed text-gray-500" labelClassName="font-semibold text-gray-700" />
         </div>
       </section>}
       {!catalog.ready && <p role="status" className="mt-3 text-[12px] text-gray-500">{catalog.statusMessage}</p>}
       {selectionInvalidated && <p role="alert" className="mt-3 text-[12px] text-gray-500">原规格已停用，请重新选择规格后购买</p>}
-
-      <D33PublicReviews key={currentProduct.key} productKey={currentProduct.key} />
 
       <div
         className="fixed left-0 right-0 z-[60] mx-auto flex gap-2.5 border-t border-gray-100 px-4 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.08)]"
@@ -1447,7 +1432,7 @@ export default function HerbalifeRedGinsengDetail() {
         />
       )}
 
-      {isCheckoutPage && !orderSuccess && !isPreviewProduct && !isOffShelf && (
+      {isCheckoutPage && !orderSuccess && !isPreviewProduct && !isOffShelf && createPortal(
         <div data-miban-checkout="true" className="fixed inset-0 z-[70] bg-white">
           <div className="mx-auto flex h-full w-full max-w-[480px] flex-col overflow-hidden bg-white">
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
@@ -1502,17 +1487,7 @@ export default function HerbalifeRedGinsengDetail() {
               </div>
 
               {hasAfGiftItem && (
-                <MibanAfGiftCheckoutNotice
-                  className="mt-4"
-                  payableCny={payableTotalCny}
-                  usdtCnyRate={usdtCnyRate}
-                  actionLabel="先去52号账本看看"
-                  onOpenLedger={() => window.open(
-                    "/ledger/52/crypto-prediction?tab=contract&miban=1",
-                    "_blank",
-                    "noopener,noreferrer"
-                  )}
-                />
+                <MibanAfGiftCheckoutNotice className="mt-4" />
               )}
 
               {supportsAnnualPlan && (
@@ -1628,13 +1603,13 @@ export default function HerbalifeRedGinsengDetail() {
                         className="mt-0.5 whitespace-nowrap text-[14px] font-extrabold"
                         style={{ color: theme.price }}
                       >
-                        {benefits.displayQuote && Number.isFinite(usdtCnyRate) ? totalPriceU.toFixed(2) : "--"} U
+                        {benefits.displayQuote || previewAfGiftNotice ? totalPriceU.toFixed(2) : "--"} U
                       </div>
                     </div>
                     <div className="min-w-0 rounded-lg bg-white px-2.5 py-2 text-right">
                       <div className="text-[10px] text-gray-400">人民币</div>
                       <div className="mt-0.5 whitespace-nowrap text-[14px] font-extrabold text-gray-800">
-                        {benefits.displayQuote ? `${isAnnualPlan ? "" : "≈ "}¥${payableTotalCny.toFixed(2)}` : "--"}
+                        {benefits.displayQuote || previewAfGiftNotice ? `${isAnnualPlan ? "" : "≈ "}¥${displayPayableCny.toFixed(2)}` : "--"}
                       </div>
                     </div>
                   </div>
@@ -1843,13 +1818,14 @@ export default function HerbalifeRedGinsengDetail() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {showWalletPayment &&
         isCheckoutPage &&
         !orderSuccess &&
-        !isPreviewProduct && (
+        !isPreviewProduct && createPortal(
           <div
             data-miban-checkout="true"
             className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45"
@@ -1893,17 +1869,7 @@ export default function HerbalifeRedGinsengDetail() {
               </MibanCheckoutPaymentAmount>
 
               {hasAfGiftItem && (
-                <MibanAfGiftCheckoutNotice
-                  className="mt-4"
-                  payableCny={payableTotalCny}
-                  usdtCnyRate={usdtCnyRate}
-                  actionLabel="先去52号账本看看"
-                  onOpenLedger={() => window.open(
-                    "/ledger/52/crypto-prediction?tab=contract&miban=1",
-                    "_blank",
-                    "noopener,noreferrer"
-                  )}
-                />
+                <MibanAfGiftCheckoutNotice className="mt-4" />
               )}
 
               {annualPaymentBlocked && (
@@ -1940,7 +1906,8 @@ export default function HerbalifeRedGinsengDetail() {
                 )}
               </button>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
       {orderSuccess && (

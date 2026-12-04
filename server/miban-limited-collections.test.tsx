@@ -9,6 +9,7 @@ import {
 } from "../shared/miban-limited-collections";
 import { resolveMibanD09Channel } from "../shared/miban-architecture-d09-channels";
 import { mibanCountryCollections } from "../shared/miban-country-collections";
+import { mibanProvinceCollections } from "../shared/miban-province-collections";
 import { mibanLimitedProducts, getMibanLimitedProduct } from "../shared/miban-limited-products";
 import { herbalifeListImageBounds } from "../shared/herbalife-list-image-bounds";
 import { herbalifeListBenefits } from "../shared/herbalife-list-benefits";
@@ -17,6 +18,11 @@ import {
   readMibanLimitedCollectionStates, updateMibanLimitedCollectionState,
   assertMibanLimitedCollectionActive, isMibanLimitedProductCollectionActive,
 } from "./miban-limited-collections";
+
+// 34 个省级频道从「全国省份精选」总入口进入，不在首页各占一张卡。
+const nestedProvinceSlugs = new Set(mibanProvinceCollections.map(province => province.slug));
+const homeCollections = <T extends { slug: string }>(rows: readonly T[]) =>
+  rows.filter(row => !nestedProvinceSlugs.has(row.slug));
 
 // Pure in-memory SQL fixture. No main backend, DB module, wallet or production API.
 class CollectionFixture {
@@ -409,21 +415,26 @@ describe("offline actual collection UI", () => {
     expect(measurement).toEqual({ width: 2048, height: 2048, bounds });
   });
   it("places all seven inactive country cards after every active card by default", () => {
-    setViewer(true, mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive })));
+    // 全国省份精选保留为目录入口，不再在首页重复渲染一张聚合卡。
+    const rows = homeCollections(mibanLimitedCollections
+      .filter(c => c.slug !== "provinces")
+      .map(c => ({ ...c, isActive: c.defaultActive })));
+    setViewer(true, rows);
     const order = cardOrder();
-    expect(order).toHaveLength(mibanLimitedCollections.length);
+    expect(order).toHaveLength(rows.length);
     expect(order.slice(-mibanCountryCollections.length)).toEqual(mibanCountryCollections.map(c => c.slug));
     expect(order.slice(0, -mibanCountryCollections.length).every(slug => !mibanCountryCollections.some(c => c.slug === slug))).toBe(true);
   });
   it("moves any inactive selection to the bottom, preserving order inside both groups", () => {
-    setViewer(true, mibanLimitedCollections.map(c => ({ ...c, isActive: true })));
+    const rows = homeCollections(mibanLimitedCollections.map(c => ({ ...c, isActive: true })));
+    setViewer(true, rows);
     const baseline = cardOrder();
     const inactive = new Set(["guizhou", "spain", "herbalife", "amway", "norway"]);
-    setViewer(true, mibanLimitedCollections.map(c => ({ ...c, isActive: !inactive.has(c.slug) })));
+    setViewer(true, rows.map(c => ({ ...c, isActive: !inactive.has(c.slug) })));
     expect(cardOrder()).toEqual([...baseline.filter(slug => !inactive.has(slug)), ...baseline.filter(slug => inactive.has(slug))]);
   });
   it("returns relisted cards to the active group and continues hiding inactive cards from ordinary users", () => {
-    const rows = mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive || c.slug === "france" }));
+    const rows = homeCollections(mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive || c.slug === "france" })));
     setViewer(true, rows);
     const order = cardOrder();
     const inactive = rows.filter(c => !c.isActive).map(c => c.slug);
@@ -433,7 +444,7 @@ describe("offline actual collection UI", () => {
     expect(cardOrder()).toEqual(order.filter(slug => !inactive.includes(slug)));
   });
   it("inactive cards use a right-side grayscale gradient; active and ordinary-visible cards stay fully colored", () => {
-    const rows = mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive }));
+    const rows = homeCollections(mibanLimitedCollections.map(c => ({ ...c, isActive: c.defaultActive })));
     setViewer(true, rows);
     const html = render(<LimitedSale />);
     expect(html.match(/data-testid="limited-off-shelf-gradient"/g)).toHaveLength(7);

@@ -4,6 +4,7 @@
  * 现在先用静态配置跑通前台交互；后台分类管理上线后，这一层会改成
  * 接口返回的分类组、选项和商品归类，组件本身不需要重写。
  */
+import { mibanProvinceCollections } from "./miban-province-collections";
 
 /** 后台可新增任意维度；品牌、品类、营养成分、产地、用途、价格是内置底稿。 */
 export type MibanLimitedFilterGroupKey = string;
@@ -40,6 +41,10 @@ export const MIBAN_LIMITED_FILTER_GROUPS: MibanLimitedFilterGroup[] = [
       { value: "marykay", label: "玫琳凯美肤精选" },
       { value: "nuskin", label: "如新美肤精选" },
       { value: "jianghai", label: "江海鲜选" },
+      { value: "guangxi", label: "广西精选" },
+      { value: "xinjiang", label: "新疆精选" },
+      { value: "tibet", label: "西藏精选" },
+      { value: "heilongjiang", label: "黑龙江精选" },
     ],
   },
   {
@@ -271,8 +276,70 @@ export const MIBAN_LIMITED_BRAND_META: Record<string, MibanLimitedBrandMeta> = {
     categories: ["生鲜", "食品"],
     origins: ["中国"],
     uses: ["家庭", "送礼"],
-    price: "1000元以上",
-    keywords: ["江海", "海鲜", "水产", "龙虾", "帝王蟹", "东星斑", "刺身", "海胆"],
+    price: "100-300元",
+    keywords: ["江海", "海鲜", "水产", "干贝", "瑶柱", "北海", "北部湾", "海味干货"],
+  },
+  guangxi: {
+    brand: "广西精选",
+    categories: ["食品", "生鲜"],
+    origins: ["中国"],
+    uses: ["家庭", "送礼", "自用"],
+    price: "100-300元",
+    keywords: ["广西", "北海", "北部湾", "干贝", "瑶柱", "六堡茶", "罗汉果", "柿饼", "海鸭蛋", "牛巴"],
+  },
+  xinjiang: {
+    brand: "新疆精选",
+    categories: ["食品", "生鲜"],
+    origins: ["中国"],
+    uses: ["家庭", "送礼", "自用"],
+    price: "100-300元",
+    keywords: [
+      "新疆", "天山", "草原", "绿洲", "牛羊肉", "葡萄干", "哈密瓜", "香梨",
+      "冰糖心苹果", "红枣", "核桃", "巴旦木", "枸杞", "烤馕", "切糕", "奶疙瘩",
+      "吐鲁番", "库尔勒", "阿克苏", "喀什", "和田", "伊犁", "阿勒泰",
+    ],
+  },
+  tibet: {
+    brand: "西藏精选",
+    categories: ["食品", "生鲜"],
+    origins: ["中国"],
+    uses: ["家庭", "送礼", "自用"],
+    price: "100-300元",
+    keywords: [
+      "西藏", "雪域", "高原", "冰川", "5100", "冰川矿泉水", "牦牛", "牦牛奶",
+      "青稞", "糌粑", "酥油茶", "藏红花", "松茸", "灵芝", "牦牛肉干",
+      "拉萨", "林芝", "日喀则", "山南", "当雄", "尼木",
+    ],
+  },
+  heilongjiang: {
+    brand: "黑龙江精选",
+    categories: ["食品", "生鲜"],
+    origins: ["中国"],
+    uses: ["家庭", "送礼", "自用"],
+    price: "100-300元",
+    keywords: [
+      "黑龙江", "黑土", "五常", "五常大米", "米大娘", "龙凤山", "哈尔滨", "红肠",
+      "秋林里道斯", "秋林", "哈尔滨红肠", "百年秋林",
+      "克东腐乳", "东宁黑木耳", "饶河", "东北黑蜂", "蜂蜜", "林口滑子蘑",
+      "蓝莓", "松子", "雪原", "东北",
+    ],
+  },
+  provinces: {
+    brand: "全国省份精选",
+    categories: ["食品", "生鲜"],
+    origins: ["中国"],
+    uses: ["家庭", "送礼", "自用"],
+    price: "100-300元",
+    keywords: [
+      "全国", "省份", "省级", "地方", "特产", "精选", "34", "城市",
+      ...mibanProvinceCollections.flatMap(province => [
+        province.name,
+        province.shortName,
+        province.region,
+        province.eyebrow,
+        ...province.featured,
+      ]),
+    ],
   },
 };
 

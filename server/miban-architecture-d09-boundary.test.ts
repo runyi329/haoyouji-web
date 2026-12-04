@@ -23,6 +23,10 @@ describe("D09 registered display channels are not independent tenants", () => {
     expect(mibanD09ChannelProductKeys(channel)).toEqual(supplierProductPermissionIdentities()
       .filter(identity => identity.seriesKey === "herbalife").map(identity => identity.productKey));
   });
+  it("channels without a registered brand still resolve their explicit product collection", () => {
+    const jianghai = MIBAN_D09_CHANNELS.find(channel => channel.seriesKey === "jianghai")!;
+    expect(mibanD09ChannelProductKeys(jianghai)).toContain("jianghai-ganbei-yaozhu");
+  });
   it.each(["second-mall", "tenant-a", "miban-limited:brand:unknown", "__proto__"])("unknown channel %s fails closed", channelId => {
     expect(() => resolveMibanD09Channel({ channelId })).toThrow();
     expect(() => assertMibanD09RawRequestScope({ channelId })).toThrow();

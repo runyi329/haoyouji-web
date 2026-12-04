@@ -5,6 +5,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { mtrpc } from "./mibanTrpc";
 import { mibanLimitedBrands } from "../../../../shared/miban-limited-brand-config";
 import { mibanCountryCollections } from "../../../../shared/miban-country-collections";
+import { MIBAN_PROVINCE_ROUTE_SLUGS } from "../../../../shared/miban-province-route-slugs";
 
 const CATEGORY_PREVIEW_SLUGS = Array.from(
   new Set([
@@ -15,6 +16,9 @@ const CATEGORY_PREVIEW_SLUGS = Array.from(
     "marykay",
     "nuskin",
     "jianghai",
+    "guangxi",
+    "provinces",
+    ...MIBAN_PROVINCE_ROUTE_SLUGS,
   ])
 );
 
@@ -110,7 +114,11 @@ export function useMibanLimitedCollections(enabled = true) {
 
 export function LimitedCategoryGate({ slug, children }: { slug?: string; children: ReactNode }) {
   const query = useMibanLimitedCollections(Boolean(slug));
-  const categoryPreview = isMibanCategoryPreview();
+  const categoryPreview = isMibanCategoryPreview() || (
+    import.meta.env.DEV &&
+    Boolean(slug) &&
+    (slug === "provinces" || MIBAN_PROVINCE_ROUTE_SLUGS.includes(slug!))
+  );
   if (!slug) return <>{children}</>;
   if (!categoryPreview && (query.isLoading || query.isFetchedAfterMount === false)) {
     return <div role="status" className="flex min-h-screen items-center justify-center gap-2 bg-[#F8F6F3] text-sm text-gray-400">

@@ -1071,17 +1071,7 @@ function LimitedProductCartOverlay() {
               </section>
 
               {hasAfGiftItem && (
-                <MibanAfGiftCheckoutNotice
-                  className="mt-3"
-                  payableCny={payableTotalCny}
-                  usdtCnyRate={usdtCnyRate}
-                  actionLabel="先去52号账本看看"
-                  onOpenLedger={() => window.open(
-                    "/ledger/52/crypto-prediction?tab=contract&miban=1",
-                    "_blank",
-                    "noopener,noreferrer"
-                  )}
-                />
+                <MibanAfGiftCheckoutNotice className="mt-3" />
               )}
 
               <section className="mt-3 rounded-[4px] bg-white p-4 shadow-sm">
@@ -1254,17 +1244,7 @@ function LimitedProductCartOverlay() {
                   <MibanPaymentConfirmation payment={payment} disabled={checkoutBusy} accent="#0D7A3E" />
                 </MibanCheckoutPaymentAmount>
                 {hasAfGiftItem && (
-                  <MibanAfGiftCheckoutNotice
-                    className="mt-4"
-                    payableCny={payableTotalCny}
-                    usdtCnyRate={usdtCnyRate}
-                    actionLabel="先去52号账本看看"
-                    onOpenLedger={() => window.open(
-                      "/ledger/52/crypto-prediction?tab=contract&miban=1",
-                      "_blank",
-                      "noopener,noreferrer"
-                    )}
-                  />
+                  <MibanAfGiftCheckoutNotice className="mt-4" />
                 )}
                 <div className="mt-3"><MibanD20CartAllocationDetails allocation={cartAllocation} /></div>
                 <MibanCheckoutConfirmationDetails

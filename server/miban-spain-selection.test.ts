@@ -112,7 +112,8 @@ describe("Spain selection: three real original wines in the shared catalog (offl
     expect(getMibanLimitedBrandByName("西班牙")).toBe(brand);
     expect([...mibanLimitedAttentionSlugs]).toEqual([
       "herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka",
-      "spain", "guizhou", "amway", "marykay", "nuskin", "jianghai",
+      "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "amway", "marykay", "nuskin", "jianghai", "provinces",
+      "france", "germany", "belgium", "netherlands", "italy", "switzerland", "norway",
     ]);
     expect(mibanLimitedAttentionSlugs.filter(slug => slug === "spain")).toHaveLength(1);
   });
@@ -273,7 +274,7 @@ describe("Spain navigation and shared public-price / signed-wallet settlement bo
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
     const input = source.slice(start, end);
-    expect(input).toMatch(/if\s*\(\s*!preparedPayment\b/);
+    expect(input).toMatch(/!\s*preparedPayment\b/);
     expect(input).toContain("cnyAmount: preparedPayment.cnyAmount");
     expect(input).toContain("paymentAssets: preparedPayment.paymentAssets");
     expect(input).toContain("paymentQuoteToken: preparedPayment.paymentQuoteToken");

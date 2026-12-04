@@ -1,5 +1,4 @@
 import type { LimitedProduct } from "@shared/miban-limited-products";
-import MibanSellerInfo from "./MibanSellerInfo";
 import {
   assertMibanProductShipping,
   DEFAULT_MIBAN_PRODUCT_SHIPPING,
@@ -38,8 +37,6 @@ export function MibanProductBasicsInfo({ product, className = "", labelClassName
     {PRODUCT_BASIC_INFORMATION_KEYS.filter(key => information[key] && !omitKeys.includes(key)).map(key => <p key={key} className={rowClassName}>
       <span className={labelClassName}>{PRODUCT_BASIC_INFORMATION_LABELS[key]}：</span>{information[key]}
     </p>)}
-    <p className={rowClassName}><span className={labelClassName}>配送说明：</span>{productShippingText(product)}</p>
-    <MibanSellerInfo productKey={product.key} className={rowClassName} />
   </div>;
 }
 
@@ -55,9 +52,8 @@ export function MibanProductShippingConfirmation({ products, acknowledged, onAck
 }) {
   const unique = Array.from(new Map(products.map(product => [product.key, product])).values());
   const collect = unique.some(product => product.productBasics?.shipping.mode === "collect");
+  if (!collect && !error) return null;
   return <section className={className} aria-label="配送说明" data-testid="shipping-policy-confirmation">
-    {unique.map(product => <p key={product.key} className="text-[12px] leading-6"><span className="font-semibold">{unique.length > 1 ? `${product.detail.title} · ` : ""}配送说明：</span>{productShippingText(product)}</p>)}
-    {unique.map(product => <MibanSellerInfo key={`seller-${product.key}`} productKey={product.key} />)}
     {collect && (onAcknowledgedChange ? <label className="mt-2 flex items-start gap-2 text-[12px] leading-6" style={{ color: accent }}>
       <input type="checkbox" checked={acknowledged} disabled={disabled} onChange={event => onAcknowledgedChange(event.target.checked)} className="mt-1.5 h-4 w-4 shrink-0" style={{ accentColor: accent }} />
       <span>{MIBAN_SHIPPING_COLLECT_ACKNOWLEDGEMENT}</span>

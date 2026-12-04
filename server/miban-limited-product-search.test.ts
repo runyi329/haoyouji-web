@@ -13,12 +13,14 @@ import {
 const ALL_BRANDS = new Set(MIBAN_PRODUCT_SEARCH_INDEX.map(item => item.collectionSlug));
 
 describe("米伴限时商品级搜索", () => {
-  it("索引中的商品键唯一，并覆盖贵州茅台与主要品牌", () => {
-    const keys = MIBAN_PRODUCT_SEARCH_INDEX.map(item => item.key);
+  it("索引中的商品与频道组合唯一，并覆盖贵州茅台、江海和广西", () => {
+    const keys = MIBAN_PRODUCT_SEARCH_INDEX.map(item => `${item.key}:${item.collectionSlug}`);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toContain("moutai-feitian");
+    expect(MIBAN_PRODUCT_SEARCH_INDEX.map(item => item.key)).toContain("jianghai-ganbei-yaozhu");
+    expect(keys).toContain("moutai-feitian:guizhou");
     expect(ALL_BRANDS).toEqual(new Set([
       "guizhou", "herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "spain", "wangka",
+      "jianghai", "guangxi",
     ]));
   });
 
@@ -52,9 +54,10 @@ describe("米伴限时商品级搜索", () => {
     expect(filterMibanProductSearch("牙膏", {}, ALL_BRANDS).map(item => item.key)).toEqual([
       "tuoquetang-blue-cloth-herbal-toothpaste",
     ]);
-    expect(filterMibanProductSearch("猫粮", {}, ALL_BRANDS).map(item => item.key)).toEqual([
-      "wangka-granatapet-surf-turf",
-    ]);
+    const expectedWangka = MIBAN_PRODUCT_SEARCH_INDEX
+      .filter(item => item.collectionSlug === "wangka" && item.categoryKeys.includes("宠物"))
+      .map(item => item.key);
+    expect(filterMibanProductSearch("猫粮", {}, ALL_BRANDS).map(item => item.key)).toEqual(expectedWangka);
     expect(filterMibanProductSearch("猫粮", {}, ALL_BRANDS)[0].badge).toBe("Summer Edition");
   });
 
@@ -153,7 +156,7 @@ describe("米伴限时商品级搜索", () => {
     expect(filterMibanProductSearch("", { category: ["宠物"] }, visible, undefined, index)
       .some(item => item.key === target)).toBe(false);
     expect(getMibanProductBrandSlugs("", visible, index).has("france")).toBe(true);
-    expect(getMibanProductBrandSlugs("", visible, index).has("wangka")).toBe(false);
+    expect(getMibanProductBrandSlugs("", visible, index).has("wangka")).toBe(true);
     expect(filterMibanProductSearch("", {}, new Set(["france"]), undefined, index)
       .some(item => item.key === target)).toBe(true);
     expect(filterMibanProductSearch("", {}, new Set(["wangka"]), undefined, index)
@@ -179,5 +182,19 @@ describe("米伴限时商品级搜索", () => {
       .map(item => item.key)).not.toContain(target);
     expect(filterMibanProductSearch("助眠", {}, ALL_BRANDS, undefined, index)
       .map(item => item.key)).toContain(target);
+  });
+
+  it("干贝同时归属江海与广西，无品牌筛选只展示一次并进入独立详情页", () => {
+    const all = filterMibanProductSearch("干贝", {}, ALL_BRANDS);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      key: "jianghai-ganbei-yaozhu",
+      collectionSlug: "jianghai",
+      href: "/miban-jianghai/ganbei.html",
+    });
+    expect(all[0].categoryKeys).toEqual(["食品"]);
+
+    expect(filterMibanProductSearch("干贝", { brand: ["jianghai"] }, ALL_BRANDS)[0].collectionSlug).toBe("jianghai");
+    expect(filterMibanProductSearch("干贝", { brand: ["guangxi"] }, ALL_BRANDS)[0].collectionSlug).toBe("guangxi");
   });
 });
