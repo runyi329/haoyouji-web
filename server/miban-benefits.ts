@@ -16,6 +16,7 @@ import { getResolvedMibanLimitedProducts } from "./miban-product-basics";
 import { isD19PhysicalQuotaSellable } from "../shared/miban-architecture-d19-physical-quota";
 import { getMibanLimitedBrandByName } from "../shared/miban-limited-brand-config";
 import { readMibanLimitedCollectionStates, isMibanLimitedProductCollectionActive } from "./miban-limited-collections";
+import { hasMibanSupplierProfilesInTransaction } from "./miban-supplier-presence";
 import {
   MIBAN_BENEFITS_STOREFRONT as STORE,
   beijingDate,
@@ -684,7 +685,8 @@ function buildPricing(
   catalog: CatalogProduct[],
   cart: BenefitCartItem[],
   mode: BenefitMode,
-  checkStock: boolean
+  checkStock: boolean,
+  enforcePhysicalInventory = true
 ): BenefitPricingLine[] {
   if (!["once", "annual"].includes(mode)) bad("优惠报价模式无效");
   if (
@@ -704,7 +706,7 @@ function buildPricing(
     const quantity = i.quantity * (mode === "annual" ? 12 : 1);
     if (
       checkStock &&
-      (!sku.available ||
+      ((enforcePhysicalInventory && !sku.available) ||
         sku.stock === null ||
         sku.stock === undefined ||
         (sku.stock >= 0 && sku.stock < quantity))
@@ -830,11 +832,14 @@ export async function getMibanBenefitQuote(
   const cart = canonicalCart(items);
   // Read-only quote: migrations/mutation preflight prepare storage, never a query.
   return readConnection(async db => {
+    // 旧站点尚未配置卖家档案时，-1 是历史“不限量”口径；D19 实物额度不成立，
+    // 不能因此把确认页报价判成不可售。录入卖家后立即恢复严格 D19 校验。
+    const enforcePhysicalInventory = await hasMibanSupplierProfilesInTransaction(db, false);
     const rules = await readRules(db, userId),
       catalog = await readMibanBenefitsCatalog(db);
     const result = calculateCurrent(
         rules,
-        buildPricing(catalog, cart, mode, true),
+        buildPricing(catalog, cart, mode, true, enforcePhysicalInventory),
         mode,
         catalog
       ),

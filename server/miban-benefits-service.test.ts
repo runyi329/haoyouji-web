@@ -81,6 +81,7 @@ class FakeDB {
   usages: any[] = [];
   links: any[] = [];
   audits: any[] = [];
+  suppliers: any[] = [];
   orders = new Map<
     number,
     { status: string; userId: number; totalPrice?: string }
@@ -143,6 +144,8 @@ class FakeDB {
       return [this.collectionStates.map(s => ({ ...s }))];
     if (sql.includes("FROM miban_limited_sku_state"))
       return [this.states.map(s => ({ ...s }))];
+    if (sql.includes("FROM miban_suppliers"))
+      return [this.suppliers.map(s => ({ ...s }))];
     if (sql.includes("SELECT * FROM miban_benefit_requests"))
       return [
         this.requests.filter(
@@ -335,6 +338,36 @@ describe("miban benefits transaction safety (no real DB)", () => {
         .filter(p => p.status === "draft" && !p.publicPreview)
         .every(p => !keys.includes(p.key))
     ).toBe(true);
+  });
+  it("quotes historical unlimited stock when no supplier profiles exist", async () => {
+    const line = {
+      productKey: "herbalife-red-ginseng",
+      skuId: "red-ginseng-10g-30",
+      quantity: 1,
+    };
+    const state = db.states.find(
+      s => s.product_key === line.productKey && s.sku_id === line.skuId
+    )!;
+    state.stock_qty = -1;
+    const quote = await getMibanBenefitQuote(7, [line]);
+    expect(quote.result.totalCents).toBe(85900);
+    expect(quote.result.savedCents).toBe(0);
+    expect(db.calls.some(c => c.sql.includes("FROM miban_suppliers"))).toBe(true);
+  });
+  it("keeps D19 strict for unlimited stock when supplier profiles exist", async () => {
+    const line = {
+      productKey: "herbalife-red-ginseng",
+      skuId: "red-ginseng-10g-30",
+      quantity: 1,
+    };
+    const state = db.states.find(
+      s => s.product_key === line.productKey && s.sku_id === line.skuId
+    )!;
+    state.stock_qty = -1;
+    db.suppliers = [{ id: 1, active: 1 }];
+    await expect(getMibanBenefitQuote(7, [line])).rejects.toThrow(
+      "库存不足或不可售"
+    );
   });
   it("quote is signed, user/cart/mode-bound, and reserve stock=0 does not invalidate transaction", async () => {
     db.rules = [dbRow(makeRule())];
@@ -806,8 +839,7 @@ describe("local quote lock policy retained alongside collection FOR SHARE policy
     const quote = await getMibanBenefitQuote(7, cart);
     db.states.forEach(s => { s.stock_qty = 0; });
     expect(await assertMibanBenefitQuote(db, 7, cart, "once", quote.quoteToken)).toEqual(quote.result);
-    expect(db.calls.slice(-2).every(c => c.sql.includes("FOR UPDATE"))).toBe(
-      true
-    );
+    expect(db.calls.at(-1)?.sql).toContain("FOR UPDATE");
+    expect(db.calls.some(c => c.sql.includes("miban_limited_collection_state") && c.sql.includes("FOR SHARE"))).toBe(true);
   });
 });
