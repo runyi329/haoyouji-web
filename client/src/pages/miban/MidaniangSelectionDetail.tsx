@@ -1,4 +1,3 @@
-import { D33PublicReviews } from "./miban-architecture-d33-reviews";
 import { getMibanProductBasicInformation } from "@shared/miban-product-basics";
 import { MibanProductBasicsInfo } from "./MibanProductBasicsInfo";
 import { useMibanProductCatalog } from "./useMibanProductCatalog";
@@ -456,7 +455,6 @@ export default function MidaniangSelectionDetail() {
             ))}
           </div>
         </section>
-        <D33PublicReviews key={item.key} productKey={item.productKey} skuId={item.skuId} />
         <footer className="border-t border-[#e5e0d5] pt-5 text-[11px] leading-6 text-[#777b70]">
           <p>
             商品信息由商家提供，包装图片为设计展示。规格和标签信息以实物为准，认证信息由商家确认。

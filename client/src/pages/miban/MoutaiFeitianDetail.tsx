@@ -1,4 +1,3 @@
-import { D33PublicReviews } from "./miban-architecture-d33-reviews";
 import { useMibanProductCatalog } from "./useMibanProductCatalog";
 import { useLocation } from 'wouter';
 import { useAuth } from '@/_core/hooks/useAuth';
@@ -43,5 +42,5 @@ export default function MoutaiFeitianDetail() {
     usdtCnyRate={usdtCnyRate}
     fxAsOf={fxAsOf}
     renderPayment={(total) => <MoutaiWalletPayment totalCny={total} />}
-  /><D33PublicReviews productKey="moutai-feitian" /></>;
+  />;
 }

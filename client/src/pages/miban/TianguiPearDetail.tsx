@@ -1,4 +1,3 @@
-import { D33PublicReviews } from "./miban-architecture-d33-reviews";
 import { D35ReadStatus } from "@/components/miban-architecture-d35-read-status";
 /**
  * TianguiPearDetail - 天桂梨产品介绍页
@@ -73,11 +72,6 @@ const SPECS_FALLBACK = [
     isFeatured: false,
   },
 ];
-
-// ─── 买家评价展示组件 ──────────────────────────────────────────────────────────
-function ReviewSection() {
-  return <D33PublicReviews productKey="tiangui-pear" />;
-}
 
 export default function TianguiPearDetail() {
   const [cur, setCur] = useState(0);
@@ -942,9 +936,6 @@ export default function TianguiPearDetail() {
           </div>
         ))}
       </div>
-
-      {/* ── 买家评价区域 ── */}
-      <ReviewSection />
 
       {/* ── 底部购买栏 ── */}
       <div
