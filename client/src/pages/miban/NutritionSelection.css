@@ -88,6 +88,10 @@
   justify-self: end;
 }
 
+.nutrition-topbar-minimal {
+  grid-template-columns: 1fr auto;
+}
+
 .nutrition-eyebrow {
   color: var(--nutrition-terracotta);
   font-size: 10px;
@@ -96,31 +100,15 @@
   letter-spacing: 0.18em;
 }
 
-.nutrition-hub-hero {
-  padding: 34px 22px 28px;
-}
-
-.nutrition-hub-hero h1 {
-  margin-top: 8px;
-  font-family: var(--nutrition-serif);
-  font-size: 38px;
-  line-height: 1.25;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.nutrition-hub-hero > p:last-child {
-  max-width: 340px;
-  margin-top: 14px;
-  color: var(--nutrition-muted);
-  font-size: 12px;
-  line-height: 2;
-}
-
 .nutrition-feature,
 .nutrition-hub-list,
 .nutrition-section {
   padding: 0 18px 30px;
+}
+
+.nutrition-hub-list-direct {
+  padding-top: 14px;
+  padding-bottom: 30px;
 }
 
 .nutrition-section-heading {
@@ -355,13 +343,6 @@
   font-size: 9px;
   line-height: 1.8;
   text-align: center;
-}
-
-.nutrition-gallery-note {
-  margin: -2px 0 12px;
-  color: var(--nutrition-muted);
-  font-size: 10px;
-  line-height: 1.75;
 }
 
 .nutrition-gallery-grid {

@@ -68,18 +68,20 @@ function NutritionHeader({
   title,
   backHref,
   backLabel,
+  minimal = false,
 }: {
   title: string;
   backHref: string;
   backLabel: string;
+  minimal?: boolean;
 }) {
   return (
-    <header className="nutrition-topbar">
+    <header className={`nutrition-topbar${minimal ? " nutrition-topbar-minimal" : ""}`}>
       <Link href={backHref} className="nutrition-back" aria-label={backLabel}>
         <ArrowLeft size={17} aria-hidden="true" />
-        <span>{backLabel}</span>
+        {!minimal && <span>{backLabel}</span>}
       </Link>
-      <span className="nutrition-topbar-title">{title}</span>
+      {!minimal && <span className="nutrition-topbar-title">{title}</span>}
       <LimitedCartButton compact accent="#9c5b3f" />
     </header>
   );
@@ -144,37 +146,18 @@ export function NutritionHub() {
 
   return (
     <div className="nutrition-page nutrition-hub">
-      <NutritionHeader title="营养分类" backHref={LIMITED_PATH} backLabel="米伴的限时" />
-      <main>
-        <section className="nutrition-hub-hero">
-          <p className="nutrition-eyebrow">NUTRITION CATEGORIES</p>
-          <h1>按营养成分</h1>
-          <p>
-            选择一种营养成分，查看米伴里归入这一类的产品。同一款产品可以同时出现在多个分类中。
-          </p>
-        </section>
-
-        <section className="nutrition-hub-list" aria-labelledby="nutrition-list-title">
-          <div className="nutrition-section-heading">
-            <span className="nutrition-section-index">01</span>
-            <div>
-              <h2 id="nutrition-list-title">七大营养素</h2>
-              <p>SEVEN NUTRIENT GROUPS</p>
-            </div>
-          </div>
-          <p className="nutrition-gallery-note">
-            点开任意一类，查看这一类里的产品。产品可以同时带有多个营养标签。
-          </p>
-          <div className="nutrition-gallery-grid">
-            {mibanNutrientCollections.map(item => (
-              <NutritionGalleryCard key={item.key} nutrient={item} />
-            ))}
-          </div>
-        </section>
-
-        <p className="nutrition-disclaimer">
-          分类用于选购筛选，不替代医疗建议。孕期、哺乳期、儿童、老年人及慢性病人群，请按医生或营养师建议调整。
-        </p>
+      <NutritionHeader
+        title=""
+        backHref={LIMITED_PATH}
+        backLabel="返回米伴的限时"
+        minimal
+      />
+      <main className="nutrition-hub-list nutrition-hub-list-direct" aria-label="营养分类">
+        <div className="nutrition-gallery-grid">
+          {mibanNutrientCollections.map(item => (
+            <NutritionGalleryCard key={item.key} nutrient={item} />
+          ))}
+        </div>
       </main>
     </div>
   );
