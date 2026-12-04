@@ -144,11 +144,8 @@ function MibanAppContent() {
 
   return (
     <LimitedProductCartProvider>
-      <div className="min-h-screen bg-[#F8F6F3]">
-        <NavBar />
-        {/* 顶部 NavBar 占位 52px，底部 Tab 占位 64px，并预留刘海屏底部安全区 */}
-        <div style={{ paddingTop: "52px", paddingBottom: "calc(64px + env(safe-area-inset-bottom, 0px))" }}>
-          <Suspense fallback={<MibanPageLoading />}><Switch>
+      <NavBar>
+        <Suspense fallback={<MibanPageLoading />}><Switch>
             <Route path={`${BASE}/rules`} component={MibanD06RulesPage} />
             <Route path={`${BASE}/limited/official/:productKey`} component={OfficialProductDetail} />
             <Route path={`${BASE}/limited/nuskin`} component={OfficialBrandSelection} />
@@ -229,9 +226,8 @@ function MibanAppContent() {
             <Route path={`${BASE}/`} component={Home} />
             {/* 默认回首页 */}
             <Route component={Home} />
-          </Switch></Suspense>
-        </div>
-      </div>
+        </Switch></Suspense>
+      </NavBar>
     </LimitedProductCartProvider>
   );
 }

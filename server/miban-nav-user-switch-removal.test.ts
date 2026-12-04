@@ -115,6 +115,6 @@ describe("Miban NavBar identity switch removal", () => {
   it("continues to mount one shared NavBar from MibanApp", () => {
     const importsNavBar = /import\s+NavBar\s+from\s+["']\.\/NavBar["']/u.test(mibanAppSource);
     expect(importsNavBar).toBe(true);
-    expect(mibanAppSource).toContain("<NavBar />");
+    expect(mibanAppSource).toContain("<NavBar>");
   });
 });

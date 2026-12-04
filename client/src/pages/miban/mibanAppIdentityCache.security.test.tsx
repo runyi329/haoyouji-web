@@ -8,7 +8,7 @@ vi.mock("@/lib/authIdentity", () => ({ clearLedgerViewAsState: vi.fn() }));
 vi.mock("wouter", () => ({ useLocation: () => ["/p/proj_hzxm2t/my-orders"],
   Switch: ({ children }: { children: ReactNode }) => children,
   Route: ({ path, component: Component }: any) => path === "/p/proj_hzxm2t/my-orders" ? <Component /> : null }));
-vi.mock("./NavBar", () => ({ default: () => null }));
+vi.mock("./NavBar", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("./LimitedProductCart", () => ({ LimitedProductCartProvider: ({ children }: { children: ReactNode }) => children }));
 vi.mock("./MyOrders", () => ({ default: function TestOrders() {
   const { data } = useQuery({ queryKey: [["aftersale", "myRequests"], { type: "query" }], queryFn: () => fake.newPrivate.promise });

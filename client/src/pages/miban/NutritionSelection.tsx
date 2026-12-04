@@ -39,7 +39,9 @@ function useNutritionTitle(title: string) {
   useEffect(() => {
     const previous = document.title;
     document.title = title;
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    const scroller = document.getElementById("miban-main-scroll");
+    if (scroller) scroller.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    else window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     return () => {
       document.title = previous;
     };

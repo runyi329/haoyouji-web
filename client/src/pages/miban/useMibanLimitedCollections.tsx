@@ -125,7 +125,7 @@ export function LimitedCategoryGate({ slug, children }: { slug?: string; childre
     </div>;
   }
   return <>
-    {!categoryPreview && query.inactiveSlugs.has(slug) && <div data-testid="limited-category-off-shelf" className="sticky top-[52px] z-40 mx-auto flex max-w-[1040px] items-center gap-2 border-b border-gray-200 bg-gray-100 px-4 py-2 text-[12px] text-gray-500">
+    {!categoryPreview && query.inactiveSlugs.has(slug) && <div data-testid="limited-category-off-shelf" className="sticky top-0 z-40 mx-auto flex max-w-[1040px] items-center gap-2 border-b border-gray-200 bg-gray-100 px-4 py-2 text-[12px] text-gray-500">
       <LimitedOffShelfBadge />管理员可见，仅供查看
     </div>}
     {children}

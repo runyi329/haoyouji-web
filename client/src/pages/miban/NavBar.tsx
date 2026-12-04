@@ -1,6 +1,5 @@
 import { MibanImage } from "./MibanImage";
-import { useState, useRef, useEffect, useLayoutEffect } from "react";
-import { createPortal } from "react-dom";
+import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -406,8 +405,9 @@ function PersonalWalletEntry() {
   );
 }
 
-export default function NavBar() {
+export default function NavBar({ children }: { children: ReactNode }) {
   const [location] = useLocation();
+  const mainRef = useRef<HTMLElement | null>(null);
   const { user, isAuthenticated } = useAuth();
   const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
@@ -430,17 +430,19 @@ export default function NavBar() {
     return location.startsWith(href);
   };
 
-  const chrome = (
-    <>
+  useLayoutEffect(() => {
+    mainRef.current?.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [location]);
+
+  return (
+    <div className="flex h-screen h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F8F6F3]">
       {/* ─── 固定顶部栏 52px ─────────────────────────────────────────── */}
       <header
-        className="fixed top-0 left-0 right-0 z-40 bg-white"
+        className="relative z-40 shrink-0 bg-white"
         data-testid="miban-top-chrome"
         style={{
           borderBottom: "1px solid #E8E8E8",
           height: "52px",
-          transform: "translate3d(0, 0, 0)",
-          willChange: "transform",
         }}
       >
         <div className="max-w-[480px] mx-auto flex items-center justify-between px-4 h-full gap-1 max-[350px]:px-3">
@@ -461,15 +463,24 @@ export default function NavBar() {
         </div>
       </header>
 
-      {/* ─── 固定底部Tab导航 64px ────────────────────────────────────── */}
+      {/* 页面内容独立滚动，底部 Tab 不参与页面滚动 */}
+      <main
+        ref={mainRef}
+        id="miban-main-scroll"
+        data-testid="miban-main-scroll"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
+        style={{ WebkitOverflowScrolling: "touch" }}
+      >
+        {children}
+      </main>
+
+      {/* ─── 底部Tab导航 64px ────────────────────────────────────────── */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-40 bg-white"
+        className="relative z-40 shrink-0 bg-white"
         data-testid="miban-bottom-nav"
         style={{
           borderTop: "1px solid #E8E8E8",
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
-          transform: "translate3d(0, 0, 0)",
-          willChange: "transform",
         }}
       >
         <div className="max-w-[480px] mx-auto flex items-center h-16">
@@ -498,10 +509,6 @@ export default function NavBar() {
           })}
         </div>
       </nav>
-    </>
+    </div>
   );
-
-  // 顶部栏和底部 Tab 不放在页面滚动容器内，避免移动端浏览器把 fixed
-  // 元素当成页面内容一起滚动；挂到 body 后始终固定在视口。
-  return typeof document === "undefined" ? chrome : createPortal(chrome, document.body);
 }
