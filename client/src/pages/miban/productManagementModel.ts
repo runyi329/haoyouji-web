@@ -3,7 +3,7 @@ import {
   mibanLimitedCollections,
 } from "@shared/miban-limited-collections";
 
-export type ProductManagementView = "products" | "inventory" | "overview";
+export type ProductManagementView = "products" | "inventory" | "overview" | "classification";
 
 export type ProductManagementCollection = {
   slug: string;
@@ -28,7 +28,7 @@ function validCollectionSlug(slug: string | null): string | null {
 }
 
 function validView(view: string | null): ProductManagementView {
-  return view === "inventory" || view === "overview" ? view : "products";
+  return view === "inventory" || view === "overview" || view === "classification" ? view : "products";
 }
 
 /** 兼容旧后台链接；旧米库/库存入口优先于 URL 中的精选和视图参数。 */
@@ -43,7 +43,9 @@ export function resolveProductManagementRoute(
 
   const view = validView(params.get("view"));
   return {
-    collectionSlug: view === "overview" ? null : validCollectionSlug(params.get("collection")),
+    collectionSlug: view === "overview" || view === "classification"
+      ? null
+      : validCollectionSlug(params.get("collection")),
     view,
   };
 }
@@ -57,7 +59,9 @@ export function buildProductManagementLocation(
 ): string {
   const params = new URLSearchParams(search);
   const nextView = validView(view);
-  const nextCollection = nextView === "overview" ? null : validCollectionSlug(collectionSlug);
+  const nextCollection = nextView === "overview" || nextView === "classification"
+    ? null
+    : validCollectionSlug(collectionSlug);
   params.set("tab", "products");
   if (nextCollection === null) params.delete("collection");
   else params.set("collection", nextCollection);

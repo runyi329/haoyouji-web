@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MIBAN_PRODUCT_SEARCH_INDEX,
+  applyMibanClassificationTags,
   filterMibanProductSearch,
   getMibanProductBrandSlugs,
 } from "../shared/miban-limited-product-search";
@@ -133,5 +134,35 @@ describe("米伴限时商品级搜索", () => {
     }
     expect(filterMibanProductSearch("", { nutrition: ["protein"] }, ALL_BRANDS).map(item => item.key))
       .not.toContain("moutai-feitian");
+  it("后台手动分类会覆盖自动标签并立即影响筛选与品牌聚合", () => {
+    const target = "wangka-granatapet-surf-turf";
+    const tags = new Map([
+      [target, { brand: ["france"], category: ["食品"], origin: ["法国"], use: ["送礼"], price: ["100-300元"] }],
+    ]);
+    const index = applyMibanClassificationTags(MIBAN_PRODUCT_SEARCH_INDEX, tags);
+    const visible = new Set([...ALL_BRANDS, "france"]);
+
+    expect(filterMibanProductSearch("", { category: ["食品"] }, visible, undefined, index)
+      .some(item => item.key === target)).toBe(true);
+    expect(filterMibanProductSearch("", { origin: ["法国"] }, visible, undefined, index)
+      .some(item => item.key === target)).toBe(true);
+    expect(filterMibanProductSearch("", { brand: ["france"] }, visible, undefined, index)
+      .some(item => item.key === target)).toBe(true);
+    expect(filterMibanProductSearch("", { category: ["宠物"] }, visible, undefined, index)
+      .some(item => item.key === target)).toBe(false);
+    expect(getMibanProductBrandSlugs("", visible, index).has("france")).toBe(true);
+    expect(getMibanProductBrandSlugs("", visible, index).has("wangka")).toBe(false);
+    expect(filterMibanProductSearch("", {}, new Set(["france"]), undefined, index)
+      .some(item => item.key === target)).toBe(true);
+    expect(filterMibanProductSearch("", {}, new Set(["wangka"]), undefined, index)
+      .some(item => item.key === target)).toBe(false);
+  });
+
+  it("手动清空某一维度后不会回退到自动标签", () => {
+    const target = "wangka-granatapet-surf-turf";
+    const tags = new Map([[target, { category: [] }]]);
+    const index = applyMibanClassificationTags(MIBAN_PRODUCT_SEARCH_INDEX, tags);
+    expect(filterMibanProductSearch("", { category: ["宠物"] }, ALL_BRANDS, undefined, index)
+      .some(item => item.key === target)).toBe(false);
   });
 });

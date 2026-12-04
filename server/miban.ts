@@ -130,6 +130,15 @@ import { getMibanD16PublicAvailability } from "./miban-architecture-d16-ready";
 import { MIDANIANG_ANNUAL_MONTHS, getMidaniangAnnualShipDates } from "./midaniang-annual-plan";
 import { readBrandAttention, recordBrandAttention } from "./miban-brand-attention";
 import { readProductAttention, recordProductAttention } from "./miban-product-attention";
+import {
+  ensureClassificationTables,
+  readClassificationAdminCatalog,
+  readClassificationTaxonomy,
+  readPublicClassificationTags,
+  saveClassificationDimension,
+  saveClassificationOption,
+  saveProductClassification,
+} from "./miban-product-classification";
 import { resolveSupplierOrderScope } from "../shared/miban-supplier";
 import { snapshotMibanSupplierOrderScope } from "./miban-supplier";
 import { rejectLegacyFulfillment } from "./miban-fulfillment";
@@ -4166,6 +4175,112 @@ export const mibanLimitedProductRouter = router({
       try {
         await assertD08RequestTablesReady(conn, ["miban_product_attention_totals", "miban_product_attention_events"]);
         return await recordProductAttention(conn, input, tx => d41AttentionInTransaction(tx, ctx));
+      } finally {
+        if ("release" in conn && typeof conn.release === "function") conn.release();
+        else await conn.end();
+      }
+    }),
+
+  // 商品分类：公开接口只返回生效标签，后台维护入口仅系统管理员可用。
+  classificationTaxonomy: publicProcedure.query(async () => {
+    const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品分类暂时无法读取" });
+    try {
+      await assertD08RequestTablesReady(conn, [
+        "miban_product_classification_dimensions",
+        "miban_product_classification_options",
+        "miban_product_classification_modes",
+        "miban_product_classification_tags",
+      ]);
+      return await readClassificationTaxonomy(conn);
+    } catch {
+      // 分类表迁移尚未执行时，前台继续使用内置分类，不影响搜索与下单。
+      return { dimensions: [] };
+    } finally {
+      await conn.end();
+    }
+  }),
+  classificationTags: publicProcedure.query(async () => {
+    const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品分类暂时无法读取" });
+    try {
+      await assertD08RequestTablesReady(conn, [
+        "miban_product_classification_dimensions",
+        "miban_product_classification_options",
+        "miban_product_classification_modes",
+        "miban_product_classification_tags",
+      ]);
+      return await readPublicClassificationTags(conn);
+    } catch {
+      // 分类表迁移尚未执行时，前台继续使用系统自动标签。
+      return [];
+    } finally {
+      await conn.end();
+    }
+  }),
+  adminClassificationCatalog: mibanAdminProcedure.query(async () => {
+    const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品分类暂时无法读取" });
+    try {
+      await ensureClassificationTables(conn);
+      return await readClassificationAdminCatalog(conn);
+    } finally {
+      await conn.end();
+    }
+  }),
+  adminSaveProductClassification: mibanAdminProcedure
+    .input(z.object({
+      productKey: z.string().trim().min(1).max(64),
+      dimensions: z.array(z.object({
+        dimensionKey: z.enum(["brand", "category", "origin", "use", "price"]),
+        mode: z.enum(["auto", "manual"]),
+        tags: z.array(z.string().trim().min(1).max(64)).max(30),
+      })).min(1).max(5),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const conn = await getDbTransactionConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "商品分类暂时无法保存" });
+      try {
+        await ensureClassificationTables(conn);
+        return await saveProductClassification(conn, input, String(ctx.user?.id ?? ""));
+      } finally {
+        if ("release" in conn && typeof conn.release === "function") conn.release();
+        else await conn.end();
+      }
+    }),
+  adminSaveClassificationOption: mibanAdminProcedure
+    .input(z.object({
+      dimensionKey: z.enum(["brand", "category", "origin", "use", "price"]),
+      optionKey: z.string().trim().min(1).max(64).optional(),
+      label: z.string().trim().min(1).max(64),
+      sortOrder: z.number().int().min(0).max(10000).optional(),
+      isActive: z.boolean().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const conn = await getDbTransactionConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "分类选项暂时无法保存" });
+      try {
+        await ensureClassificationTables(conn);
+        return await saveClassificationOption(conn, input, String(ctx.user?.id ?? ""));
+      } finally {
+        if ("release" in conn && typeof conn.release === "function") conn.release();
+        else await conn.end();
+      }
+    }),
+  adminSaveClassificationDimension: mibanAdminProcedure
+    .input(z.object({
+      dimensionKey: z.enum(["brand", "category", "origin", "use", "price"]),
+      label: z.string().trim().min(1).max(32).optional(),
+      sortOrder: z.number().int().min(0).max(10000).optional(),
+      isActive: z.boolean().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const conn = await getDbTransactionConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "分类维度暂时无法保存" });
+      try {
+        await ensureClassificationTables(conn);
+        await saveClassificationDimension(conn, input, String(ctx.user?.id ?? ""));
+        return { ok: true };
       } finally {
         if ("release" in conn && typeof conn.release === "function") conn.release();
         else await conn.end();

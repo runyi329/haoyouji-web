@@ -12,6 +12,7 @@ import {
 import { WangkaBrandCard } from "./WangkaBrandCard";
 import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-architecture-d38-discovery";
 import { useMibanProductAttention } from "./useMibanProductAttention";
+import { useMibanClassification } from "./useMibanClassification";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
@@ -800,6 +801,7 @@ type LimitedCategoryToolsProps = {
   nutritionDirectoryOpen: boolean;
   onOpenNutritionDirectory: () => void;
   onCloseNutritionDirectory: () => void;
+  groups: typeof MIBAN_LIMITED_FILTER_GROUPS;
 };
 
 function LimitedCategoryTools({
@@ -815,11 +817,12 @@ function LimitedCategoryTools({
   nutritionDirectoryOpen,
   onOpenNutritionDirectory,
   onCloseNutritionDirectory,
+  groups,
 }: LimitedCategoryToolsProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetGroup, setSheetGroup] = useState<MibanLimitedFilterGroupKey | "all">("brand");
   const [activeFacet, setActiveFacet] = useState<MibanLimitedFilterGroupKey | null>(null);
-  const activeChips = MIBAN_LIMITED_FILTER_GROUPS.flatMap(group =>
+  const activeChips = groups.flatMap(group =>
     (selected[group.key] ?? []).map(value => ({
       group: group.key,
       value,
@@ -829,10 +832,10 @@ function LimitedCategoryTools({
   const activeCount = activeChips.length;
   const groupCount = (key: MibanLimitedFilterGroupKey) => selected[key]?.length ?? 0;
   const fallbackFacet =
-    MIBAN_LIMITED_FILTER_GROUPS.find(group => groupCount(group.key) > 0) ?? null;
+    groups.find(group => groupCount(group.key) > 0) ?? null;
   const visibleFacet =
     activeFacet && groupCount(activeFacet) > 0
-      ? MIBAN_LIMITED_FILTER_GROUPS.find(group => group.key === activeFacet) ?? fallbackFacet
+      ? groups.find(group => group.key === activeFacet) ?? fallbackFacet
       : fallbackFacet;
   const openSheet = (group: MibanLimitedFilterGroupKey | "all" = activeFacet ?? "brand") => {
     setSheetGroup(group);
@@ -849,7 +852,7 @@ function LimitedCategoryTools({
     onSelectFilter(group, value);
   };
 
-  const renderGroup = (group: (typeof MIBAN_LIMITED_FILTER_GROUPS)[number]) => {
+  const renderGroup = (group: (typeof groups)[number]) => {
     if (group.key === "nutrition") {
       return (
         <section key={group.key}>
@@ -869,11 +872,16 @@ function LimitedCategoryTools({
         </section>
       );
     }
-    const options = group.key === "brand" && productMode
+    const baseOptions = group.key === "brand" && productMode
       ? group.options.filter(option =>
           availableBrandSlugs.has(option.value) || (selected.brand?.includes(option.value) ?? false)
         )
       : group.options;
+    const optionMap = new Map(baseOptions.map(option => [option.value, option] as const));
+    (selected[group.key] ?? []).forEach(value => {
+      if (!optionMap.has(value)) optionMap.set(value, { value, label: value });
+    });
+    const options = Array.from(optionMap.values());
     return (
     <section key={group.key}>
       <div className="flex items-center justify-between">
@@ -1001,7 +1009,7 @@ function LimitedCategoryTools({
             </div>
 
             <div className="mt-3 flex shrink-0 gap-1 overflow-x-auto border-b border-[#EEE7DD] pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {MIBAN_LIMITED_FILTER_GROUPS.map(group => (
+              {groups.map(group => (
                 <button
                   key={group.key}
                   type="button"
@@ -1044,10 +1052,10 @@ function LimitedCategoryTools({
 
             <div className="mt-4 flex-1 space-y-5 overflow-y-auto pb-2">
               {sheetGroup === "all"
-                ? MIBAN_LIMITED_FILTER_GROUPS.map(renderGroup)
+                ? groups.map(renderGroup)
                 : renderGroup(
-                    MIBAN_LIMITED_FILTER_GROUPS.find(group => group.key === sheetGroup) ??
-                      MIBAN_LIMITED_FILTER_GROUPS[0]
+                    groups.find(group => group.key === sheetGroup) ??
+                      groups[0]
                   )}
             </div>
 
@@ -1502,6 +1510,7 @@ export default function LimitedSale() {
     Object.keys(selectedFilters).length > 0;
   const productMode = filtersActive && !nutritionDirectoryLevel1;
   const productAttention = useMibanProductAttention();
+  const classification = useMibanClassification();
   const filteredProducts = useMemo(
     () =>
       productMode
@@ -1509,14 +1518,15 @@ export default function LimitedSale() {
             searchQuery,
             selectedFilters,
             visibleSlugs,
-            productAttention.counts
+            productAttention.counts,
+            classification.index
           )
         : [],
-    [productMode, searchQuery, selectedFilters, visibleSlugs, productAttention.counts]
+    [productMode, searchQuery, selectedFilters, visibleSlugs, productAttention.counts, classification.index]
   );
   const availableBrandSlugs = useMemo(
-    () => getMibanProductBrandSlugs(searchQuery, visibleSlugs),
-    [searchQuery, visibleSlugs]
+    () => getMibanProductBrandSlugs(searchQuery, visibleSlugs, classification.index),
+    [searchQuery, visibleSlugs, classification.index]
   );
   const resultCount = productMode ? filteredProducts.length : filteredCards.length;
   const selectedNutrition =
@@ -1597,6 +1607,7 @@ export default function LimitedSale() {
           nutritionDirectoryOpen={nutritionDirectoryOpen}
           onOpenNutritionDirectory={openNutritionDirectory}
           onCloseNutritionDirectory={closeNutritionDirectory}
+          groups={classification.groups}
         />
       </div>
       <section

@@ -30,6 +30,7 @@ const PresetRecipes = lazy(() => import("./PresetRecipes"));
 const MyRecipes = lazy(() => import("./MyRecipes"));
 const MyOrders = lazy(() => import("./MyOrders"));
 const UnifiedAdmin = lazy(() => import("./UnifiedAdmin"));
+const ProductClassificationPreviewPage = lazy(() => import("./ProductClassificationPreviewPage"));
 const BenefitsAdmin = lazy(() => import("../../benefits/BenefitsAdmin"));
 const SupplierCenter = lazy(() => import("./SupplierCenter"));
 const MibanD13Workspace = lazy(() => import("./miban-architecture-d13-workspace"));
@@ -118,6 +119,9 @@ function MibanAppContent() {
   }
   if ([`${BASE}/admin`, `${BASE}/admin/panel`, `${BASE}/agent`].includes(cleanPath)) {
     return <Suspense fallback={<MibanPageLoading />}><UnifiedAdmin /></Suspense>;
+  }
+  if (import.meta.env.DEV && cleanPath === `${BASE}/admin/classification-preview`) {
+    return <Suspense fallback={<MibanPageLoading />}><ProductClassificationPreviewPage /></Suspense>;
   }
   if (cleanPath === `${BASE}/limited/guizhou` || cleanPath === `${BASE}/limited/moutai-feitian`) {
     return <Suspense fallback={<MibanPageLoading />}><Switch>

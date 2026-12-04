@@ -901,6 +901,15 @@
           "collation": null
         },
         {
+          "name": "user_ids",
+          "type": "text",
+          "nullable": true,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
           "name": "updated_by",
           "type": "int",
           "nullable": true,
@@ -930,7 +939,7 @@
       ],
       "engine": "InnoDB",
       "source": "server/miban-af-gift.ts",
-      "ddl": "CREATE TABLE IF NOT EXISTS miban_af_gift_settings (\n    id TINYINT NOT NULL PRIMARY KEY,\n    enabled TINYINT NOT NULL DEFAULT 0,\n    product_keys TEXT NOT NULL,\n    updated_by INT NULL,\n    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_af_gift_settings (\n    id TINYINT NOT NULL PRIMARY KEY,\n    enabled TINYINT NOT NULL DEFAULT 0,\n    product_keys TEXT NOT NULL,\n    user_ids TEXT NULL,\n    updated_by INT NULL,\n    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     },
     {
       "name": "miban_aftersale_cases",
@@ -12230,6 +12239,285 @@
       "ddl": "CREATE TABLE IF NOT EXISTS miban_product_basics_requests (\n    storefront VARCHAR(32) COLLATE utf8mb4_bin NOT NULL, operator_id INT NOT NULL,\n    request_id CHAR(36) COLLATE utf8mb4_bin NOT NULL, product_key VARCHAR(80) COLLATE utf8mb4_bin NOT NULL,\n    input_hash CHAR(64) NOT NULL, response_json JSON NOT NULL,\n    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    PRIMARY KEY (storefront,operator_id,request_id)\n  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     },
     {
+      "name": "miban_product_classification_dimensions",
+      "columns": [
+        {
+          "name": "dimension_key",
+          "type": "varchar(32)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "label",
+          "type": "varchar(32)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "sort_order",
+          "type": "int",
+          "nullable": false,
+          "defaultValue": "0",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "is_active",
+          "type": "tinyint(1)",
+          "nullable": false,
+          "defaultValue": "1",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": "current_timestamp",
+          "collation": null
+        },
+        {
+          "name": "updated_by",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": "",
+          "auto": false,
+          "update": null,
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "dimension_key"
+          ],
+          "unique": true
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-product-classification.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_product_classification_dimensions (\n  dimension_key VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,\n  label VARCHAR(32) NOT NULL,\n  sort_order INT NOT NULL DEFAULT 0,\n  is_active TINYINT(1) NOT NULL DEFAULT 1,\n  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  updated_by VARCHAR(64) NOT NULL DEFAULT '',\n  PRIMARY KEY (dimension_key)\n) ENGINE=InnoDB"
+    },
+    {
+      "name": "miban_product_classification_modes",
+      "columns": [
+        {
+          "name": "product_key",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "dimension_key",
+          "type": "varchar(32)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "mode",
+          "type": "enum('auto','manual')",
+          "nullable": false,
+          "defaultValue": "auto",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": "current_timestamp",
+          "collation": null
+        },
+        {
+          "name": "updated_by",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": "",
+          "auto": false,
+          "update": null,
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "product_key",
+            "dimension_key"
+          ],
+          "unique": true
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-product-classification.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_product_classification_modes (\n  product_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,\n  dimension_key VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,\n  mode ENUM('auto','manual') NOT NULL DEFAULT 'auto',\n  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  updated_by VARCHAR(64) NOT NULL DEFAULT '',\n  PRIMARY KEY (product_key, dimension_key)\n) ENGINE=InnoDB"
+    },
+    {
+      "name": "miban_product_classification_options",
+      "columns": [
+        {
+          "name": "dimension_key",
+          "type": "varchar(32)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "option_key",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "utf8mb4_bin"
+        },
+        {
+          "name": "label",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "sort_order",
+          "type": "int",
+          "nullable": false,
+          "defaultValue": "0",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "is_active",
+          "type": "tinyint(1)",
+          "nullable": false,
+          "defaultValue": "1",
+          "auto": false,
+          "update": null,
+          "collation": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": "current_timestamp",
+          "collation": null
+        },
+        {
+          "name": "updated_by",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": "",
+          "auto": false,
+          "update": null,
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "dimension_key",
+            "option_key"
+          ],
+          "unique": true
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-product-classification.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_product_classification_options (\n  dimension_key VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,\n  option_key VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,\n  label VARCHAR(64) NOT NULL,\n  sort_order INT NOT NULL DEFAULT 0,\n  is_active TINYINT(1) NOT NULL DEFAULT 1,\n  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  updated_by VARCHAR(64) NOT NULL DEFAULT '',\n  PRIMARY KEY (dimension_key, option_key)\n) ENGINE=InnoDB"
+    },
+    {
+      "name": "miban_product_classification_tags",
+      "columns": [
+        {
+          "name": "product_key",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "dimension_key",
+          "type": "varchar(32)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "ascii_bin"
+        },
+        {
+          "name": "option_key",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": null,
+          "auto": false,
+          "update": null,
+          "collation": "utf8mb4_bin"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "nullable": false,
+          "defaultValue": "current_timestamp",
+          "auto": false,
+          "update": "current_timestamp",
+          "collation": null
+        },
+        {
+          "name": "updated_by",
+          "type": "varchar(64)",
+          "nullable": false,
+          "defaultValue": "",
+          "auto": false,
+          "update": null,
+          "collation": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "PRIMARY",
+          "columns": [
+            "product_key",
+            "dimension_key",
+            "option_key"
+          ],
+          "unique": true
+        }
+      ],
+      "engine": "InnoDB",
+      "source": "server/miban-product-classification.ts",
+      "ddl": "CREATE TABLE IF NOT EXISTS miban_product_classification_tags (\n  product_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,\n  dimension_key VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,\n  option_key VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,\n  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  updated_by VARCHAR(64) NOT NULL DEFAULT '',\n  PRIMARY KEY (product_key, dimension_key, option_key)\n) ENGINE=InnoDB"
+    },
+    {
       "name": "miban_product_listing_audits",
       "columns": [
         {
@@ -14400,7 +14688,7 @@
   "sourceHashes": {
     "scripts/prepare-miban-supplier-deploy.cjs": "6fc62660a2337557b25c5ebb6cd1eecfdf32d4ca278e26c6bb776aa6c33b1436",
     "server/db-multi-asset-wallet.ts": "f0d1c5e7626f42223a8c933035cee1d928ccb2588860047e3cc7741c2f6aaa78",
-    "server/miban-af-gift.ts": "da51801c5178a8acdc1b89049018eaa7bff0a273f70ede997aae660607fa7fde",
+    "server/miban-af-gift.ts": "594ec6e95a54e52355d99bd6c680e69f64b16837c2b6a261a5e6445b6ce17d43",
     "server/miban-aftersale-items-schema.ts": "0fa3b03566bdd5e124305d16f80db2408b7b298b0037924911179db77feb942c",
     "server/miban-aftersale-items-terminal.ts": "894b3aae1ec2907158c870a3c31830535fe9ae21792cb87732d67703097ba6b5",
     "server/miban-aftersale-items.ts": "6d496a1b9d0951a1ada298ff687b7e303fd2d430f10edbf3b1a19c42b0787eea",
@@ -14499,9 +14787,9 @@
     "server/miban-architecture-d42-performance.ts": "a1422ede5af79d11792fea1738ba55b0f7083d210e70d569d810d6f231d536e2",
     "server/miban-architecture-d43-startup.ts": "2c00e2a4bc2e290976d7c4e83c257f6db196be8b17003928da15679bf617cf4d",
     "server/miban-benefits-order.ts": "1ee5f6000ce0b9a2d145899f06b3e94465829ca39b12e47a33f5f61b6d06a6db",
-    "server/miban-benefits-router.ts": "630cca7e493759b2660e1b34ea1b7a5f569b924de4ed0e9f5123d8fce8168aae",
+    "server/miban-benefits-router.ts": "3877dee6566cb848a8ff586dd67bc2693d56ca87e0ef3f1544c4cd6e00017032",
     "server/miban-benefits-schema.ts": "a8ece8b97e530ce187add402cf0d6d1170362658f986778e37686ad965c1cb34",
-    "server/miban-benefits.ts": "e61fde9316f81ff35d951f3a78ea5071f563a457dbb8abb3db6eef2fe3882db7",
+    "server/miban-benefits.ts": "3e0560db8fe50f45e7a034376cf268b13f0c11c9b81c405d8404672858859303",
     "server/miban-brand-attention.ts": "b2f3464eb46b8652dfbc01062c797acbf079434df556ceede35cdc97de7a68e1",
     "server/miban-execution-identity.ts": "bd70284a93c9344729f36e94efd27acb9e5a6736f372684f6f26f0c79a0deeb0",
     "server/miban-export-image-router.ts": "cc13c2731954638ad0b3f81e801e05438d48868655003d39b1e1b439f30ac608",
@@ -14542,6 +14830,7 @@
     "server/miban-product-basics-router.ts": "22bbdc3505c2f522c40f74c2413a2a95da704da1692081bdd2b8593c0c99e547",
     "server/miban-product-basics-schema.ts": "e85435142e58672e95abde47fcd9e5178c1f7e310b5b955bf9a4176b44e35932",
     "server/miban-product-basics.ts": "ce975e52b4f1df6649c046cd9b1267d480ce9e9d531a25f7a53d55646bfcd428",
+    "server/miban-product-classification.ts": "61f919553789478967917e7088203ec4c2203f249fe359e219d6a1c9b7d4fd2e",
     "server/miban-product-management-schema.ts": "a5d1b84a5281812bac66cec8c25531540da705fdb4c0b262e3a7e8cb09970463",
     "server/miban-product-management.ts": "09c3efcaf69a62d87d2551c364cefcfa65877c6e4de6e35b584f47715f7b6a35",
     "server/miban-root-admin-current-role.isolation-setup.ts": "cc5815f1a53de1f78b44f20c1fa05cb77877024a0414a31776ba733d9bd84fb5",
@@ -14558,7 +14847,7 @@
     "server/miban-teams.ts": "68db285b5fd45b9115d4cfd0ddb598f0b29e3f4739777b57a7c3526eba2e0444",
     "server/miban-wallet-payment-quote.ts": "1d101c5fe96fbdfd958ff4337552319cccffba721ee8569cc228261a72d2b8d6",
     "server/miban-wallet-payment-service.ts": "8993488ad105df75d54739454a017a3018c80332ff226131a00630ec2d9f9a40",
-    "server/miban.ts": "c99a1231d110ea3a7d1b278c5506cbc2f09ee941086e1a664f1573d4408f1cc0",
+    "server/miban.ts": "c6b77aacf641affabb630a45dd7aaa70348ec01be67a9769f9a5308a76a4f47c",
     "drizzle/miban-architecture-d05-problems-schema.ts": "5af4c794fffb13db98dd8ae0abe493d7998729062c6bc05a8a544d977aed701d",
     "drizzle/miban-architecture-d11-schema.ts": "436b7e20560033fc65f746adad7a95ad1b18453078b14e8fc6a2874eb864a84b",
     "drizzle/miban-architecture-d27-logistics-schema.ts": "4742663d16c318dc4fcf37effccc36bef5f9be8e141b5cfd601ddc3961e0e36b",
@@ -14581,5 +14870,5 @@
   "unresolved": [
     "miban_aftersale_requests:legacy_schema_not_in_canonical_sources"
   ],
-  "hash": "1950e0c4b3d783a31729fccf2140187169fe9135a986f6f9d02c775f9a80c63f"
+  "hash": "d1a681ec193a915c5feea28bd360f17f811548de676ed8392b7920229b84e974"
 }

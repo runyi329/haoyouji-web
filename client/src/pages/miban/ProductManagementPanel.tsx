@@ -1,8 +1,9 @@
 import { type ReactNode } from "react";
 import { useLocation, useSearch } from "wouter";
-import { ArrowLeft, ArrowRight, BarChart3, Boxes, Package, ShoppingBag, Wheat } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, Boxes, Package, ShoppingBag, Tags, Wheat } from "lucide-react";
 import { mtrpc } from "./mibanTrpc";
 import LimitedProductsPanel from "./LimitedProductsPanel";
+import ProductClassificationPanel from "./ProductClassificationPanel";
 import {
   buildProductManagementLocation,
   mibanProductManagementCollections,
@@ -43,21 +44,31 @@ export default function ProductManagementPanel({ legacyTab, grainProducts, grain
         <p className="mt-1 text-[11px] leading-5 text-gray-500">按精选系列统一管理商品与库存。首页独立专区与精选入口共用同一个管理层级。</p>
         <label htmlFor="product-management-collection" className="mt-3 block text-[11px] font-semibold text-gray-500">选择精选系列</label>
         <select id="product-management-collection" value={collectionSlug ?? ""}
-          onChange={event => navigate(event.target.value || null, view === "overview" ? "products" : view)}
+          onChange={event => navigate(event.target.value || null, view === "overview" || view === "classification" ? "products" : view)}
           className="mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-orange-100 bg-white px-3 text-[13px] font-semibold text-gray-800 outline-none focus:border-orange-400">
           <option value="">全部精选系列</option>
           {mibanProductManagementCollections.map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}
         </select>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" onClick={() => navigate(null, "classification")}
+            className={`flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold ${view === "classification" ? "bg-orange-500 text-white" : "bg-orange-50 text-orange-600"}`}>
+            <Tags className="h-3.5 w-3.5" />产品分类管理
+          </button>
+          <button type="button" onClick={() => navigate(null, view === "overview" ? "products" : "overview")}
+            className={`flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold ${view === "overview" ? "bg-orange-500 text-white" : "bg-gray-50 text-gray-600"}`}>
+            <BarChart3 className="h-3.5 w-3.5" />销售概览与分类上下架
+          </button>
+        </div>
       </section>
 
-      {!selected && (
+      {!selected && view === "classification" && (
+        <ProductClassificationPanel />
+      )}
+
+      {!selected && view !== "classification" && (
         <>
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-[13px] font-bold text-gray-800">精选系列</h3>
-            <button type="button" onClick={() => navigate(null, view === "overview" ? "products" : "overview")}
-              className="flex min-h-10 items-center gap-1.5 text-[11px] font-semibold text-orange-600">
-              <BarChart3 className="h-3.5 w-3.5" />{view === "overview" ? "返回系列目录" : "销售概览与分类上下架"}
-            </button>
           </div>
           {view === "overview" ? <LimitedProductsPanel key="overview" embedded view="overview" /> : (
             <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2" data-testid="product-management-directory">

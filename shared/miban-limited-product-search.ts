@@ -28,6 +28,8 @@ export type MibanProductSearchItem = {
   subtitle: string;
   brandName: string;
   collectionSlug: string;
+  /** 品牌维度可多选；默认等于商品原归属，后台可补充其他品牌归类。 */
+  brandKeys: string[];
   collectionTitle: string;
   categoryLabel: string;
   categoryKeys: string[];
@@ -130,6 +132,23 @@ function priceKeysFor(price: number | null) {
   return ["1000元以上"];
 }
 
+export type MibanProductAutoTags = Record<MibanLimitedFilterGroupKey, string[]>;
+
+/** 未手动归类时的系统底稿：品牌、品类、产地、用途、价格五个维度。 */
+export function getMibanProductAutoTags(product: LimitedProduct): MibanProductAutoTags {
+  const brand = getMibanLimitedBrandByName(product.brand);
+  const meta = brand ? getMibanLimitedBrandMeta(brand.slug) : undefined;
+  const prices = activePrices(product);
+  const priceCny = prices.length > 0 ? Math.min(...prices) : null;
+  return {
+    brand: brand ? [brand.slug] : [],
+    category: classifyMibanProductCategories(product),
+    origin: meta?.origins ?? [],
+    use: meta?.uses ?? [],
+    price: priceKeysFor(priceCny),
+  };
+}
+
 function activePrices(product: LimitedProduct) {
   return product.skus
     .filter(sku => sku.active)
@@ -177,6 +196,7 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number): MibanPro
     subtitle: product.card.subtitle,
     brandName: brand.brand,
     collectionSlug: brand.slug,
+    brandKeys: [brand.slug],
     collectionTitle: brand.title,
     categoryLabel: product.category,
     categoryKeys,
@@ -218,6 +238,7 @@ function buildMoutaiItem(): MibanProductSearchItem {
     subtitle: "53%vol · 500mL · 生产年份可选",
     brandName: "贵州茅台",
     collectionSlug: "guizhou",
+    brandKeys: ["guizhou"],
     collectionTitle: "贵州精选",
     categoryLabel: category,
     categoryKeys: ["酒水"],
@@ -270,7 +291,7 @@ function matchesQuery(item: MibanProductSearchItem, tokens: string[]) {
 }
 
 function matchesFilters(item: MibanProductSearchItem, selected: MibanProductSearchFilters) {
-  if (selected.brand?.length && !selected.brand.includes(item.collectionSlug)) return false;
+  if (selected.brand?.length && !selected.brand.some(value => item.brandKeys.includes(value))) return false;
   if (selected.category?.length && !selected.category.some(value => item.categoryKeys.includes(value))) return false;
   if (
     selected.nutrition?.length &&
@@ -298,10 +319,11 @@ export function filterMibanProductSearch(
   query: string,
   selected: MibanProductSearchFilters,
   visibleSlugs: ReadonlySet<string>,
-  attention?: ReadonlyMap<string, number>
+  attention?: ReadonlyMap<string, number>,
+  index: readonly MibanProductSearchItem[] = MIBAN_PRODUCT_SEARCH_INDEX
 ): MibanProductSearchItem[] {
   const tokens = tokenize(query);
-  return MIBAN_PRODUCT_SEARCH_INDEX
+  return index
     .filter(item => visibleSlugs.has(item.collectionSlug))
     .filter(item => matchesQuery(item, tokens))
     .filter(item => matchesFilters(item, selected))
@@ -316,13 +338,44 @@ export function filterMibanProductSearch(
 
 export function getMibanProductBrandSlugs(
   query: string,
-  visibleSlugs: ReadonlySet<string>
+  visibleSlugs: ReadonlySet<string>,
+  index: readonly MibanProductSearchItem[] = MIBAN_PRODUCT_SEARCH_INDEX
 ): Set<string> {
   const tokens = tokenize(query);
   return new Set(
-    MIBAN_PRODUCT_SEARCH_INDEX
+    index
       .filter(item => visibleSlugs.has(item.collectionSlug))
       .filter(item => matchesQuery(item, tokens))
-      .map(item => item.collectionSlug)
+      .flatMap(item => item.brandKeys)
   );
+}
+
+/** 把后台生效的分类标签覆盖到商品索引上；未配置的商品保持系统自动底稿。 */
+export function applyMibanClassificationTags(
+  index: readonly MibanProductSearchItem[],
+  tagsByProduct: ReadonlyMap<string, Partial<MibanProductAutoTags>>
+): MibanProductSearchItem[] {
+  return index.map(item => {
+    const tags = tagsByProduct.get(item.key);
+    if (!tags) return item;
+    const brandKeys = tags.brand?.length ? tags.brand : item.brandKeys;
+    const categoryKeys = tags.category ?? item.categoryKeys;
+    const originKeys = tags.origin ?? item.originKeys;
+    const useKeys = tags.use ?? item.useKeys;
+    const priceKeys = tags.price ?? item.priceKeys;
+    const extraText = normalize(
+      [brandKeys, categoryKeys, originKeys, useKeys, priceKeys].flat().join(" ")
+    );
+    return {
+      ...item,
+      // 品牌维度是商品进入哪个精选的归类事实；重新归类后可见性随新品牌。
+      collectionSlug: brandKeys[0] ?? item.collectionSlug,
+      brandKeys,
+      categoryKeys,
+      originKeys,
+      useKeys,
+      priceKeys,
+      searchText: extraText ? `${item.searchText} ${extraText}` : item.searchText,
+    };
+  });
 }
