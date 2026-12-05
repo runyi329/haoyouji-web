@@ -25405,7 +25405,11 @@ ${klinesSummary}
           // 获取实时价格及其健康状态；前端可据此标识长期未更新的报价。
           // 共享池中的人民币担保物必须按同一 USDT/CNY 汇率折算，不能将 1 元误当成 1 U。
           const { getLatestPrice, getMarketPriceHealth, refreshUsdtCnyRate, ensureCryptoSpotPrices } = await import('./price-scanner');
-          await ensureCryptoSpotPrices(getOrderCryptoQuoteSymbols(allOwnerOrders));
+          // 共享池会汇总本人全部共享订单，常包含十几种手工担保币；行情刷新只服务展示，
+          // 不能阻塞弹窗。与订单列表一致最多等 3 秒，慢行情继续在后台填充缓存，
+          // 本次先用已有缓存价格返回，缺失项保持未知而不是编造价。
+          const sharedSpotPriceRead = ensureCryptoSpotPrices(getOrderCryptoQuoteSymbols(allOwnerOrders));
+          await readWithinDisplayBudget(sharedSpotPriceRead, undefined, 3_000);
           const marketPriceHealth = getMarketPriceHealth();
           const usdtCnyRate = await refreshUsdtCnyRate();
           if (!Number.isFinite(usdtCnyRate) || usdtCnyRate <= 0) {
