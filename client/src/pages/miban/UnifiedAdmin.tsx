@@ -5383,7 +5383,14 @@ export default function UnifiedAdmin() {
   const { user, isAuthenticated, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const search = useSearch();
-  const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  // 商品管理子面板也会读取 auth.me。共享查询在子面板挂载时可能背景刷新，
+  // 若这里把 isFetching 当成整页加载条件，会反复卸载/重挂子面板形成死循环。
+  // 仅首次没有身份数据时占满页面，已有身份的后台刷新交给各面板自己的 ready 状态。
+  const identity = trpc.auth.me.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+  });
   const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
   const authErrorCode = (identity.error as any)?.data?.code;
   const authErrorMessage = String(identity.error?.message || "");
@@ -5481,7 +5488,7 @@ export default function UnifiedAdmin() {
     }
   }
 
-  if (identity.isLoading || identity.isFetching) {
+  if (identity.isLoading) {
     return <div role="status" className="py-12 text-center text-sm text-gray-400">正在读取管理权限…</div>;
   }
   if (!isAuthenticated) {
