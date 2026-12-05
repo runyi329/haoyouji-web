@@ -8,7 +8,6 @@ import { createD33ReviewRouter } from "./miban-architecture-d33-router";
 import { COOKIE_NAME } from "../shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { d26LegacyOrdersCsv, D26_TEXT_IMPORT_GUIDANCE } from "../shared/miban-architecture-d26-export";
-import { maskD40OrderList } from "../shared/miban-architecture-d40-privacy";
 import { z } from "zod";
 import { runMibanD03Payment, readMibanD03PaymentResult, d03ResultInputSchema, d03RequestIdSchema } from "./miban-architecture-d03-payment";
 import { randomUUID } from "node:crypto";
@@ -983,7 +982,7 @@ async function getAllOrders() {
         }
       }
       return {
-        ...maskD40OrderList(serializeOrder(o)),
+        ...serializeOrder(o),
         walletPayments: walletPayments.get(Number(o.id)) ?? [],
         invoiceRequest: invoiceRequests.get(Number(o.id)) ?? null,
         seller: sellers.get(Number(o.id)) ?? unknownMibanSeller(),
@@ -4052,7 +4051,7 @@ export const mibanOrderRouter = router({
               (o.userName ?? "").toLowerCase().includes(kw)
           );
         }
-        const csv = d26LegacyOrdersCsv(orders.map(maskD40OrderList), input.mode);
+        const csv = d26LegacyOrdersCsv(orders, input.mode);
         await (conn as any).commit();
         return { csv, count: orders.length, mode: input.mode, importInstructions: D26_TEXT_IMPORT_GUIDANCE };
       } catch (error) {

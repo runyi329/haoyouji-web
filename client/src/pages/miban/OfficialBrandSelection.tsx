@@ -1,6 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { MibanImage } from "./MibanImage";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import OfficialReferencePrice from "./OfficialReferencePrice";
 import { getMibanOfficialBrand, mibanOfficialProducts, mibanOfficialProductPath } from "@shared/miban-official-selection";
 import { getMibanOfficialCardVisual } from "@shared/miban-official-card-visuals";
@@ -39,6 +40,11 @@ export default function OfficialBrandSelection() {
                 <article className="grid min-h-[210px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]" data-official-product={product.key}>
                   <div data-official-card-visual={visual ? "full-bleed" : "original"} className="relative min-w-0 overflow-hidden" style={{ background: visual?.background ?? theme.surfaceMuted }}>
                     <MibanImage src={visual?.image || product.cardImageUrl || product.heroImageUrl} alt={product.name} variant="thumbnail" priority={index === 0} className={visual ? "absolute inset-0 h-full w-full object-cover object-center" : "absolute inset-0 h-full w-full object-contain p-3"} style={visual?.blend ? { mixBlendMode: visual.blend } : undefined} />
+                    <MibanProductActivityBadge
+                      productKey={product.key}
+                      imageUrl={visual?.image || product.cardImageUrl || product.heroImageUrl}
+                      size={64}
+                    />
                     {visual && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-r from-transparent to-white" />}
                   </div>
                   <div className="flex min-w-0 flex-col justify-between px-3 py-3 max-[360px]:px-2.5">

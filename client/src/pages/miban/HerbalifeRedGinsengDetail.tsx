@@ -44,7 +44,7 @@ import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { LimitedCartButton, useLimitedProductCart } from "./LimitedProductCart";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 import { MibanAfGiftCheckoutNotice } from "./MibanAfGiftCheckoutNotice";
-import { MibanEthActivityBadge } from "./MibanEthActivityBadge";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { toast } from "sonner";
 import { normalizeMibanReceiverPhone, getMibanReceiverPhoneError, formatMibanCheckoutError } from "../../../../shared/miban-shipping";
 import { MibanImage, getMibanPosterParts } from "./MibanImage";
@@ -964,7 +964,14 @@ export default function HerbalifeRedGinsengDetail() {
             ))}
           </div>
           )}
-        {showAfGiftBadge && <MibanEthActivityBadge size={104} />}
+        {showAfGiftBadge && (
+          <MibanProductActivityBadge
+            productKey={currentProduct.key}
+            skuId={activeSkuId || undefined}
+            imageUrl={productHeroImages[currentSlide] ?? selectedSku?.image ?? currentProduct.detail.productImage}
+            size={104}
+          />
+        )}
         </div>
       </div>
 

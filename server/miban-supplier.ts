@@ -702,6 +702,16 @@ export function createMibanSupplierRouter(
     fulfillmentApply: protectedProcedure
       .input(fulfillmentApplySchema)
       .mutation(({ input, ctx }) => fulfillment.apply(ctx.user, input)),
+    fulfillmentShipWithoutTracking: protectedProcedure
+      .input(
+        z.object({
+          supplierId: idSchema.optional(),
+          orderNo: z.string().trim().min(1).max(32),
+        })
+      )
+      .mutation(({ input, ctx }) =>
+        fulfillment.shipWithoutTracking(ctx.user, input)
+      ),
     ship: protectedProcedure
       .input(supplierShipSchema)
       .mutation(({ input, ctx }) =>

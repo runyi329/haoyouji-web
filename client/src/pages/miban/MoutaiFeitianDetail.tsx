@@ -5,6 +5,8 @@ import { trpc } from '@/lib/trpc';
 import MoutaiDetailView from '@/components/MoutaiDetailView';
 import MoutaiWalletPayment from './MoutaiWalletPayment';
 import { isMibanCategoryPreview } from './useMibanLimitedCollections';
+import { MibanProductActivityBadge } from './MibanEthActivityBadge';
+import { MOUTAI_HERO } from '@/lib/moutai';
 
 /** Draft product review only. The native page uses the existing tRPC auth.me
  * identity. No query-string role, mock identity, cart mutation or order write. */
@@ -42,5 +44,12 @@ export default function MoutaiFeitianDetail() {
     usdtCnyRate={usdtCnyRate}
     fxAsOf={fxAsOf}
     renderPayment={(total) => <MoutaiWalletPayment totalCny={total} />}
+    heroBadge={
+      <MibanProductActivityBadge
+        productKey="moutai-feitian"
+        imageUrl={MOUTAI_HERO}
+        size={104}
+      />
+    }
   />;
 }

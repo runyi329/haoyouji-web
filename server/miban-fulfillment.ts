@@ -409,6 +409,68 @@ export function createFulfillmentService(
       bad("同一快递公司与运单号已用于其他订单（暂不支持合单）");
   }
   return {
+    /** 平台管理员专用：无需快递单号，直接把订单标记为已发货并写入首次发货审计。 */
+    async shipWithoutTracking(
+      actor: SupplierActor,
+      input: { supplierId?: number; orderNo: string }
+    ) {
+      const orderNo = input.orderNo?.trim();
+      if (!orderNo || orderNo.length > 32 || /[\u0000-\u001f\u007f]/.test(orderNo))
+        bad("订单号无效");
+      return transaction(async db => {
+        const { order, currentActor } = await load(
+          db,
+          actor,
+          input,
+          { orderNo, trackingCompany: "", trackingNo: "" }
+        );
+        if (!isFulfillmentAdmin(currentActor))
+          forbidden();
+        if (!["pending", "confirmed", "packing"].includes(order.status))
+          bad("无需快递发货只允许待处理、已确认或备货中订单");
+        if (order.trackingNo?.trim() || order.shippedAt)
+          bad("订单已有物流或首次发货记录，不能重复发货");
+        await assertMibanOrderNoOpenAftersale(db, order.id);
+
+        const now = new Date();
+        const shippedAt = supplierTimestamp(now);
+        const autoConfirmAt = supplierTimestamp(
+          new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+        );
+        const before = { ...dto(order), autoConfirmAt: order.autoConfirmAt };
+        await db.execute(
+          `UPDATE miban_orders SET status='shipped',trackingCompany=?,trackingNo=NULL,shippedAt=?,autoConfirmAt=? WHERE id=?`,
+          ["无需快递", shippedAt, autoConfirmAt, order.id]
+        );
+        const after = {
+          ...before,
+          status: "shipped",
+          trackingCompany: "无需快递",
+          trackingNo: null,
+          shippedAt,
+          autoConfirmAt,
+        };
+        await db.execute(
+          `INSERT INTO miban_supplier_audit (actor_id,supplier_id,order_id,action,before_json,after_json) VALUES (?,?,?,?,?,?)`,
+          [
+            currentActor.id,
+            null,
+            order.id,
+            "ship_without_tracking",
+            JSON.stringify(before),
+            JSON.stringify(after),
+          ]
+        );
+        await captureMibanD28ShipmentInTransaction(db, String(order.id), now.getTime());
+        await (phase2.sync ?? syncMibanOrderOperationsInTransaction)(
+          db,
+          order.id,
+          currentActor.id,
+          `fulfillment-no-tracking:${order.id}:${now.getTime()}`
+        );
+        return { success: true, orderNo: order.orderNo };
+      }, true);
+    },
     async latestCorrection(actor: SupplierActor, input: { supplierId?: number; orderNo: string }) {
       return transaction(async db => {
         const { order, currentActor } = await load(db, actor, input, { orderNo: input.orderNo, trackingCompany: "", trackingNo: "" });

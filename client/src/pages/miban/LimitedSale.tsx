@@ -14,6 +14,8 @@ import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-archit
 import { useMibanProductAttention } from "./useMibanProductAttention";
 import { useMibanClassification } from "./useMibanClassification";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
+import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { mibanLimitedProducts } from "../../../../shared/miban-limited-products";
@@ -746,6 +748,7 @@ function LimitedProductResultRow({
   onAttention: (productKey: string) => void;
 }) {
   const isHerbalife = item.collectionSlug === "herbalife";
+  const afGiftBadge = useMibanAfGiftBadge();
   const usdtCnyRate = useMibanUsdtCnyRate();
   const herbalifeProduct = isHerbalife
     ? mibanLimitedProducts.find(product => product.key === item.key)
@@ -772,6 +775,7 @@ function LimitedProductResultRow({
             priceU={priceU}
             priority={eager}
             compact
+            activityBadge={afGiftBadge.enabled && afGiftBadge.eligible && afGiftBadge.hasProduct(herbalifeProduct.key)}
             renderImage={props => <MibanImage {...props} variant="thumbnail" priority={eager} />}
           />
         </Link>
@@ -808,6 +812,14 @@ function LimitedProductResultRow({
             >
               {item.badge}
             </div>
+          )}
+          {!isHerbalife && (
+            <MibanProductActivityBadge
+              productKey={item.key}
+              imageUrl={item.image}
+              size={64}
+              reservedCorners={item.badge && item.collectionSlug !== "spain" ? ["top-left"] : []}
+            />
           )}
           <MibanImage
             variant="thumbnail"

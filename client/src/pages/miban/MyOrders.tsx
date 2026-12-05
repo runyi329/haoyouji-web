@@ -728,7 +728,9 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
                   <Truck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-300" />
                   <span className="min-w-0 break-words text-[11px] leading-4 text-gray-400">
                     {order.status === "shipped"
-                      ? "商家尚未填写快递单号，请联系商家"
+                      ? trackingCompany === "无需快递"
+                        ? "无需快递，商家已直接发货"
+                        : "商家尚未填写快递单号，请联系商家"
                       : "配货完成后将更新物流信息"}
                   </span>
                 </div>

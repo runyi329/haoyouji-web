@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useRoute } from "wouter";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { MibanImage } from "./MibanImage";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { getMibanOfficialBrand, getMibanOfficialProduct, mibanOfficialBrandPath } from "@shared/miban-official-selection";
 import { getOfficialPosterLayout } from "@shared/miban-official-poster-layout";
 import NuskinMobilePoster from "./NuskinMobilePoster";
@@ -56,6 +57,11 @@ export default function OfficialProductDetail() {
         <div className={isFullPosterHero ? "w-full" : "aspect-square w-full"} data-official-hero-layout={isFullPosterHero ? "poster" : "packaging"}>
           <MibanImage key={packImages[currentSlide]} src={packImages[currentSlide]} variant="hero" priority width={isFullPosterHero ? product.heroImageSize?.width : undefined} height={isFullPosterHero ? product.heroImageSize?.height : undefined} alt={`${product.name}官方产品展示图 ${currentSlide + 1}`} className={isFullPosterHero ? "block h-auto w-full object-contain object-center" : "h-full w-full object-contain p-6"} />
         </div>
+        <MibanProductActivityBadge
+          productKey={product.key}
+          imageUrl={packImages[currentSlide]}
+          size={104}
+        />
         {packImages.length > 1 && <>
           <button type="button" aria-label="上一张产品图" onClick={() => setSlide((currentSlide + packImages.length - 1) % packImages.length)} className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 shadow-sm"><ChevronLeft className="h-5 w-5" /></button>
           <button type="button" aria-label="下一张产品图" onClick={() => setSlide((currentSlide + 1) % packImages.length)} className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 shadow-sm"><ChevronRight className="h-5 w-5" /></button>

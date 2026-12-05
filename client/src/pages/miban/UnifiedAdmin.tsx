@@ -33,8 +33,6 @@ import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { formatMibanPaymentSummary, getMibanOrderWalletPaymentSummary } from "@shared/miban-wallet-payment";
 import { MibanOrderInvoiceDetails } from "./MibanOrderInvoiceDetails";
 import { MibanOrderBenefitsDetails } from "./MibanOrderBenefitsDetails";
-import { D17OrderArchive } from "./MibanArchitecture-d17-Archive";
-import MibanSellerInfo from "./MibanSellerInfo";
 import {
   Package,
   Wheat,
@@ -65,7 +63,6 @@ import {
   RotateCcw,
   AlertCircle,
   ChevronUp,
-  Edit3,
   Check,
   Upload,
 } from "lucide-react";
@@ -952,16 +949,22 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
         const paymentWasRefunded = order.status === "cancelled";
         const isShippingConfirmed = order.status === "confirmed";
         const isShipped = ["shipped", "delivered"].includes(order.status);
-        const statusMenuLabel = isShipped
-          ? "已发货"
-          : isShippingConfirmed
-            ? "确认发货"
-            : "已付款";
-        const statusMenuColor = isShipped
-          ? "bg-sky-700"
-          : isShippingConfirmed
-            ? "bg-violet-700"
-            : "bg-emerald-700";
+        const statusMenuLabel =
+          order.status === "delivered"
+            ? "已收货"
+            : isShipped
+              ? "已发货"
+              : isShippingConfirmed
+                ? "确认发货"
+                : "已付款";
+        const statusMenuColor =
+          order.status === "delivered"
+            ? "bg-gray-500"
+            : isShipped
+              ? "bg-sky-700"
+              : isShippingConfirmed
+                ? "bg-violet-700"
+                : "bg-orange-600";
         const createdAtLabel = order.createdAt
           ? new Intl.DateTimeFormat("zh-CN", {
               timeZone: "Asia/Shanghai",
@@ -1155,8 +1158,6 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
             })()}
             <MibanOrderInvoiceDetails invoiceRequest={order.invoiceRequest} />
             <MibanOrderBenefitsDetails order={order} />
-            <D17OrderArchive key={`d17-admin-order:${order.id}`} orderId={String(order.id)} />
-            <MibanSellerInfo orderId={order.id} className="mt-2 border-t border-gray-100 pt-2.5" />
 
             <div className="mt-2 flex items-stretch justify-between gap-2 border-t border-gray-100 pt-2.5">
               <div className="min-w-0 flex-1 space-y-1 text-[11px] leading-4">
@@ -1209,200 +1210,215 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
                   </span>
                 </div>
               </div>
-              <div className="relative flex shrink-0 items-end">
-                {paymentWasRefunded ? (
-                  <span className="flex min-h-[40px] min-w-[58px] items-center justify-center rounded-md bg-red-700 px-3 text-[12px] font-bold text-white">
-                    已取消
-                  </span>
-                ) : hasWalletPaymentRecord ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={event => {
-                        event.stopPropagation();
-                        setStatusMenuOrderId(current =>
-                          current === order.id ? null : order.id
-                        );
-                      }}
-                      disabled={updateMutation.isPending}
-                      className={`flex min-h-[40px] min-w-[76px] items-center justify-center rounded-md px-3 text-[12px] font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-60 ${statusMenuColor}`}
-                      title="点击管理订单状态"
-                      aria-expanded={statusMenuOrderId === order.id}
-                    >
-                      {statusMenuLabel}
-                    </button>
-                    {statusMenuOrderId === order.id && (
-                      <div
-                        data-card-export-hide="true"
-                        className="absolute bottom-full right-0 z-20 mb-2 w-36 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
-                        onClick={event => event.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStatusMenuOrderId(null);
-                            updateMutation.mutate({
-                              id: order.id,
-                              status: "pending",
-                            });
-                          }}
-                          className="flex w-full items-center px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-gray-50"
-                        >
-                          已付款
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStatusMenuOrderId(null);
-                            updateMutation.mutate({
-                              id: order.id,
-                              status: "confirmed",
-                            });
-                          }}
-                          className="flex w-full items-center px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-violet-50"
-                        >
-                          确认发货
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStatusMenuOrderId(null);
-                            setShippingOrderId(order.id);
-                          }}
-                          className="flex w-full items-center px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-sky-50"
-                        >
-                          已发货
-                        </button>
-                        {!isShipped && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStatusMenuOrderId(null);
-                              setConfirmAction({
-                                type: "cancel",
-                                orderId: order.id,
-                                orderNo: order.orderNo,
-                              });
-                            }}
-                            className="flex w-full items-center border-t border-gray-100 px-3 py-2 text-left text-[12px] text-red-600 hover:bg-red-50"
-                          >
-                            取消订单（退款）
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <span className="flex min-h-[40px] min-w-[58px] items-center justify-center rounded-md bg-gray-600 px-3 text-[12px] font-semibold text-white">
-                    待核实
-                  </span>
-                )}
-              </div>
             </div>
 
-            {["pending", "confirmed", "packing", "shipped"].includes(order.status) && (
-              <div data-card-export-hide="true" className="mt-2 min-w-0 space-y-2">
-                <button type="button" onClick={() => setShippingOrderId(value => value === order.id ? null : order.id)} className="flex min-h-10 items-center gap-1 rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600">
-                  <Truck className="h-3.5 w-3.5" />{order.status === "shipped" ? "更正物流（先核验）" : "发货（先核验）"}
-                </button>
-                {shippingOrderId === order.id && <FulfillmentPanel
-                  orders={[fulfillmentCandidateFromOrder(order)!]}
-                  scopeKey={`admin-single:${order.id}`}
-                  initialMode={order.status === "shipped" ? "correct" : "ship"}
-                  single onChanged={() => void refetch()} onClose={() => setShippingOrderId(null)}
-                />}
-              </div>
-            )}
             {/* 已发货时显示快递公司 */}
             {order.status === "shipped" && order.trackingCompany && (
               <p className="text-[11px] text-gray-400 mt-1">
                 <Truck className="w-3 h-3 inline mr-1" />
-                {order.trackingCompany} · {order.trackingNo || "未填单号"}
+                {order.trackingCompany}
+                {order.trackingNo ? ` · ${order.trackingNo}` : ""}
               </p>
             )}
-            {/* 管理员备注区域 */}
-            <div
-              data-card-export-hide="true"
-              className="mt-2 pt-2 border-t border-gray-50"
-            >
-              {editingNoteId === order.id ? (
-                <div className="flex items-center gap-1.5">
-                  <MessageSquare className="w-3 h-3 flex-shrink-0 text-orange-400" />
-                  <input
-                    autoFocus
-                    value={adminNoteInputs[order.id] ?? order.adminNote ?? ""}
-                    onChange={e =>
-                      setAdminNoteInputs(p => ({
-                        ...p,
-                        [order.id]: e.target.value,
-                      }))
-                    }
-                    placeholder="备注内容（仅管理员可见）"
-                    className="flex-1 text-[11px] border border-orange-200 rounded-lg px-2 py-1 bg-white focus:outline-none"
-                  />
-                  <button
-                    disabled={noteMutation.isPending}
-                    onClick={() =>
-                      saveAdminNote(order.id, order.adminNote ?? "")
-                    }
-                    className="p-1 rounded-lg bg-orange-500 text-white flex-shrink-0"
-                  >
-                    <Check className="w-3 h-3" />
-                  </button>
-                  <button
-                    onClick={() => setEditingNoteId(null)}
-                    className="p-1 rounded-lg border border-gray-200 text-gray-400 flex-shrink-0"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => {
-                    setEditingNoteId(order.id);
+            {/* 管理员备注 */}
+            {editingNoteId === order.id ? (
+              <div data-card-export-hide="true" className="mt-2 flex min-w-0 items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50/50 p-2">
+                <MessageSquare className="w-3.5 h-3.5 flex-shrink-0 text-orange-400" />
+                <input
+                  autoFocus
+                  value={adminNoteInputs[order.id] ?? order.adminNote ?? ""}
+                  onChange={e =>
                     setAdminNoteInputs(p => ({
                       ...p,
-                      [order.id]: order.adminNote ?? "",
-                    }));
-                  }}
-                  className="flex items-center gap-1.5 text-[11px] text-gray-400 hover:text-orange-500 transition-colors"
+                      [order.id]: e.target.value,
+                    }))
+                  }
+                  placeholder="备注内容（仅管理员可见）"
+                  className="min-w-0 flex-1 text-[11px] border border-orange-200 rounded-lg px-2 py-1 bg-white focus:outline-none"
+                />
+                <button
+                  disabled={noteMutation.isPending}
+                  onClick={() => saveAdminNote(order.id, order.adminNote ?? "")}
+                  className="p-1 rounded-lg bg-orange-500 text-white flex-shrink-0"
                 >
-                  <MessageSquare className="w-3 h-3" />
-                  {order.adminNote ? (
-                    <span className="text-gray-600">{order.adminNote}</span>
-                  ) : (
-                    <span>添加备注</span>
-                  )}
-                  <Edit3 className="w-2.5 h-2.5 ml-auto opacity-50" />
+                  <Check className="w-3 h-3" />
                 </button>
-              )}
-            </div>
+                <button
+                  onClick={() => setEditingNoteId(null)}
+                  className="p-1 rounded-lg border border-gray-200 text-gray-400 flex-shrink-0"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ) : order.adminNote ? (
+              <div data-card-export-hide="true" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-700">
+                <span className="font-semibold">备注：</span>{order.adminNote}
+              </div>
+            ) : null}
             {order.commissionPreviewVisible !== false &&
               order.commissionTrigger !== "not_eligible" && (
                 <div data-card-export-hide="true">
                   <CommissionPreviewBadge orderId={order.id} />
                 </div>
               )}
-            {/* 删除操作仍保留在底部；取消订单已收纳进右侧状态菜单并保留退款二次确认。 */}
-            {!batchMode && !["delivered", "shipped"].includes(order.status) && (
+            {/* 底部操作栏：与用户订单页一致的一排等高等宽按钮 */}
+            {!batchMode && (
               <div
                 data-card-export-hide="true"
-                className="flex items-center gap-2 mt-2 pt-2 border-t border-gray-50"
+                className={`mt-2 grid gap-1.5 border-t border-gray-100 pt-2 ${
+                  order.status === "delivered"
+                    ? "grid-cols-2"
+                    : order.status === "cancelled"
+                      ? hasWalletPaymentRecord
+                        ? "grid-cols-2"
+                        : "grid-cols-3"
+                      : order.status === "shipped"
+                        ? "grid-cols-3"
+                        : "grid-cols-4"
+                }`}
               >
+                <div className="relative min-w-0">
+                  {paymentWasRefunded ? (
+                    <span className="flex h-11 w-full items-center justify-center rounded-[4px] bg-red-700 text-[11px] font-semibold text-white">
+                      已取消
+                    </span>
+                  ) : hasWalletPaymentRecord ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={event => {
+                          event.stopPropagation();
+                          setStatusMenuOrderId(current =>
+                            current === order.id ? null : order.id
+                          );
+                        }}
+                        disabled={updateMutation.isPending}
+                        className={`flex h-11 w-full items-center justify-center rounded-[4px] text-[11px] font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-60 ${statusMenuColor}`}
+                        title="点击管理订单状态"
+                        aria-expanded={statusMenuOrderId === order.id}
+                      >
+                        {statusMenuLabel}
+                      </button>
+                      {statusMenuOrderId === order.id && (
+                        <>
+                          <div
+                            data-card-export-hide="true"
+                            className="fixed inset-0 z-20"
+                            onClick={event => {
+                              event.stopPropagation();
+                              setStatusMenuOrderId(null);
+                            }}
+                          />
+                          <div
+                            data-card-export-hide="true"
+                            className="absolute bottom-full left-0 z-30 mb-2 w-36 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-xl"
+                            onClick={event => event.stopPropagation()}
+                          >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStatusMenuOrderId(null);
+                              updateMutation.mutate({ id: order.id, status: "pending" });
+                            }}
+                            className="flex w-full items-center px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-gray-50"
+                          >
+                            已付款
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStatusMenuOrderId(null);
+                              updateMutation.mutate({ id: order.id, status: "confirmed" });
+                            }}
+                            className="flex w-full items-center px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-violet-50"
+                          >
+                            确认发货
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStatusMenuOrderId(null);
+                              setShippingOrderId(order.id);
+                            }}
+                            className="flex w-full items-center px-3 py-2 text-left text-[12px] text-gray-700 hover:bg-sky-50"
+                          >
+                            已发货
+                          </button>
+                          {!isShipped && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatusMenuOrderId(null);
+                                setConfirmAction({ type: "cancel", orderId: order.id, orderNo: order.orderNo });
+                              }}
+                              className="flex w-full items-center border-t border-gray-100 px-3 py-2 text-left text-[12px] text-red-600 hover:bg-red-50"
+                            >
+                              取消订单（退款）
+                            </button>
+                          )}
+                          </div>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <span className="flex h-11 w-full items-center justify-center rounded-[4px] bg-gray-600 text-[11px] font-semibold text-white">
+                      待核实
+                    </span>
+                  )}
+                </div>
+                {order.status !== "delivered" && order.status !== "cancelled" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusMenuOrderId(null);
+                      setShippingOrderId(value => value === order.id ? null : order.id);
+                    }}
+                    className="flex h-11 min-w-0 items-center justify-center gap-1 rounded-[4px] bg-emerald-600 px-1 text-[11px] font-semibold text-white active:opacity-80"
+                  >
+                    <Truck className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{order.status === "shipped" ? "更正物流" : "发货"}</span>
+                  </button>
+                )}
                 <button
-                  onClick={() =>
-                    setConfirmAction({
-                      type: "delete",
-                      orderId: order.id,
-                      orderNo: order.orderNo,
-                    })
-                  }
-                  className="flex-1 text-[11px] py-1.5 rounded-lg border border-red-100 text-red-400 hover:bg-red-50 transition-colors"
+                  type="button"
+                  onClick={() => {
+                    setStatusMenuOrderId(null);
+                    setEditingNoteId(order.id);
+                    setAdminNoteInputs(p => ({
+                      ...p,
+                      [order.id]: order.adminNote ?? "",
+                    }));
+                  }}
+                  className="flex h-11 min-w-0 items-center justify-center gap-1 rounded-[4px] bg-sky-600 px-1 text-[11px] font-semibold text-white active:opacity-80"
                 >
-                  删除订单（不退）
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                  <span>备注</span>
                 </button>
+                {hasWalletPaymentRecord && !isShipped && order.status !== "cancelled" ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ type: "cancel", orderId: order.id, orderNo: order.orderNo })}
+                    className="flex h-11 min-w-0 items-center justify-center rounded-[4px] bg-rose-500 px-1 text-[11px] font-semibold text-white active:opacity-80"
+                  >
+                    取消退款
+                  </button>
+                ) : !hasWalletPaymentRecord && !isShipped && order.status !== "cancelled" ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ type: "delete", orderId: order.id, orderNo: order.orderNo })}
+                    className="flex h-11 min-w-0 items-center justify-center rounded-[4px] bg-red-600 px-1 text-[11px] font-semibold text-white active:opacity-80"
+                  >
+                    删除
+                  </button>
+                ) : null}
               </div>
             )}
+            {shippingOrderId === order.id && <FulfillmentPanel
+              orders={[fulfillmentCandidateFromOrder(order)!]}
+              scopeKey={`admin-single:${order.id}`}
+              initialMode={order.status === "shipped" ? "correct" : "ship"}
+              single onChanged={() => void refetch()} onClose={() => setShippingOrderId(null)}
+            />}
           </div>
         );
       })}

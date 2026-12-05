@@ -1,3 +1,10 @@
+import { mibanActivityBadgeCornerOrder } from "@shared/miban-activity-badge-corners";
+import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
+
+export type MibanEthActivityCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+const ALL_CORNERS: MibanEthActivityCorner[] = ["top-right", "top-left", "bottom-right", "bottom-left"];
+
 /** 商品参加米伴 × 以太坊活动时的红色斜边条：贴住容器边角，文字沿斜边方向。 */
 export function MibanEthActivityBadge({
   size = 88,
@@ -6,29 +13,32 @@ export function MibanEthActivityBadge({
 }: {
   size?: number;
   className?: string;
-  corner?: "top-left" | "top-right";
+  corner?: MibanEthActivityCorner;
 }) {
-  const isRight = corner === "top-right";
+  const isRight = corner === "top-right" || corner === "bottom-right";
+  const isBottom = corner === "bottom-left" || corner === "bottom-right";
   const bandWidth = Math.round(size * 1.5);
   const bandHeight = Math.max(16, Math.round(size * 0.26));
   const fontSize = Math.max(10, Math.round(size * 0.15));
+  const rotation = isRight !== isBottom ? 45 : -45;
   return (
     <span
       role="img"
       aria-label="参加米伴 × 以太坊活动"
       data-testid="miban-eth-activity-badge"
-      className={`pointer-events-none absolute top-0 z-30 select-none ${isRight ? "right-0" : "left-0"} ${className}`}
+      data-corner={corner}
+      className={`pointer-events-none absolute z-30 select-none ${isBottom ? "bottom-0" : "top-0"} ${isRight ? "right-0" : "left-0"} ${className}`}
       style={{ width: size, height: size, overflow: "hidden" }}
     >
       <span
         aria-hidden="true"
         style={{
           position: "absolute",
-          top: "25%",
+          top: isBottom ? "75%" : "25%",
           left: isRight ? "75%" : "25%",
           width: bandWidth,
           height: bandHeight,
-          transform: `translate(-50%,-50%) rotate(${isRight ? 45 : -45}deg)`,
+          transform: `translate(-50%,-50%) rotate(${rotation}deg)`,
           borderRadius: 2,
           background: "linear-gradient(135deg, #E24747 0%, #B5122A 100%)",
           boxShadow: "0 2px 6px rgba(90,10,20,0.22)",
@@ -52,4 +62,31 @@ export function MibanEthActivityBadge({
       </span>
     </span>
   );
+}
+
+/**
+ * 通用商品活动角标：商品一旦被后台加入以太坊活动就自动出现。
+ * 位置优先读取构建期按图片四角留白/边缘密度生成的顺序，避开页面已有的
+ * 角标、Logo、按钮等 reservedCorners。
+ */
+export function MibanProductActivityBadge({
+  productKey,
+  skuId,
+  imageUrl,
+  size = 78,
+  reservedCorners = [],
+  className = "",
+}: {
+  productKey: string;
+  skuId?: string;
+  imageUrl?: string;
+  size?: number;
+  reservedCorners?: MibanEthActivityCorner[];
+  className?: string;
+}) {
+  const activity = useMibanAfGiftBadge();
+  if (!activity.enabled || !activity.eligible || !activity.hasProductSku(productKey, skuId)) return null;
+  const preferred = imageUrl ? mibanActivityBadgeCornerOrder[imageUrl.split("?")[0]] : undefined;
+  const corner = (preferred ?? ALL_CORNERS).find(candidate => !reservedCorners.includes(candidate)) ?? "top-right";
+  return <MibanEthActivityBadge size={size} corner={corner} className={className} />;
 }
