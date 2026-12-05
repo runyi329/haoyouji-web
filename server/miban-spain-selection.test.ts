@@ -112,7 +112,10 @@ describe("Spain selection: three real original wines in the shared catalog (offl
     expect(getMibanLimitedBrandByName("西班牙")).toBe(brand);
     expect([...mibanLimitedAttentionSlugs]).toEqual([
       "herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka",
-      "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "amway", "marykay", "nuskin", "jianghai", "provinces",
+      "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "beijing", "zhejiang", "yunnan", "hainan", "fujian", "shaanxi", "guangdong",
+      "tianjin", "hebei", "shanxi", "inner-mongolia", "liaoning", "jilin", "shanghai", "jiangsu", "anhui", "jiangxi", "shandong", "henan",
+      "hubei", "hunan", "chongqing", "sichuan", "gansu", "qinghai", "ningxia", "taiwan", "hong-kong", "macau",
+      "amway", "marykay", "nuskin", "jianghai", "provinces",
       "france", "germany", "belgium", "netherlands", "italy", "switzerland", "norway",
     ]);
     expect(mibanLimitedAttentionSlugs.filter(slug => slug === "spain")).toHaveLength(1);

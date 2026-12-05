@@ -19,7 +19,12 @@ const normalizeSql = (sql: string) => sql.replace(/\s+/g, " ").trim();
 const uuid = (id: number) =>
   `00000000-0000-4000-8000-${id.toString(16).padStart(12, "0")}`;
 const slugs = mibanLimitedAttentionSlugs;
-const previewSlugs = ["guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "amway", "marykay", "nuskin", "jianghai", "provinces"] as const;
+const newProvinceSlugs = [
+  "tianjin", "hebei", "shanxi", "inner-mongolia", "liaoning", "jilin", "shanghai",
+  "jiangsu", "anhui", "jiangxi", "shandong", "henan", "hubei", "hunan", "chongqing",
+  "sichuan", "gansu", "qinghai", "ningxia", "taiwan", "hong-kong", "macau",
+] as const;
+const previewSlugs = ["guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "beijing", "zhejiang", "yunnan", "hainan", "fujian", "shaanxi", "guangdong", ...newProvinceSlugs, "amway", "marykay", "nuskin", "jianghai", "provinces"] as const;
 // Spain is now an on-sale entrance, but keeps the same real attention contract.
 const countrySlugs = mibanCountryCollections.map(c => c.slug);
 const newlyTrackedSlugs = ["spain", ...previewSlugs, ...countrySlugs] as const;
@@ -242,12 +247,15 @@ describe("miban brand attention: offline transaction fixtures", () => {
     expect(new Set(slugs).size).toBe(slugs.length);
   });
 
-  it("starts at real zero for twenty-four attention categories, in registry order, with integer counts", async () => {
+  it("starts at real zero for fifty-three attention categories, in registry order, with integer counts", async () => {
     const { db, connection } = await fixture();
     const values = await readBrandAttention(connection);
     expect(slugs).toEqual([
       "herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka",
-      "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "amway", "marykay", "nuskin", "jianghai", "provinces",
+      "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "beijing", "zhejiang", "yunnan", "hainan", "fujian", "shaanxi", "guangdong",
+      "tianjin", "hebei", "shanxi", "inner-mongolia", "liaoning", "jilin", "shanghai", "jiangsu", "anhui", "jiangxi", "shandong", "henan",
+      "hubei", "hunan", "chongqing", "sichuan", "gansu", "qinghai", "ningxia", "taiwan", "hong-kong", "macau",
+      "amway", "marykay", "nuskin", "jianghai", "provinces",
       "france", "germany", "belgium", "netherlands", "italy", "switzerland", "norway",
     ]);
     expect(values).toEqual(
@@ -440,6 +448,35 @@ describe("miban brand attention: offline transaction fixtures", () => {
       { brandSlug: "xinjiang", viewCount: 0 },
       { brandSlug: "tibet", viewCount: 0 },
       { brandSlug: "heilongjiang", viewCount: 0 },
+      { brandSlug: "beijing", viewCount: 0 },
+      { brandSlug: "zhejiang", viewCount: 0 },
+      { brandSlug: "yunnan", viewCount: 0 },
+      { brandSlug: "hainan", viewCount: 0 },
+      { brandSlug: "fujian", viewCount: 0 },
+      { brandSlug: "shaanxi", viewCount: 0 },
+      { brandSlug: "guangdong", viewCount: 0 },
+      { brandSlug: "tianjin", viewCount: 0 },
+      { brandSlug: "hebei", viewCount: 0 },
+      { brandSlug: "shanxi", viewCount: 0 },
+      { brandSlug: "inner-mongolia", viewCount: 0 },
+      { brandSlug: "liaoning", viewCount: 0 },
+      { brandSlug: "jilin", viewCount: 0 },
+      { brandSlug: "shanghai", viewCount: 0 },
+      { brandSlug: "jiangsu", viewCount: 0 },
+      { brandSlug: "anhui", viewCount: 0 },
+      { brandSlug: "jiangxi", viewCount: 0 },
+      { brandSlug: "shandong", viewCount: 0 },
+      { brandSlug: "henan", viewCount: 0 },
+      { brandSlug: "hubei", viewCount: 0 },
+      { brandSlug: "hunan", viewCount: 0 },
+      { brandSlug: "chongqing", viewCount: 0 },
+      { brandSlug: "sichuan", viewCount: 0 },
+      { brandSlug: "gansu", viewCount: 0 },
+      { brandSlug: "qinghai", viewCount: 0 },
+      { brandSlug: "ningxia", viewCount: 0 },
+      { brandSlug: "taiwan", viewCount: 0 },
+      { brandSlug: "hong-kong", viewCount: 0 },
+      { brandSlug: "macau", viewCount: 0 },
       { brandSlug: "amway", viewCount: 0 },
       { brandSlug: "marykay", viewCount: 0 },
       { brandSlug: "nuskin", viewCount: 0 },

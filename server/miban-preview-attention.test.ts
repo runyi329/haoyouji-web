@@ -42,11 +42,18 @@ import LimitedSale from "../client/src/pages/miban/LimitedSale";
 import { mibanLimitedAttentionSlugs } from "../shared/miban-limited-brand-config";
 import { mibanCountryCollections } from "../shared/miban-country-collections";
 
+const newProvinceSlugs = [
+  "tianjin", "hebei", "shanxi", "inner-mongolia", "liaoning", "jilin", "shanghai",
+  "jiangsu", "anhui", "jiangxi", "shandong", "henan", "hubei", "hunan", "chongqing",
+  "sichuan", "gansu", "qinghai", "ningxia", "taiwan", "hong-kong", "macau",
+] as const;
 const expectedSlugs = [
   "herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka",
-  "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "amway", "marykay", "nuskin", "jianghai",
+  "spain", "guizhou", "guangxi", "xinjiang", "tibet", "heilongjiang", "beijing", "zhejiang", "yunnan", "hainan", "fujian", "shaanxi", "guangdong",
+  ...newProvinceSlugs,
+  "amway", "marykay", "nuskin", "jianghai",
 ];
-const navigationSlugs = ["herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka", "spain", "guizhou", "amway", "marykay", "nuskin", "jianghai", "guangxi", "xinjiang", "tibet", "heilongjiang"];
+const navigationSlugs = ["herbalife", "tuoquetang", "lingchuang", "fruits", "midaniang", "wangka", "spain", "guizhou", "amway", "marykay", "nuskin", "jianghai", "guangxi", "xinjiang", "tibet", "heilongjiang", "beijing", "zhejiang", "yunnan", "hainan", "fujian", "shaanxi", "guangdong", ...newProvinceSlugs];
 const navigationHref = (slug: string) => `/p/proj_hzxm2t/limited/${slug === "guizhou" ? "moutai-feitian" : slug}`;
 function expand(node: unknown): ReactElement<any>[] {
   if (Array.isArray(node)) return node.flatMap(expand);
@@ -125,17 +132,73 @@ describe("all limited brand cards record attention only through their CTA", () =
     expect(html).toContain("查看新疆精选");
     expect(html).toContain("查看西藏精选");
     expect(html).toContain("查看黑龙江精选");
+    expect(html).toContain("查看北京精选");
+    expect(html).toContain("查看浙江精选");
+    expect(html).toContain("查看云南精选");
+    expect(html).toContain("查看海南精选");
+    expect(html).toContain("查看福建精选");
+    expect(html).toContain("查看陕西精选");
+    expect(html).toContain("查看广东精选");
     expect(html).toContain("provinces/xinjiang/v3/brand-hero-v1.webp");
     expect(html).toContain("provinces/tibet/v2/brand-hero-v1.webp");
     expect(html).toContain("provinces/heilongjiang/v5/brand-hero-v1.webp");
+    expect(html).toContain("provinces/beijing/v1/brand-hero-v1.webp");
+    expect(html).toContain("provinces/zhejiang/v1/brand-hero-v1.webp");
+    expect(html).toContain("provinces/yunnan/v1/brand-hero-v1.webp");
+    expect(html).toContain("provinces/hainan/v1/brand-hero-v1.webp");
+    expect(html).toContain("provinces/fujian/v1/brand-hero-v1.webp");
+    expect(html).toContain("provinces/shaanxi/v1/brand-hero-v1.webp");
+    expect(html).toContain("provinces/guangdong/v1/brand-hero-v1.webp");
+    for (const slug of newProvinceSlugs) {
+      expect(html).toContain(`provinces/${slug}/v1/brand-hero-v1.webp`);
+    }
     expect(html).not.toContain("moutai-original-logo");
     expect(html).not.toContain("provinces/xinjiang/v3/badge-logo-v1.webp");
     expect(html).not.toContain("provinces/tibet/v2/badge-logo-v2.webp");
     expect(html).not.toContain("provinces/heilongjiang/v3/badge-logo-v1.webp");
+    expect(html).not.toContain("provinces/beijing/v1/badge-logo");
+    expect(html).not.toContain("provinces/zhejiang/v1/badge-logo");
+    expect(html).not.toContain("provinces/yunnan/v1/badge-logo");
+    expect(html).not.toContain("provinces/hainan/v1/badge-logo");
+    expect(html).not.toContain("provinces/fujian/v1/badge-logo");
+    expect(html).not.toContain("provinces/shaanxi/v1/badge-logo");
+    expect(html).not.toContain("provinces/guangdong/v1/badge-logo");
+    for (const slug of newProvinceSlugs) {
+      expect(html).not.toContain(`provinces/${slug}/v1/badge-logo`);
+    }
     expect(html).toContain("赤水河谷 · 酱香精选");
     expect(html).toContain("天山南北 · 西域风物");
     expect(html).toContain("雪域高原 · 冰川风物");
     expect(html).toContain("黑土雪原 · 五谷丰登");
+    expect(html).toContain("京畿风物 · 炉火百年");
+    expect(html).toContain("越地鉴湖 · 黄酒陈香");
+    expect(html).toContain("云岭茶山 · 陈香醇厚");
+    expect(html).toContain("椰岛海风 · 清甜椰香");
+    expect(html).toContain("闽山闽水 · 茶香海味");
+    expect(html).toContain("秦川厚土 · 凤香长安");
+    expect(html).toContain("岭南骑楼 · 广式烟火");
+    expect(html).toContain("津门故里 · 麻花酥香");
+    expect(html).toContain("燕赵厚土 · 太行风物");
+    expect(html).toContain("晋地山河 · 汾酒清香");
+    expect(html).toContain("草原辽阔 · 乳香飘远");
+    expect(html).toContain("辽海之滨 · 山海鲜味");
+    expect(html).toContain("长白林海 · 人参故乡");
+    expect(html).toContain("海上繁华 · 弄堂甜香");
+    expect(html).toContain("江南水乡 · 运河风物");
+    expect(html).toContain("徽州山水 · 古井陈香");
+    expect(html).toContain("赣鄱大地 · 瓷都茶香");
+    expect(html).toContain("齐鲁大地 · 山海麦香");
+    expect(html).toContain("中原厚土 · 麦香万里");
+    expect(html).toContain("荆楚大地 · 江湖鲜香");
+    expect(html).toContain("潇湘大地 · 辣椒鲜香");
+    expect(html).toContain("山城雾都 · 火锅江湖");
+    expect(html).toContain("天府之国 · 蜀味悠长");
+    expect(html).toContain("丝路古道 · 敦煌风物");
+    expect(html).toContain("青海湖畔 · 高原牧歌");
+    expect(html).toContain("贺兰山下 · 塞上江南");
+    expect(html).toContain("宝岛风情 · 山海滋味");
+    expect(html).toContain("维港两岸 · 港式烟火");
+    expect(html).toContain("濠江小城 · 葡韵手信");
     expect(html).toContain("秋林里道斯");
     expect(html).toContain("百年秋林");
     expect(html).toContain("红肠五常米香");
@@ -154,7 +217,7 @@ describe("all limited brand cards record attention only through their CTA", () =
       const order = cards.map(el => el.props["data-brand-slug"]);
       expect(order).toHaveLength(expectedSlugs.length);
       expect(new Set(order).size).toBe(expectedSlugs.length);
-      expect(order.slice(0, 5)).toEqual(["guizhou", "xinjiang", "tibet", "guangxi", "heilongjiang"]);
+      expect(order.slice(0, 12)).toEqual(["guizhou", "xinjiang", "tibet", "guangxi", "heilongjiang", "beijing", "zhejiang", "yunnan", "hainan", "fujian", "shaanxi", "guangdong"]);
       expect(boundary.mutateAsync).not.toHaveBeenCalled();
       expect(boundary.toast).not.toHaveBeenCalled();
     }
