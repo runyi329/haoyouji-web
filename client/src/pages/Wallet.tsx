@@ -1,8 +1,9 @@
 import { getD35ReadState, combineD35Queries, isD35WalletSummary, isD35AssetBalances } from "@shared/miban-architecture-d35-read-state";
 import { D35ReadStatus } from "@/components/miban-architecture-d35-read-status";
-import { getUsdtCnyRate, getWalletFxValuation } from '@shared/usdt-cny-display';
+import { getUsdtCnyRate, getWalletFxValuation, usdtToCny as convertUsdtToCny, cnyToUsdt as convertCnyToUsdt } from '@shared/usdt-cny-display';
 import { useEffect, useState, type CSSProperties } from "react";
 import { useLocation, useSearch } from "wouter";
+import { useAuth } from "@/core/hooks/useAuth";
 import {
   ArrowLeft,
   ArrowDownCircle,
@@ -160,6 +161,74 @@ type WalletTransferAsset = "USDT" | "CNY" | AiWalletSettlementAsset;
 type WalletAccountAsset = WalletTransferAsset | "CRYPTO";
 // 数字币账户内，USDT 与其他数字资产共用一个总览；USDT 仍是默认明细口径。
 type DigitalAssetHistoryCode = "USDT" | AiWalletSettlementAsset;
+
+const WALLET_LAST_ACCOUNT_STORAGE_PREFIX = "haoyouji-wallet-last-account";
+const WALLET_LAST_FX_RATE_STORAGE_KEY = "haoyouji-wallet-last-usdt-cny-rate";
+const WALLET_LAST_CRYPTO_PRICES_STORAGE_KEY = "haoyouji-wallet-last-crypto-prices";
+
+/** 只记住用户主动选过的两类主账户，避免把详情页的 USDT 子账户带成默认页。 */
+function readWalletLastAccount(userId?: number | string | null): WalletAccountAsset | null {
+  if (!userId || typeof window === "undefined") return null;
+  try {
+    const stored = window.localStorage.getItem(`${WALLET_LAST_ACCOUNT_STORAGE_PREFIX}:${userId}`);
+    return stored === "CNY" || stored === "CRYPTO" ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveWalletLastAccount(userId: number | string | null | undefined, account: WalletAccountAsset) {
+  if (!userId || (account !== "CNY" && account !== "CRYPTO") || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${WALLET_LAST_ACCOUNT_STORAGE_PREFIX}:${userId}`, account);
+  } catch {
+    // 浏览器禁用本地存储时仍保持当前页面选择，不影响钱包主流程。
+  }
+}
+
+/** 汇率只用于展示估算；新报价暂不可用时静默沿用上次成功值。 */
+function readCachedWalletFxRate(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = Number(window.localStorage.getItem(WALLET_LAST_FX_RATE_STORAGE_KEY));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedWalletFxRate(rate: number) {
+  if (typeof window === "undefined" || !Number.isFinite(rate) || rate <= 0) return;
+  try {
+    window.localStorage.setItem(WALLET_LAST_FX_RATE_STORAGE_KEY, String(rate));
+  } catch {
+    // 本地存储不可用时只影响下次进入的估算回退。
+  }
+}
+
+function readCachedWalletCryptoPrices(): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(WALLET_LAST_CRYPTO_PRICES_STORAGE_KEY) || "{}");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).flatMap(([code, price]): Array<[string, number]> => {
+      const normalized = String(code || "").trim().toUpperCase();
+      const value = Number(price);
+      return normalized && Number.isFinite(value) && value > 0 ? [[normalized, value]] : [];
+    }));
+  } catch {
+    return {};
+  }
+}
+
+function saveCachedWalletCryptoPrices(prices: Record<string, number>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(WALLET_LAST_CRYPTO_PRICES_STORAGE_KEY, JSON.stringify(prices));
+  } catch {
+    // 本地存储不可用时只影响下次进入的估值回退。
+  }
+}
 
 function StatusIcon({ status }: { status: string }) {
   if (status === "completed" || status === "approved")
@@ -752,7 +821,7 @@ function WalletTransferContent({
         <span className="text-base font-bold" style={{ color: G.goldLight }}>{availableBalance.toFixed(amountDigits)} {currency}</span>
       </div>
 
-      <D35ReadStatus query={favoritesQuery} label="转账白名单" empty={favoritesQuery.data?.length === 0} />
+      <D35ReadStatus query={favoritesQuery} label="转账白名单" empty={favoritesQuery.data?.length === 0} quiet />
       {favorites.length > 0 && (
         <div>
           <div className="flex items-center justify-between text-xs mb-1.5" style={{ color: G.whiteDim }}>
@@ -874,7 +943,7 @@ function WalletTransferContent({
   );
 }
 
-/** Existing asset rows need a numeric FX; render original units explicitly while FX is unavailable. */
+/** 汇率暂不可用时静默展示原币数量，不把“待更新”提示顶到首页。 */
 export function WalletFxAssetList({ assets, usdtCnyRate, mask }: {
   assets: ReturnType<typeof buildWalletDigitalAssets>; usdtCnyRate: number | null; mask: (value: string) => string;
 }) {
@@ -883,8 +952,7 @@ export function WalletFxAssetList({ assets, usdtCnyRate, mask }: {
     {assets.map(asset => <div key={asset.assetCode} className="border-b px-3 py-3" style={{ borderColor: G.divider }}>
       <div className="flex justify-between gap-3 text-sm" style={{ color: G.white }}><span>{asset.assetCode}</span><strong>{mask(formatDigitalAssetAmount(asset.assetCode, asset.totalBalance))} {asset.assetCode}</strong></div>
       <div className="mt-1 text-[11px]" style={{ color: G.whiteDim }}>可用 {asset.availableBalance === null ? '—' : mask(formatDigitalAssetAmount(asset.assetCode, asset.availableBalance))} · 担保 {asset.frozenBalance === null ? '—' : mask(formatDigitalAssetAmount(asset.assetCode, asset.frozenBalance))}</div>
-      {asset.assetCode !== 'USDT' && <div className="mt-1 text-[11px]" style={{ color: G.whiteDim }}>{asset.priceUsdt > 0 ? `≈ ${mask((asset.totalBalance * asset.priceUsdt).toLocaleString('zh-CN', { maximumFractionDigits: 2 }))} USDT` : '行情待更新'}</div>}
-      <div className="mt-1 text-[11px]" style={{ color: G.whiteDim }}>人民币估值/汇率待更新</div>
+      {asset.assetCode !== 'USDT' && asset.priceUsdt > 0 && <div className="mt-1 text-[11px]" style={{ color: G.whiteDim }}>≈ {mask((asset.totalBalance * asset.priceUsdt).toLocaleString('zh-CN', { maximumFractionDigits: 2 }))} USDT</div>}
     </div>)}
   </div>;
 }
@@ -892,6 +960,7 @@ export function WalletFxAssetList({ assets, usdtCnyRate, mask }: {
 // ─── 主页面 ──────────────────────────────────────────────────
 export default function Wallet({ appearance = "default" }: { appearance?: WalletAppearance } = {}) {
   const [, setLocation] = useLocation();
+  const { user } = useAuth();
   const search = useSearch();
   const searchParams = new URLSearchParams(search);
   const queryFrom = searchParams.get("from");
@@ -915,16 +984,20 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
     : path;
   // 钱包详情页会离开本组件；把账户类别保存在 URL 中，返回时才能保持原来的账户上下文。
   const accountFromRoute = searchParams.get("account");
-  const initialAccount: WalletAccountAsset = accountFromRoute === "CNY"
-    ? "CNY"
-    : "CRYPTO";
+  const routeAccount: WalletAccountAsset | null = accountFromRoute === "CNY" || accountFromRoute === "CRYPTO"
+    ? accountFromRoute
+    : null;
+  // 地址参数优先；没有地址参数时恢复该用户上次主动选择的账户，首次使用仍默认数字币。
+  const initialAccount: WalletAccountAsset = routeAccount ?? readWalletLastAccount(user?.id) ?? "CRYPTO";
   const appendWalletAccount = (path: string, account: WalletAccountAsset) => appendViewAs(
     `${path}${path.includes("?") ? "&" : "?"}account=${account}${walletEntryLedgerId ? `&fromLedger=${walletEntryLedgerId}` : ""}${versionEntry ? `&from=${versionEntry.from}` : ""}`,
   );
   const [modal, setModal] = useState<ModalType>(null);
   const [hideBalance, setHideBalance] = useState(false);
   const [activeAsset, setActiveAsset] = useState<WalletAccountAsset>(initialAccount);
-  // 全局钱包固定以数字币账户作为默认首页；仅用户通过地址或双标签主动选择时切换账户。
+  const [cachedUsdtCnyRate, setCachedUsdtCnyRate] = useState<number | null>(() => readCachedWalletFxRate());
+  const [cachedCryptoPrices, setCachedCryptoPrices] = useState<Record<string, number>>(() => readCachedWalletCryptoPrices());
+  // 地址参数或用户上次主动选择的账户变化时同步当前标签。
   useEffect(() => {
     setActiveAsset(initialAccount);
   }, [initialAccount]);
@@ -1019,12 +1092,36 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
   const walletFxValuation = getWalletFxValuation(usdtTotalBalance, cnyBalance, {
     usdtCnyRate: getUsdtCnyRate(walletFxQuery.data), usdtCnyFx: walletFxQuery.data,
   });
-  const usdtCnyRate = walletFxQuery.isError ? null : walletFxValuation.rate;
-  const usdtToCny = usdtCnyRate === null ? null : walletFxValuation.usdtValueCny;
-  const cnyToUsdt = usdtCnyRate === null ? null : walletFxValuation.cnyValueUsdt;
+  const freshUsdtCnyRate = walletFxValuation.rate;
+  useEffect(() => {
+    if (freshUsdtCnyRate === null) return;
+    setCachedUsdtCnyRate(previous => previous === freshUsdtCnyRate ? previous : freshUsdtCnyRate);
+    saveCachedWalletFxRate(freshUsdtCnyRate);
+  }, [freshUsdtCnyRate]);
+  useEffect(() => {
+    const freshEntries = Object.entries(unifiedPrices).flatMap(([code, price]) => {
+      const normalized = String(code || "").trim().toUpperCase();
+      const value = Number(price);
+      return normalized && Number.isFinite(value) && value > 0 ? [[normalized, value] as const] : [];
+    });
+    if (freshEntries.length === 0) return;
+    setCachedCryptoPrices(previous => {
+      const next = { ...previous, ...Object.fromEntries(freshEntries) };
+      const unchanged = Object.keys(previous).length === Object.keys(next).length
+        && Object.entries(next).every(([code, price]) => previous[code] === price);
+      return unchanged ? previous : next;
+    });
+  }, [unifiedPrices]);
+  useEffect(() => {
+    if (Object.keys(cachedCryptoPrices).length > 0) saveCachedWalletCryptoPrices(cachedCryptoPrices);
+  }, [cachedCryptoPrices]);
+  const usdtCnyRate = freshUsdtCnyRate ?? cachedUsdtCnyRate;
+  const displayCryptoPrices = { ...cachedCryptoPrices, ...unifiedPrices };
+  const usdtToCny = usdtCnyRate === null ? null : convertUsdtToCny(usdtTotalBalance, usdtCnyRate);
+  const cnyToUsdt = usdtCnyRate === null ? null : convertCnyToUsdt(cnyBalance, usdtCnyRate);
   const multiAssetBalances = ((multiAssetBalancesQuery.data ?? []) as any[]).map((asset) => {
     const assetCode = String(asset.assetCode || '').trim().toUpperCase();
-    const livePriceUsdt = assetCode === 'USDT' ? 1 : Number(unifiedPrices[assetCode] || 0);
+    const livePriceUsdt = assetCode === 'USDT' ? 1 : Number(displayCryptoPrices[assetCode] || 0);
     const priceUsdt = Number.isFinite(livePriceUsdt) && livePriceUsdt > 0 ? livePriceUsdt : 0;
     return {
       ...asset,
@@ -1044,9 +1141,9 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
     0,
   );
   const digitalTotalUsdt = usdtTotalBalance + cryptoTotalUsdt;
+  const digitalTotalCny = usdtCnyRate === null ? null : digitalTotalUsdt * usdtCnyRate;
   // 所有入口（含37/52/米伴）统一：未知行情不能被当成零或完整估值。
-  const digitalValuationKnown = assetsState.canUseForAction
-    && !walletDemandQuotes.isLoading && !walletDemandQuotes.error
+  const digitalValuationKnown = assetsState.hasVerifiedData
     && visibleMultiAssetBalances.every((asset) => Number.isFinite(Number(asset.priceUsdt)) && Number(asset.priceUsdt) > 0);
   const cnyValuationKnown = digitalValuationKnown
     && usdtCnyRate !== null;
@@ -1065,6 +1162,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
         ? appendWalletAccount("/wallet/crypto-transactions", "CRYPTO")
         : "";
   const selectWalletAccount = (account: WalletAccountAsset) => {
+    saveWalletLastAccount(user?.id, account);
     setActiveAsset(account);
     setIsAccountMenuOpen(false);
     const params = versionEntry ? new URLSearchParams() : new URLSearchParams(searchParams);
@@ -1437,7 +1535,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
         {readOnly && (onRecharge || onWithdraw || onTransfer || onReceive) && (
           <div className="mt-2 flex items-start gap-1.5 rounded-lg px-2.5 py-2 text-[10px] leading-4" style={{ background: "rgba(var(--wallet-neutral-rgb,255,255,255),0.035)", border: `1px solid ${G.divider}`, color: G.whiteDim }}>
             <Eye className="mt-0.5 h-3 w-3 shrink-0" style={{ color: G.goldDim }} />
-            <span>{isReadOnlyMemberView ? "成员只读视角：资金操作仅该成员本人可用；“明细”和“刷新”仍可正常使用。" : "余额尚未完成本次核验，资金操作已暂停，请重新加载。"}</span>
+            <span>{isReadOnlyMemberView ? "成员只读视角：资金操作仅该成员本人可用；“明细”和“刷新”仍可正常使用。" : "余额尚未就绪，资金操作已暂停，请重新加载。"}</span>
           </div>
         )}
         {receipt}
@@ -1464,10 +1562,9 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
         ) : null}
 
         <div style={{ color: G.whiteDim }}>
-          <D35ReadStatus query={activeAsset === "CNY" ? cnyBalanceSummaryQuery : activeAsset === "CRYPTO" ? assetsReadQuery : usdtBalanceSummaryQuery} label={activeAsset === "CNY" ? "人民币余额" : "数字资产余额"} valid={activeAsset === "CNY" ? isD35WalletSummary(cnyBalanceSummaryQuery.data) : activeAsset === "CRYPTO" ? isD35WalletSummary(usdtBalanceSummaryQuery.data) && isD35AssetBalances(multiAssetBalancesQuery.data) : isD35WalletSummary(usdtBalanceSummaryQuery.data)} />
+          <D35ReadStatus query={activeAsset === "CNY" ? cnyBalanceSummaryQuery : activeAsset === "CRYPTO" ? assetsReadQuery : usdtBalanceSummaryQuery} label={activeAsset === "CNY" ? "人民币余额" : "数字资产余额"} valid={activeAsset === "CNY" ? isD35WalletSummary(cnyBalanceSummaryQuery.data) : activeAsset === "CRYPTO" ? isD35WalletSummary(usdtBalanceSummaryQuery.data) && isD35AssetBalances(multiAssetBalancesQuery.data) : isD35WalletSummary(usdtBalanceSummaryQuery.data)} quiet />
         </div>
-        {activeAsset === "CRYPTO" && !assetsState.canUseForAction && <p role="status" className="text-xs" style={{ color: G.whiteDim }}>资产列表尚未完整核验，以下已核验原币数量不代表完整持仓。</p>}
-        {activeAsset === "CRYPTO" && !digitalValuationKnown && <div role="status" aria-live="polite" className="text-xs" style={{ color: G.whiteDim }}>数字资产估值待更新，已核验的原币数量仍保留。<button type="button" className="ml-2 min-h-10 underline" onClick={refreshWalletData}>重新读取行情</button></div>}
+        {activeAsset === "CRYPTO" && !assetsState.canUseForAction && <p role="status" className="text-xs" style={{ color: G.whiteDim }}>资产列表尚未完整读取，以下原币数量不代表完整持仓。</p>}
         {/* USDT */}
         {activeAsset === "USDT" && <AccountCard
           icon="$"
@@ -1476,8 +1573,10 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
           unit="USDT"
           subLine={!hideBalance && usdtState.hasVerifiedData && (
             <div className="flex items-center space-x-1 mt-0.5" style={{ color: G.goldDim }}>
-              <span className="text-xs">≈ ¥{(usdtToCny === null ? "人民币估值待更新" : usdtToCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} 人民币</span>
-              <span className="text-xs">· 可用 {usdtAvailableBalance.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <span className="text-xs">
+                {usdtToCny !== null && `≈ ¥${usdtToCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 人民币 · `}
+                可用 {usdtAvailableBalance.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
               {Number(usdtSummary.frozen) > 0 && <span className="text-xs" style={{ color: '#B0BEC5' }}>· 冻结 {Number(usdtSummary.frozen).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}
             </div>
           )}
@@ -1491,7 +1590,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
           isUsdt={true}
           readOnly={isReadOnlyMemberView || !usdtState.canUseForAction}
           txList={
-            <><D35ReadStatus query={usdtHistoryReadQuery} label="USDT流水" empty={recentUsdtTx.length === 0} />{recentUsdtTx.length > 0 ? (
+            <><D35ReadStatus query={usdtHistoryReadQuery} label="USDT流水" empty={recentUsdtTx.length === 0} quiet />{recentUsdtTx.length > 0 ? (
               <div className="mt-4 pt-3" style={{ borderTop: `1px solid ${G.divider}` }}>
                 {recentUsdtTx.map((tx, idx) => {
                   const presentation = getUsdtFlowPresentation(tx);
@@ -1544,8 +1643,8 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
           unit="CNY"
           balanceCaption="总资产估值"
           balanceFontSize="2rem"
-          subLine={!hideBalance && cnyState.hasVerifiedData && <div className="mt-2 text-xs" style={{ color: G.goldDim }}>
-            ≈ {(cnyToUsdt === null ? "汇率待更新" : cnyToUsdt.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} USDT
+          subLine={!hideBalance && cnyState.hasVerifiedData && cnyToUsdt !== null && <div className="mt-2 text-xs" style={{ color: G.goldDim }}>
+            ≈ {cnyToUsdt.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT
           </div>}
           txPath="/wallet/cny-transactions"
           onRefresh={() => { void cnyBalanceQuery.refetch(); void cnyBalanceSummaryQuery.refetch(); void cnyHistoryQuery.refetch(); }}
@@ -1564,7 +1663,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
                   <span className="ml-1.5 text-[10px]" style={{ color: G.whiteDim }}>最近 10 笔</span>
                 </div>
               </div>
-              <D35ReadStatus query={cnyHistoryQuery} label="人民币流水" empty={cnyHistoryQuery.data?.length === 0} />
+              <D35ReadStatus query={cnyHistoryQuery} label="人民币流水" empty={cnyHistoryQuery.data?.length === 0} quiet />
               {recentCnyTx.length > 0 ? (
                 recentCnyTx.map((tx, idx) => {
                   const presentation = getCnyQuickFlowPresentation(tx.note, tx.isIn);
@@ -1615,11 +1714,11 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
         {isGlobalWalletView && activeAsset === "CRYPTO" && <AccountCard
           icon="₿"
           label="数字币账户"
-          balance={mask(!digitalValuationKnown ? "估值待更新" : digitalTotalUsdt.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+          balance={mask(!digitalValuationKnown ? "—" : digitalTotalUsdt.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
           unit={!digitalValuationKnown ? "" : "USDT"}
           balanceCaption="总资产估值"
-          subLine={!hideBalance && <div className="mt-2 text-xs" style={{ color: G.goldDim }}>
-            {!cnyValuationKnown ? "人民币估值待更新" : `≈ ¥${(digitalTotalUsdt * usdtCnyRate!).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 人民币`}
+          subLine={!hideBalance && cnyValuationKnown && digitalTotalCny !== null && <div className="mt-2 text-xs" style={{ color: G.goldDim }}>
+            ≈ ¥{digitalTotalCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 人民币
           </div>}
           txPath=""
           onRefresh={refreshWalletData}
@@ -1639,7 +1738,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
                 <span className="font-semibold" style={{ color: G.white }}>我的数字资产</span>
                 <span style={{ color: G.whiteDim }}>{visibleDigitalAssetBalances.length > 0 ? "数量 / 估值" : assetsState.canUseForAction ? "暂无持仓" : "持仓待核对"}</span>
               </div>
-              <D35ReadStatus query={cnyBalanceSummaryQuery} label="人民币原币余额" valid={isD35WalletSummary(cnyBalanceSummaryQuery.data)} />
+              <D35ReadStatus query={cnyBalanceSummaryQuery} label="人民币原币余额" valid={isD35WalletSummary(cnyBalanceSummaryQuery.data)} quiet />
               {cnyState.hasVerifiedData && <p className="mb-2 px-1 text-xs" style={{ color: G.whiteDim }}>人民币余额 ¥{mask(cnyBalance.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}（原币）</p>}
               {visibleDigitalAssetBalances.length > 0 ? <WalletFxAssetList assets={visibleDigitalAssetBalances} usdtCnyRate={usdtCnyRate} mask={mask} /> : <div className="flex min-h-28 flex-col items-center justify-center rounded-xl px-5 py-4 text-center" style={{ background: "rgba(var(--wallet-neutral-rgb,255,255,255),0.025)", border: `1px dashed ${G.divider}` }}>
                 <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-full" style={{ background: "rgba(var(--wallet-accent-rgb,201,168,76),0.10)", border: `1px solid rgba(var(--wallet-accent-rgb,201,168,76),0.20)` }}>
@@ -1658,7 +1757,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
                     <span className="ml-1.5 text-[10px]" style={{ color: G.whiteDim }}>最近 10 笔</span>
                   </div>
                 </div>
-                <D35ReadStatus query={digitalHistoryReadQuery} label="数字币流水" empty={recentDigitalTx.length === 0} />
+                <D35ReadStatus query={digitalHistoryReadQuery} label="数字币流水" empty={recentDigitalTx.length === 0} quiet />
                 {recentDigitalTx.length > 0 ? recentDigitalTx.map((item: any, index: number) => {
                   const change = Number(item.amount ?? 0);
                   const assetCode = String(item.assetCode || "").toUpperCase();
@@ -1763,7 +1862,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-semibold" style={{ color: G.white }}>{assetCode}</div>
-                      <div className="mt-0.5 text-[11px]" style={{ color: G.whiteDim }}>{frozenAmount > 0 ? `可转 ${formatDigitalAssetAmount(assetCode, amount)} · 担保冻结 ${formatDigitalAssetAmount(assetCode, frozenAmount)}` : Number(asset.priceUsdt ?? 0) > 0 ? `≈ ${valueUsdt.toLocaleString("zh-CN", { maximumFractionDigits: 2 })} u` : "行情加载中"}</div>
+                      <div className="mt-0.5 text-[11px]" style={{ color: G.whiteDim }}>{frozenAmount > 0 ? `可转 ${formatDigitalAssetAmount(assetCode, amount)} · 担保冻结 ${formatDigitalAssetAmount(assetCode, frozenAmount)}` : Number(asset.priceUsdt ?? 0) > 0 ? `≈ ${valueUsdt.toLocaleString("zh-CN", { maximumFractionDigits: 2 })} u` : "—"}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
