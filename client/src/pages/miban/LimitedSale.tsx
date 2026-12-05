@@ -22,6 +22,7 @@ import { mibanLimitedProducts } from "../../../../shared/miban-limited-products"
 import { mibanNutrientCollections } from "../../../../shared/miban-nutrition-collections";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { mibanCountryCollections, getMibanCountryCardImage, type MibanCountryCollection } from "../../../../shared/miban-country-collections";
+import { mibanProvinceCollections } from "../../../../shared/miban-province-collections";
 import {
   BEIJING_THEME,
   FUJIAN_THEME,
@@ -105,6 +106,12 @@ const GUANGDONG_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai
 
 // 西班牙沿用已确认的国别卡片，固定在贵州后；不再进入常规品牌排序重复渲染。
 const BRAND_ORDER = mibanLimitedBrands.filter(brand => brand.slug !== "spain").map(brand => brand.slug);
+type RegionScope = "china" | "overseas";
+const REGION_BRAND_SLUGS = new Set([
+  "spain",
+  ...mibanProvinceCollections.map(province => province.slug),
+  ...mibanCountryCollections.map(country => country.slug),
+]);
 type BrandSlug = MibanLimitedAttentionSlug;
 type BrandAttention = { brandSlug: string; viewCount: number };
 
@@ -1599,8 +1606,8 @@ type LimitedCategoryToolsProps = {
   nutritionDirectoryOpen: boolean;
   onOpenNutritionDirectory: () => void;
   onCloseNutritionDirectory: () => void;
-  regionDirectoryOpen: boolean;
-  onOpenRegionDirectory: () => void;
+  regionScope: RegionScope | null;
+  onOpenRegionDirectory: (scope: RegionScope) => void;
   onCloseRegionDirectory: () => void;
   groups: typeof MIBAN_LIMITED_FILTER_GROUPS;
 };
@@ -1618,7 +1625,7 @@ function LimitedCategoryTools({
   nutritionDirectoryOpen,
   onOpenNutritionDirectory,
   onCloseNutritionDirectory,
-  regionDirectoryOpen,
+  regionScope,
   onOpenRegionDirectory,
   onCloseRegionDirectory,
   groups,
@@ -1656,27 +1663,41 @@ function LimitedCategoryTools({
     onSelectFilter(group, value);
   };
 
-  const regionSection = (
-    <section key="region">
-      <h3 className="text-[13px] font-semibold text-[#2F3E3E]">地域</h3>
+  const originSection = (
+    <section key="origin">
+      <h3 className="text-[13px] font-semibold text-[#2F3E3E]">产地</h3>
       <p className="mt-1 text-[11px] leading-5 text-[#8B9794]">
-        按全国 34 个省级地区或海外查看精选
+        先选中国或海外，再看具体地区
       </p>
-      <button
-        type="button"
-        onClick={() => {
-          onOpenRegionDirectory();
-          setSheetOpen(false);
-        }}
-        className="mt-3 inline-flex h-10 w-full items-center justify-between rounded-[14px] border border-[#E4DCD1] bg-white px-4 text-[12px] font-medium text-[#2F4F4F]"
-      >
-        查看全部地域精选
-        <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
-      </button>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {([
+          ["china", "中国", "34 个省级地区"],
+          ["overseas", "海外", "海外精选"],
+        ] as const).map(([scope, label, hint]) => (
+          <button
+            key={scope}
+            type="button"
+            onClick={() => {
+              onOpenRegionDirectory(scope);
+              setSheetOpen(false);
+            }}
+            aria-pressed={regionScope === scope}
+            className={`flex min-h-[72px] flex-col items-start justify-center rounded-[14px] border px-4 text-left transition-colors ${
+              regionScope === scope
+                ? "border-[#2F4F4F] bg-[#E9F0EC] text-[#2F4F4F]"
+                : "border-[#E4DCD1] bg-white text-[#2F4F4F]"
+            }`}
+          >
+            <span className="text-[14px] font-semibold">{label}</span>
+            <span className="mt-0.5 text-[10px] text-[#8B9794]">{hint}</span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 
   const renderGroup = (group: (typeof groups)[number]) => {
+    if (group.key === "origin") return originSection;
     if (group.key === "nutrition") {
       return (
         <section key={group.key}>
@@ -1696,9 +1717,12 @@ function LimitedCategoryTools({
         </section>
       );
     }
-    const baseOptions = group.key === "brand" && productMode
+    const baseOptions = group.key === "brand"
       ? group.options.filter(option =>
-          availableBrandSlugs.has(option.value) || (selected.brand?.includes(option.value) ?? false)
+          !REGION_BRAND_SLUGS.has(option.value) &&
+          (!productMode ||
+            availableBrandSlugs.has(option.value) ||
+            (selected.brand?.includes(option.value) ?? false))
         )
       : group.options;
     const optionMap = new Map(baseOptions.map(option => [option.value, option] as const));
@@ -1797,12 +1821,14 @@ function LimitedCategoryTools({
           />
         )}
 
-        {regionDirectoryOpen && (
+        {regionScope && (
           <div
             data-testid="region-mode-bar"
             className="mt-2 flex items-center justify-between rounded-full bg-[#E9F0EC] px-3 py-1.5 text-[11px] text-[#2F4F4F]"
           >
-            <span>按地域 · 全国省级地区与海外</span>
+            <span>
+              按产地 · {regionScope === "china" ? "中国 34 个省级地区" : "海外精选"}
+            </span>
             <button
               type="button"
               onClick={onCloseRegionDirectory}
@@ -1849,15 +1875,6 @@ function LimitedCategoryTools({
             </div>
 
             <div className="mt-3 flex shrink-0 gap-1 overflow-x-auto border-b border-[#EEE7DD] pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <button
-                type="button"
-                onClick={() => setSheetGroup("region")}
-                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] ${
-                  sheetGroup === "region" ? "bg-[#2F4F4F] text-white" : "text-[#6D7C7C]"
-                }`}
-              >
-                地域
-              </button>
               {groups.map(group => (
                 <button
                   key={group.key}
@@ -1900,19 +1917,12 @@ function LimitedCategoryTools({
             </div>
 
             <div className="mt-4 flex-1 space-y-5 overflow-y-auto pb-2">
-              {sheetGroup === "region"
-                ? regionSection
-                : sheetGroup === "all"
-                  ? (
-                      <>
-                        {regionSection}
-                        {groups.map(renderGroup)}
-                      </>
-                    )
-                  : renderGroup(
-                      groups.find(group => group.key === sheetGroup) ??
-                        groups[0]
-                    )}
+              {sheetGroup === "all"
+                ? groups.map(renderGroup)
+                : renderGroup(
+                    groups.find(group => group.key === sheetGroup) ??
+                      groups[0]
+                  )}
             </div>
 
             <div className="mt-3 flex shrink-0 gap-2 border-t border-[#EEE7DD] bg-[#FFFDF9] pt-3">
@@ -1926,20 +1936,21 @@ function LimitedCategoryTools({
               >
                 重置
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (sheetGroup === "region") onOpenRegionDirectory();
-                  setSheetOpen(false);
-                }}
-                className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-[#2F4F4F] text-[12px] font-medium text-white"
-              >
-                {sheetGroup === "region"
-                  ? "查看地域精选"
-                  : nutritionDirectoryOpen && !productMode
-                  ? "查看七类营养"
-                  : `查看 ${resultCount} ${productMode ? "件商品" : "个精选"}`}
-              </button>
+              {sheetGroup === "origin" ? (
+                <p className="flex h-10 flex-1 items-center justify-center rounded-full bg-[#F3EEE6] text-[11px] text-[#8B9794]">
+                  点上方中国或海外查看地区
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSheetOpen(false)}
+                  className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-[#2F4F4F] text-[12px] font-medium text-white"
+                >
+                  {nutritionDirectoryOpen && !productMode
+                    ? "查看七类营养"
+                    : `查看 ${resultCount} ${productMode ? "件商品" : "个精选"}`}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1956,12 +1967,16 @@ export default function LimitedSale() {
   const categoryPreview = isMibanCategoryPreview();
   const [searchQuery, setSearchQuery] = useState("");
   const [nutritionDirectoryOpen, setNutritionDirectoryOpen] = useState(false);
-  const [regionDirectoryOpen, setRegionDirectoryOpen] = useState(false);
+  const [regionScope, setRegionScope] = useState<RegionScope | null>(null);
   const [selectedFilters, setSelectedFilters] = useState<
     Partial<Record<MibanLimitedFilterGroupKey, string[]>>
   >({});
   const collectionCard = (slug: string, card: ReactNode) => visibleSlugs.has(slug)
     ? <LimitedCollectionCard key={slug} slug={slug} isInactive={inactiveSlugs.has(slug)}>{card}</LimitedCollectionCard> : null;
+  const regionCollectionCard = (slug: string, card: ReactNode, includeInactive = false) =>
+    visibleSlugs.has(slug) || includeInactive
+      ? <LimitedCollectionCard key={slug} slug={slug} isInactive={inactiveSlugs.has(slug)}>{card}</LimitedCollectionCard>
+      : null;
   const emptyCollectionClick = (slug: BrandSlug, message: string) => {
     recordBrandClick(slug);
     if (inactiveSlugs.has(slug)) navigate(`/p/proj_hzxm2t/limited/${slug}`);
@@ -2401,10 +2416,10 @@ export default function LimitedSale() {
     nutritionDirectoryOpen && !(selectedFilters.nutrition?.length);
   const filtersActive =
     nutritionDirectoryOpen ||
-    regionDirectoryOpen ||
+    regionScope !== null ||
     searchQuery.trim().length > 0 ||
     Object.keys(selectedFilters).length > 0;
-  const productMode = filtersActive && !nutritionDirectoryLevel1 && !regionDirectoryOpen;
+  const productMode = filtersActive && !nutritionDirectoryLevel1 && regionScope === null;
   const productAttention = useMibanProductAttention();
   const classification = useMibanClassification();
   const nutritionDirectoryKeys = useMemo(() => {
@@ -2432,8 +2447,10 @@ export default function LimitedSale() {
     () => getMibanProductBrandSlugs(searchQuery, visibleSlugs, classification.index),
     [searchQuery, visibleSlugs, classification.index]
   );
-  const resultCount = regionDirectoryOpen
-    ? visibleRegionCards.length
+  const resultCount = regionScope
+    ? regionScope === "china"
+      ? visibleProvinceCards.length
+      : overseasCards.length
     : productMode
       ? filteredProducts.length
       : filteredCards.length;
@@ -2442,7 +2459,7 @@ export default function LimitedSale() {
       ? mibanNutrientCollections.find(nutrient => nutrient.key === selectedFilters.nutrition?.[0])
       : undefined;
   const toggleFilter = (group: MibanLimitedFilterGroupKey, value: string) => {
-    setRegionDirectoryOpen(false);
+    setRegionScope(null);
     setSelectedFilters(previous => {
       const current = previous[group] ?? [];
       const next = current.includes(value)
@@ -2455,7 +2472,7 @@ export default function LimitedSale() {
     });
   };
   const selectFilterValue = (group: MibanLimitedFilterGroupKey, value: string) => {
-    setRegionDirectoryOpen(false);
+    setRegionScope(null);
     setSelectedFilters(previous => {
       const current = previous[group] ?? [];
       const isSame = current.length === 1 && current[0] === value;
@@ -2469,10 +2486,10 @@ export default function LimitedSale() {
     setSelectedFilters({});
     setSearchQuery("");
     setNutritionDirectoryOpen(false);
-    setRegionDirectoryOpen(false);
+    setRegionScope(null);
   };
   const openNutritionDirectory = () => {
-    setRegionDirectoryOpen(false);
+    setRegionScope(null);
     setNutritionDirectoryOpen(true);
     setSelectedFilters({});
     setSearchQuery("");
@@ -2480,14 +2497,14 @@ export default function LimitedSale() {
   const closeNutritionDirectory = () => {
     setNutritionDirectoryOpen(false);
   };
-  const openRegionDirectory = () => {
+  const openRegionDirectory = (scope: RegionScope) => {
     setNutritionDirectoryOpen(false);
-    setRegionDirectoryOpen(true);
+    setRegionScope(scope);
     setSelectedFilters({});
     setSearchQuery("");
   };
   const closeRegionDirectory = () => {
-    setRegionDirectoryOpen(false);
+    setRegionScope(null);
   };
   const backToNutritionDirectory = () => {
     setSelectedFilters({});
@@ -2499,7 +2516,7 @@ export default function LimitedSale() {
   };
   const handleQueryChange = (value: string) => {
     setSearchQuery(value);
-    if (value.trim()) setRegionDirectoryOpen(false);
+    if (value.trim()) setRegionScope(null);
     if (
       value.trim() &&
       nutritionDirectoryOpen &&
@@ -2529,7 +2546,7 @@ export default function LimitedSale() {
           nutritionDirectoryOpen={nutritionDirectoryOpen}
           onOpenNutritionDirectory={openNutritionDirectory}
           onCloseNutritionDirectory={closeNutritionDirectory}
-          regionDirectoryOpen={regionDirectoryOpen}
+          regionScope={regionScope}
           onOpenRegionDirectory={openRegionDirectory}
           onCloseRegionDirectory={closeRegionDirectory}
           groups={classification.groups}
@@ -2538,8 +2555,8 @@ export default function LimitedSale() {
       <section
         className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-4 px-5 pt-6 md:grid-cols-2"
         aria-label={
-          regionDirectoryOpen
-            ? "按地域精选"
+          regionScope
+            ? "按产地精选"
             : nutritionDirectoryOpen
             ? "营养成分分类"
             : productMode
@@ -2548,7 +2565,7 @@ export default function LimitedSale() {
         }
         data-testid="limited-brand-list"
       >
-        {regionDirectoryOpen ? (
+        {regionScope ? (
           <div
             className="col-span-full mx-auto w-full max-w-[1040px]"
             data-testid="region-directory"
@@ -2556,35 +2573,28 @@ export default function LimitedSale() {
             <div className="rounded-[22px] border border-[#E7E0D7] bg-[#FBF7F1] px-5 py-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10px] tracking-[0.18em] text-[#A1834F]">BY REGION</p>
+                  <p className="text-[10px] tracking-[0.18em] text-[#A1834F]">BY ORIGIN</p>
                   <h2 className="mt-1 font-serif text-[24px] font-semibold leading-tight text-[#4D2E1B]">
-                    全国省级地区
+                    {regionScope === "china" ? "中国省级地区" : "海外精选"}
                   </h2>
                 </div>
                 <span className="shrink-0 pt-1 text-[11px] text-[#8B9794]">
-                  {visibleProvinceCards.length} 个省级地区
+                  {regionScope === "china"
+                    ? `${visibleProvinceCards.length} 个省级地区`
+                    : `${overseasCards.length} 个海外地区`}
                 </span>
               </div>
               <p className="mt-1.5 text-[11px] leading-5 text-[#8C6B50]">
-                先选地区，再看这一地区的精选商品。
+                {regionScope === "china"
+                  ? "先选地区，再看这一地区的精选商品。"
+                  : "海外产地与风味，按地区查看精选商品。"}
               </p>
             </div>
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-              {visibleProvinceCards.map(({ slug, card }) => collectionCard(slug, card))}
+              {regionScope === "china"
+                ? visibleProvinceCards.map(({ slug, card }) => regionCollectionCard(slug, card))
+                : overseasCards.map(({ slug, card }) => regionCollectionCard(slug, card, true))}
             </div>
-            {visibleOverseasCards.length > 0 && (
-              <div className="mt-8">
-                <h2 className="font-serif text-[22px] font-semibold leading-tight text-[#2F3A36]">
-                  海外精选
-                </h2>
-                <p className="mt-1 text-[11px] leading-5 text-[#8B9794]">
-                  海外产地与风味，单独归在这里。
-                </p>
-                <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {visibleOverseasCards.map(({ slug, card }) => collectionCard(slug, card))}
-                </div>
-              </div>
-            )}
           </div>
         ) : nutritionDirectoryOpen ? (
           nutritionDirectoryLevel1 ? (
