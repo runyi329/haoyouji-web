@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-05
+// 生成时间：2026-12-06
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10204,5 +10204,24 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
   ],
   "2026-12-05": [
     { date: "2026-12-04T16:26:06Z", type: "feat", cleanMessage: "旺咔宠物口粮第二批与第三批上线（含 FELIA 盒装 v6 重制）" },
+    { date: "2026-12-05T00:16:48Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-05T03:04:14Z", type: "other", cleanMessage: "优化米伴后台订单卡片与单笔发货" },
+    { date: "2026-12-05T04:24:29Z", type: "fix", cleanMessage: "unify list cards as transparent front packshots" },
+    { date: "2026-12-05T04:27:26Z", type: "fix", cleanMessage: "bind detail activity badge to routed product sku" },
+    { date: "2026-12-05T04:48:25Z", type: "fix", cleanMessage: "correct overview batch label" },
+    { date: "2026-12-05T05:08:01Z", type: "fix", cleanMessage: "共享担保弹窗行情读取增加3秒预算" },
+    { date: "2026-12-05T05:12:32Z", type: "fix", cleanMessage: "修复共享备注保存冲突与无反馈" },
+    { date: "2026-12-05T06:23:46Z", type: "feat", cleanMessage: "补齐全国34个省级地区精选频道并统一COS图片缓存" },
+    { date: "2026-12-05T06:22:55Z", type: "fix", cleanMessage: "联合分段保存不再把其他段币种覆盖为BTC" },
+    { date: "2026-12-05T06:57:56Z", type: "fix", cleanMessage: "融资订单卡片下载按钮改为紧凑图标" },
+    { date: "2026-12-05T07:58:08Z", type: "feat", cleanMessage: "精选默认隐藏地域卡片并新增按地域筛选" },
+    { date: "2026-12-05T08:32:44Z", type: "feat", cleanMessage: "产地筛选改为中国与海外两级" },
+    { date: "2026-12-05T08:57:47Z", type: "fix", cleanMessage: "海外未上架地区显示筹备中" },
+    { date: "2026-12-05T11:12:53Z", type: "feat", cleanMessage: "隐藏核验提示、记住上次账户、汇率失败静默沿用上次值" },
+    { date: "2026-12-05T11:14:24Z", type: "fix", cleanMessage: "修正 useAuth 导入路径" },
+    { date: "2026-12-05T11:40:29Z", type: "fix", cleanMessage: "牙伴钱包同步账户记忆与汇率静默回退" },
+    { date: "2026-12-05T11:41:53Z", type: "fix", cleanMessage: "修复干贝静态详情页链接被前端路由拦截" },
+    { date: "2026-12-05T12:21:31Z", type: "fix", cleanMessage: "修复后台商品管理权限加载死循环" },
+    { date: "2026-12-05T13:03:26Z", type: "feat", cleanMessage: "宠物档案单列卡片，生日改为出生年份并自动计算年龄" },
   ],
 };
