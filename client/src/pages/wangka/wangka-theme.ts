@@ -73,6 +73,16 @@ export function petAge(birthday: string): string {
   return rest ? `${years}岁${rest}个月` : `${years}岁`;
 }
 
+export function petAgeFromBirthYear(birthday: string): string {
+  const match = String(birthday || "").match(/^(\d{4})/);
+  if (!match) return "";
+  const year = Number(match[1]);
+  const currentYear = new Date().getFullYear();
+  if (!Number.isInteger(year) || year < 1900 || year > currentYear) return "";
+  const age = currentYear - year;
+  return age <= 0 ? "未满1岁" : `${age}岁`;
+}
+
 export const ORDER_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
   pending_payment: { label: "待付款", color: "#C77A1E", bg: "#FDF3E2" },
   proof_submitted: { label: "待确认收款", color: "#5B8FB9", bg: "#EDF5FB" },

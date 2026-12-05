@@ -7,7 +7,7 @@ import { BottomNav, Button, EmptyState, Field, Loading, PageShell, TopBar, input
 import { WangkaPhotoCropper } from "./WangkaPhotoCropper";
 import {
   GENDER_LABEL,
-  petAge,
+  petAgeFromBirthYear,
   SPECIES_LABEL,
   WK,
   wkPath,
@@ -18,7 +18,7 @@ type PetForm = {
   species: "cat" | "dog" | "other";
   breed: string;
   gender: "" | "male" | "female" | "unknown";
-  birthday: string;
+  birthYear: string;
   birthplace: string;
   weightRange: string;
   coatColor: string;
@@ -38,7 +38,7 @@ const EMPTY_FORM: PetForm = {
   species: "cat",
   breed: "",
   gender: "",
-  birthday: "",
+  birthYear: "",
   birthplace: "",
   weightRange: "",
   coatColor: "",
@@ -57,6 +57,16 @@ function formatDate(value: string) {
   if (!value) return "";
   const [year, month, day] = value.split("-");
   return `${year}.${month}.${day}`;
+}
+
+function birthYearOf(value: string) {
+  const match = String(value || "").match(/^(\d{4})/);
+  return match ? match[1] : "";
+}
+
+function birthYearText(value: string) {
+  const year = birthYearOf(value);
+  return year ? `${year}年` : "";
 }
 
 export function WangkaPetsPage() {
@@ -85,38 +95,40 @@ export function WangkaPetsPage() {
         ) : (pets.data || []).length === 0 ? (
           <EmptyState
             title="还没有档案"
-            description="给家里的每只猫咪或狗狗单独建档。名字、品种、生日等都可以先空着，之后再慢慢补充。"
+            description="给家里的每只猫咪或狗狗单独建档。名字、品种、出生年份等都可以先空着，之后再慢慢补充。"
             action={<Button onClick={() => navigate(wkPath("/pets/new"))}>添加第一份档案</Button>}
           />
         ) : (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="space-y-2.5">
             {(pets.data || []).map((pet) => (
               <button
                 key={pet.id}
                 type="button"
                 onClick={() => navigate(wkPath(`/pets/${pet.id}`))}
-                className="overflow-hidden rounded-[22px] text-left active:scale-[0.99]"
+                className="flex w-full items-stretch gap-3 overflow-hidden rounded-[22px] p-2.5 text-left active:scale-[0.99]"
                 style={{ background: WK.paper }}
               >
-                <div className="aspect-square w-full overflow-hidden" style={{ background: WK.primarySoft }}>
+                <div className="h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[16px]" style={{ background: WK.primarySoft }}>
                   {pet.avatarUrl || pet.photos[0] ? (
                     <img src={pet.avatarUrl || pet.photos[0]} alt={pet.name || "宠物照片"} className="h-full w-full object-cover" />
                   ) : (
                     <div className="grid h-full w-full place-items-center" style={{ color: WK.primary }}>
-                      <PawPrint size={38} strokeWidth={1.6} />
+                      <PawPrint size={34} strokeWidth={1.6} />
                     </div>
                   )}
                 </div>
-                <div className="p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="truncate text-[14px] font-bold" style={{ color: WK.ink }}>{pet.name || "未命名"}</span>
-                    <span className="text-[10px]" style={{ color: WK.muted }}>{SPECIES_LABEL[pet.species] || "其他"}</span>
+                <div className="min-w-0 flex-1 py-0.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="truncate text-[16px] font-bold" style={{ color: WK.ink }}>{pet.name || "未命名"}</span>
+                    <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
+                      {SPECIES_LABEL[pet.species] || "其他"}
+                    </span>
                   </div>
-                  <div className="mt-1 truncate text-[10px]" style={{ color: WK.muted }}>
+                  <div className="mt-1.5 line-clamp-2 text-[11px] leading-5" style={{ color: WK.muted }}>
                     {[
                       pet.breed,
                       pet.gender ? GENDER_LABEL[pet.gender] : "",
-                      petAge(pet.birthday),
+                      petAgeFromBirthYear(pet.birthday),
                       pet.weightRange,
                       pet.coatColor,
                       pet.birthplace ? `出生地 ${pet.birthplace}` : "",
@@ -218,7 +230,7 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
             <div className="absolute inset-x-0 bottom-0 px-4 pb-3 pt-12" style={{ background: "linear-gradient(180deg, rgba(101,58,73,0) 0%, rgba(101,58,73,0.72) 100%)" }}>
               <div className="text-[22px] font-bold text-white">{name}</div>
               <div className="mt-0.5 text-[11px] text-white/85">
-                {[speciesText, pet.breed, petAge(pet.birthday)].filter(Boolean).join(" · ")}
+                {[speciesText, pet.breed, petAgeFromBirthYear(pet.birthday)].filter(Boolean).join(" · ")}
               </div>
             </div>
           </div>
@@ -247,7 +259,7 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
           <InfoRow label="种类" value={speciesText} />
           <InfoRow label="品种" value={pet.breed} />
           <InfoRow label="性别" value={pet.gender ? GENDER_LABEL[pet.gender] : ""} />
-          <InfoRow label="生日" value={pet.birthday ? `${formatDate(pet.birthday)}${petAge(pet.birthday) ? `（${petAge(pet.birthday)}）` : ""}` : ""} />
+          <InfoRow label="出生年份" value={pet.birthday ? `${birthYearText(pet.birthday)}${petAgeFromBirthYear(pet.birthday) ? `（${petAgeFromBirthYear(pet.birthday)}）` : ""}` : ""} />
           <InfoRow label="体重范围" value={pet.weightRange} />
           <InfoRow label="出生地" value={pet.birthplace} />
           <InfoRow label="毛发颜色" value={pet.coatColor} />
@@ -308,7 +320,7 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
         species: pet.species as PetForm["species"],
         breed: pet.breed,
         gender: pet.gender as PetForm["gender"],
-        birthday: pet.birthday,
+        birthYear: birthYearOf(pet.birthday),
         birthplace: pet.birthplace,
         weightRange: pet.weightRange,
         coatColor: pet.coatColor,
@@ -375,13 +387,18 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
   };
 
   const submit = () => {
+    const birthYear = Number(form.birthYear);
+    if (form.birthYear && (!/^\d{4}$/.test(form.birthYear) || birthYear < 1900 || birthYear > new Date().getFullYear())) {
+      toast.error("出生年份请填写 1900 到今年的四位数字");
+      return;
+    }
     save.mutate({
       id: petId || undefined,
       name: form.name.trim(),
       species: form.species,
       breed: form.breed.trim(),
       gender: form.gender,
-      birthday: form.birthday,
+      birthday: form.birthYear ? `${form.birthYear}-01-01` : "",
       birthplace: form.birthplace.trim(),
       weightKg: null,
       weightRange: form.weightRange,
@@ -480,21 +497,37 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
             <Field label="品种">
               <input style={inputStyle} value={form.breed} onChange={(event) => setForm({ ...form, breed: event.target.value })} placeholder="例如：英国短毛猫" maxLength={30} />
             </Field>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="生日">
-                <input className="date-centered" style={inputStyle} type="date" value={form.birthday} onChange={(event) => setForm({ ...form, birthday: event.target.value })} />
-              </Field>
-              <Field label="体重范围">
-                <select style={inputStyle} value={form.weightRange} onChange={(event) => setForm({ ...form, weightRange: event.target.value })}>
-                  <option value="">未填写</option>
-                  <option value="3kg 以下">3kg 以下</option>
-                  <option value="3–5kg">3–5kg</option>
-                  <option value="5–10kg">5–10kg</option>
-                  <option value="10–20kg">10–20kg</option>
-                  <option value="20kg 以上">20kg 以上</option>
-                </select>
-              </Field>
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <Field label="出生年份">
+                  <input
+                    style={inputStyle}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={4}
+                    value={form.birthYear}
+                    onChange={(event) => setForm({ ...form, birthYear: event.target.value.replace(/\D/g, "").slice(0, 4) })}
+                    placeholder="例如 2022"
+                  />
+                </Field>
+              </div>
+              <div className="shrink-0">
+                <div className="mb-1.5 text-[12px] font-semibold" style={{ color: WK.muted }}>年龄</div>
+                <div className="flex h-11 min-w-[82px] items-center justify-center rounded-[14px] px-3 text-[13px] font-semibold" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
+                  {form.birthYear ? petAgeFromBirthYear(`${form.birthYear}-01-01`) || "年份有误" : "自动计算"}
+                </div>
+              </div>
             </div>
+            <Field label="体重范围">
+              <select style={inputStyle} value={form.weightRange} onChange={(event) => setForm({ ...form, weightRange: event.target.value })}>
+                <option value="">未填写</option>
+                <option value="3kg 以下">3kg 以下</option>
+                <option value="3–5kg">3–5kg</option>
+                <option value="5–10kg">5–10kg</option>
+                <option value="10–20kg">10–20kg</option>
+                <option value="20kg 以上">20kg 以上</option>
+              </select>
+            </Field>
             <Field label="出生地">
               <input style={inputStyle} value={form.birthplace} onChange={(event) => setForm({ ...form, birthplace: event.target.value })} placeholder="例如：上海 / 德国" maxLength={60} />
             </Field>
@@ -538,7 +571,7 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
 
         <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
           <div className="mb-3 text-[13px] font-bold" style={{ color: WK.ink }}>健康记录</div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-3">
             <Field label="最近疫苗">
               <input className="date-centered" style={inputStyle} type="date" value={form.vaccineDate} onChange={(event) => setForm({ ...form, vaccineDate: event.target.value })} />
             </Field>
