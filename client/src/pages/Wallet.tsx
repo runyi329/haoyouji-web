@@ -3,7 +3,7 @@ import { D35ReadStatus } from "@/components/miban-architecture-d35-read-status";
 import { getUsdtCnyRate, getWalletFxValuation, usdtToCny as convertUsdtToCny, cnyToUsdt as convertCnyToUsdt } from '@shared/usdt-cny-display';
 import { useEffect, useState, type CSSProperties } from "react";
 import { useLocation, useSearch } from "wouter";
-import { useAuth } from "@/core/hooks/useAuth";
+import { useAuth } from "@/_core/hooks/useAuth";
 import {
   ArrowLeft,
   ArrowDownCircle,
