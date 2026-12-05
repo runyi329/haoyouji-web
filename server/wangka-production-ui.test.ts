@@ -25,6 +25,7 @@ const boundary = vi.hoisted(() => ({
   collections: null as any,
   availability: null as any,
   prices: null as any,
+  afGiftBadge: null as any,
   calls: vi.fn(),
   addItem: vi.fn(),
   navigate: vi.fn(),
@@ -90,6 +91,7 @@ vi.mock("@/lib/trpc", () => {
       boundary.calls(operation, ...args);
 
       if (operation === "getCryptoPrices.useQuery") return boundary.prices;
+      if (operation === "limitedProduct.publicAfGiftBadge.useQuery") return boundary.afGiftBadge;
       throw new Error(`Forbidden offline API/write: ${operation}`);
     },
   });
@@ -103,6 +105,7 @@ vi.mock("../client/src/pages/miban/mibanTrpc", () => {
       boundary.calls(operation, ...args);
       if (operation === "limitedProduct.publicCollections.useQuery") return boundary.collections;
       if (operation === "limitedProduct.publicAvailability.useQuery") return boundary.availability;
+      if (operation === "limitedProduct.publicAfGiftBadge.useQuery") return boundary.afGiftBadge;
       throw new Error(`Forbidden offline miban API/write: ${operation}`);
     },
   });
@@ -222,12 +225,13 @@ beforeEach(() => {
   boundary.collections = { data: { viewerUserId: null, canPreviewInactive: false, collections: [{ slug: "wangka", isActive: true }] }, isLoading: false, isError: false, isFetchedAfterMount: true };
   boundary.availability = { data: [{ productKey: KEY, skuId: SKU, isOnSale: true, isOffShelf: false, stockQty: 20 }], isLoading: false, isError: false, isFetchedAfterMount: true };
   boundary.prices = { data: { usdtCnyRate: 7.5, usdtCnyFx: { stale: false, asOf: "2026-12-03T00:00:00Z" } }, isLoading: false, isError: false };
+  boundary.afGiftBadge = { data: { enabled: false, eligible: false, productKeys: [] }, isLoading: false, isError: false };
 });
 afterEach(() => {
   harnesses.splice(0).forEach(h => h.cleanup());
   boundary.active = null;
   expect(boundary.network).not.toHaveBeenCalled();
-  const allowed = ["getCryptoPrices.useQuery", "limitedProduct.publicCollections.useQuery", "limitedProduct.publicAvailability.useQuery"];
+  const allowed = ["getCryptoPrices.useQuery", "limitedProduct.publicCollections.useQuery", "limitedProduct.publicAvailability.useQuery", "limitedProduct.publicAfGiftBadge.useQuery"];
   expect(boundary.calls.mock.calls.every(([operation]) => allowed.includes(operation))).toBe(true);
   vi.unstubAllGlobals();
 });

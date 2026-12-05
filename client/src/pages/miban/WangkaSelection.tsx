@@ -564,9 +564,9 @@ export function WangkaProductDetail({
           />
           <OriginalPackageDialog original={detail.original} />
           <MibanProductActivityBadge
-            productKey={PRODUCT_KEY}
-            skuId={SKU_ID}
-            imageUrl={WANGKA_ASSETS.card}
+            productKey={product.key}
+            skuId={sku.id}
+            imageUrl={content.card.image}
             size={104}
           />
         </div>
