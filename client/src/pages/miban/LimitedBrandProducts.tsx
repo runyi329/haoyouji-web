@@ -23,6 +23,7 @@ import { prioritizeHerbalifeSkinProducts } from "../../../../shared/miban-herbal
 import { useMibanProductAttention } from "./useMibanProductAttention";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
+import { MibanDetailLink } from "./MibanDetailLink";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -165,7 +166,7 @@ export default function LimitedBrandProducts() {
                 const detailHref = product.detailPath
                   ?? `/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`;
                 return (
-                  <Link
+                  <MibanDetailLink
                     key={product.key}
                     data-product-key={product.key}
                     href={detailHref}
@@ -247,7 +248,7 @@ export default function LimitedBrandProducts() {
                         </div>
                       </div>
                     </article>
-                  </Link>
+                  </MibanDetailLink>
                 );
               }
               if (brandSlug === "herbalife") {

@@ -53,6 +53,7 @@ import {
   type MibanProductSearchItem,
 } from "../../../../shared/miban-limited-product-search";
 import { NutrientIcon } from "./NutritionIcon";
+import { MibanDetailLink } from "./MibanDetailLink";
 
 const BRAND_CARD_COS_BASE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v2";
@@ -1337,7 +1338,7 @@ function LimitedProductResultRow({
   if (isHerbalife && herbalifeProduct) {
     return (
       <article className="relative isolate min-w-0">
-        <Link
+        <MibanDetailLink
           href={item.href}
           data-product-key={item.key}
           onClick={() => onAttention(item.key)}
@@ -1353,7 +1354,7 @@ function LimitedProductResultRow({
             activityBadge={afGiftBadge.enabled && afGiftBadge.eligible && afGiftBadge.hasProduct(herbalifeProduct.key)}
             renderImage={props => <MibanImage {...props} variant="thumbnail" priority={eager} />}
           />
-        </Link>
+        </MibanDetailLink>
       </article>
     );
   }
@@ -1366,7 +1367,7 @@ function LimitedProductResultRow({
         background: isHerbalife ? "#F4F7EC" : "#FFFFFF",
       }}
     >
-      <Link
+      <MibanDetailLink
         href={item.href}
         data-product-key={item.key}
         onClick={() => onAttention(item.key)}
@@ -1432,7 +1433,7 @@ function LimitedProductResultRow({
             </span>
           </div>
         </div>
-      </Link>
+      </MibanDetailLink>
     </article>
   );
 }
