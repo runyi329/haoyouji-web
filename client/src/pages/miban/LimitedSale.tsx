@@ -952,7 +952,12 @@ function SpainSelectionPreviewCard({ onClick, viewCount }: PreviewCardProps) {
 }
 
 /** 完整的已批准3:2国别卡片不裁切；只有图中胶囊入口对应的真实Link能导航和计数。 */
-function CountrySelectionCard({ country, onClick, viewCount }: PreviewCardProps & { country: MibanCountryCollection }) {
+function CountrySelectionCard({
+  country,
+  onClick,
+  viewCount,
+  isPreparing = false,
+}: PreviewCardProps & { country: MibanCountryCollection; isPreparing?: boolean }) {
   return <article
     id={`brand-${country.slug}`}
     data-testid={`brand-card-${country.slug}`}
@@ -964,11 +969,24 @@ function CountrySelectionCard({ country, onClick, viewCount }: PreviewCardProps 
     <MibanImage variant="card" src={getMibanCountryCardImage(country.slug)} alt={`${country.title}，圆形国旗右上角红金R1标记；${country.description}`}
       className="pointer-events-none absolute inset-0 h-full w-full object-contain" loading="lazy" />
     <h3 className="sr-only">{country.title}</h3>
-    <Link href={`/p/proj_hzxm2t/limited/${country.slug}`}
-      onClick={onClick} data-testid={`brand-cta-${country.slug}`} aria-label={`查看${country.title}`}
-      className="absolute z-10 cursor-pointer rounded-full active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ left: "4.8%", top: "77%", width: country.ctaWidth, height: "15.5%", outlineColor: country.accent }}
-    ><span className="sr-only">查看{country.title}</span></Link>
+    {isPreparing ? (
+      <button
+        type="button"
+        onClick={() => toast.info(`${country.title}正在筹备中，敬请期待`)}
+        data-testid={`brand-cta-${country.slug}`}
+        aria-label={`${country.title}筹备中，敬请期待`}
+        className="absolute z-10 flex cursor-default items-center justify-center rounded-full border border-[#D9C9B6] bg-[#FBF7F1] text-[11px] font-semibold tracking-wide text-[#7A5B3E] shadow-sm"
+        style={{ left: "4.8%", top: "77%", width: country.ctaWidth, height: "15.5%" }}
+      >
+        筹备中
+      </button>
+    ) : (
+      <Link href={`/p/proj_hzxm2t/limited/${country.slug}`}
+        onClick={onClick} data-testid={`brand-cta-${country.slug}`} aria-label={`查看${country.title}`}
+        className="absolute z-10 cursor-pointer rounded-full active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ left: "4.8%", top: "77%", width: country.ctaWidth, height: "15.5%", outlineColor: country.accent }}
+      ><span className="sr-only">查看{country.title}</span></Link>
+    )}
     <AttentionCount brandSlug={country.slug} viewCount={viewCount} />
   </article>;
 }
@@ -1962,7 +1980,7 @@ function LimitedCategoryTools({
 export default function LimitedSale() {
   const utils = mtrpc.useUtils();
   const collectionsQuery = useMibanLimitedCollections();
-  const { visibleSlugs, inactiveSlugs } = collectionsQuery;
+  const { visibleSlugs, inactiveSlugs, activeSlugs, canPreviewInactive } = collectionsQuery;
   const [, navigate] = useLocation();
   const categoryPreview = isMibanCategoryPreview();
   const [searchQuery, setSearchQuery] = useState("");
@@ -2377,7 +2395,12 @@ export default function LimitedSale() {
       viewCount={viewCountFor("spain")}
     /> },
     ...mibanCountryCollections.map(country => ({ slug: country.slug, card:
-      <CountrySelectionCard country={country} onClick={() => recordBrandClick(country.slug)} viewCount={viewCountFor(country.slug)} />
+      <CountrySelectionCard
+        country={country}
+        onClick={() => recordBrandClick(country.slug)}
+        viewCount={viewCountFor(country.slug)}
+        isPreparing={!canPreviewInactive && !activeSlugs.has(country.slug)}
+      />
     })),
   ];
   // 默认列表保留品牌专题：上架在前、下架置底，组内保留原有顺序与关注度排序。
