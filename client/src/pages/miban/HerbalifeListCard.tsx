@@ -2,7 +2,7 @@ import React, { type CSSProperties, type ReactNode } from "react";
 import type { LimitedProduct, LimitedProductSku } from "../../../../shared/miban-limited-products";
 import { herbalifeListImageBounds } from "../../../../shared/herbalife-list-image-bounds";
 import { herbalifeListBenefits } from "../../../../shared/herbalife-list-benefits";
-import { MibanEthActivityBadge } from "./MibanEthActivityBadge";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { getMibanImageSource } from "./MibanImage";
 
 /** Shared verbatim by the storefront and script-free preview. No filters touch the product. */
@@ -94,8 +94,15 @@ export function HerbalifeListCard({
   };
   return (
     <article className={`hfl-card${compact ? " hfl-card--compact" : ""}`} data-testid="herbalife-green-card">
-      {activityBadge && <MibanEthActivityBadge size={78} />}
       <div className="hfl-picture" data-testid="herbalife-fixed-image">
+        {activityBadge && (
+          <MibanProductActivityBadge
+            productKey={product.key}
+            skuId={sku?.id}
+            imageUrl={imageProps.src}
+            size={64}
+          />
+        )}
         {hasSoftGrounding ? <div className="hfl-pack-stage" style={{ width: frameStyle.width }} data-testid="herbalife-soft-grounding">
           <span aria-hidden="true" className="hfl-natural-shadow" data-testid="herbalife-natural-shadow">
             <span className="hfl-shadow-cast" style={contactMaskStyle} />

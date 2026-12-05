@@ -15,6 +15,7 @@ import {
 import { MIDANIANG_SELECTION_PATH } from "./MidaniangSelection";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import MidaniangOrganicMark from "./MidaniangOrganicMark";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import MidaniangPurchaseActions from "./MidaniangPurchaseActions";
 import { MibanImage } from "./MibanImage";
 import { mtrpc } from "./mibanTrpc";
@@ -199,6 +200,13 @@ export default function MidaniangSelectionDetail() {
             data-testid="midaniang-detail-main-image"
           />
         </div>
+        {item && <MibanProductActivityBadge
+          productKey={item.productKey}
+          skuId={item.skuId}
+          imageUrl={midaniangSelectionAssets.grid[item.key]}
+          size={104}
+          reservedCorners={["top-right"]}
+        />}
         <div className="absolute right-3 top-3 z-10 flex items-start gap-3" data-testid="midaniang-detail-brand-marks">
           <MibanImage
             src={midaniangSelectionAssets.logo}

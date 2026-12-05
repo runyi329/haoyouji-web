@@ -21,6 +21,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { mtrpc } from "./mibanTrpc";
 import { MibanImage } from "./MibanImage";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { useAuth } from "@/_core/hooks/useAuth";
 import AddressBook from "./AddressBook";
 import { provinces, getCities, getDistricts, withCurrentRegionOption } from "./regionData";
@@ -423,6 +424,12 @@ export default function TianguiPearDetail() {
             />
           ))}
         </div>
+        <MibanProductActivityBadge
+          productKey="tiangui-pear"
+          imageUrl={SLIDES[cur]}
+          size={104}
+          reservedCorners={["top-left"]}
+        />
         <Link href="/p/proj_hzxm2t/limited">
           <button
             className="absolute top-3 left-3 w-9 h-9 rounded-full flex items-center justify-center border-none cursor-pointer"

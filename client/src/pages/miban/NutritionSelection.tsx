@@ -19,6 +19,7 @@ import {
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { LimitedCartButton } from "./LimitedProductCart";
 import { MibanImage } from "./MibanImage";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { NutrientIcon } from "./NutritionIcon";
 import "./NutritionSelection.css";
 
@@ -417,6 +418,12 @@ function NutritionProducts({ productKeys, english }: { productKeys: string[]; en
                   alt={product.card.title}
                   priority
                   loading="lazy"
+                />
+                <MibanProductActivityBadge
+                  productKey={product.key}
+                  skuId={sku.id}
+                  imageUrl={product.card.image}
+                  size={64}
                 />
               </div>
               <div className="nutrition-product-copy">

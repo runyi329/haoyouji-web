@@ -38,6 +38,7 @@ import { useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { LimitedCartButton, useLimitedProductCart } from "./LimitedProductCart";
 import { mtrpc } from "./mibanTrpc";
 import { MibanWalletAvatarGroup } from "./NavBar";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import "./WangkaSelection.css";
 
 const SELECTION_PATH = "/p/proj_hzxm2t/limited";
@@ -562,6 +563,12 @@ export function WangkaProductDetail({
             fetchPriority="high"
           />
           <OriginalPackageDialog original={detail.original} />
+          <MibanProductActivityBadge
+            productKey={PRODUCT_KEY}
+            skuId={SKU_ID}
+            imageUrl={WANGKA_ASSETS.card}
+            size={104}
+          />
         </div>
 
         <section className="wangka-purchase-section" aria-labelledby="wangka-product-title">

@@ -7,6 +7,7 @@ import { midaniangSelectionCatalog } from "@shared/midaniang-selection-catalog";
 import { midaniangSelectionAssets } from "@shared/midaniang-selection-assets";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import MidaniangOrganicMark from "./MidaniangOrganicMark";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { MibanImage, getMibanImageSource } from "./MibanImage";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
@@ -146,6 +147,12 @@ export default function MidaniangSelection() {
                       style={{ clipPath: "inset(0 round 19px 0 0 19px)" }}
                       data-testid="midaniang-product-media"
                     >
+                      <MibanProductActivityBadge
+                        productKey={item.productKey}
+                        skuId={item.skuId}
+                        imageUrl={midaniangSelectionAssets.grid[item.key]}
+                        size={64}
+                      />
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-50 blur-[10px]"

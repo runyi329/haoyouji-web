@@ -889,6 +889,7 @@
   aspect-ratio: 1 / 1;
   padding: 12px;
   background: #f5efe5;
+  position: relative;
 }
 
 .nutrition-product-image img {

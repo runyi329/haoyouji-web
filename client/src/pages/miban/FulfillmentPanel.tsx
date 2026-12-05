@@ -59,7 +59,7 @@ export type FulfillmentPanelProps = {
   onChanged?: () => void;
   onClose?: () => void;
 };
-export default function FulfillmentPanel({
+function FulfillmentPanelLegacy({
   orders,
   supplierId,
   scopeKey,
@@ -937,4 +937,206 @@ export default function FulfillmentPanel({
       )}
     </section>
   );
+}
+
+/**
+ * 单笔正常发货的极简面板：只保留“填写快递单发货”和“无需快递，直接点发货”。
+ * 预览与版本核验在后台自动完成，不再向管理员展示核验步骤。
+ */
+function SingleShipPanel({
+  orders,
+  supplierId,
+  onChanged,
+  onClose,
+}: Pick<FulfillmentPanelProps, "orders" | "supplierId" | "onChanged" | "onClose">) {
+  const order = orders[0];
+  const [carrier, setCarrier] = useState(order?.trackingCompany ?? "");
+  const [trackingNo, setTrackingNo] = useState("");
+  const [busy, setBusy] = useState<"express" | "none" | null>(null);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const carrierId = useId();
+  const queryClient = useQueryClient();
+  const previewMutation = trpc.supplier.fulfillmentPreview.useMutation();
+  const applyMutation = trpc.supplier.fulfillmentApply.useMutation();
+  const noTrackingMutation =
+    trpc.supplier.fulfillmentShipWithoutTracking.useMutation();
+
+  if (!order) return null;
+
+  function finish(text: string) {
+    setDone(text);
+    setError("");
+    void queryClient.invalidateQueries();
+    onChanged?.();
+    window.setTimeout(() => onClose?.(), 700);
+  }
+
+  async function shipWithTracking() {
+    if (busy) return;
+    const company = carrier.trim();
+    const no = trackingNo.trim();
+    if (!company) {
+      setError("请填写快递公司");
+      return;
+    }
+    if (!no) {
+      setError("请填写快递单号");
+      return;
+    }
+    setBusy("express");
+    setError("");
+    setDone("");
+    try {
+      const row = {
+        orderNo: order.orderNo,
+        trackingCompany: company,
+        trackingNo: no,
+      };
+      const preview = await previewMutation.mutateAsync({
+        ...(supplierId !== undefined ? { supplierId } : {}),
+        mode: "ship",
+        rows: [row],
+      });
+      const checked = preview.rows[0];
+      if (!checked?.ok || !checked.revision)
+        throw new Error(checked?.error || "发货信息核验失败，请检查后重试");
+      const result = await applyMutation.mutateAsync({
+        ...(supplierId !== undefined ? { supplierId } : {}),
+        mode: "ship",
+        rows: [{ ...row, revision: checked.revision }],
+      });
+      if (!result.successCount)
+        throw new Error(result.results[0]?.error || "发货失败，请重试");
+      finish("已发货");
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function shipWithoutTracking() {
+    if (busy) return;
+    setBusy("none");
+    setError("");
+    setDone("");
+    try {
+      await noTrackingMutation.mutateAsync({
+        ...(supplierId !== undefined ? { supplierId } : {}),
+        orderNo: order.orderNo,
+      });
+      finish("已发货（无需快递）");
+    } catch (reason) {
+      setError(message(reason));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section
+      className="min-w-0 max-w-full space-y-3 overflow-x-clip rounded-2xl border border-orange-100 bg-white p-3"
+      aria-label="单笔发货"
+    >
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <p className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+          <Truck className="h-4 w-4 shrink-0 text-orange-500" />
+          发货
+        </p>
+        {onClose && (
+          <button
+            type="button"
+            aria-label="关闭发货"
+            disabled={!!busy}
+            onClick={onClose}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <p className="break-words text-[11px] leading-5 text-gray-500">
+        订单 {order.orderNo} · {order.receiverName}
+      </p>
+      <label className="block min-w-0 text-xs text-gray-600">
+        快递公司
+        <input
+          list={carrierId}
+          value={carrier}
+          maxLength={32}
+          disabled={!!busy}
+          onChange={event => {
+            setCarrier(event.target.value);
+            setError("");
+          }}
+          placeholder="搜索顺丰、中通、圆通等"
+          className={`${inputClass} mt-1`}
+        />
+      </label>
+      <datalist id={carrierId}>
+        {FULFILLMENT_CARRIERS.map(name => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+      <label className="block min-w-0 text-xs text-gray-600">
+        快递单号
+        <input
+          value={trackingNo}
+          maxLength={64}
+          disabled={!!busy}
+          onChange={event => {
+            setTrackingNo(event.target.value);
+            setError("");
+          }}
+          placeholder="填写完整快递单号"
+          className={`${inputClass} mt-1`}
+        />
+      </label>
+      <button
+        type="button"
+        disabled={!!busy}
+        onClick={() => void shipWithTracking()}
+        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-[4px] bg-orange-500 text-xs font-semibold text-white disabled:opacity-50"
+      >
+        {busy === "express" ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Truck className="h-4 w-4" />
+        )}
+        填写快递单发货
+      </button>
+      <button
+        type="button"
+        disabled={!!busy}
+        onClick={() => void shipWithoutTracking()}
+        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-[4px] border border-gray-300 bg-white text-xs font-semibold text-gray-700 disabled:opacity-50"
+      >
+        {busy === "none" ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Check className="h-4 w-4" />
+        )}
+        无需快递，直接点发货
+      </button>
+      {error && (
+        <p
+          role="alert"
+          className="break-words rounded-xl bg-red-50 px-3 py-2 text-[11px] leading-5 text-red-600"
+        >
+          {error}
+        </p>
+      )}
+      {done && (
+        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700">
+          {done}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function FulfillmentPanel(props: FulfillmentPanelProps) {
+  if (props.single && props.initialMode !== "correct")
+    return <SingleShipPanel {...props} />;
+  return <FulfillmentPanelLegacy {...props} />;
 }

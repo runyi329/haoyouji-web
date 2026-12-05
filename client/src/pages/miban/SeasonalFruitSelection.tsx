@@ -6,6 +6,7 @@ import { mtrpc } from "./mibanTrpc";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { LimitedCartButton } from "./LimitedProductCart";
 import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 
 const PEAR_DEADLINE = new Date("2026-07-25T00:00:00+08:00").getTime();
 const TIANGUI_PEAR_IMAGE =
@@ -117,6 +118,12 @@ export default function SeasonalFruitSelection() {
                 <span className="absolute left-0 top-3 rounded-r-full bg-[#647B35] px-2.5 py-1 text-[9px] font-bold text-white">
                   秋冬鲜果
                 </span>
+                <MibanProductActivityBadge
+                  productKey="guangfeng-majiayou"
+                  imageUrl={MAJIAYOU_IMAGE}
+                  size={64}
+                  reservedCorners={["top-left"]}
+                />
               </div>
 
               <div className="flex min-w-0 flex-col justify-between px-3.5 py-3 max-[360px]:px-2.5">
@@ -189,6 +196,12 @@ export default function SeasonalFruitSelection() {
                 >
                   {pearExpired ? "本季已结束" : "夏日限定"}
                 </span>
+                <MibanProductActivityBadge
+                  productKey="tiangui-pear"
+                  imageUrl={TIANGUI_PEAR_IMAGE}
+                  size={64}
+                  reservedCorners={["top-left"]}
+                />
               </div>
 
               <div className="flex min-w-0 flex-col justify-between px-3.5 py-3 max-[360px]:px-2.5">
