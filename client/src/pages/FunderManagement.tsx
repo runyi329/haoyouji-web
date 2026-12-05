@@ -12,6 +12,7 @@ import { formatFunderAnnualRate, limitFunderAnnualRateInput, normalizeFunderAnnu
 import { calculateFunderInterestDays, formatFunderPendingInterest as formatOriginalFunderPendingInterest, getFunderJointSegmentDisplayOrder, isValidFunderContractInterestPeriod, resolveFunderInterestPresetEndDate, type FunderJointSegmentDisplayOrderMode } from "@shared/funder-interest-period";
 import { getFunderSettlementDraftError, readFunderSettlementOptionMarkInput } from '@shared/funder-settlement-input';
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
+import { resolveFunderJointSegmentCoin } from '@/lib/funder-joint-segment-coin';
 function formatFunderPendingInterest(value: number, contract: boolean): string {
   return Number.isFinite(value) ? formatOriginalFunderPendingInterest(value, contract) : '汇率/估值待更新';
 }
@@ -431,6 +432,9 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const [activeJointEditorSegmentId, setActiveJointEditorSegmentId] = useState('__primary__');
   const primaryEditorDraftRef = useRef<any>(null);
   const skipJointSegmentFormSyncRef = useRef(false);
+  // 只有用户在当前分段明确改过币种时才允许覆盖该段已保存的 coin。
+  // 切换分段、添加新段或表单残留都不能把其他段批量写成默认 BTC。
+  const jointSegmentCoinTouchedRef = useRef(false);
   // 浮窗预览仅展开当前编辑的段；第一段用固定标识，后续段使用其稳定 ID。
   const [floatingPreviewSegmentId, setFloatingPreviewSegmentId] = useState('__primary__');
   const [jointOrderTargetUserId, setJointOrderTargetUserId] = useState<number | null>(null);
@@ -1270,6 +1274,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     // 立即清空旧拥有者的局部草稿，避免在 effect 装载新快照前出现串读闪屏。
     setJointOrderSegments([]);
     setJointPrimaryCollateralShareMode('none');
+    jointSegmentCoinTouchedRef.current = false;
     setActiveJointEditorSegmentId('__primary__');
     primaryEditorDraftRef.current = null;
     setFloatingPreviewSegmentId('__primary__');
@@ -1820,6 +1825,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   // 期权订单的标的币种必须与主订单币种一致，切换时一并清空旧标的参数。
   const handlePurchaseCoinChange = (nextCoin: CoinType) => {
     if (nextCoin === formData.coin) return;
+    jointSegmentCoinTouchedRef.current = true;
     resetLinkedAmountFields();
     setFormData(current => ({
       ...current,
@@ -1897,6 +1903,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const restoreUnifiedEditorDraft = (draft: any) => {
     if (!draft) return;
     skipJointSegmentFormSyncRef.current = true;
+    jointSegmentCoinTouchedRef.current = false;
     setFormData(draft.formData);
     setOptionFormData(draft.optionFormData);
     setAmountInputValue(draft.amountInputValue || '');
@@ -1954,7 +1961,13 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       ...segment,
       owner_user_id: Number(activeJointOrderTarget?.userId || segment.owner_user_id || 0),
       asset_type: assetType,
-      coin: assetType === 'stock' ? 'CNY' : (optionInfo?.coin || String(formData.coin || segment.coin || 'BTC').toUpperCase()),
+      coin: resolveFunderJointSegmentCoin({
+        assetType,
+        optionCoin: optionInfo?.coin,
+        formCoin: formData.coin,
+        segmentCoin: segment.coin,
+        coinTouched: jointSegmentCoinTouchedRef.current,
+      }),
       trade_direction: assetType === 'crypto' ? (formData.tradeDirection || '') : '',
       ...(optionInfo ? { option_info: optionInfo } : { option_info: undefined }),
       amount: amount || '',
@@ -1991,6 +2004,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   };
   const hydrateUnifiedEditorFromSegment = (segment: JointOrderSegmentDraft) => {
     const segmentConfig = { ...DEFAULT_DISPLAY_CONFIG, ...(segment.display_config || {}) };
+    jointSegmentCoinTouchedRef.current = false;
     const assetType = segment.asset_type || 'crypto';
     const optionInfo = normalizeDeribitJointOptionInfo(segment.option_info, segment.coin || 'BTC');
     const savedCurrency = String(segmentConfig.financingInputCurrency || segment.amount_currency || 'USDT').toUpperCase() === 'CNY' ? 'CNY' : 'USDT';
@@ -3263,6 +3277,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const handleOpenCreate = () => {
     newOrderEditorScopeRef.current += 1;
     setCreatedOrderRecovery(null);
+    jointSegmentCoinTouchedRef.current = false;
     setActiveJointEditorSegmentId('__primary__');
     primaryEditorDraftRef.current = null;
     setParticipants([]);
@@ -3360,6 +3375,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const handleOpenEdit = (order: any, scrollTo?: string, preserveEditorRoot = false) => {
     newOrderEditorScopeRef.current += 1;
     setCreatedOrderRecovery(null);
+    jointSegmentCoinTouchedRef.current = false;
     primaryOrderDirtyRef.current = false;
     setActiveJointEditorSegmentId('__primary__');
     primaryEditorDraftRef.current = null;
