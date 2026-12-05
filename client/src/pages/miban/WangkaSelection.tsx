@@ -376,7 +376,7 @@ export function WangkaBatchOverview() {
 
       <main className="wangka-overview-content">
         <div className="wangka-overview-intro">
-          <p className="wangka-overview-eyebrow">WANGKA · BATCH 01–02</p>
+          <p className="wangka-overview-eyebrow">WANGKA · BATCH 01–03</p>
           <h1>三批 42 款，整体看一遍</h1>
           <p>
             全部沿用第一款的原海报版式：奶油色文字带、照片与下方说明。统一 45 元 / 份，每款 1000 件库存，每单上限 10 件。
