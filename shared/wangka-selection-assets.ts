@@ -100,7 +100,7 @@ export const WANGKA_BATCH2_ASSETS = {
   },
   "wangka-felia-winter-gefluegel": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-winter-gefluegel/v1/official-af3a5cc9.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-winter-gefluegel/v6/card-32e3cd36.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-winter-gefluegel/v7/card-5039cd0c.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-winter-gefluegel/v6/hero-32e3cd36.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-winter-gefluegel/v6/typography-01-61440d0f.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-winter-gefluegel/v5/typography-02-e1b68db8.webp",
@@ -109,7 +109,7 @@ export const WANGKA_BATCH2_ASSETS = {
   },
   "wangka-felia-junior-huhn": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-junior-huhn/v1/official-d6529650.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-junior-huhn/v6/card-5f7fa66b.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-junior-huhn/v7/card-a85ec004.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-junior-huhn/v6/hero-5f7fa66b.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-junior-huhn/v6/typography-01-b04e10d6.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-junior-huhn/v5/typography-02-be46bd66.webp",
@@ -118,7 +118,7 @@ export const WANGKA_BATCH2_ASSETS = {
   },
   "wangka-felia-huhn": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-huhn/v1/official-42d866d6.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-huhn/v6/card-4cf40d64.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-huhn/v7/card-347cae2a.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-huhn/v6/hero-4cf40d64.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-huhn/v6/typography-01-01f520f5.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-huhn/v4/typography-02-85ced0dd.webp",
@@ -127,7 +127,7 @@ export const WANGKA_BATCH2_ASSETS = {
   },
   "wangka-felia-seehecht": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-seehecht/v1/official-4e8edc24.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-seehecht/v6/card-82f17bbd.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-seehecht/v7/card-4bfdee43.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-seehecht/v6/hero-82f17bbd.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-seehecht/v6/typography-01-ed9cee69.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-seehecht/v5/typography-02-c85447cb.webp",
@@ -136,7 +136,7 @@ export const WANGKA_BATCH2_ASSETS = {
   },
   "wangka-felia-hirsch": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-hirsch/v1/official-d601afc6.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-hirsch/v6/card-c6f2621c.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-hirsch/v7/card-a25ee35a.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-hirsch/v6/hero-c6f2621c.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-hirsch/v6/typography-01-66e1724e.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-felia-hirsch/v5/typography-02-158a6561.webp",
@@ -184,7 +184,7 @@ export const WANGKA_BATCH2_ASSETS = {
 export const WANGKA_BATCH3_ASSETS = {
   "wangka-eden-organic-trout": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-eden-organic-trout/v1/official-0c03f951.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-eden-organic-trout/v2/card-51ed1473.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-eden-organic-trout/v3/card-cfdd9a3c.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-eden-organic-trout/v2/hero-51ed1473.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-eden-organic-trout/v1/typography-01-1f4bdf62.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-eden-organic-trout/v1/typography-02-43932a87.webp",
@@ -193,7 +193,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-bettys-wild-gefluegel-prei": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-wild-gefluegel-prei/v1/official-1ccc4bac.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-wild-gefluegel-prei/v2/card-d816d7a6.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-wild-gefluegel-prei/v3/card-e4a267cb.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-wild-gefluegel-prei/v2/hero-d816d7a6.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-wild-gefluegel-prei/v1/typography-01-f19c98e1.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-wild-gefluegel-prei/v2/typography-02-8754dcd4.webp",
@@ -202,7 +202,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-bettys-hirsch-kartoffel": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-hirsch-kartoffel/v1/official-6d8276d1.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-hirsch-kartoffel/v2/card-77291eb4.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-hirsch-kartoffel/v3/card-6d37e00c.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-hirsch-kartoffel/v2/hero-77291eb4.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-hirsch-kartoffel/v2/typography-01-4ba42c10.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-hirsch-kartoffel/v2/typography-02-610c7a71.webp",
@@ -211,7 +211,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-bettys-pferd-kartoffel-distel": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-pferd-kartoffel-distel/v1/official-445b8775.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-pferd-kartoffel-distel/v2/card-d94357b3.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-pferd-kartoffel-distel/v3/card-a2554ed3.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-pferd-kartoffel-distel/v2/hero-d94357b3.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-pferd-kartoffel-distel/v1/typography-01-ebca1960.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-pferd-kartoffel-distel/v2/typography-02-ddd34cdd.webp",
@@ -220,7 +220,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-bettys-kangaroo-kartoffel": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-kangaroo-kartoffel/v1/official-a1dffed3.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-kangaroo-kartoffel/v2/card-0a4893cf.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-kangaroo-kartoffel/v3/card-91c87837.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-kangaroo-kartoffel/v2/hero-0a4893cf.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-kangaroo-kartoffel/v2/typography-01-0e1042d5.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-bettys-kangaroo-kartoffel/v2/typography-02-3a834d73.webp",
@@ -229,7 +229,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-ruitomo-seafood": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-seafood/v1/official-c18fef95.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-seafood/v2/card-b1ca55f4.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-seafood/v3/card-0ad2ad68.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-seafood/v2/hero-b1ca55f4.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-seafood/v1/typography-01-1aaf7997.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-seafood/v1/typography-02-abbc08e8.webp",
@@ -238,7 +238,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-ruitomo-hirsch": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-hirsch/v1/official-472cb20a.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-hirsch/v2/card-b8682b1d.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-hirsch/v3/card-8c09fcfd.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-hirsch/v2/hero-b8682b1d.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-hirsch/v1/typography-01-bf82c4ba.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-hirsch/v1/typography-02-0df47833.webp",
@@ -247,7 +247,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-ruitomo-pferd": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-pferd/v1/official-c2f2d4eb.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-pferd/v2/card-7bfc6a1e.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-pferd/v3/card-f1d7643c.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-pferd/v2/hero-7bfc6a1e.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-pferd/v1/typography-01-7eba0e20.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-ruitomo-pferd/v1/typography-02-13015635.webp",
@@ -256,7 +256,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-fred-champions-turkey-pumpkin": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-champions-turkey-pumpkin/v1/official-0af43481.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-champions-turkey-pumpkin/v2/card-68baf128.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-champions-turkey-pumpkin/v3/card-a15cdef4.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-champions-turkey-pumpkin/v2/hero-68baf128.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-champions-turkey-pumpkin/v1/typography-01-4d016b47.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-champions-turkey-pumpkin/v1/typography-02-23afb5e2.webp",
@@ -265,7 +265,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-fred-tricolore": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-tricolore/v1/official-8847cdc4.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-tricolore/v2/card-83780310.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-tricolore/v3/card-99b63ef5.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-tricolore/v2/hero-83780310.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-tricolore/v1/typography-01-11a5efa2.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-tricolore/v1/typography-02-f91e56b5.webp",
@@ -274,7 +274,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-fred-halloween-biscuits": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-halloween-biscuits/v1/official-4728887f.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-halloween-biscuits/v2/card-177a0c8b.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-halloween-biscuits/v3/card-71bba2b9.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-halloween-biscuits/v2/hero-177a0c8b.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-halloween-biscuits/v1/typography-01-c106d235.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-halloween-biscuits/v1/typography-02-0f875105.webp",
@@ -283,7 +283,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-fred-veggie-squares": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-veggie-squares/v1/official-ef371c9e.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-veggie-squares/v2/card-ee613f21.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-veggie-squares/v3/card-349e2af4.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-veggie-squares/v2/hero-ee613f21.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-veggie-squares/v1/typography-01-f8def564.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-fred-veggie-squares/v1/typography-02-96770d04.webp",
@@ -292,7 +292,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-cookas-rainbow-dogfetti": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-rainbow-dogfetti/v1/official-9e5caf4d.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-rainbow-dogfetti/v2/card-769b6a8b.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-rainbow-dogfetti/v3/card-848f7f2d.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-rainbow-dogfetti/v2/hero-769b6a8b.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-rainbow-dogfetti/v1/typography-01-25b7196f.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-rainbow-dogfetti/v2/typography-02-13237eb4.webp",
@@ -301,7 +301,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-terra-canis-puppy-chicken-pumpkin": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-chicken-pumpkin/v1/official-a9648644.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-chicken-pumpkin/v2/card-33145880.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-chicken-pumpkin/v3/card-1804bbbe.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-chicken-pumpkin/v2/hero-33145880.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-chicken-pumpkin/v1/typography-01-ba2d70e0.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-chicken-pumpkin/v1/typography-02-30d06e50.webp",
@@ -310,7 +310,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-terra-canis-puppy-beef-apple": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-beef-apple/v1/official-ff4d2019.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-beef-apple/v2/card-ffb0afb2.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-beef-apple/v3/card-ce6d0ef6.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-beef-apple/v2/hero-ffb0afb2.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-beef-apple/v1/typography-01-7d302c36.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-terra-canis-puppy-beef-apple/v1/typography-02-e0d69ce3.webp",
@@ -319,7 +319,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-pets-truly-wipes": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-pets-truly-wipes/v1/official-3b16b81c.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-pets-truly-wipes/v2/card-785fc1a6.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-pets-truly-wipes/v3/card-4d8a487a.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-pets-truly-wipes/v2/hero-785fc1a6.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-pets-truly-wipes/v1/typography-01-6b73b1dc.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-pets-truly-wipes/v1/typography-02-004aa301.webp",
@@ -328,7 +328,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-strayz-salmon-potato": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-strayz-salmon-potato/v1/official-d5229c50.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-strayz-salmon-potato/v2/card-409351f2.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-strayz-salmon-potato/v3/card-96d047ff.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-strayz-salmon-potato/v2/hero-409351f2.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-strayz-salmon-potato/v1/typography-01-ce235c93.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-strayz-salmon-potato/v1/typography-02-2845d07d.webp",
@@ -337,7 +337,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-deserve-crocodile": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-deserve-crocodile/v1/official-bdabeb70.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-deserve-crocodile/v2/card-dd599a54.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-deserve-crocodile/v3/card-dc61401f.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-deserve-crocodile/v2/hero-dd599a54.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-deserve-crocodile/v1/typography-01-8e70b329.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-deserve-crocodile/v1/typography-02-7394e4a6.webp",
@@ -346,7 +346,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-muvore-shrimp": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-shrimp/v1/official-7e41e37c.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-shrimp/v2/card-5385e811.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-shrimp/v3/card-3953a455.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-shrimp/v2/hero-5385e811.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-shrimp/v1/typography-01-ade94d0b.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-shrimp/v2/typography-02-fbc70b6e.webp",
@@ -355,7 +355,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-muvore-quail-neck": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-quail-neck/v1/official-f41c8450.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-quail-neck/v2/card-d7977149.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-quail-neck/v3/card-ab4b18ca.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-quail-neck/v2/hero-d7977149.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-quail-neck/v1/typography-01-6ba055c9.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-quail-neck/v1/typography-02-2eab6e8a.webp",
@@ -364,7 +364,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-muvore-crocodile": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-crocodile/v1/official-04509f7e.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-crocodile/v2/card-30aa97bb.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-crocodile/v3/card-43ca8140.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-crocodile/v2/hero-30aa97bb.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-crocodile/v1/typography-01-1430824c.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-muvore-crocodile/v1/typography-02-6efe0d4a.webp",
@@ -373,7 +373,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-herzenshund-winter-zauber": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-herzenshund-winter-zauber/v1/official-b29f8410.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-herzenshund-winter-zauber/v2/card-ab714a9f.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-herzenshund-winter-zauber/v3/card-4edd9451.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-herzenshund-winter-zauber/v2/hero-ab714a9f.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-herzenshund-winter-zauber/v1/typography-01-a2cf7d35.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-herzenshund-winter-zauber/v1/typography-02-2a1a039c.webp",
@@ -382,7 +382,7 @@ export const WANGKA_BATCH3_ASSETS = {
   },
   "wangka-cookas-real-venison": {
     official: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-real-venison/v1/official-16084450.webp",
-    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-real-venison/v2/card-6b07487c.webp",
+    card: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-real-venison/v3/card-3ac55a80.webp",
     hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-real-venison/v2/hero-6b07487c.webp",
     detail01: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-real-venison/v1/typography-01-b0e3fa64.webp",
     detail02: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/wangka/wangka-cookas-real-venison/v1/typography-02-6b87d487.webp",
