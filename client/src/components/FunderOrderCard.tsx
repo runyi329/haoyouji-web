@@ -598,6 +598,9 @@ export function FunderNoteRow({ orderId, ledgerId, initialNote, onSaved, current
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const editInputRef = useRef<HTMLInputElement>(null);
+  const composingRef = useRef(false);
   useEffect(() => {
     setNotes(parseNotes(initialNote));
     setEditingIdx(null);
@@ -612,7 +615,10 @@ export function FunderNoteRow({ orderId, ledgerId, initialNote, onSaved, current
   // 无作者标识的历史备注保守视为他人内容，避免普通成员误删。
   const canManageNote = (note: NoteItem) => isAdmin || (currentUser && note.userId && note.userId === currentUser.id);
   const canModifyNote = (note: NoteItem) => Boolean(canManageNote(note) && (!isSettled || isAdmin));
-  const saveNotes = async (newNotes: NoteItem[]) => {
+  const getDraftValue = () => String(editInputRef.current?.value ?? editValue).trim();
+  const saveNotes = async (newNotes: NoteItem[]): Promise<boolean> => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
     setSaving(true);
     try {
       const raw = JSON.stringify(newNotes);
@@ -621,21 +627,32 @@ export function FunderNoteRow({ orderId, ledgerId, initialNote, onSaved, current
       setNotes(parseNotes(canonical));
       onSaved(canonical);
       if (isAdmin) void noteAuditQuery.refetch();
-    } finally { setSaving(false); }
+      return true;
+    } catch (error: any) {
+      toast.error(error?.message || '备注保存失败，请重试');
+      return false;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
   const handleSaveEdit = async (idx: number) => {
-    if (!canModifyNote(notes[idx]) || !editValue.trim()) return;
-    await saveNotes(notes.map((n, i) => i === idx ? { ...n, text: editValue.trim() } : n));
-    setEditingIdx(null);
+    if (!canModifyNote(notes[idx])) return;
+    const text = getDraftValue();
+    if (!text) { toast.error('请输入备注'); return; }
+    const saved = await saveNotes(notes.map((n, i) => i === idx ? { ...n, text } : n));
+    if (saved) setEditingIdx(null);
   };
   const handleAddNote = () => {
+    if (savingRef.current || editingIdx !== null) return;
     const newNotes = [...notes, { text: '', time: new Date().toISOString(), userId: currentUser?.id, userName: currentUser?.username || currentUser?.name, userAvatar: currentUser?.avatar || undefined }];
     setNotes(newNotes); setEditingIdx(newNotes.length - 1); setEditValue(''); setExpanded(true);
   };
   const handleSaveNew = async (idx: number) => {
-    if (!editValue.trim()) { setNotes(notes.filter((_, i) => i !== idx)); setEditingIdx(null); return; }
-    await saveNotes(notes.map((n, i) => i === idx ? { ...n, text: editValue.trim() } : n));
-    setEditingIdx(null);
+    const text = getDraftValue();
+    if (!text) { toast.error('请输入备注'); return; }
+    const saved = await saveNotes(notes.map((n, i) => i === idx ? { ...n, text } : n));
+    if (saved) setEditingIdx(null);
   };
   const handleDelete = async (idx: number) => {
     if (!canModifyNote(notes[idx])) return;
@@ -658,9 +675,9 @@ export function FunderNoteRow({ orderId, ledgerId, initialNote, onSaved, current
               {idx > 0 && <div style={{ borderTop: '1px solid #E8EFFF' }} className="my-1" />}
               {editingIdx === idx ? (
                 <div className="flex items-center gap-1 py-0.5">
-                  <input autoFocus className="flex-1 text-xs border rounded px-1.5 py-0.5 outline-none" style={{ borderColor: '#C7D7FF', color: '#1A2340', minWidth: 0 }} value={editValue} onChange={e => setEditValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { note.text ? handleSaveEdit(idx) : handleSaveNew(idx); } if (e.key === 'Escape') { setEditingIdx(null); if (!note.text) setNotes(notes.filter((_, i) => i !== idx)); } }} placeholder="输入备注..." maxLength={200} />
-                  <button onClick={() => note.text ? handleSaveEdit(idx) : handleSaveNew(idx)} disabled={saving} className="shrink-0 text-xs px-2 py-0.5 rounded" style={{ background: '#3B82F6', color: '#fff' }}>{saving ? '...' : '保存'}</button>
-                  <button onClick={() => { setEditingIdx(null); if (!note.text) setNotes(notes.filter((_, i) => i !== idx)); }} className="shrink-0 text-xs px-1.5 py-0.5 rounded" style={{ background: '#F3F4F6', color: '#6B7280' }}>取消</button>
+                  <input ref={editInputRef} autoFocus className="flex-1 text-xs border rounded px-1.5 py-0.5 outline-none" style={{ borderColor: '#C7D7FF', color: '#1A2340', minWidth: 0 }} value={editValue} onChange={e => setEditValue(e.target.value)} onCompositionStart={() => { composingRef.current = true; }} onCompositionEnd={e => { composingRef.current = false; setEditValue(e.currentTarget.value); }} onKeyDown={e => { if (e.key === 'Enter' && !composingRef.current && !(e.nativeEvent as any).isComposing) { note.text ? handleSaveEdit(idx) : handleSaveNew(idx); } if (e.key === 'Escape') { setEditingIdx(null); if (!note.text) setNotes(notes.filter((_, i) => i !== idx)); } }} placeholder="输入备注..." maxLength={200} />
+                  <button type="button" onClick={() => note.text ? handleSaveEdit(idx) : handleSaveNew(idx)} disabled={saving} className="shrink-0 text-xs px-2 py-0.5 rounded disabled:opacity-60" style={{ background: '#3B82F6', color: '#fff' }}>{saving ? '...' : '保存'}</button>
+                  <button type="button" onClick={() => { setEditingIdx(null); if (!note.text) setNotes(notes.filter((_, i) => i !== idx)); }} className="shrink-0 text-xs px-1.5 py-0.5 rounded" style={{ background: '#F3F4F6', color: '#6B7280' }}>取消</button>
                 </div>
               ) : (
                 <div className="flex gap-2 py-0.5">
@@ -710,7 +727,7 @@ export function FunderNoteRow({ orderId, ledgerId, initialNote, onSaved, current
             </div>
           ))}
           <div style={{ borderTop: notes.length > 0 ? '1px solid #E8EFFF' : 'none' }} className="mt-1 pt-1">
-            <button type="button" onClick={handleAddNote} className="flex items-center gap-1" style={{ color: '#9CA3AF' }}>
+            <button type="button" onClick={handleAddNote} disabled={saving || editingIdx !== null} className="flex items-center gap-1 disabled:opacity-50" style={{ color: '#9CA3AF' }}>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
               <span style={{ fontSize: '11px' }}>添加共享备注</span>
             </button>

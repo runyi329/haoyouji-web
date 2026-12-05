@@ -363,17 +363,33 @@ async function migrateLegacyScope(
     deviceSummary: string | null;
   }
 ) {
-  const markerResult = await conn.execute(
-    `SELECT ledger_id FROM ledger_order_shared_note_migrations
-      WHERE ledger_id = ? AND order_id = ? AND scope_user_id = ? FOR UPDATE`,
-    [args.ledgerId, args.orderId, args.scopeUserId]
-  );
-  if (asRows(markerResult).length > 0) return;
-
-  const notes = parseLegacyNotes(args.legacyRaw);
   const checksum = createHash("sha256")
     .update(String(args.legacyRaw || ""))
     .digest("hex");
+  const markerResult = await conn.execute(
+    `SELECT ledger_id, legacy_checksum FROM ledger_order_shared_note_migrations
+      WHERE ledger_id = ? AND order_id = ? AND scope_user_id = ? FOR UPDATE`,
+    [args.ledgerId, args.orderId, args.scopeUserId]
+  );
+  const marker = asRows(markerResult)[0];
+  if (marker) {
+    if (String(marker.legacy_checksum || "") === checksum) return;
+    // 旧版本可能在备注仍为空时写入迁移标记。只有在该作用域确实没有有效备注时
+    // 才允许重新迁移，避免把已有内容重复导入。
+    const activeResult = await conn.execute(
+      `SELECT COUNT(*) AS total FROM ledger_order_shared_notes
+        WHERE ledger_id = ? AND order_id = ? AND scope_user_id = ? AND deleted_at IS NULL`,
+      [args.ledgerId, args.orderId, args.scopeUserId]
+    );
+    if (Number(asRows(activeResult)[0]?.total || 0) > 0) return;
+    await conn.execute(
+      `DELETE FROM ledger_order_shared_note_migrations
+        WHERE ledger_id = ? AND order_id = ? AND scope_user_id = ?`,
+      [args.ledgerId, args.orderId, args.scopeUserId]
+    );
+  }
+
+  const notes = parseLegacyNotes(args.legacyRaw);
   for (const [index, note] of notes.entries()) {
     const key = legacyKey(
       args.ledgerId,
@@ -540,6 +556,7 @@ export async function synchronizeFunderSharedNotes(args: {
 
   for (const note of incoming) {
     let current: StoredNote | undefined;
+    let bodyChanged = false;
     const noteId = String(note.id || "").trim();
     if (noteId) {
       if (seenInputIds.has(noteId)) {
@@ -551,19 +568,19 @@ export async function synchronizeFunderSharedNotes(args: {
       seenInputIds.add(noteId);
       current = byId.get(noteId);
       if (!current) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "共享备注已发生变化，请刷新后再保存",
-        });
-      }
-      if (
-        note.version !== undefined &&
-        Number(note.version) !== Number(current.version)
-      ) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "共享备注已被其他人修改，请刷新后再保存",
-        });
+        // 参与者视图可能先展示主订单的共享备注，保存时这些备注会迁移到参与者作用域并生成新 ID。
+        // 此时按文本、时间和作者匹配已迁移的记录，避免第一次保存就误报冲突。
+        current = existing.find(
+          candidate =>
+            unmatched.has(String(candidate.id)) &&
+            hasSameLegacyIdentity(candidate, note)
+        );
+        if (!current) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "共享备注已发生变化，请刷新后再保存",
+          });
+        }
       }
     } else {
       current = existing.find(
@@ -574,8 +591,19 @@ export async function synchronizeFunderSharedNotes(args: {
     }
 
     if (current) {
+      bodyChanged = String(current.body) !== note.text;
+      if (
+        bodyChanged &&
+        note.version !== undefined &&
+        Number(note.version) !== Number(current.version)
+      ) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "共享备注已被其他人修改，请刷新后再保存",
+        });
+      }
       unmatched.delete(String(current.id));
-      if (String(current.body) !== note.text) {
+      if (bodyChanged) {
         assertCanModifyExistingNote({
           row: current,
           isManager: args.isManager,

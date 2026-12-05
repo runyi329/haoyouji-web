@@ -29600,7 +29600,7 @@ ${klinesSummary}
               });
             }
             const [participantRows] = (await transaction.execute(
-              `SELECT p.id, p.note, p.order_snapshot, o.status AS order_status
+              `SELECT p.id, p.note, p.order_snapshot, o.status AS order_status, o.public_note AS order_public_note
                  FROM ledger_order_participants p
                  INNER JOIN ledger_orders o ON o.id = p.order_id AND o.ledger_id = p.ledger_id
                 WHERE p.order_id = ? AND p.ledger_id = ? AND p.user_id = ?
@@ -29618,9 +29618,13 @@ ${klinesSummary}
               });
             const snapshot =
               parseFunderParticipantSnapshot(participant.order_snapshot) || {};
-            const existingNote = String(
-              snapshot.public_note ?? participant.note ?? ""
-            );
+            // 参与者视图在没有个人备注时会展示主订单的共享备注。首次保存必须把
+            // 同一份历史内容迁移到参与者作用域，否则旧备注 ID 会被误判为冲突。
+            const existingNote = hasFunderPublicNoteContent(snapshot.public_note)
+              ? String(snapshot.public_note)
+              : hasFunderPublicNoteContent(participant.note)
+                ? String(participant.note)
+                : String(participant.order_public_note || "");
             result = await synchronizeFunderSharedNotes({
               conn: transaction,
               ctx,
