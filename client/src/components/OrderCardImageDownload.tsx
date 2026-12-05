@@ -24,8 +24,8 @@ interface OrderCardImageDownloadProps {
   /** 长内容截图底部额外安全留白；默认16px，传0可与外侧白边严格等宽。 */
   fullContentBottomPadding?: number;
   exportBackground?: string;
-  /** 卡片页眉使用无圆形容器的纯下载箭头；其他入口保持默认样式。 */
-  variant?: "default" | "bare";
+  /** 卡片页眉使用无圆形容器的纯下载箭头；icon 为与页眉标签同高的紧凑图标。 */
+  variant?: "default" | "bare" | "icon";
   /** 默认显示固定R1标识和时间；可改为只显示截图时间。 */
   watermarkMode?: "user-and-time" | "time-only";
   /** @deprecated 水印标识已统一固定为R1，传入值不再使用。 */
@@ -893,12 +893,14 @@ export function OrderCardImageDownload({
           className={
             buttonLabel
               ? "miban-architecture-d37 inline-flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium transition active:scale-95 disabled:opacity-60"
-              : variant === "bare"
+              : variant === "icon"
+                ? "miban-architecture-d37 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition active:scale-95 disabled:opacity-60"
+                : variant === "bare"
                 ? "miban-architecture-d37 inline-flex h-11 w-11 shrink-0 items-center justify-center transition active:scale-95 disabled:opacity-60"
                 : "miban-architecture-d37 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-60"
           }
           style={
-            buttonLabel || variant !== "bare"
+            buttonLabel || variant === "default"
               ? {
                   color,
                   background: "rgba(255,255,255,0.72)",

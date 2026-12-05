@@ -3389,6 +3389,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
               currentUser={currentUser}
               orderNo={order.order_no || order.id}
               color="#64748B"
+              variant="icon"
             />
           </React.Suspense>
         )}
