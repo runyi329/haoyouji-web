@@ -39,6 +39,7 @@ import { LimitedCartButton, useLimitedProductCart } from "./LimitedProductCart";
 import { mtrpc } from "./mibanTrpc";
 import { MibanWalletAvatarGroup } from "./NavBar";
 import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
+import { MibanStandardProductCard } from "./MibanStandardProductCard";
 import "./WangkaSelection.css";
 
 const SELECTION_PATH = "/p/proj_hzxm2t/limited";
@@ -77,6 +78,7 @@ function useWangkaRate() {
   const validRate = !prices.isError && Number.isFinite(rate) && rate > 0 && fx?.stale === false;
 
   return {
+    rate: validRate ? rate : null,
     formatU: (amount: number | null) =>
       amount !== null && validRate
         ? `≈${cnyToU(amount, rate).toFixed(2)} U`
@@ -165,21 +167,6 @@ function ProductTags({ tags }: { tags: string[] }) {
   );
 }
 
-function CardSpec({ spec }: { spec: string }) {
-  const [head, ...rest] = spec.split(" / ");
-  return (
-    <p className="wangka-card-spec">
-      {head}
-      {rest.length > 0 && (
-        <>
-          <span aria-hidden="true"> / </span>
-          {rest.join(" / ")}
-        </>
-      )}
-    </p>
-  );
-}
-
 function OriginalPackageDialog({ original }: { original: WangkaContent["detail"]["original"] }) {
   return (
     <Dialog>
@@ -231,7 +218,7 @@ function WangkaVideo({ video }: { video: NonNullable<WangkaContent["detail"]["vi
 
 export function WangkaProductList() {
   useWangkaPage("旺咔宠物口粮精选 · 米瓣商城");
-  const { formatU, quoteTitle } = useWangkaRate();
+  const { rate } = useWangkaRate();
   const adminPreview = useWangkaAdminPreview();
 
   return (
@@ -292,42 +279,36 @@ export function WangkaProductList() {
               const product = getMibanLimitedProduct(productKey);
               const sku = product?.skus[0];
               if (!content || !product || !sku) return null;
-              const priceLabel = `¥${sku.priceCny.toFixed(2)} / ${content.detail.unitLabel}`;
+              const uPrice = rate ? cnyToU(sku.priceCny, rate).toFixed(2) : "…";
               return (
                 <Link
                   key={productKey}
                   href={`${SELECTION_PATH}/${productKey}${adminPreview ? "?preview=1" : ""}`}
-                  className="wangka-product-card"
+                  className="wangka-product-card wangka-standard-card-link"
                   aria-label={`查看${content.card.title}详情`}
                 >
-                  <div className="wangka-card-image-wrap">
-                    <img
-                      src={content.card.image}
-                      alt={content.card.imageAlt}
-                      className="wangka-card-image"
-                      fetchPriority="high"
-                      width={512}
-                      height={512}
-                    />
-                  </div>
-                  <div className="wangka-card-copy">
-                    <p className="wangka-card-eyebrow">{content.card.eyebrow}</p>
-                    <h2>{content.card.title}</h2>
-                    <ProductTags tags={content.card.tags} />
-                    <CardSpec spec={content.card.spec} />
-                    <div className="wangka-card-bottom">
-                      <div className="wangka-card-price-copy">
-                        <span className="wangka-pending-price">{priceLabel}</span>
-                        <span className="wangka-u-price" title={quoteTitle} aria-live="polite">
-                          {formatU(sku.priceCny)}
-                        </span>
-                      </div>
-                      <span className="wangka-card-cta">
-                        查看详情
-                        <ArrowUpRight size={18} aria-hidden="true" />
-                      </span>
-                    </div>
-                  </div>
+                  <MibanStandardProductCard
+                    title={content.card.title}
+                    badge={content.card.eyebrow}
+                    subtitle={`${content.card.tags.join(" · ")}｜${content.card.spec}`}
+                    image={content.card.image}
+                    imageAlt={content.card.imageAlt}
+                    priority
+                    theme={{
+                      background: "#fbf2f4",
+                      border: "#f1dfe4",
+                      accent: "#b8324a",
+                      title: "#2c2022",
+                      muted: "#7d666b",
+                    }}
+                    pricePrimary={uPrice}
+                    priceSecondary={`¥${sku.priceCny.toFixed(2)} / ${content.detail.unitLabel}`}
+                    ctaLabel="查看"
+                    activityProductKey={productKey}
+                    activitySkuId={sku.id}
+                    showActivityBadge
+                    blendTestId="wangka-list-image-blend"
+                  />
                 </Link>
               );
             })}
@@ -568,6 +549,7 @@ export function WangkaProductDetail({
             skuId={sku.id}
             imageUrl={content.card.image}
             size={104}
+            corner="top-right"
           />
         </div>
 

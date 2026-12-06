@@ -14,7 +14,7 @@ import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-archit
 import { useMibanProductAttention } from "./useMibanProductAttention";
 import { useMibanClassification } from "./useMibanClassification";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
-import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
+import { MibanStandardProductCard } from "./MibanStandardProductCard";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
@@ -59,30 +59,30 @@ const BRAND_CARD_COS_BASE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v2";
 const HERBALIFE_NUTRITION_CARD =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v4/herbalife-nutrition-card-stage.webp";
-const HERBALIFE_WORDMARK_LOGO = "/miban-herbalife/herbalife-wordmark-2023.png";
+const HERBALIFE_WORDMARK_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/440539ff6ef92981aa4b-600w-q90.webp";
 const SEASONAL_FRUITS_CARD =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v5/seasonal-fruits-card-rich-stage.webp";
 const LINGCHUANG_DUO_CARD =
-  "/miban-lingchuang-preview/v6/brand-card-red-white-duo.webp";
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/42c96c44aac690dd1ad1-1080w-q80.webp";
 
 const MIDANIANG_BRAND_CARD =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/midaniang/v1/brand-card-rice-pantry-2e8d06304b9e.webp";
 const MIDANIANG_APPROVED_LOGO =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/midaniang/v1/logo-red-gold-integrated-r1-36e01e489757.webp";
 
-const AMWAY_DAILY_PRODUCTS_STAGE = "/miban-amway/amway-daily-products-stage-v3-home.webp";
-const AMWAY_OFFICIAL_LOGO = "/miban-amway/amway-official-logo.png";
+const AMWAY_DAILY_PRODUCTS_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d667c0ba0745ef432cfb-1080w-q80.webp";
+const AMWAY_OFFICIAL_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a7436dade44265c46d9f-288w-q90.webp";
 
-const MARYKAY_BEAUTY_PRODUCTS_STAGE = "/miban-marykay/marykay-products-stage-v2-satin.webp";
-const MARYKAY_OFFICIAL_LOGO = "/miban-marykay/marykay-official-logo.png";
-const NUSKIN_BEAUTY_PRODUCTS_STAGE = "/miban-nuskin/nuskin-products-stage-v2-clear.webp";
-const NUSKIN_OFFICIAL_LOGO = "/miban-nuskin/nuskin-official-logo.png";
+const MARYKAY_BEAUTY_PRODUCTS_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d91440c08afd0322bf75-1080w-q80.webp";
+const MARYKAY_OFFICIAL_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6c7de46e2a94cc589066-122w-q90.webp";
+const NUSKIN_BEAUTY_PRODUCTS_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b44c92e0e0768ffb276b-1080w-q80.webp";
+const NUSKIN_OFFICIAL_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/043483673454744c7b06-480w-q90.webp";
 
-const JIANGHAI_FRESH_SELECTION_STAGE = "/miban-jianghai/jianghai-fresh-selection-stage-v13.webp";
+const JIANGHAI_FRESH_SELECTION_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/3835f8084969d9395817-1080w-q80.webp";
 const GUANGXI_SELECTION_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/guangxi/v1/brand-hero-v1.webp";
 
-const SPAIN_SELECTION_STAGE = "/miban-spain/spain-bodega-stage-v1.webp";
-const SPAIN_SELECTION_FLAG = "/miban-spain/spain-flag-r1.webp";
+const SPAIN_SELECTION_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/2e5730ade50e04151cd3-1080w-q80.webp";
+const SPAIN_SELECTION_FLAG = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d89721d4571e2d95c8f9-204w-q90.webp";
 
 const BRAND_CARD_FRAME_CLASS =
   "relative w-full min-w-0 min-h-[224px] overflow-hidden rounded-[22px] md:aspect-[16/9]";
@@ -1332,8 +1332,14 @@ function LimitedProductResultRow({
   const herbalifeSku =
     herbalifeProduct?.skus.find(sku => sku.active) ?? herbalifeProduct?.skus[0];
   const priceU = herbalifeSku ? cnyToU(herbalifeSku.priceCny, usdtCnyRate) : null;
-  const isCenteredHam =
-    item.collectionSlug === "spain" && item.categoryLabel.includes("火腿");
+  const itemPriceU = item.priceCny === null ? null : cnyToU(item.priceCny, usdtCnyRate);
+  const priceSuffix = item.priceLabel.includes("起") ? "起" : undefined;
+  const priceCny = item.priceCny === null
+    ? null
+    : item.priceCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const priceSecondary = priceCny === null
+    ? undefined
+    : `≈ ¥${priceCny}${item.unitLabel ? ` / ${item.unitLabel}` : ""}${priceSuffix ? " 起" : ""}`;
 
   if (isHerbalife && herbalifeProduct) {
     return (
@@ -1351,7 +1357,7 @@ function LimitedProductResultRow({
             priceU={priceU}
             priority={eager}
             compact
-            activityBadge={afGiftBadge.enabled && afGiftBadge.eligible && afGiftBadge.hasProduct(herbalifeProduct.key)}
+            activityBadge={afGiftBadge.enabled && afGiftBadge.hasProduct(herbalifeProduct.key)}
             renderImage={props => <MibanImage {...props} variant="thumbnail" priority={eager} />}
           />
         </MibanDetailLink>
@@ -1360,80 +1366,40 @@ function LimitedProductResultRow({
   }
 
   return (
-    <article
-      className="relative isolate min-w-0 overflow-hidden rounded-[20px] border shadow-[0_6px_16px_rgba(47,62,62,0.05)]"
-      style={{
-        borderColor: item.theme.border,
-        background: isHerbalife ? "#F4F7EC" : "#FFFFFF",
-      }}
-    >
-      <MibanDetailLink
+    <article className="relative isolate min-w-0">
+      <Link
+
         href={item.href}
         data-product-key={item.key}
         onClick={() => onAttention(item.key)}
-        className={`grid active:scale-[0.99] ${
-          isHerbalife
-            ? "h-[204px] grid-cols-[minmax(0,1fr)_132px]"
-            : "h-[165px] grid-cols-[132px_minmax(0,1fr)]"
-        }`}
+        className="block active:scale-[0.99]"
       >
-        <div
-          className={`relative min-w-0 overflow-hidden ${isHerbalife ? "order-2" : ""}`}
-          style={{ background: isHerbalife ? "#F4F7EC" : item.theme.imageBackground }}
-        >
-          {!isHerbalife && item.badge && item.collectionSlug !== "spain" && (
-            <div
-              className="absolute left-0 top-3 z-10 max-w-[calc(100%-8px)] truncate rounded-r-full px-2.5 py-1 text-[9px] font-bold text-white"
-              style={{ background: item.theme.accent }}
-            >
-              {item.badge}
-            </div>
-          )}
-          {!isHerbalife && (
-            <MibanProductActivityBadge
-              productKey={item.key}
-              imageUrl={item.image}
-              size={64}
-              reservedCorners={item.badge && item.collectionSlug !== "spain" ? ["top-left"] : []}
-            />
-          )}
-          <MibanImage
-            variant="thumbnail"
-            src={item.image}
-            alt={item.title}
-            className={`h-full w-full ${
-              isCenteredHam
-                ? "object-contain object-center"
-                : item.imageFit === "contain"
-                  ? "object-contain p-3"
-                  : "object-cover"
-            }`}
-            style={{ objectPosition: item.imagePosition ?? "center" }}
-            loading={eager ? "eager" : "lazy"}
-          />
-        </div>
-        <div className={`flex min-w-0 flex-col justify-between px-3.5 py-3 ${isHerbalife ? "order-1" : ""}`}>
-          <div>
-            <p className="truncate text-[10px] font-bold" style={{ color: item.theme.primary }}>{item.categoryLabel}</p>
-            <h3 className="mt-1 line-clamp-1 text-[15px] font-extrabold leading-5" style={{ color: item.theme.navy }}>
-              {item.title}
-            </h3>
-            <p className="mt-1 line-clamp-2 text-[11px] leading-4" style={{ color: item.theme.muted }}>{item.subtitle}</p>
-          </div>
-          <div className="mt-2 flex items-end justify-between gap-2">
-            <p className="min-w-0 truncate text-[18px] font-extrabold leading-6" style={{ color: item.theme.price }}>
-              {item.priceLabel}
-            </p>
-            <span
-              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[10px] font-bold"
-              style={{ color: item.theme.primary, background: item.theme.surfaceMuted }}
-            >
-              查看
-              <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-            </span>
-          </div>
-        </div>
-      </MibanDetailLink>
+        <MibanStandardProductCard
+          title={item.title}
+          subtitle={item.subtitle}
+          badge={item.badge || item.categoryLabel}
+          image={item.image}
+          imageAlt={item.title}
+          priority={eager}
+          imageFit={item.collectionSlug === "spain" ? "cover" : "contain"}
+          imagePosition={item.imagePosition ?? "center"}
+          theme={{
+            background: item.theme.surfaceMuted,
+            border: item.theme.border,
+            accent: item.theme.primary,
+            title: item.theme.navy,
+            muted: item.theme.muted,
+            price: item.theme.price,
+          }}
+          pricePrimary={itemPriceU === null ? "--" : itemPriceU.toFixed(2)}
+          priceSuffix={priceSuffix}
+          priceSecondary={priceSecondary}
+          ctaLabel="购买"
+          activityProductKey={item.key}
+          showActivityBadge={afGiftBadge.enabled && afGiftBadge.hasProduct(item.key)}
+        />
+      </Link>
+
     </article>
   );
 }

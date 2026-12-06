@@ -1,8 +1,8 @@
 import { Link, useLocation } from "wouter";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { MibanImage } from "./MibanImage";
-import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
-import OfficialReferencePrice from "./OfficialReferencePrice";
+import { getOfficialReferencePrice, useOfficialUsdtCnyRate } from "./OfficialReferencePrice";
+import { MibanStandardProductCard } from "./MibanStandardProductCard";
 import { getMibanOfficialBrand, mibanOfficialProducts, mibanOfficialProductPath } from "@shared/miban-official-selection";
 import { getMibanOfficialCardVisual } from "@shared/miban-official-card-visuals";
 
@@ -13,6 +13,7 @@ export default function OfficialBrandSelection() {
   if (!brand) return <div className="px-5 py-10 text-center text-sm text-gray-400">该精选系列暂不可用</div>;
   const products = mibanOfficialProducts.filter(product => product.brandSlug === brand.slug);
   const { theme } = brand;
+  const usdtCnyRate = useOfficialUsdtCnyRate();
 
   return (
     <div className="min-h-screen pb-8" style={{ background: theme.canvas }}>
@@ -35,33 +36,37 @@ export default function OfficialBrandSelection() {
           {products.map((product, index) => {
             const visual = getMibanOfficialCardVisual(product.key);
             const shortSpecification = product.specification.split(/[；;]/)[0];
+            const priceU = getOfficialReferencePrice(product.officialPriceCny, usdtCnyRate);
+            const priceCny = product.officialPriceCny === null
+              ? null
+              : product.officialPriceCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             return (
-              <Link key={product.key} href={mibanOfficialProductPath(product.key)} className="block overflow-hidden rounded-[20px] border bg-white shadow-[0_6px_16px_rgba(0,0,0,0.04)] active:scale-[0.99]" style={{ borderColor: theme.border }}>
-                <article className="grid min-h-[210px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]" data-official-product={product.key}>
-                  <div data-official-card-visual={visual ? "full-bleed" : "original"} className="relative min-w-0 overflow-hidden" style={{ background: visual?.background ?? theme.surfaceMuted }}>
-                    <MibanImage src={visual?.image || product.cardImageUrl || product.heroImageUrl} alt={product.name} variant="thumbnail" priority={index === 0} className={visual ? "absolute inset-0 h-full w-full object-cover object-center" : "absolute inset-0 h-full w-full object-contain p-3"} style={visual?.blend ? { mixBlendMode: visual.blend } : undefined} />
-                    <MibanProductActivityBadge
-                      productKey={product.key}
-                      imageUrl={visual?.image || product.cardImageUrl || product.heroImageUrl}
-                      size={64}
-                    />
-                    {visual && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-r from-transparent to-white" />}
-                  </div>
-                  <div className="flex min-w-0 flex-col justify-between px-3 py-3 max-[360px]:px-2.5">
-                    <div>
-                      <p className="text-[10px] font-bold" style={{ color: theme.primary }}>{product.category}</p>
-                      <h2 className="mt-1 text-[16px] font-extrabold leading-6" style={{ color: theme.navy }}>{product.name}</h2>
-                      <p className="mt-1 text-[11px] leading-4" style={{ color: theme.muted }}>{shortSpecification}</p>
-                      <p className="mt-2 line-clamp-2 text-[11px] leading-4" style={{ color: theme.muted }}>{product.summary}</p>
-                      {product.priceSourceNotice && <p className="mt-2 text-[10px] leading-4" style={{ color: theme.muted }} data-official-price-origin>{product.priceSourceNotice}</p>}
-                      {product.detailStatus === "pending_materials" && <p className="mt-2 text-[10px] leading-4 text-amber-700" data-official-card-pending>部分官方说明待补齐</p>}
-                    </div>
-                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-                      <div className="min-w-0" data-official-card-price><OfficialReferencePrice priceCny={product.officialPriceCny} compact /></div>
-                      <span data-official-card-action className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1.5 text-[10px] font-bold" style={{ background: theme.surfaceMuted, color: theme.primary }}>查看详情<ChevronRight className="h-3 w-3" /></span>
-                    </div>
-                  </div>
-                </article>
+              <Link key={product.key} href={mibanOfficialProductPath(product.key)} className="block active:scale-[0.99]" data-official-product={product.key}>
+                <div data-official-card-price data-official-card-visual={visual ? "full-bleed" : "original"}>
+                  <MibanStandardProductCard
+                    title={product.name}
+                    subtitle={`${shortSpecification} · ${product.summary}`}
+                    badge={product.category}
+                    image={visual?.image || product.cardImageUrl || product.heroImageUrl}
+                    imageAlt={product.name}
+                    priority={index === 0}
+                    imageFit={visual ? "cover" : "contain"}
+                    theme={{
+                      background: theme.surfaceMuted,
+                      border: theme.border,
+                      accent: theme.primary,
+                      title: theme.navy,
+                      muted: theme.muted,
+                      price: theme.price,
+                    }}
+                    pricePrimary={priceU === null ? "--" : priceU.toFixed(2)}
+                    priceSecondary={priceCny === null ? undefined : `≈ ¥${priceCny}`}
+                    topAside={product.detailStatus === "pending_materials" ? "资料待补" : undefined}
+                    ctaLabel="查看"
+                    activityProductKey={product.key}
+                    showActivityBadge
+                  />
+                </div>
               </Link>
             );
           })}

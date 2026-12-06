@@ -22,11 +22,11 @@
     ],
     "officialPriceCny": 665,
     "priceNote": "665元为2026-11-28核验的中国官网零售标价，不是会员价或米伴自定售价。",
-    "heroImageUrl": "/miban-official/nuskin/hero-official-full-cover.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/fc9055370a20108670cf-720w-q80.webp",
     "heroSourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/6X4HW6iEpZ.jpg",
     "gallery": [
       {
-        "url": "/miban-official/nuskin/detail-full-original.jpg",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7577d8b512dea0816d63-320w-q40.webp",
         "caption": "ageLOC活颜视黄醇精华乳官网完整原版长海报：产品特色、成分研究、人体测试、环保包装、使用方法、规格和注意事项",
         "kind": "poster",
         "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/6X4HW6iEpZ.jpg",
@@ -49,7 +49,7 @@
       }
     ],
     "limitations": "资料基于中国官网一张790×18973像素的完整长海报，包含约12个实质内容板块。部分研究卡做手机自适应排版，原始图表和对照照片直接取自官网原图，未用AI重绘；原研究标题、数据与来源条件均保留。分段仅用于适配和加载，不计为新增官方海报。可通过下方来源链接查看未调整的原长图。",
-    "cardImageUrl": "/miban-official/nuskin/official-pack.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a321c301b79a49b3d3c9-1080w-q80.webp",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 790,
@@ -61,12 +61,11 @@
   {
     "artifacts": {
       "fullTranscript": "/home/ubuntu/nuskin-official-2/official-poster-transcript.md",
-      "originalSavedPng": "/home/ubuntu/nuskin-official-2/rZzEdwFjmw-original.png",
       "structuredResult": "/home/ubuntu/nuskin-official-2/result.json"
     },
     "brand": "如新",
     "brandSlug": "nuskin",
-    "cardImageUrl": "/miban-official/nuskin/nuskin-official-2/original-6806618765d5.png",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/954aa236b64003dbd52a-1080w-q90.webp",
     "category": "护肤 / 清洁爽肤 / 爽肤水",
     "englishName": "Nu Skin Tri-Phasic White Toner",
     "evidence": [
@@ -171,11 +170,11 @@
       "成分功效不等同于产品功效 产品的使用效果可能因人而异，并且与年龄、族群、家族、环境及肌肤状况等因素有关",
       "国家药品监督管理局未组织对本产品所称功效进行审核，本注册证不作为对产品所称功效的认可。"
     ],
-    "heroImageUrl": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-cover.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7acdcc601ec63b8a72cf-1080w-q80.webp",
     "detailStatus": "complete",
     "gallery": [
       {
-        "url": "/miban-official/nuskin/nuskin-official-2/original-281b61a66280.jpg",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/002bbb11b79f739331f8-480w-q56.webp",
         "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
         "caption": "如新滢白三效爽肤水完整官方长海报，浏览器实际打开、读取原生尺寸并保存原像素，逐段核对首章、研究脚注、注册证、用法、规格、警示及末端。",
         "kind": "poster",
@@ -197,7 +196,7 @@
             1458
           ],
           "image": {
-            "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-cover.webp",
+            "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7acdcc601ec63b8a72cf-1080w-q80.webp",
             "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
             "caption": "完整官方丰富营销首章：沁润肌底 弹嫩有光泽；标题、瓶身与蓝色光泽场景全部保留。同一长图裁区，不是第二张官方源文件。",
             "kind": "cover",
@@ -221,7 +220,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-sun.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b9edeca406a738c17357-273w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报日晒情境照片及标签，原像素裁区。",
               "kind": "visual",
@@ -229,7 +228,7 @@
               "height": 404
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-night.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/374ece9f0d5ef6520167-273w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报熬夜情境照片及标签，原像素裁区。",
               "kind": "visual",
@@ -237,7 +236,7 @@
               "height": 404
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-pollution.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/cbd45225fbbcd7867dbc-273w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报污染情境照片及标签，原像素裁区。",
               "kind": "visual",
@@ -266,7 +265,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-phase-photo.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ae363e5bfdfad8b16c44-600w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "三阶段系列方案中的爽肤水瓶身与透明光泽背景；保留原摄影，不增加源海报计数。",
               "kind": "visual",
@@ -288,7 +287,7 @@
             4890
           ],
           "image": {
-            "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-part-04.webp",
+            "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a10854b99da32eeccf9a-1080w-q80.webp",
             "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
             "caption": "如新滢白三效爽肤水完整官方长海报，浏览器实际打开、读取原生尺寸并保存原像素，逐段核对首章、研究脚注、注册证、用法、规格、警示及末端。",
             "kind": "poster",
@@ -309,7 +308,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-benefit-photo.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c8d8ece596311f483a89-360w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "本款功效章节中的瓶身与光泽图形原像素。",
               "kind": "visual",
@@ -335,7 +334,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-fairtrex-visual.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f1821d6b3acfe94a650c-365w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "FAIRTREX章节中的透明凝胶图形原像素，不作为实验图或全成分证明。",
               "kind": "visual",
@@ -343,7 +342,7 @@
               "height": 390
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-carnosine-visual.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5e433e3c9ee02090750f-390w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "肌肽章节中的水滴图形原像素，不重绘。",
               "kind": "visual",
@@ -373,7 +372,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-test-photo.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/eb3c38f16b940dfe67c3-480w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "功效测试章节中的人物持瓶摄影；不是前后对比实验照片。",
               "kind": "visual",
@@ -433,7 +432,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-certificate.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c9eabc4b04d28a77a602-600w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报特殊化妆品注册证真实像素，含表格、二维码、备注、印章及细小电子证照页脚；必须保留并支持放大，不能AI重绘或只取摘要。",
               "kind": "visual",
@@ -458,7 +457,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-day-routine.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c375254842e7965f55e0-960w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "本款原海报白天护理顺序图示，包含搭配产品，作为本款用法上下文保留，不计别款详情源。",
               "kind": "visual",
@@ -466,7 +465,7 @@
               "height": 350
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-night-routine.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a337392bbcc0d3242173-960w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "本款原海报夜间护理顺序图示，作为用法上下文保留。",
               "kind": "visual",
@@ -492,7 +491,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-step1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/aa4528b07be5b4c8fbb9-250w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报Step1棉片取用线稿真实像素。",
               "kind": "visual",
@@ -500,7 +499,7 @@
               "height": 340
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-step2.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d9b5180ab3244c0069ed-240w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报Step2轻拍线稿真实像素。",
               "kind": "visual",
@@ -508,7 +507,7 @@
               "height": 340
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-step3.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/fe3e873d06eb80509b19-260w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报Step3后续护理线稿真实像素。",
               "kind": "visual",
@@ -563,7 +562,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-quote-photo1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/fbe6fdfd1ede2a98cdf6-365w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报第一体验引语所配人物照片，非试验对照照片。",
               "kind": "visual",
@@ -571,7 +570,7 @@
               "height": 315
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-quote-photo2.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6a714ca9529a8f516cd4-358w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
               "caption": "原海报第二体验引语所配人物照片，非试验对照照片。",
               "kind": "visual",
@@ -593,7 +592,7 @@
             16004
           ],
           "image": {
-            "url": "/miban-official/nuskin/nuskin-official-2/nuskin-official-2-part-13.webp",
+            "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/fee31f25de17e24e60f4-1080w-q80.webp",
             "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/rZzEdwFjmw.jpg",
             "caption": "如新滢白三效爽肤水完整官方长海报，浏览器实际打开、读取原生尺寸并保存原像素，逐段核对首章、研究脚注、注册证、用法、规格、警示及末端。",
             "kind": "poster",
@@ -662,7 +661,7 @@
     ],
     "gallery": [
       {
-        "url": "/miban-official/nuskin/nuskin-official-3/original-8d70e1f665c8.jpg",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/531b047376b58ef99119-480w-q48.webp",
         "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
         "caption": "已实际下载解码及逐段看图至末端的官方完整原长海报。所有同源裁区仅为手机适配，不是新增官方源文件。",
         "kind": "poster",
@@ -810,8 +809,8 @@
       "成分索引仅做科普，不等同于产品功效；具体产品功效请以产品标签所示为准。"
     ],
     "warningsNote": "已查看完整官方原海报至最后16120像素。图中没有独立安全警示/注意事项段或全成分表；warnings只记录已见成分功效限制，不表示产品没有其他标签警示。未编造通用警告或补用境外标签。",
-    "heroImageUrl": "/miban-official/nuskin/nuskin-official-3/nuskin3-cover.webp",
-    "cardImageUrl": "/miban-official/nuskin/nuskin-official-3/original-0de3d85c909a.jpg",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6dcd2ad59761ceffe692-1080w-q80.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/009a348a71e6ad805cd5-1080w-q80.webp",
     "detailStatus": "complete",
     "mobilePoster": {
       "background": "#20496A",
@@ -827,7 +826,7 @@
             1790
           ],
           "image": {
-            "url": "/miban-official/nuskin/nuskin-official-3/nuskin-official-3-part-01.webp",
+            "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/94ceab09127cb4ebfc04-1080w-q80.webp",
             "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
             "caption": "已实际下载解码及逐段看图至末端的官方完整原长海报。所有同源裁区仅为手机适配，不是新增官方源文件。",
             "kind": "poster",
@@ -872,7 +871,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-plant-diagram.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/3ac826084007ecf6503c-1080w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "同款原长图五大逆境植萃元原生图示及标签，不重绘；成分定义与限制脚注在同章单列保留。",
               "kind": "visual",
@@ -898,7 +897,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-problem-1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5eb4fa428d3501798757-365w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "同款原长图“肌肤干燥”问题示意原生照片，不是前后对比或实验证据。",
               "kind": "visual",
@@ -906,7 +905,7 @@
               "height": 260
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-problem-2.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b8064769f82574c8d0c1-365w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "同款原长图“肤色暗黄”问题示意原生照片，不是前后对比或实验证据。",
               "kind": "visual",
@@ -914,7 +913,7 @@
               "height": 260
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-problem-3.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/70fbf8872df2197b0ff0-366w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "同款原长图“气色不佳”问题示意原生照片，不是前后对比或实验证据。",
               "kind": "visual",
@@ -936,7 +935,7 @@
             7170
           ],
           "image": {
-            "url": "/miban-official/nuskin/nuskin-official-3/nuskin-official-3-part-05.webp",
+            "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/0df6e851b006b5ffb464-1080w-q80.webp",
             "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
             "caption": "已实际下载解码及逐段看图至末端的官方完整原长海报。所有同源裁区仅为手机适配，不是新增官方源文件。",
             "kind": "poster",
@@ -959,7 +958,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-core-visual.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/74ed4886ef8ca55a5f4a-1080w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "同款原长图双成分气泡原生视觉，保留原像素及原附文；左右列正文另单列转录，不AI重绘或改变图示。",
               "kind": "visual",
@@ -989,7 +988,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-study-photo.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d3a9f7848fb545a2141e-720w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "同款测试章节原生人物配图，不推断其为受试者或前后对比。",
               "kind": "visual",
@@ -1049,7 +1048,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-routine-chart.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/40c6892f3651dec0b8a2-1080w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "该款同一张官方长图自带的日夜护肤参考原生顺序图，仅说明初道精华位置，不把图中其他产品计为本款海报或功效证据。完整标签同时单列转录。",
               "kind": "visual",
@@ -1057,7 +1056,7 @@
               "height": 900
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-usage-illustration.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/0c9fbce6678fee858445-1080w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "同款官方三步使用方法原生线条插图；早晚频次、2-3泵、面部及颈部和后续叠加原文另单列。",
               "kind": "visual",
@@ -1086,7 +1085,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-3/nuskin3-original-environment-visual.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ae02f6aed14382805391-1080w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/R7eJQEAPKa.jpg",
               "caption": "本款同一张官方完整海报原本自带的系列环保配图，仅为连续原文完整性保留；不是从别款借来的本品功效素材，不计实质章节或新增海报，不作封面或列表。",
               "kind": "visual",
@@ -1173,18 +1172,18 @@
       "实验数据仅供参考，使用效果可能因人而异，并与年龄、族群、家族、环境及肌肤状况等因素有关。"
     ],
     "warningsNote": "现售同款海报与公开常见问题原文；未使用海外或其他净肤产品警示。",
-    "heroImageUrl": "/miban-official/nuskin/nuskin-official-4/mobile/hero-full-cover.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ea09c5b0f131c969ec21-720w-q80.webp",
     "heroSourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 750,
       "height": 1230
     },
-    "cardImageUrl": "/miban-official/nuskin/nuskin-official-4/original-dda71546d6ff.jpg",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/29f4e02def0b2f5fe7f7-1080w-q80.webp",
     "detailStatus": "complete",
     "gallery": [
       {
-        "url": "/miban-official/nuskin/nuskin-official-4/detail-full-original.jpg",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/769feb655abd36947233-480w-q56.webp",
         "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
         "caption": "现售同款完整官方长海报，750×10134。手机重排使用同一源原文与原图，不计作多张官方海报。",
         "kind": "poster",
@@ -1192,7 +1191,7 @@
         "height": 10134
       },
       {
-        "url": "/miban-official/nuskin/nuskin-official-4/original-0af32a74d218.jpg",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a8350a92bfb596e8cc80-1080w-q80.webp",
         "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/release/F4SyCsmMXn.jpg",
         "caption": "前阶段已实际下载查看的官方PDP同款瓶身与水滴静物视觉，没有正文营销章节；保留真实像素，不计为海报或实质章节。",
         "kind": "packaging",
@@ -1200,7 +1199,7 @@
         "height": 4522
       },
       {
-        "url": "/miban-official/nuskin/nuskin-official-4/original-a56aad3efd50.jpg",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/548d8d9c414970ca8bec-1080w-q80.webp",
         "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/release/cp8EG5kFxe.jpg",
         "caption": "前阶段已实际下载查看的官方PDP同款瓶身与果实静物视觉；不单凭照片认定成分或功效，不计为海报或实质章节。",
         "kind": "packaging",
@@ -1218,7 +1217,7 @@
           "id": "nuskin-official-4-hero",
           "kind": "image",
           "image": {
-            "url": "/miban-official/nuskin/nuskin-official-4/mobile/hero-full-cover.webp",
+            "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ea09c5b0f131c969ec21-720w-q80.webp",
             "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
             "caption": "新动净痘清露完整官方首章，包含产品包装、主视觉、名称及30ml规格。",
             "kind": "poster",
@@ -1253,7 +1252,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/concern-diet.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6354a8690def899bacb8-218w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方营销问题章节对应饮食情境照片，不是临床对照。",
               "kind": "visual",
@@ -1261,7 +1260,7 @@
               "height": 250
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/concern-stress.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5913db7ebeb3aadf05d6-219w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方营销问题章节对应生活情境照片，不是临床对照。",
               "kind": "visual",
@@ -1269,7 +1268,7 @@
               "height": 250
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/concern-sebum.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/9fb96009b2c9aa808b33-219w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方营销问题章节对应油脂情境照片，不是临床对照。",
               "kind": "visual",
@@ -1300,7 +1299,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/system-cleanser.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/950f71ba168655da7a9d-307w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方建议搭配的新动机iO及另一款清洁产品，不是本款30ml精华。",
               "kind": "visual",
@@ -1308,7 +1307,7 @@
               "height": 460
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/system-serum.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/515d3fe5e13012d4ae8f-340w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方两步系统第二步的新动净痘清露与果实视觉。",
               "kind": "visual",
@@ -1341,7 +1340,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/benefit-oil.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d4269dc751c489fe4625-380w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方平衡油脂皮肤示意图，不是人体试验照片。",
               "kind": "visual",
@@ -1349,7 +1348,7 @@
               "height": 280
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/benefit-blemish.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/75864a34eec743a1fda5-380w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方减少粉刺黑头及痘痘的皮肤示意图。",
               "kind": "visual",
@@ -1357,7 +1356,7 @@
               "height": 285
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/benefit-soothe.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/696ac3faf8fec6175960-380w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方舒缓肌肤示意图。",
               "kind": "visual",
@@ -1365,7 +1364,7 @@
               "height": 278
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/benefit-smooth.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/531448a662aab84f40d2-380w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方改善面部瑕疵示意图。",
               "kind": "visual",
@@ -1400,7 +1399,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/ingredient-salicylic.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ad9c3fc77c8240b7afec-360w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方水杨酸成分章节的蓝色液体示意视觉。",
               "kind": "visual",
@@ -1408,7 +1407,7 @@
               "height": 380
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/ingredient-silver.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/31c5a66db56f96638e7e-365w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方银成分章节的银色球体视觉，不额外推定纳米银。",
               "kind": "visual",
@@ -1416,7 +1415,7 @@
               "height": 455
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/ingredient-potassium.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c254cee930ac81822c2c-345w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方壬二酰二甘氨酸钾章节对应原图。",
               "kind": "visual",
@@ -1424,7 +1423,7 @@
               "height": 380
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/ingredient-noni.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ba72153a6a8b76f60af8-368w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方海巴戟精萃章节对应果实原图。",
               "kind": "visual",
@@ -1487,7 +1486,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/original-0af32a74d218.jpg",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a8350a92bfb596e8cc80-1080w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/release/F4SyCsmMXn.jpg",
               "caption": "现售同款官方水滴产品摄影；非人体试验照片。",
               "kind": "visual",
@@ -1587,7 +1586,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/usage-spot.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/3d50d5ca68ae71dec306-273w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方点敷速消法原插图。",
               "kind": "visual",
@@ -1629,7 +1628,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/usage-full-face.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/4a5250fe8971e719f343-273w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方全脸调理法原插图。",
               "kind": "visual",
@@ -1667,7 +1666,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-4/mobile/usage-routine.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/0c57d434383fd392ee18-600w-q80.webp",
               "sourceUrl": "https://img.cn.nuskin.com/supplychain-prod/undefined/kiXzDGtpKy.jpg",
               "caption": "官方清洁、爽肤、精华、乳霜完整顺序。",
               "kind": "visual",
@@ -1852,18 +1851,18 @@
       "请勿置于极度高温、低温或是阳光直射的地方"
     ],
     "warningsNote": "成分功效限定与两条注意事项均为当前同款原长海报正文，不移植旧版或境外警示。",
-    "heroImageUrl": "/miban-official/nuskin/nuskin-official-5/mobile/hero-full-cover.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7cdb5ba4d734649ea4b7-720w-q80.webp",
     "heroSourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 790,
       "height": 1265
     },
-    "cardImageUrl": "/miban-official/nuskin/nuskin-official-5/original-fcce320ded57.jpg",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/baf10aee53e79f7feabc-1080w-q80.webp",
     "detailStatus": "complete",
     "gallery": [
       {
-        "url": "/miban-official/nuskin/nuskin-official-5/detail-full-original.jpg",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/59e02234dc1afae75a4c-600w-q72.webp",
         "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
         "caption": "当前中国官网现售同款完整原长海报790×6908，含6个实质主章节；手机版7段仅为阅读适配。",
         "kind": "poster",
@@ -1881,7 +1880,7 @@
           "id": "nuskin-official-5-hero",
           "kind": "image",
           "image": {
-            "url": "/miban-official/nuskin/nuskin-official-5/mobile/hero-full-cover.webp",
+            "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7cdb5ba4d734649ea4b7-720w-q80.webp",
             "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
             "caption": "当前密集修护润唇膏完整官方首章，保留产品、植物场景、中文主标题和全新配方标识。",
             "kind": "poster",
@@ -1914,7 +1913,7 @@
           "specs": [],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-5/mobile/benefits-photo-1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/4652289aed4a9db35d0c-355w-q80.webp",
               "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
               "caption": "产品与膏体场景原像素裁区，排除左侧功效文案和本章标题；不得把此照片另称一张官方海报。",
               "kind": "visual",
@@ -1948,7 +1947,7 @@
           "specs": [],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-5/mobile/ingredients-photo-1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f248f76726b769ce0aae-223w-q80.webp",
               "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
               "caption": "产品置于花朵上的原场景裁区，保留包装印字，排除成分名称与虚线箭头。",
               "kind": "visual",
@@ -1956,7 +1955,7 @@
               "height": 334
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-5/mobile/ingredients-photo-2.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/89f218a416479d59fe6e-260w-q80.webp",
               "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
               "caption": "澳洲坚果实拍裁区，排除上方名称和右侧箭头。",
               "kind": "visual",
@@ -1964,7 +1963,7 @@
               "height": 306
             },
             {
-              "url": "/miban-official/nuskin/nuskin-official-5/mobile/ingredients-photo-3.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8fdf9ada78a23662462c-217w-q80.webp",
               "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
               "caption": "白池花花朵实拍裁区，排除周边标签和下方箭头，少量底部花瓣不在裁区内。",
               "kind": "visual",
@@ -1996,7 +1995,7 @@
           "specs": [],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-5/mobile/makeup-photo-1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/1bd5866f256946660fe4-415w-q80.webp",
               "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
               "caption": "人物使用润唇膏的照片裁区，排除左侧两条文案；保留真实人物与使用动作。",
               "kind": "visual",
@@ -2025,7 +2024,7 @@
           "specs": [],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-5/mobile/usage-daily-photo-1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/acaea65b4285c17bd615-339w-q80.webp",
               "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
               "caption": "手持旋出唇膏照片内框裁区，排除外框、引号和右侧说明文字。",
               "kind": "visual",
@@ -2064,7 +2063,7 @@
           "specs": [],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-5/mobile/usage-lipstick-base-photo-1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5e0edc18e41fa7b95899-336w-q80.webp",
               "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
               "caption": "唇部使用效果照片内框裁区，排除左侧说明、引号及橙色外框。",
               "kind": "visual",
@@ -2102,7 +2101,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/nuskin/nuskin-official-5/mobile/specification-photo-1.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ebc4b3d369142e76d656-217w-q80.webp",
               "sourceUrl": "https://imgstage.cn.nuskin.com/supplychain-prod/undefined/4WxNQNbG8w.jpg",
               "caption": "开盖润唇膏与盖子实拍裁区，排除上方品名标题和下方规格说明；包装印字属于实物，不删除或改写。",
               "kind": "visual",
@@ -2157,17 +2156,17 @@
       "消费者研究结果须连同原稿样本、时间和频次理解，不构成个人效果保证。"
     ],
     "priceNote": "中国官网公开单品标示参考价格为￥568，并非会员价、套餐价或米伴自定售价。官网另附参考价格说明，产品以实际收到为准。",
-    "heroImageUrl": "/miban-official/marykay/marykay-official-1/mobile-e74087dae5d0.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a7d3e5473c766d1870d1-720w-q80.webp",
     "heroSourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171438_805.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 750,
       "height": 1161
     },
-    "cardImageUrl": "/miban-official/marykay/marykay-official-1/mobile-e74087dae5d0.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a7d3e5473c766d1870d1-720w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-f2d8f92dec3b.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/739a44c33be091f1851a-720w-q80.webp",
         "caption": "01 获奖包装形象海报；保留官方顺序，不计实质板块",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20261027175908_93.jpg",
@@ -2175,7 +2174,7 @@
         "height": 997
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-e74087dae5d0.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a7d3e5473c766d1870d1-720w-q80.webp",
         "caption": "02 本品紫色主视觉封面；不计实质板块",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171438_805.jpg",
@@ -2183,7 +2182,7 @@
         "height": 1161
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-95c5ad758ee5.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a779474900cd8f8a645b-720w-q80.webp",
         "caption": "03 实质板块1：肌肤问题，干燥粗糙、暗淡松弛、敏感脆弱及以油养肤诉求",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171442_735.jpg",
@@ -2191,7 +2190,7 @@
         "height": 1073
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-d38de1cd9414.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/fed99698fd7db6cdca33-720w-q80.webp",
         "caption": "04 实质板块2：以油御龄，12周抗皱结果及3周消费者研究，含研究条件脚注",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171446_501.jpg",
@@ -2199,7 +2198,7 @@
         "height": 2000
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-257032b284da.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/25d35f9f729d747cec7e-720w-q80.webp",
         "caption": "05 阿尔卑斯玫瑰与高山雪莲双重核心成分章节标题；与06—07连读，不单独计实质板块",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171450_771.jpg",
@@ -2207,7 +2206,7 @@
         "height": 413
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-6cd1a7ab848c.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d0f45d5d6d95ebe24aef-720w-q90.webp",
         "caption": "06 核心成分花朵动画，原始GIF共39帧；仅算1个原文件，不计独立实质板块",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250327140333_486.gif",
@@ -2215,7 +2214,7 @@
         "height": 458
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-33d111d7fdfa.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/dd7c95244ab467d6c1ba-720w-q80.webp",
         "caption": "07 实质板块3：四组核心成分及御龄焕活、纤紧轮廓、强韧屏障、光感水润功效说明",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171506_424.jpg",
@@ -2223,7 +2222,7 @@
         "height": 1697
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-29c10f92b7fc.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/675f84ac22ecf3980104-720w-q80.webp",
         "caption": "08 0水纯油章节标题；与09及10顶部注释连读，不单独计实质板块",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171511_114.jpg",
@@ -2231,7 +2230,7 @@
         "height": 329
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-69b2e5016485.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ab0859749a1b4f8f0d1c-720w-q90.webp",
         "caption": "09 滴管纯油质地动画，原始GIF共32帧；仅算1个原文件，不计独立实质板块",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171521_201.gif",
@@ -2239,7 +2238,7 @@
         "height": 515
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-41a9f393479f.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/91ec23f037f1d985f96a-720w-q80.webp",
         "caption": "10 实质板块4：触感与香气体验；顶部保留95%以上为油性滋润成分的配方注释",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171530_960.jpg",
@@ -2247,7 +2246,7 @@
         "height": 1442
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-af576a939b94.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6490443c6bb5de3a83b3-720w-q80.webp",
         "caption": "11 实质板块5：使用手法，取几滴及五步面颈按摩图解",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250414101842_375.jpg",
@@ -2255,7 +2254,7 @@
         "height": 1659
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-466a38157cfe.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/3a69c57ed013b986057a-720w-q80.webp",
         "caption": "12 实质板块6：使用步骤，本品在清—调—润—补—护流程中的位置",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171540_782.jpg",
@@ -2263,7 +2262,7 @@
         "height": 783
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-e83f6f3888d8.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/eb38e0b45a869704f302-720w-q80.webp",
         "caption": "13 以油养肤搭配推广方案；为本品官网正文原有内容，包含其他产品，保守不计核心实质板块",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171545_144.jpg",
@@ -2271,7 +2270,7 @@
         "height": 1483
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-e26528bffa12.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/89b4c8f90da25fb6a6d5-720w-q80.webp",
         "caption": "14 实质板块7：美肌问答，几滴用量、面颈涂抹、单用或搭配及防晒混用注意",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171549_327.jpg",
@@ -2279,7 +2278,7 @@
         "height": 1044
       },
       {
-        "url": "/miban-official/marykay/marykay-official-1/mobile-cf4cc2ea0201.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ab7cc9dd170d28aec2b0-720w-q80.webp",
         "caption": "15 实质板块8：美肌问答，适用肤质、混合或油性皮肤晚间使用及消费者研究脚注；末尾保留官网原有价格说明",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171553_593.jpg",
@@ -2344,7 +2343,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-1/design-v2/skin-concerns.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/78c447932ec6f8ee8377-600w-q80.webp",
               "caption": "官网肌肤诉求示意：干燥粗糙、暗淡松弛与敏感脆弱；非功效对照图",
               "kind": "poster",
               "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171442_735.jpg",
@@ -2512,7 +2511,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-1/design-v2/silken-touch.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/cdac3e14edeb86cbc1ee-480w-q80.webp",
               "caption": "官网触感场景：轻透绸缎与水面光影局部",
               "kind": "poster",
               "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171530_960.jpg",
@@ -2520,7 +2519,7 @@
               "height": 230
             },
             {
-              "url": "/miban-official/marykay/marykay-official-1/design-v2/snow-lotus-scent.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e7f693cf3fcaa996f578-473w-q80.webp",
               "caption": "官网香气场景：高山雪莲花瓣局部",
               "kind": "poster",
               "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171530_960.jpg",
@@ -2561,7 +2560,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-1/design-v2/five-step-method.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5c32e71a9e02ed5e797b-600w-q80.webp",
               "caption": "官网五步面颈护理手法原教学区域：掌心搓热、轻按、面中向外、向上轻提、颈部向上按摩",
               "kind": "poster",
               "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250414101842_375.jpg",
@@ -2591,7 +2590,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-1/design-v2/routine-position.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5b1d2df78a9585187b5c-600w-q80.webp",
               "caption": "官网清—调—润—补—护流程：精华油在「补」的位置；其余形象是流程背景，不是本品规格",
               "kind": "poster",
               "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250326171540_782.jpg",
@@ -2778,17 +2777,17 @@
     "officialPriceCheckedDate": "2026-11-28",
     "key": "marykay-official-2",
     "priceNote": "568元为2026-11-28核验的中国官网单品公开标价，仅作官方参考，不是电商折扣、会员价或米伴售价。",
-    "heroImageUrl": "/miban-official/marykay/marykay-official-2/mobile-5154b9ce0d34.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/20fe9aaafce450cdac5f-720w-q80.webp",
     "heroSourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711153909_529.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 752,
       "height": 1365
     },
-    "cardImageUrl": "/miban-official/marykay/marykay-official-2/mobile-5154b9ce0d34.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/20fe9aaafce450cdac5f-720w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-5154b9ce0d34.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/20fe9aaafce450cdac5f-720w-q80.webp",
         "caption": "官方正文01：一瓶紧塑，雕刻精致侧颜；含增加弹性蛋白新生脚注",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711153909_529.jpg",
@@ -2796,7 +2795,7 @@
         "height": 1365
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-e352bf420bbc.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/290b95806349e04bc7c7-720w-q80.webp",
         "caption": "官方正文02：侧颜保养盲区与赫本线背景",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154141_252.jpg",
@@ -2804,7 +2803,7 @@
         "height": 1363
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-42a70aa5ea3b.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/54d834e6867705dbf928-720w-q80.webp",
         "caption": "官方正文03：侧颜塌与弹性支撑网络；保留肌底定义脚注",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154145_802.jpg",
@@ -2812,7 +2811,7 @@
         "height": 1370
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-db151173abe1.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6a103e849af571ab6cf8-720w-q80.webp",
         "caption": "官方正文04：温和滋润与双效紧塑功效概述",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154149_733.jpg",
@@ -2820,7 +2819,7 @@
         "height": 1012
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-70fe609ade7e.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/dccb87512e47091a284b-720w-q80.webp",
         "caption": "官方正文05：本款产品展示视频封面，无独立文字正文",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154153_672.jpg",
@@ -2828,7 +2827,7 @@
         "height": 509
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-e86cabeb05c4.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d0f44fbd1a6c2b2a0366-720w-q80.webp",
         "caption": "官方正文06：6周225名女性受试者自评结果与完整研究条件",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154218_903.jpg",
@@ -2836,7 +2835,7 @@
         "height": 1759
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-9c7aa7bb3d82.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ae3e0fdbda5ce80c989e-720w-q80.webp",
         "caption": "官方正文07：长茎葡萄蕨藻提取物与迷迭香叶提取物",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154222_925.jpg",
@@ -2844,7 +2843,7 @@
         "height": 1347
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-16e1e11b4ec2.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5980dab4d46cbe2744ff-720w-q80.webp",
         "caption": "官方正文08：早晚两次塑颜操标题，与09教学视频连读",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154226_769.jpg",
@@ -2852,7 +2851,7 @@
         "height": 440
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-deea4537b829.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ac3a59b67c976aef5cb4-720w-q80.webp",
         "caption": "官方正文09：紧塑V脸操完整教学视频封面",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154230_596.jpg",
@@ -2860,7 +2859,7 @@
         "height": 496
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-985d495c2adf.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a6227b5d4ed47beca949-720w-q80.webp",
         "caption": "官方正文10：本品在眼霜、紧塑精华、维C精华、精华霜中的使用顺序",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154250_428.jpg",
@@ -2868,7 +2867,7 @@
         "height": 923
       },
       {
-        "url": "/miban-official/marykay/marykay-official-2/mobile-8ce8a22550b4.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/bb9e1fb5b0c734ed0d60-720w-q80.webp",
         "caption": "官方正文11：原文价格说明",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154254_912.jpg",
@@ -2984,7 +2983,7 @@
           "eyebrow": "受试者自评 · 非客观改善幅度",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-2/design-v2/study-portrait.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c00d57adc4a498b7d208-720w-q80.webp",
               "caption": "官网6周自评研究章节原配图；不是仪器测量结果图",
               "kind": "evidence",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230711154218_903.jpg",
@@ -3239,17 +3238,17 @@
     "officialPriceCheckedDate": "2026-11-28",
     "key": "marykay-official-3",
     "priceNote": "588元为2026-11-28核验的中国大陆官网50g单品公开标价，作为官方参考价展示；非经销商价或电商折扣价。",
-    "heroImageUrl": "/miban-official/marykay/marykay-official-3/mobile-3e3212c1b6f2.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8a8f288d4c62722822c5-720w-q80.webp",
     "heroSourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143338_917.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 752,
       "height": 1366
     },
-    "cardImageUrl": "/miban-official/marykay/marykay-official-3/mobile-3e3212c1b6f2.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8a8f288d4c62722822c5-720w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-3e3212c1b6f2.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8a8f288d4c62722822c5-720w-q80.webp",
         "caption": "官方连续正文第1幅：紫色包装主视觉、一瓶高能及年轻三角定义。封面不单独计核心实质章节。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143338_917.jpg",
@@ -3257,7 +3256,7 @@
         "height": 1366
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-9ad650c51948.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a416874690cf4e4669c2-720w-q80.webp",
         "caption": "官方连续正文第2幅：岁月垮、全脸垂坠、泪沟下凹、苹果肌塌陷与下颌线松垮。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143342_411.jpg",
@@ -3265,7 +3264,7 @@
         "height": 1352
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-11b232f82406.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/2138b35be40da4a4cab8-720w-q80.webp",
         "caption": "官方连续正文第3幅：弹性纤维断裂、胶原蛋白流失与肌底支撑网示意。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143349_294.jpg",
@@ -3273,7 +3272,7 @@
         "height": 1362
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-fdbadc4d17fd.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b91336ade7b862fed89a-720w-q80.webp",
         "caption": "官方连续正文第4幅：本品从肌底出发、重塑肌底支撑力；需与第5幅定义连读。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143352_474.jpg",
@@ -3281,7 +3280,7 @@
         "height": 1046
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-6be08feb3d31.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/85710bb8489c86a9c51c-720w-q80.webp",
         "caption": "官方连续正文第5幅：包装场景与肌底定义脚注，不独立计实质章节。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143355_465.jpg",
@@ -3289,7 +3288,7 @@
         "height": 509
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-bcfc43d6d989.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/4c8046cfe6e3389ad86e-720w-q80.webp",
         "caption": "官方连续正文第6幅：连续使用、94%消费者自评、89%仪器研究展示及完整研究条件。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143412_292.jpg",
@@ -3297,7 +3296,7 @@
         "height": 1647
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-b028934f4a00.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7d684b2d193dda2ddff7-720w-q80.webp",
         "caption": "官方连续正文第7幅：明星成分高山雪莲及支持天然胶原蛋白产生的原文。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143415_627.jpg",
@@ -3305,7 +3304,7 @@
         "height": 1117
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-eaf7902c3dd5.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/83b275bf878c14573135-720w-q80.webp",
         "caption": "官方连续正文第8幅：年轻三角塑颜操，三步面部及脖颈涂抹和提拉图解。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143419_108.jpg",
@@ -3313,7 +3312,7 @@
         "height": 1705
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-dfe07add4da3.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f9113892f0d351029be1-720w-q80.webp",
         "caption": "官方连续正文第9幅：四项护肤顺序，本款在最后；另三款仅作流程背景。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143422_540.jpg",
@@ -3321,7 +3320,7 @@
         "height": 912
       },
       {
-        "url": "/miban-official/marykay/marykay-official-3/mobile-0b597b9202b3.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/29cac399910150b47fad-720w-q80.webp",
         "caption": "官方连续正文第10幅：完整价格说明，短注释文件，不独立计实质章节。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143426_29.jpg",
@@ -3520,7 +3519,7 @@
           "eyebrow": "三步立体 逆转肌龄（官方原稿标题）",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-3/design-v2/usage-step-01.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8467c3f89f8047b80215-600w-q80.webp",
               "caption": "官方年轻三角塑颜操 STEP 01 原教学区域：由中间向外，均匀涂抹于面部及脖颈。",
               "kind": "instruction",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143419_108.jpg",
@@ -3558,7 +3557,7 @@
           "eyebrow": "STEP 02",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-3/design-v2/usage-step-02.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/aee37daaa094be9a0513-600w-q80.webp",
               "caption": "官方年轻三角塑颜操 STEP 02 原教学区域：涂抹剩余T区部位。",
               "kind": "instruction",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143419_108.jpg",
@@ -3584,7 +3583,7 @@
           "eyebrow": "STEP 03",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-3/design-v2/usage-step-03.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/83f9206ad20795daf398-600w-q80.webp",
               "caption": "官方年轻三角塑颜操 STEP 03 原教学区域：伴随深呼吸，用手掌由中间向外提拉面部。",
               "kind": "instruction",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822143419_108.jpg",
@@ -3731,17 +3730,17 @@
     "key": "marykay-official-4",
     "usage": "中国官网原文：“每天使用2次(早晚)”。护理顺序：洁面霜 → 面膜(周护理) → 精华水 → 精华液(本品) → 眼霜 → 滋润乳/霜 → 粉底乳。本品位于精华水之后、眼霜及滋润乳/霜之前；官网未给出本款单次泵数、毫升数或按摩方法。",
     "priceNote": "428元为同款30ml中国官网公开零售标价（2026-11-28核验），非会员价、非配套系列总价；U值以页面实时汇率折算，不固定。",
-    "heroImageUrl": "/miban-official/marykay/marykay-official-4/mobile-afb223795b2b.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e7a71f48e46cb53563d1-720w-q80.webp",
     "heroSourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250624154605_662.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 751,
       "height": 1480
     },
-    "cardImageUrl": "/miban-official/marykay/marykay-official-4/mobile-afb223795b2b.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e7a71f48e46cb53563d1-720w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/marykay/marykay-official-4/mobile-326327992ac5.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ba1c59eaee05a0c291a0-720w-q80.webp",
         "caption": "官方原始正文1：包装更新说明，完整保留新旧包装对照。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174848_348.jpg",
@@ -3749,7 +3748,7 @@
         "height": 769
       },
       {
-        "url": "/miban-official/marykay/marykay-official-4/mobile-afb223795b2b.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e7a71f48e46cb53563d1-720w-q80.webp",
         "caption": "官方原始正文2：2周淡斑主视觉、成分介绍、完整研究脚注与202414031注册说明。",
         "kind": "poster",
         "sourceUrl": "https://community-s3-website.marykay.com.cn/mybizcn/PROD/ProductResource/20250624154605_662.jpg",
@@ -3757,7 +3756,7 @@
         "height": 1480
       },
       {
-        "url": "/miban-official/marykay/marykay-official-4/mobile-6b24bb2f3d41.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7e796fcca90ac8c223c2-720w-q80.webp",
         "caption": "官方原始正文3：MARY KAY视频入口图，不计实质内容板块。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174858_6.jpg",
@@ -3765,7 +3764,7 @@
         "height": 423
       },
       {
-        "url": "/miban-official/marykay/marykay-official-4/mobile-4e2f14f59660.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/46fad3fb52eda29ac57d-720w-q80.webp",
         "caption": "官方原始正文4：真人实测14天、使用前后照片、46位亚洲女性完整研究脚注。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174902_474.jpg",
@@ -3773,7 +3772,7 @@
         "height": 1193
       },
       {
-        "url": "/miban-official/marykay/marykay-official-4/mobile-e4fa4c09ae47.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f24bc3838e1fa60cccd8-720w-q80.webp",
         "caption": "官方原始正文5：三组核心成分、双路径、29%/20%/42%实验对照、模特场景及早晚2次、2周/12周研究。保留完整原长图。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174906_638.jpg",
@@ -3781,7 +3780,7 @@
         "height": 2411
       },
       {
-        "url": "/miban-official/marykay/marykay-official-4/mobile-9f35fbcafd4a.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/fb523db5b4f04260b8d3-720w-q80.webp",
         "caption": "官方原始正文6：护理使用顺序及四组系列搭配。搭配商品不是本款内含物。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174910_740.jpg",
@@ -3789,7 +3788,7 @@
         "height": 1926
       },
       {
-        "url": "/miban-official/marykay/marykay-official-4/mobile-9add4a3f6ea0.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/91a60422113ef3274ebc-720w-q80.webp",
         "caption": "官方原始正文7：亮采系列合照，明确为系列背景，不作为本款单品主图、规格或价格依据。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174915_115.jpg",
@@ -3797,7 +3796,7 @@
         "height": 803
       },
       {
-        "url": "/miban-official/marykay/marykay-official-4/mobile-aa0ca265e99b.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/9a4cfe6c176078752c41-480w-q80.webp",
         "caption": "官方原始正文8：价格说明完整原文。",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230914150102_764.jpg",
@@ -3864,7 +3863,7 @@
           "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174902_474.jpg",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-4/design-v2/human-spots-comparison.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ac02f4d550c5147d6c11-600w-q80.webp",
               "caption": "官方真人对照：斑点淡化及减少；使用产品前／使用2周后。",
               "kind": "study",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174902_474.jpg",
@@ -3872,7 +3871,7 @@
               "height": 380
             },
             {
-              "url": "/miban-official/marykay/marykay-official-4/design-v2/human-tone-comparison.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/2258075eed95c09de560-600w-q80.webp",
               "caption": "官方真人对照：肤色更均匀；使用产品前／使用2周后。",
               "kind": "study",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174902_474.jpg",
@@ -3911,7 +3910,7 @@
           "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174906_638.jpg",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-4/design-v2/ingredient-photographs.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ed1d58b6cfbb1df37a30-720w-q80.webp",
               "caption": "官方三组特色成分视觉：大溪地黑珍珠、OPTI-BRIGHT®复合物与草绿盐角草。",
               "kind": "photo",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174906_638.jpg",
@@ -3958,7 +3957,7 @@
           "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174906_638.jpg",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-4/design-v2/laboratory-chart.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/0a491c46453e6c6023bc-375w-q80.webp",
               "caption": "原实验室图表：植物氨基酸类29%、烟酰胺20%、两者复合物42%；不是人体美白率。",
               "kind": "study",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174906_638.jpg",
@@ -4012,7 +4011,7 @@
           "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174906_638.jpg",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-4/design-v2/official-model-scene.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/9e8ffb10e34fd2665029-480w-q80.webp",
               "caption": "同款官网原始正文5模特摄影局部，属于宣传场景而非测试前后证据。",
               "kind": "photo",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174906_638.jpg",
@@ -4074,7 +4073,7 @@
           "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174910_740.jpg",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-4/design-v2/usage-order-teaching.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/371b443e9c6c52a0d63b-720w-q80.webp",
               "caption": "官方护理顺序教学图，以精华液高亮本品；其他步骤是配套护理。",
               "kind": "usage",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20240222174910_740.jpg",
@@ -4283,17 +4282,17 @@
     "officialPriceCheckedDate": "2026-11-28",
     "priceNote": "当前中国大陆官网公开商品标价，不是会员价、电商价或米伴售价；动态U换算由父页面使用实时汇率计算，本研究不冻结汇率。",
     "key": "marykay-official-5",
-    "heroImageUrl": "/miban-official/marykay/marykay-official-5/mobile-b6bcd7ab518d.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a680593bb99f2a5ba57b-720w-q80.webp",
     "heroSourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141135_72.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 750,
       "height": 1366
     },
-    "cardImageUrl": "/miban-official/marykay/marykay-official-5/mobile-b6bcd7ab518d.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a680593bb99f2a5ba57b-720w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-b6bcd7ab518d.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a680593bb99f2a5ba57b-720w-q80.webp",
         "caption": "官方连续正文01：三维重现封面和三角眼定义",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141135_72.jpg",
@@ -4301,7 +4300,7 @@
         "height": 1366
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-a039e6ac28a6.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/bb65297607ecd2e3d189-720w-q80.webp",
         "caption": "官方连续正文02：肌底支撑力与三类眼周问题",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141138_817.jpg",
@@ -4309,7 +4308,7 @@
         "height": 1362
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-95dd0f18ef69.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/cec6c6fa7ba1decd405d-720w-q80.webp",
         "caption": "官方连续正文03：眼周运动、脆弱生态与蓝光场景",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141142_304.jpg",
@@ -4317,7 +4316,7 @@
         "height": 1465
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-f5822b44b533.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d92ac891a057cf05380a-720w-q80.webp",
         "caption": "官方连续正文04：珍稀成分产品主张",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141146_352.jpg",
@@ -4325,7 +4324,7 @@
         "height": 1052
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-180788eebf48.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/9ace863aa3863dc73a2e-720w-q80.webp",
         "caption": "官方连续正文05：嵌入视频封面，非研究文字海报",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141149_737.jpg",
@@ -4333,7 +4332,7 @@
         "height": 496
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-93666a1ea989.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/0badea838d3452c8485d-720w-q80.webp",
         "caption": "官方连续正文06：四周消费者测试结果及226人脚注",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141204_693.jpg",
@@ -4341,7 +4340,7 @@
         "height": 1930
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-dfcec29d61e9.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/45cbd7a7577c2d5c6dbd-720w-q80.webp",
         "caption": "官方连续正文07：三大珍稀成分标题，实际只有两组静态成分说明",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141208_463.jpg",
@@ -4349,7 +4348,7 @@
         "height": 1236
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-66a571f67233.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ab24a486e2f236409e1d-720w-q80.webp",
         "caption": "官方连续正文08：大眼能量操三步手法",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141211_979.jpg",
@@ -4357,7 +4356,7 @@
         "height": 1865
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-ad2764bf92c5.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e71c08bebb4624d4fe1a-720w-q80.webp",
         "caption": "官方连续正文09：眼霜与三个其他产品的使用顺序",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141215_305.jpg",
@@ -4365,7 +4364,7 @@
         "height": 751
       },
       {
-        "url": "/miban-official/marykay/marykay-official-5/mobile-e921ea6dc3b9.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/aa725b4b1397220e6e6f-720w-q80.webp",
         "caption": "官方连续正文10：原始价格说明",
         "kind": "poster",
         "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141218_608.jpg",
@@ -4437,7 +4436,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-5/mobile-v2/eye-concerns.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f5843ce556240bbb0cb6-600w-q80.webp",
               "caption": "官方三角眼示意局部；三类诉求与肌底定义在正文完整呈现",
               "kind": "photo",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141138_817.jpg",
@@ -4578,7 +4577,7 @@
           "eyebrow": "STEP 01",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-5/mobile-v2/massage-step-01.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/063d932925bd9ddc2a52-263w-q80.webp",
               "caption": "STEP 01 四维点涂：官网原始手指与眼周点涂示意",
               "kind": "photo",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141211_979.jpg",
@@ -4614,7 +4613,7 @@
           "eyebrow": "STEP 02",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-5/mobile-v2/massage-step-02.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b8a7fb1fe93d6aff03df-263w-q80.webp",
               "caption": "STEP 02 轮刮眼眶：官网原始手指与箭头示意",
               "kind": "photo",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141211_979.jpg",
@@ -4641,7 +4640,7 @@
           "eyebrow": "STEP 03",
           "photos": [
             {
-              "url": "/miban-official/marykay/marykay-official-5/mobile-v2/massage-step-03.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f08cc43bceef93c41e82-265w-q80.webp",
               "caption": "STEP 03 深抚上下眼睑：官网原始手指与箭头示意",
               "kind": "photo",
               "sourceUrl": "https://community-s3.marykay.com.cn/PROD/MyBizIntouch_Content_Cms/ProductResource/20230822141211_979.jpg",
@@ -4816,17 +4815,17 @@
       "完整包装背标未取得，其他安全说明请以实物完整标签为准。"
     ],
     "priceNote": "¥99.00为2026-11-28输入已核验的中国官网公开零售参考记录；本次匿名PDP未重现价格，未冒充重新核价。此价仅供资料参考，非米伴售价。",
-    "heroImageUrl": "/miban-official/amway/amway-official-1/mobile-be19623247c1.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/4bb76d1353f007c69284-1080w-q80.webp",
     "heroSourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-24/20230524173420kYiM5PwR2x4h5cnYkC7fR7J25nBMdJAj.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 1080,
       "height": 1920
     },
-    "cardImageUrl": "/miban-official/amway/amway-official-1/mobile-f50934555ac9.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/19f526379eeaf55bf3f8-720w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-eb401fd285c6.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/fdb0b76818ac4749ea5b-720w-q80.webp",
         "caption": "复用既有原图：口腔清洁背景，完整上下内容",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-08/20230508163504ehd6QCaGERHjQD4NDjxxpT3rFwEkZNcK.jpg",
@@ -4834,7 +4833,7 @@
         "height": 1096
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-f50934555ac9.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/19f526379eeaf55bf3f8-720w-q80.webp",
         "caption": "复用既有原图：500mL身份、CPC、减菌结果、0酒精与开盖即漱",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-08/20230508163504bx3yp3SmM4HeHe6XhfRKzXbXbYz3mhbN.jpg",
@@ -4842,7 +4841,7 @@
         "height": 1662
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-05bcb36f7f3e.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/2db564cc78a5740ca61b-720w-q80.webp",
         "caption": "复用既有原图：早晨、餐后会议、夜晚三场景，完整原长图",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-08/20230508163504d7jjeh7zBSwMizZ4tNcdtEKEy5E8Wc8w.jpg",
@@ -4850,7 +4849,7 @@
         "height": 2254
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-89b54be0adb2.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/72ff7333eadc5d585d21-720w-q80.webp",
         "caption": "原文章系列规格背景，含500mL、浓缩与条包，不作为本款单一规格说明；系列上下文，仅留存原稿，不作为500mL单瓶参数。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-08/20230508163504zeCXbt7rdYih85N3W5axG4x7QNkxJ3zF.jpg",
@@ -4858,7 +4857,7 @@
         "height": 2758
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-4fb7c732f730.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5242e05d74a80e72b867-720w-q80.webp",
         "caption": "原文章刷剔漱系列护理背景，含其他产品；系列上下文，仅留存原稿，不作为500mL单瓶参数。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-08/20230508163504ZQMSi2XKNQawSaa3wtCptRDSPd8BtNKf.jpg",
@@ -4866,7 +4865,7 @@
         "height": 2024
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-108fd19207b9.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/83082aa33567389a6a5d-720w-q80.webp",
         "caption": "原文章末幅系列场景及关键研究脚注，不能因含系列内容而丢掉脚注；系列上下文，仅留存原稿，不作为500mL单瓶参数。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-08/202305081635048yyfAKiiDTx5abQTeKjBC2Tf3xZG5Xbe.jpg",
@@ -4874,7 +4873,7 @@
         "height": 1867
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-c94251dd739e.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ce2b66e1fee250e7f5bd-1080w-q80.webp",
         "caption": "四项卖点导航横图，不单独计实质章节",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-24/20230524173308pycmaRFP5fWdYFAYbGWA3Pest44GFbY7.jpg",
@@ -4882,7 +4881,7 @@
         "height": 648
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-be19623247c1.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/4bb76d1353f007c69284-1080w-q80.webp",
         "caption": "同款500mL大蓝瓶CPC减菌完整竖海报，可作主视觉",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-24/20230524173420kYiM5PwR2x4h5cnYkC7fR7J25nBMdJAj.jpg",
@@ -4890,7 +4889,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-e77e082c085e.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/492add5be381ed983659-1080w-q80.webp",
         "caption": "同款纽崔莱认证薄荷精油完整竖海报",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-24/20230524173603Q2cNNkkXxT2kN8nAKdtZShkEbAjh4Edm.jpg",
@@ -4898,7 +4897,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-b2d36b24dd37.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b381b3d310536cc9dc55-1080w-q80.webp",
         "caption": "同款0酒精、0蔗糖、赤藓糖醇与芦荟完整竖海报",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-24/20230524173700Tm64SxHSCrJQkRt7Xh7N5GEG8HDYjWat.jpg",
@@ -4906,7 +4905,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-3e9b972eff1a.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/39b62cf9652f0697852f-1080w-q80.webp",
         "caption": "同款居家与系列便携条包搭配背景，明确含旁规格；系列上下文，仅留存原稿，不作为500mL单瓶参数。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-24/20230524174125ATDY54yYNAsQwJwayBJwkR3yrKcRYj8Z.jpg",
@@ -4914,7 +4913,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-1/mobile-7c14b0ee0b2f.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/1ac2024f4e702e45861e-480w-q38.webp",
         "caption": "完整官方方法长图，明确推荐即用漱口水500mL；含15mL、至少30秒、使用后不马上清水漱口或喝水、三误区与研究脚注",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-06-16/20230616174615fCwJMMR6nAEAPDsQ2CXWkfN6fzbc6WjZ.jpg",
@@ -5007,7 +5006,7 @@
           "sourceTextLocation": "launch-2全幅卖点，CPC及研究脚注来自launch-6原图y=1630–1867；同款blue-2全幅与“蓝能可贵”HTML“一漱全口减菌”正文。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-1/immersive-v2/research-footnotes.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f6bb0cc08bdd0f43312c-720w-q80.webp",
               "caption": "新品原稿研究脚注完整局部，可放大查看；无滤镜、无遮罩。来源原图750×1867的y=1630–1867。",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-05-08/202305081635048yyfAKiiDTx5abQTeKjBC2Tf3xZG5Xbe.jpg",
@@ -5141,7 +5140,7 @@
           "sourceTextLocation": "690×10350方法长图“口腔科普／使用方法”板块，原图y=4820–5750；教学局部x=470,y=5095,width=215,height=185。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-1/immersive-v2/pour-method.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b9e18733d8953db8bd07-215w-q80.webp",
               "caption": "原方法图倒入外盖量杯教学照片；只裁照片，不重复缩放整段密字正文。",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-06-16/20230616174615fCwJMMR6nAEAPDsQ2CXWkfN6fzbc6WjZ.jpg",
@@ -5308,17 +5307,17 @@
     "officialPriceSourceUrl": "https://mall.amway.com.cn/productDetail?code=41204",
     "officialPriceCheckedDate": "2026-11-28",
     "priceNote": "129元为中国大陆官方商城2026-11-28公开零售参考价，并由本款包装「安利公司定价¥129.00」复核；不是会员价或套装价，不设固定U价格。",
-    "heroImageUrl": "/miban-official/amway/amway-official-2/mobile-2a9ca9f5561d.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7c153859b691fcb3ebbb-1080w-q80.webp",
     "heroSourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_01.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 1100,
       "height": 2093
     },
-    "cardImageUrl": "/miban-official/amway/amway-official-2/mobile-2a9ca9f5561d.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7c153859b691fcb3ebbb-1080w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-2a9ca9f5561d.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7c153859b691fcb3ebbb-1080w-q80.webp",
         "caption": "14天强效锁水封面，400mL本款；保留完整原图。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_01.jpg",
@@ -5326,7 +5325,7 @@
         "height": 2093
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-e606a98041a3.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/856ddf45508d0ee674f7-1080w-q80.webp",
         "caption": "植悦养肤升级与润养修护小蜜橘，含112.57%和48小时。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_02.jpg",
@@ -5334,7 +5333,7 @@
         "height": 1611
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-d6f9c1fd5fc8.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6542dee9c41f4e2fb9b7-1080w-q80.webp",
         "caption": "多种干燥肌肤诉求。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_03.jpg",
@@ -5342,7 +5341,7 @@
         "height": 1292
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-a595fa2ba114.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ddcf161638ed85e561b2-1080w-q80.webp",
         "caption": "1补：3倍乳木果油与48小时保湿。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_04.jpg",
@@ -5350,7 +5349,7 @@
         "height": 1614
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-25154f330e61.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a5eba7e1262f5da1e1e0-1080w-q80.webp",
         "caption": "2锁：橄榄油神经酰胺和玻尿酸，现行商城14天水分流失-57.10%。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1755672323635/身体乳.jpg",
@@ -5358,7 +5357,7 @@
         "height": 1479
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-011db816d376.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/62272ca2cae0f8e6d7a2-1080w-q80.webp",
         "caption": "3养：白奇亚籽与粗糙度、平滑度、光泽度数据。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_06.jpg",
@@ -5366,7 +5365,7 @@
         "height": 1036
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-81f1eb4d78f5.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c27a8aa2dac5625a524e-1080w-q80.webp",
         "caption": "14天消费者认可比例：97%、97%、96%。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_07.jpg",
@@ -5374,7 +5373,7 @@
         "height": 1492
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-8218ed32e7c4.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/2222060bc6ee010f4e29-1080w-q80.webp",
         "caption": "轻柔乳液质地与手臂、腿部使用肤感。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_08.jpg",
@@ -5382,7 +5381,7 @@
         "height": 1822
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-97ed511c1077.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/09dd8f4173ff367ec0ef-1080w-q72.webp",
         "caption": "纯净配方与从物种到消费者的9步溯源。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_09.jpg",
@@ -5390,7 +5389,7 @@
         "height": 2175
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-4bdf5d543021.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/cad177ad12b175193b57-1080w-q80.webp",
         "caption": "清新花果调前、中、后调完整说明。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_10.jpg",
@@ -5398,7 +5397,7 @@
         "height": 1959
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-03dcf8247db2.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/84b92aaadc60c3c09592-1080w-q80.webp",
         "caption": "四步沉浸式护理体验。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_11.jpg",
@@ -5406,7 +5405,7 @@
         "height": 1789
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-daf14b0d3788.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c111ed70e422ecf99071-1080w-q80.webp",
         "caption": "净润搭配：沐浴乳400mL与本款身体乳400mL；另一款仅为搭配。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_12.jpg",
@@ -5414,7 +5413,7 @@
         "height": 1603
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-767911bb86ef.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/19b92b484f5b3968b602-1080w-q80.webp",
         "caption": "滋润系列背景，含其他产品与规格，不当作本款套装或旁规格。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_13.jpg",
@@ -5422,7 +5421,7 @@
         "height": 1295
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-86f8305d3dc3.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/53ab5c30a731be611a72-1080w-q80.webp",
         "caption": "全部研究、成分脚注与本款正背包装，含使用方法、警示、规格与129元公司定价。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_14.jpg",
@@ -5430,7 +5429,7 @@
         "height": 1953
       },
       {
-        "url": "/miban-official/amway/amway-official-2/mobile-972845deda2b.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/0973fcddf9eac1c6813d-1080w-q80.webp",
         "caption": "携带外出防漏新增问答，完整操作步骤。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1774234358011/问答-1100-1.jpg",
@@ -5718,7 +5717,7 @@
           "sourceTextLocation": "detail-07全文（原图y=0–1492）；视觉仅取原图x=0–600,y=470–1180的推开乳液局部；跨图原脚注1、2位于detail-14上部「注释」区。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-2/canvas-v2/consumer-application.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/3066715af11f158e89ba-600w-q80.webp",
               "caption": "官方消费者自测海报中的手部推开乳液真实视觉局部；不是仪器测量或对照照片。",
               "kind": "photo",
               "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_07.jpg",
@@ -5894,7 +5893,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-2/canvas-v2/daily-pump.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ede8a7fb0a95c569ff88-480w-q80.webp",
               "caption": "当前商城护理Step1的真实手心取用画面；不由画面推断泵数。",
               "kind": "photo",
               "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_11.jpg",
@@ -5902,7 +5901,7 @@
               "height": 290
             },
             {
-              "url": "/miban-official/amway/amway-official-2/canvas-v2/daily-massage.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/897526163cdff95cc462-480w-q80.webp",
               "caption": "当前商城护理Step2的真实手臂轻柔推开按摩画面。",
               "kind": "photo",
               "sourceUrl": "https://resources.amway.com.cn/product/1735611780640/12.27雅蜜身体乳详情页_11.jpg",
@@ -6158,17 +6157,17 @@
     "officialPriceSourceUrl": "https://mall.amway.com.cn/productDetail?code=40860&skuCode=40860",
     "officialPriceCheckedDate": "2026-11-28",
     "priceNote": "2026-11-28直接核验中国官网未登录PDP：丽齿健多效白茶牙膏200g，编号40860，公开零售价￥54.00；页面price及uniformPrice均为54，非会员专享或促销价。与2026.06.25官网200g包装公司定价￥54.00一致；U按实时汇率动态折算。",
-    "heroImageUrl": "/miban-official/amway/amway-official-3/mobile-ceae38778350.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8a414ad159cdaf804418-1080w-q80.webp",
     "heroSourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142405DhxchfhtAQAYAWRpZAHx7aDeGXHDWjA5.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 1100,
       "height": 1250
     },
-    "cardImageUrl": "/miban-official/amway/amway-official-3/mobile-ceae38778350.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8a414ad159cdaf804418-1080w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-08b83ba49947.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/84b635edb9b71ed669c0-1080w-q80.webp",
         "caption": "01 口腔问题背景：牙龈、食物残留和口气场景",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142405NkjAtexTTGE2ZbZ2CB7AJbsKK7SxjEWi.jpg",
@@ -6176,7 +6175,7 @@
         "height": 1210
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-ceae38778350.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8a414ad159cdaf804418-1080w-q80.webp",
         "caption": "02 本款200g主视觉及三项测试数据",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142405DhxchfhtAQAYAWRpZAHx7aDeGXHDWjA5.jpg",
@@ -6184,7 +6183,7 @@
         "height": 1250
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-c508f26a0d01.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7f0c08ef3c80fae1161c-1080w-q80.webp",
         "caption": "03 益生菌ADP-1与护龈因子两大升级",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142405CJCWfpdQxndBFymnSmwG5NRQtn37ZEeS.jpg",
@@ -6192,7 +6191,7 @@
         "height": 1047
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-681e0f46726e.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/7a5edcf4ef49ba977b1e-1080w-q80.webp",
         "caption": "04 灭活益生菌的共凝集与牙菌斑测试",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406SzDXerF62ES5PkwyadxAPbKEM8K2dSem.jpg",
@@ -6200,7 +6199,7 @@
         "height": 2474
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-7a1ba181494f.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/784a41d5a85418e5fb55-1080w-q80.webp",
         "caption": "05 护龈因子及12周牙龈测试",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406kibDCytQceSy5pFMABj3mxw2Zaa5z3Mp.jpg",
@@ -6208,7 +6207,7 @@
         "height": 2146
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-a738314cda0c.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/4d0bf8b8917ab6929c71-1080w-q80.webp",
         "caption": "06 REMINACT含氟配方、离体牛牙硬度与亮白测试",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406Gp3GdyzdPPHii8rtfiiiRhFi3yrA4MjK.jpg",
@@ -6216,7 +6215,7 @@
         "height": 3319
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-9d1d6bab6989.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5e41adc9559846cc1c8c-1080w-q80.webp",
         "caption": "07 白茶香气消费者测试及四项不添加说明",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406SQrb78BrYFwmzWpw524PfeGyPmEmyt7f.jpg",
@@ -6224,7 +6223,7 @@
         "height": 1893
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-95db2477362c.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e675964eaf0c22271f3e-1080w-q80.webp",
         "caption": "08 五重保护功效总览",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142407sKAaiFhxYf2T88a3rNMCTMtaCeQBGDJi.jpg",
@@ -6232,7 +6231,7 @@
         "height": 1462
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-9a40affb012e.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/53aae54e84423a54dda7-1080w-q80.webp",
         "caption": "09 生活场景、本款200g规格、每天早晚使用及完整成分表",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142407A3nNFwzTBikAFJcfxPSetFe3NrASAXYh.jpg",
@@ -6240,7 +6239,7 @@
         "height": 2132
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-369e9c64da7f.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/932ec5d5e987a50ec7b0-1080w-q80.webp",
         "caption": "10 翻盖、FSC包装及200g公司定价；下部另示50g，非本品规格",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/2026062514240768A2yM55JHSRZSzcmbhPtxBZGSrshbAS.jpg",
@@ -6248,7 +6247,7 @@
         "height": 1404
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-371f7476dc99.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ba33a5e4615348248520-1080w-q80.webp",
         "caption": "11 200g与50g包装续图、系列刷剔漱组合；非单支功效",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142407CZ2ChifjJBZHeKpicncdmcZPxa7HThsr.jpg",
@@ -6256,7 +6255,7 @@
         "height": 1652
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-b4c8ad7a5a65.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/1c381be7ac41e37303ab-1080w-q80.webp",
         "caption": "12 系列场景与全系列形象；并非单支牙膏专属说明",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142413XFzSbchCGNdx34Q6yBi46kb6KtiRNetM.jpg",
@@ -6264,7 +6263,7 @@
         "height": 2238
       },
       {
-        "url": "/miban-official/amway/amway-official-3/mobile-73e9917c46a4.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/58454c7eb38754cc3c4a-1080w-q80.webp",
         "caption": "13 系列摘要、本款两条问答和全部21条注释（注2和3合并一段）",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142413FGmCfkX8ZcCGcKMcYwb2dCsCnJSSXA3W.jpg",
@@ -6421,7 +6420,7 @@
           "sourceTextLocation": "正文：2026.06.25主稿poster-04；相邻所列原注1、4、5、6来自https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142413FGmCfkX8ZcCGcKMcYwb2dCsCnJSSXA3W.jpg底部‘注释’区（原图y=1120–1981）。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/adp1-coaggregation.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/579e53f4f779ad69fd2b-1080w-q80.webp",
               "caption": "官方共凝集机制示意：食品级灭活益生菌ADP-1，以物理方式抱走有害菌",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406SzDXerF62ES5PkwyadxAPbKEM8K2dSem.jpg",
@@ -6429,7 +6428,7 @@
               "height": 700
             },
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/adp1-plaque-tooth.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/397f18d12ccc6267b91f-1080w-q80.webp",
               "caption": "官方牙菌斑示意与59.08%原始标注；数据条件见相邻正文",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406SzDXerF62ES5PkwyadxAPbKEM8K2dSem.jpg",
@@ -6483,7 +6482,7 @@
           "sourceTextLocation": "正文：2026.06.25主稿poster-05；相邻所列原注1、2和3、5来自https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142413FGmCfkX8ZcCGcKMcYwb2dCsCnJSSXA3W.jpg底部‘注释’区（原图y=1120–1981）。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/gum-test-results.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e47c5bb0e2437c860935-1080w-q80.webp",
               "caption": "官方牙龈与出血结果示意，保留38.67%与43.52%完整标注",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406kibDCytQceSy5pFMABj3mxw2Zaa5z3Mp.jpg",
@@ -6524,7 +6523,7 @@
           "sourceTextLocation": "正文：2026.06.25主稿poster-06原图y=0–1600；相邻所列原注7、8来自https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142413FGmCfkX8ZcCGcKMcYwb2dCsCnJSSXA3W.jpg底部‘注释’区（原图y=1120–1981）。氟添加量来源：https://www.amway.com.cn/Content/newsProduct/newsPersonalCare/Fight_Germs_Protect_Gums_Glister_Multi_Effect_White_Tea_Toothpaste/news?contentId=1814198032798396417（2024.07.22正文“独家REMINACTTM含氟配方”项）。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/enamel-remineralization.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/1fb421a8f5a0d7464b4b-1080w-q80.webp",
               "caption": "官方REMINACT含氟配方再矿化示意与118.32%标注，非真人临床图",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406Gp3GdyzdPPHii8rtfiiiRhFi3yrA4MjK.jpg",
@@ -6557,7 +6556,7 @@
           "sourceTextLocation": "正文：2026.06.25主稿poster-06原图y=1600–2440；相邻所列原注9、10来自https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142413FGmCfkX8ZcCGcKMcYwb2dCsCnJSSXA3W.jpg底部‘注释’区（原图y=1120–1981）。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/silica-polishing.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/900835862dd38b00353e-1080w-q80.webp",
               "caption": "官方天然抛光剂与温和去渍插画；磨损程度<3倍仅为原稿文献引注",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406Gp3GdyzdPPHii8rtfiiiRhFi3yrA4MjK.jpg",
@@ -6607,7 +6606,7 @@
           "sourceTextLocation": "正文：2026.06.25主稿poster-06原图y=2440–3319；相邻所列原注11、12来自https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142413FGmCfkX8ZcCGcKMcYwb2dCsCnJSSXA3W.jpg底部‘注释’区（原图y=1120–1981）。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/whitening-and-soft-debris.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/53bb0eda94cee08bd182-1080w-q80.webp",
               "caption": "官方牙齿亮白度32.28%与消费者自评91%的完整插画标注",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142406Gp3GdyzdPPHii8rtfiiiRhFi3yrA4MjK.jpg",
@@ -6866,7 +6865,7 @@
           "sourceTextLocation": "正文：2026.06.25主稿poster-10；价格证据原图矩形x=700,y=950,width=320,height=370，即y=950–1320；相邻所列原注19来自https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142413FGmCfkX8ZcCGcKMcYwb2dCsCnJSSXA3W.jpg底部‘注释’区（原图y=1120–1981）。；当前零售价另来源于2026-11-28官网PDP https://mall.amway.com.cn/productDetail?code=40860&skuCode=40860 的公开商品价格区域。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/flip-cap-detail.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/cdfa412aa510036bb404-1080w-q80.webp",
               "caption": "官方完整翻盖设计局部：使用省心省力",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/2026062514240768A2yM55JHSRZSzcmbhPtxBZGSrshbAS.jpg",
@@ -6874,7 +6873,7 @@
               "height": 500
             },
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/fsc-200g-price-evidence.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c203a0eec01b74e5f2d3-450w-q80.webp",
               "caption": "官方200g包装FSC与定价证据局部，明确净含量200g、安利公司定价￥54.00",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/2026062514240768A2yM55JHSRZSzcmbhPtxBZGSrshbAS.jpg",
@@ -6919,7 +6918,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-3/design-v2/brush-floss-rinse.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/9db895156719d358a7d0-1080w-q80.webp",
               "caption": "官方1刷、2剔、3漱教学照片；牙线与漱口水为另外系列产品，不是牙膏附带物",
               "kind": "poster",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2026-06-25/20260625142407CZ2ChifjJBZHeKpicncdmcZPxa7HThsr.jpg",
@@ -7094,17 +7093,17 @@
     "officialPriceSourceUrl": "https://mall.amway.com.cn/productDetail?code=2540",
     "officialPriceCheckedDate": "2026-11-28",
     "priceNote": "2026-11-28核验中国大陆安利云购匿名公开同款单品参考价为46.00元。不是组合、配件、会员或促销价；实际价格以官网为准。",
-    "heroImageUrl": "/miban-official/amway/amway-official-4/mobile-44a432075324.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a3754b49363cf7f13402-1080w-q80.webp",
     "heroSourceUrl": "https://resources.amway.com.cn/product/1769578267609/11_%E7%9C%8B%E5%9B%BE%E7%8E%8B.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 1100,
       "height": 1522
     },
-    "cardImageUrl": "/miban-official/amway/amway-official-4/mobile-44a432075324.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a3754b49363cf7f13402-1080w-q80.webp",
     "gallery": [
       {
-        "url": "/miban-official/amway/amway-official-4/mobile-44a432075324.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a3754b49363cf7f13402-1080w-q80.webp",
         "caption": "官方PDP连续详情第1原文件，完整保留封面产品场景，非截取包装照。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1769578267609/11_%E7%9C%8B%E5%9B%BE%E7%8E%8B.jpg",
@@ -7112,7 +7111,7 @@
         "height": 1522
       },
       {
-        "url": "/miban-official/amway/amway-official-4/mobile-a77db680da5b.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f72cac2315c85689dd45-1080w-q72.webp",
         "caption": "官方PDP连续详情第2原文件，含四类餐洗困扰和五组特色。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1769578267609/22.jpg",
@@ -7120,7 +7119,7 @@
         "height": 3691
       },
       {
-        "url": "/miban-official/amway/amway-official-4/mobile-a4df922e5a02.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e6875f0244d4ecfc41be-1080w-q72.webp",
         "caption": "官方PDP连续详情第3原文件，完整包含认证、场景、两套清洗步骤、配件和警示。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1769578267609/33_%E7%9C%8B%E5%9B%BE%E7%8E%8B.jpg",
@@ -7128,7 +7127,7 @@
         "height": 5007
       },
       {
-        "url": "/miban-official/amway/amway-official-4/mobile-55037bf6d50d.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/08f8dfc73629c3b1cbec-1080w-q80.webp",
         "caption": "官方PDP连续详情第4原文件，含1升/3年/A类、警示、极地系列背景、新旧包装随机发货说明。",
         "kind": "poster",
         "sourceUrl": "https://resources.amway.com.cn/product/1769578267609/44.jpg",
@@ -7166,7 +7165,7 @@
           "title": "温和清洗 安心“手”护",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-4/design-v2/coconut-detail.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/9ec4daedb74cb73d5b23-430w-q80.webp",
               "width": 430,
               "height": 295,
               "kind": "poster",
@@ -7174,7 +7173,7 @@
               "caption": "官方原稿天然椰子油视觉局部，未改变成分图像"
             },
             {
-              "url": "/miban-official/amway/amway-official-4/design-v2/aloe-detail.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b9133acf79db4b37fc6f-430w-q80.webp",
               "width": 430,
               "height": 295,
               "kind": "poster",
@@ -7208,7 +7207,7 @@
           "title": "严苛品质 安心之选",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-4/design-v2/certificate-evidence.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/1bbd5b844ae86535869c-960w-q80.webp",
               "width": 1025,
               "height": 695,
               "kind": "poster",
@@ -7562,17 +7561,17 @@
     "officialPriceSourceUrl": "https://mall.amway.com.cn/productDetail?code=41200&skuCode=41200",
     "officialPriceCheckedDate": "2026-11-28",
     "priceNote": "2026-11-28安利中国官方公开PDP匿名标价¥88.00，未登录；公开正文未标为会员价或活动价，仅作为官网公开参考价，不是米伴售价。",
-    "heroImageUrl": "/miban-official/amway/amway-official-5/mobile-26450e225d2e.webp",
+    "heroImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/14f2c0fe22327f048303-1080w-q72.webp",
     "heroSourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-12-08/20231208215905GH3WKK44pP7p6bSRTdA3wXNEMRFs48pp.jpg",
     "heroLayout": "poster",
     "heroImageSize": {
       "width": 1080,
       "height": 1920
     },
-    "cardImageUrl": "/miban-official/amway/amway-official-5/mobile-26450e225d2e.webp",
+    "cardImageUrl": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/14f2c0fe22327f048303-1080w-q72.webp",
     "gallery": [
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-26450e225d2e.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/14f2c0fe22327f048303-1080w-q72.webp",
         "caption": "同款上市稿第1幅：净润锁养四大特色、清新花果调、三项不添加及完整研究／成分脚注；同时展示400mL与旁规格1L。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-12-08/20231208215905GH3WKK44pP7p6bSRTdA3wXNEMRFs48pp.jpg",
@@ -7580,7 +7579,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-7fcba82282c3.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/f8c7419bcabcb55df5c1-1080w-q80.webp",
         "caption": "同款上市稿第2幅：肩颈起泡洗浴场景，油腻、污渍、灰尘与洁面级氨基酸表活。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-12-08/202312082159053Pjthc6zC4n2AZCQKZ83TGYdnCZmp7RJ.jpg",
@@ -7588,7 +7587,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-7b8cf6c0496d.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d29fe7ffa8adc3b89d40-1080w-q80.webp",
         "caption": "同款上市稿第3幅：趁澡补水、14天水分提升32.56%、50倍乳木果油添加量及临床测试评估脚注。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-12-08/202312082159057zeksmZGQJzeei7T7BJ633sXjNRdWSf2.jpg",
@@ -7596,7 +7595,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-6a3a292b8667.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d57757113960dca6c0b4-1080w-q80.webp",
         "caption": "同款上市稿第4幅：14天皮肤屏障改善30.43%、多种养肤精华及临床评估／籽油脚注。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-12-08/20231208215905kW7w6YhmXY4cCK3ysFDD5cSDEb3w4teF.jpg",
@@ -7604,7 +7603,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-4d53cc63d620.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/5e338385a312932e3b07-1080w-q80.webp",
         "caption": "同款上市稿第5幅：消费者自测96%／91%／93%认可，150人、18–50岁、2周、单独使用沐浴乳研究条件。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-12-08/20231208215905MHsACWdG8yCa4bBfxfjkSZfkEidMTMPC.jpg",
@@ -7612,7 +7611,7 @@
         "height": 1920
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-f9f452545015.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/ebe6b4ecede49bc1e631-1080w-q80.webp",
         "caption": "独立官方系列指南第1幅：身体皮肤屏障FAQ；真实展示本款400mL及其他系列产品，作系列背景。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2024-06-07/20240607103615yraGeRb8TDGjzCxarzsizEMb3sbYpTHN.jpg",
@@ -7620,7 +7619,7 @@
         "height": 2667
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-17506a86ebdb.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e161be8efadc4862120d-1080w-q80.webp",
         "caption": "独立官方系列指南第2幅：植悦香氛、皮肤感觉作用与幸福感；真实展示本款400mL，作香氛体验背景。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2024-06-07/20240607103615pX2FXPaDAdkSHTsRykdxY5XRnTrssht7.jpg",
@@ -7628,7 +7627,7 @@
         "height": 2667
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-a451754050a3.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/e7af0e263627221c7046-1080w-q80.webp",
         "caption": "独立官方系列指南第3幅：选身体护理产品FAQ与乳木果油、神经酰胺、玻尿酸、白奇亚籽成分；0添加表述为系列宣传。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2024-06-07/20240607103615wY4SfBfttXtAjDEQfsEnXGAFeE58R4ia.jpg",
@@ -7636,7 +7635,7 @@
         "height": 2667
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-b1d51984195b.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c99e4f2da0ff9cf6b624-1080w-q80.webp",
         "caption": "独立官方系列指南第4幅：冬季温湿度与屏障背景、三组护理成分；真实展示本款400mL，不能转为治疗承诺。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2024-06-07/20240607103615SmBnkaRc8GkfENHi33bsXBpb5XdHkZwN.jpg",
@@ -7644,7 +7643,7 @@
         "height": 2667
       },
       {
-        "url": "/miban-official/amway/amway-official-5/mobile-64a977c3a10d.webp",
+        "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/c5fda65a2c01616aa782-1080w-q80.webp",
         "caption": "独立官方系列指南第5幅：洗澡越洗越干FAQ，适度清洁与充分保湿；本款含氨基酸表活，香皂植物皂基文字必须区分。",
         "kind": "poster",
         "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2024-06-07/20240607103615PnCnAkGj4zNpQ6maEYmzP7iGGtsdBfe8.jpg",
@@ -7767,7 +7766,7 @@
           "studyNote": "仅保留原稿已给条件，不补写研究方案。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-5/visual-v2/shea-scene.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6b10118ff2174dd3a063-480w-q80.webp",
               "caption": "原稿乳木果油视觉局部；未经变色、滤镜或证据改绘",
               "kind": "photo",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-12-08/202312082159057zeksmZGQJzeei7T7BJ633sXjNRdWSf2.jpg",
@@ -7808,7 +7807,7 @@
           "studyNote": "原脚注编号1、3照录，不补造中间编号或测试条件。",
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-5/visual-v2/barrier-scene.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/90123a0fb93f95cc7543-720w-q80.webp",
               "caption": "官方肩颈起泡护理场景局部，非新方法教学或新增实验图",
               "kind": "photo",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2023-12-08/20231208215905kW7w6YhmXY4cCK3ysFDD5cSDEb3w4teF.jpg",
@@ -7958,7 +7957,7 @@
           ],
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-5/visual-v2/ingredients-scene.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/8010874bd8cfe5bf985a-1080w-q80.webp",
               "caption": "官方选品指南的乳木果油与叶片视觉局部，正文采用手机自然排版",
               "kind": "photo",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2024-06-07/20240607103615wY4SfBfttXtAjDEQfsEnXGAFeE58R4ia.jpg",
@@ -8028,7 +8027,7 @@
           "steps": [],
           "photos": [
             {
-              "url": "/miban-official/amway/amway-official-5/visual-v2/bathing-scene.webp",
+              "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/eae1ec8576724adf92ca-1080w-q80.webp",
               "caption": "护理FAQ原图顶部油液与叶片装饰局部；非用量或使用教学图",
               "kind": "photo",
               "sourceUrl": "https://cc-cdn.amway.com.cn/ContentCenter/prod/assets/2024-06-07/20240607103615PnCnAkGj4zNpQ6maEYmzP7iGGtsdBfe8.jpg",

@@ -42,6 +42,8 @@ export type MibanProductSearchItem = {
   priceKeys: string[];
   priceCny: number | null;
   priceLabel: string;
+  /** 与价格同一行展示的销售单位，例如“盒”“罐”“瓶”。 */
+  unitLabel?: string;
   /** 商品列表角标（活动/上新/产地等）；搜索列表沿用原精选卡片的位置与样式。 */
   badge: string;
   image: string;
@@ -234,6 +236,7 @@ function buildSellableItem(product: LimitedProduct, sortOrder: number, collectio
       priceCny === null
         ? "价格待定"
         : `¥${formatPrice(priceCny)}${priceMax !== null && priceMax > priceCny ? " 起" : ""}`,
+    unitLabel: product.skus.find(sku => sku.active)?.unitLabel ?? product.skus[0]?.unitLabel,
     badge: product.card.badge,
     image: product.card.image || product.detail.productImage || product.skus[0]?.image || "",
     imageFit: "cover",
@@ -282,6 +285,7 @@ function buildMoutaiItem(): MibanProductSearchItem {
     priceKeys: priceKeysFor(1850),
     priceCny: 1850,
     priceLabel: "参考价 ¥1,850 起",
+    unitLabel: "瓶",
     badge: "",
     image: MOUTAI_SEARCH_IMAGE,
     imageFit: "cover",

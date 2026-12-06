@@ -178,11 +178,6 @@ export const WANGKA_BATCH3_CONTENT: Record<string, WangkaContent> = {
           "label": "Edenfood 官网 Hundemenü Bio-Forellenfilet 370g（同系列参考）",
           "url": "https://www.edenfood.de/Hundemenue-Bio-Forellenfilet-limited-edition-370g",
           "note": "仅用于参考开罐后冷藏 2–3 天的储存建议；该页为含米饭蔬菜的菜单，非本单品"
-        },
-        {
-          "label": "用户实拍照片",
-          "url": "file:///home/ubuntu/upload/IMG_0314.jpeg",
-          "note": "实物罐包装核对：370 g、Limited Edition、犬猫单一饲料、Glutenfrei、标签营养数值"
         }
       ],
       "sourceFinal": "Edenfood 官网（edenfood.de）产品页，2026-12-04 访问核对；未采用电商二手资料。",
@@ -3628,7 +3623,7 @@ export const WANGKA_BATCH3_CONTENT: Record<string, WangkaContent> = {
         },
         {
           "label": "Deserve 官网 · 产品包装背面图",
-          "url": "https://deservepetcare.com/wp-content/uploads/2026/10/deserve-freeze-dried-crocodile-35g-back-v2.webp",
+          "url": "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/wangka/51c2e1b8324389d14c5c81f7090308bf5ad69a4d-1080w-q82.webp",
           "note": "制造商 SIAM AGRI SUPPLY CO., LTD.（泰国龙仔厝府）、经销商 TASTY YUMMY BITE CO., LTD.（曼谷）、注册号 0109641158、条形码 8859710800101 与喂食表均读自此图。"
         },
         {

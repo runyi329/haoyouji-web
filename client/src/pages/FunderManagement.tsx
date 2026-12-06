@@ -2841,17 +2841,35 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       setCollateralEditMode(false); // 保存成功后切回只读态
       refetchOrders();
       trpcUtils.ledger.funderGetAssetOrders.invalidate({ ledgerId });
+      trpcUtils.ledger.financeGetOrders.invalidate({ ledgerId });
+      trpcUtils.ledger.funderAdminGetOrderViews.invalidate({ ledgerId });
       trpcUtils.ledger.funderGetSharedCollateralPool.invalidate();
+      void walletCollateralBalancesQuery.refetch();
+      void walletCollateralContributorsQuery.refetch();
     },
     onError: (err) => toast.error(err.message),
   });
   const saveWalletCollateralMutation = trpc.ledger.funderSaveWalletCollateral.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       toast.success('钱包担保已冻结并保存');
       setWalletCollateralEditMode(false);
       walletCollateralHydrationRef.current = '';
+      // 服务端已按 variables.assets 完成冻结。立即用本次保存值更新表单，
+      // 防止随后一次手工担保保存带着旧的 96 覆盖刚冻结的 97.3473。
+      setCollateralAssets((previous) => [
+        ...previous.filter((asset) => !isWalletCollateralAsset(asset)),
+        ...variables.assets.map((asset) => ({
+          coin: asset.coin,
+          qty: asset.qty,
+          source: 'wallet' as const,
+          note: '钱包担保冻结',
+        })),
+      ]);
+      setWalletCollateralInputDrafts({});
       refetchOrders();
       trpcUtils.ledger.funderGetAssetOrders.invalidate({ ledgerId });
+      trpcUtils.ledger.financeGetOrders.invalidate({ ledgerId });
+      trpcUtils.ledger.funderAdminGetOrderViews.invalidate({ ledgerId });
       trpcUtils.ledger.funderGetSharedCollateralPool.invalidate();
       void walletCollateralBalancesQuery.refetch();
       void walletCollateralContributorsQuery.refetch();

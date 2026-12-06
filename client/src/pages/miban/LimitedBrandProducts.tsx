@@ -4,7 +4,7 @@ import { MIBAN_D09_OPERATING_SPACE_ID } from "@shared/miban-architecture-d09-cha
 import { MibanImage } from "./MibanImage";
 import { useMemo } from "react";
 import { Link, useLocation } from "wouter";
-import { ArrowLeft, ChevronRight, PackageOpen } from "lucide-react";
+import { ArrowLeft, PackageOpen } from "lucide-react";
 import {
   type LimitedProduct,
 } from "../../../../shared/miban-limited-products";
@@ -22,8 +22,7 @@ import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife
 import { prioritizeHerbalifeSkinProducts } from "../../../../shared/miban-herbalife-skin";
 import { useMibanProductAttention } from "./useMibanProductAttention";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
-import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
-import { MibanDetailLink } from "./MibanDetailLink";
+import { MibanStandardProductCard } from "./MibanStandardProductCard";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -49,7 +48,6 @@ export default function LimitedBrandProducts() {
   const channel = useMibanChannelD09(`${MIBAN_D09_OPERATING_SPACE_ID}:brand:${brandSlug}`);
   const collection = getMibanLimitedCollection(brandSlug);
   const country = getMibanCountryCollection(brandSlug);
-  const useFreshChannelCard = brandSlug === "jianghai" || brandSlug === "guangxi";
   const collectionsQuery = useMibanLimitedCollections();
   const productAttention = useMibanProductAttention();
   const afGiftBadge = useMibanAfGiftBadge();
@@ -151,106 +149,22 @@ export default function LimitedBrandProducts() {
               const isDraftPreview = product.status === "draft";
               const isOffShelf = canPreviewInactive && (categoryOffShelf || product.status !== "on_sale" || product.skus.every(item => !item.active || availabilityBySku.get(`${product.key}:${item.id}`)?.isOffShelf === true));
               const hasInactiveSku = canPreviewInactive && !isOffShelf && product.skus.some(item => !item.active || availabilityBySku.get(`${product.key}:${item.id}`)?.isOffShelf === true);
+              const showEthBadge = afGiftBadge.enabled && afGiftBadge.hasAnyProductSku(product.key);
               const priceU = sku ? cnyToU(sku.priceCny, usdtCnyRate) : null;
-              // 图片按钮自适应融合方案：佗鹊堂商品使用为4:5图槽制作的静物图；
-              // 右侧文字、金额与按钮采用独立栅格，不在不同手机宽度下争抢同一行。
-              const useAdaptiveProductCard =
-                brandSlug === "tuoquetang" || brandSlug === "lingchuang";
-              const useBlendedWineCard = brandSlug === "spain";
-              if (useFreshChannelCard) {
-                const freshPrices = Array.from(new Set(
-                  product.skus.filter(item => item.active).map(item => item.priceCny),
-                ));
-                const freshSamePrice = freshPrices.length === 1;
-                const freshNet = sku?.netContentText.split("/")[0]?.trim() || sku?.unitLabel || "";
-                const detailHref = product.detailPath
-                  ?? `/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`;
-                return (
-                  <MibanDetailLink
-                    key={product.key}
-                    data-product-key={product.key}
-                    href={detailHref}
-                    onClick={() => productAttention.record(product.key)}
-                    className="relative isolate block overflow-hidden rounded-[20px] border bg-white shadow-[0_6px_16px_rgba(0,0,0,0.05)] active:scale-[0.99]"
-                    style={{ borderColor: theme.border }}
-                  >
-                    {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
-                    <article className="grid h-[165px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
-                      <div
-                        className="relative min-w-0 overflow-hidden"
-                        style={{ background: product.card.theme.background }}
-                      >
-                        <MibanImage
-                          variant="thumbnail"
-                          priority={imageIndex === 0}
-                          src={product.card.image || sku?.image || product.detail.productImage}
-                          alt={product.card.title}
-                          className="h-full w-full object-cover object-center"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-y-0 right-0 w-10"
-                          style={{ background: "linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.62) 58%,#FFFFFF 100%)" }}
-                        />
-                        <span
-                          className="absolute left-0 top-3 z-10 rounded-r-full px-2.5 py-1 text-[9px] font-bold text-white"
-                          style={{ background: product.card.theme.accent }}
-                        >
-                          {product.card.badge}
-                        </span>
-                      </div>
+              const image = product.card.image || sku?.image || product.detail.productImage;
+              const activePrices = Array.from(new Set(
+                product.skus.filter(item => item.active).map(item => item.priceCny),
+              ));
+              const priceSuffix = activePrices.length > 1 ? "起" : undefined;
+              const priceSecondary = sku
+                ? `≈ ¥${sku.priceCny.toFixed(2)} / ${sku.unitLabel}`
+                : undefined;
+              const statusAside = isOffShelf
+                ? <LimitedOffShelfBadge />
+                : hasInactiveSku
+                  ? "部分规格已下架"
+                  : undefined;
 
-                      <div className="flex min-w-0 flex-col justify-between px-3.5 py-3 max-[360px]:px-2.5">
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold" style={{ color: theme.primary }}>
-                            {product.category}
-                          </span>
-                          <h2
-                            className="mt-1 truncate text-[16px] font-extrabold leading-5"
-                            style={{ color: theme.navy }}
-                          >
-                            {product.card.title}
-                          </h2>
-                          <p
-                            className="mt-1 line-clamp-2 text-[11px] leading-4"
-                            style={{ color: theme.muted }}
-                          >
-                            {product.card.subtitle}
-                          </p>
-                          <span
-                            className="mt-2 inline-flex max-w-full truncate rounded-full px-2 py-0.5 text-[9px] font-medium"
-                            style={{ color: theme.primary, background: theme.surfaceMuted }}
-                          >
-                            {product.card.highlights[0]}
-                          </span>
-                        </div>
-
-                        <div className="mt-2 flex items-end justify-between gap-2">
-                          <div className="min-w-0 tabular-nums leading-none" style={{ color: theme.price }}>
-                            <div className="flex items-baseline gap-0.5 whitespace-nowrap">
-                              <span className="text-[12px] font-bold">¥</span>
-                              <span className="text-[23px] font-extrabold tracking-[-0.04em]">
-                                {sku ? sku.priceCny.toFixed(0) : "--"}
-                              </span>
-                              <span className="text-[9px] font-medium opacity-70">/{freshNet}</span>
-                            </div>
-                            <div className="mt-1 text-[9px] text-gray-500">
-                              {freshSamePrice ? "三种规格同价" : "不同规格不同价"}
-                            </div>
-                          </div>
-                          <span
-                            aria-hidden="true"
-                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white"
-                            style={{ background: "#C6A15B" }}
-                          >
-                            <ChevronRight className="h-4 w-4" strokeWidth={2.5} />
-                          </span>
-                        </div>
-                      </div>
-                    </article>
-                  </MibanDetailLink>
-                );
-              }
               if (brandSlug === "herbalife") {
                 const showActivityBadge = !isOffShelf && afGiftBadge.enabled && afGiftBadge.hasProduct(product.key);
                 return (
@@ -266,142 +180,53 @@ export default function LimitedBrandProducts() {
                         sku={sku}
                         priceU={priceU}
                         priority={imageIndex === 0}
+                        compact
                         isOffShelf={isOffShelf}
                         isDraftPreview={isDraftPreview}
                         activityBadge={showActivityBadge}
                         availabilityNotice={isOffShelf ? <LimitedOffShelfBadge /> : hasInactiveSku ? "部分规格已下架" : undefined}
                         renderImage={props => <MibanImage {...props} variant="thumbnail" priority={imageIndex === 0} />}
                       />
-                      {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
+                      {isOffShelf && <LimitedOffShelfGradient grayscaleSide="right" />}
                     </Link>
                   </div>
                 );
               }
-              // 火腿使用专用竖构图，完整居中显示；不能沿用横向红酒的裁切。
-              const useCenteredHamCard = product.brand === "西班牙" && product.checkoutGroupKey === "spain-ham";
               return (
                 <Link
                   key={product.key}
                   data-product-key={product.key}
                   href={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
                   onClick={() => productAttention.record(product.key)}
-                  className="relative isolate block overflow-hidden rounded-[20px] border bg-white shadow-[0_6px_16px_rgba(0,0,0,0.05)] active:scale-[0.99]"
-                  style={{ borderColor: theme.border }}
+                  className="block active:scale-[0.99]"
                 >
-                  {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
-                  <article className="grid h-[165px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
-                    <div
-                      className="relative flex min-w-0 items-center justify-center overflow-hidden"
-                      style={{ background: useCenteredHamCard ? "#F4EAD8" : useBlendedWineCard ? "#FFFFFF" : product.card.theme.background }}
-                    >
-                      {!useBlendedWineCard && <div
-                        className="absolute left-0 top-3 z-10 rounded-r-full px-2.5 py-1 text-[9px] font-bold text-white"
-                        style={{ background: product.card.theme.accent }}
-                      >
-                        {product.card.badge}
-                      </div>}
-                      <MibanProductActivityBadge
-                        productKey={product.key}
-                        skuId={sku?.id}
-                        imageUrl={product.card.image || sku?.image || product.detail.productImage}
-                        size={64}
-                        reservedCorners={!useBlendedWineCard && product.card.badge ? ["top-left"] : []}
-                      />
-                      <MibanImage variant="thumbnail" priority={imageIndex === 0}
-                        src={product.card.image || sku?.image || product.detail.productImage}
-                        alt={product.card.title}
-                        className={`h-full w-full ${useCenteredHamCard ? "object-contain object-center" : useAdaptiveProductCard || useBlendedWineCard ? "object-cover object-center" : "object-contain p-3"}`}
-                      />
-                      {useBlendedWineCard && (
-                        <div
-                          aria-hidden="true"
-                          data-testid="spain-list-image-blend"
-                          className="pointer-events-none absolute inset-0"
-                          style={{ background: useCenteredHamCard
-                            ? "linear-gradient(90deg,rgba(255,255,255,0) 92%,#FFFFFF 100%)"
-                            : product.key === "spain-marthu"
-                            ? "linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,0) 18%,rgba(255,255,255,0) 80%,#FFFFFF 100%),linear-gradient(90deg,rgba(255,255,255,0) 76%,#FFFFFF 100%)"
-                            : "linear-gradient(180deg,rgba(255,255,255,0.35) 0%,rgba(255,255,255,0) 6%,rgba(255,255,255,0) 94%,rgba(255,255,255,0.35) 100%),linear-gradient(90deg,rgba(255,255,255,0) 76%,#FFFFFF 100%)" }}
-                        />
-                      )}
-                      {useAdaptiveProductCard && (
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/20 to-transparent" />
-                      )}
-                    </div>
-
-                    <div className="flex min-w-0 flex-col justify-between px-3.5 py-3 max-[360px]:px-2.5">
-                      <div>
-                        <span
-                          className="text-[10px] font-bold"
-                          style={{ color: theme.primary }}
-                        >
-                          {product.category}
-                        </span>
-                        {isOffShelf && <LimitedOffShelfBadge className="ml-2" />}
-                        {hasInactiveSku && <span className="ml-2 text-[10px] text-gray-500">部分规格已下架</span>}
-                        <h2
-                          className="mt-1 line-clamp-1 text-[16px] font-extrabold leading-5"
-                          style={{ color: theme.navy }}
-                        >
-                          {product.card.title}
-                        </h2>
-                        <p
-                          className="mt-1 line-clamp-2 text-[11px] leading-4"
-                          style={{ color: theme.muted }}
-                        >
-                          {product.card.subtitle}
-                        </p>
-                        <span
-                          className="mt-2 inline-flex max-w-full truncate rounded-full px-2 py-0.5 text-[9px] font-medium"
-                          style={{
-                            color: theme.primary,
-                            background: theme.surfaceMuted,
-                          }}
-                        >
-                          {product.card.highlights[0]}
-                        </span>
-                      </div>
-
-                      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-                        <div
-                          className="min-w-0 tabular-nums leading-none"
-                          style={{ color: theme.price }}
-                        >
-                          <div className="flex items-baseline gap-0.5 whitespace-nowrap">
-                            <span className="text-[20px] font-extrabold tracking-[-0.04em]">
-                              {priceU === null ? "--" : priceU.toFixed(2)}
-                            </span>
-                            <span className="text-[9px] font-bold tracking-normal">
-                              USDT
-                            </span>
-                            {sku && (
-                              <span className="ml-0.5 text-[9px] font-medium opacity-70">
-                                /{sku.unitLabel}
-                              </span>
-                            )}
-                          </div>
-                          {sku && (
-                            <div className="mt-1 text-[10px] text-gray-400">
-                              ≈ ¥{sku.priceCny.toFixed(2)}
-                            </div>
-                          )}
-                        </div>
-                        <span
-                          className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[10px] font-bold max-[360px]:px-2"
-                          style={{
-                            color: theme.primary,
-                            background: theme.surfaceMuted,
-                          }}
-                        >
-                          {isOffShelf ? "查看" : isDraftPreview ? "资料预览" : "购买"}
-                          <ChevronRight
-                            className="h-3.5 w-3.5"
-                            strokeWidth={2.4}
-                          />
-                        </span>
-                      </div>
-                    </div>
-                  </article>
+                  <MibanStandardProductCard
+                    title={product.card.title}
+                    subtitle={product.card.subtitle}
+                    badge={product.card.badge || product.category}
+                    image={image}
+                    imageAlt={product.card.title}
+                    priority={imageIndex === 0}
+                    imageFit={brandSlug === "spain" ? "cover" : "contain"}
+                    theme={{
+                      background: theme.surfaceMuted,
+                      border: theme.border,
+                      accent: theme.primary,
+                      title: theme.navy,
+                      muted: theme.muted,
+                      price: theme.price,
+                    }}
+                    pricePrimary={priceU === null ? "--" : priceU.toFixed(2)}
+                    priceSuffix={priceSuffix}
+                    priceSecondary={priceSecondary}
+                    topAside={statusAside}
+                    ctaLabel={isOffShelf ? undefined : isDraftPreview ? "预览" : "购买"}
+                    activityProductKey={product.key}
+                    activitySkuId={sku?.id}
+                    showActivityBadge={showEthBadge}
+                    overlay={isOffShelf ? <LimitedOffShelfGradient grayscaleSide="right" /> : undefined}
+                    blendTestId={brandSlug === "spain" ? "spain-list-image-blend" : undefined}
+                  />
                 </Link>
               );
             })}

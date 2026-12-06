@@ -13,6 +13,8 @@ export function D35ReadStatus({ query, label, empty = false, valid = true, quiet
   const state = getD35ReadState(query, empty, valid);
   const failed = state.kind === "failed" || state.kind === "stale";
   if (quiet && !failed) return null;
+  // 正常读取/刷新/空数据均静默；只保留失败与加载中的必要提示。
+  if (!failed && state.kind !== "loading") return null;
   return <div className="my-2 min-w-0 space-y-1 text-xs leading-5" style={{ color: "inherit" }}
     role={failed ? "alert" : "status"} aria-live={failed ? "assertive" : "polite"}
     aria-atomic="true" aria-busy={state.kind === "loading" || state.kind === "refreshing"}>

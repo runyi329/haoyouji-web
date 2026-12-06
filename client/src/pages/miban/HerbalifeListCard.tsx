@@ -7,9 +7,10 @@ import { getMibanImageSource } from "./MibanImage";
 
 /** Shared verbatim by the storefront and script-free preview. No filters touch the product. */
 export const HERBALIFE_LIST_CARD_CSS = `
-.hfl-link{display:block;position:relative;isolation:isolate;overflow:hidden;border-radius:8px;text-decoration:none;color:inherit}
-.hfl-card{position:relative;isolation:isolate;box-sizing:border-box;height:204px;overflow:hidden;border:1px solid #e7eddf;border-radius:8px;background:#f4f7ec;font-family:inherit}
+.hfl-link{display:block;position:relative;isolation:isolate;overflow:hidden;border-radius:14px;text-decoration:none;color:inherit}
+.hfl-card{position:relative;isolation:isolate;box-sizing:border-box;height:165px;overflow:hidden;border:1px solid #e3ebd8;border-radius:14px;background:#f4f7ec;box-shadow:0 4px 14px rgba(47,62,62,.055);font-family:inherit}
 .hfl-picture{position:absolute;right:0;top:0;width:44%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:10px 8px 10px 0}
+.hfl-blur{position:absolute;inset:-14%;z-index:0;background-size:cover;background-position:center;filter:blur(20px) saturate(.82);opacity:.16;transform:scale(1.12);pointer-events:none}
 .hfl-product-frame{position:relative;z-index:1;overflow:hidden;flex:none;max-width:100%}
 .hfl-pack-stage{position:relative;isolation:isolate;flex:none;max-width:100%;z-index:1}
 .hfl-natural-shadow{position:absolute;display:block;inset:0;z-index:0;pointer-events:none;clip-path:inset(calc(100% - 9px) -8px -7px -8px)}
@@ -17,21 +18,24 @@ export const HERBALIFE_LIST_CARD_CSS = `
 .hfl-shadow-cast{opacity:.14;filter:brightness(0) blur(1.1px);transform:translate(1.5px,1.1px)}
 .hfl-shadow-contact{opacity:.30;filter:brightness(0) blur(.4px);transform:translate(.2px,.45px)}
 .hfl-picture img{display:block;box-sizing:border-box;max-width:none;object-fit:contain;object-position:center;filter:none;mix-blend-mode:normal;opacity:1}
-.hfl-edge{pointer-events:none;position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,#f4f7ec 0%,transparent 4%,transparent 97%,#f4f7ec 100%),linear-gradient(180deg,#f4f7ec 0%,transparent 3%,transparent 97%,#f4f7ec 100%)}
-.hfl-copy{position:relative;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;width:58%;height:100%;padding:12px 0 12px 12px;z-index:1}
-.hfl-badge{display:block;align-self:flex-start;box-sizing:border-box;max-width:100%;padding:2px 7px;border:1px solid #d7e5c7;border-radius:4px;background:#e8f0df;color:#426c2c;font-size:10px;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hfl-edge{pointer-events:none;position:absolute;inset:0;z-index:2;background:linear-gradient(90deg,#f4f7ec 0%,rgba(244,247,236,.74) 8%,rgba(244,247,236,0) 30%),linear-gradient(180deg,#f4f7ec 0%,rgba(244,247,236,0) 6%,rgba(244,247,236,0) 94%,#f4f7ec 100%)}
+.hfl-copy{position:relative;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;width:58%;height:100%;padding:10px 0 10px 12px;z-index:3}
+.hfl-badge{display:block;align-self:flex-start;box-sizing:border-box;max-width:100%;padding:1px 6px;border:1px solid rgba(0,0,0,.055);border-radius:4px;background:rgba(255,255,255,.58);color:#426c2c;font-size:9px;font-weight:600;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hfl-candidate{font-size:8px;line-height:0;vertical-align:super;margin-left:2px}
-.hfl-title{margin:5px 0 4px;color:#192a1c;font-size:16px;font-weight:800;line-height:21px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.hfl-subtitle{margin:0;color:#69766a;font-size:11px;line-height:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hfl-title{margin:4px 0 2px;color:#192a1c;font-size:15px;font-weight:800;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hfl-subtitle{margin:0;color:#69766a;font-size:10px;line-height:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .hfl-bottom{margin-top:12px;padding-top:0}
-.hfl-price{color:#427b2d;font-size:22px;font-weight:800;line-height:25px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.hfl-price small{font-size:10px;font-weight:700;letter-spacing:0}
-.hfl-cny{color:#7c867a;font-size:11px;line-height:16px;margin-top:1px;font-variant-numeric:tabular-nums}
+.hfl-bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:4px;margin-top:5px}
+.hfl-price-wrap{min-width:0}
+.hfl-price{color:#427b2d;font-size:19px;font-weight:800;line-height:22px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hfl-price small{font-size:9px;font-weight:700;letter-spacing:0}
+.hfl-cny{color:#7c867a;font-size:10px;line-height:14px;margin-top:0;font-variant-numeric:tabular-nums}
+.hfl-buy{flex:none;padding:3px 7px;border:1px solid rgba(0,0,0,.05);border-radius:999px;background:rgba(255,255,255,.62);color:#426c2c;font-size:9px;font-weight:700;line-height:12px;white-space:nowrap}
 .hfl-state{font-size:10px;color:#74806d;line-height:15px}
-@media(max-width:360px){.hfl-card{height:204px}.hfl-copy{width:59%;padding-left:10px}.hfl-title{font-size:15px}.hfl-picture{width:42%}}
+@media(max-width:360px){.hfl-card{height:165px}.hfl-copy{width:59%;padding-left:10px}.hfl-title{font-size:14px;line-height:18px}.hfl-picture{width:42%}}
 .hfl-card.hfl-card--compact{height:165px}
-.hfl-card--compact .hfl-picture{padding:8px 8px 8px 0}
-.hfl-card--compact .hfl-copy{width:60%;padding:8px 0 8px 10px}
+.hfl-card--compact .hfl-picture{padding:10px 8px 10px 0}
+.hfl-card--compact .hfl-copy{width:58%;padding:10px 0 10px 12px}
 .hfl-card--compact .hfl-badge{font-size:9px;line-height:14px;padding:1px 6px}
 .hfl-card--compact .hfl-title{margin:3px 0 2px;font-size:15px;line-height:19px}
 .hfl-card--compact .hfl-subtitle{font-size:10px;line-height:14px}
@@ -95,12 +99,19 @@ export function HerbalifeListCard({
   return (
     <article className={`hfl-card${compact ? " hfl-card--compact" : ""}`} data-testid="herbalife-green-card">
       <div className="hfl-picture" data-testid="herbalife-fixed-image">
+        <div
+          className="hfl-blur"
+          aria-hidden="true"
+          style={{ backgroundImage: `url("${getMibanImageSource(imageProps.src, "thumbnail")}")` }}
+        />
         {activityBadge && (
           <MibanProductActivityBadge
             productKey={product.key}
             skuId={sku?.id}
             imageUrl={imageProps.src}
             size={64}
+            corner="top-right"
+            matchAnySku
           />
         )}
         {hasSoftGrounding ? <div className="hfl-pack-stage" style={{ width: frameStyle.width }} data-testid="herbalife-soft-grounding">
@@ -118,8 +129,11 @@ export function HerbalifeListCard({
         <p className="hfl-subtitle">{product.card.subtitle}</p>
         {availabilityNotice && <div className="hfl-state">{availabilityNotice}</div>}
         <div className="hfl-bottom">
-          <div className="hfl-price">{priceU === null ? "--" : priceU.toFixed(2)} <small>USDT</small></div>
-          {sku && <div className="hfl-cny">≈ ¥{sku.priceCny.toFixed(2)}</div>}
+          <div className="hfl-price-wrap">
+            <div className="hfl-price">{priceU === null ? "--" : priceU.toFixed(2)} <small>USDT</small></div>
+            {sku && <div className="hfl-cny">≈ ¥{sku.priceCny.toFixed(2)} / {sku.unitLabel}</div>}
+          </div>
+          {!availabilityNotice && <span className="hfl-buy">购买 ›</span>}
         </div>
       </div>
     </article>

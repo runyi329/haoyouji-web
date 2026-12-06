@@ -1,0 +1,235 @@
+.msp-card {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  height: 165px;
+  overflow: hidden;
+  border: 1px solid var(--msp-bd);
+  border-radius: 14px;
+  background: var(--msp-bg);
+  box-shadow: 0 4px 14px rgba(47, 62, 62, 0.055);
+}
+
+.msp-media {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44%;
+  overflow: hidden;
+  background: var(--msp-bg);
+}
+
+.msp-media-blur {
+  position: absolute;
+  inset: -14%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(18px) saturate(0.86);
+  opacity: 0.34;
+  transform: scale(1.12);
+}
+
+.msp-media-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+.msp-media-stage--cover {
+  padding: 0;
+}
+
+.msp-media-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  filter: drop-shadow(0 7px 7px rgba(30, 30, 20, 0.15));
+}
+
+.msp-media-image--cover {
+  padding: 0;
+  object-fit: cover;
+  filter: none;
+}
+
+.msp-media-ground {
+  position: absolute;
+  right: 5%;
+  bottom: 9px;
+  left: 13%;
+  height: 18px;
+  background: radial-gradient(ellipse at center, rgba(35, 30, 20, 0.18), rgba(35, 30, 20, 0) 70%);
+  filter: blur(5px);
+}
+
+.msp-media-blend {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--msp-bg) 0%, rgba(255, 255, 255, 0) 30%);
+  background: linear-gradient(
+    90deg,
+    var(--msp-bg) 0%,
+    color-mix(in srgb, var(--msp-bg) 74%, transparent) 8%,
+    transparent 30%
+  );
+}
+
+.msp-copy {
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 58%;
+  height: 100%;
+  padding: 10px 0 10px 12px;
+}
+
+.msp-head {
+  display: flex;
+  min-width: 0;
+  min-height: 16px;
+  align-items: center;
+  gap: 6px;
+}
+
+.msp-pill {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 6px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.055);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--msp-ac);
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.msp-aside {
+  flex: none;
+  margin-left: auto;
+  max-width: 48%;
+  color: var(--msp-mu);
+  font-size: 8px;
+  line-height: 14px;
+  text-align: right;
+}
+
+.msp-title {
+  display: -webkit-box;
+  margin: 4px 0 2px;
+  overflow: hidden;
+  color: var(--msp-tc);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 19px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.msp-subtitle {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--msp-mu);
+  font-size: 10px;
+  line-height: 14px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.msp-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.msp-price-wrap {
+  min-width: 0;
+}
+
+.msp-price {
+  overflow: hidden;
+  color: var(--msp-pr);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.msp-price small {
+  margin-left: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.msp-price-suffix {
+  margin-left: 1px;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.msp-cny {
+  margin-top: 0;
+  overflow: hidden;
+  color: var(--msp-mu);
+  font-size: 10px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.msp-cta {
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--msp-ac);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+  .msp-media {
+    width: 42%;
+  }
+
+  .msp-copy {
+    width: 59%;
+    padding-left: 10px;
+  }
+
+  .msp-title {
+    font-size: 14px;
+    line-height: 18px;
+  }
+
+  .msp-price {
+    font-size: 18px;
+    line-height: 21px;
+  }
+}

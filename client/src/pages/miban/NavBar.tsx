@@ -94,7 +94,7 @@ const tabItems = [
   { href: "/p/proj_hzxm2t/my-orders", label: "我的", icon: User },
 ];
 
-const MIBAN_LOGO = "/icons/versions/miban-96.webp";
+const MIBAN_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/0a78827be66e4a371f1dfc22b0e70bf13048d1c1-96w-q94.webp";
 
 // ─── Logo + 版本切换 ─────────────────────────────────────────────────────────
 function LogoWithVersionSwitch() {

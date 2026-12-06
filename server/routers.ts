@@ -28472,7 +28472,13 @@ ${klinesSummary}
         counterparty: z.string().optional(),
         collateralCoin: z.string().optional(),
         collateralQty: z.string().optional(),
-        collateralAssets: z.array(z.object({ coin: z.string(), qty: z.string(), note: z.string().optional() })).optional(),
+        collateralAssets: z.array(z.object({
+          coin: z.string(),
+          qty: z.string(),
+          note: z.string().optional(),
+          // 保留钱包冻结来源，避免后台普通编辑保存后只剩 note 标记。
+          source: z.string().optional(),
+        })).optional(),
         lentOutAssets: z.array(z.object({ coin: z.string(), qty: z.string() })).optional(),
         financeType: z.enum(['保本分成', '自负盈亏']).optional(),
         showProfitShare: z.boolean().optional(),
@@ -28522,9 +28528,12 @@ ${klinesSummary}
         await db.execute(`ALTER TABLE ledger_orders ADD COLUMN IF NOT EXISTS frontend_placement VARCHAR(16) DEFAULT NULL`).catch(() => {});
         await db.execute(`ALTER TABLE ledger_orders ADD COLUMN IF NOT EXISTS contract_interest_end_date DATE DEFAULT NULL`).catch(() => {});
         const existingOrderRows = await db.execute(
-          sql`SELECT display_config, principal_lent_out, asset_type, interest_start_date FROM ledger_orders WHERE id = ${input.id} AND ledger_id = ${input.ledgerId} LIMIT 1`
+          sql`SELECT display_config, principal_lent_out, asset_type, interest_start_date, user_id, status, collateral_assets FROM ledger_orders WHERE id = ${input.id} AND ledger_id = ${input.ledgerId} LIMIT 1`
         ) as any;
-        const existingOrder = (existingOrderRows[0]?.[0] ?? existingOrderRows[0]) as any;
+        const existingOrder = (Array.isArray(existingOrderRows?.[0]) ? existingOrderRows[0][0] : existingOrderRows?.[0]) as any;
+        if (!existingOrder) {
+          throw new TRPCError({ code: 'NOT_FOUND', message: '订单不存在或已删除，未执行钱包担保同步' });
+        }
         const effectiveAssetType = input.assetType !== undefined ? input.assetType : existingOrder?.asset_type;
         const effectiveDisplayConfig = input.displayConfig !== undefined ? input.displayConfig : existingOrder?.display_config;
         const normalizedEffectiveDisplayConfig = normalizeFunderCollateralRiskFormulaDisplayConfig(effectiveDisplayConfig, input.ledgerId, effectiveAssetType, { rejectInvalid: input.displayConfig !== undefined });
@@ -28585,6 +28594,58 @@ ${klinesSummary}
         // 特殊处理 collateralAssets（JSON 序列化）
         // 判断是否正在清空担保物（collateralAssets 为空数组）
         const isClearingCollateral = input.collateralAssets !== undefined && input.collateralAssets.length === 0;
+        // 钱包担保冻结行的真实台账不在 collateral_assets，而在 ai_wallet_asset_collateral_locks /
+        // ai_wallet_project_holds。后台普通编辑表单过去只改登记 JSON，导致列表仍按旧冻结台账
+        // 显示（例如登记 97、实际冻结 58）。这里按币种识别钱包冻结行，与真实冻结台账
+        // 不一致时在同一事务内同步；手工担保行不受影响。
+        const isWalletCollateralAsset = (asset: any) =>
+          asset?.source === 'wallet' || String(asset?.note || '').trim().startsWith('钱包担保冻结');
+        const normalizeWalletCollateralQty = (value: unknown) => {
+          const text = String(value ?? '').trim();
+          if (!/^\d+(?:\.\d+)?$/.test(text)) return text;
+          const [integerPart, fractionalPart = ''] = text.split('.');
+          const normalizedInteger = integerPart.replace(/^0+(?=\d)/, '') || '0';
+          const normalizedFraction = fractionalPart.replace(/0+$/, '');
+          return normalizedFraction ? `${normalizedInteger}.${normalizedFraction}` : normalizedInteger;
+        };
+        const parseCollateralAssets = (raw: any): any[] => {
+          try {
+            if (Array.isArray(raw)) return raw;
+            if (Buffer.isBuffer(raw)) return JSON.parse(raw.toString('utf8'));
+            if (typeof raw === 'string') return JSON.parse(raw || '[]');
+          } catch {}
+          return [];
+        };
+        const walletCollateralSignature = (assets: any[]) => assets
+          .filter(isWalletCollateralAsset)
+          .map((asset: any) => ({
+            coin: String(asset?.coin || '').trim().toUpperCase(),
+            qty: normalizeWalletCollateralQty(asset?.qty),
+          }))
+          .filter((asset) => asset.coin && asset.qty !== '' && asset.qty !== '0')
+          .sort((left, right) => left.coin.localeCompare(right.coin));
+        const previousCollateralAssets = parseCollateralAssets(existingOrder?.collateral_assets);
+        const nextCollateralAssets = input.collateralAssets !== undefined ? input.collateralAssets : previousCollateralAssets;
+        const previousWalletCollateral = walletCollateralSignature(previousCollateralAssets);
+        const nextWalletCollateral = walletCollateralSignature(nextCollateralAssets);
+        // 只有本次明确提交 collateralAssets 时才校验；普通字段编辑不应被历史脏数据误拦。
+        if (input.collateralAssets !== undefined) {
+          const invalidWalletCollateral = nextCollateralAssets
+            .filter(isWalletCollateralAsset)
+            .filter((asset: any) => {
+              const qty = String(asset?.qty ?? '').trim();
+              return !/^\d+(?:\.\d+)?$/.test(qty) || Number(qty) <= 0;
+            });
+          if (invalidWalletCollateral.length > 0) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: '钱包担保数量必须大于 0；如需解除冻结，请直接删除该钱包担保行' });
+          }
+          const duplicateWalletCoins = nextWalletCollateral
+            .filter((asset, index, list) => list.findIndex((other) => other.coin === asset.coin) !== index)
+            .map((asset) => asset.coin);
+          if (duplicateWalletCoins.length > 0) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: `钱包担保同一币种只能保留一条：${Array.from(new Set(duplicateWalletCoins)).join('、')}` });
+          }
+        }
         if (input.collateralAssets !== undefined) {
           updateCols.push('collateral_assets = ?');
           updateVals.push(input.collateralAssets && input.collateralAssets.length > 0 ? JSON.stringify(input.collateralAssets) : null);
@@ -28828,6 +28889,157 @@ ${klinesSummary}
           // 最后再追加，确保 JSON 快照永远不会错位绑定到 WHERE 中的数值列。
           updateVals.push(input.id, input.ledgerId);
           await conn.execute(`UPDATE ledger_orders SET ${updateCols.join(', ')} WHERE id = ? AND ledger_id = ?`, updateVals);
+          if (input.ledgerId === 52 && input.collateralAssets !== undefined) {
+            const effectiveOrderStatus = String(input.status ?? existingOrder?.status ?? '');
+            const previousOwnerId = Number(existingOrder?.user_id);
+            const effectiveOwnerId = Number(input.userId ?? existingOrder?.user_id);
+            if (effectiveOrderStatus === 'active') {
+              if (!Number.isInteger(effectiveOwnerId) || effectiveOwnerId <= 0) {
+                throw new TRPCError({ code: 'BAD_REQUEST', message: '钱包担保用户无效，无法同步冻结' });
+              }
+              // 以真实冻结台账为准判断是否需要同步，而不是只比较表单前后值。
+              // 这样即使登记 JSON 已经是 97、实际冻结仍是 58，管理员原值再保存一次
+              // 也会把冻结补到 97，避免“保存成功但卡片一直不变”。
+              const desiredMarketCollateral = nextWalletCollateral.filter((asset) => asset.coin !== 'CNY' && asset.coin !== 'USDT');
+              const desiredFundingCollateral = nextWalletCollateral.filter((asset) => asset.coin === 'CNY' || asset.coin === 'USDT');
+              const [actualMarketRows] = await conn.execute(
+                `SELECT asset_code, amount FROM ai_wallet_asset_collateral_locks
+                  WHERE ledger_id = 52 AND order_id = ? AND joint_segment_id = '__primary__'
+                    AND user_id = ? AND status = 'active'`,
+                [input.id, effectiveOwnerId],
+              ) as any;
+              const actualMarketCollateral = (Array.isArray(actualMarketRows) ? actualMarketRows : [])
+                .map((row: any) => ({
+                  coin: String(row.asset_code || '').trim().toUpperCase(),
+                  qty: normalizeWalletCollateralQty(row.amount),
+                }))
+                .filter((asset) => asset.coin && Number(asset.qty) > 0)
+                .sort((left, right) => left.coin.localeCompare(right.coin));
+              // 普通订单表单里的钱包行如果本次没有改动，不能拿旧快照去“覆盖”真实冻结；
+              // 只有真实冻结少于登记值时才自动补齐。否则管理员刚在“钱包担保”入口把
+              // 58 补到 97 后，随便保存一个备注就会被旧的 96 表单值反向释放。
+              const walletCollateralFormChanged = JSON.stringify(previousWalletCollateral) !== JSON.stringify(nextWalletCollateral);
+              const hasWalletTopUp = (desired: Array<{ coin: string; qty: string }>, actual: Array<{ coin: string; qty: string }>) => {
+                const actualByCoin = new Map(actual.map((asset) => [asset.coin, Number(asset.qty) || 0]));
+                return desired.some((asset) => Number(asset.qty) > (actualByCoin.get(asset.coin) || 0) + 1e-8);
+              };
+              const marketNeedsSync = walletCollateralFormChanged
+                ? JSON.stringify(desiredMarketCollateral) !== JSON.stringify(actualMarketCollateral)
+                : hasWalletTopUp(desiredMarketCollateral, actualMarketCollateral);
+              const [actualFundingRows] = await conn.execute(
+                `SELECT asset_code, SUM(amount - COALESCE(released_amount, 0)) AS amount
+                   FROM ai_wallet_project_holds
+                  WHERE ledger_id = 52 AND tag_name = ? AND user_id = ? AND status = 'active'
+                  GROUP BY asset_code`,
+                [`52号融资订单 #${input.id} 钱包担保`, effectiveOwnerId],
+              ) as any;
+              const actualFundingCollateral = (Array.isArray(actualFundingRows) ? actualFundingRows : [])
+                .map((row: any) => ({
+                  coin: String(row.asset_code || '').trim().toUpperCase(),
+                  qty: normalizeWalletCollateralQty(row.amount),
+                }))
+                .filter((asset) => asset.coin && Number(asset.qty) > 0)
+                .sort((left, right) => left.coin.localeCompare(right.coin));
+              const fundingNeedsSync = walletCollateralFormChanged
+                ? JSON.stringify(desiredFundingCollateral) !== JSON.stringify(actualFundingCollateral)
+                : hasWalletTopUp(desiredFundingCollateral, actualFundingCollateral);
+              const needsWalletSync = marketNeedsSync || fundingNeedsSync;
+              // 反向保护：真实台账里存在既不在本次登记、也不在历史登记中的钱包冻结。
+              // 这类“孤儿冻结”不能被普通表单顺手释放，必须让管理员从“钱包担保”入口
+              // 明确处理。按币种逐项判断，避免只因为登记了部分钱包行就漏掉其他冻结。
+              const nextWalletCoins = new Set(nextWalletCollateral.map((asset) => asset.coin));
+              const previousWalletCoins = new Set(previousWalletCollateral.map((asset) => asset.coin));
+              const orphanWalletCollateral = [...actualMarketCollateral, ...actualFundingCollateral]
+                .filter((asset) => Number(asset.qty) > 0 && !nextWalletCoins.has(asset.coin) && !previousWalletCoins.has(asset.coin));
+              if (needsWalletSync && orphanWalletCollateral.length > 0) {
+                throw new TRPCError({
+                  code: 'BAD_REQUEST',
+                  message: `该订单存在未登记的钱包冻结（${orphanWalletCollateral.map((asset) => `${asset.coin} ${asset.qty}`).join('、')}），请在“钱包担保”入口处理`,
+                });
+              }
+              // 只有确实需要动钱包冻结时，才禁止在同一次保存里更换拥有者；否则手工担保
+              // 订单或没有钱包冻结的订单也会被误拦。
+              if (needsWalletSync && input.userId !== undefined && Number(input.userId) !== previousOwnerId) {
+                throw new TRPCError({ code: 'BAD_REQUEST', message: '变更订单拥有者时不能同时修改钱包担保物，请先保存拥有者再单独调整钱包担保' });
+              }
+              if (needsWalletSync) {
+                const [ownerParticipantRows] = await conn.execute(
+                  `SELECT order_snapshot FROM ledger_order_participants
+                    WHERE order_id = ? AND ledger_id = 52 AND user_id = ? AND role <> 'inactive'
+                    LIMIT 1`,
+                  [input.id, effectiveOwnerId],
+                ) as any;
+                const ownerSnapshot = parseFunderParticipantSnapshot(
+                  (Array.isArray(ownerParticipantRows) ? ownerParticipantRows[0] : null)?.order_snapshot,
+                ) || {};
+                const ownerPersonalStatuses = [
+                  ownerSnapshot?.joint_order_primary_settlement?.status,
+                  ownerSnapshot?.status,
+                ].map((status) => String(status || '').toLowerCase());
+                if (ownerPersonalStatuses.some((status) => status === 'settled' || status === 'completed')) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: '该拥有者的个人订单已结清，不能通过主订单编辑重新冻结钱包担保' });
+                }
+              }
+              // 钱包冻结按拥有者分账。若该订单已有其他拥有者/参与者的冻结，普通表单无法判断
+              // 每一行属于谁，必须拒绝而不是把别人的担保挪到当前用户名下。
+              if (marketNeedsSync) {
+                const [lockOwnerRows] = await conn.execute(
+                  `SELECT DISTINCT user_id FROM ai_wallet_asset_collateral_locks
+                    WHERE ledger_id = 52 AND order_id = ? AND status = 'active'`,
+                  [input.id],
+                ) as any;
+                const otherLockOwnerIds = (Array.isArray(lockOwnerRows) ? lockOwnerRows : [])
+                  .map((row: any) => Number(row.user_id))
+                  .filter((userId: number) => Number.isInteger(userId) && userId > 0 && userId !== effectiveOwnerId);
+                if (otherLockOwnerIds.length > 0) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: '该订单存在其他用户的钱包担保，请在“钱包担保”入口按用户分别调整' });
+                }
+                await lockLedgerWalletUsersForUpdate(conn, [effectiveOwnerId]);
+                try {
+                  await dbMultiAssetWallet.syncWalletCollateralLocks({
+                    ledgerId: 52,
+                    orderId: input.id,
+                    userId: effectiveOwnerId,
+                    assets: desiredMarketCollateral.map((asset) => ({ coin: asset.coin, qty: asset.qty })),
+                    actorUserId: ctx.user.id,
+                    transaction: conn,
+                  });
+                } catch (error: any) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: error?.message || '钱包担保同步失败' });
+                }
+              }
+              if (fundingNeedsSync) {
+                const [holdOwnerRows] = await conn.execute(
+                  `SELECT DISTINCT user_id FROM ai_wallet_project_holds
+                    WHERE ledger_id = 52 AND status = 'active'
+                      AND amount > COALESCE(released_amount, 0)
+                      AND (tag_name = ? OR tag_name LIKE ?)`,
+                  [
+                    `52号融资订单 #${input.id} 钱包担保`,
+                    `52号融资订单 #${input.id} · 联合段 % 钱包担保`,
+                  ],
+                ) as any;
+                const otherHoldOwnerIds = (Array.isArray(holdOwnerRows) ? holdOwnerRows : [])
+                  .map((row: any) => Number(row.user_id))
+                  .filter((userId: number) => Number.isInteger(userId) && userId > 0 && userId !== effectiveOwnerId);
+                if (otherHoldOwnerIds.length > 0) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: '该订单存在其他用户的资金钱包担保，请在“钱包担保”入口按用户分别调整' });
+                }
+                await lockLedgerWalletUsersForUpdate(conn, [effectiveOwnerId]);
+                try {
+                  await syncLedger52FundingCollateralHolds({
+                    orderId: input.id,
+                    userId: effectiveOwnerId,
+                    assets: desiredFundingCollateral.map((asset) => ({ coin: asset.coin as 'CNY' | 'USDT', qty: asset.qty })),
+                    actorUserId: ctx.user.id,
+                    transaction: conn,
+                  });
+                } catch (error: any) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: error?.message || '资金钱包担保同步失败' });
+                }
+              }
+            }
+          }
           if (input.ledgerId === 52 && input.status === 'settled') {
             const prelockedUserIds = await lockLedger52FundingCollateralUsersForOrder(conn, input.id);
             await dbMultiAssetWallet.releaseWalletCollateralLocksForOrder({
@@ -28956,6 +29168,11 @@ ${klinesSummary}
                 );
               }
             }
+            await conn.commit();
+          }
+          // 没有参与者快照的订单也必须提交本次订单与钱包冻结变更；
+          // 否则 conn.end() 会回滚整个事务，出现“提示保存成功但数据没变”。
+          if (shouldSyncParticipantSnapshot && participantCount === 0) {
             await conn.commit();
           }
         } catch (e: any) {
