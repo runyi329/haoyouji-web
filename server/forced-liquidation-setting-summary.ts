@@ -1,8 +1,10 @@
 import { decryptValue, isEncrypted } from './encryption';
 import { calculateOrdinaryTagDownsideSeries, type OrdinaryTagDownsidePoint, type OrdinaryTagDownsideRule } from '../shared/ordinary-tag-downside';
-import { stockLotDownsideEffectiveAt, isStockLotDownsideAutoWaiting, isStockLotDownsideAutoRuleValid, type StockLotDownsideRule } from '../shared/stock-lot-downside';
+import { stockLotDownsideEffectiveAt, stockLotUpsideEffectiveAt, isStockLotDownsideAutoWaiting, isStockLotDownsideAutoRuleValid,
+  type StockLotDownsideRule, type StockLotUpsideRule } from '../shared/stock-lot-downside';
 import { portfolioCurrency, isCryptoPortfolioSymbol, isValidCryptoPortfolioQuantity } from '../shared/portfolio-instruments';
-import { chooseLatestStockQuote, forcedLiquidationLevelPercents, segmentedForcedLiquidationPriceDrop,
+import { chooseLatestStockQuote, forcedLiquidationLevelPercents, forcedLiquidationRiseLevelPercents,
+  segmentedForcedLiquidationPriceDrop, segmentedForcedLiquidationPriceRise,
   type ForcedLiquidationSettingDetail, type ForcedLiquidationStockQuote } from '../shared/forced-liquidation-display';
 import type { ForcedLiquidationSettingDetailInput } from './forced-liquidation-setting-detail';
 import { USDT_USD_PARITY_POLICY, USDT_USD_PARITY_RATE } from '../shared/usdt-usd-parity-policy';
@@ -46,6 +48,19 @@ export type ForcedLiquidationIneffectiveSummary = {
   /** Only validated conversion evidence; CNY passthrough and parent sums need no quote. */
   ineffectiveCnyFx?: ForcedLiquidationCnyFx;
   ineffectiveCnyPolicy?: typeof USDT_USD_PARITY_POLICY;
+};
+/** Independent take-profit list fields; never mixed into downside native/CNY aggregates. */
+export type ForcedLiquidationUpsideSummary = {
+  upsideIneffectiveFunds?: number | null;
+  upsideCurrency?: 'CNY' | 'USD' | 'USDT';
+  upsideNotice?: string | null;
+  upsideStatus?: 'ready' | 'pending' | 'no_data';
+  upsideCurrencies?: Array<'CNY' | 'USD' | 'USDT'>;
+  upsideFundsCny?: number | null;
+  upsideCnyStatus?: 'ready' | 'pending' | 'no_data';
+  upsideCnyNotice?: string | null;
+  upsideCnyFx?: ForcedLiquidationCnyFx;
+  upsideCnyPolicy?: typeof USDT_USD_PARITY_POLICY;
 };
 const nativeCurrency = (value: string): 'CNY' | 'USD' | 'USDT' | undefined =>
   value === 'CNY' || value === 'USD' || value === 'USDT' ? value : undefined;
@@ -101,6 +116,37 @@ export function forcedLiquidationDetailSummary(dto: ForcedLiquidationSettingDeta
     ineffectiveCurrency: nativeCurrency(dto.currency), ineffectiveNotice: dto.notice, ineffectiveStatus: dto.status,
     ...detailCnySummary(dto, fx, now) };
 }
+function upsideCnySummary(dto: ForcedLiquidationSettingDetail, fx: ForcedLiquidationCnyFx | null,
+  now: number): ForcedLiquidationUpsideSummary {
+  const pending = (notice: string): ForcedLiquidationUpsideSummary => ({ upsideFundsCny: null,
+    upsideCnyStatus: 'pending', upsideCnyNotice: notice });
+  if (dto.upsideStatus !== 'ready' || typeof dto.upsideIneffectiveFunds !== 'number'
+    || !Number.isFinite(dto.upsideIneffectiveFunds)) {
+    return pending(`原币止盈金额证据缺失或待核验，人民币展示待核验${dto.upsideNotice ? `；${dto.upsideNotice}` : ''}`);
+  }
+  const currency = nativeCurrency(dto.currency);
+  if (!currency) return pending('原币币种未知，不回退原币金额或推测人民币金额');
+  let converted = dto.upsideIneffectiveFunds;
+  let evidence: ForcedLiquidationUpsideSummary = {};
+  if (currency !== 'CNY') {
+    if (!validCnyFx(fx, now)) return pending('有效USD/CNY汇率证据缺失、过期或异常，人民币展示待核验');
+    converted *= fx.rate * (currency === 'USDT' ? USDT_USD_PARITY_RATE : 1);
+    evidence = { upsideCnyFx: { rate: fx.rate, pair: fx.pair, stale: fx.stale, source: fx.source, asOf: fx.asOf },
+      ...(currency === 'USDT' ? { upsideCnyPolicy: USDT_USD_PARITY_POLICY } : {}) };
+  }
+  const cents = cnyDisplayCents(converted);
+  if (cents === null) return pending('人民币展示金额溢出或不能以安全整数分值准确展示，等待核验');
+  return { ...evidence, upsideFundsCny: cents / 100, upsideCnyStatus: 'ready',
+    upsideCnyNotice: currency === 'CNY' ? '原币人民币金额仅为列表展示取两位小数，保留原币原始精度及符号'
+      : `仅列表展示按有效USD/CNY换算人民币并取两位小数，不改变原币规则或资金算法${currency === 'USDT' ? '；按已授权USDT=USD政策' : ''}` };
+}
+export function forcedLiquidationUpsideDetailSummary(dto: ForcedLiquidationSettingDetail,
+  fx: ForcedLiquidationCnyFx | null = null, now: number = Date.now()): ForcedLiquidationUpsideSummary {
+  if (!dto.upsideRule) return { upsideIneffectiveFunds: undefined, upsideStatus: 'pending', upsideNotice: '尚未设置止盈' };
+  return { upsideIneffectiveFunds: dto.upsideStatus === 'ready' ? dto.upsideIneffectiveFunds : null,
+    upsideCurrency: nativeCurrency(dto.currency), upsideNotice: dto.upsideNotice, upsideStatus: dto.upsideStatus,
+    ...upsideCnySummary(dto, fx, now) };
+}
 /** Caller passes only enabled real stocks. CNY sums the exact displayed child cents, never
  * converts a native aggregate, fetches another quote, or sums partial/legacy evidence.
  */
@@ -147,6 +193,45 @@ function aggregateNativeStockSummaries(stocks: readonly ForcedLiquidationIneffec
   return { ...evidence, ineffectiveFunds: sum === 0 ? 0 : sum, ineffectiveStatus: 'ready',
     ineffectiveNotice: '仅汇总同币种已开启真实持仓的当期分段无效金额，不含未开启持仓、历史PnL或钱包余额' };
 }
+/** Caller passes only real stocks with an enabled take-profit rule. */
+export function aggregateForcedLiquidationStockUpsideSummaries(
+  stocks: readonly ForcedLiquidationUpsideSummary[]): ForcedLiquidationUpsideSummary {
+  if (stocks.length === 0) return {};
+  const currencies = Array.from(new Set(stocks.flatMap(s => s.upsideCurrency ? [s.upsideCurrency] : [])));
+  const common = currencies.length === 1 && stocks.every(s => s.upsideCurrency === currencies[0]);
+  const evidence = { upsideCurrencies: currencies, ...(common ? { upsideCurrency: currencies[0] } : {}) };
+  let native: ForcedLiquidationUpsideSummary;
+  if (!common) native = { ...evidence, upsideIneffectiveFunds: null, upsideStatus: 'pending',
+    upsideNotice: `已开启止盈持仓币种混合或缺失（${currencies.join('/') || '未知'}），不跨币种换算或相加` };
+  else if (stocks.some(s => s.upsideStatus !== 'ready' || typeof s.upsideIneffectiveFunds !== 'number'
+    || !Number.isFinite(s.upsideIneffectiveFunds))) {
+    native = { ...evidence, upsideIneffectiveFunds: null, upsideStatus: 'pending',
+      upsideNotice: '任一已开启止盈真实持仓金额证据缺失或待核验，不展示不完整汇总；'
+        + stocks.filter(s => s.upsideStatus !== 'ready').map(s => s.upsideNotice).filter(Boolean).join('；') };
+  } else {
+    const sum = stocks.reduce((total, s) => total + s.upsideIneffectiveFunds!, 0);
+    native = Number.isFinite(sum) ? { ...evidence, upsideIneffectiveFunds: sum === 0 ? 0 : sum, upsideStatus: 'ready',
+      upsideNotice: '仅汇总同币种已开启止盈真实持仓的当期超过门槛未计入金额，不含未开启持仓、历史PnL或钱包余额' }
+      : { ...evidence, upsideIneffectiveFunds: null, upsideStatus: 'pending', upsideNotice: '同币种已开启止盈持仓汇总溢出' };
+  }
+  let totalCents = 0;
+  for (const stock of stocks) {
+    if (stock.upsideCnyStatus !== 'ready' || typeof stock.upsideFundsCny !== 'number'
+      || !Number.isFinite(stock.upsideFundsCny)) return { ...native, upsideFundsCny: null, upsideCnyStatus: 'pending',
+      upsideCnyNotice: '任一已开启止盈真实持仓人民币展示证据缺失或待核验，不展示不完整汇总' };
+    const cents = cnyDisplayCents(stock.upsideFundsCny);
+    if (cents === null || cents / 100 !== stock.upsideFundsCny) return { ...native, upsideFundsCny: null,
+      upsideCnyStatus: 'pending', upsideCnyNotice: '单笔人民币展示金额不是准确的安全整数分值，不重新取汇率或取整补齐' };
+    totalCents += cents;
+    if (!Number.isSafeInteger(totalCents)) return { ...native, upsideFundsCny: null, upsideCnyStatus: 'pending',
+      upsideCnyNotice: '人民币展示汇总整数分值溢出，等待核验' };
+  }
+  const display = totalCents / 100;
+  if (cnyDisplayCents(display) !== totalCents) return { ...native, upsideFundsCny: null, upsideCnyStatus: 'pending',
+    upsideCnyNotice: '人民币展示汇总不能准确显示到分，等待核验' };
+  return { ...native, upsideFundsCny: display === 0 ? 0 : display, upsideCnyStatus: 'ready',
+    upsideCnyNotice: '仅按全部已开启止盈真实持仓的单笔人民币显示分值相加，不另取汇率、不含未开启持仓或部分汇总' };
+}
 
 const id = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 function number(value: unknown): number | null {
@@ -171,14 +256,19 @@ function wallTime(value: unknown): string | null {
 function empty(input: ForcedLiquidationSettingDetailInput, kind: 'stock' | 'ordinary'): ForcedLiquidationSettingDetail {
   return { ledgerId: 37, categoryId: input.categoryId, lotId: input.lotId ?? null, kind, currency: 'CNY',
     initialValue: null, latestValue: null, latestDate: null, latestSource: null, remainingQuantity: null, rule: null,
+    upsideRule: null,
     status: 'pending', notice: null, capitalChange: kind === 'stock' ? 0 : null, withdraw: kind === 'stock' ? 0 : null,
-    effectiveFunds: null, ineffectiveFunds: null, fundBasis: kind === 'stock' ? 'segmented_price_drop' : 'cashflow_neutral_replay',
-    initialToThresholdPercent: null, thresholdToLatestPercent: null };
+    effectiveFunds: null, ineffectiveFunds: null, upsideEffectiveFunds: null, upsideIneffectiveFunds: null,
+    upsideStatus: 'pending', upsideNotice: null,
+    fundBasis: kind === 'stock' ? 'segmented_price_drop' : 'cashflow_neutral_replay',
+    initialToThresholdPercent: null, thresholdToLatestPercent: null,
+    upsideInitialToThresholdPercent: null, upsideThresholdToLatestPercent: null };
 }
 
 /** Shared CURRENT builder: no SQL, portfolio, historical stock PnL, cache or mutation. */
 export function buildForcedLiquidationStockDetail(input: ForcedLiquidationSettingDetailInput,
-  lots: readonly any[], quotes: readonly ForcedLiquidationStockQuote[], saved: readonly any[], now: number): ForcedLiquidationSettingDetail {
+  lots: readonly any[], quotes: readonly ForcedLiquidationStockQuote[], saved: readonly any[], now: number,
+  savedUpside: readonly any[] = []): ForcedLiquidationSettingDetail {
   const dto = empty(input, 'stock');
   const lot = lots[0];
   if (lots.length !== 1 || number(lot?.id) !== input.lotId || number(lot?.ledger_id) !== 37
@@ -220,44 +310,112 @@ export function buildForcedLiquidationStockDetail(input: ForcedLiquidationSettin
       Object.assign(dto, forcedLiquidationLevelPercents(dto.initialValue, rule.thresholdPrice, dto.latestValue));
     }
   }
+  const u = savedUpside[0];
+  let upsideRule: StockLotUpsideRule | null = null;
+  if (u && number(u.ledger_id) === 37 && number(u.category_id) === input.categoryId && number(u.lot_id) === input.lotId) {
+    upsideRule = { ledgerId: 37, categoryId: input.categoryId, lotId: input.lotId!, userId: number(u.user_id) ?? NaN,
+      version: number(u.version) ?? NaN, enabled: number(u.enabled) === 1, thresholdPrice: number(u.threshold_price) ?? NaN,
+      profitPercent: number(u.profit_percent) ?? NaN, remainingPercent: number(u.remaining_percent) ?? 0,
+      startDate: date(u.start_date) ?? undefined, effectiveAt: u.effective_at,
+      baselineRawPrice: number(u.baseline_raw_price) ?? NaN, baselineCountedPrice: number(u.baseline_counted_price) ?? NaN,
+      baselineStatus: u.baseline_status, baselineSource: u.baseline_source, holdingStartAt: u.holding_start_at,
+      currency: u.currency, createdAt: u.created_at };
+    if (id(upsideRule.version) && Number.isFinite(upsideRule.thresholdPrice) && Number.isFinite(upsideRule.profitPercent)) {
+      dto.upsideRule = { version: upsideRule.version, enabled: upsideRule.enabled, threshold: upsideRule.thresholdPrice,
+        profitPercent: upsideRule.profitPercent, startDate: upsideRule.startDate ?? '',
+        baselineSource: upsideRule.baselineSource, baselineStatus: upsideRule.baselineStatus };
+    }
+  }
   if (dto.initialValue === null || dto.remainingQuantity === null || !openedAt || Date.parse(openedAt) > now) {
-    dto.notice = '真实开仓价格、时间或剩余数量证据缺失/无效，不能计算收益跌幅金额'; return dto;
+    dto.notice = '真实开仓价格、时间或剩余数量证据缺失/无效，不能计算收益跌幅金额';
+    dto.upsideNotice = '真实开仓价格、时间或剩余数量证据缺失/无效，不能计算止盈金额';
+    return dto;
   }
-  if (!latest) { dto.status = 'no_data'; dto.notice = '现有行情表没有该持仓的真实报价；不以开仓价或未来行情代替'; return dto; }
+  if (!latest) {
+    dto.status = 'no_data'; dto.notice = '现有行情表没有该持仓的真实报价；不以开仓价或未来行情代替';
+    dto.upsideStatus = 'no_data'; dto.upsideNotice = dto.notice;
+    return dto;
+  }
   if (latest.price === null || Date.parse(latest.updatedAt) < Date.parse(openedAt)) {
-    dto.notice = '最新行情无效或早于真实开仓，不回退旧报价'; return dto;
+    dto.notice = '最新行情无效或早于真实开仓，不回退旧报价'; dto.upsideNotice = dto.notice;
+    return dto;
   }
-  if (!rule || !dto.rule) { dto.notice = '尚无有效保存规则，收益金额待设置核验'; return dto; }
-  if (!rule.startDate) {
-    dto.notice = '旧规则缺少有效启用日期，无法确认当前展示适用范围；不自动转换或推测日期'; return dto;
+  // Downside remains its own segmented display and status; take-profit is calculated independently below.
+  let downsideReady = false;
+  if (!rule || !dto.rule) {
+    dto.notice = '尚无有效保存强平规则，强平金额待设置核验';
+  } else if (!rule.startDate) {
+    dto.notice = '旧强平规则缺少有效启用日期，无法确认当前展示适用范围；不自动转换或推测日期';
+  } else {
+    const automatic = rule.activationMode === 'auto_drop';
+    if (automatic && (!isStockLotDownsideAutoRuleValid(rule) || rule.autoEntryPrice !== dto.initialValue)) {
+      dto.notice = '自动预设或触发审计与真实买入价格不一致，等待核验';
+    } else if (rule.startDate > today || !Number.isFinite(Date.parse(rule.effectiveAt))
+      || (automatic ? Date.parse(rule.effectiveAt) > now
+        : Date.parse(rule.effectiveAt) > Date.parse(latest.updatedAt)
+          || stockLotDownsideEffectiveAt(rule.startDate) !== new Date(rule.effectiveAt).toISOString())) {
+      dto.notice = '最新保存强平版本尚未在报价日生效或日期证据无效，不自动回退旧版本';
+    } else if (![0, 1].includes(number(s.enabled) ?? NaN) || rule.currency !== dto.currency || !id(rule.userId)
+      || rule.thresholdPrice <= 0 || rule.downsidePercent < 0 || rule.downsidePercent > 100) {
+      dto.notice = '已保存强平门槛、比例或币种证据无效，等待核验';
+    } else {
+      Object.assign(dto, segmentedForcedLiquidationPriceDrop({ initialPrice: dto.initialValue, latestPrice: dto.latestValue,
+        remainingQuantity: dto.remainingQuantity, threshold: rule.thresholdPrice, downsidePercent: rule.downsidePercent,
+        enabled: rule.enabled && !isStockLotDownsideAutoWaiting(rule) }));
+      if (dto.effectiveFunds === null) dto.notice = '强平分段收益金额溢出或证据无效';
+      else {
+        downsideReady = true; dto.status = 'ready';
+        dto.notice = '按已保存门槛、剩余比例和真实剩余股数，展示初始到最新的两段下跌金额；不是钱包余额或历史累计实得收益';
+        if (automatic) dto.notice += !rule.enabled ? '；自动预设已关闭，当前全部正常计入'
+          : isStockLotDownsideAutoWaiting(rule) ? '；已预设待触发，当前全部正常计入；页面读取不会触发，需后台扫描确认'
+            : '；已按后台扫描确认的精确时刻启用，门槛以下按0%，涨回门槛以上恢复正常计入';
+        if (rule.baselineSource !== 'owner_threshold') dto.notice += '；此笔旧规则的历史日结和客户收益仍沿用原算法，不自动转换';
+        if (rule.baselineStatus === 'pending') dto.notice += '；历史收益核验状态仍保留，不影响此处按真实数据分段展示';
+      }
+    }
   }
-  const automatic = rule.activationMode === 'auto_drop';
-  if (automatic && (!isStockLotDownsideAutoRuleValid(rule) || rule.autoEntryPrice !== dto.initialValue)) {
-    dto.notice = '自动预设或触发审计与真实买入价格不一致，等待核验'; return dto;
+  let upsideReady = false;
+  if (!upsideRule || !dto.upsideRule) {
+    dto.upsideStatus = 'pending'; dto.upsideNotice = '尚未设置止盈';
+  } else if (!upsideRule.startDate) {
+    dto.upsideNotice = '旧止盈规则缺少有效启用日期，无法确认当前展示适用范围；不自动转换或推测日期';
+  } else if (upsideRule.startDate > today || !Number.isFinite(Date.parse(upsideRule.effectiveAt))
+    || stockLotUpsideEffectiveAt(upsideRule.startDate) !== new Date(upsideRule.effectiveAt).toISOString()) {
+    // Current take-profit display applies the latest available quote under today's rule.
+    // A stale quote timestamp must not delay a rule the owner explicitly enabled today.
+    dto.upsideNotice = '最新保存止盈版本尚未到启用日期或日期证据无效，不自动回退旧版本';
+  } else if (![0, 1].includes(number(u.enabled) ?? NaN) || upsideRule.currency !== dto.currency || !id(upsideRule.userId)
+    || upsideRule.thresholdPrice <= 0 || upsideRule.profitPercent <= 0 || upsideRule.profitPercent > 10_000
+    || upsideRule.remainingPercent < 0 || upsideRule.remainingPercent > 100
+    || upsideRule.baselineSource !== 'owner_threshold' || upsideRule.baselineStatus !== 'ready'
+    || upsideRule.baselineRawPrice !== upsideRule.thresholdPrice
+    || upsideRule.baselineCountedPrice !== upsideRule.thresholdPrice) {
+    dto.upsideNotice = '已保存止盈门槛、盈利比例或币种证据无效，等待核验';
+  } else {
+    const risePercents = forcedLiquidationRiseLevelPercents(dto.initialValue, upsideRule.thresholdPrice, dto.latestValue);
+    dto.upsideInitialToThresholdPercent = risePercents.initialToThresholdPercent;
+    dto.upsideThresholdToLatestPercent = risePercents.thresholdToLatestPercent;
+    const rise = segmentedForcedLiquidationPriceRise({ initialPrice: dto.initialValue, latestPrice: dto.latestValue,
+      remainingQuantity: dto.remainingQuantity, threshold: upsideRule.thresholdPrice,
+      remainingPercent: upsideRule.remainingPercent, enabled: upsideRule.enabled });
+    dto.upsideEffectiveFunds = rise.effectiveFunds;
+    dto.upsideIneffectiveFunds = rise.ineffectiveFunds;
+    if (dto.upsideEffectiveFunds === null) dto.upsideNotice = '止盈分段金额溢出或证据无效';
+    else {
+      upsideReady = true; dto.upsideStatus = 'ready';
+      dto.upsideNotice = upsideRule.enabled
+        ? '按已保存止盈门槛和真实剩余股数，门槛以内盈利全额计入，超过门槛的盈利不计入；不是实际卖出或钱包余额'
+        : '止盈已关闭，当前盈利全部正常计入';
+    }
   }
-  if (rule.startDate > today || !Number.isFinite(Date.parse(rule.effectiveAt))
-    || (automatic ? Date.parse(rule.effectiveAt) > now
-      : Date.parse(rule.effectiveAt) > Date.parse(latest.updatedAt)
-        || stockLotDownsideEffectiveAt(rule.startDate) !== new Date(rule.effectiveAt).toISOString())) {
-    dto.notice = '最新保存版本尚未在报价日生效或日期证据无效，不自动回退旧版本'; return dto;
+  if (!downsideReady && upsideReady) {
+    // Keep a saved-but-not-yet-effective/valid downside reason; only a truly missing rule
+    // may be described as "尚未设置强平规则". The take-profit result stays independent.
+    dto.notice = rule
+      ? `${dto.notice ? `${dto.notice}；` : '强平规则待核验；'}止盈按独立开关单独计算，强平金额待设置核验`
+      : '尚未设置强平规则；止盈按独立开关单独计算，强平金额待设置核验';
   }
-  if (![0, 1].includes(number(s.enabled) ?? NaN) || rule.currency !== dto.currency || !id(rule.userId)
-    || rule.thresholdPrice <= 0 || rule.downsidePercent < 0 || rule.downsidePercent > 100) {
-    dto.notice = '已保存门槛、比例或币种证据无效，等待核验'; return dto;
-  }
-  // User-defined CURRENT segmented price-drop display, not historical counted PnL.
-  // A legacy baseline or pending historical replay cannot invalidate these five real inputs.
-  // This read never converts rules or changes the historical/day/member accounting engine.
-  Object.assign(dto, segmentedForcedLiquidationPriceDrop({ initialPrice: dto.initialValue, latestPrice: dto.latestValue,
-    remainingQuantity: dto.remainingQuantity, threshold: rule.thresholdPrice, downsidePercent: rule.downsidePercent,
-    enabled: rule.enabled && !isStockLotDownsideAutoWaiting(rule) }));
-  if (dto.effectiveFunds === null) { dto.notice = '分段收益金额溢出或证据无效'; return dto; }
-  dto.status = 'ready'; dto.notice = '按已保存门槛、剩余比例和真实剩余股数，展示初始到最新的两段下跌金额；不是钱包余额或历史累计实得收益';
-  if (automatic) dto.notice += !rule.enabled ? '；自动预设已关闭，当前全部正常计入'
-    : isStockLotDownsideAutoWaiting(rule) ? '；已预设待触发，当前全部正常计入；页面读取不会触发，需后台扫描确认'
-      : '；已按后台扫描确认的精确时刻启用，门槛以下按0%，涨回门槛以上恢复正常计入';
-  if (rule.baselineSource !== 'owner_threshold') dto.notice += '；此笔旧规则的历史日结和客户收益仍沿用原算法，不自动转换';
-  if (rule.baselineStatus === 'pending') dto.notice += '；历史收益核验状态仍保留，不影响此处按真实数据分段展示';
+  if (!downsideReady && !upsideReady) dto.status = 'pending';
   return dto;
 }
 

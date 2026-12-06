@@ -14497,6 +14497,39 @@ ${klinesSummary}
         const { setStockLotDownsideRule } = await import('./ledger-stock-portfolio');
         return setStockLotDownsideRule({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
       }),
+    getStockLotUpsideRule: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(37),
+        categoryId: z.number().int().positive(),
+        lotId: z.number().int().positive(),
+      }).strict())
+      .query(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { getStockLotUpsideRule } = await import('./ledger-stock-portfolio');
+        return getStockLotUpsideRule({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+      }),
+    setStockLotUpsideRule: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(37),
+        categoryId: z.number().int().positive(),
+        lotId: z.number().int().positive(),
+        enabled: z.boolean(),
+        profitPercent: z.number().finite().gt(0).max(10_000),
+        startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '请填写启用日期').refine(value => {
+          const date = new Date(value + 'T00:00:00Z');
+          return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+        }, '请填写有效的启用日期'),
+        expectedVersion: z.number().int().min(0),
+      }).strict().superRefine((input, ctx) => {
+        if (Number(input.profitPercent.toFixed(8)) !== input.profitPercent) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['profitPercent'], message: '止盈盈利比例最多支持8位小数' });
+        }
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { setStockLotUpsideRule } = await import('./ledger-stock-portfolio');
+        return setStockLotUpsideRule({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+      }),
     cancelStockTagBuy: protectedProcedure
       .input(z.object({
         ledgerId: z.literal(37),

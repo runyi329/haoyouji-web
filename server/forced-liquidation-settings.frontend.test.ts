@@ -49,7 +49,7 @@ function hooks() {
     return [state[position], (value: any) => { state[position] = typeof value === "function" ? value(state[position]) : value; }];
   } };
 }
-const symbols = { ...Object.fromEntries(["AccessNotice", "ForcedLiquidationOwnerGate", "ForcedLiquidationSettingsList", "InlineDetail", "OrdinaryTagDownsideRuleForm", "StockTagDownsideRulePanel", "Button", "Input", "Label", "ChevronDown", "ChevronLeft", "Search"].map(name => [name, name])), Fragment: React.Fragment };
+const symbols = { ...Object.fromEntries(["AccessNotice", "ForcedLiquidationOwnerGate", "ForcedLiquidationSettingsList", "InlineDetail", "OrdinaryTagDownsideRuleForm", "StockLotRiskSettingsPanel", "StockLotRiskSettingsPanel", "Button", "Input", "Label", "ChevronDown", "ChevronLeft", "Search"].map(name => [name, name])), Fragment: React.Fragment };
 const owner = 28;
 const stock = { lotId: 77, eventId: 88, stockName: "苹果", symbol: "AAPL", quantity: 100, remainingQuantity: 80,
   executionPrice: 120, actualTradedAt: "2026-01-01T04:00:00Z", note: "原始批次", currentDownsideRule: null };
@@ -196,21 +196,21 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(h.useQuery).toHaveBeenCalledTimes(1);
     expect(h.useQuery).toHaveBeenCalledWith({ ledgerId: 37 }, expect.objectContaining({ enabled: true, refetchOnWindowFocus: false }));
     expect(nodes(tree).filter(node => node.type === "table")).toHaveLength(1);
-    expect(nodes(tree).filter(node => node.type === "th").map(text)).toEqual(["标签 / 股票", "强平", "状态"]);
+    expect(nodes(tree).filter(node => node.type === "th").map(text)).toEqual(["标签 / 股票", "强平 / 止盈", "状态"]);
     expect(nodes(tree).filter(node => ["details", "summary"].includes(node.type))).toHaveLength(0);
     const tagNames = find(file, node => ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)).map(node => (node as ts.JsxOpeningElement).tagName.getText(file));
     expect(tagNames.filter(name => name === "table")).toHaveLength(1);
     expect(tagNames).not.toContain("details"); expect(tagNames).not.toContain("summary");
     const rows = tableRows(tree); expect(rows).toHaveLength(3);
     expect(rows.map(row => nodes(row).filter(node => node.type === "td").map(text))).toEqual([
-      ["成长标签", "已开启强平—已开启 1/2", "进行中"],
-      ["现金标签", "已开启强平—", "进行中"], ["未设置", "未开启强平", "进行中"],
+      ["成长标签", "已开启强平强平 —已开启 1/2", "进行中"],
+      ["现金标签", "已开启强平强平 —", "进行中"], ["未设置", "未开启强平", "进行中"],
     ]);
     expect(rowButton(tree, 90250).props.title).toBe("成长标签");
     expect(rows.every(row => row.props["data-lot-id"] === undefined)).toBe(true);
     expect(nodes(tree).find(node => node.type === "div").props.className).toContain("max-w-[480px]");
     expect(nodes(tree).find(node => node.type === "table").props.className).toContain("table-fixed");
-    expect(nodes(tree).filter(node => node.type === "StockTagDownsideRulePanel")).toHaveLength(0);
+    expect(nodes(tree).filter(node => node.type === "StockLotRiskSettingsPanel")).toHaveLength(0);
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(0);
     expect(source).not.toMatch(/\b(?:Dialog|DialogContent|DialogTitle|DialogDescription|Portal)\b/);
     expect(nodes(tree).filter(node => node.type === "tr" && node.props["data-inline-detail"])).toHaveLength(0);
@@ -235,31 +235,31 @@ describe("37号集中强平设置：离线前端契约", () => {
     ];
     const h = listHarness({ list }); let tree = h.render();
     expect(ineffectiveSpans(tree).map(node => [node.props["data-ineffective-funds"], text(node)])).toEqual([
-      ["90250:tag", "42.50"], ["90251:tag", "0.00"],
+      ["90250:tag", "强平 42.50"], ["90251:tag", "强平 0.00"],
     ]);
-    expect(nodes(tableRows(tree)[0]).filter(node => node.type === "td")[1].props.children.filter(Boolean).map(text)).toEqual(["已开启强平", "42.50", "已开启 1/2"]);
+    expect(nodes(tableRows(tree)[0]).filter(node => node.type === "td")[1].props.children.filter(Boolean).map(text)).toEqual(["已开启强平", "强平 42.50", "已开启 1/2"]);
     tree = openStockCategory(h);
     expect(ineffectiveSpans(tree).map(node => [node.props["data-ineffective-funds"], text(node)])).toEqual([
-      ["90250:tag", "42.50"], ["90250:78", "42.50"], ["90251:tag", "0.00"],
+      ["90250:tag", "强平 42.50"], ["90250:78", "强平 42.50"], ["90251:tag", "强平 0.00"],
     ]);
     const lotCell = nodes(tableRows(tree).find(row => row.props["data-lot-id"] === 78)).filter(node => node.type === "td")[1];
-    expect(lotCell.props.children.filter(Boolean).map(text)).toEqual(["已开启强平", "42.50"]);
+    expect(lotCell.props.children.filter(Boolean).map(text)).toEqual(["已开启强平", "强平 42.50"]);
     for (const span of ineffectiveSpans(tree)) {
       expect(span.props["data-ineffective-currency"]).toBe("CNY");
       expect(span.props.className).toContain("block"); expect(span.props.className).toContain("tabular-nums");
-      expect(text(span)).toMatch(/^-?[\d,]+\.\d{2}$/); expect(text(span)).not.toMatch(/无效|金额|CNY|HKD|USD|元|¥/);
+      expect(text(span)).toMatch(/^强平 -?[\d,]+\.\d{2}$/); expect(text(span)).not.toMatch(/无效|金额|CNY|HKD|USD|元|¥/);
       expect(span.props).not.toHaveProperty("onClick"); expect(span.props).not.toHaveProperty("onKeyDown");
       expect(renderToStaticMarkup(span)).toContain(`>${text(span)}</span>`);
     }
-    expect(ineffectiveSpan(tree, "90250:tag").props.title).toBe("无效金额 · CNY");
-    expect(ineffectiveSpan(tree, "90251:tag").props.title).toBe("无效金额 · CNY");
+    expect(ineffectiveSpan(tree, "90250:tag").props.title).toBe("强平无效金额 · CNY");
+    expect(ineffectiveSpan(tree, "90251:tag").props.title).toBe("强平无效金额 · CNY");
     expect(ineffectiveSpan(tree, "90250:77")).toBeUndefined(); expect(ineffectiveSpan(tree, "90252:tag")).toBeUndefined();
-    expect(nodes(tree).filter(node => ["InlineDetail", "StockTagDownsideRulePanel"].includes(node.type))).toHaveLength(0);
+    expect(nodes(tree).filter(node => ["InlineDetail", "StockLotRiskSettingsPanel"].includes(node.type))).toHaveLength(0);
     expect(nodes(tree).filter(node => node.type === "table")).toHaveLength(1);
     // The passive number span leaves the existing bubbling row click and unique second level intact.
     tableRows(tree).find(row => row.props["data-lot-id"] === 78).props.onClick(); tree = h.render();
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(1);
-    expect(nodes(tree).find(node => node.type === "StockTagDownsideRulePanel").props.order.lotId).toBe(78);
+    expect(nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel").props.order.lotId).toBe(78);
   });
   it("开启stock category、真实lot和ordinary金额zero都显示0.00而不是—", () => {
     const list = [
@@ -268,7 +268,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     ];
     const tree = openStockCategory(listHarness({ list }));
     expect(ineffectiveSpans(tree).map(node => [node.props["data-ineffective-funds"], text(node)])).toEqual([
-      ["90250:tag", "0.00"], ["90250:78", "0.00"], ["90251:tag", "0.00"],
+      ["90250:tag", "强平 0.00"], ["90250:78", "强平 0.00"], ["90251:tag", "强平 0.00"],
     ]);
   });
   it.each([undefined, null, NaN, Infinity, -Infinity])("开启category/lot缺失或异常DTO %s显示—，不套门槛/数量/价格造数字", value => {
@@ -278,10 +278,10 @@ describe("37号集中强平设置：离线前端契约", () => {
     ];
     const h = listHarness({ list }), tree = openStockCategory(h);
     expect(ineffectiveSpans(tree).map(node => [node.props["data-ineffective-funds"], text(node)])).toEqual([
-      ["90250:tag", "—"], ["90250:78", "—"], ["90251:tag", "—"],
+      ["90250:tag", "强平 —"], ["90250:78", "强平 —"], ["90251:tag", "强平 —"],
     ]);
     for (const span of ineffectiveSpans(tree)) {
-      expect(span.props.title).toBe("无效金额人民币折算待核验"); expect(renderToStaticMarkup(span)).toContain(">—</span>");
+      expect(span.props.title).toBe("强平无效金额人民币折算待核验"); expect(renderToStaticMarkup(span)).toContain(">强平 —</span>");
       expect(text(span)).not.toMatch(/0|NaN|Infinity/);
     }
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(0);
@@ -309,13 +309,13 @@ describe("37号集中强平设置：离线前端契约", () => {
     const h = listHarness({ list }); let tree = openStockCategory(h);
     nodes(tree).find(node => node.type === "Input").props.onChange({ target: { value: "第一笔" } }); tree = h.render();
     expect(tableRows(tree).map(row => row.props["data-lot-id"])).toEqual([undefined, 78]);
-    expect(text(ineffectiveSpan(tree, "90250:tag"))).toBe("300.00"); expect(text(ineffectiveSpan(tree, "90250:78"))).toBe("100.00");
-    expect(text(tableRows(tree)[0])).toContain("已开启强平300.00已开启 2/3");
+    expect(text(ineffectiveSpan(tree, "90250:tag"))).toBe("强平 300.00"); expect(text(ineffectiveSpan(tree, "90250:78"))).toBe("强平 100.00");
+    expect(text(tableRows(tree)[0])).toContain("已开启强平强平 300.00已开启 2/3");
     click(nodes(tree).find(node => node.props["aria-label"] === "只看开启强平")); tree = h.render();
-    expect(text(ineffectiveSpan(tree, "90250:tag"))).toBe("300.00");
+    expect(text(ineffectiveSpan(tree, "90250:tag"))).toBe("强平 300.00");
     nodes(tree).find(node => node.type === "Input").props.onChange({ target: { value: "" } }); tree = h.render();
     expect(tableRows(tree).map(row => row.props["data-lot-id"])).toEqual([undefined, 78, 79]);
-    expect(ineffectiveSpans(tree).map(text)).toEqual(["300.00", "100.00", "200.00"]);
+    expect(ineffectiveSpans(tree).map(text)).toEqual(["强平 300.00", "强平 100.00", "强平 200.00"]);
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(0); expect(h.query.refetch).not.toHaveBeenCalled();
     // Explicit AST contract prevents a later filtered-category or client-side sum replacement.
     const fullCategory = { ineffectiveFundsCny: 300 }, category = { ineffectiveFundsCny: 100 };
@@ -334,7 +334,7 @@ describe("37号集中强平设置：离线前端契约", () => {
       [{ ...categories[0], stocks: lots.map(lot => ({ ...lot, ineffectiveCurrency: "CNY" })) }],
     ]) {
       const tree = openStockCategory(listHarness({ list }));
-      expect(ineffectiveSpans(tree).map(text)).toEqual(["—", "100.00", "200.00"]);
+      expect(ineffectiveSpans(tree).map(text)).toEqual(["强平 —", "强平 100.00", "强平 200.00"]);
       expect(text(ineffectiveSpan(tree, "90250:tag"))).not.toBe("300.00");
       expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(0);
     }
@@ -352,10 +352,10 @@ describe("37号集中强平设置：离线前端契约", () => {
       { ...stock, lotId: 81, ineffectiveFunds: 999999, ineffectiveFundsCny: 6999993 },
     ] }];
     const h = listHarness({ list }), tree = openStockCategory(h);
-    expect(ineffectiveSpans(tree).map(text)).toEqual(["2,400.00", "300.00", "700.00", "1,400.00"]);
+    expect(ineffectiveSpans(tree).map(text)).toEqual(["强平 2,400.00", "强平 300.00", "强平 700.00", "强平 1,400.00"]);
     expect(ineffectiveSpans(tree).every(node => node.props["data-ineffective-currency"] === "CNY")).toBe(true);
     const missing = list.map(c => ({ ...c, ineffectiveFundsCny: undefined, stocks: c.stocks.map(l => ({ ...l, ineffectiveFundsCny: undefined })) }));
-    expect(ineffectiveSpans(openStockCategory(listHarness({ list: missing }))).map(text)).toEqual(["—", "—", "—", "—"]);
+    expect(ineffectiveSpans(openStockCategory(listHarness({ list: missing }))).map(text)).toEqual(["强平 —", "强平 —", "强平 —", "强平 —"]);
     expect(source).toContain("列表金额统一折算为人民币");
     expect(source).toContain("股票标签合计其下所有已开启持仓的金额");
   });
@@ -379,7 +379,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(rows.slice(0, 3).every(row => row.props.className.includes("bg-white"))).toBe(true);
     expect(rows[3].props.className).toContain("bg-[#E8EDF4]"); expect(rows[4].props.className).toContain("bg-gray-100");
     expect(rows[3].props.className).not.toEqual(rows[4].props.className);
-    expect(text(rows[3])).toContain("已开启强平—已结束"); expect(text(rows[4])).toContain("已开启强平—已暂停");
+    expect(text(rows[3])).toContain("已开启强平强平 —已结束"); expect(text(rows[4])).toContain("已开启强平强平 —已暂停");
     expect(text(rows[6])).toContain("未开启强平已暂停");
     expect(nodes(rows[4]).filter(node => node.type === "td")[2].props.title).toBe("已暂停 · 2026-11-21");
     expect(lifecycle(list[5]).label).toBe("进行中"); expect(lifecycle(list[3]).label).toBe("进行中");
@@ -396,10 +396,10 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(text(tableRows(tree)[1])).toBe("新建空标签暂无持仓未开启强平已开启 0/0进行中");
     const emptyButton = rowButton(tree, 10); expect(emptyButton.props.disabled).toBe(true);
     click(emptyButton); tableRows(tree)[1].props.onClick(); tree = h.render();
-    expect(nodes(tree).filter(node => ["StockTagDownsideRulePanel", "OrdinaryTagDownsideRuleForm"].includes(node.type))).toHaveLength(0);
+    expect(nodes(tree).filter(node => ["StockLotRiskSettingsPanel", "OrdinaryTagDownsideRuleForm"].includes(node.type))).toHaveLength(0);
     tree = openStockCategory(h);
     expect(tableRows(tree).map(row => row.props["data-lot-id"])).toEqual([undefined, 77, undefined]);
-    expect(nodes(tree).filter(node => ["InlineDetail", "StockTagDownsideRulePanel"].includes(node.type))).toHaveLength(0);
+    expect(nodes(tree).filter(node => ["InlineDetail", "StockLotRiskSettingsPanel"].includes(node.type))).toHaveLength(0);
     expect(filter(list, "新建空", true)).toEqual([]);
   });
   it("搜索标签名/股票名/代码以及已启用筛选只过滤本地列表", () => {
@@ -415,7 +415,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(tableRows(tree).map(row => row.props["data-lot-id"])).toEqual([undefined]);
     tree = openStockCategory(h);
     expect(tableRows(tree).map(row => row.props["data-lot-id"])).toEqual([undefined, 77]);
-    expect(text(tableRows(tree)[0])).toContain("已开启强平—已开启 1/2");
+    expect(text(tableRows(tree)[0])).toContain("已开启强平强平 —已开启 1/2");
     nodes(tree).find(node => node.type === "Button" && node.props["aria-label"] === "只看开启强平").props.onClick(); tree = h.render();
     expect(tableRows(tree)).toHaveLength(0); expect(text(tree)).toContain("没有匹配的标签或股票");
     nodes(tree).find(node => node.type === "Input").props.onChange({ target: { value: "" } }); tree = h.render();
@@ -431,12 +431,12 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(button.type).toBe("button"); expect(button.props.type).toBe("button"); expect(button.props.disabled).toBe(false);
     expect(button.props["aria-expanded"]).toBe(false);
     tableRows(tree)[0].props.onClick(); tree = h.render();
-    expect(nodes(tree).filter(node => ["InlineDetail", "StockTagDownsideRulePanel"].includes(node.type))).toHaveLength(0);
+    expect(nodes(tree).filter(node => ["InlineDetail", "StockLotRiskSettingsPanel"].includes(node.type))).toHaveLength(0);
     expect(tableRows(tree).map(row => row.props["data-lot-id"])).toEqual([undefined, 77, 78, undefined, undefined]);
     expect(rowButton(tree, 90250).props["aria-expanded"]).toBe(true);
     expect(rowButton(tree, 90250).props["aria-controls"]).toBe(tableRows(tree)[1].props.id);
     click(rowButton(tree, 90250, 77)); tree = h.render();
-    let panels = nodes(tree).filter(node => node.type === "StockTagDownsideRulePanel"); expect(panels).toHaveLength(1);
+    let panels = nodes(tree).filter(node => node.type === "StockLotRiskSettingsPanel"); expect(panels).toHaveLength(1);
     expect(panels[0].props).toMatchObject({ categoryId: 90250, order: { lotId: 77, eventId: 88, quantity: 100, executionPrice: 120 }, canEdit: true, isViewingAs: false, hideValuationSummary: true });
     expect(text(nodes(tree).find(node => node.type === "h2"))).toBe("成长标签 · AAPL · 批次 #77 · 80股");
     for (const name of ["currentMarketPrice", "currentCountedPrice", "onPreviewDownsideChange", "previewDownsideRule"]) expect(panels[0].props).not.toHaveProperty(name);
@@ -453,7 +453,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     const lotFragment = nodes(tree).find(node => node.type === React.Fragment && node.key === "90250:77");
     expect(lotFragment.props.children[0].type).toBe("tr"); expect(lotFragment.props.children[1]).toBe(inlineRow);
     expect(inlineRow.props["data-inline-detail"]).toBe("90250:77");
-    expect(nodes(section).filter(node => ["InlineDetail", "h3", "StockTagDownsideRulePanel"].includes(node.type)).map(node => node.type)).toEqual(["InlineDetail", "h3", "StockTagDownsideRulePanel"]);
+    expect(nodes(section).filter(node => ["InlineDetail", "h3", "StockLotRiskSettingsPanel"].includes(node.type)).map(node => node.type)).toEqual(["InlineDetail", "h3", "StockLotRiskSettingsPanel"]);
     expect(text(nodes(section).find(node => node.type === "h3"))).toBe("设置内容");
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(1);
     expect(nodes(tree).find(node => node.type === "InlineDetail").props.selection.stock.lotId).toBe(77);
@@ -463,10 +463,10 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(0);
     expect(rowButton(tree, 90250).props["aria-expanded"]).toBe(true);
     click(rowButton(tree, 90250, 78)); tree = h.render();
-    panels = nodes(tree).filter(node => node.type === "StockTagDownsideRulePanel"); expect(panels).toHaveLength(1); expect(panels[0].props.order.lotId).toBe(78);
+    panels = nodes(tree).filter(node => node.type === "StockLotRiskSettingsPanel"); expect(panels).toHaveLength(1); expect(panels[0].props.order.lotId).toBe(78);
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(1);
     expect(nodes(tree).filter(node => node.type === "tr" && node.props["data-inline-detail"])).toHaveLength(1);
-    panels[0].props.onClose(); expect(nodes(h.render()).filter(node => node.type === "StockTagDownsideRulePanel")).toHaveLength(0);
+    panels[0].props.onClose(); expect(nodes(h.render()).filter(node => node.type === "StockLotRiskSettingsPanel")).toHaveLength(0);
     expect(rowButton(h.render(), 90250).props["aria-expanded"]).toBe(true);
     expect(tableRows(h.render()).map(row => row.props["data-lot-id"])).toEqual([undefined, 77, 78, undefined, undefined]);
     expect(h.invalidations.getForcedLiquidationSettings).toHaveBeenCalledWith({ ledgerId: 37 });
@@ -475,7 +475,7 @@ describe("37号集中强平设置：离线前端契约", () => {
   it("普通保存pending不收起、不切换、禁search/filter且直接回调也不隐藏表单", () => {
     const h = listHarness(); let tree = h.render();
     click(rowButton(tree, 90251)); tree = h.render();
-    expect(nodes(tree).filter(node => node.type === "StockTagDownsideRulePanel")).toHaveLength(0);
+    expect(nodes(tree).filter(node => node.type === "StockLotRiskSettingsPanel")).toHaveLength(0);
     const form = nodes(tree).find(node => node.type === "OrdinaryTagDownsideRuleForm"); expect(form.props.category.categoryId).toBe(90251);
     form.props.onPendingChange(true); tree = h.render();
     const searchInput = nodes(tree).find(node => node.type === "Input"), filterButton = nodes(tree).find(node => node.props["aria-label"] === "只看开启强平");
@@ -484,7 +484,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     click(rowButton(tree, 90251)); tableRows(tree).find(row => row.props["data-category-id"] === 90251).props.onClick();
     expect(rowButton(tree, 90250).props.disabled).toBe(true); click(rowButton(tree, 90250));
     expect(nodes(h.render()).filter(node => node.type === "OrdinaryTagDownsideRuleForm")).toHaveLength(1);
-    expect(nodes(h.render()).filter(node => node.type === "StockTagDownsideRulePanel")).toHaveLength(0);
+    expect(nodes(h.render()).filter(node => node.type === "StockLotRiskSettingsPanel")).toHaveLength(0);
     expect(nodes(h.render()).filter(node => node.type === "InlineDetail")).toHaveLength(1);
     expect(tableRows(h.render())).toHaveLength(3);
     expect(nodes(h.render()).find(node => node.type === "Input").props.value).toBe("");
@@ -496,14 +496,14 @@ describe("37号集中强平设置：离线前端契约", () => {
   });
   it("股票保存中不能关闭或切换batch，原单mounted面板保持同一lot", () => {
     const h = listHarness(); let tree = openStockLot(h);
-    const originalPanel = nodes(tree).find(node => node.type === "StockTagDownsideRulePanel"); originalPanel.props.onPendingChange(true); tree = h.render();
+    const originalPanel = nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel"); originalPanel.props.onPendingChange(true); tree = h.render();
     tableRows(tree)[0].props.onClick(); click(rowButton(tree, 90250)); click(rowButton(tree, 90250, 77));
     expect(rowButton(tree, 90250).props.disabled).toBe(true);
     const searchInput = nodes(tree).find(node => node.type === "Input"), filterButton = nodes(tree).find(node => node.props["aria-label"] === "只看开启强平");
     expect(searchInput.props.disabled).toBe(true); expect(filterButton.props.disabled).toBe(true);
     searchInput.props.onChange({ target: { value: "bad" } }); click(filterButton);
     click(rowButton(tree, 90250, 78)); click(rowButton(tree, 90251)); tree = h.render();
-    const panels = nodes(tree).filter(node => node.type === "StockTagDownsideRulePanel"); expect(panels).toHaveLength(1);
+    const panels = nodes(tree).filter(node => node.type === "StockLotRiskSettingsPanel"); expect(panels).toHaveLength(1);
     expect(panels[0].props.order.lotId).toBe(77); expect(panels[0].key).toBe(originalPanel.key);
     expect(nodes(tree).filter(node => node.type === "OrdinaryTagDownsideRuleForm")).toHaveLength(0);
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(1);
@@ -519,7 +519,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     let tree = openStockLot(h);
     click(rowButton(tree, 90250)); tree = h.render();
     expect(tableRows(tree).every(row => row.props["data-lot-id"] === undefined)).toBe(true);
-    expect(nodes(tree).filter(node => ["InlineDetail", "StockTagDownsideRulePanel"].includes(node.type))).toHaveLength(0);
+    expect(nodes(tree).filter(node => ["InlineDetail", "StockLotRiskSettingsPanel"].includes(node.type))).toHaveLength(0);
     tree = openStockCategory(h);
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(0);
     click(rowButton(tree, 90250, 77)); tree = h.render();
@@ -530,7 +530,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     click(rowButton(tree, 40, 78)); tree = h.render();
     click(rowButton(tree, 90251)); tree = h.render();
     expect(tableRows(tree).every(row => row.props["data-lot-id"] === undefined)).toBe(true);
-    expect(nodes(tree).filter(node => node.type === "StockTagDownsideRulePanel")).toHaveLength(0);
+    expect(nodes(tree).filter(node => node.type === "StockLotRiskSettingsPanel")).toHaveLength(0);
     expect(nodes(tree).filter(node => node.type === "OrdinaryTagDownsideRuleForm")).toHaveLength(1);
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(1);
   });
@@ -554,7 +554,7 @@ describe("37号集中强平设置：离线前端契约", () => {
       click(button); tree = h.render();
       expect(text(nodes(tree).find(node => node.type === "h2"))).not.toMatch(/600519|000001|430047|\.SH|\.SZ|\.BJ/);
       expect(nodes(tree).find(node => node.type === "section").props["aria-label"]).not.toMatch(/600519|000001|430047/);
-      expect(nodes(tree).find(node => node.type === "StockTagDownsideRulePanel").props.order.symbol).toBe(lot.symbol);
+      expect(nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel").props.order.symbol).toBe(lot.symbol);
     }
     expect(text(rowButton(tree, 90250, 80))).toContain("AAPL · 持仓 04");
     expect(text(rowButton(tree, 90250, 80))).not.toContain("苹果");
@@ -601,7 +601,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     click(nodes(tree).find(node => node.props["aria-label"] === "只看开启强平")); tree = h.render();
     expect(tableRows(tree).map(row => row.props["data-lot-id"])).toEqual([undefined, 2]);
     expect(text(rowButton(tree, 90250, 2))).toContain("持仓 02");
-    expect(text(tableRows(tree)[0])).toContain("已开启强平—已开启 1/3");
+    expect(text(tableRows(tree)[0])).toContain("已开启强平强平 —已开启 1/3");
     nodes(tree).find(node => node.type === "Input").props.onChange({ target: { value: "02" } }); tree = h.render();
     expect(tableRows(tree).map(row => row.props["data-lot-id"])).toEqual([undefined, 2]);
     nodes(tree).find(node => node.type === "Input").props.onChange({ target: { value: "01" } }); tree = h.render();
@@ -611,13 +611,13 @@ describe("37号集中强平设置：离线前端契约", () => {
   });
   it("保存刷新一级用当前query，二级按ids解析最新lot；pending不替换草稿props/面板key", () => {
     const h = listHarness(); let tree = openStockLot(h);
-    const original = nodes(tree).find(node => node.type === "StockTagDownsideRulePanel");
+    const original = nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel");
     original.props.onPendingChange(true);
     const freshStock = { ...stock, positionNumber: "07", remainingQuantity: 31.5, note: "最新备注", currentDownsideRule: { ...categories[0].stocks[1].currentDownsideRule, lotId: 77, version: 10 } };
     const freshCategory = { ...categories[0], stocks: [freshStock, categories[0].stocks[1]] };
     h.query.data = { ...h.query.data, categories: [freshCategory, ...categories.slice(1)] }; tree = h.render();
     expect(text(rowButton(tree, 90250, 77))).toContain("31.5股最新备注");
-    const pendingPanel = nodes(tree).find(node => node.type === "StockTagDownsideRulePanel");
+    const pendingPanel = nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel");
     expect(pendingPanel.key).toBe(original.key); expect(pendingPanel.props.order.currentDownsideRule).toBe(null);
     pendingPanel.props.onClose(); tree = h.render();
     expect(rowButton(tree, 90250).props["aria-expanded"]).toBe(true);
@@ -625,11 +625,11 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(nodes(tree).filter(node => node.type === "InlineDetail")).toHaveLength(0);
     click(rowButton(tree, 90250, 77)); tree = h.render();
     expect(nodes(tree).find(node => node.type === "InlineDetail").props.selection.stock).toBe(freshStock);
-    expect(nodes(tree).find(node => node.type === "StockTagDownsideRulePanel").props.order.currentDownsideRule.version).toBe(10);
+    expect(nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel").props.order.currentDownsideRule.version).toBe(10);
     const newerStock = { ...freshStock, note: "再次刷新", currentDownsideRule: { ...freshStock.currentDownsideRule, version: 11 } };
     h.query.data = { ...h.query.data, categories: [{ ...freshCategory, stocks: [newerStock, categories[0].stocks[1]] }, ...categories.slice(1)] }; tree = h.render();
     expect(nodes(tree).find(node => node.type === "InlineDetail").props.selection.stock).toBe(newerStock);
-    expect(nodes(tree).find(node => node.type === "StockTagDownsideRulePanel").props.order.currentDownsideRule.version).toBe(11);
+    expect(nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel").props.order.currentDownsideRule.version).toBe(11);
     expect(resolveSelection({ kind: "stock", category: categories[0], stock }, [])).toBe(null);
     expect(resolveSelection({ kind: "stock", category: categories[0], stock }, [{ ...freshCategory, stocks: [{ ...freshStock, remainingQuantity: 0 }] }])).toBe(null);
   });
@@ -638,25 +638,25 @@ describe("37号集中强平设置：离线前端契约", () => {
     const secondLot = { ...firstLot, lotId: 78, ineffectiveFundsCny: 20 };
     const initialCategory = { ...categories[0], ineffectiveFundsCny: 30, stocks: [firstLot, secondLot] };
     const h = listHarness({ list: [initialCategory] }); let tree = openStockLot(h);
-    const originalPanel = nodes(tree).find(node => node.type === "StockTagDownsideRulePanel");
+    const originalPanel = nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel");
     originalPanel.props.onPendingChange(true);
     const freshLot = { ...firstLot, ineffectiveFundsCny: 1234.56, currentDownsideRule: { ...firstLot.currentDownsideRule, version: 10 } };
     h.query.data.categories = [{ ...initialCategory, ineffectiveFundsCny: 1234.56, stocks: [freshLot, { ...secondLot, ineffectiveFundsCny: 0 }] }]; tree = h.render();
     expect(ineffectiveSpans(tree).map(node => [node.props["data-ineffective-funds"], text(node)])).toEqual([
-      ["90250:tag", "1,234.56"], ["90250:77", "1,234.56"], ["90250:78", "0.00"],
+      ["90250:tag", "强平 1,234.56"], ["90250:77", "强平 1,234.56"], ["90250:78", "强平 0.00"],
     ]);
-    const pendingPanel = nodes(tree).find(node => node.type === "StockTagDownsideRulePanel");
+    const pendingPanel = nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel");
     expect(pendingPanel.key).toBe(originalPanel.key); expect(pendingPanel.props.order.currentDownsideRule.version).toBe(firstLot.currentDownsideRule!.version);
     pendingPanel.props.onClose(); tree = h.render();
-    expect(ineffectiveSpans(tree).map(text)).toEqual(["1,234.56", "1,234.56", "0.00"]);
+    expect(ineffectiveSpans(tree).map(text)).toEqual(["强平 1,234.56", "强平 1,234.56", "强平 0.00"]);
     click(rowButton(tree, 90250, 77)); tree = h.render();
     expect(nodes(tree).find(node => node.type === "InlineDetail").props.selection.stock).toBe(freshLot);
-    expect(nodes(tree).find(node => node.type === "StockTagDownsideRulePanel").props.order.currentDownsideRule.version).toBe(10);
+    expect(nodes(tree).find(node => node.type === "StockLotRiskSettingsPanel").props.order.currentDownsideRule.version).toBe(10);
     const ordinary = listHarness({ list: [{ ...categories[1], ineffectiveFundsCny: 100 }] });
     click(rowButton(ordinary.render(), 90251)); tree = ordinary.render();
     const form = nodes(tree).find(node => node.type === "OrdinaryTagDownsideRuleForm"); form.props.onPendingChange(true);
     ordinary.query.data.categories = [{ ...categories[1], ineffectiveFundsCny: 4321.09 }]; tree = ordinary.render();
-    expect(text(ineffectiveSpan(tree, "90251:tag"))).toBe("4,321.09");
+    expect(text(ineffectiveSpan(tree, "90251:tag"))).toBe("强平 4,321.09");
     expect(nodes(tree).find(node => node.type === "OrdinaryTagDownsideRuleForm").props.category.ineffectiveFundsCny).toBe(100);
     expect(nodes(tree).find(node => node.type === "OrdinaryTagDownsideRuleForm").key).toBe(form.key);
   });
@@ -776,7 +776,7 @@ describe("37号集中强平设置：离线前端契约", () => {
     expect(h.mutate).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 90251, enabled: true, thresholdAmount: 1000, downsidePercent: 20, startDate: "2026-01-01", expectedVersion: 5 });
     expect(h.toast.success).not.toHaveBeenCalled(); expect(h.onClose).not.toHaveBeenCalled(); expect(Object.keys(h.invalidations)).toEqual([]);
     h.callbacks().onSuccess(); expect(h.toast.success).toHaveBeenCalledTimes(1); expect(h.onClose).toHaveBeenCalledTimes(1);
-    expect(Object.keys(h.invalidations).sort()).toEqual(["getForcedLiquidationSettings", "getForcedLiquidationSettingDetail", "getCategories", "getCalendarData", "getReport", "getMyOrdinaryTagObservationOverview", "getMyOrdinaryTagDownsideValuations", "getTagSummary", "getAllTagsMarginSummary", "adminGetLedger37DividendAvailability"].sort());
+    expect(Object.keys(h.invalidations).sort()).toEqual(["getForcedLiquidationSettings", "getForcedLiquidationSettingDetail", "getCategories", "getCalendarData", "getReport", "getMyOrdinaryTagObservationOverview", "getMyOrdinaryTagDownsideValuations", "getMyOrdinaryTagReturnValuations", "getTagSummary", "getAllTagsMarginSummary", "adminGetLedger37DividendAvailability"].sort());
     for (const [name, spy] of Object.entries(h.invalidations)) expect(spy).toHaveBeenCalledWith(name === "getTagSummary" ? { ledgerId: 37, tagName: "现金标签" } : name === "getForcedLiquidationSettingDetail" ? { ledgerId: 37, categoryId: 90251 } : { ledgerId: 37 });
   });
   it("首次规则CAS=0，北京日期默认；坏版本拒写，冲突报错仅重读不假成功", () => {
@@ -856,12 +856,12 @@ describe('集中自动强平：离线展示、只读刷新边界', () => {
     expect(filter(list, '', true)[0].stocks.map((s: any) => s.lotId)).toEqual([77]);
     const h = listHarness({ list }); let tree = openStockCategory(h);
     const row = tableRows(tree).find(row => row.props['data-lot-id'] === 77);
-    expect(text(row)).toContain('预设待触发0.00'); expect(text(row)).not.toContain('已生效');
-    expect(text(tableRows(tree)[0])).toContain('预设待触发0.00已开启 1/2待触发 1');
+    expect(text(row)).toContain('预设待触发强平 0.00'); expect(text(row)).not.toContain('已生效');
+    expect(text(tableRows(tree)[0])).toContain('预设待触发强平 0.00已开启 1/2待触发 1');
     expect(text(tree)).toContain('触发前完全计入，预设财务影响为0');
     click(nodes(tree).find(n => n.props['aria-label'] === '只看开启强平')); tree = h.render();
     expect(tableRows(tree).map(row => row.props['data-lot-id'])).toEqual([undefined, 77]);
-    expect(text(ineffectiveSpan(tree, '90250:tag'))).toBe('0.00');
+    expect(text(ineffectiveSpan(tree, '90250:tag'))).toBe('强平 0.00');
     expect(h.query.refetch).not.toHaveBeenCalled(); expect(Object.keys(h.invalidations)).toEqual([]);
   });
   it('已触发/已关闭/损坏审计状态区分，旧manual标签保持原名', () => {
@@ -907,7 +907,7 @@ describe('集中自动强平：离线展示、只读刷新边界', () => {
     ] }];
     const h = listHarness({ list }); let tree = openStockCategory(h);
     nodes(tree).find(n => n.type === 'Input').props.onChange({ target: { value: 'AAPL' } }); tree = h.render();
-    expect(ineffectiveSpans(tree).map(text)).toEqual(['700.00', '0.00']);
+    expect(ineffectiveSpans(tree).map(text)).toEqual(['强平 700.00', '强平 0.00']);
     expect(ineffectiveSpans(tree).every(n => n.props['data-ineffective-currency'] === 'CNY')).toBe(true);
     expect(tableRows(tree).map(row => row.props['data-lot-id'])).toEqual([undefined, 77]);
   });

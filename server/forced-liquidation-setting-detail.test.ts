@@ -55,7 +55,7 @@ function fixture(ordinary = false) {
     close: [quote()] as any[], intraday: [] as any[], config: [{ ledger_id: 37, tag_name: '真实标签', initial_amount: '100' }] as any[],
     records: [record(1, '2026-11-20', '100'), record(2, '2026-11-25', '60')] as any[],
     missing: new Set<string>(), failures: new Map<string, any>(), oldStockColumns: false,
-    missingStockColumns: new Set<string>(), errnoOnly: false, unknownStockColumnError: false };
+    missingStockColumns: new Set<string>(), errnoOnly: false, unknownStockColumnError: false, upsideRules: [] as any[] };
   const conn = { execute: vi.fn(async (sql: string, values: any[]) => {
     if (!/^SELECT\b/.test(sql) || /\bFOR UPDATE\b/i.test(sql)) throw new Error('forbidden non-SELECT');
     const table = sql.match(/\bFROM\s+(\w+)/)?.[1];
@@ -86,6 +86,7 @@ function fixture(ordinary = false) {
       }
       return [[projected]];
     }
+    if (table === 'ledger_stock_lot_upside_rules') return [state.upsideRules];
     if (table === 'ledger_ordinary_tag_downside_rules') return [state.ordinaryRules];
     if (table === 'ledger_tag_config') return [state.config];
     if (table === 'ledger_records') return [state.records];
@@ -209,7 +210,7 @@ describe('stock source-native detail', () => {
   });
   it('missing rule and old schema never upgrade automatically', async () => {
     const { state } = fixture(); state.stockRules = []; expect((await getForcedLiquidationSettingDetail(input)).effectiveFunds).toBeNull();
-    state.stockRules = [rule()]; state.oldStockColumns = true; expect((await getForcedLiquidationSettingDetail(input)).notice).toContain('旧规则');
+    state.stockRules = [rule()]; state.oldStockColumns = true; expect((await getForcedLiquidationSettingDetail(input)).notice).toContain('旧强平规则');
   });
   it.each([[0, 200, 200], [100, 400, 0]])('0/100%% service r=%s', async (percent, effective, ineffective) => {
     const { state } = fixture(); state.stockRules = [rule({ downside_percent: percent })];
@@ -271,7 +272,7 @@ describe('stock automatic detail SQL time and schema fail-closed regressions', (
   it('true oldest schema reporting start_date first confirms missing mode by SELECT and preserves legacy pending', async () => {
     const { state, conn } = fixture(); state.oldStockColumns = true;
     const result = await getForcedLiquidationSettingDetail(input);
-    expect(result).toMatchObject({ status: 'pending', effectiveFunds: null, ineffectiveFunds: null }); expect(result.notice).toContain('旧规则');
+    expect(result).toMatchObject({ status: 'pending', effectiveFunds: null, ineffectiveFunds: null }); expect(result.notice).toContain('旧强平规则');
     const queries = ruleQueries(conn); expect(queries).toHaveLength(4);
     expect(queries[1][0]).toMatch(/^SELECT activation_mode FROM/);
     expect(queries[3][0]).not.toMatch(/start_date|activation_mode/);

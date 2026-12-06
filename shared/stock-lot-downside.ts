@@ -17,6 +17,19 @@ export type StockLotDownsideRule = {
   currency: 'CNY' | 'USD' | 'USDT';
   quoteAsOf?: string; createdAt?: string;
 };
+/** Independent owner take-profit cap. A missing row means no cap, never a zero-value rule. */
+export type StockLotUpsideRule = {
+  ledgerId: number; categoryId: number; lotId: number; userId: number;
+  version: number; enabled: boolean; thresholdPrice: number; profitPercent: number;
+  /** Portion of the rise above the threshold that still counts; 0 means cap at the threshold. */
+  remainingPercent: number;
+  startDate?: string; effectiveAt: string;
+  baselineRawPrice: number; baselineCountedPrice: number;
+  baselineStatus?: 'ready' | 'pending'; baselineSource?: 'owner_threshold';
+  holdingStartAt?: string;
+  currency: 'CNY' | 'USD' | 'USDT';
+  createdAt?: string;
+};
 export type StockLotDownsideAudit = {
   lotId: number; version: number; rawPrice: number; countedPrice: number; effectiveAt: string;
 };
@@ -34,11 +47,24 @@ export function stockLotDownsideEffectiveAt(date: string): string {
   validateStockLotDownsideStartDate(date);
   return new Date(`${date}T00:00:00+08:00`).toISOString();
 }
+export function stockLotUpsideEffectiveAt(date: string): string {
+  return stockLotDownsideEffectiveAt(date);
+}
 export function latestStockLotDownsideRule(rules: readonly StockLotDownsideRule[], lotId: number): StockLotDownsideRule | null {
+  return rules.filter(r => r.lotId === lotId).sort((a, b) => b.version - a.version)[0] ?? null;
+}
+export function latestStockLotUpsideRule(rules: readonly StockLotUpsideRule[], lotId: number): StockLotUpsideRule | null {
   return rules.filter(r => r.lotId === lotId).sort((a, b) => b.version - a.version)[0] ?? null;
 }
 /** Latest saved revision wins within its applicable date range, including retroactive revisions. */
 export function selectStockLotDownsideRule(rules: readonly StockLotDownsideRule[], lotId: number, asOf: string | Date): StockLotDownsideRule | null {
+  const at = asOf instanceof Date ? asOf.getTime() : Date.parse(asOf);
+  if (!Number.isFinite(at)) return null;
+  return rules.filter(rule => rule.lotId === lotId && Date.parse(rule.effectiveAt) <= at
+    && (!rule.holdingStartAt || Date.parse(rule.holdingStartAt) <= at))
+    .sort((a, b) => b.version - a.version || Date.parse(b.effectiveAt) - Date.parse(a.effectiveAt))[0] ?? null;
+}
+export function selectStockLotUpsideRule(rules: readonly StockLotUpsideRule[], lotId: number, asOf: string | Date): StockLotUpsideRule | null {
   const at = asOf instanceof Date ? asOf.getTime() : Date.parse(asOf);
   if (!Number.isFinite(at)) return null;
   return rules.filter(rule => rule.lotId === lotId && Date.parse(rule.effectiveAt) <= at
@@ -99,6 +125,29 @@ export function stockLotDownsideMemberOffset(input: {
 export function validateStockLotDownsideSettings(thresholdPrice: number, downsidePercent: number): void {
   if (!Number.isFinite(thresholdPrice) || thresholdPrice <= 0) throw new Error('价格门槛必须大于0');
   if (!Number.isFinite(downsidePercent) || downsidePercent < 0 || downsidePercent > 100) throw new Error('剩余保证金比例必须为0–100%');
+}
+export function validateStockLotUpsideSettings(thresholdPrice: number, remainingPercent: number): void {
+  if (!Number.isFinite(thresholdPrice) || thresholdPrice <= 0) throw new Error('止盈门槛必须大于0');
+  if (!Number.isFinite(remainingPercent) || remainingPercent < 0 || remainingPercent > 100) throw new Error('止盈剩余计入比例必须为0–100%');
+}
+/** DECIMAL(12,8) must preserve the owner's take-profit percentage exactly. */
+export function validateStockLotUpsideProfitPercent(profitPercent: number): void {
+  if (!Number.isFinite(profitPercent) || profitPercent <= 0 || profitPercent > 10_000) throw new Error('止盈盈利比例必须大于0且不超过10000%');
+  if (Number(profitPercent.toFixed(8)) !== profitPercent) throw new Error('止盈盈利比例最多支持8位小数');
+}
+/** Native buy basis; round exactly as the DECIMAL(30,12) threshold is persisted. */
+export function stockLotUpsideThreshold(entryPrice: number, profitPercent: number): number {
+  if (!Number.isFinite(entryPrice) || entryPrice <= 0) throw new Error('止盈买入价必须大于0');
+  validateStockLotUpsideProfitPercent(profitPercent);
+  const threshold = Number((entryPrice * (1 + profitPercent / 100)).toFixed(12));
+  if (!Number.isFinite(threshold) || threshold <= 0) throw new Error('止盈门槛必须大于0');
+  return threshold;
+}
+/** Stateless U(P): the rise above the threshold is capped, never a permanent freeze. */
+export function applyStockLotUpsidePrice(price: number | null, thresholdPrice: number, remainingPercent: number): number | null {
+  if (price === null || !Number.isFinite(price) || price <= 0) return null;
+  validateStockLotUpsideSettings(thresholdPrice, remainingPercent);
+  return price <= thresholdPrice ? price : thresholdPrice + (price - thresholdPrice) * remainingPercent / 100;
 }
 /** DECIMAL(12,8) must preserve the owner's decline exactly; reject, never silently round. */
 export function validateStockLotDownsideAutoDropPercent(dropPercent: number): void {
@@ -175,16 +224,39 @@ export function countedStockLotPrice(price: number | null, rule: StockLotDownsid
   const f = (p: number) => rule.enabled ? applyStockLotDownsidePrice(p, rule.thresholdPrice, rule.downsidePercent)! : p;
   return rule.baselineCountedPrice + f(price) - f(rule.baselineRawPrice);
 }
+/** Persisted take-profit data must already be valid; never repair a damaged basis with a quote. */
+export function isOwnerStockLotUpsideBasisValid(rule: StockLotUpsideRule): boolean {
+  return rule.baselineStatus === 'ready' && rule.baselineSource === 'owner_threshold'
+    && typeof rule.enabled === 'boolean'
+    && Number.isFinite(rule.thresholdPrice) && rule.thresholdPrice > 0
+    && Number.isFinite(rule.profitPercent) && rule.profitPercent > 0 && rule.profitPercent <= 10_000
+    && Number.isFinite(rule.remainingPercent) && rule.remainingPercent >= 0 && rule.remainingPercent <= 100
+    && Number.isFinite(rule.baselineRawPrice) && rule.baselineRawPrice > 0
+    && Number.isFinite(rule.baselineCountedPrice) && rule.baselineCountedPrice > 0
+    && rule.baselineRawPrice === rule.thresholdPrice && rule.baselineCountedPrice === rule.thresholdPrice;
+}
+/** Apply the downside basis first, then the independent take-profit cap. */
+export function countedStockLotPriceWithUpside(price: number | null, downsideRule: StockLotDownsideRule | null,
+  upsideRule: StockLotUpsideRule | null): number | null {
+  const counted = countedStockLotPrice(price, downsideRule);
+  if (counted === null || !upsideRule || !upsideRule.enabled) return counted;
+  if (!isOwnerStockLotUpsideBasisValid(upsideRule)) return null;
+  return applyStockLotUpsidePrice(counted, upsideRule.thresholdPrice, upsideRule.remainingPercent);
+}
 export function valueStockLotDownside(input: {
   lotId: number; quantity: number; entryPrice: number; rawPrice: number | null;
-  rules: readonly StockLotDownsideRule[]; asOf: string | Date; direction?: 'long' | 'counterparty';
+  rules: readonly StockLotDownsideRule[]; upsideRules?: readonly StockLotUpsideRule[];
+  asOf: string | Date; direction?: 'long' | 'counterparty';
   entryAt?: string | Date; entryCountedOffset?: number | null;
 }) {
   const rule = selectStockLotDownsideRule(input.rules, input.lotId, input.asOf);
-  const globalPrice = countedStockLotPrice(input.rawPrice, rule);
+  const upsideRule = selectStockLotUpsideRule(input.upsideRules ?? [], input.lotId, input.asOf);
+  const globalPrice = countedStockLotPriceWithUpside(input.rawPrice, rule, upsideRule);
   const entryRule = input.entryAt && Date.parse(String(input.entryAt)) <= Date.parse(String(input.asOf))
     ? selectStockLotDownsideRule(input.rules, input.lotId, input.entryAt) : null;
-  const entryCounted = entryRule ? countedStockLotPrice(input.entryPrice, entryRule) : input.entryPrice;
+  const entryUpsideRule = input.entryAt && Date.parse(String(input.entryAt)) <= Date.parse(String(input.asOf))
+    ? selectStockLotUpsideRule(input.upsideRules ?? [], input.lotId, input.entryAt) : null;
+  const entryCounted = entryRule ? countedStockLotPriceWithUpside(input.entryPrice, entryRule, entryUpsideRule) : input.entryPrice;
   const entryCarry = input.entryCountedOffset !== undefined ? input.entryCountedOffset
     : entryCounted === null ? null : entryCounted - input.entryPrice;
   const countedMarketPrice = globalPrice === null || entryCarry === null ? null : globalPrice - entryCarry;
@@ -192,7 +264,8 @@ export function valueStockLotDownside(input: {
   const pnl = countedMarketPrice === null ? null : (countedMarketPrice - input.entryPrice) * input.quantity * (input.direction === 'counterparty' ? -1 : 1);
   const countedFloatingPnl = pnl === 0 ? 0 : pnl;
   return { countedMarketPrice, countedMarketValue, countedFloatingPnl, countedPnl: countedFloatingPnl,
-    downsideRule: rule, downsideRuleVersion: rule?.version ?? 0 };
+    downsideRule: rule, downsideRuleVersion: rule?.version ?? 0,
+    upsideRule, upsideRuleVersion: upsideRule?.version ?? 0 };
 }
 export function stockLotDownsideMemberEntryAt(assignedAt: string, startDate: string): string {
   const start = `${startDate}T00:00:00+08:00`;
@@ -291,6 +364,29 @@ export function createStockLotDownsideVersion(input: {
     ...(input.startDate ? { startDate: input.startDate } : {}), effectiveAt, baselineRawPrice: input.currentRawPrice,
     baselineCountedPrice, quoteAsOf: input.quoteAsOf, createdAt,
     baselineStatus: input.baselineStatus ?? 'ready', baselineSource: input.baselineSource, holdingStartAt: input.holdingStartAt };
+}
+/** Append-only owner take-profit revision; independent from every downside rule version. */
+export function createStockLotUpsideVersion(input: {
+  ledgerId: number; categoryId: number; lotId: number; userId: number; currency: StockLotUpsideRule['currency'];
+  enabled: boolean; entryPrice: number; profitPercent: number; expectedVersion: number;
+  startDate: string; createdAt?: string; holdingStartAt?: string;
+}, previous: StockLotUpsideRule | null): StockLotUpsideRule {
+  if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0
+    || input.expectedVersion !== (previous?.version ?? 0)) throw new Error('止盈版本冲突，请刷新后重试');
+  if (typeof input.enabled !== 'boolean') throw new Error('止盈开关必须是布尔值');
+  validateStockLotUpsideProfitPercent(input.profitPercent);
+  validateStockLotDownsideStartDate(input.startDate);
+  const thresholdPrice = stockLotUpsideThreshold(input.entryPrice, input.profitPercent);
+  const effectiveAt = stockLotUpsideEffectiveAt(input.startDate);
+  const createdAt = input.createdAt ?? new Date().toISOString();
+  if (!Number.isFinite(Date.parse(createdAt))) throw new Error('止盈保存时间无效');
+  return { ledgerId: input.ledgerId, categoryId: input.categoryId, lotId: input.lotId, userId: input.userId,
+    currency: input.currency, version: input.expectedVersion + 1, enabled: input.enabled,
+    thresholdPrice, profitPercent: input.profitPercent, remainingPercent: 0,
+    startDate: input.startDate, effectiveAt,
+    baselineRawPrice: thresholdPrice, baselineCountedPrice: thresholdPrice,
+    baselineStatus: 'ready', baselineSource: 'owner_threshold', holdingStartAt: input.holdingStartAt,
+    createdAt };
 }
 export type StockLotDownsideHistoricalQuote = {
   symbol: string; price: number; priceDate: string; quoteAsOf: string; verified: boolean;

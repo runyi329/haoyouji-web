@@ -1,13 +1,16 @@
 import { getDbConnection } from './db';
 import { readAllStockLotDownsideRules } from './stock-lot-downside-rules';
+import { readAllStockLotUpsideRules } from './stock-lot-upside-rules';
 import { readAllOrdinaryTagDownsideRules } from './ordinary-tag-downside-rules';
 import { getLiveStockUsdCnyQuote } from './stock-usd-cny-rate';
 import { isCryptoPortfolioSymbol, isValidCryptoPortfolioQuantity, portfolioQuantityIsEmpty } from '../shared/portfolio-instruments';
-import type { StockLotDownsideRule } from '../shared/stock-lot-downside';
+import type { StockLotDownsideRule, StockLotUpsideRule } from '../shared/stock-lot-downside';
 import type { OrdinaryTagDownsideRule } from '../shared/ordinary-tag-downside';
 import type { ForcedLiquidationStockQuote } from '../shared/forced-liquidation-display';
 import { buildForcedLiquidationStockDetail, buildForcedLiquidationOrdinaryDetail, decodeForcedLiquidationStockQuotes,
-  forcedLiquidationDetailSummary, aggregateForcedLiquidationStockSummaries, type ForcedLiquidationIneffectiveSummary,
+  forcedLiquidationDetailSummary, forcedLiquidationUpsideDetailSummary,
+  aggregateForcedLiquidationStockSummaries, aggregateForcedLiquidationStockUpsideSummaries,
+  type ForcedLiquidationIneffectiveSummary, type ForcedLiquidationUpsideSummary,
   type ForcedLiquidationCnyFx } from './forced-liquidation-setting-summary';
 
 export type ForcedLiquidationSettingsInput = {
@@ -24,7 +27,7 @@ export type ForcedLiquidationOrdinaryRule = {
   downsidePercent: number;
   startDate: string;
 };
-export type ForcedLiquidationStock = ForcedLiquidationIneffectiveSummary & {
+export type ForcedLiquidationStock = ForcedLiquidationIneffectiveSummary & ForcedLiquidationUpsideSummary & {
   lotId: number;
   eventId: number;
   /** Original tag-page number; absent if this category's active-lot ordering is unknown. */
@@ -39,8 +42,9 @@ export type ForcedLiquidationStock = ForcedLiquidationIneffectiveSummary & {
   actualTradedAt: string;
   note: string;
   currentDownsideRule: StockLotDownsideRule | null;
+  currentUpsideRule: StockLotUpsideRule | null;
 };
-export type ForcedLiquidationCategory = ForcedLiquidationIneffectiveSummary & {
+export type ForcedLiquidationCategory = ForcedLiquidationIneffectiveSummary & ForcedLiquidationUpsideSummary & {
   categoryId: number;
   categoryName: string;
   accountingMode: 'stock_portfolio' | 'manual_balance';
@@ -213,6 +217,14 @@ export async function getForcedLiquidationSettings(input: ForcedLiquidationSetti
     // Settings/CAS use the highest saved version, including disabled or future-effective revisions.
     if (!previous || rule.version > previous.version) latest.set(key, rule);
   }
+  let rawSavedUpsideRules: any[] = [];
+  const upsideRules = await readAllStockLotUpsideRules(conn, input.ledgerId, rows => { rawSavedUpsideRules = rows; });
+  const latestUpside = new Map<string, StockLotUpsideRule>();
+  for (const rule of upsideRules) {
+    if (rule.ledgerId !== input.ledgerId || byCategory.get(rule.categoryId)?.accountingMode !== 'stock_portfolio') continue;
+    const key = scopeKey(rule.categoryId, rule.lotId), previous = latestUpside.get(key);
+    if (!previous || rule.version > previous.version) latestUpside.set(key, rule);
+  }
 
   const closedCategories = new Set<number>(), unclosedCategories = new Set<number>();
   const openedAtByStock = new Map<ForcedLiquidationStock, string | undefined>();
@@ -236,7 +248,8 @@ export async function getForcedLiquidationSettings(input: ForcedLiquidationSetti
     if (portfolioQuantityIsEmpty(symbol, remainingQuantity)) continue;
     const stock: ForcedLiquidationStock = { lotId, eventId, stockName: String(row.stock_name ?? ''), symbol, quantity,
       remainingQuantity, executionPrice, actualTradedAt: actualBeijingTime(row.actual_traded_at), note: String(row.note ?? ''),
-      currentDownsideRule: latest.get(scopeKey(category.categoryId, lotId)) ?? null };
+      currentDownsideRule: latest.get(scopeKey(category.categoryId, lotId)) ?? null,
+      currentUpsideRule: latestUpside.get(scopeKey(category.categoryId, lotId)) ?? null };
     category.stocks.push(stock); openedAtByStock.set(stock, stableOpenedAt(row.opened_at));
     rawByStock.set(stock, row);
   }
@@ -250,7 +263,8 @@ export async function getForcedLiquidationSettings(input: ForcedLiquidationSetti
   }
 
   const enabledStocks = categories.flatMap(category => category.stocks
-    .filter(stock => stock.currentDownsideRule?.enabled === true).map(stock => ({ category, stock })));
+    .filter(stock => stock.currentDownsideRule?.enabled === true || stock.currentUpsideRule?.enabled === true)
+    .map(stock => ({ category, stock })));
   if (enabledStocks.length) {
     const targets = Array.from(new Map(enabledStocks.map(({ category, stock }) => [
       JSON.stringify([category.categoryId, stock.symbol]), { categoryId: category.categoryId, symbol: stock.symbol },
@@ -284,12 +298,20 @@ export async function getForcedLiquidationSettings(input: ForcedLiquidationSetti
       const key = scopeKey(sourceNumber(row.category_id), sourceNumber(row.lot_id)), previous = rawLatest.get(key);
       if (!previous || sourceNumber(row.version) > sourceNumber(previous.version)) rawLatest.set(key, row);
     }
+    const rawUpsideLatest = new Map<string, any>();
+    for (const row of rawSavedUpsideRules) {
+      if (sourceNumber(row.ledger_id) !== input.ledgerId) continue;
+      const key = scopeKey(sourceNumber(row.category_id), sourceNumber(row.lot_id)), previous = rawUpsideLatest.get(key);
+      if (!previous || sourceNumber(row.version) > sourceNumber(previous.version)) rawUpsideLatest.set(key, row);
+    }
     const details = enabledStocks.map(({ category, stock }) => {
       const raw = rawByStock.get(stock);
       const saved = rawLatest.get(scopeKey(category.categoryId, stock.lotId));
+      const savedUpside = rawUpsideLatest.get(scopeKey(category.categoryId, stock.lotId));
       const dto = buildForcedLiquidationStockDetail({ ...input, categoryId: category.categoryId, lotId: stock.lotId },
         [{ ...raw, allocated_quantity: raw.current_allocated_quantity }],
-        quotes.get(JSON.stringify([category.categoryId, stock.symbol])) ?? [], saved ? [saved] : [], now);
+        quotes.get(JSON.stringify([category.categoryId, stock.symbol])) ?? [], saved ? [saved] : [], now,
+        savedUpside ? [savedUpside] : []);
       return { stock, dto };
     });
     // One actual USD/CNY observation for the whole list. USDT uses the existing
@@ -300,10 +322,16 @@ export async function getForcedLiquidationSettings(input: ForcedLiquidationSetti
       catch { /* Foreign summaries remain pending; native details and CNY rows stay available. */ }
     }
     const cnyDisplayNow = Date.now();
-    for (const { stock, dto } of details) Object.assign(stock, forcedLiquidationDetailSummary(dto, cnyFx, cnyDisplayNow));
+    for (const { stock, dto } of details) {
+      Object.assign(stock, forcedLiquidationDetailSummary(dto, cnyFx, cnyDisplayNow));
+      Object.assign(stock, forcedLiquidationUpsideDetailSummary(dto, cnyFx, cnyDisplayNow));
+    }
     for (const category of categories) {
-      if (category.accountingMode === 'stock_portfolio') Object.assign(category,
+      if (category.accountingMode !== 'stock_portfolio') continue;
+      Object.assign(category,
         aggregateForcedLiquidationStockSummaries(category.stocks.filter(stock => stock.currentDownsideRule?.enabled === true)));
+      Object.assign(category,
+        aggregateForcedLiquidationStockUpsideSummaries(category.stocks.filter(stock => stock.currentUpsideRule?.enabled === true)));
     }
   }
   const enabledOrdinary = categories.filter(category => category.accountingMode === 'manual_balance' && category.ordinaryRule?.enabled === true);
