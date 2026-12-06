@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { d07SecurityConfig, d07AssertWriteSource, d07MintCsrf, d07VerifyCsrf, d07CookieOptions, d07SafeLogUrl, d07AssertSupportOperation } from "./miban-architecture-d07-security";
-import { createD07SessionService, d07ParseSession, d07CheckInfrastructure, d07PrepareInfrastructure, type D07Session, type D07Connection } from "./miban-architecture-d07-sessions";
+import { createD07SessionService, d07ParseSession, d07CheckInfrastructure, d07PrepareInfrastructure, D07_NATIVE_SESSION_TTL_MS, type D07Session, type D07Connection } from "./miban-architecture-d07-sessions";
 
 const config = d07SecurityConfig({ NODE_ENV: "production", JWT_SECRET: "d07-test-secret-not-production-1234567890", AUTH_TRUSTED_ORIGINS: "https://shop.example" });
 const at = 1795850000000;
@@ -84,6 +84,14 @@ describe("D07 persisted sessions and executor authorization", () => {
     expect(support.userId).toBe("1"); expect(support.targetUserId).toBe("2"); expect(support.mode).toBe("support_readonly"); expect(support.expiresAtMs).toBe(at + 1800000);
     expect(db.devices.get(support.sessionId).parent_session_id).toBe(native.sessionId);
     expect(db.log.filter(q => q.includes("FROM users") && q.includes("FOR UPDATE")).length).toBeGreaterThanOrEqual(3);
+  });
+  it("keeps native/password login for one year and rejects anything longer", async () => {
+    const { service } = setup();
+    const native = await service.issueNative("1");
+    expect(native.expiresAtMs - native.issuedAtMs).toBe(D07_NATIVE_SESSION_TTL_MS);
+    const capped = await service.issueNative("1", D07_NATIVE_SESSION_TTL_MS * 2);
+    expect(capped.expiresAtMs - capped.issuedAtMs).toBe(D07_NATIVE_SESSION_TTL_MS);
+    expect(d07ParseSession({ ...native, expiresAtMs: native.issuedAtMs + D07_NATIVE_SESSION_TTL_MS + 1 })).toBeNull();
   });
   it("rejects current administrator revocation before support issue and replay", async () => {
     const { db, service } = setup(); const native = await service.issueNative("1"); const support = await service.issueSupport(native, "2"); db.users.get("1").role = "baby";

@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
+import { ONE_YEAR_MS } from "@shared/const";
 import { D07_AUTH_DDL } from "./miban-architecture-d07-schema";
+
+/** Native/password sessions follow the product's long-lived login; support sessions stay short. */
+export const D07_NATIVE_SESSION_TTL_MS = ONE_YEAR_MS;
+export const D07_SUPPORT_SESSION_TTL_MS = 1800000;
 
 export type D07Executor = { execute(sql: string, values?: any[]): Promise<any> };
 export type D07Connection = D07Executor & { beginTransaction(): Promise<void>; commit(): Promise<void>; rollback(): Promise<void>; release?: () => void; end?: () => Promise<void> };
@@ -37,11 +42,11 @@ export function d07ParseSession(value: unknown): D07Session | null {
     id(v.userId); version(v.sessionVersion);
     if (typeof v.issuedAtMs !== "number" || typeof v.expiresAtMs !== "number") return null;
     ms(v.issuedAtMs); ms(v.expiresAtMs);
-    if (v.expiresAtMs <= v.issuedAtMs || v.expiresAtMs - v.issuedAtMs > 86400000) return null;
+    if (v.expiresAtMs <= v.issuedAtMs || v.expiresAtMs - v.issuedAtMs > D07_NATIVE_SESSION_TTL_MS) return null;
     if (v.mode === "support_readonly") {
       if (typeof v.targetUserId !== "string" || typeof v.parentSessionId !== "string" || !/^[a-f0-9-]{36}$/.test(v.parentSessionId)) return null;
       id(v.targetUserId);
-      if (v.targetUserId === v.userId || v.expiresAtMs - v.issuedAtMs > 1800000) return null;
+      if (v.targetUserId === v.userId || v.expiresAtMs - v.issuedAtMs > D07_SUPPORT_SESSION_TTL_MS) return null;
     } else if (v.targetUserId != null || v.parentSessionId != null) return null;
     return v as unknown as D07Session;
   } catch { return null; }
@@ -103,11 +108,11 @@ export function createD07SessionService(dependencies: { transactionFactory?: () 
     await ex.execute("UPDATE d07_auth_devices SET revoked_at_ms=? WHERE user_id=? AND revoked_at_ms IS NULL", [at, userId]);
   }
   return {
-    issueNative: (userId: string, ttlMs = 86400000) => transaction(async ex => { await current(ex, id(userId), true); return issue(ex, userId, Math.min(Math.max(ttlMs, 1000), 86400000)); }),
-    issuePassword: (userId: string, password: string, verify: (password: string, hash: string) => Promise<boolean>, ttlMs = 86400000) => transaction(async ex => {
+    issueNative: (userId: string, ttlMs = D07_NATIVE_SESSION_TTL_MS) => transaction(async ex => { await current(ex, id(userId), true); return issue(ex, userId, Math.min(Math.max(ttlMs, 1000), D07_NATIVE_SESSION_TTL_MS)); }),
+    issuePassword: (userId: string, password: string, verify: (password: string, hash: string) => Promise<boolean>, ttlMs = D07_NATIVE_SESSION_TTL_MS) => transaction(async ex => {
       const actor = await current(ex, id(userId), true);
       if (!actor.passwordHash || !await verify(password, actor.passwordHash)) deny();
-      return issue(ex, userId, Math.min(Math.max(ttlMs, 1000), 86400000));
+      return issue(ex, userId, Math.min(Math.max(ttlMs, 1000), D07_NATIVE_SESSION_TTL_MS));
     }),
     issueParentLogin: (session: D07Session, targetId: string, password: string, verify: (password: string, hash: string) => Promise<boolean>) => transaction(async ex => {
       const child = await d07ValidateSessionInExecutor(ex, session, now(), true);
@@ -115,13 +120,13 @@ export function createD07SessionService(dependencies: { transactionFactory?: () 
       if (session.mode !== "native" || child.role !== "baby" || parent.role !== "parent") deny();
       const links = await rows(ex, "SELECT CAST(userId AS CHAR) AS userId FROM special_kids WHERE parentUserId=? AND userId=? FOR SHARE", [targetId, child.id]);
       if (!links.length || !parent.passwordHash || !await verify(password, parent.passwordHash)) deny();
-      return issue(ex, parent.id, 86400000);
+      return issue(ex, parent.id, D07_NATIVE_SESSION_TTL_MS);
     }),
     issueSupport: (parent: D07Session, targetId: string) => transaction(async ex => {
       const actor = await d07ValidateSessionInExecutor(ex, parent, now(), true);
       if (parent.mode !== "native") deny();
       await checkSupport(ex, actor, id(targetId), true);
-      return issue(ex, actor.id, Math.min(1800000, parent.expiresAtMs - now()), { targetId, parentSessionId: parent.sessionId });
+      return issue(ex, actor.id, Math.min(D07_SUPPORT_SESSION_TTL_MS, parent.expiresAtMs - now()), { targetId, parentSessionId: parent.sessionId });
     }),
     returnFromSupport: (session: D07Session, originalUserId: string, nativeProof?: D07Session) => transaction(async ex => {
       await d07ValidateSessionInExecutor(ex, session, now(), true);

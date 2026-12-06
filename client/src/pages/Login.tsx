@@ -78,7 +78,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
   const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
 
   // 当前登录页 UI 版本（仅影响外观，登录逻辑通用）
   const [ui, setUi] = useState<LoginUi>("maidong");
@@ -254,6 +254,7 @@ export default function Login() {
     loginMutation.mutate({
       username: loginUsername,
       password: loginPassword,
+      rememberMe,
     });
   };
 
@@ -445,7 +446,7 @@ export default function Login() {
                       </svg>
                     )}
                   </button>
-                  <p className="text-xs text-gray-500">安全Cookie保持登录；不保存密码</p>
+                  <p className="text-xs text-gray-500">安全Cookie保持登录一年；不保存密码</p>
                 </div>
               </div>
             )}

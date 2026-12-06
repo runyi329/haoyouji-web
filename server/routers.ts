@@ -5656,6 +5656,7 @@ ${klinesSummary}
       .input(z.object({
         username: z.string().min(1).max(20),
         password: z.string().min(6),
+        rememberMe: z.boolean().optional().default(true),
       }))
       .mutation(async ({ ctx, input }) => {
         const ipAddress = ctx.req.ip || ctx.req.headers["x-forwarded-for"] as string || "unknown";
@@ -5674,18 +5675,21 @@ ${klinesSummary}
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "用户不存在" });
         }
         
+        // 勾选“安全Cookie保持登录”时与旧版一致，签发一年会话；未勾选则只保留一天。
+        const sessionTtlMs = input.rememberMe ? ONE_YEAR_MS : 24 * 60 * 60 * 1000;
+
         // 创建session token
         const sessionToken = await sdk.createSessionToken(user.id.toString(), {
           password: input.password,
-          expiresInMs: ONE_YEAR_MS,
+          expiresInMs: sessionTtlMs,
           name: user.name || user.username || "",
         });
         
         // 设置cookie
         const cookieOptions = getSessionCookieOptions(ctx.req);
-                ctx.res.cookie(COOKIE_NAME, sessionToken, {
+        ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: 86400000,
+          maxAge: sessionTtlMs,
         });
         // 解析该用户的生效版本，用于前端记住登录页皮肤（失败不影响登录）
         let loginUi = "maidong";
@@ -5826,7 +5830,7 @@ ${klinesSummary}
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: 86400000,
+          maxAge: ONE_YEAR_MS,
         });
         
         return {
@@ -5918,12 +5922,12 @@ ${klinesSummary}
           expiresInMs: ONE_YEAR_MS,
           name: user.name || user.username || "游客",
         });
-        
+
         // 设置cookie
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: 86400000,
+          maxAge: ONE_YEAR_MS,
         });
         
         return {
@@ -5975,7 +5979,7 @@ ${klinesSummary}
           sessionToken = await sdk.createSupportSessionToken(ctx.req, targetUser.id.toString());
           await sdk.preserveNativeReturn(ctx.req, ctx.res);
         }
-        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: ctx.user.role === "baby" ? 86400000 : 1800000 });
+        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: ctx.user.role === "baby" ? ONE_YEAR_MS : 1800000 });
         return { success: true, sessionToken: "", supportReadonly: ctx.user.role !== "baby", user: { id: targetUser.id, username: targetUser.username, name: targetUser.name, role: targetUser.role } };
       }),
     
@@ -5990,7 +5994,7 @@ ${klinesSummary}
         ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
         const actual = await db.getUserById(input.originalUserId);
         if (!actual) throw new TRPCError({ code: "NOT_FOUND", message: "真实操作者不存在" });
-        ctx.res.cookie(COOKIE_NAME, nativeToken, { ...getSessionCookieOptions(ctx.req), maxAge: 86400000 });
+        ctx.res.cookie(COOKIE_NAME, nativeToken, { ...getSessionCookieOptions(ctx.req), maxAge: ONE_YEAR_MS });
         return { success: true, sessionToken: "", user: { id: actual.id, username: actual.username, name: actual.name, role: actual.role } };
       }),
 
@@ -8101,7 +8105,7 @@ ${klinesSummary}
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: 86400000,
+          maxAge: ONE_YEAR_MS,
         });
         
         return {
