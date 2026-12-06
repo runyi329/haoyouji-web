@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-06
+// 生成时间：2026-12-07
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10223,5 +10223,20 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-12-05T11:41:53Z", type: "fix", cleanMessage: "修复干贝静态详情页链接被前端路由拦截" },
     { date: "2026-12-05T12:21:31Z", type: "fix", cleanMessage: "修复后台商品管理权限加载死循环" },
     { date: "2026-12-05T13:03:26Z", type: "feat", cleanMessage: "宠物档案单列卡片，生日改为出生年份并自动计算年龄" },
+  ],
+  "2026-12-06": [
+    { date: "2026-12-05T23:29:55Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-06T07:52:38Z", type: "feat", cleanMessage: "商品主档、分店经营权限与统一订单中心" },
+    { date: "2026-12-06T09:33:10Z", type: "feat", cleanMessage: "条形码绑定独立页面与扫码兼容" },
+    { date: "2026-12-06T10:15:00Z", type: "feat", cleanMessage: "unify limited product cards and move images to COS" },
+    { date: "2026-12-06T10:27:34Z", type: "feat", cleanMessage: "库存扫码连续入库与数量累加" },
+    { date: "2026-12-06T11:28:52Z", type: "fix", cleanMessage: "恢复勾选后一年免密登录" },
+    { date: "2026-12-06T11:36:40Z", type: "fix", cleanMessage: "相机扫码改为内嵌预览并精简待机界面" },
+    { date: "2026-12-06T12:04:09Z", type: "feat", cleanMessage: "宠物档案独立页面与性格字段" },
+    { date: "2026-12-06T12:50:56Z", type: "feat", cleanMessage: "订单管理工具收进更多菜单" },
+  ],
+  "2026-12-07": [
+    { date: "2026-12-06T17:11:51Z", type: "feat", cleanMessage: "新增独立止盈规则与强平止盈双开关" },
+    { date: "2026-12-06T17:36:43Z", type: "fix", cleanMessage: "阻止旧 token 覆盖会话 Cookie 并在登录页恢复已有登录" },
   ],
 };
