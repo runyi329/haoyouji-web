@@ -25,6 +25,7 @@ import type { LimitedProduct, LimitedProductSku } from "../shared/miban-limited-
 import { mibanInvoiceRequestSchema } from "../shared/miban-invoice";
 import { uploadImageToCOS, uploadPrivateWangkaPaymentProof, createWangkaPaymentProofViewUrl, deleteImageFromCOS } from "./cos-upload";
 import { prepareMibanWalletPayment } from "./miban-wallet-payment-service";
+import { mergePetIds, recognizePetPhotos, type PetPhotoTag } from "./wangka-pet-vision";
 import {
   debitWangkaWalletPayment,
   ensureWangkaWalletCryptoInfrastructure,
@@ -88,6 +89,51 @@ const dateOnly = (value: unknown) => {
   return matched ? matched[0] : "";
 };
 
+function parseJsonValue(raw: unknown): unknown {
+  if (raw == null) return null;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (Buffer.isBuffer(raw)) {
+    try {
+      return JSON.parse(raw.toString("utf8"));
+    } catch {
+      return null;
+    }
+  }
+  return raw;
+}
+
+function parsePetIds(raw: unknown, fallbackPetId?: unknown): number[] {
+  const value = parseJsonValue(raw);
+  const ids = Array.isArray(value)
+    ? value.map((item) => toInt(item)).filter((id) => id > 0)
+    : [];
+  const fallback = toInt(fallbackPetId);
+  if (!ids.length && fallback > 0) return [fallback];
+  return [...new Set(ids)];
+}
+
+function parsePhotoPetTags(raw: unknown): PetPhotoTag[] {
+  const value = parseJsonValue(raw);
+  if (!Array.isArray(value)) return [];
+  return value.map((item: any) => {
+    const ids = Array.isArray(item?.petIds)
+      ? item.petIds.map((id: unknown) => toInt(id)).filter((id: number) => id > 0)
+      : [];
+    return {
+      petIds: [...new Set(ids)],
+      scores: item?.scores && typeof item.scores === "object" ? item.scores : {},
+      confidence: Number(item?.confidence || 0),
+      auto: item?.auto !== false,
+    };
+  });
+}
+
 function beijingNowText() {
   const parts = new Intl.DateTimeFormat("zh-CN", {
     timeZone: BEIJING_TIME_ZONE,
@@ -148,6 +194,7 @@ async function ensureWangkaSchema(): Promise<void> {
         weight_kg DECIMAL(6,2) NULL,
         weight_range VARCHAR(30) NULL,
         coat_color VARCHAR(60) NULL,
+        personality VARCHAR(500) NULL,
         sterilized TINYINT(1) NOT NULL DEFAULT 0,
         sterilized_date DATE NULL,
         had_offspring TINYINT(1) NOT NULL DEFAULT 0,
@@ -189,19 +236,72 @@ async function ensureWangkaSchema(): Promise<void> {
         await ensurePetColumn("offspring_count", "offspring_count INT NULL AFTER offspring_years");
         await ensurePetColumn("weight_range", "weight_range VARCHAR(30) NULL AFTER weight_kg");
         await ensurePetColumn("coat_color", "coat_color VARCHAR(60) NULL AFTER weight_range");
+        await ensurePetColumn("personality", "personality VARCHAR(500) NULL AFTER coat_color");
         await ensurePetColumn("medical_history", "medical_history VARCHAR(1000) NULL AFTER offspring_count");
       }
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_pet_moments (
         id INT NOT NULL AUTO_INCREMENT,
-        pet_id INT NOT NULL,
+        pet_id INT NULL,
         user_id INT NOT NULL,
         content VARCHAR(1000) NULL,
         photos_json JSON NULL,
+        video_url VARCHAR(1024) NULL,
+        video_duration_seconds INT NULL,
         happened_at DATE NULL,
+        location VARCHAR(120) NULL,
+        pet_ids_json JSON NULL,
+        photo_pet_tags_json JSON NULL,
+        recognition_status VARCHAR(16) NOT NULL DEFAULT 'done',
+        recognition_error VARCHAR(255) NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         KEY idx_wangka_pet_moments (pet_id, happened_at, id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_user_preferences (
+        user_id INT NOT NULL,
+        album_view VARCHAR(16) NOT NULL DEFAULT 'date',
+        album_columns TINYINT NOT NULL DEFAULT 3,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      {
+        const [cols] = await conn.execute(
+          `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='wangka_user_preferences' AND COLUMN_NAME='album_columns' LIMIT 1`
+        );
+        if (!(cols as any[]).length) {
+          await conn.execute(`ALTER TABLE wangka_user_preferences ADD COLUMN album_columns TINYINT NOT NULL DEFAULT 3 AFTER album_view`);
+        }
+      }
+      {
+        const ensureMomentColumn = async (column: string, ddl: string) => {
+          const [cols] = await conn.execute(
+            `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='wangka_pet_moments' AND COLUMN_NAME=? LIMIT 1`,
+            [column]
+          );
+          if (!(cols as any[]).length) await conn.execute(`ALTER TABLE wangka_pet_moments ADD COLUMN ${ddl}`);
+        };
+        await ensureMomentColumn("location", "location VARCHAR(120) NULL AFTER happened_at");
+        await ensureMomentColumn("video_url", "video_url VARCHAR(1024) NULL AFTER photos_json");
+        await ensureMomentColumn("video_duration_seconds", "video_duration_seconds INT NULL AFTER video_url");
+        await ensureMomentColumn("pet_ids_json", "pet_ids_json JSON NULL AFTER location");
+        await ensureMomentColumn("photo_pet_tags_json", "photo_pet_tags_json JSON NULL AFTER pet_ids_json");
+        await ensureMomentColumn("recognition_status", "recognition_status VARCHAR(16) NOT NULL DEFAULT 'done' AFTER photo_pet_tags_json");
+        await ensureMomentColumn("recognition_error", "recognition_error VARCHAR(255) NULL AFTER recognition_status");
+        const [nullable] = await conn.execute(
+          `SELECT IS_NULLABLE FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='wangka_pet_moments' AND COLUMN_NAME='pet_id' LIMIT 1`
+        );
+        if ((nullable as any[])[0]?.IS_NULLABLE === "NO") {
+          await conn.execute(`ALTER TABLE wangka_pet_moments MODIFY COLUMN pet_id INT NULL`);
+        }
+        await conn.execute(
+          `UPDATE wangka_pet_moments
+           SET pet_ids_json=JSON_ARRAY(pet_id), recognition_status='done'
+           WHERE pet_id IS NOT NULL AND pet_ids_json IS NULL`
+        );
+      }
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_home_album (
         id INT NOT NULL AUTO_INCREMENT,
         user_id INT NOT NULL,
@@ -347,6 +447,117 @@ async function withWangkaTx<T>(fn: (conn: DbConn) => Promise<T>): Promise<T> {
     throw error;
   } finally {
     if (typeof conn.release === "function") conn.release();
+  }
+}
+
+// 照片识别在后台串行执行，避免一次发布多张照片时抢占 CPU。
+const recognitionQueue: number[] = [];
+let recognitionRunning = false;
+
+function enqueueMomentRecognition(id: number) {
+  if (!Number.isInteger(id) || id <= 0) return;
+  if (!recognitionQueue.includes(id)) recognitionQueue.push(id);
+  void runRecognitionQueue();
+}
+
+async function runRecognitionQueue() {
+  if (recognitionRunning) return;
+  recognitionRunning = true;
+  try {
+    while (recognitionQueue.length) {
+      const id = recognitionQueue.shift()!;
+      try {
+        await recognizeMomentById(id);
+      } catch (error) {
+        console.error("[wangka-pet-vision] 识别失败", id, error instanceof Error ? error.message : error);
+      }
+    }
+  } finally {
+    recognitionRunning = false;
+  }
+}
+
+async function recognizeMomentById(id: number) {
+  const context = await withWangkaConn(async (conn) => {
+    const [rows] = await conn.execute(
+      `SELECT id, user_id, photos_json, recognition_status FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+      [id]
+    );
+    const moment = (rows as any[])[0];
+    if (!moment || moment.recognition_status === "manual") return null;
+    const photos = parsePhotos(moment.photos_json);
+    const [petRows] = await conn.execute(
+      `SELECT id, name, species, avatar_url, photos_json FROM wangka_pets WHERE user_id=? ORDER BY id ASC`,
+      [toInt(moment.user_id)]
+    );
+    const pets = (petRows as any[]).map((pet) => ({
+      id: toInt(pet.id),
+      name: String(pet.name || ""),
+      species: String(pet.species || ""),
+      avatarUrl: pet.avatar_url || "",
+      photos: parsePhotos(pet.photos_json),
+    }));
+    await conn.execute(
+      `UPDATE wangka_pet_moments SET recognition_status='processing', recognition_error=NULL WHERE id=?`,
+      [id]
+    );
+    return { photos, pets };
+  });
+  if (!context) return;
+
+  if (!context.photos.length) {
+    await withWangkaConn(async (conn) => {
+      await conn.execute(
+        `UPDATE wangka_pet_moments SET recognition_status='done', pet_ids_json=JSON_ARRAY(), photo_pet_tags_json=JSON_ARRAY() WHERE id=?`,
+        [id]
+      );
+    });
+    return;
+  }
+
+  try {
+    const tags = await recognizePetPhotos(context.photos, context.pets);
+    await withWangkaConn(async (conn) => {
+      const [currentRows] = await conn.execute(
+        `SELECT recognition_status, user_id FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+        [id]
+      );
+      const current = (currentRows as any[])[0];
+      if (current?.recognition_status === "manual") return;
+      const [validRows] = await conn.execute(
+        `SELECT id FROM wangka_pets WHERE user_id=?`,
+        [toInt(current?.user_id)]
+      );
+      const validIds = new Set((validRows as any[]).map((pet) => toInt(pet.id)));
+      const safeTags = tags.map((tag) => ({
+        ...tag,
+        petIds: tag.petIds.filter((petId) => validIds.has(petId)),
+      }));
+      const petIds = mergePetIds(safeTags);
+      await conn.execute(
+        `UPDATE wangka_pet_moments
+         SET pet_id=?, pet_ids_json=?, photo_pet_tags_json=?, recognition_status='done', recognition_error=NULL
+         WHERE id=?`,
+        [petIds[0] ?? null, JSON.stringify(petIds), JSON.stringify(safeTags), id]
+      );
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "识别失败";
+    await withWangkaConn(async (conn) => {
+      await conn.execute(
+        `UPDATE wangka_pet_moments SET recognition_status='failed', recognition_error=? WHERE id=? AND recognition_status<>'manual'`,
+        [message.slice(0, 240), id]
+      );
+    });
+    throw error;
+  }
+}
+
+function resumePendingRecognitions(rows: { id: number; recognitionStatus?: string }[]) {
+  for (const row of rows.slice(0, 12)) {
+    if (row.recognitionStatus === "pending" || row.recognitionStatus === "processing") {
+      enqueueMomentRecognition(row.id);
+    }
   }
 }
 
@@ -968,6 +1179,7 @@ export const wangkaRouter = router({
           weightKg: row.weight_kg == null ? null : Number(row.weight_kg),
           weightRange: row.weight_range || "",
           coatColor: row.coat_color || "",
+          personality: row.personality || "",
           sterilized: toInt(row.sterilized) === 1,
           sterilizedDate: dateOnly(row.sterilized_date),
           hadOffspring: toInt(row.had_offspring) === 1,
@@ -985,6 +1197,53 @@ export const wangkaRouter = router({
       });
     }),
 
+    preferences: router({
+      get: protectedProcedure.query(async ({ ctx }) => {
+        const userId = actorId(ctx);
+        return withWangkaConn(async (conn) => {
+          const [rows] = await conn.execute(
+            `SELECT album_view, album_columns FROM wangka_user_preferences WHERE user_id=? LIMIT 1`,
+            [userId]
+          );
+          const row = (rows as any[])[0];
+          const saved = String(row?.album_view || "");
+          const columns = toInt(row?.album_columns);
+          return {
+            albumView: saved === "album" || saved === "date" ? saved : null,
+            albumColumns: [1, 2, 3, 4].includes(columns) ? columns : 3,
+          };
+        });
+      }),
+
+      setAlbumView: protectedProcedure
+        .input(z.object({ view: z.enum(["date", "album"]) }))
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          return withWangkaConn(async (conn) => {
+            await conn.execute(
+              `INSERT INTO wangka_user_preferences (user_id, album_view) VALUES (?, ?)
+               ON DUPLICATE KEY UPDATE album_view=?, updated_at=CURRENT_TIMESTAMP`,
+              [userId, input.view, input.view]
+            );
+            return { albumView: input.view };
+          });
+        }),
+
+      setAlbumColumns: protectedProcedure
+        .input(z.object({ columns: z.number().int().min(1).max(4) }))
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          return withWangkaConn(async (conn) => {
+            await conn.execute(
+              `INSERT INTO wangka_user_preferences (user_id, album_view, album_columns) VALUES (?, 'album', ?)
+               ON DUPLICATE KEY UPDATE album_columns=?, updated_at=CURRENT_TIMESTAMP`,
+              [userId, input.columns, input.columns]
+            );
+            return { albumColumns: input.columns };
+          });
+        }),
+    }),
+
     save: protectedProcedure
       .input(
         z.object({
@@ -998,6 +1257,7 @@ export const wangkaRouter = router({
           weightKg: z.number().min(0).max(200).nullable().optional(),
           weightRange: z.string().trim().max(30).optional().default(""),
           coatColor: z.string().trim().max(60).optional().default(""),
+          personality: z.string().trim().max(500).optional().default(""),
           sterilized: z.boolean().default(false),
           sterilizedDate: z.string().trim().max(10).optional().default(""),
           hadOffspring: z.boolean().default(false),
@@ -1016,6 +1276,7 @@ export const wangkaRouter = router({
         const userId = actorId(ctx);
         const displayName = input.name || "未命名";
         const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+        const hadOffspring = input.gender === "female" && input.hadOffspring;
         return withWangkaTx(async (conn) => {
           if (input.id) {
             const [rows] = await conn.execute(`SELECT user_id FROM wangka_pets WHERE id=? LIMIT 1`, [input.id]);
@@ -1024,7 +1285,7 @@ export const wangkaRouter = router({
             if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该档案" });
             await conn.execute(
               `UPDATE wangka_pets SET name=?, species=?, breed=?, gender=?, birthday=?, weight_kg=?,
-                 weight_range=?, coat_color=?, birthplace=?, sterilized=?, sterilized_date=?, had_offspring=?, offspring_date=?, offspring_years=?, offspring_count=?,
+                 weight_range=?, coat_color=?, personality=?, birthplace=?, sterilized=?, sterilized_date=?, had_offspring=?, offspring_date=?, offspring_years=?, offspring_count=?,
                  medical_history=?, vaccine_date=?, deworm_date=?, avatar_url=?, photos_json=?, notes=?
                WHERE id=?`,
               [
@@ -1036,13 +1297,14 @@ export const wangkaRouter = router({
                 input.weightKg ?? null,
                 input.weightRange || null,
                 input.coatColor || null,
+                input.personality || null,
                 input.birthplace || null,
                 input.sterilized ? 1 : 0,
                 input.sterilized ? dateOrNull(input.sterilizedDate) : null,
-                input.hadOffspring ? 1 : 0,
-                input.hadOffspring ? dateOrNull(input.offspringDate) : null,
-                input.hadOffspring ? input.offspringYears || null : null,
-                input.hadOffspring && input.offspringCount ? Number(input.offspringCount) : null,
+                hadOffspring ? 1 : 0,
+                hadOffspring ? dateOrNull(input.offspringDate) : null,
+                hadOffspring ? input.offspringYears || null : null,
+                hadOffspring && input.offspringCount ? Number(input.offspringCount) : null,
                 input.medicalHistory || null,
                 dateOrNull(input.vaccineDate),
                 dateOrNull(input.dewormDate),
@@ -1056,9 +1318,9 @@ export const wangkaRouter = router({
           }
           const [result] = await conn.execute(
             `INSERT INTO wangka_pets
-               (user_id, name, species, breed, gender, birthday, birthplace, weight_kg, weight_range, coat_color, sterilized, sterilized_date,
+               (user_id, name, species, breed, gender, birthday, birthplace, weight_kg, weight_range, coat_color, personality, sterilized, sterilized_date,
                 had_offspring, offspring_date, offspring_years, offspring_count, medical_history, vaccine_date, deworm_date, avatar_url, photos_json, notes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               userId,
               displayName,
@@ -1070,12 +1332,13 @@ export const wangkaRouter = router({
               input.weightKg ?? null,
               input.weightRange || null,
               input.coatColor || null,
+              input.personality || null,
               input.sterilized ? 1 : 0,
               input.sterilized ? dateOrNull(input.sterilizedDate) : null,
-              input.hadOffspring ? 1 : 0,
-              input.hadOffspring ? dateOrNull(input.offspringDate) : null,
-              input.hadOffspring ? input.offspringYears || null : null,
-              input.hadOffspring && input.offspringCount ? Number(input.offspringCount) : null,
+              hadOffspring ? 1 : 0,
+              hadOffspring ? dateOrNull(input.offspringDate) : null,
+              hadOffspring ? input.offspringYears || null : null,
+              hadOffspring && input.offspringCount ? Number(input.offspringCount) : null,
               input.medicalHistory || null,
               dateOrNull(input.vaccineDate),
               dateOrNull(input.dewormDate),
@@ -1097,11 +1360,34 @@ export const wangkaRouter = router({
         if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权删除该档案" });
         const photos = new Set<string>(parsePhotos(row.photos_json));
         if (row.avatar_url) photos.add(String(row.avatar_url));
-        const [momentRows] = await conn.execute(`SELECT photos_json FROM wangka_pet_moments WHERE pet_id=?`, [input.id]);
+        const [momentRows] = await conn.execute(
+          `SELECT id, pet_id, photos_json, video_url, pet_ids_json, photo_pet_tags_json
+           FROM wangka_pet_moments WHERE user_id=?`,
+          [userId]
+        );
         for (const moment of momentRows as any[]) {
-          for (const photo of parsePhotos(moment.photos_json)) photos.add(photo);
+          const petIds = parsePetIds(moment.pet_ids_json, moment.pet_id);
+          if (!petIds.includes(input.id)) continue;
+          const remaining = petIds.filter((id) => id !== input.id);
+          if (!remaining.length) {
+            // 只属于这只宠物的记录随档案一起删除；共享记录只摘掉这只宠物。
+            for (const photo of parsePhotos(moment.photos_json)) photos.add(photo);
+            if (moment.video_url) photos.add(String(moment.video_url));
+            await conn.execute(`DELETE FROM wangka_pet_moments WHERE id=?`, [toInt(moment.id)]);
+            continue;
+          }
+          const tags = parsePhotoPetTags(moment.photo_pet_tags_json).map((tag) => {
+            const scores = { ...tag.scores };
+            delete scores[String(input.id)];
+            return { ...tag, petIds: tag.petIds.filter((id) => id !== input.id), scores };
+          });
+          await conn.execute(
+            `UPDATE wangka_pet_moments
+             SET pet_id=?, pet_ids_json=?, photo_pet_tags_json=?, recognition_status='manual'
+             WHERE id=?`,
+            [remaining[0] ?? null, JSON.stringify(remaining), JSON.stringify(tags), toInt(moment.id)]
+          );
         }
-        await conn.execute(`DELETE FROM wangka_pet_moments WHERE pet_id=?`, [input.id]);
         await conn.execute(`DELETE FROM wangka_pets WHERE id=?`, [input.id]);
         return { photos: [...photos] };
       });
@@ -1109,7 +1395,69 @@ export const wangkaRouter = router({
       return { ok: true };
     }),
 
+    setCover: protectedProcedure
+      .input(z.object({
+        id: z.number().int().positive(),
+        avatarUrl: z.string().trim().min(1).max(1024),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const userId = actorId(ctx);
+        return withWangkaTx(async (conn) => {
+          const [rows] = await conn.execute(`SELECT user_id FROM wangka_pets WHERE id=? LIMIT 1`, [input.id]);
+          const row = (rows as any[])[0];
+          if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "档案不存在" });
+          if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该档案" });
+          await conn.execute(`UPDATE wangka_pets SET avatar_url=? WHERE id=?`, [input.avatarUrl, input.id]);
+          return { id: input.id, avatarUrl: input.avatarUrl };
+        });
+      }),
+
     moments: router({
+      all: protectedProcedure.query(async ({ ctx }) => {
+        const userId = actorId(ctx);
+        const result = await withWangkaConn(async (conn) => {
+          const [petRows] = await conn.execute(
+            `SELECT id, name, avatar_url, species FROM wangka_pets WHERE user_id=? ORDER BY id ASC`,
+            [userId]
+          );
+          const pets = new Map<number, any>(
+            (petRows as any[]).map((pet) => [toInt(pet.id), pet])
+          );
+          const [rows] = await conn.execute(
+            `SELECT id, pet_id, content, photos_json, video_url, video_duration_seconds, happened_at, location, created_at,
+                    pet_ids_json, photo_pet_tags_json, recognition_status, recognition_error
+             FROM wangka_pet_moments
+             WHERE user_id=?
+             ORDER BY happened_at DESC, id DESC LIMIT 300`,
+            [userId]
+          );
+          return (rows as any[]).map((row) => {
+            const petIds = parsePetIds(row.pet_ids_json, row.pet_id);
+            const firstPet = petIds.length ? pets.get(petIds[0]) : null;
+            return {
+              id: toInt(row.id),
+              petId: petIds[0] || 0,
+              petIds,
+              petName: firstPet?.name || "",
+              petAvatarUrl: firstPet?.avatar_url || "",
+              petSpecies: firstPet?.species || "",
+              content: row.content || "",
+              photos: parsePhotos(row.photos_json),
+              videoUrl: row.video_url || "",
+              videoDurationSeconds: row.video_duration_seconds == null ? 0 : Number(row.video_duration_seconds),
+              photoPetTags: parsePhotoPetTags(row.photo_pet_tags_json),
+              happenedAt: dateOnly(row.happened_at),
+              location: row.location || "",
+              recognitionStatus: row.recognition_status || "done",
+              recognitionError: row.recognition_error || "",
+              createdAt: row.created_at,
+            };
+          });
+        });
+        resumePendingRecognitions(result);
+        return result;
+      }),
+
       list: protectedProcedure
         .input(z.object({ petId: z.number().int().positive() }))
         .query(async ({ ctx, input }) => {
@@ -1120,45 +1468,256 @@ export const wangkaRouter = router({
             if (!pet) throw new TRPCError({ code: "NOT_FOUND", message: "档案不存在" });
             if (toInt(pet.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权查看该档案" });
             const [rows] = await conn.execute(
-              `SELECT * FROM wangka_pet_moments WHERE pet_id=? ORDER BY happened_at DESC, id DESC LIMIT 200`,
-              [input.petId]
+              `SELECT * FROM wangka_pet_moments WHERE user_id=? ORDER BY happened_at DESC, id DESC LIMIT 200`,
+              [userId]
             );
-            return (rows as any[]).map((row) => ({
-              id: toInt(row.id),
-              content: row.content || "",
-              photos: parsePhotos(row.photos_json),
-              happenedAt: dateOnly(row.happened_at),
-              createdAt: row.created_at,
-            }));
+            return (rows as any[])
+              .filter((row) => parsePetIds(row.pet_ids_json, row.pet_id).includes(input.petId))
+              .map((row) => ({
+                id: toInt(row.id),
+                petId: input.petId,
+                petIds: parsePetIds(row.pet_ids_json, row.pet_id),
+                content: row.content || "",
+                photos: parsePhotos(row.photos_json),
+                videoUrl: row.video_url || "",
+                videoDurationSeconds: row.video_duration_seconds == null ? 0 : Number(row.video_duration_seconds),
+                photoPetTags: parsePhotoPetTags(row.photo_pet_tags_json),
+                happenedAt: dateOnly(row.happened_at),
+                location: row.location || "",
+                recognitionStatus: row.recognition_status || "done",
+                recognitionError: row.recognition_error || "",
+                createdAt: row.created_at,
+              }));
           });
         }),
 
       add: protectedProcedure
         .input(
           z.object({
-            petId: z.number().int().positive(),
+            petId: z.number().int().positive().optional(),
+            petIds: z.array(z.number().int().positive()).max(8).optional().default([]),
             content: z.string().trim().max(1000).optional().default(""),
-            photos: z.array(z.string().trim().max(1024)).max(6).default([]),
+            photos: z.array(z.string().trim().max(1024)).max(9).default([]),
+            videoUrl: z.string().trim().max(1024).optional().default(""),
+            videoDurationSeconds: z.number().int().min(0).max(300).optional().default(0),
             happenedAt: z.string().trim().max(10).optional().default(""),
+            location: z.string().trim().max(120).optional().default(""),
           })
         )
         .mutation(async ({ ctx, input }) => {
           const userId = actorId(ctx);
-          if (!input.content && input.photos.length === 0) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "写点什么或放张照片吧" });
+          if (!input.content && input.photos.length === 0 && !input.videoUrl) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "写点什么或放张照片、视频吧" });
+          }
+          if (input.videoUrl && !input.videoUrl.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/wangka-pet-moments/")) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "视频地址无效" });
           }
           const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
-          return withWangkaTx(async (conn) => {
-            const [petRows] = await conn.execute(`SELECT user_id FROM wangka_pets WHERE id=? LIMIT 1`, [input.petId]);
-            const pet = (petRows as any[])[0];
-            if (!pet) throw new TRPCError({ code: "NOT_FOUND", message: "档案不存在" });
-            if (toInt(pet.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权记录该档案" });
+          const requestedIds = [...new Set([
+            ...(input.petIds || []),
+            ...(input.petId ? [input.petId] : []),
+          ])];
+          const result = await withWangkaTx(async (conn) => {
+            if (requestedIds.length) {
+              const [petRows] = await conn.execute(
+                `SELECT id FROM wangka_pets WHERE user_id=? AND id IN (${requestedIds.map(() => "?").join(",")})`,
+                [userId, ...requestedIds]
+              );
+              if ((petRows as any[]).length !== requestedIds.length) {
+                throw new TRPCError({ code: "FORBIDDEN", message: "宠物档案不属于当前用户" });
+              }
+            }
+            const photos = input.photos || [];
+            const manualTags = requestedIds.length
+              ? photos.map(() => ({ petIds: requestedIds, scores: {}, confidence: 1, auto: false }))
+              : null;
+            const recognitionStatus = requestedIds.length
+              ? "manual"
+              : photos.length
+                ? "pending"
+                : "done";
             const [result] = await conn.execute(
-              `INSERT INTO wangka_pet_moments (pet_id, user_id, content, photos_json, happened_at) VALUES (?, ?, ?, ?, ?)`,
-              [input.petId, userId, input.content || null, JSON.stringify(input.photos || []), dateOrNull(input.happenedAt)]
+              `INSERT INTO wangka_pet_moments
+               (pet_id, user_id, content, photos_json, video_url, video_duration_seconds, happened_at, location, pet_ids_json, photo_pet_tags_json, recognition_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                requestedIds[0] ?? null,
+                userId,
+                input.content || null,
+                JSON.stringify(photos),
+                input.videoUrl || null,
+                input.videoUrl ? input.videoDurationSeconds || null : null,
+                dateOrNull(input.happenedAt),
+                input.location || null,
+                JSON.stringify(requestedIds),
+                manualTags ? JSON.stringify(manualTags) : null,
+                recognitionStatus,
+              ]
             );
-            return { id: toInt((result as any).insertId) };
+            return { id: toInt((result as any).insertId), recognitionStatus };
           });
+          if (result.recognitionStatus === "pending") enqueueMomentRecognition(result.id);
+          return result;
+        }),
+
+      update: protectedProcedure
+        .input(
+          z.object({
+            id: z.number().int().positive(),
+            content: z.string().trim().max(1000).optional().default(""),
+            photos: z.array(z.string().trim().max(1024)).max(9).default([]),
+            videoUrl: z.string().trim().max(1024).optional().default(""),
+            videoDurationSeconds: z.number().int().min(0).max(300).optional().default(0),
+            happenedAt: z.string().trim().max(10).optional().default(""),
+            location: z.string().trim().max(120).optional().default(""),
+          })
+        )
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          if (!input.content && input.photos.length === 0 && !input.videoUrl) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "写点什么或放张照片、视频吧" });
+          }
+          if (input.videoUrl && !input.videoUrl.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/wangka-pet-moments/")) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "视频地址无效" });
+          }
+          const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+          const result = await withWangkaTx(async (conn) => {
+            const [rows] = await conn.execute(
+              `SELECT user_id, photos_json, video_url, pet_id, pet_ids_json, photo_pet_tags_json, recognition_status
+               FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              [input.id]
+            );
+            const row = (rows as any[])[0];
+            if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
+            if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该记录" });
+
+            const oldPhotos = parsePhotos(row.photos_json);
+            const oldVideo = String(row.video_url || "");
+            const petIds = parsePetIds(row.pet_ids_json, row.pet_id);
+            const photosChanged = oldPhotos.length !== input.photos.length
+              || oldPhotos.some((photo, index) => photo !== input.photos[index]);
+            let photoPetTags = parsePhotoPetTags(row.photo_pet_tags_json);
+            let recognitionStatus = row.recognition_status || "done";
+
+            // 只改文字/日期/地点时保留原识别结果；照片有增删或换序时，
+            // 已有宠物标记就整组标为手动，没有标记就重新自动识别。
+            if (photosChanged) {
+              if (petIds.length) {
+                photoPetTags = input.photos.map(() => ({
+                  petIds,
+                  scores: {},
+                  confidence: 1,
+                  auto: false,
+                }));
+                recognitionStatus = "manual";
+              } else {
+                photoPetTags = [];
+                recognitionStatus = input.photos.length ? "pending" : "done";
+              }
+            }
+
+            await conn.execute(
+              `UPDATE wangka_pet_moments
+               SET content=?, photos_json=?, video_url=?, video_duration_seconds=?, happened_at=?, location=?,
+                   photo_pet_tags_json=?, recognition_status=?, recognition_error=NULL
+               WHERE id=?`,
+              [
+                input.content || null,
+                JSON.stringify(input.photos),
+                input.videoUrl || null,
+                input.videoUrl ? input.videoDurationSeconds || null : null,
+                dateOrNull(input.happenedAt),
+                input.location || null,
+                photoPetTags.length ? JSON.stringify(photoPetTags) : null,
+                recognitionStatus,
+                input.id,
+              ]
+            );
+
+            return {
+              removedPhotos: oldPhotos.filter((photo) => !input.photos.includes(photo)),
+              removedVideo: oldVideo && oldVideo !== input.videoUrl ? oldVideo : "",
+              recognitionStatus,
+            };
+          });
+
+          const removed = [
+            ...result.removedPhotos,
+            ...(result.removedVideo ? [result.removedVideo] : []),
+          ];
+          await Promise.allSettled(removed.map((photo) => deleteImageFromCOS(photo)));
+          if (result.recognitionStatus === "pending") enqueueMomentRecognition(input.id);
+          return { ok: true, recognitionStatus: result.recognitionStatus };
+        }),
+
+      setPets: protectedProcedure
+        .input(
+          z.object({
+            id: z.number().int().positive(),
+            petIds: z.array(z.number().int().positive()).max(8).default([]),
+          })
+        )
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          const petIds = [...new Set(input.petIds)];
+          return withWangkaTx(async (conn) => {
+            const [rows] = await conn.execute(
+              `SELECT user_id, photos_json FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              [input.id]
+            );
+            const moment = (rows as any[])[0];
+            if (!moment) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
+            if (toInt(moment.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该记录" });
+            if (petIds.length) {
+              const [petRows] = await conn.execute(
+                `SELECT id FROM wangka_pets WHERE user_id=? AND id IN (${petIds.map(() => "?").join(",")})`,
+                [userId, ...petIds]
+              );
+              if ((petRows as any[]).length !== petIds.length) {
+                throw new TRPCError({ code: "FORBIDDEN", message: "宠物档案不属于当前用户" });
+              }
+            }
+            const photos = parsePhotos(moment.photos_json);
+            const tags = photos.map(() => ({
+              petIds,
+              scores: {},
+              confidence: petIds.length ? 1 : 0,
+              auto: false,
+            }));
+            await conn.execute(
+              `UPDATE wangka_pet_moments
+               SET pet_id=?, pet_ids_json=?, photo_pet_tags_json=?, recognition_status='manual', recognition_error=NULL
+               WHERE id=?`,
+              [petIds[0] ?? null, JSON.stringify(petIds), JSON.stringify(tags), input.id]
+            );
+            return { ok: true };
+          });
+        }),
+
+      recognize: protectedProcedure
+        .input(z.object({ id: z.number().int().positive() }))
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          await withWangkaTx(async (conn) => {
+            const [rows] = await conn.execute(
+              `SELECT user_id, photos_json FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              [input.id]
+            );
+            const moment = (rows as any[])[0];
+            if (!moment) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
+            if (toInt(moment.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权识别该记录" });
+            if (!parsePhotos(moment.photos_json).length) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "这条记录还没有照片" });
+            }
+            await conn.execute(
+              `UPDATE wangka_pet_moments
+               SET recognition_status='pending', recognition_error=NULL
+               WHERE id=?`,
+              [input.id]
+            );
+          });
+          enqueueMomentRecognition(input.id);
+          return { ok: true };
         }),
 
       remove: protectedProcedure
@@ -1166,12 +1725,12 @@ export const wangkaRouter = router({
         .mutation(async ({ ctx, input }) => {
           const userId = actorId(ctx);
           const result = await withWangkaTx(async (conn) => {
-            const [rows] = await conn.execute(`SELECT user_id, photos_json FROM wangka_pet_moments WHERE id=? LIMIT 1`, [input.id]);
+            const [rows] = await conn.execute(`SELECT user_id, photos_json, video_url FROM wangka_pet_moments WHERE id=? LIMIT 1`, [input.id]);
             const row = (rows as any[])[0];
             if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
             if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权删除该记录" });
             await conn.execute(`DELETE FROM wangka_pet_moments WHERE id=?`, [input.id]);
-            return { photos: parsePhotos(row.photos_json) };
+            return { photos: [...parsePhotos(row.photos_json), ...(row.video_url ? [String(row.video_url)] : [])] };
           });
           await Promise.allSettled(result.photos.map((photo) => deleteImageFromCOS(photo)));
           return { ok: true };
@@ -2040,7 +2599,7 @@ function parsePhotos(raw: unknown): string[] {
   if (!raw) return [];
   try {
     const value = typeof raw === "string" ? JSON.parse(raw) : raw;
-    return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 6) : [];
+    return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 9) : [];
   } catch {
     return [];
   }

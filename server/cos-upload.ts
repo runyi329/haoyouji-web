@@ -161,6 +161,39 @@ export async function deleteImageFromCOS(url: string): Promise<void> {
 }
 
 /**
+ * 生成带附件下载头的 COS 短时签名地址。浏览器直连 COS 下载，
+ * 不占用应用服务器带宽；链接默认 5 分钟后失效。
+ */
+export async function getSignedWangkaPhotoUrl(url: string, filename: string): Promise<string> {
+  const parsed = new URL(url);
+  const key = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+  return new Promise((resolve, reject) => {
+    cos.getObjectUrl(
+      {
+        Bucket: BUCKET,
+        Region: REGION,
+        Key: key,
+        Sign: true,
+        Method: "GET",
+        Expires: 300,
+        Domain: "{Bucket}.cos.{Region}.tencentcos.cn",
+        Protocol: "https:",
+        Query: {
+          "response-content-disposition": `attachment; filename="${filename}"`,
+        },
+      },
+      (error: any, data: any) => {
+        if (error || !data?.Url) {
+          reject(error || new Error("生成照片下载地址失败"));
+          return;
+        }
+        resolve(data.Url);
+      }
+    );
+  });
+}
+
+/**
  * 上传任意文件到COS（不压缩，原样上传）
  * 用于 PDF、PPT、Excel 等非图片文件
  */
