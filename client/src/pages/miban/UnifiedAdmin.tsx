@@ -273,6 +273,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [searchText, setSearchText] = useState<string>("");
   const [showAdvFilter, setShowAdvFilter] = useState(false);
+  const [showOrderTools, setShowOrderTools] = useState(false);
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterRice, setFilterRice] = useState(""); // 按商品（米种名）筛选
@@ -600,6 +601,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     filterMaxPrice ||
     filterUser
   );
+  const orderToolsOpen = showOrderTools || batchMode;
 
   return (
     <div className="min-w-0 space-y-2">
@@ -657,9 +659,9 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
         </div>
       </div>
 
-      {/* 搜索框 + 高级筛选 + 导出 + 批量 */}
-      <div className="flex min-w-0 flex-wrap gap-2 items-center">
-        <div className="relative min-w-0 flex-1 basis-full">
+      {/* 搜索框 + 更多订单工具 */}
+      <div className="flex min-w-0 gap-2 items-center">
+        <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-300 pointer-events-none" />
           <input
             value={searchText}
@@ -676,6 +678,36 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
             </button>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (orderToolsOpen) {
+              setShowOrderTools(false);
+              setBatchMode(false);
+              setSelectedIds(new Set());
+              setShowAdvFilter(false);
+            } else {
+              setShowOrderTools(true);
+            }
+          }}
+          className="relative flex-shrink-0 rounded-xl border px-3 py-2.5 text-[12px] font-medium transition-colors"
+          style={{
+            background: orderToolsOpen ? "#FF6900" : "#fff",
+            color: orderToolsOpen ? "#fff" : "#6b7280",
+            borderColor: orderToolsOpen ? "#FF6900" : "#e5e7eb",
+          }}
+        >
+          {orderToolsOpen ? "收起" : "更多"}
+          {hasAdvFilter ? (
+            <span
+              className="absolute -right-1 -top-1 h-2 w-2 rounded-full"
+              style={{ background: "#FF6900", border: "2px solid #fff" }}
+            />
+          ) : null}
+        </button>
+      </div>
+      {orderToolsOpen ? (
+        <div className="flex min-w-0 flex-wrap gap-2 items-center">
         {/* 高级筛选按鈕 */}
         <button
           onClick={() => setShowAdvFilter(v => !v)}
@@ -730,9 +762,10 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
         >
           {batchMode ? "退出" : "批量"}
         </button>
-      </div>
+        </div>
+      ) : null}
       {/* 高级筛选展开面板 */}
-      {showAdvFilter && (
+      {orderToolsOpen && showAdvFilter && (
         <div className="bg-white rounded-xl border border-orange-100 px-3 py-3 space-y-3">
           {/* 标题行 */}
           <div className="flex items-center justify-between">
