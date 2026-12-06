@@ -1869,6 +1869,50 @@ export const wangkaRouter = router({
         });
       }),
 
+    scanAdjustBatch: wangkaAdminProcedure
+      .input(
+        z.object({
+          direction: z.enum(["in", "out"]),
+          items: z
+            .array(
+              z.object({
+                productKey: z.string().trim().min(1).max(80),
+                skuId: z.string().trim().min(1).max(80),
+                qty: z.number().int().min(1).max(10000),
+              })
+            )
+            .min(1)
+            .max(50),
+          note: z.string().trim().max(200).optional().default(""),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return withWangkaTx(async (conn) => {
+          const merged = new Map<string, { productKey: string; skuId: string; qty: number }>();
+          for (const item of input.items) {
+            const key = `${item.productKey}:${item.skuId}`;
+            const existing = merged.get(key);
+            if (existing) existing.qty += item.qty;
+            else merged.set(key, { ...item });
+          }
+          const results: Array<{ productKey: string; skuId: string; qty: number; before: number; after: number }> = [];
+          let totalQty = 0;
+          for (const item of merged.values()) {
+            const result = await adjustStock(conn, {
+              productKey: item.productKey,
+              skuId: item.skuId,
+              delta: input.direction === "in" ? item.qty : -item.qty,
+              eventType: input.direction === "in" ? "wangka_scan_in" : "wangka_scan_out",
+              operatorUserId: actorId(ctx),
+              note: input.note || `扫码${input.direction === "in" ? "入库" : "出库"} ${item.qty} 件`,
+            });
+            results.push({ ...item, ...result });
+            totalQty += item.qty;
+          }
+          return { direction: input.direction, totalQty, items: results };
+        });
+      }),
+
     members: wangkaAdminProcedure.query(async () => {
       return withWangkaConn(async (conn) => listMergedWangkaMembers(conn));
     }),

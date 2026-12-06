@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -9,11 +9,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardList,
+  Minus,
   PackageCheck,
   Pencil,
   Plus,
   QrCode,
   RefreshCw,
+  ScanLine,
   Settings2,
   ShieldCheck,
   Trash2,
@@ -838,29 +840,39 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
   );
 }
 
+type InventoryScanLine = {
+  key: string;
+  productKey: string;
+  skuId: string;
+  title: string;
+  skuName: string;
+  image: string;
+  stockQty: number;
+  qty: number;
+};
+
 function InventoryTab() {
   const utils = trpc.useUtils();
-  const [codeInput, setCodeInput] = useState("");
-  const [resolved, setResolved] = useState<any | null>(null);
-  const [looking, setLooking] = useState(false);
-  const [direction, setDirection] = useState<"in" | "out">("in");
-  const [qty, setQty] = useState("1");
-  const [note, setNote] = useState("");
-  const [paused, setPaused] = useState(false);
   const [view, setView] = useState<"scan" | "movements" | "codes">("scan");
+  const [direction, setDirection] = useState<"in" | "out">("in");
+  const [scanning, setScanning] = useState(false);
+  const [lines, setLines] = useState<InventoryScanLine[]>([]);
+  const [note, setNote] = useState("");
+  const [manualCode, setManualCode] = useState("");
+  const [manualQty, setManualQty] = useState("1");
+  const [looking, setLooking] = useState(false);
+  const queueRef = useRef<string[]>([]);
+  const processingRef = useRef(false);
   const movements = trpc.wangka.admin.movements.useQuery(undefined, { retry: 1 });
   const barcodes = trpc.wangka.admin.barcodes.useQuery(undefined, { retry: 1 });
   const products = trpc.wangka.admin.products.useQuery(undefined, { retry: 1 });
   const summary = trpc.wangka.admin.summary.useQuery(undefined, { retry: 1 });
   const [binding, setBinding] = useState({ productKey: "", skuId: "", code: "", note: "" });
 
-  const scanAdjust = trpc.wangka.admin.scanAdjust.useMutation({
-    onSuccess: (result: any) => {
-      toast.success(`${result.title} ${direction === "in" ? "入库" : "出库"} ${qty} 件，库存 ${result.before} → ${result.after}`);
-      setPaused(false);
-      setResolved(null);
-      setCodeInput("");
-      setQty("1");
+  const scanAdjustBatch = trpc.wangka.admin.scanAdjustBatch.useMutation({
+    onSuccess: (result: any, variables) => {
+      toast.success(`${variables.direction === "in" ? "入库" : "出库"}成功，共 ${result.totalQty} 件`);
+      setLines([]);
       setNote("");
       utils.wangka.admin.movements.invalidate();
       utils.wangka.admin.products.invalidate();
@@ -886,22 +898,115 @@ function InventoryTab() {
     onError: (error) => toast.error(error.message || "删除失败"),
   });
 
-  const lookup = async (raw: string) => {
-    const code = raw.trim();
+  const addResolved = (result: any, addQty: number) => {
+    const qty = Math.max(1, Math.min(9999, Math.floor(addQty) || 1));
+    const key = `${result.productKey}:${result.skuId}`;
+    setLines((current) => {
+      const index = current.findIndex((line) => line.key === key);
+      if (index >= 0) {
+        const next = [...current];
+        next[index] = {
+          ...next[index],
+          qty: Math.min(9999, next[index].qty + qty),
+          stockQty: Number(result.stockQty) || 0,
+        };
+        return next;
+      }
+      return [
+        ...current,
+        {
+          key,
+          productKey: String(result.productKey || ""),
+          skuId: String(result.skuId || ""),
+          title: String(result.title || ""),
+          skuName: String(result.skuName || ""),
+          image: String(result.image || ""),
+          stockQty: Number(result.stockQty) || 0,
+          qty,
+        },
+      ];
+    });
+  };
+
+  const drainQueue = async () => {
+    if (processingRef.current) return;
+    processingRef.current = true;
+    try {
+      while (queueRef.current.length) {
+        const code = queueRef.current.shift()!;
+        try {
+          const result = await utils.wangka.scan.resolve.fetch({ code });
+          addResolved(result, 1);
+        } catch (error: any) {
+          toast.error(error?.message || "没有找到这个商品码");
+        }
+      }
+    } finally {
+      processingRef.current = false;
+    }
+  };
+
+  const enqueueScan = (raw: string) => {
+    const code = String(raw || "").trim();
     if (!code) return;
+    queueRef.current.push(code);
+    void drainQueue();
+  };
+
+  const lookupManual = async () => {
+    const code = manualCode.trim();
+    if (!code) return toast.error("请输入商品条形码");
+    const qtyValue = Number(manualQty);
+    if (!Number.isInteger(qtyValue) || qtyValue < 1 || qtyValue > 9999) return toast.error("请输入正确的数量");
     setLooking(true);
-    setPaused(true);
-    setCodeInput(code);
     try {
       const result = await utils.wangka.scan.resolve.fetch({ code });
-      setResolved(result);
+      addResolved(result, qtyValue);
+      setManualCode("");
+      setManualQty("1");
     } catch (error: any) {
-      setResolved(null);
-      toast.error(error?.message || "没有找到这个商品码，请先在下方绑定");
-      setPaused(false);
+      toast.error(error?.message || "没有找到这个商品码");
     } finally {
       setLooking(false);
     }
+  };
+
+  const changeDirection = (next: "in" | "out") => {
+    if (next === direction) return;
+    if (lines.length && !window.confirm("切换入库/出库会清空本次扫码清单，继续？")) return;
+    setDirection(next);
+    setLines([]);
+    setNote("");
+    setScanning(false);
+  };
+
+  const updateLineQty = (key: string, value: number) => {
+    const qty = Math.max(1, Math.min(9999, Math.floor(value) || 1));
+    setLines((current) => current.map((line) => (line.key === key ? { ...line, qty } : line)));
+  };
+
+  const stepLineQty = (key: string, delta: number) => {
+    setLines((current) =>
+      current.map((line) => (line.key === key ? { ...line, qty: Math.max(1, Math.min(9999, line.qty + delta)) } : line))
+    );
+  };
+
+  const removeLine = (key: string) => setLines((current) => current.filter((line) => line.key !== key));
+
+  const totalQty = lines.reduce((sum, line) => sum + line.qty, 0);
+  const manualQtyValue = Math.max(1, Math.min(9999, Math.floor(Number(manualQty)) || 1));
+
+  const confirmAdjust = () => {
+    if (!lines.length) return toast.error("请先扫描或添加商品");
+    if (direction === "out") {
+      const over = lines.find((line) => line.qty > line.stockQty);
+      if (over) return toast.error(`${over.title} 出库数量不能超过当前库存`);
+    }
+    scanAdjustBatch.mutate({
+      direction,
+      items: lines.map((line) => ({ productKey: line.productKey, skuId: line.skuId, qty: line.qty })),
+      note: note.trim(),
+    });
   };
 
   const selectedProduct = (products.data || []).find((product: any) => product.key === binding.productKey);
@@ -913,6 +1018,10 @@ function InventoryTab() {
         { label: "共享库存（件）", value: summary.data?.stock ?? 0, color: WK.primary },
         { label: "已绑定商品码", value: (barcodes.data || []).length, color: WK.ink },
       ]} />
+      <div className="flex items-start gap-2 rounded-2xl px-3 py-2.5 text-[10px] leading-5" style={{ background: WK.successSoft, color: "#2F776B" }}>
+        <CheckCircle2 size={13} className="mt-0.5 shrink-0" />
+        <span>订单确认收款或余额支付时会自动扣减共享库存；这里的扫码出库用于盘点、损耗等手动调整。</span>
+      </div>
       <div className="grid grid-cols-3 gap-1.5">
         {[
           { key: "scan" as const, label: "扫码出入库" },
@@ -924,7 +1033,10 @@ function InventoryTab() {
             <button
               key={item.key}
               type="button"
-              onClick={() => setView(item.key)}
+              onClick={() => {
+                setView(item.key);
+                if (item.key !== "scan") setScanning(false);
+              }}
               className="rounded-xl py-2 text-[10px] font-semibold"
               style={{ background: active ? WK.primarySoft : WK.paper, color: active ? WK.primaryDark : WK.muted, border: `1px solid ${active ? WK.primary : WK.line}` }}
             >
@@ -935,86 +1047,213 @@ function InventoryTab() {
       </div>
       {view === "scan" ? (
         <>
-      <WangkaScanner onDetected={lookup} paused={paused} />
-      <div className="rounded-[20px] p-3" style={{ background: WK.paper }}>
-        <Field label="手动输入或粘贴商品码">
-          <div className="flex gap-2">
-            <input style={{ ...inputStyle, flex: 1 }} value={codeInput} onChange={(event) => setCodeInput(event.target.value)} placeholder="WANGKA|商品key|规格id" />
-            <Button loading={looking} onClick={() => lookup(codeInput)}>查询</Button>
-          </div>
-        </Field>
-      </div>
-
-      {resolved ? (
-        <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
-          <div className="flex gap-3">
-            <img src={resolved.image} alt={resolved.title} className="h-16 w-16 rounded-xl object-cover" />
-            <div className="min-w-0 flex-1">
-              <div className="line-clamp-2 text-[12px] font-bold leading-5" style={{ color: WK.ink }}>{resolved.title}</div>
-              <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>{resolved.skuName}</div>
-              <div className="mt-1 text-[11px] font-semibold" style={{ color: WK.primary }}>当前库存 {resolved.stockQty} 件</div>
-            </div>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setDirection("in")} className="flex h-10 items-center justify-center gap-1 rounded-xl text-[12px] font-semibold" style={{ background: direction === "in" ? WK.success : "#F6F3F4", color: direction === "in" ? "#FFFFFF" : WK.muted }}>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => changeDirection("in")}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl text-[12px] font-bold"
+              style={{
+                background: direction === "in" ? WK.success : WK.paper,
+                color: direction === "in" ? "#FFFFFF" : WK.muted,
+                border: `1px solid ${direction === "in" ? WK.success : WK.line}`,
+              }}
+            >
               <ArrowDownToLine size={15} /> 入库
             </button>
-            <button type="button" onClick={() => setDirection("out")} className="flex h-10 items-center justify-center gap-1 rounded-xl text-[12px] font-semibold" style={{ background: direction === "out" ? WK.danger : "#F6F3F4", color: direction === "out" ? "#FFFFFF" : WK.muted }}>
+            <button
+              type="button"
+              onClick={() => changeDirection("out")}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-xl text-[12px] font-bold"
+              style={{
+                background: direction === "out" ? WK.danger : WK.paper,
+                color: direction === "out" ? "#FFFFFF" : WK.muted,
+                border: `1px solid ${direction === "out" ? WK.danger : WK.line}`,
+              }}
+            >
               <ArrowUpFromLine size={15} /> 出库
             </button>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <Field label="数量">
-              <input style={{ ...inputStyle, textAlign: "center" }} type="number" inputMode="numeric" min={1} value={qty} onChange={(event) => setQty(event.target.value)} />
+
+          <WangkaScanner
+            active={scanning}
+            onStart={() => setScanning(true)}
+            onStop={() => setScanning(false)}
+            onDetected={enqueueScan}
+            startLabel={direction === "in" ? "开始扫码入库" : "开始扫码出库"}
+            hint={direction === "in" ? "扫描已绑定的商品条码，每扫一次自动加 1 件" : "扫描商品条码，每扫一次自动减 1 件"}
+          />
+
+          <div className="rounded-[20px] p-3" style={{ background: WK.paper }}>
+            <Field label="手动输入商品条形码">
+              <div className="flex gap-2">
+                <input
+                  style={{ ...inputStyle, flex: 1 }}
+                  value={manualCode}
+                  onChange={(event) => setManualCode(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void lookupManual();
+                  }}
+                  placeholder="输入或粘贴条形码"
+                />
+                <Button className="shrink-0" loading={looking} onClick={() => void lookupManual()}>加入</Button>
+              </div>
             </Field>
-            <div className="col-span-2">
-              <Field label="备注（可选）">
-                <input style={inputStyle} value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：新到货 12 箱" maxLength={200} />
-              </Field>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-[10px]" style={{ color: WK.muted }}>数量</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setManualQty(String(Math.max(1, manualQtyValue - 1)))}
+                  className="grid h-11 w-10 place-items-center rounded-xl border"
+                  style={{ borderColor: WK.line, background: WK.paper, color: WK.text }}
+                  aria-label="减少手动输入数量"
+                >
+                  <Minus size={14} />
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={9999}
+                  value={manualQty}
+                  onChange={(event) => setManualQty(event.target.value)}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onBlur={() => setManualQty(String(manualQtyValue))}
+                  className="h-11 w-[72px] rounded-xl border bg-white text-center text-[17px] font-bold outline-none"
+                  style={{ borderColor: WK.line, color: WK.ink }}
+                  aria-label="手动输入数量"
+                />
+                <button
+                  type="button"
+                  onClick={() => setManualQty(String(Math.min(9999, manualQtyValue + 1)))}
+                  className="grid h-11 w-10 place-items-center rounded-xl border"
+                  style={{ borderColor: WK.line, background: WK.paper, color: WK.text }}
+                  aria-label="增加手动输入数量"
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
+              <span className="text-[9px]" style={{ color: WK.subtle }}>可手动输入</span>
             </div>
           </div>
-          <Button
-            className="mt-3 w-full"
-            loading={scanAdjust.isPending}
-            onClick={() => {
-              const value = Number(qty);
-              if (!Number.isInteger(value) || value < 1) return toast.error("请输入正确的数量");
-              if (direction === "out" && value > resolved.stockQty) return toast.error("出库数量不能超过当前库存");
-              scanAdjust.mutate({ code: resolved.code, direction, qty: value, note: note.trim() });
-            }}
-          >
-            {direction === "in" ? "确认入库" : "确认出库"} {qty || 0} 件
-          </Button>
-          <button type="button" onClick={() => { setResolved(null); setPaused(false); }} className="mt-2 w-full text-center text-[10px]" style={{ color: WK.subtle }}>
-            取消本次扫码
-          </button>
-        </section>
-      ) : null}
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => setView("movements")} className="flex items-center justify-between rounded-2xl px-3 py-2.5 text-left" style={{ background: WK.paper }}>
-          <span className="text-[11px] font-semibold" style={{ color: WK.text }}>库存流水</span>
-          <span className="text-[10px]" style={{ color: WK.muted }}>{(movements.data || []).length} 条</span>
-        </button>
-        <button type="button" onClick={() => setView("codes")} className="flex items-center justify-between rounded-2xl px-3 py-2.5 text-left" style={{ background: WK.paper }}>
-          <span className="text-[11px] font-semibold" style={{ color: WK.text }}>商品码</span>
-          <span className="text-[10px]" style={{ color: WK.muted }}>{(barcodes.data || []).length} 个</span>
-        </button>
-      </div>
+
+          {lines.length ? (
+            <section className="rounded-[22px] p-3" style={{ background: WK.paper }}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[12px] font-bold" style={{ color: WK.ink }}>本次{direction === "in" ? "入库" : "出库"}清单</span>
+                  <span className="rounded-full px-2 py-0.5 text-[9px]" style={{ background: direction === "in" ? WK.successSoft : WK.dangerSoft, color: direction === "in" ? WK.success : WK.danger }}>{lines.length} 个商品</span>
+                </div>
+                <button type="button" onClick={() => setLines([])} className="text-[10px]" style={{ color: WK.subtle }}>清空</button>
+              </div>
+              <div className="mt-2 space-y-2">
+                {lines.map((line) => (
+                  <div key={line.key} className="rounded-2xl p-2.5" style={{ background: WK.canvas }}>
+                    <div className="flex items-start gap-2">
+                      <img src={line.image} alt={line.title} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                      <div className="min-w-0 flex-1">
+                        <div className="line-clamp-2 text-[11px] font-bold leading-4" style={{ color: WK.ink }}>{line.title}</div>
+                        <div className="mt-0.5 truncate text-[9px]" style={{ color: WK.muted }}>{line.skuName} · 当前库存 {line.stockQty} 件</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeLine(line.key)}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full"
+                        style={{ background: WK.paper, color: WK.subtle }}
+                        aria-label={`移除 ${line.title}`}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-[10px]" style={{ color: WK.muted }}>本次数量</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => stepLineQty(line.key, -1)}
+                          className="grid h-11 w-10 place-items-center rounded-xl border"
+                          style={{ borderColor: WK.line, background: WK.paper, color: WK.text }}
+                          aria-label="减少数量"
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={9999}
+                          value={line.qty}
+                          onChange={(event) => updateLineQty(line.key, Number(event.target.value))}
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="h-11 w-16 rounded-xl border bg-white text-center text-[17px] font-bold outline-none"
+                          style={{ borderColor: WK.line, color: WK.ink }}
+                          aria-label={`${line.title} 数量`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => stepLineQty(line.key, 1)}
+                          className="grid h-11 w-10 place-items-center rounded-xl border"
+                          style={{ borderColor: WK.line, background: WK.paper, color: WK.text }}
+                          aria-label="增加数量"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3">
+                <Field label="备注（可选）">
+                  <input style={inputStyle} value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：新到货 12 箱" maxLength={200} />
+                </Field>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-3">
+                <div>
+                  <div className="text-[9px]" style={{ color: WK.subtle }}>合计</div>
+                  <div className="text-[22px] font-bold leading-none" style={{ color: direction === "in" ? WK.success : WK.danger }}>
+                    {totalQty}<span className="ml-1 text-[10px] font-normal" style={{ color: WK.muted }}>件</span>
+                  </div>
+                </div>
+                <Button className="min-w-[150px] flex-1" loading={scanAdjustBatch.isPending} onClick={confirmAdjust}>
+                  {direction === "in" ? "确认入库" : "确认出库"} {totalQty} 件
+                </Button>
+              </div>
+            </section>
+          ) : (
+            <div className="rounded-[20px] px-4 py-5 text-center" style={{ background: WK.paper }}>
+              <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl" style={{ background: WK.successSoft, color: WK.success }}>
+                <ScanLine size={20} />
+              </div>
+              <div className="mt-2 text-[12px] font-bold" style={{ color: WK.ink }}>等待扫描商品</div>
+              <p className="mt-1 text-[10px] leading-5" style={{ color: WK.muted }}>扫描后商品会自动出现；同一商品每扫一次，数量加 1。</p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => { setScanning(false); setView("movements"); }} className="flex items-center justify-between rounded-2xl px-3 py-2.5 text-left" style={{ background: WK.paper }}>
+              <span className="text-[11px] font-semibold" style={{ color: WK.text }}>库存流水</span>
+              <span className="text-[10px]" style={{ color: WK.muted }}>{(movements.data || []).length} 条</span>
+            </button>
+            <button type="button" onClick={() => { setScanning(false); setView("codes"); }} className="flex items-center justify-between rounded-2xl px-3 py-2.5 text-left" style={{ background: WK.paper }}>
+              <span className="text-[11px] font-semibold" style={{ color: WK.text }}>商品码</span>
+              <span className="text-[10px]" style={{ color: WK.muted }}>{(barcodes.data || []).length} 个</span>
+            </button>
+          </div>
         </>
       ) : null}
-
       {view === "codes" ? (
       <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
         <div className="mb-2 flex items-center gap-1.5">
           <Barcode size={15} style={{ color: WK.primary }} />
           <span className="text-[13px] font-bold" style={{ color: WK.ink }}>已绑定的商品码</span>
         </div>
-        <p className="mb-2 text-[10px] leading-4" style={{ color: WK.muted }}>扫码默认按商品码识别。新商品可在这里把二维码内容绑定到某个规格。</p>
+        <p className="mb-2 text-[10px] leading-4" style={{ color: WK.muted }}>扫码默认按商品条码识别。新商品可在这里把条形码内容绑定到某个规格。</p>
         <div className="space-y-2">
           {(barcodes.data || []).map((barcode: any) => (
             <div key={barcode.id} className="flex items-center gap-2 rounded-xl border p-2" style={{ borderColor: WK.line }}>
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ background: WK.canvas }}>
-                <QrCode size={16} style={{ color: WK.ink }} />
+                <Barcode size={16} style={{ color: WK.ink }} />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="break-all text-[10px] font-semibold" style={{ color: WK.text }}>{barcode.code}</div>
@@ -1046,14 +1285,14 @@ function InventoryTab() {
               <option value="">选择规格</option>
               {(selectedProduct?.skus || []).map((sku: any) => <option key={sku.id} value={sku.id}>{sku.name}</option>)}
             </select>
-            <input style={inputStyle} value={binding.code} onChange={(event) => setBinding({ ...binding, code: event.target.value })} placeholder="二维码内容，例如 WANGKA|..." />
+            <input style={inputStyle} value={binding.code} onChange={(event) => setBinding({ ...binding, code: event.target.value })} placeholder="条形码内容，例如 WANGKA|..." />
             <input style={inputStyle} value={binding.note} onChange={(event) => setBinding({ ...binding, note: event.target.value })} placeholder="备注（可选）" />
             <Button
               className="w-full"
               loading={saveBarcode.isPending}
               onClick={() => {
                 if (!binding.productKey || !binding.skuId) return toast.error("请选择商品和规格");
-                if (binding.code.trim().length < 3) return toast.error("请填写二维码内容");
+                if (binding.code.trim().length < 3) return toast.error("请填写条形码内容");
                 saveBarcode.mutate({ productKey: binding.productKey, skuId: binding.skuId, code: binding.code.trim(), note: binding.note.trim() });
               }}
             >
