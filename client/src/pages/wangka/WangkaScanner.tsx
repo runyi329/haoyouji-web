@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 import { Camera, CameraOff, ScanLine } from "lucide-react";
 import { WK } from "./wangka-theme";
+import type { BrowserMultiFormatReader } from "@zxing/browser";
 
 type ScanMode = "native" | "fallback" | "manual";
 
 /**
  * 相机扫码组件。
  * 优先使用浏览器原生 BarcodeDetector（Android Chrome / Edge 支持较好）；
- * iPhone Safari 等不支持原生接口的浏览器自动回退到 jsQR 解码，
- * 两者都不可用时提示改用手动输入或粘贴二维码内容。
+ * iPhone Safari 等不支持原生接口的浏览器自动回退到 ZXing（兼容二维码与一维条形码），
+ * ZXing 仍失败时再用 jsQR 兜底；都无法调用相机时提示手动输入。
  */
 export function WangkaScanner({ onDetected, paused = false }: { onDetected: (code: string) => void; paused?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -30,6 +31,7 @@ export function WangkaScanner({ onDetected, paused = false }: { onDetected: (cod
     let stopped = false;
     let timer: number | undefined;
     let detector: any = null;
+    let reader: BrowserMultiFormatReader | null = null;
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d", { willReadFrequently: true });
 
@@ -60,6 +62,9 @@ export function WangkaScanner({ onDetected, paused = false }: { onDetected: (cod
           detector = new detectorCtor({ formats: ["qr_code", "ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e"] });
           setMode("native");
         } else {
+          // 商品条码多为一维码，jsQR 只能识别二维码，因此用 ZXing 做兼容回退。
+          const { BrowserMultiFormatReader } = await import("@zxing/browser");
+          reader = new BrowserMultiFormatReader();
           setMode("fallback");
         }
         setRunning(true);
@@ -72,16 +77,21 @@ export function WangkaScanner({ onDetected, paused = false }: { onDetected: (cod
             if (detector) {
               const results = await detector.detect(video);
               raw = results?.[0]?.rawValue || "";
-            } else if (context) {
+            } else if (reader && context) {
               // 缩小到 640px 宽再解码，兼顾识别率与手机性能。
               const width = Math.min(640, video.videoWidth);
               const height = Math.round((video.videoHeight * width) / video.videoWidth);
               canvas.width = width;
               canvas.height = height;
               context.drawImage(video, 0, 0, width, height);
-              const imageData = context.getImageData(0, 0, width, height);
-              const result = jsQR(imageData.data, width, height, { inversionAttempts: "attemptBoth" });
-              raw = result?.data || "";
+              try {
+                raw = reader.decodeFromCanvas(canvas).getText();
+              } catch {
+                // ZXing 未识别时再用 jsQR 兜底，避免个别二维码漏识别。
+                const imageData = context.getImageData(0, 0, width, height);
+                const result = jsQR(imageData.data, width, height, { inversionAttempts: "attemptBoth" });
+                raw = result?.data || "";
+              }
             }
           } catch {
             /* 单帧识别失败忽略，下一帧继续 */
@@ -110,7 +120,7 @@ export function WangkaScanner({ onDetected, paused = false }: { onDetected: (cod
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <div className="relative h-[58%] w-[72%] rounded-2xl border-2" style={{ borderColor: "rgba(255,255,255,0.85)" }}>
             <span className="absolute left-1/2 top-full mt-3 -translate-x-1/2 whitespace-nowrap text-[11px] text-white/85">
-              <ScanLine size={13} className="mr-1 inline" /> 把商品二维码放进框内
+              <ScanLine size={13} className="mr-1 inline" /> 把商品条码放进框内
             </span>
           </div>
         </div>
@@ -127,7 +137,7 @@ export function WangkaScanner({ onDetected, paused = false }: { onDetected: (cod
       </div>
       <div className="flex items-center justify-between px-3 py-2 text-[10px]" style={{ color: "rgba(255,255,255,0.65)" }}>
         <span>
-          {mode === "native" ? "自动识别二维码 / 条形码" : mode === "fallback" ? "相机扫码（兼容模式）" : "手动输入模式"}
+          {mode === "native" ? "自动识别二维码 / 条形码" : mode === "fallback" ? "相机扫码（兼容条形码）" : "手动输入模式"}
         </span>
         <span style={{ color: WK.accentSoft }}>识别后自动带入</span>
       </div>

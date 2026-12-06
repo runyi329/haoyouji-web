@@ -586,6 +586,8 @@ function Router() {
         <Route path="/p/proj_cg22u3/addresses" component={WangkaApp} />
         <Route path="/p/proj_cg22u3/me" component={WangkaApp} />
         <Route path="/p/proj_cg22u3/wallet" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/admin/barcodes/:key" component={WangkaApp} />
+        <Route path="/p/proj_cg22u3/admin/barcodes" component={WangkaApp} />
         <Route path="/p/proj_cg22u3/admin" component={WangkaApp} />
         <Route path="/p/proj_cg22u3/:rest*" component={WangkaApp} />
         <Route path="/p/proj_cg22u3" component={WangkaApp} />

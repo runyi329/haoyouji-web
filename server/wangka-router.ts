@@ -1424,6 +1424,9 @@ export const wangkaRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        if (!input.productKey && !isSystemSuperAdmin(ctx)) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "需要更高权限" });
+        }
         const actor = {
           id: actorId(ctx),
           isSuperAdmin: isSystemSuperAdmin(ctx),

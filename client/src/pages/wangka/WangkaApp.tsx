@@ -10,6 +10,7 @@ import { WangkaPetsPage, WangkaPetDetailPage, WangkaPetEditorPage } from "./Wang
 import { WangkaMePage } from "./WangkaMe";
 import { WangkaHomeAlbumPage } from "./WangkaHomeAlbum";
 import { WangkaAdminPage } from "./WangkaAdmin";
+import { WangkaBarcodeAdminPage } from "./WangkaBarcodeAdmin";
 import { WangkaAddressesPage } from "./WangkaAddresses";
 import { WK, WK_BASE, WK_BRAND, WK_BRAND_LOGO, wkPath } from "./wangka-theme";
 
@@ -89,6 +90,7 @@ export default function WangkaApp() {
     </Suspense>
   );
   if (segments[0] === "home-album") return <WangkaHomeAlbumPage />;
+  if (segments[0] === "admin" && segments[1] === "barcodes") return <WangkaBarcodeAdminPage />;
   if (segments[0] === "admin") return <WangkaAdminPage />;
 
   return (

@@ -7,6 +7,7 @@ import {
   Barcode,
   Boxes,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   PackageCheck,
   Pencil,
@@ -209,7 +210,7 @@ function ProductEditor({
   });
   const save = trpc.wangka.admin.saveProduct.useMutation({
     onSuccess: (data: any) => {
-      toast.success(data?.status === "pending_review" ? "已提交米伴总店确认" : isEdit ? "商品资料已保存" : "商品已上架");
+      toast.success(data?.status === "pending_review" ? "已提交确认" : isEdit ? "商品资料已保存" : "商品已上架");
       onSaved();
       onClose();
     },
@@ -261,7 +262,7 @@ function ProductEditor({
           <div>
             <div className="text-[15px] font-bold" style={{ color: WK.ink }}>{isEdit ? "编辑商品" : "新建商品"}</div>
             <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>
-              {isSuperAdmin ? "商品归属米伴总店，保存后直接上架" : "提交后进入米伴总店确认，确认后上架"}
+              {isSuperAdmin ? "保存后直接上架" : "提交后等待确认，确认后上架"}
             </div>
           </div>
           <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full" style={{ background: WK.canvas }} aria-label="关闭">
@@ -296,7 +297,7 @@ function ProductEditor({
                 </div>
               ) : (
                 <div className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[10px] leading-5" style={{ background: WK.canvas, color: WK.muted }}>
-                  商品图片、详情、分类与卖点由米伴总店维护；分店可修改名称、售价、库存和包邮。
+                  图片、详情、分类与卖点由更高权限维护；可修改名称、售价、库存和包邮。
                 </div>
               )}
             </div>
@@ -378,7 +379,7 @@ function ProductEditor({
               ))}
             </div>
           </div>
-          <Button className="w-full" loading={save.isPending} disabled={upload.isPending} onClick={submit}>{isEdit ? "保存商品资料" : isSuperAdmin ? "保存并上架" : "提交米伴总店确认"}</Button>
+          <Button className="w-full" loading={save.isPending} disabled={upload.isPending} onClick={submit}>{isEdit ? "保存商品资料" : isSuperAdmin ? "保存并上架" : "提交确认"}</Button>
         </div>
       </div>
     </div>
@@ -429,12 +430,12 @@ function AgentListings({ onClose }: { onClose: () => void }) {
 }
 
 function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+  const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const products = trpc.wangka.admin.products.useQuery(undefined, { retry: 1 });
-  const barcodes = trpc.wangka.admin.barcodes.useQuery(undefined, { retry: 1 });
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [barcodeDrafts, setBarcodeDrafts] = useState<Record<string, string>>({});
   const [qr, setQr] = useState<{ code: string; title: string } | null>(null);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [editor, setEditor] = useState<{ product?: any } | null>(null);
   const [agentOpen, setAgentOpen] = useState(false);
 
@@ -454,18 +455,6 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     },
     onError: (error) => toast.error(error.message || "操作失败"),
   });
-  const saveBarcode = trpc.wangka.admin.saveBarcode.useMutation({
-    onSuccess: (_data, variables) => {
-      toast.success("商品编号 / 条形码已绑定");
-      setBarcodeDrafts((current) => ({ ...current, [`${variables.productKey}:${variables.skuId}`]: "" }));
-      utils.wangka.admin.barcodes.invalidate();
-    },
-    onError: (error) => toast.error(error.message || "绑定失败"),
-  });
-  const deleteBarcode = trpc.wangka.admin.deleteBarcode.useMutation({
-    onSuccess: () => { toast.success("已删除"); utils.wangka.admin.barcodes.invalidate(); },
-    onError: (error) => toast.error(error.message || "删除失败"),
-  });
   const review = trpc.wangka.admin.reviewProduct.useMutation({
     onSuccess: () => { toast.success("审核结果已保存"); utils.wangka.admin.products.invalidate(); },
     onError: (error) => toast.error(error.message || "审核失败"),
@@ -482,16 +471,23 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
         { label: "商品", value: productCount, color: WK.ink },
         { label: "规格", value: skuCount, color: WK.primary },
       ]} />
-      <div className="rounded-2xl px-4 py-3 text-[11px] leading-5" style={{ background: WK.accentSoft, color: "#2F776B" }}>
-        商品所有权归米伴总店，旺咔只维护自己品牌商品的名称、售价、库存和包邮。代理店只勾选上架，不复制商品；库存和商品资料始终一份。
-      </div>
       <div className="flex gap-2">
-        <Button className="flex-1" onClick={() => setEditor({})}><Plus size={14} />新建商品</Button>
+        <div className="relative flex-1">
+          <Button className="w-full" onClick={() => setCreateMenuOpen((open) => !open)}><Plus size={14} />新建商品<ChevronDown size={14} /></Button>
+          {createMenuOpen ? (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setCreateMenuOpen(false)} />
+              <div className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-xl bg-white" style={{ border: `1px solid ${WK.line}`, boxShadow: "0 12px 30px rgba(74,43,56,0.14)" }}>
+                <button type="button" onClick={() => { setCreateMenuOpen(false); navigate(wkPath("/admin/barcodes")); }} className="flex w-full items-center gap-2 px-3 py-3 text-left text-[12px] font-semibold" style={{ color: WK.text }}><Barcode size={15} style={{ color: WK.primary }} />绑定条形码</button>
+              </div>
+            </>
+          ) : null}
+        </div>
         {isSuperAdmin ? <Button kind="quiet" className="flex-1" onClick={() => setAgentOpen(true)}><ShieldCheck size={14} />代理上架</Button> : null}
       </div>
       {pending.length ? (
         <section className="rounded-[22px] p-3.5" style={{ background: WK.warningSoft }}>
-          <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: WK.warning }}><ShieldCheck size={14} />待米伴总店确认 {pending.length} 个</div>
+          <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: WK.warning }}><ShieldCheck size={14} />待确认 {pending.length} 个</div>
           <div className="mt-2 space-y-2">
             {pending.map((product: any) => (
               <div key={product.key} className="flex items-center gap-2 rounded-xl bg-white p-2">
@@ -504,7 +500,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
         </section>
       ) : null}
       {products.isLoading ? <Loading /> : null}
-      {!products.isLoading && !productList.length ? <EmptyState title="还没有商品" description="点击新建商品，商品会进入米伴总店商品主档。" /> : null}
+      {!products.isLoading && !productList.length ? <EmptyState title="还没有商品" description="点击新建商品，添加第一个商品。" /> : null}
       {productList.map((product: any) => {
         const isPending = product.master?.status === "pending_review";
         const statusLabel = isPending ? "待总店确认" : product.master?.status === "on_sale" ? "在售" : "已下架";
@@ -532,8 +528,6 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 const draftKey = `${product.key}:${sku.id}`;
                 const draft = drafts[draftKey] ?? String(sku.stockQty);
                 const dirty = draft !== String(sku.stockQty);
-                const barcodeDraft = barcodeDrafts[draftKey] ?? "";
-                const skuBarcodes = (barcodes.data || []).filter((barcode: any) => barcode.productKey === product.key && barcode.skuId === sku.id);
                 return (
                   <div key={sku.id} className="border-b py-3 last:border-b-0" style={{ borderColor: WK.line }}>
                     <div className="flex items-center justify-between gap-2">
@@ -555,18 +549,6 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                         setStock.mutate({ productKey: product.key, skuId: sku.id, stockQty: value, note: "旺咔后台手动设置库存" });
                       }} className="!h-10 shrink-0 !px-3 !text-[11px]">保存</Button>
                       <button type="button" onClick={() => setQr({ code: `WANGKA|${product.key}|${sku.id}`, title: `${product.title} · ${sku.name}` })} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: WK.primarySoft, color: WK.primary }} aria-label="查看商品二维码"><QrCode size={17} /></button>
-                    </div>
-                    <div className="mt-2 rounded-xl px-2.5 py-2" style={{ background: WK.canvas }}>
-                      <div className="flex items-center gap-1.5 text-[10px]" style={{ color: WK.muted }}><Barcode size={12} /> 商品编号 / 条形码<span style={{ color: WK.subtle }}>仅后台可见</span></div>
-                      <div className="mt-1.5 flex items-center gap-1.5">
-                        <input value={barcodeDraft} onChange={(event) => setBarcodeDrafts((current) => ({ ...current, [draftKey]: event.target.value }))} placeholder="输入或扫描条形码" className="h-9 min-w-0 flex-1 rounded-lg border bg-white px-2 text-[11px] outline-none" style={{ borderColor: WK.line, color: WK.text }} />
-                        <button type="button" onClick={() => {
-                          const code = barcodeDraft.trim();
-                          if (code.length < 3) return toast.error("商品编号或条形码至少 3 位");
-                          saveBarcode.mutate({ code, productKey: product.key, skuId: sku.id, note: "旺咔商品管理绑定" });
-                        }} disabled={saveBarcode.isPending} className="h-9 shrink-0 rounded-lg px-2.5 text-[11px] font-semibold text-white disabled:opacity-50" style={{ background: WK.primary }}>绑定</button>
-                      </div>
-                      {skuBarcodes.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{skuBarcodes.map((barcode: any) => <span key={barcode.id} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[10px]" style={{ border: `1px solid ${WK.line}`, color: WK.text }}>{barcode.code}<button type="button" onClick={() => { if (window.confirm(`删除 ${barcode.code}？`)) deleteBarcode.mutate({ id: barcode.id }); }} aria-label="删除条码" style={{ color: WK.danger }}><X size={10} /></button></span>)}</div> : <div className="mt-1 text-[9px]" style={{ color: WK.subtle }}>还没有绑定，绑定后可直接扫码入库</div>}
                     </div>
                   </div>
                 );
