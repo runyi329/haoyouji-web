@@ -72,6 +72,21 @@ const THEMES: Record<LoginUi, LoginTheme> = {
   },
 };
 
+// 登录成功或已登录访问 /login 时的回跳地址。只允许站内路径，避免开放重定向。
+function getSafeLoginRedirectPath(): string {
+  const params = new URLSearchParams(window.location.search);
+  const candidate = params.get("from") || params.get("redirect");
+  if (!candidate || !candidate.startsWith("/")) return "/";
+  try {
+    const target = new URL(candidate, window.location.origin);
+    if (target.origin !== window.location.origin) return "/";
+    target.searchParams.delete("viewAs");
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return "/";
+  }
+}
+
 export default function Login() {
   const [, setLocation] = useLocation();
   const isZidingMemberLogin = new URLSearchParams(window.location.search).get("project") === "proj_stn4q7";
@@ -125,6 +140,14 @@ export default function Login() {
 
   const queryClient = useQueryClient();
   const utils = trpc.useUtils();
+  // 登录页也是微信小程序的入口页。小程序被系统回收后重新打开时会直接落到 /login，
+  // 必须主动确认现有 HttpOnly 会话，不能只把登录表单摆出来让用户重复输入。
+  const meQuery = trpc.auth.me.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
 
   // 新真实账号登录成功后，旧账号缓存和账本代看状态都不能继续保留。
   const clearAllCacheAndNavigate = async (token?: string) => {
@@ -145,13 +168,7 @@ export default function Login() {
     }
 
     // 登录成功后跳回原页面；真实登录不能恢复旧的 viewAs URL 参数。
-    const fromParam = new URLSearchParams(window.location.search).get('from');
-    let redirectTo = '/';
-    if (fromParam && fromParam.startsWith('/')) {
-      const fromUrl = new URL(fromParam, window.location.origin);
-      fromUrl.searchParams.delete('viewAs');
-      redirectTo = `${fromUrl.pathname}${fromUrl.search}${fromUrl.hash}`;
-    }
+    const redirectTo = getSafeLoginRedirectPath();
     setTimeout(() => {
       setLocation(redirectTo);
     }, 200);
@@ -307,6 +324,26 @@ export default function Login() {
       e.stopPropagation();
     }
   };
+
+  // 已登录访问 /login（典型场景：微信小程序约 30 分钟被回收后重新打开入口页）时，
+  // 直接回到目标页。带 invite 的链接保留注册页；?switch=1 保留主动换号入口。
+  const autoRedirectedRef = useRef(false);
+  const authMutationSucceeded =
+    loginMutation.isSuccess || guestLoginMutation.isSuccess || registerMutation.isSuccess;
+  useEffect(() => {
+    if (autoRedirectedRef.current || authMutationSucceeded) return;
+    if (meQuery.isLoading || meQuery.isFetching || !meQuery.data) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("switch") === "1" || params.has("invite")) return;
+    autoRedirectedRef.current = true;
+    setLocation(getSafeLoginRedirectPath());
+  }, [
+    authMutationSucceeded,
+    meQuery.data,
+    meQuery.isFetching,
+    meQuery.isLoading,
+    setLocation,
+  ]);
 
   const theme = THEMES[ui];
 
