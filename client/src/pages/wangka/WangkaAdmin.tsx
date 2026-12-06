@@ -1080,7 +1080,6 @@ function InventoryTab() {
             onStop={() => setScanning(false)}
             onDetected={enqueueScan}
             startLabel={direction === "in" ? "开始扫码入库" : "开始扫码出库"}
-            hint={direction === "in" ? "扫描已绑定的商品条码，每扫一次自动加 1 件" : "扫描商品条码，每扫一次自动减 1 件"}
           />
 
           <div className="rounded-[20px] p-3" style={{ background: WK.paper }}>
