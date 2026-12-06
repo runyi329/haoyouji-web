@@ -44,6 +44,7 @@ import { getBeijingLedgerRecordToday, getLedgerRecordDateError } from "@shared/l
 import { validateStockLotDownsideAutoDropPercent } from "@shared/stock-lot-downside";
 import { mibanD41CartRouter } from "./miban-architecture-d41-router";
 import { mibanSupplierRouter, mibanRiceRouter, mibanPresetRouter, mibanHealthRouter, mibanDiyRouter, mibanRecipeRouter, mibanOrderRouter, mibanLimitedProductRouter, mibanInviteRouter, mibanAgentRouter, mibanAdminUserRouter, mibanAdminCommissionRouter, mibanCartRouter, savedRecipesRouter, mibanImpersonateRouter, mibanInventoryRouter, mibanAddressRouter, mibanReviewRouter, mibanFavoriteRouter, mibanPearRouter, mibanAftersaleRouter } from "./miban";
+import { commerceRouter } from "./commerce-router";
 import { attachMibanSourceToAfOrders, refundMibanGiftOrderAsAdmin } from "./miban-af-gift";
 import { mibanTeamRouter } from "./miban-teams";
 import { mibanBenefitsRouter } from "./miban-benefits-router";
@@ -41327,6 +41328,7 @@ ${input.recentTrend ? `- 近期走势：${input.recentTrend}` : ''}
   diy: mibanDiyRouter,
   recipe: mibanRecipeRouter,
   order: mibanOrderRouter,
+  commerce: commerceRouter,
   limitedProduct: mibanLimitedProductRouter,
   mibanInvite: mibanInviteRouter,
   agent: mibanAgentRouter,

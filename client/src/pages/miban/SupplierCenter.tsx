@@ -7,6 +7,7 @@ import {
   BarChart3,
   Check,
   ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Download,
   Eye,
@@ -569,11 +570,24 @@ function SupplierWorkspace({
               </>
             )}
             {tab === "products" && !limitedService && (
-              <SupplierProductManagement
-                supplierId={supplier.id}
-                ready={supplier.active === true && workspace.isSuccess && !workspace.error && !workspace.isFetching && data?.supplier.active === true}
-                products={data?.products ?? []}
-              >
+              <>
+                {data?.series.some(series => series.key === "wangka") ? (
+                  <Link
+                    href="/p/proj_cg22u3/admin"
+                    className="flex items-center justify-between rounded-xl bg-[#FFF0F5] p-3 text-xs font-semibold text-[#B83367]"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Package className="h-4 w-4" />
+                      打开旺咔商品管理（编号、条形码、库存）
+                    </span>
+                    <ChevronRight className="h-4 w-4" />
+                  </Link>
+                ) : null}
+                <SupplierProductManagement
+                  supplierId={supplier.id}
+                  ready={supplier.active === true && workspace.isSuccess && !workspace.error && !workspace.isFetching && data?.supplier.active === true}
+                  products={data?.products ?? []}
+                >
                 {!data?.products.length ? (
                   <Empty text="当前供货商暂无已归属商品，请联系管理员配置精选系列。" />
                 ) : (
@@ -643,7 +657,8 @@ function SupplierWorkspace({
                     </article>
                   ))
                 )}
-              </SupplierProductManagement>
+                </SupplierProductManagement>
+              </>
             )}
             {tab === "products" && !limitedService && <SupplierInventoryPanel key={`inventory:${actorId}:${supplier.id}`} actorId={String(actorId)} supplierId={String(supplier.id)} ready={profileReady} readOnly={isAdmin || readonly} admin={isAdmin} />}
             {tab === "products" && !limitedService && <D33SupplierReviews key={`d33-reviews:${actorId}:${supplier.id}`} actorId={String(actorId)} supplierId={String(supplier.id)} ready={profileReady} readOnly={isAdmin || readonly} />}

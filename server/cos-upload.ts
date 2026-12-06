@@ -65,7 +65,7 @@ async function compressImageToWebP(
  */
 export async function uploadImageToCOS(
   imageData: string | Buffer,
-  folder: 'avatars' | 'ledger-photos' | 'payment-qrcodes' | 'reimbursement-vouchers' | 'recharge-proofs' | 'posters' | 'lottery-images' | 'ag-prompts' | 'beauty-showcase' | 'beauty-material' | 'diet-meals' | 'miban-reviews' | 'signatures' | 'yaban-shop' | 'wecom-materials' | 'wangka-pets' | 'wangka-home-album' | 'wangka-pet-moments' = 'avatars',
+  folder: 'avatars' | 'ledger-photos' | 'payment-qrcodes' | 'reimbursement-vouchers' | 'recharge-proofs' | 'posters' | 'lottery-images' | 'ag-prompts' | 'beauty-showcase' | 'beauty-material' | 'diet-meals' | 'miban-reviews' | 'signatures' | 'yaban-shop' | 'wecom-materials' | 'wangka-pets' | 'wangka-home-album' | 'wangka-pet-moments' | 'wangka-products' = 'avatars',
   filename?: string
 ): Promise<string> {
   try {

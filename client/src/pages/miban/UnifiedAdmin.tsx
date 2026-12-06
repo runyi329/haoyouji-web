@@ -24,6 +24,7 @@ import MibanOperationsHealthPanel from "./MibanOperationsHealthPanel";
 import MibanArchitectureD34Panel from "./mibanArchitecture-d34-Panel";
 import MibanArchitectureD22Panel from "./miban-architecture-d22-panel";
 import MibanArchitectureD08ReleasePanel from "./miban-architecture-d08-release-panel";
+import { CommerceOrdersPanel } from "./CommerceOrdersPanel";
 import { MibanArchitectureD04ReceiptExtension } from "./MibanArchitectureD04Receipt";
 import type { MibanHealthNavigation } from "@shared/miban-operations-health";
 import { MibanOperationFocusNotice, resolveMibanOperationFocus, type MibanOperationFocus } from "./mibanOperationFocus";
@@ -5042,6 +5043,7 @@ function AgentTeamPanel() {
 type AdminTabKey =
   | "fulfillment"
   | "orders"
+  | "storeOrders"
   | "products"
   | "warehouse"
   | "users"
@@ -5428,6 +5430,7 @@ export default function UnifiedAdmin() {
   const adminTabs: Array<{ key: AdminTabKey; label: string }> = isMibanAdmin
     ? [
         { key: "orders", label: "订单管理" },
+        ...(isAftersaleAdmin ? [{ key: "storeOrders" as const, label: "门店订单" }] : []),
         { key: "pending", label: "待结算" },
         ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
         ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
@@ -5440,6 +5443,7 @@ export default function UnifiedAdmin() {
       ]
     : [
         ...(isAftersaleAdmin ? [{ key: "orders" as const, label: "订单管理" }] : []),
+        ...(isAftersaleAdmin ? [{ key: "storeOrders" as const, label: "门店订单" }] : []),
         ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
         ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
         ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
@@ -5457,6 +5461,18 @@ export default function UnifiedAdmin() {
   const normalizedTab = ["rice", "inventory", "limitedProducts"].includes(requestedTab) ? "products" : requestedTab;
   const activeTab = normalizedTab === "suppliers" ? "suppliers" : adminTabs.find(tab => tab.key === normalizedTab)?.key ?? adminTabs[0]?.key;
   const isAdmin = isMibanAdmin || isSupplierAdmin || isBenefitsAdmin;
+  useEffect(() => {
+    const raw = new URLSearchParams(search).get("orderId");
+    if (!raw || !validIdentity || !(isMibanAdmin || isAftersaleAdmin)) return;
+    if (!/^[1-9]\d{0,19}$/.test(raw)) return;
+    const numeric = Number(raw);
+    if (!Number.isSafeInteger(numeric)) return;
+    setOperationFocus((current) => (
+      current?.tab === "orders" && current.orderId === numeric && current.actorId === identity.data?.id
+        ? current
+        : { actorId: identity.data!.id, tab: "orders", orderId: numeric, caseId: null }
+    ));
+  }, [search, validIdentity, isMibanAdmin, isAftersaleAdmin, identity.data?.id]);
   function changeTab(tab: AdminTabKey) {
     if (benefitsLocked) { toast.info("请先保存或取消当前优惠设置，再切换管理页面。"); return; }
     setRequestedTab(tab);
@@ -5533,6 +5549,7 @@ export default function UnifiedAdmin() {
         {requestedTab === "suppliers" && !supplierAccess.isLoading && !supplierAccess.error && !isSupplierAdmin && <p role="alert" className="mb-4 rounded-xl bg-orange-50 p-3 text-xs text-orange-700">当前身份没有供货商管理权限，请联系管理员或切换到本人已授权的供货商中心。</p>}
         {activeTab === "fulfillment" && isSupplierAdmin && validIdentity && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载物流中心…</p>}><AdminFulfillmentCenter key={`fulfillment:${identity.data?.id}`} actorId={identity.data!.id} /></Suspense>}
         {activeTab === "orders" && validIdentity && <OrdersPanel key={`orders:${identity.data?.id}:${focusedOperation?.orderId ?? "all"}`} focusedOrderId={focusedOperation?.tab === "orders" ? focusedOperation.orderId : undefined} onClearFocus={() => setOperationFocus(null)} />}
+        {activeTab === "storeOrders" && isAftersaleAdmin && <CommerceOrdersPanel />}
         {activeTab === "pending" && <PendingCommissionsPanel />}
         {activeTab === "aftersale" && isAftersaleAdmin && <MibanArchitectureD04ReceiptExtension key={`receipt-extension:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
         {activeTab === "aftersale" && isAftersaleAdmin && <MibanAftersalePanel key={`aftersale:${identity.data?.id}:${focusedOperation?.caseId ?? "all"}`} mode="platform" focusedOrderId={focusedOperation?.tab === "aftersale" ? focusedOperation.orderId : undefined} focusedCaseId={focusedOperation?.tab === "aftersale" ? focusedOperation.caseId : undefined} onClearFocus={() => setOperationFocus(null)} />}

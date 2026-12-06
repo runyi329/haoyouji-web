@@ -157,7 +157,7 @@ export function WangkaProductDetail({ productKey }: { productKey: string }) {
 
             <div className="mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-[11px]" style={{ background: WK.accentSoft, color: WK.accent }}>
               <Truck size={16} />
-              下单后客服确认付款，付款凭证审核通过即安排发货
+              <span>{product.shippingText || "下单后客服确认付款，付款凭证审核通过即安排发货"}</span>
             </div>
           </section>
 

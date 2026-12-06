@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Images,
   PawPrint,
+  RefreshCw,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -31,6 +32,24 @@ import {
   WK_BANNER_ASPECT,
   wkPath,
 } from "./wangka-theme";
+
+async function forceRefreshApp() {
+  try {
+    if ("serviceWorker" in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((registration) => registration.unregister()));
+    }
+    if ("caches" in window) {
+      const cacheNames = await caches.keys();
+      await Promise.all(cacheNames.map((cacheName) => caches.delete(cacheName)));
+    }
+  } catch {
+    // 清理失败也继续强制重新加载，避免菜单点了没反应。
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set("_r", String(Date.now()));
+  window.location.replace(url.toString());
+}
 
 export default function WangkaHome() {
   const [, navigate] = useLocation();
@@ -120,6 +139,18 @@ export default function WangkaHome() {
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12px] font-semibold" style={{ color: WK.ink }}>管理后台</span>
                   <span className="mt-0.5 block text-[10px]" style={{ color: WK.muted }}>商品、库存、订单与会员</span>
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => { void forceRefreshApp(); }}
+                className="mt-1 flex cursor-pointer items-center gap-2.5 rounded-xl border-t border-[#F0E2E8] px-3 py-2.5 focus:bg-[#FFF4F7]"
+              >
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: WK.successSoft, color: WK.success }}>
+                  <RefreshCw size={16} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-semibold" style={{ color: WK.ink }}>刷新</span>
+                  <span className="mt-0.5 block text-[10px]" style={{ color: WK.muted }}>清除缓存并重新加载</span>
                 </span>
               </DropdownMenuItem>
             </DropdownMenuContent>

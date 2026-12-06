@@ -26,6 +26,8 @@ type PetForm = {
   sterilizedDate: string;
   hadOffspring: boolean;
   offspringDate: string;
+  offspringYears: string;
+  offspringCount: string;
   medicalHistory: string;
   vaccineDate: string;
   dewormDate: string;
@@ -46,6 +48,8 @@ const EMPTY_FORM: PetForm = {
   sterilizedDate: "",
   hadOffspring: false,
   offspringDate: "",
+  offspringYears: "",
+  offspringCount: "",
   medicalHistory: "",
   vaccineDate: "",
   dewormDate: "",
@@ -72,11 +76,12 @@ function birthYearText(value: string) {
 export function WangkaPetsPage() {
   const [, navigate] = useLocation();
   const pets = trpc.wangka.pets.list.useQuery(undefined, { retry: 1 });
+  const petCount = (pets.data || []).length;
 
   return (
     <PageShell className="pb-[86px]">
       <TopBar
-        title="档案"
+        title={`档案${petCount ? ` · ${petCount}` : ""}`}
         back={() => navigate(wkPath())}
         right={
           <button
@@ -264,7 +269,7 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
           <InfoRow label="出生地" value={pet.birthplace} />
           <InfoRow label="毛发颜色" value={pet.coatColor} />
           <InfoRow label="绝育" value={pet.sterilized ? `已绝育${pet.sterilizedDate ? ` · ${formatDate(pet.sterilizedDate)}` : ""}` : "未绝育"} />
-          <InfoRow label="生育" value={pet.hadOffspring ? `生过仔${pet.offspringDate ? ` · ${formatDate(pet.offspringDate)}` : ""}` : "未生过仔"} last />
+          <InfoRow label="生育" value={pet.hadOffspring ? `生过仔${pet.offspringYears ? ` · ${pet.offspringYears}` : ""}${pet.offspringCount ? ` · ${pet.offspringCount} 只` : ""}${!pet.offspringYears && !pet.offspringCount && pet.offspringDate ? ` · ${formatDate(pet.offspringDate)}` : ""}` : "未生过仔"} last />
         </div>
 
         <div className="rounded-[22px] px-4 py-3" style={{ background: WK.paper }}>
@@ -328,6 +333,8 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
         sterilizedDate: pet.sterilizedDate,
         hadOffspring: pet.hadOffspring,
         offspringDate: pet.offspringDate,
+        offspringYears: pet.offspringYears || "",
+        offspringCount: pet.offspringCount || "",
         medicalHistory: pet.medicalHistory,
         vaccineDate: pet.vaccineDate,
         dewormDate: pet.dewormDate,
@@ -407,6 +414,8 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
       sterilizedDate: form.sterilized ? form.sterilizedDate : "",
       hadOffspring: form.hadOffspring,
       offspringDate: form.hadOffspring ? form.offspringDate : "",
+      offspringYears: form.hadOffspring ? form.offspringYears.trim() : "",
+      offspringCount: form.hadOffspring ? form.offspringCount.trim() : "",
       medicalHistory: form.medicalHistory.trim(),
       vaccineDate: form.vaccineDate,
       dewormDate: form.dewormDate,
@@ -534,38 +543,65 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
             <Field label="毛发颜色">
               <input style={inputStyle} value={form.coatColor} onChange={(event) => setForm({ ...form, coatColor: event.target.value })} placeholder="例如：橘白 / 银渐层 / 黑色" maxLength={30} />
             </Field>
-            <button
-              type="button"
-              onClick={() => setForm({ ...form, sterilized: !form.sterilized })}
-              className="flex w-full items-center justify-between rounded-xl px-3 py-3"
-              style={{ background: form.sterilized ? WK.successSoft : "#F8F3F5" }}
-            >
-              <span className="text-[12px] font-semibold" style={{ color: WK.text }}>是否已绝育</span>
-              <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: form.sterilized ? WK.success : "#FFFFFF", border: `1px solid ${form.sterilized ? WK.success : WK.line}` }}>
-                {form.sterilized ? <Check size={12} color="#FFFFFF" /> : null}
-              </span>
-            </button>
-            {form.sterilized ? (
-              <Field label="绝育时间（可选）">
-                <input className="date-centered" style={inputStyle} type="date" value={form.sterilizedDate} onChange={(event) => setForm({ ...form, sterilizedDate: event.target.value })} />
-              </Field>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setForm({ ...form, hadOffspring: !form.hadOffspring })}
-              className="flex w-full items-center justify-between rounded-xl px-3 py-3"
-              style={{ background: form.hadOffspring ? WK.successSoft : "#F8F3F5" }}
-            >
-              <span className="text-[12px] font-semibold" style={{ color: WK.text }}>是否生过仔</span>
-              <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: form.hadOffspring ? WK.success : "#FFFFFF", border: `1px solid ${form.hadOffspring ? WK.success : WK.line}` }}>
-                {form.hadOffspring ? <Check size={12} color="#FFFFFF" /> : null}
-              </span>
-            </button>
-            {form.hadOffspring ? (
-              <Field label="生育时间（可选）">
-                <input className="date-centered" style={inputStyle} type="date" value={form.offspringDate} onChange={(event) => setForm({ ...form, offspringDate: event.target.value })} />
-              </Field>
-            ) : null}
+            <div className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: form.sterilized ? WK.successSoft : "#F8F3F5" }}>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, sterilized: !form.sterilized })}
+                className="flex shrink-0 items-center gap-2"
+                aria-pressed={form.sterilized}
+              >
+                <span className="text-[12px] font-semibold" style={{ color: WK.text }}>是否已绝育</span>
+                <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: form.sterilized ? WK.success : "#FFFFFF", border: `1px solid ${form.sterilized ? WK.success : WK.line}` }}>
+                  {form.sterilized ? <Check size={12} color="#FFFFFF" /> : null}
+                </span>
+              </button>
+              {form.sterilized ? (
+                <input
+                  aria-label="绝育时间（可选）"
+                  className="date-centered h-9 min-w-0 flex-1"
+                  style={{ ...inputStyle, width: "auto", height: 36, borderRadius: 12, padding: "0 8px", fontSize: 12 }}
+                  type="date"
+                  value={form.sterilizedDate}
+                  onChange={(event) => setForm({ ...form, sterilizedDate: event.target.value })}
+                />
+              ) : <span className="flex-1" />}
+            </div>
+            <div className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: form.hadOffspring ? WK.successSoft : "#F8F3F5" }}>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, hadOffspring: !form.hadOffspring })}
+                className="flex shrink-0 items-center gap-2"
+                aria-pressed={form.hadOffspring}
+              >
+                <span className="text-[12px] font-semibold" style={{ color: WK.text }}>是否生过仔</span>
+                <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: form.hadOffspring ? WK.success : "#FFFFFF", border: `1px solid ${form.hadOffspring ? WK.success : WK.line}` }}>
+                  {form.hadOffspring ? <Check size={12} color="#FFFFFF" /> : null}
+                </span>
+              </button>
+              {form.hadOffspring ? (
+                <>
+                  <input
+                    aria-label="哪几年生的"
+                    className="h-9 min-w-0 flex-1 rounded-xl border-0 bg-white px-2 text-[11px] outline-none"
+                    style={{ color: WK.text }}
+                    value={form.offspringYears}
+                    onChange={(event) => setForm({ ...form, offspringYears: event.target.value })}
+                    placeholder="哪几年"
+                    maxLength={30}
+                  />
+                  <input
+                    aria-label="生过几只"
+                    className="h-9 w-[54px] shrink-0 rounded-xl border-0 bg-white px-1 text-center text-[11px] outline-none"
+                    style={{ color: WK.text }}
+                    value={form.offspringCount}
+                    onChange={(event) => setForm({ ...form, offspringCount: event.target.value.replace(/\D/g, "").slice(0, 3) })}
+                    placeholder="几只"
+                    inputMode="numeric"
+                    maxLength={3}
+                  />
+                </>
+              ) : <span className="flex-1" />}
+            </div>
           </div>
         </div>
 
@@ -704,7 +740,7 @@ function PetMomentsSection({ petId, petName }: { petId: number; petName: string 
   const list = moments.data || [];
 
   return (
-    <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
+    <div id="pet-moments" className="scroll-mt-4 rounded-[22px] p-4" style={{ background: WK.paper }}>
       <div className="text-[13px] font-bold" style={{ color: WK.ink }}>时光相册</div>
       <p className="mt-1 text-[10px]" style={{ color: WK.subtle }}>
         记录{petName || "它"}的日常，按日期倒序排列。照片可拖动、缩放裁剪，仅自己可见。

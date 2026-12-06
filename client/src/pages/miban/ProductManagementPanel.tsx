@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
-import { useLocation, useSearch } from "wouter";
-import { ArrowLeft, ArrowRight, BarChart3, Boxes, Package, ShoppingBag, Tags, Wheat } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
+import { ArrowLeft, ArrowRight, BarChart3, Boxes, ChevronRight, Package, ShoppingBag, Tags, Wheat } from "lucide-react";
 import { mtrpc } from "./mibanTrpc";
 import LimitedProductsPanel from "./LimitedProductsPanel";
 import ProductClassificationPanel from "./ProductClassificationPanel";
@@ -42,6 +42,19 @@ export default function ProductManagementPanel({ legacyTab, grainProducts, grain
           <ShoppingBag className="h-4 w-4 text-orange-500" />商品管理
         </h2>
         <p className="mt-1 text-[11px] leading-5 text-gray-500">按精选系列统一管理商品与库存。首页独立专区与精选入口共用同一个管理层级。</p>
+        <Link
+          href="/p/proj_cg22u3/admin?tab=products"
+          className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-pink-100 bg-white px-3 py-2.5 text-left"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-pink-50 text-[#B83367]"><Package className="h-4 w-4" /></span>
+            <span className="min-w-0">
+              <span className="block text-[12px] font-semibold text-gray-800">旺咔宠物 · 品牌履约店</span>
+              <span className="mt-0.5 block truncate text-[10px] text-gray-400">商品归属总店，可维护名称、售价、库存、包邮与代理上架</span>
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-[#B83367]" />
+        </Link>
         <label htmlFor="product-management-collection" className="mt-3 block text-[11px] font-semibold text-gray-500">选择精选系列</label>
         <select id="product-management-collection" value={collectionSlug ?? ""}
           onChange={event => navigate(event.target.value || null, view === "overview" || view === "classification" ? "products" : view)}

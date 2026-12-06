@@ -32,6 +32,19 @@ import {
   readWangkaOrderWalletPayments,
   refundWangkaWalletPayment,
 } from "./wangka-wallet-payment";
+import { isWangkaEligibleUser, listMergedWangkaMembers } from "./wangka-membership";
+import { commerceLegacyUrl } from "./commerce-orders";
+import {
+  WANGKA_PRODUCT_BRAND_KEY,
+  createWangkaProduct,
+  ensureWangkaProductSchema,
+  listAgentProducts,
+  listWangkaAdminProducts,
+  listWangkaCatalog,
+  reviewWangkaProduct,
+  setAgentListing,
+  updateWangkaProduct,
+} from "./wangka-products";
 
 export const WANGKA_PROJECT_KEY = "proj_cg22u3";
 export const WANGKA_BRAND = "旺咔";
@@ -49,6 +62,15 @@ const ORDER_STATUS = {
   cancelled: "已取消",
 } as const;
 type WangkaOrderStatus = keyof typeof ORDER_STATUS;
+
+const MIBAN_ORDER_STATUS_LABEL: Record<string, string> = {
+  pending: "待处理",
+  confirmed: "已确认",
+  packing: "打包中",
+  shipped: "已发货",
+  delivered: "已确认收货",
+  cancelled: "已取消",
+};
 
 const money = (value: unknown) => Number(Number(value || 0).toFixed(2));
 const toInt = (value: unknown) => Number.parseInt(String(value ?? 0), 10) || 0;
@@ -130,6 +152,8 @@ async function ensureWangkaSchema(): Promise<void> {
         sterilized_date DATE NULL,
         had_offspring TINYINT(1) NOT NULL DEFAULT 0,
         offspring_date DATE NULL,
+        offspring_years VARCHAR(60) NULL,
+        offspring_count INT NULL,
         medical_history VARCHAR(1000) NULL,
         vaccine_date DATE NULL,
         deworm_date DATE NULL,
@@ -161,9 +185,11 @@ async function ensureWangkaSchema(): Promise<void> {
         await ensurePetColumn("sterilized_date", "sterilized_date DATE NULL AFTER sterilized");
         await ensurePetColumn("had_offspring", "had_offspring TINYINT(1) NOT NULL DEFAULT 0 AFTER sterilized_date");
         await ensurePetColumn("offspring_date", "offspring_date DATE NULL AFTER had_offspring");
+        await ensurePetColumn("offspring_years", "offspring_years VARCHAR(60) NULL AFTER offspring_date");
+        await ensurePetColumn("offspring_count", "offspring_count INT NULL AFTER offspring_years");
         await ensurePetColumn("weight_range", "weight_range VARCHAR(30) NULL AFTER weight_kg");
         await ensurePetColumn("coat_color", "coat_color VARCHAR(60) NULL AFTER weight_range");
-        await ensurePetColumn("medical_history", "medical_history VARCHAR(1000) NULL AFTER offspring_date");
+        await ensurePetColumn("medical_history", "medical_history VARCHAR(1000) NULL AFTER offspring_count");
       }
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_pet_moments (
         id INT NOT NULL AUTO_INCREMENT,
@@ -283,6 +309,7 @@ async function ensureWangkaSchema(): Promise<void> {
           "旺咔商品码（系统默认）",
         ]
       );
+      await ensureWangkaProductSchema(conn);
     })().catch((error) => {
       schemaPromise = null;
       throw error;
@@ -348,21 +375,53 @@ async function isWangkaAdmin(userId: number): Promise<boolean> {
   return String(member?.role || "") === "admin";
 }
 
+/** 米伴里被授权「旺咔」精选系列的商家，同时拥有旺咔后台的商品、库存与订单管理权。 */
+async function isWangkaMerchant(userId: number, existingConn?: DbConn): Promise<boolean> {
+  if (!userId) return false;
+  try {
+    const check = async (conn: DbConn) => {
+      const [rows] = await conn.execute(
+        `SELECT 1
+           FROM miban_supplier_members m
+           JOIN miban_suppliers s ON s.id=m.supplier_id
+           JOIN miban_supplier_series ss ON ss.supplier_id=m.supplier_id
+          WHERE m.user_id=? AND m.active=1 AND s.active=1 AND ss.series_key='wangka'
+          LIMIT 1`,
+        [userId]
+      );
+      return Boolean((rows as any[])[0]);
+    };
+    return existingConn ? await check(existingConn) : await withWangkaConn(check);
+  } catch {
+    // 商家体系尚未初始化时，不影响原有超级管理员与旺咔管理员。
+    return false;
+  }
+}
+
 const wangkaAdminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
-  const ok = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx)));
+  const ok = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx))) || (await isWangkaMerchant(actorId(ctx)));
   if (!ok) throw new TRPCError({ code: "FORBIDDEN", message: "仅旺咔管理员可操作" });
   return next({ ctx });
 });
 
 async function requireWangkaAdmin(ctx: any): Promise<void> {
-  const ok = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx)));
+  const ok = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx))) || (await isWangkaMerchant(actorId(ctx)));
   if (!ok) throw new TRPCError({ code: "FORBIDDEN", message: "仅旺咔管理员可操作" });
 }
 
 // ─── 商品与库存 ───────────────────────────────────────────────────
-async function readCatalog(): Promise<LimitedProduct[]> {
-  const catalog = await getMibanProductBasicsCatalog(WANGKA_STORE);
-  return catalog.products.filter((product) => product.brand === WANGKA_BRAND);
+async function readCatalog(conn?: DbConn): Promise<LimitedProduct[]> {
+  const catalog = await getMibanProductBasicsCatalog(WANGKA_STORE, conn);
+  const staticProducts = catalog.products.filter((product) => product.brand === WANGKA_BRAND);
+  if (!conn) return staticProducts;
+  const dynamicProducts = await listWangkaCatalog(conn);
+  // 主档里已存在的商品（含待审核、已下架）一律以主档状态为准，不能回退到静态目录。
+  const [masterRows] = await conn.execute(
+    `SELECT product_key FROM commerce_product_master WHERE brand_store_key=?`,
+    [WANGKA_PRODUCT_BRAND_KEY]
+  );
+  const masterKeys = new Set((masterRows as any[]).map((row) => String(row.product_key)));
+  return [...dynamicProducts, ...staticProducts.filter((product) => !masterKeys.has(product.key))];
 }
 
 function findProduct(products: LimitedProduct[], key: string) {
@@ -416,6 +475,7 @@ type PublicProduct = {
   skus: PublicSku[];
   totalStock: number;
   minPrice: number;
+  shippingText: string;
 };
 
 function mapPublicProduct(product: LimitedProduct, states: Map<string, { stockQty: number; isActive: boolean }>): PublicProduct {
@@ -450,6 +510,7 @@ function mapPublicProduct(product: LimitedProduct, states: Map<string, { stockQt
     skus,
     totalStock: skus.reduce((sum, sku) => sum + sku.stockQty, 0),
     minPrice: skus.length ? Math.min(...skus.map((sku) => sku.priceCny)) : 0,
+    shippingText: product.productBasics?.shippingText || "",
   };
 }
 
@@ -507,7 +568,7 @@ async function resolveScanCode(conn: DbConn, code: string) {
     if (productKey && skuId) mapping = { product_key: productKey, sku_id: skuId };
   }
   if (!mapping) throw new TRPCError({ code: "NOT_FOUND", message: "未识别这个商品码，请先在商品管理里绑定条码" });
-  const products = await readCatalog();
+  const products = await readCatalog(conn);
   const product = findProduct(products, String(mapping.product_key));
   const sku = product ? findSku(product, String(mapping.sku_id)) : undefined;
   if (!product || !sku) throw new TRPCError({ code: "NOT_FOUND", message: "商品码对应的商品不存在" });
@@ -610,7 +671,7 @@ export const wangkaRouter = router({
         member: {
           role: String(member?.role || "member"),
           tier: String(member?.tier || "member"),
-          isAdmin: isSystemSuperAdmin(ctx) || String(member?.role || "") === "admin",
+          isAdmin: isSystemSuperAdmin(ctx) || String(member?.role || "") === "admin" || (await isWangkaMerchant(userId, conn)),
           isSuperAdmin: isSystemSuperAdmin(ctx),
           since: member?.created_at || null,
         },
@@ -623,13 +684,13 @@ export const wangkaRouter = router({
   products: router({
     list: publicProcedure.query(async () => {
       return withWangkaConn(async (conn) => {
-        const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
+        const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
         return products.map((product) => mapPublicProduct(product, states));
       });
     }),
     get: publicProcedure.input(z.object({ key: z.string().min(1).max(80) })).query(async ({ input }) => {
       return withWangkaConn(async (conn) => {
-        const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
+        const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
         const product = findProduct(products, input.key);
         if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "商品不存在或已下架" });
         return mapPublicProduct(product, states);
@@ -686,7 +747,7 @@ export const wangkaRouter = router({
         }
         return withWangkaTx(async (conn) => {
           await ensureMember(conn, ctx.user);
-          const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
+          const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
           const lines: Array<{
             productKey: string;
             skuId: string;
@@ -911,6 +972,8 @@ export const wangkaRouter = router({
           sterilizedDate: dateOnly(row.sterilized_date),
           hadOffspring: toInt(row.had_offspring) === 1,
           offspringDate: dateOnly(row.offspring_date),
+          offspringYears: row.offspring_years || "",
+          offspringCount: row.offspring_count == null ? "" : String(row.offspring_count),
           medicalHistory: row.medical_history || "",
           vaccineDate: dateOnly(row.vaccine_date),
           dewormDate: dateOnly(row.deworm_date),
@@ -939,6 +1002,8 @@ export const wangkaRouter = router({
           sterilizedDate: z.string().trim().max(10).optional().default(""),
           hadOffspring: z.boolean().default(false),
           offspringDate: z.string().trim().max(10).optional().default(""),
+          offspringYears: z.string().trim().max(60).optional().default(""),
+          offspringCount: z.string().trim().max(3).regex(/^\d*$/, "请输入数字").optional().default(""),
           medicalHistory: z.string().trim().max(1000).optional().default(""),
           vaccineDate: z.string().trim().max(10).optional().default(""),
           dewormDate: z.string().trim().max(10).optional().default(""),
@@ -959,7 +1024,7 @@ export const wangkaRouter = router({
             if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该档案" });
             await conn.execute(
               `UPDATE wangka_pets SET name=?, species=?, breed=?, gender=?, birthday=?, weight_kg=?,
-                 weight_range=?, coat_color=?, birthplace=?, sterilized=?, sterilized_date=?, had_offspring=?, offspring_date=?,
+                 weight_range=?, coat_color=?, birthplace=?, sterilized=?, sterilized_date=?, had_offspring=?, offspring_date=?, offspring_years=?, offspring_count=?,
                  medical_history=?, vaccine_date=?, deworm_date=?, avatar_url=?, photos_json=?, notes=?
                WHERE id=?`,
               [
@@ -976,6 +1041,8 @@ export const wangkaRouter = router({
                 input.sterilized ? dateOrNull(input.sterilizedDate) : null,
                 input.hadOffspring ? 1 : 0,
                 input.hadOffspring ? dateOrNull(input.offspringDate) : null,
+                input.hadOffspring ? input.offspringYears || null : null,
+                input.hadOffspring && input.offspringCount ? Number(input.offspringCount) : null,
                 input.medicalHistory || null,
                 dateOrNull(input.vaccineDate),
                 dateOrNull(input.dewormDate),
@@ -990,8 +1057,8 @@ export const wangkaRouter = router({
           const [result] = await conn.execute(
             `INSERT INTO wangka_pets
                (user_id, name, species, breed, gender, birthday, birthplace, weight_kg, weight_range, coat_color, sterilized, sterilized_date,
-                had_offspring, offspring_date, medical_history, vaccine_date, deworm_date, avatar_url, photos_json, notes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                had_offspring, offspring_date, offspring_years, offspring_count, medical_history, vaccine_date, deworm_date, avatar_url, photos_json, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               userId,
               displayName,
@@ -1007,6 +1074,8 @@ export const wangkaRouter = router({
               input.sterilized ? dateOrNull(input.sterilizedDate) : null,
               input.hadOffspring ? 1 : 0,
               input.hadOffspring ? dateOrNull(input.offspringDate) : null,
+              input.hadOffspring ? input.offspringYears || null : null,
+              input.hadOffspring && input.offspringCount ? Number(input.offspringCount) : null,
               input.medicalHistory || null,
               dateOrNull(input.vaccineDate),
               dateOrNull(input.dewormDate),
@@ -1294,9 +1363,9 @@ export const wangkaRouter = router({
         );
         const counts: Record<string, number> = {};
         for (const row of orderRows as any[]) counts[String(row.status)] = toInt(row.total);
-        const [memberRows] = await conn.execute(`SELECT COUNT(*) AS total FROM wangka_members`);
+        const members = await listMergedWangkaMembers(conn);
         const [petRows] = await conn.execute(`SELECT COUNT(*) AS total FROM wangka_pets`);
-        const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
+        const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
         const stock = products.reduce(
           (sum, product) =>
             sum + product.skus.reduce((sub, sku) => sub + (states.get(`${product.key}:${sku.id}`)?.stockQty || 0), 0),
@@ -1309,7 +1378,7 @@ export const wangkaRouter = router({
           shipped: counts.shipped || 0,
           completed: counts.completed || 0,
           cancelled: counts.cancelled || 0,
-          members: toInt((memberRows as any[])[0]?.total),
+          members: members.length,
           pets: toInt((petRows as any[])[0]?.total),
           stock,
         };
@@ -1317,20 +1386,109 @@ export const wangkaRouter = router({
     }),
 
     products: wangkaAdminProcedure.query(async () => {
-      return withWangkaConn(async (conn) => {
-        const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
-        return products.map((product) => {
-          const mapped = mapPublicProduct(product, states);
-          return {
-            ...mapped,
-            skus: mapped.skus.map((sku) => {
-              const state = states.get(`${product.key}:${sku.id}`);
-              return { ...sku, isActive: Boolean(state?.isActive) };
-            }),
-          };
+      return withWangkaConn(async (conn) => listWangkaAdminProducts(conn));
+    }),
+
+    saveProduct: wangkaAdminProcedure
+      .input(
+        z.object({
+          productKey: z.string().regex(/^[a-z0-9-]{3,80}$/).optional(),
+          version: z.number().int().min(1).max(2147483646).optional(),
+          title: z.string().trim().min(1).max(120),
+          subtitle: z.string().trim().max(300).optional().default(""),
+          category: z.string().trim().max(80).optional().default("宠物用品"),
+          badge: z.string().trim().max(60).optional().default(""),
+          highlights: z.array(z.string().trim().max(40)).max(8).optional().default([]),
+          imageUrl: z.string().trim().min(1).max(1024),
+          detailImages: z.array(z.string().trim().max(1024)).max(12).optional().default([]),
+          description: z.string().trim().max(2000).optional().default(""),
+          shippingMode: z.enum(["inherit", "free", "collect"]).optional().default("free"),
+          agentScope: z.enum(["brand_only", "all_agents"]).optional().default("brand_only"),
+          skus: z
+            .array(
+              z.object({
+                skuId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/).optional(),
+                name: z.string().trim().min(1).max(100),
+                spec: z.string().trim().max(200).optional().default(""),
+                priceCny: z.number().positive().max(10_000_000),
+                stockQty: z.number().int().min(0).max(1_000_000),
+                maxPurchaseQty: z.number().int().min(1).max(20).optional().default(10),
+                unitLabel: z.string().trim().max(16).optional().default("件"),
+                netContentText: z.string().trim().max(200).optional().default(""),
+                imageUrl: z.string().trim().max(1024).optional().default(""),
+                isActive: z.boolean().optional().default(true),
+              })
+            )
+            .min(1)
+            .max(20),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const actor = {
+          id: actorId(ctx),
+          isSuperAdmin: isSystemSuperAdmin(ctx),
+          canManageWangka: true,
+        };
+        return withWangkaTx(async (conn) => {
+          if (input.productKey) {
+            if (!input.version) throw new TRPCError({ code: "BAD_REQUEST", message: "编辑商品需要版本号" });
+            return updateWangkaProduct(conn, actor, {
+              ...input,
+              productKey: input.productKey,
+              version: input.version,
+            });
+          }
+          return createWangkaProduct(conn, actor, input);
         });
+      }),
+
+    reviewProduct: wangkaAdminProcedure
+      .input(z.object({ productKey: z.string().min(1).max(80), approve: z.boolean(), note: z.string().trim().max(300).optional().default("") }))
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可审核商品" });
+        return withWangkaTx(async (conn) =>
+          reviewWangkaProduct(
+            conn,
+            { id: actorId(ctx), isSuperAdmin: true, canManageWangka: true },
+            input
+          )
+        );
+      }),
+
+    uploadProductImage: wangkaAdminProcedure
+      .input(z.object({ imageData: z.string().min(20).max(15_000_000) }))
+      .mutation(async ({ input }) => {
+        const url = await uploadImageToCOS(input.imageData, "wangka-products");
+        return { url };
+      }),
+
+    agentStores: wangkaAdminProcedure.query(async ({ ctx }) => {
+      if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+      return withWangkaConn(async (conn) => {
+        const [rows] = await conn.execute(
+          `SELECT id, store_key, name AS store_name FROM commerce_stores
+           WHERE store_key NOT IN ('miban','wangka')
+           ORDER BY id`
+        );
+        return (rows as any[]).map((row) => ({ id: toInt(row.id), storeKey: String(row.store_key), storeName: String(row.store_name) }));
       });
     }),
+
+    agentProducts: wangkaAdminProcedure
+      .input(z.object({ storeId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+        return withWangkaConn(async (conn) => listAgentProducts(conn, input.storeId));
+      }),
+
+    setAgentListing: wangkaAdminProcedure
+      .input(z.object({ storeId: z.number().int().positive(), productKey: z.string().min(1).max(80), active: z.boolean() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+        return withWangkaTx(async (conn) =>
+          setAgentListing(conn, { id: actorId(ctx), isSuperAdmin: true, canManageWangka: true }, input)
+        );
+      }),
 
     setStock: wangkaAdminProcedure
       .input(
@@ -1400,6 +1558,180 @@ export const wangkaRouter = router({
           const items = await readOrderItems(conn, orders.map((order) => order.id));
           const withWallet = await attachWalletPayments(conn, orders);
           return withWallet.map((order) => ({ ...order, items: items.get(order.id) || [] }));
+        });
+      }),
+
+    channelOrders: wangkaAdminProcedure.query(async () => {
+      return withWangkaConn(async (conn) => {
+        try {
+          const [rows] = await conn.execute(
+            `SELECT o.*, s.store_key, s.name AS store_name, u.name AS user_name, u.phone AS user_phone
+             FROM commerce_orders o
+             JOIN commerce_stores s ON s.id=o.store_id
+             LEFT JOIN users u ON u.id=o.user_id
+             WHERE s.store_key='wangka' AND o.source='miban'
+             ORDER BY o.created_at DESC LIMIT 100`
+          );
+          return (rows as any[]).map((row) => {
+            let items: any[] = [];
+            try {
+              const parsed = typeof row.items_json === "string" ? JSON.parse(row.items_json) : row.items_json;
+              items = Array.isArray(parsed) ? parsed : [];
+            } catch {
+              items = [];
+            }
+            return {
+              id: toInt(row.id),
+              globalOrderNo: String(row.global_order_no || ""),
+              sourceOrderId: toInt(row.source_order_id),
+              legacyOrderNo: String(row.legacy_order_no || ""),
+              status: String(row.status || ""),
+              sourceStatus: String(row.source_status || ""),
+              statusLabel: MIBAN_ORDER_STATUS_LABEL[String(row.source_status || "")] || String(row.status || ""),
+              totalCny: money(row.total_cny),
+              itemCount: toInt(row.item_count),
+              receiverName: String(row.receiver_name || ""),
+              receiverPhone: String(row.receiver_phone || ""),
+              receiverAddress: String(row.receiver_address || ""),
+              buyerNote: String(row.buyer_note || ""),
+              trackingNo: String(row.tracking_no || ""),
+              createdAt: row.created_at,
+              items: items.map((item: any) => ({
+                id: String(item.id || ""),
+                productKey: String(item.productKey || ""),
+                skuId: String(item.skuId || ""),
+                name: String(item.name || "商品"),
+                imageUrl: String(item.imageUrl || ""),
+                priceCny: money(item.priceCny),
+                qty: toInt(item.qty),
+                subtotalCny: money(item.subtotalCny),
+              })),
+              legacyUrl: commerceLegacyUrl("miban", toInt(row.source_order_id)),
+            };
+          });
+        } catch {
+          // 统一订单表尚未初始化时不阻塞旺咔自己的订单页。
+          return [];
+        }
+      });
+    }),
+
+    mibanOrders: wangkaAdminProcedure
+      .input(
+        z.object({
+          status: z.string().trim().max(24).optional().default("all"),
+          page: z.number().int().min(1).max(1000).optional().default(1),
+          pageSize: z.number().int().min(5).max(50).optional().default(20),
+        })
+      )
+      .query(async ({ input }) => {
+        return withWangkaConn(async (conn) => {
+          const scopeWhere = `(EXISTS (SELECT 1 FROM miban_supplier_order_scope sc WHERE sc.order_id=o.id AND sc.series_key='wangka') OR JSON_SEARCH(o.ingredients, 'one', 'wangka-%') IS NOT NULL)`;
+          const status = input.status && input.status !== "all" ? input.status : "";
+          const where = status ? `${scopeWhere} AND o.status=?` : scopeWhere;
+          const params = status ? [status] : [];
+
+          const [statusRows] = await conn.execute(
+            `SELECT o.status, COUNT(*) AS count FROM miban_orders o WHERE ${scopeWhere} GROUP BY o.status`
+          );
+          const statusCounts: Record<string, number> = {
+            all: 0,
+            pending: 0,
+            confirmed: 0,
+            packing: 0,
+            shipped: 0,
+            delivered: 0,
+            cancelled: 0,
+          };
+          for (const row of statusRows as any[]) {
+            const key = String(row.status || "");
+            const count = toInt(row.count);
+            statusCounts[key] = count;
+            statusCounts.all += count;
+          }
+
+          const [countRows] = await conn.execute(
+            `SELECT COUNT(*) AS total FROM miban_orders o WHERE ${where}`,
+            params
+          );
+          const total = toInt((countRows as any[])[0]?.total);
+          const pageSize = input.pageSize;
+          const maxPage = Math.max(1, Math.ceil(total / pageSize));
+          const page = Math.min(input.page, maxPage);
+          const offset = (page - 1) * pageSize;
+
+          const [rows] = await conn.execute(
+            `SELECT o.id, o.userId, o.orderNo, o.status, o.totalPrice, o.totalWeightJin, o.ingredients,
+                    o.receiverName, o.receiverPhone, o.receiverAddress, o.trackingNo, o.trackingCompany,
+                    o.userNote, o.adminNote, o.productImg, o.walletDeductCny, o.walletDeductUsdt,
+                    o.usdtCnyRateAtOrder,
+                    DATE_FORMAT(o.createdAt,'%Y-%m-%d %H:%i:%s') AS created_at,
+                    DATE_FORMAT(o.shippedAt,'%Y-%m-%d %H:%i:%s') AS shipped_at,
+                    u.name AS user_name, u.phone AS user_phone
+             FROM miban_orders o LEFT JOIN users u ON u.id=o.userId
+             WHERE ${where}
+             ORDER BY o.id DESC
+             LIMIT ${pageSize} OFFSET ${offset}`,
+            params
+          );
+
+          const orders = (rows as any[]).map((row) => {
+            let parsed: any[] = [];
+            try {
+              const raw = typeof row.ingredients === "string" ? JSON.parse(row.ingredients) : row.ingredients;
+              if (Array.isArray(raw)) parsed = raw;
+            } catch {
+              parsed = [];
+            }
+            const wangkaItems = parsed.filter((item) =>
+              String(item?.productKey || "").toLowerCase().startsWith("wangka-")
+            );
+            const visibleItems = wangkaItems.length ? wangkaItems : parsed;
+            const items = visibleItems.map((item: any) => {
+              const qty = toInt(item?.quantity ?? item?.quantityPerOrder ?? 1);
+              return {
+                productKey: String(item?.productKey || ""),
+                skuId: String(item?.skuId || ""),
+                name: String(item?.name || item?.recipeName || "商品"),
+                skuName: String(item?.skuName || ""),
+                quantity: qty,
+                unitPriceCny: money(item?.unitPriceCny),
+                lineTotalCny: money(item?.lineTotalCny ?? item?.unitPriceCny),
+              };
+            });
+            const statusKey = String(row.status || "");
+            return {
+              id: toInt(row.id),
+              orderNo: String(row.orderNo || ""),
+              status: statusKey,
+              statusLabel: MIBAN_ORDER_STATUS_LABEL[statusKey] || statusKey,
+              totalPrice: money(row.totalPrice),
+              totalWeightJin: row.totalWeightJin == null ? null : Number(row.totalWeightJin),
+              items,
+              itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
+              receiverName: String(row.receiverName || ""),
+              receiverPhone: String(row.receiverPhone || ""),
+              receiverAddress: String(row.receiverAddress || ""),
+              trackingNo: String(row.trackingNo || ""),
+              trackingCompany: String(row.trackingCompany || ""),
+              userNote: String(row.userNote || ""),
+              adminNote: String(row.adminNote || ""),
+              productImg: row.productImg ? String(row.productImg) : null,
+              walletDeductCny: money(row.walletDeductCny),
+              walletDeductUsdt: Number(Number(row.walletDeductUsdt || 0).toFixed(4)),
+              usdtCnyRateAtOrder: row.usdtCnyRateAtOrder == null ? null : Number(row.usdtCnyRateAtOrder),
+              createdAt: String(row.created_at || ""),
+              shippedAt: String(row.shipped_at || ""),
+              userId: toInt(row.userId),
+              userName: String(row.user_name || ""),
+              userPhone: String(row.user_phone || ""),
+              source: "miban" as const,
+              storeName: "米伴精选",
+              mibanUrl: `/p/proj_hzxm2t/admin?tab=orders&orderId=${toInt(row.id)}`,
+            };
+          });
+
+          return { orders, total, page, pageSize, statusCounts };
         });
       }),
 
@@ -1535,32 +1867,47 @@ export const wangkaRouter = router({
       }),
 
     members: wangkaAdminProcedure.query(async () => {
-      return withWangkaConn(async (conn) => {
-        const [rows] = await conn.execute(
-          `SELECT m.*, u.name AS user_name, u.phone AS user_phone, u.avatar AS user_avatar
-           FROM wangka_members m LEFT JOIN users u ON u.id=m.user_id
-           ORDER BY m.id DESC LIMIT 500`
-        );
-        return (rows as any[]).map((row) => ({
-          id: toInt(row.id),
-          userId: toInt(row.user_id),
-          role: String(row.role || "member"),
-          tier: String(row.tier || "member"),
-          name: row.user_name || row.nickname || "",
-          phone: row.user_phone || row.phone || "",
-          avatar: row.user_avatar || "",
-          createdAt: row.created_at,
-        }));
-      });
+      return withWangkaConn(async (conn) => listMergedWangkaMembers(conn));
     }),
 
-    setMemberRole: wangkaAdminProcedure
+    setMemberRole: protectedProcedure
       .input(z.object({ userId: z.number().int().positive(), role: z.enum(["member", "admin"]) }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "仅系统超级管理员可设置或取消管理员" });
+        }
         return withWangkaTx(async (conn) => {
-          const [rows] = await conn.execute(`SELECT user_id FROM wangka_members WHERE user_id=? LIMIT 1`, [input.userId]);
-          if (!(rows as any[])[0]) throw new TRPCError({ code: "NOT_FOUND", message: "会员不存在" });
-          await conn.execute(`UPDATE wangka_members SET role=? WHERE user_id=?`, [input.role, input.userId]);
+          const [userRows] = await conn.execute(
+            `SELECT id, name, phone, role FROM users WHERE id=? LIMIT 1`,
+            [input.userId]
+          );
+          const user = (userRows as any[])[0];
+          if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
+
+          const [memberRows] = await conn.execute(
+            `SELECT user_id, role FROM wangka_members WHERE user_id=? LIMIT 1`,
+            [input.userId]
+          );
+          const existing = (memberRows as any[])[0];
+          const eligible = await isWangkaEligibleUser(conn, input.userId);
+          if (!eligible && !existing) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "该用户当前不在旺咔版本范围内" });
+          }
+          if (String(user.role || "") === "super_admin" || (await isWangkaMerchant(input.userId, conn))) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "超级管理员或商家管理员身份不能在这里取消" });
+          }
+
+          await conn.execute(
+            `INSERT INTO wangka_members (user_id, role, tier, nickname, phone)
+             VALUES (?, ?, 'member', ?, ?)
+             ON DUPLICATE KEY UPDATE role=VALUES(role), nickname=VALUES(nickname), phone=VALUES(phone)`,
+            [
+              input.userId,
+              input.role,
+              String(user.name || "").slice(0, 80),
+              String(user.phone || "").slice(0, 30),
+            ]
+          );
           return { ok: true };
         });
       }),
@@ -1589,7 +1936,7 @@ export const wangkaRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        const products = await readCatalog();
+        const products = await readCatalog(conn);
         const product = findProduct(products, input.productKey);
         const sku = product ? findSku(product, input.skuId) : undefined;
         if (!product || !sku) throw new TRPCError({ code: "BAD_REQUEST", message: "商品或规格不存在" });
