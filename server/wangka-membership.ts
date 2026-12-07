@@ -198,6 +198,13 @@ export async function listMergedWangkaMembers(conn: DbConn): Promise<any[]> {
   const eligible = collectEligibleUserIds(users);
   const usersById = new Map(users.map((user) => [user.id, user]));
   const merchantIds = await readWangkaMerchantIds(conn);
+  const [orderRows] = await conn.execute(
+    `SELECT user_id, COUNT(*) AS order_count, COALESCE(SUM(total_cny), 0) AS order_amount, MAX(created_at) AS last_order_at
+       FROM wangka_orders
+      GROUP BY user_id`
+  );
+  const orderStats = new Map<number, any>();
+  for (const row of orderRows as any[]) orderStats.set(Number(row.user_id), row);
   const result: any[] = [];
 
   for (const row of rows as any[]) {
@@ -206,12 +213,14 @@ export async function listMergedWangkaMembers(conn: DbConn): Promise<any[]> {
     const isMember = row.member_id != null;
     const isEligible = eligible.has(user.id);
     if (!isMember && !isEligible) continue;
+    const stats = orderStats.get(user.id);
     result.push({
       id: isMember ? Number(row.member_id) : -user.id,
       userId: user.id,
       role: String(row.member_role || "member"),
       tier: String(row.member_tier || "member"),
-      name: user.name || row.member_nickname || "",
+      name: user.name || "",
+      nickname: String(row.member_nickname || ""),
       phone: user.phone || row.member_phone || "",
       avatar: user.avatar || "",
       isSuperAdmin: String(user.role || "") === "super_admin",
@@ -219,6 +228,9 @@ export async function listMergedWangkaMembers(conn: DbConn): Promise<any[]> {
       isVersionEligible: isEligible,
       isVirtual: !isMember,
       createdAt: isMember ? row.member_created_at : user.created_at,
+      orderCount: Number(stats?.order_count) || 0,
+      orderAmount: Number(stats?.order_amount) || 0,
+      lastOrderAt: stats?.last_order_at || null,
     });
   }
 

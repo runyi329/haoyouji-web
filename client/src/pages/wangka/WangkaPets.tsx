@@ -598,14 +598,14 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
                   key={item.id}
                   className="flex shrink-0 flex-col items-center"
                 >
-                  {active ? (
-                    <span
-                      className="mb-1 max-w-[84px] truncate text-center text-[12px] font-semibold text-white"
-                      style={{ textShadow: "0 1px 4px rgba(0,0,0,0.8), 0 0 2px rgba(0,0,0,0.55)" }}
-                    >
-                      {item.name || "未命名"}
-                    </span>
-                  ) : null}
+                  <span
+                    className={`mb-1 max-w-[84px] truncate text-center text-white ${
+                      active ? "text-[12px] font-semibold" : "text-[11px] font-medium"
+                    }`}
+                    style={{ textShadow: "0 1px 4px rgba(0,0,0,0.8), 0 0 2px rgba(0,0,0,0.55)" }}
+                  >
+                    {item.name || "未命名"}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -2267,7 +2267,6 @@ function MomentDetailOverlay({
 }
 
 function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activePetId: number }) {
-  const petName = pets.find((item) => item.id === activePetId)?.name || pets[0]?.name || "";
   const utils = trpc.useUtils();
   const momentMediaRef = useRef<HTMLInputElement>(null);
   const moments = trpc.wangka.pets.moments.all.useQuery(undefined, {
@@ -2771,13 +2770,8 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
   }
 
   return (
-    <div id="pet-moments" className="scroll-mt-4 rounded-[22px] p-4" style={{ background: WK.paper }}>
-      <div className="text-[13px] font-bold" style={{ color: WK.ink }}>时光相册</div>
-      <p className="mt-1 text-[10px]" style={{ color: WK.subtle }}>
-        记录{petName || "它"}的日常，按日期倒序排列。照片可拖动、缩放裁剪，仅自己可见。
-      </p>
-
-      <div className="mt-3 rounded-2xl p-3" style={{ background: "#FBF6F8" }}>
+    <div id="pet-moments" className="scroll-mt-4">
+      <div>
         <div className="flex items-center gap-2">
           <div className="relative z-40">
             <button
@@ -2791,7 +2785,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
               aria-haspopup="menu"
               aria-expanded={viewMenuOpen}
             >
-              <h3 className="text-[17px] font-bold" style={{ color: WK.ink }}>相册</h3>
+              <h3 className="text-[17px] font-bold" style={{ color: WK.ink }}>旺咔相册</h3>
               <ChevronDown
                 size={14}
                 style={{ color: WK.muted }}
@@ -2848,7 +2842,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                 momentMediaRef.current?.click();
               }}
               className="grid h-7 w-7 shrink-0 place-items-center rounded-full"
-              style={{ background: "#F1F1F1", color: "#9A9A9A" }}
+              style={{ background: WK.primarySoft, color: WK.primary }}
               aria-label="发表相册"
               title="发表相册"
             >
@@ -2864,7 +2858,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                   setColumnsMenuOpen((open) => !open);
                 }}
                 className="grid h-7 w-7 shrink-0 place-items-center rounded-full"
-                style={{ background: "#F1F1F1", color: WK.muted }}
+                style={{ background: WK.primarySoft, color: WK.primary }}
                 aria-label={`选择每行照片张数，当前 ${albumColumns} 张`}
                 aria-haspopup="menu"
                 aria-expanded={columnsMenuOpen}
@@ -2873,7 +2867,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                   className="grid h-4 w-4 gap-[1px] rounded-[2px] border p-[1.5px]"
                   style={{
                     gridTemplateColumns: `repeat(${albumColumns}, minmax(0, 1fr))`,
-                    borderColor: WK.muted,
+                    borderColor: WK.primary,
                   }}
                   aria-hidden="true"
                 >
@@ -2881,7 +2875,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                     <span
                       key={index}
                       className="rounded-[0.5px]"
-                      style={{ background: WK.muted }}
+                      style={{ background: WK.primary }}
                     />
                   ))}
                 </span>
@@ -2922,19 +2916,21 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
       </div>
 
       {viewMode === "date" ? (
-        <div className="mt-4 flex items-center gap-5">
-          {hasToday || list.length === 0 ? (
-            <span className="text-[22px] font-bold" style={{ color: WK.ink }}>今天</span>
-          ) : null}
+        <div className="mt-4 flex items-center gap-3">
+          <div className="w-[64px] shrink-0">
+            {hasToday || list.length === 0 ? (
+              <span className="text-[22px] font-bold" style={{ color: WK.ink }}>今天</span>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={() => momentMediaRef.current?.click()}
-            className="grid h-16 w-16 shrink-0 place-items-center rounded-[4px]"
-            style={{ background: "#F1F1F1", color: "#9A9A9A" }}
+            className="grid aspect-square shrink-0 place-items-center rounded-[3px]"
+            style={{ width: "calc(clamp(128px, 40vw, 158px) / 2)", background: WK.primarySoft, color: WK.primary }}
             aria-label="发表相册"
             title="发表相册"
           >
-            <Plus size={30} strokeWidth={1.4} />
+            <Plus size={20} strokeWidth={1.4} />
           </button>
         </div>
       ) : null}

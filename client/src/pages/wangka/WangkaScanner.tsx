@@ -12,6 +12,9 @@ type WangkaScannerProps = {
   onStart?: () => void;
   onStop?: () => void;
   startLabel?: string;
+  brandLogo?: string;
+  brandTitle?: string;
+  brandSubtitle?: string;
 };
 
 const DETECT_FORMATS = ["qr_code", "ean_13", "ean_8", "code_128", "code_39", "upc_a", "upc_e"];
@@ -37,6 +40,9 @@ export function WangkaScanner({
   onStart,
   onStop,
   startLabel = "开始扫码",
+  brandLogo,
+  brandTitle,
+  brandSubtitle,
 }: WangkaScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -379,7 +385,20 @@ export function WangkaScanner({
             }}
           />
 
-          {active && running ? (
+          {brandTitle ? (
+            <div className="pointer-events-none absolute left-3 top-3 flex max-w-[68%] items-center gap-2 rounded-2xl px-2.5 py-1.5 text-white" style={{ background: "rgba(20,10,15,0.62)", backdropFilter: "blur(8px)" }}>
+              {brandLogo ? <img src={brandLogo} alt="旺咔" className="h-7 w-7 shrink-0 rounded-full bg-white object-contain p-0.5" /> : null}
+              <div className="min-w-0">
+                <div className="truncate text-[11px] font-bold leading-4">{brandTitle}</div>
+                {brandSubtitle ? (
+                  <div className="flex items-center gap-1 truncate text-[8px] leading-3 text-white/70">
+                    <span className="h-1 w-1 shrink-0 rounded-full" style={{ background: active && running ? "#5BE39A" : "#F0B45A", boxShadow: active && running ? "0 0 6px #5BE39A" : undefined }} />
+                    {brandSubtitle}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : active && running ? (
             <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-semibold text-white" style={{ background: "rgba(20,10,15,0.6)", backdropFilter: "blur(8px)" }}>
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: "#5BE39A", boxShadow: "0 0 8px #5BE39A" }} />
               扫描中

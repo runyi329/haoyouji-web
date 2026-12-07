@@ -27,7 +27,8 @@ export type WangkaProductSkuInput = {
   name: string;
   spec?: string;
   priceCny: number;
-  stockQty: number;
+  stockQty?: number;
+  preserveStock?: boolean;
   maxPurchaseQty?: number;
   unitLabel?: string;
   netContentText?: string;
@@ -154,7 +155,7 @@ function assertSkuInput(skus: WangkaProductSkuInput[]) {
       seen.add(sku.skuId);
     }
     if (!Number.isFinite(sku.priceCny) || sku.priceCny <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "价格必须大于 0" });
-    if (!Number.isInteger(sku.stockQty) || sku.stockQty < 0) throw new TRPCError({ code: "BAD_REQUEST", message: "库存必须是非负整数" });
+    if (sku.stockQty !== undefined && (!Number.isInteger(sku.stockQty) || sku.stockQty < 0)) throw new TRPCError({ code: "BAD_REQUEST", message: "库存必须是非负整数" });
   }
 }
 
@@ -586,7 +587,7 @@ export async function createWangkaProduct(conn: Db, actor: WangkaProductActor, i
       `INSERT INTO miban_limited_sku_state (product_key, sku_id, is_active, stock_qty)
        VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE stock_qty=VALUES(stock_qty), is_active=VALUES(is_active)`,
-      [productKey, skuId, status === "on_sale" ? 1 : 0, sku.stockQty]
+      [productKey, skuId, status === "on_sale" ? 1 : 0, sku.stockQty ?? 0]
     );
   }
   await ensureBrandListing(conn, productKey);
@@ -664,12 +665,13 @@ export async function updateWangkaProduct(conn: Db, actor: WangkaProductActor, i
         index,
       ]
     );
+    const stockQty = sku.preserveStock || sku.stockQty === undefined ? null : int(sku.stockQty);
     await execute(
       conn,
       `INSERT INTO miban_limited_sku_state (product_key, sku_id, is_active, stock_qty)
        VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE stock_qty=VALUES(stock_qty), is_active=VALUES(is_active)`,
-      [input.productKey, skuId, master.status === "on_sale" && sku.isActive !== false ? 1 : 0, sku.stockQty]
+       ON DUPLICATE KEY UPDATE stock_qty=IF(? IS NULL, stock_qty, VALUES(stock_qty)), is_active=VALUES(is_active)`,
+      [input.productKey, skuId, master.status === "on_sale" && sku.isActive !== false ? 1 : 0, stockQty ?? 0, stockQty]
     );
   }
   for (const skuId of existing.keys()) {

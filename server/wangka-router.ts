@@ -1970,7 +1970,8 @@ export const wangkaRouter = router({
                 name: z.string().trim().min(1).max(100),
                 spec: z.string().trim().max(200).optional().default(""),
                 priceCny: z.number().positive().max(10_000_000),
-                stockQty: z.number().int().min(0).max(1_000_000),
+                stockQty: z.number().int().min(0).max(1_000_000).optional(),
+                preserveStock: z.boolean().optional(),
                 maxPurchaseQty: z.number().int().min(1).max(20).optional().default(10),
                 unitLabel: z.string().trim().max(16).optional().default("件"),
                 netContentText: z.string().trim().max(200).optional().default(""),
@@ -2058,6 +2059,7 @@ export const wangkaRouter = router({
           productKey: z.string().min(1).max(80),
           skuId: z.string().min(1).max(80),
           stockQty: z.number().int().min(0).max(1_000_000),
+          expectedStock: z.number().int().min(0).max(1_000_000).optional(),
           note: z.string().trim().max(200).optional().default(""),
         })
       )
@@ -2070,6 +2072,9 @@ export const wangkaRouter = router({
           const existing = (rows as any[])[0];
           if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "库存记录不存在" });
           const before = toInt(existing.stock_qty);
+          if (input.expectedStock !== undefined && before !== input.expectedStock) {
+            throw new TRPCError({ code: "CONFLICT", message: `库存已被扫码更新为 ${before} 件，请刷新后重试` });
+          }
           const delta = input.stockQty - before;
           if (delta === 0) return { before, after: before };
           await conn.execute(
