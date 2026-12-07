@@ -5,7 +5,7 @@ import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { mtrpc } from "./mibanTrpc";
 import { toast } from "sonner";
-import { Home, Clock, User, ChevronDown, ChevronsUpDown, LogOut, Settings, Briefcase, QrCode, X, Copy, Check, Wallet, Store, Truck, Eye } from "lucide-react";
+import { Home, Clock, User, ChevronDown, ChevronsUpDown, LogOut, Settings, Briefcase, QrCode, X, Copy, Check, Wallet, Eye, ShoppingBag } from "lucide-react";
 import AnimatedWalletLogo from "@/components/AnimatedWalletLogo";
 import { clearLedgerViewAsState } from "@/lib/authIdentity";
 import { QRCodeSVG } from "qrcode.react";
@@ -203,12 +203,11 @@ function LogoWithVersionSwitch() {
 }
 
 // ─── 用户菜单（角色感知） ─────────────────────────────────────────────────────
-function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess, compact = false }: {
+function UserMenu({ user, isAuthenticated, onLogout, compact = false }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   user: any;
   isAuthenticated: boolean;
   onLogout: () => void;
-  hasSupplierAccess: boolean;
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -272,19 +271,6 @@ function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess, compact 
             </div>
           )}
 
-          {!compact && hasSupplierAccess && (
-            <Link href="/p/proj_hzxm2t/supplier" onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-3 text-sm text-black/70 hover:bg-black/5 transition-colors">
-              <Store className="w-4 h-4 text-[#FF6900]" />
-              供货商中心
-            </Link>
-          )}
-          {!compact && user?.role === "super_admin" && (
-            <Link href="/p/proj_hzxm2t/admin/logistics" onClick={() => setOpen(false)} className="flex items-center gap-3 px-4 py-3 text-sm text-black/70 hover:bg-black/5 transition-colors">
-              <Truck className="w-4 h-4 shrink-0 text-[#FF6900]" />
-              <span className="min-w-0 break-words">物流服务状态</span>
-            </Link>
-          )}
-
           {/* 米商入口（仅普通米商显示） */}
           {!compact && isMibanAgent && !isMibanAdmin && (
             <Link
@@ -300,6 +286,14 @@ function UserMenu({ user, isAuthenticated, onLogout, hasSupplierAccess, compact 
           {/* 管理员入口（管理员显示，包含订单/米库/用户/团队等全部功能） */}
           {!compact && isMibanAdmin && (
             <>
+              <Link
+                href="/p/proj_hzxm2t/my-orders"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-3 px-4 py-3 text-sm text-black/70 hover:bg-black/5 transition-colors"
+              >
+                <ShoppingBag className="w-4 h-4 text-[#FF6900]" />
+                我的订单
+              </Link>
               <Link
                 href="/p/proj_hzxm2t/admin"
                 onClick={() => setOpen(false)}
@@ -416,15 +410,6 @@ function PersonalWalletEntry() {
 export function MibanWalletAvatarGroup({ compact = false }: { compact?: boolean } = {}) {
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
-  const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
-  const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
-  const supplierAccess = trpc.supplier.access.useQuery(undefined, {
-    enabled: validIdentity,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const supplierAdmin = validIdentity && !supplierAccess.error && supplierAccess.data?.isAdmin === true;
-  const hasSupplierAccess = validIdentity && !supplierAccess.error && (supplierAdmin || (supplierAccess.data?.suppliers.length ?? 0) > 0);
   const logout = trpc.auth.logout.useMutation({
     onSuccess: () => {
       // 退出后必须离开当前身份页面；留在米伴首页会被误认为没有退出。
@@ -441,7 +426,7 @@ export function MibanWalletAvatarGroup({ compact = false }: { compact?: boolean 
     >
       <PersonalWalletEntry />
       <span aria-hidden="true" className="h-5 w-px shrink-0 bg-orange-100" />
-      <UserMenu user={user} isAuthenticated={isAuthenticated} hasSupplierAccess={hasSupplierAccess} onLogout={() => logout.mutate()} compact={compact} />
+      <UserMenu user={user} isAuthenticated={isAuthenticated} onLogout={() => logout.mutate()} compact={compact} />
     </div>
   );
 }
@@ -451,15 +436,6 @@ export default function NavBar({ children }: { children: ReactNode }) {
   const mainRef = useRef<HTMLElement | null>(null);
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
-  const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
-  const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
-  const supplierAccess = trpc.supplier.access.useQuery(undefined, {
-    enabled: validIdentity,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const supplierAdmin = validIdentity && !supplierAccess.error && supplierAccess.data?.isAdmin === true;
-  const hasSupplierAccess = validIdentity && !supplierAccess.error && (supplierAdmin || (supplierAccess.data?.suppliers.length ?? 0) > 0);
   const logout = trpc.auth.logout.useMutation({
     onSuccess: () => {
       // 退出后必须离开当前身份页面；留在米伴首页会被误认为没有退出。
@@ -504,7 +480,7 @@ export default function NavBar({ children }: { children: ReactNode }) {
           >
             <PersonalWalletEntry />
             <span aria-hidden="true" className="h-5 w-px shrink-0 bg-orange-100" />
-            <UserMenu user={user} isAuthenticated={isAuthenticated} hasSupplierAccess={hasSupplierAccess} onLogout={() => logout.mutate()} />
+            <UserMenu user={user} isAuthenticated={isAuthenticated} onLogout={() => logout.mutate()} />
           </div>
         </div>
       </header>

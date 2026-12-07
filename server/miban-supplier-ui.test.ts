@@ -5,10 +5,10 @@ import { mibanImageAssets } from "../shared/miban-image-assets";
 const page = (name: string) => readFileSync(new URL(`../client/src/pages/miban/${name}.tsx`, import.meta.url), "utf8");
 
 describe("supplier UI keeps narrow authority and mobile image loading", () => {
-  it("loads the independent supplier center lazily behind the existing identity gate", () => {
+  it("does not mount the legacy supplier center inside miban", () => {
     const source = page("MibanApp");
-    expect(source).toContain('lazy(() => import("./SupplierCenter"))');
-    expect(source).toContain('path={`${BASE}/supplier`} component={SupplierCenter}');
+    expect(source).not.toContain('lazy(() => import("./SupplierCenter"))');
+    expect(source).not.toContain('path={`${BASE}/supplier`}');
     expect(source).toContain("prepareMibanPersonalQueries");
     const scope = readFileSync(new URL("../client/src/lib/miban-wallet-query-scope.ts", import.meta.url), "utf8");
     for (const namespace of ["supplier", "benefits", "aftersale", "mibanMerchant"])

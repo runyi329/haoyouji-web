@@ -34,7 +34,6 @@ const MyOrders = lazy(() => import("./MyOrders"));
 const UnifiedAdmin = lazy(() => import("./UnifiedAdmin"));
 const ProductClassificationPreviewPage = lazy(() => import("./ProductClassificationPreviewPage"));
 const BenefitsAdmin = lazy(() => import("../../benefits/BenefitsAdmin"));
-const SupplierCenter = lazy(() => import("./SupplierCenter"));
 const MibanD13Workspace = lazy(() => import("./miban-architecture-d13-workspace"));
 const MibanD13PublicNotices = lazy(() => import("./miban-architecture-d13-public-notices"));
 const LogisticsSetup = lazy(() => import("./LogisticsSetup"));
@@ -258,7 +257,6 @@ function MibanAppContent() {
             <Route path={`${BASE}/my-recipes`} component={MyRecipes} />
             <Route path={`${BASE}/my-orders`} component={MyOrders} />
             <Route path={`${BASE}/wallet`} component={MibanWallet} />
-            <Route path={`${BASE}/supplier`} component={SupplierCenter} />
             <Route path={`${BASE}/admin/logistics`} component={LogisticsSetup} />
             <Route path={`${BASE}/admin/panel`} component={UnifiedAdmin} />
             <Route path={`${BASE}/admin`} component={UnifiedAdmin} />

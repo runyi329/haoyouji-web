@@ -98,7 +98,7 @@ beforeEach(() => {
   vi.stubGlobal("React", { createElement });
   boundary.hookStates = []; boundary.cursor = 0; boundary.savePending = false; boundary.listingPending = false;
   boundary.invalidations = []; boundary.rejectInvalidation = false;
-  boundary.me = result({ id: 9 }); boundary.access = result({ isAdmin: true, suppliers: [supplier] });
+  boundary.me = result({ id: 9, role: "super_admin" }); boundary.access = result({ isAdmin: true, suppliers: [supplier] });
   boundary.admin = result({ suppliers: [supplier], products: [product, { ...product, productKey: "outside", seriesKey: "other", name: "不允许的其他品类商品" }], series: [{ key: "midaniang", title: "米大娘精选", brand: "米大娘", productCount: 1 }] });
   boundary.management = result({ products: [record()] }); boundary.managementQuery.mockReset().mockImplementation(() => boundary.management);
   boundary.save.mockReset(); boundary.listing.mockReset().mockResolvedValue({ success: true, isActive: false, stockQty: 5 });
@@ -107,7 +107,7 @@ beforeEach(() => {
 describe("supplier administrator product permissions — isolated component hook/transport boundary", () => {
   it("new and old optional permissions default deny, with independent controls", () => {
     expect(defaultSupplierProductPermissions()).toEqual({ canEditBasics: false, canManageListing: false, scopeMode: "series", productKeys: [] });
-    fire(control(renderAdmin(), "button", "编辑供货商"), "onClick");
+    fire(control(renderAdmin(), "button", "编辑门店"), "onClick");
     const root = renderAdmin();
     for (const name of ["允许编辑商品基础资料 / 套餐 / 价格", "允许按 SKU 上架 / 下架"]) {
       const checkbox = all(control(root, "label", name)).find(node => node.type === "input")!;
@@ -117,7 +117,7 @@ describe("supplier administrator product permissions — isolated component hook
     expect(boundary.save).toHaveBeenCalledWith(expect.objectContaining({ productPermissions: defaultSupplierProductPermissions() }));
   });
   it("selects only resolved products inside form series, and prunes products when removing series", () => {
-    fire(control(renderAdmin(), "button", "编辑供货商"), "onClick");
+    fire(control(renderAdmin(), "button", "编辑门店"), "onClick");
     fire(control(renderAdmin(), "select", "权限商品范围"), "onChange", { target: { value: "products" } });
     let root = renderAdmin();
     expect(text(root)).toContain(product.name); expect(text(root)).not.toContain("不允许的其他品类商品");
@@ -137,13 +137,13 @@ describe("supplier administrator product permissions — isolated component hook
     expect(text(renderAdmin())).not.toContain(product.name);
   });
   it("prevents same-frame duplicate saves and preserves failed form input", () => {
-    fire(control(renderAdmin(), "button", "编辑供货商"), "onClick");
-    const input = all(renderAdmin()).find(node => node.type === "input" && node.props.placeholder === "输入供货商姓名或名称")!;
+    fire(control(renderAdmin(), "button", "编辑门店"), "onClick");
+    const input = all(renderAdmin()).find(node => node.type === "input" && node.props.placeholder === "输入门店名称")!;
     fire(input, "onChange", { target: { value: "失败后保留名称" } });
     const saveButton = control(renderAdmin(), "button", "确认保存设置");
     fire(saveButton, "onClick"); fire(saveButton, "onClick"); expect(boundary.save).toHaveBeenCalledTimes(1);
     boundary.saveOptions.onError?.(new Error("撤权失败")); boundary.saveOptions.onSettled?.();
-    expect(all(renderAdmin()).find(node => node.type === "input" && node.props.placeholder === "输入供货商姓名或名称")?.props.value).toBe("失败后保留名称");
+    expect(all(renderAdmin()).find(node => node.type === "input" && node.props.placeholder === "输入门店名称")?.props.value).toBe("失败后保留名称");
   });
 });
 

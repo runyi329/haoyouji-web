@@ -37,10 +37,13 @@ export default function MidaniangSelection() {
     const runtime = availabilityQuery.data?.find((row: { productKey: string; skuId: string; isOffShelf: boolean }) => row.productKey === item.productKey && row.skuId === item.skuId);
     return categoryOffShelf || product?.status !== "on_sale" || !sku?.active || runtime?.isOffShelf !== false;
   };
-  // 不把加载中、接口失败或缺少SKU行当成上架；缺货但未下架的商品仍可展示。
-  const visibleItems = categoryVisible && availabilityReady ? midaniangSelectionCatalog.filter(item =>
-    canPreviewInactive || (activeSlugs.has("midaniang") && !isItemOffShelf(item))
-  ) : [];
+  // 先展示固定目录中的两款商品，避免进入页面后只剩商家介绍；
+  // 上架状态返回后再做下架过滤，加载中或接口失败时不把商品整段藏起来。
+  const visibleItems = midaniangSelectionCatalog.filter(item =>
+    canPreviewInactive
+    || !availabilityReady
+    || (activeSlugs.has("midaniang") && !isItemOffShelf(item))
+  );
 
   return (
     <main
@@ -122,7 +125,7 @@ export default function MidaniangSelection() {
             const item = resolveMidaniangDisplay(template, catalog.getProduct(template.productKey));
             const unitLabel = catalog.getProduct(template.productKey)?.skus.find(sku => sku.id === template.skuId)?.unitLabel ?? "盒";
             const priceU = cnyToU(item.priceCny, usdtCnyRate);
-            const isOffShelf = canPreviewInactive && isItemOffShelf(item);
+            const isOffShelf = canPreviewInactive && availabilityReady && isItemOffShelf(item);
             return (
               <div
                 key={item.key}
@@ -140,7 +143,7 @@ export default function MidaniangSelection() {
                   {isOffShelf && <LimitedOffShelfGradient grayscaleSide="right" />}
                   <article
                     dir="rtl"
-                    className="grid min-h-[165px] grid-cols-[132px_minmax(0,1fr)_24px] max-[360px]:grid-cols-[106px_minmax(0,1fr)_20px]"
+                    className="grid min-h-[165px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[106px_minmax(0,1fr)]"
                     data-testid="midaniang-product-row"
                   >
                     <div
@@ -252,16 +255,6 @@ export default function MidaniangSelection() {
                         </p>
                       </div>
                     </div>
-                    <span
-                      aria-hidden="true"
-                      dir="ltr"
-                      data-testid="midaniang-product-entry-arrow"
-                      className="flex items-center justify-center text-[#8d292c]/70"
-                    >
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#e8d9c7] bg-white/75 text-[13px] font-medium text-[#8d292c]">
-                        ›
-                      </span>
-                    </span>
                   </article>
                 </Link>
               </div>

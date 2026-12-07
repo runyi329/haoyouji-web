@@ -119,10 +119,6 @@ function AdminLogisticsStatus() {
   // Do not present stale cached health as normal when the latest read failed.
   const status = health.error ? undefined : health.data as AdminLogisticsHealth | undefined;
   const details = query.data as LogisticsDetails | undefined;
-  const quotaFeedback = status ? [
-    status.lastQuery, status.lastSubscription, status.lastCallback, ...status.recent,
-  ].filter((feedback): feedback is AdminLogisticsFeedback => feedback?.category === "quota")
-    .sort((a, b) => b.at.localeCompare(a.at))[0] : undefined;
 
   return <main className="mx-auto w-full min-w-0 max-w-[480px] space-y-4 bg-[#F8F6F3] p-4 pb-8 text-gray-700 [overflow-wrap:anywhere]">
     <Link href="/p/proj_hzxm2t/admin" className="inline-flex items-center gap-1 text-xs text-gray-500"><ArrowLeft className="h-3 w-3 shrink-0" />返回管理中心</Link>
@@ -159,16 +155,6 @@ function AdminLogisticsStatus() {
         <ConfigurationRow label="自动订阅开关" configured={status.subscriptionEnabled} enabledLabel="已启用" disabledLabel="未启用" />
         <ConfigurationRow label="推送回调配置" configured={status.callbackConfigured} />
         <p className="border-t border-gray-100 pt-2 text-[11px] leading-5 text-gray-500">配置齐备不代表已调用成功。订阅已提交不代表本站已收到推送；请分别查看下方查询、订阅提交和已验签回调记录。</p>
-      </section>
-      <section className={`min-w-0 space-y-2 rounded-xl border p-4 ${quotaFeedback ? "border-red-200 bg-red-50" : "border-gray-100 bg-white"}`}>
-        <h2 className="text-sm font-semibold">账户余额与额度</h2>
-        <p className="text-xs leading-5 text-gray-600">余额 / 剩余单量：未知</p>
-        <p className="text-xs leading-5 text-gray-500">接口未提供余额或剩余单量；发生无可用单量等错误会在这里显示。充值与准确余额仍到百递云账户。</p>
-        {quotaFeedback && <div role="alert" className="space-y-2 border-t border-red-200 pt-3">
-          <p className="flex items-start gap-1.5 text-sm font-semibold leading-5 text-red-700"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />最近请求记录含额度不足反馈</p>
-          <p className="text-[11px] leading-5 text-red-600">来源：{operationLabels[quotaFeedback.operation]}。这是该次请求结果，不是实时余额；请到百递云账户核对欠费、套餐与剩余单量。</p>
-          <FeedbackRecord feedback={quotaFeedback} />
-        </div>}
       </section>
       <section className="min-w-0 space-y-3">
         <h2 className="text-sm font-semibold">最近真实结果</h2>

@@ -109,8 +109,10 @@ export const commerceRouter = router({
       const where = storeIds ? `WHERE s.id IN (${storeIds.map(() => "?").join(",") || "0"})` : "";
       const [rows] = await conn.execute(
         `SELECT s.id, s.store_key, s.name, s.order_prefix, s.active, s.sort_order,
+                s.owner_user_id, u.name AS owner_name,
                 (SELECT COUNT(*) FROM commerce_orders co WHERE co.store_id=s.id) AS order_count
-         FROM commerce_stores s ${where} ORDER BY s.sort_order, s.id`,
+         FROM commerce_stores s LEFT JOIN users u ON u.id=s.owner_user_id
+         ${where} ORDER BY s.sort_order, s.id`,
         storeIds || []
       );
       return (Array.isArray(rows) ? rows : []).map((row: any) => ({
@@ -119,12 +121,66 @@ export const commerceRouter = router({
         name: String(row.name || ""),
         orderPrefix: String(row.order_prefix || ""),
         active: toInt(row.active) === 1,
+        ownerUserId: row.owner_user_id == null ? null : toInt(row.owner_user_id),
+        ownerName: row.owner_name == null ? "" : String(row.owner_name),
         orderCount: toInt(row.order_count),
       }));
-    } finally {
-      try { await conn.end(); } catch {}
-    }
-  }),
+      } finally {
+        try { await conn.end(); } catch {}
+      }
+    }),
+
+  createStore: commerceAdminProcedure
+    .input(z.object({
+      storeKey: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{2,31}$/),
+      name: z.string().trim().min(1).max(80),
+      ownerUserId: z.number().int().positive().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (String((ctx.user as any)?.role || "") !== "super_admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "仅平台管理员可新增门店" });
+      }
+      await ensureCommerceOrderInfrastructure();
+      const conn = await getDbConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "门店服务暂不可用" });
+      try {
+        await conn.beginTransaction();
+        const [existing] = await conn.execute(
+          "SELECT id FROM commerce_stores WHERE store_key=? LIMIT 1 FOR UPDATE",
+          [input.storeKey]
+        );
+        if ((existing as any[])[0]) throw new TRPCError({ code: "CONFLICT", message: "门店标识已存在" });
+        const ownerUserId = input.ownerUserId ?? toInt((ctx.user as any)?.id);
+        const [ownerRows] = await conn.execute(
+          "SELECT id,name FROM users WHERE id=? LIMIT 1",
+          [ownerUserId]
+        );
+        if (!(ownerRows as any[])[0]) throw new TRPCError({ code: "BAD_REQUEST", message: "管理员账号不存在" });
+        const basePrefix = input.storeKey.replace(/[^a-z0-9]/g, "").slice(0, 4).toUpperCase() || "ST";
+        const [prefixRows] = await conn.execute("SELECT order_prefix FROM commerce_stores");
+        const usedPrefixes = new Set((prefixRows as any[]).map(row => String(row.order_prefix || "")));
+        let orderPrefix = basePrefix;
+        let suffix = 2;
+        while (usedPrefixes.has(orderPrefix)) {
+          orderPrefix = `${basePrefix.slice(0, 6)}${suffix}`.slice(0, 8);
+          suffix += 1;
+        }
+        const [sortRows] = await conn.execute(
+          "SELECT COALESCE(MAX(sort_order),0)+1 AS next_sort FROM commerce_stores"
+        );
+        const [result] = await conn.execute(
+          "INSERT INTO commerce_stores (store_key,name,order_prefix,owner_user_id,active,sort_order) VALUES (?,?,?,?,1,?)",
+          [input.storeKey, input.name, orderPrefix, ownerUserId, toInt((sortRows as any[])[0]?.next_sort)]
+        );
+        await conn.commit();
+        return { ok: true, id: toInt((result as any).insertId), storeKey: input.storeKey, orderPrefix };
+      } catch (error) {
+        try { await conn.rollback(); } catch {}
+        throw error;
+      } finally {
+        try { await conn.end(); } catch {}
+      }
+    }),
 
   orders: commerceAdminProcedure
     .input(z.object({

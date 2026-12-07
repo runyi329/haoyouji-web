@@ -1,7 +1,7 @@
 import { D26_TEXT_IMPORT_GUIDANCE } from "@shared/miban-architecture-d26-export";
 import { MibanImage } from "./MibanImage";
 // @ts-nocheck
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { mtrpc, cosImg } from "./mibanTrpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import InventoryPanel from "./InventoryPanel";
 import ProductManagementPanel from "./ProductManagementPanel";
-import SupplierAdminPanel from "./SupplierAdminPanel";
+import StoreDirectoryPanel from "./StoreDirectoryPanel";
 import FulfillmentPanel from "./FulfillmentPanel";
 import MibanAftersalePanel from "./MibanAftersalePanel";
 import { D05ProblemsPanel } from "./miban-architecture-d05-problems";
@@ -29,7 +29,7 @@ import { MibanArchitectureD04ReceiptExtension } from "./MibanArchitectureD04Rece
 import type { MibanHealthNavigation } from "@shared/miban-operations-health";
 import { MibanOperationFocusNotice, resolveMibanOperationFocus, type MibanOperationFocus } from "./mibanOperationFocus";
 import type { MibanOperationLink } from "@shared/miban-operations";
-import { fulfillmentCandidateFromOrder, type FulfillmentCandidate } from "./fulfillmentModel";
+import { fulfillmentCandidateFromOrder } from "./fulfillmentModel";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { formatMibanPaymentSummary, getMibanOrderWalletPaymentSummary } from "@shared/miban-wallet-payment";
 import { MibanOrderInvoiceDetails } from "./MibanOrderInvoiceDetails";
@@ -65,7 +65,6 @@ import {
   AlertCircle,
   ChevronUp,
   Check,
-  Upload,
 } from "lucide-react";
 
 const AdminFulfillmentCenter = lazy(() => import("./AdminFulfillmentCenter"));
@@ -512,74 +511,17 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
   const countPending = matchingOrders.filter(
     (o: any) => o.status === "pending"
   ).length;
-  const countConfirmed = matchingOrders.filter(
-    (o: any) => o.status === "confirmed"
-  ).length;
-  const countPacking = matchingOrders.filter(
-    (o: any) => o.status === "packing"
-  ).length;
-  const countShipped = matchingOrders.filter(
-    (o: any) => o.status === "shipped"
-  ).length;
-  const countDelivered = matchingOrders.filter(
-    (o: any) => o.status === "delivered"
-  ).length;
-  const countCancelled = matchingOrders.filter(
-    (o: any) => o.status === "cancelled"
-  ).length;
-  const totalRevenue = matchingOrders
-    .filter((o: any) => o.status !== "cancelled")
-    .reduce((s: number, o: any) => s + Number(o.totalPrice ?? 0), 0);
 
   const stats = [
     {
       key: "all",
-      label: "全部",
+      label: "全部订单",
       count: total,
-      color: "#FF6900",
-      bg: "#fff5ee",
     },
     {
       key: "pending",
       label: "待处理",
       count: countPending,
-      color: "#FF6900",
-      bg: "#fff5ee",
-    },
-    {
-      key: "confirmed",
-      label: "已确认",
-      count: countConfirmed,
-      color: "#FF6900",
-      bg: "#fff5ee",
-    },
-    {
-      key: "packing",
-      label: "打包中",
-      count: countPacking,
-      color: "#FF6900",
-      bg: "#fff5ee",
-    },
-    {
-      key: "shipped",
-      label: "已发货",
-      count: countShipped,
-      color: "#FF6900",
-      bg: "#fff5ee",
-    },
-    {
-      key: "delivered",
-      label: "已确认收货",
-      count: countDelivered,
-      color: "#6b7280",
-      bg: "#f5f5f5",
-    },
-    {
-      key: "cancelled",
-      label: "已取消",
-      count: countCancelled,
-      color: "#6b7280",
-      bg: "#f5f5f5",
     },
   ];
 
@@ -587,11 +529,6 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     filterStatus === "all"
       ? matchingOrders
       : matchingOrders.filter((o: any) => o.status === filterStatus);
-
-  const fulfillmentScope = JSON.stringify([filterStatus, searchText, filterStartDate, filterEndDate, filterRice, filterMinPrice, filterMaxPrice, filterUser]);
-  const fulfillmentCandidates: FulfillmentCandidate[] = filteredOrders
-    .map((order: unknown) => fulfillmentCandidateFromOrder(order))
-    .filter((order: FulfillmentCandidate | null): order is FulfillmentCandidate => order !== null);
 
   const hasAdvFilter = !!(
     filterStartDate ||
@@ -606,57 +543,26 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
   return (
     <div className="min-w-0 space-y-2">
       <MibanOperationFocusNotice orderId={focusedOrderId} onClear={onClearFocus} />
-      <div id="admin-fulfillment" className="min-w-0"><FulfillmentPanel
-        key={fulfillmentScope}
-        orders={fulfillmentCandidates}
-        scopeKey={fulfillmentScope}
-        onChanged={() => void refetch()}
-      /></div>
-      {/* 统计栏 - 紧凑单行 */}
-      <div className="bg-white rounded-xl px-3 py-2 shadow-sm border border-gray-100">
-        {/* 总金额小行 */}
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] text-gray-400">总金额（不含取消）</span>
-          <span className="text-[13px] font-bold" style={{ color: "#FF6900" }}>
-            ¥{totalRevenue.toFixed(2)}
-          </span>
-        </div>
-        {/* 状态按鈕单行横排 */}
-        <div
-          className="flex gap-1 overflow-x-auto pb-0.5"
-          style={{ scrollbarWidth: "none" }}
-        >
-          {stats.map(s => (
+      <div className="grid grid-cols-2 gap-2">
+        {stats.map(s => {
+          const selected = filterStatus === s.key;
+          return (
             <button
               key={s.key}
               onClick={() => setFilterStatus(s.key)}
-              className="flex-shrink-0 rounded-lg px-2 py-1 text-center transition-all"
-              style={{
-                background: filterStatus === s.key ? s.color : s.bg,
-                border: `1px solid ${filterStatus === s.key ? s.color : "transparent"}`,
-                minWidth: "44px",
-              }}
+              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 shadow-sm transition-all ${
+                selected
+                  ? "border-orange-300 bg-orange-50"
+                  : "border-gray-100 bg-white"
+              }`}
             >
-              <p
-                className="text-[13px] font-bold leading-tight"
-                style={{ color: filterStatus === s.key ? "#fff" : s.color }}
-              >
+              <span className="text-[12px] text-gray-500">{s.label}</span>
+              <span className="text-[18px] font-bold leading-none text-orange-500">
                 {s.count}
-              </p>
-              <p
-                className="text-[9px]"
-                style={{
-                  color:
-                    filterStatus === s.key
-                      ? "rgba(255,255,255,0.85)"
-                      : "#9ca3af",
-                }}
-              >
-                {s.label}
-              </p>
+              </span>
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
       {/* 搜索框 + 更多订单工具 */}
@@ -739,14 +645,6 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
           className="flex-shrink-0 rounded-xl border border-gray-200 p-2 text-xs"
           title="机器物流固定CSV，不用于表格软件往返；编辑回传请用履约中心的文本XLSX">
           机器物流CSV
-        </button>
-        {/* 上传快递单号按鈕 */}
-        <button
-          onClick={() => document.getElementById("admin-fulfillment")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-          className="flex-shrink-0 p-2.5 rounded-xl border border-gray-200 bg-white text-gray-500 hover:border-orange-300 hover:text-orange-500 transition-colors"
-          title="上传快递单号"
-        >
-          <Upload className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={() => {
@@ -5076,7 +4974,6 @@ function AgentTeamPanel() {
 type AdminTabKey =
   | "fulfillment"
   | "orders"
-  | "storeOrders"
   | "products"
   | "warehouse"
   | "users"
@@ -5414,6 +5311,38 @@ function TeamOrdersPanel() {
   );
 }
 
+function StoreManagementWorkspace() {
+  const [view, setView] = useState<"profile" | "orders">("orders");
+  const [orderStoreKey, setOrderStoreKey] = useState("all");
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2 rounded-xl bg-gray-100 p-1">
+        {([
+          ["orders", "门店订单"],
+          ["profile", "门店资料"],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => {
+              if (key === "orders") setOrderStoreKey("all");
+              setView(key);
+            }}
+            className={`min-h-9 flex-1 rounded-lg text-[12px] font-semibold transition-colors ${view === key ? "bg-white text-[#FF6900] shadow-sm" : "text-gray-500"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {view === "profile" ? (
+        <StoreDirectoryPanel onOpenOrders={(storeKey) => { setOrderStoreKey(storeKey); setView("orders"); }} />
+      ) : (
+        <CommerceOrdersPanel key={orderStoreKey} initialStoreKey={orderStoreKey} />
+      )}
+    </div>
+  );
+}
+
 export default function UnifiedAdmin() {
   const { user, isAuthenticated, logout } = useAuth();
   const [location, setLocation] = useLocation();
@@ -5448,8 +5377,7 @@ export default function UnifiedAdmin() {
   useEffect(() => {
     if (identity.isError && sessionInvalid) void relogin();
   }, [identity.isError, sessionInvalid]);
-  const supplierAccess = trpc.supplier.access.useQuery(undefined, { enabled: validIdentity, retry: false, refetchOnWindowFocus: false });
-  const isSupplierAdmin = validIdentity && !supplierAccess.error && supplierAccess.data?.isAdmin === true;
+  const isSupplierAdmin = validIdentity && user?.role === "super_admin";
   const username = ((user as any)?.username as string) ?? "";
   const mibanRole = ((user as any)?.mibanRole as string) ?? "baby";
   const isMibanAdmin = username === "jiang";
@@ -5459,11 +5387,11 @@ export default function UnifiedAdmin() {
   const [benefitsLocked, setBenefitsLocked] = useState(false);
   const [operationFocus, setOperationFocus] = useState<(MibanOperationFocus & { actorId: number }) | null>(null);
   const focusedOperation = validIdentity && operationFocus?.actorId === identity.data?.id ? operationFocus : null;
-  // Supplier capability must never grant access to unrelated legacy administration.
+  // 门店资料只由平台超级管理员维护，米伴内不再保留供货商登录身份。
   const adminTabs: Array<{ key: AdminTabKey; label: string }> = isMibanAdmin
     ? [
         { key: "orders", label: "订单管理" },
-        ...(isAftersaleAdmin ? [{ key: "storeOrders" as const, label: "门店订单" }] : []),
+        ...(isSupplierAdmin ? [{ key: "suppliers" as const, label: "门店管理" }] : []),
         { key: "pending", label: "待结算" },
         ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
         ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
@@ -5472,11 +5400,11 @@ export default function UnifiedAdmin() {
         { key: "users", label: "用户管理" },
         ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "优惠设置" }] : []),
         { key: "teamManage", label: "团队管理" },
-        ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }, { key: "suppliers" as const, label: "供货商管理" }] : []),
+        ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }] : []),
       ]
     : [
         ...(isAftersaleAdmin ? [{ key: "orders" as const, label: "订单管理" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "storeOrders" as const, label: "门店订单" }] : []),
+        ...(isSupplierAdmin ? [{ key: "suppliers" as const, label: "门店管理" }] : []),
         ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
         ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
         ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
@@ -5487,12 +5415,12 @@ export default function UnifiedAdmin() {
           { key: "commission" as const, label: "我的佣金" },
           { key: "referrals" as const, label: "我的推荐" },
         ] : []),
-        ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }, { key: "suppliers" as const, label: "供货商管理" }] : []),
+        ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }] : []),
       ];
   const [requestedTab, setRequestedTab] = useState<string>(() => new URLSearchParams(search).get("tab") ?? "");
   useEffect(() => { setRequestedTab(new URLSearchParams(search).get("tab") ?? ""); }, [search]);
   const normalizedTab = ["rice", "inventory", "limitedProducts"].includes(requestedTab) ? "products" : requestedTab;
-  const activeTab = normalizedTab === "suppliers" ? "suppliers" : adminTabs.find(tab => tab.key === normalizedTab)?.key ?? adminTabs[0]?.key;
+  const activeTab = normalizedTab === "suppliers" && isSupplierAdmin ? "suppliers" : adminTabs.find(tab => tab.key === normalizedTab)?.key ?? adminTabs[0]?.key;
   const isAdmin = isMibanAdmin || isSupplierAdmin || isBenefitsAdmin;
   useEffect(() => {
     const raw = new URLSearchParams(search).get("orderId");
@@ -5526,7 +5454,7 @@ export default function UnifiedAdmin() {
     if (link.target === "operations_refund_review") { changeTab("tasks"); return; }
     if (link.target === "merchant_profile") {
       if (!/^[1-9]\d{0,19}$/.test(link.supplierId)) return;
-      changeTab("suppliers"); toast.info(`请在供货商管理中明确核验商家 ID ${link.supplierId}`); return;
+      changeTab("suppliers"); toast.info(`请在门店管理中明确核验商家 ID ${link.supplierId}`); return;
     }
     if (link.target === "admin_order") {
       if (!/^[1-9]\d{0,19}$/.test(link.orderId)) return;
@@ -5556,11 +5484,8 @@ export default function UnifiedAdmin() {
       </div>
     );
   }
-  if (!isMibanAdmin && !isMibanAgent && supplierAccess.isLoading) {
-    return <div role="status" className="py-12 text-center text-sm text-gray-400">正在读取管理权限…</div>;
-  }
   if (!isMibanAdmin && !isMibanAgent && !isSupplierAdmin && !isBenefitsAdmin) {
-    return <div className="bg-white min-h-screen flex items-center justify-center"><div className="text-center px-6"><ShieldCheck className="w-12 h-12 mx-auto mb-4 text-gray-200" /><p className="text-[14px] text-gray-400 mb-4">{supplierAccess.error ? "供货商管理权限读取失败，请重试" : "此页面仅限管理员或销售团队访问"}</p>{supplierAccess.error && <button type="button" onClick={() => void supplierAccess.refetch()} className="mb-4 block w-full text-sm text-orange-600">重新读取授权</button>}<button onClick={() => setLocation("/p/proj_hzxm2t")} className="text-[13px] font-semibold text-[#FF6900]">返回首页</button></div></div>;
+    return <div className="bg-white min-h-screen flex items-center justify-center"><div className="text-center px-6"><ShieldCheck className="w-12 h-12 mx-auto mb-4 text-gray-200" /><p className="text-[14px] text-gray-400 mb-4">此页面仅限管理员或销售团队访问</p><button onClick={() => setLocation("/p/proj_hzxm2t")} className="text-[13px] font-semibold text-[#FF6900]">返回首页</button></div></div>;
   }
 
   return (
@@ -5571,18 +5496,20 @@ export default function UnifiedAdmin() {
           <div className="flex-1 min-w-0"><h1 className="text-[17px] font-bold text-black">{isAdmin ? "管理中心" : "销售中心"}</h1><p className="text-[11px] text-gray-400">{isAdmin ? "米伴平台运营管理" : "我的销售数据"}</p></div>
           <span className={`text-[10px] px-2.5 py-1 rounded-full font-semibold flex-shrink-0 ${isAdmin ? "bg-orange-50 text-orange-600" : "bg-blue-50 text-blue-600"}`}>{isAdmin ? "管理员" : "销售"}</span>
         </div>
-        {user?.role === "super_admin" && <Link href="/p/proj_hzxm2t/admin/logistics" className="mb-3 flex min-w-0 items-start gap-2 rounded-xl border border-orange-100 bg-orange-50 px-3 py-2.5 text-xs leading-5 text-orange-700"><Truck className="mt-0.5 h-4 w-4 shrink-0" /><span className="min-w-0 break-words">物流服务状态<span className="block text-[11px] font-normal text-gray-500">查看额度不足与接口反馈；发货仍沿用 Excel 流程</span></span></Link>}
         <div className="flex gap-0 -mx-4 overflow-x-auto scrollbar-none">
-          {adminTabs.map(tab => <button key={tab.key} onClick={() => changeTab(tab.key)} className="flex-shrink-0 px-3 py-2.5 text-[11px] font-semibold transition-all border-b-2" style={{ color: activeTab === tab.key ? "#FF6900" : "#888", borderBottomColor: activeTab === tab.key ? "#FF6900" : "transparent" }}>{tab.label}</button>)}
+          {adminTabs.map(tab => (
+            <Fragment key={tab.key}>
+              <button onClick={() => changeTab(tab.key)} className="flex-shrink-0 px-3 py-2.5 text-[11px] font-semibold transition-all border-b-2" style={{ color: activeTab === tab.key ? "#FF6900" : "#888", borderBottomColor: activeTab === tab.key ? "#FF6900" : "transparent" }}>{tab.label}</button>
+              {tab.key === "orders" && isSupplierAdmin && (
+                <Link href="/p/proj_hzxm2t/admin/logistics" className="flex-shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-[11px] font-semibold text-gray-500 transition-colors active:text-orange-600">物流服务状态</Link>
+              )}
+            </Fragment>
+          ))}
         </div>
       </div>
       <div className="px-4 py-4 pb-24 min-w-0">
-        {requestedTab === "suppliers" && !isSupplierAdmin && supplierAccess.isLoading && <p role="status" className="mb-4 text-xs text-gray-400">正在确认供货商管理权限…</p>}
-        {requestedTab === "suppliers" && supplierAccess.error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-xs text-red-600">供货商管理权限读取失败：{supplierAccess.error.message}</p>}
-        {requestedTab === "suppliers" && !supplierAccess.isLoading && !supplierAccess.error && !isSupplierAdmin && <p role="alert" className="mb-4 rounded-xl bg-orange-50 p-3 text-xs text-orange-700">当前身份没有供货商管理权限，请联系管理员或切换到本人已授权的供货商中心。</p>}
         {activeTab === "fulfillment" && isSupplierAdmin && validIdentity && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载物流中心…</p>}><AdminFulfillmentCenter key={`fulfillment:${identity.data?.id}`} actorId={identity.data!.id} /></Suspense>}
         {activeTab === "orders" && validIdentity && <OrdersPanel key={`orders:${identity.data?.id}:${focusedOperation?.orderId ?? "all"}`} focusedOrderId={focusedOperation?.tab === "orders" ? focusedOperation.orderId : undefined} onClearFocus={() => setOperationFocus(null)} />}
-        {activeTab === "storeOrders" && isAftersaleAdmin && <CommerceOrdersPanel />}
         {activeTab === "pending" && <PendingCommissionsPanel />}
         {activeTab === "aftersale" && isAftersaleAdmin && <MibanArchitectureD04ReceiptExtension key={`receipt-extension:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} />}
         {activeTab === "aftersale" && isAftersaleAdmin && <MibanAftersalePanel key={`aftersale:${identity.data?.id}:${focusedOperation?.caseId ?? "all"}`} mode="platform" focusedOrderId={focusedOperation?.tab === "aftersale" ? focusedOperation.orderId : undefined} focusedCaseId={focusedOperation?.tab === "aftersale" ? focusedOperation.caseId : undefined} onClearFocus={() => setOperationFocus(null)} />}
@@ -5602,9 +5529,7 @@ export default function UnifiedAdmin() {
         {activeTab === "users" && <UsersPanel />}
         {activeTab === "benefits" && isBenefitsAdmin && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载优惠设置…</p>}><BenefitsAdmin embedded onLockChange={setBenefitsLocked} /></Suspense>}
         {activeTab === "teamManage" && <SalesPanel />}
-        {activeTab === "suppliers" && isAftersaleAdmin && <Link href={`/p/proj_hzxm2t/supervision`} className="flex min-h-11 items-center rounded-xl bg-orange-50 p-3 text-sm font-semibold text-orange-600">商家监督案件 · 告知、申诉与独立恢复</Link>}
-        {activeTab === "suppliers" && isSupplierAdmin && <SupplierAdminPanel />}
-        {activeTab === "suppliers" && isAftersaleAdmin && <MibanAdminPhase3Workspace key={`inventory-access:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} mode="inventory" />}
+        {activeTab === "suppliers" && isSupplierAdmin && <StoreManagementWorkspace />}
         {(activeTab === "team" || activeTab === "commission" || activeTab === "referrals") && <AgentTeamPanel />}
         {activeTab === "teamOrders" && <TeamOrdersPanel />}
       </div>

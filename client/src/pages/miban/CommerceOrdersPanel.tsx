@@ -1,17 +1,17 @@
 // @ts-nocheck
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { mtrpc, cosImg } from "./mibanTrpc";
+import { trpc } from "@/lib/trpc";
 import {
   Boxes,
-  CheckCircle2,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
   CreditCard,
   ExternalLink,
-  Layers,
   Package,
-  RefreshCw,
   Search,
   Store,
   Truck,
@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 
 const STATUS_OPTIONS = [
-  { key: "all", label: "全部状态" },
+  { key: "all", label: "全部" },
   { key: "pending", label: "待处理" },
   { key: "confirmed", label: "已确认" },
   { key: "packing", label: "配货中" },
@@ -55,6 +55,11 @@ const STORE_META: Record<string, { short: string; badge: string; accent: string 
   miban: { short: "米伴精选", badge: "bg-orange-50 text-orange-700", accent: "#C2703D" },
   wangka: { short: "旺咔宠物", badge: "bg-pink-50 text-pink-700", accent: "#B83367" },
 };
+const STORE_LOGOS: Record<string, string> = {
+  miban: "/icons/versions/miban-96.webp",
+  wangka: "/icons/versions/wangka-96.webp",
+};
+const ProductImageContext = createContext<Record<string, string>>({});
 
 function money(value: unknown): string {
   return `¥${Number(value || 0).toFixed(2)}`;
@@ -101,13 +106,18 @@ function StoreBadge({ storeKey, storeName }: { storeKey: string; storeName?: str
   const meta = storeMeta(storeKey);
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${meta.badge}`}>
-      <Store className="h-2.5 w-2.5" />
+      {STORE_LOGOS[storeKey] ? (
+        <img src={STORE_LOGOS[storeKey]} alt="" aria-hidden="true" loading="lazy" decoding="async" className="h-3 w-3 shrink-0 rounded-[3px] object-cover" />
+      ) : (
+        <Store className="h-2.5 w-2.5" />
+      )}
       {storeName || meta.short}
     </span>
   );
 }
 
 function OrderItems({ items, size = "md" }: { items: any[]; size?: "sm" | "md" }) {
+  const productImages = useContext(ProductImageContext);
   if (!items.length) {
     return (
       <span className={`grid place-items-center rounded-xl bg-gray-50 ${size === "sm" ? "h-9 w-9" : "h-11 w-11"}`}>
@@ -118,7 +128,7 @@ function OrderItems({ items, size = "md" }: { items: any[]; size?: "sm" | "md" }
   return (
     <div className="flex shrink-0 -space-x-2">
       {items.slice(0, 3).map((item, index) => {
-        const image = itemImage(item);
+        const image = itemImage(item) || productImages[String(item?.productKey || "")] || "";
         return image ? (
           <img
             key={`${item?.id || item?.productKey || index}`}
@@ -352,13 +362,16 @@ function OrderDetailSheet({ orderId, onClose }: { orderId: number; onClose: () =
   );
 }
 
-export function CommerceOrdersPanel() {
-  const [storeKey, setStoreKey] = useState("all");
+export function CommerceOrdersPanel({ initialStoreKey = "all" }: { initialStoreKey?: string } = {}) {
+  const [storeKey, setStoreKey] = useState(initialStoreKey);
   const [status, setStatus] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selectedOrderId, setSelectedOrderId] = useState(0);
+  const [storePickerOpen, setStorePickerOpen] = useState(false);
+  const [storeQuery, setStoreQuery] = useState("");
+  const storePickerRef = useRef<HTMLDivElement>(null);
   const pageSize = 10;
 
   useEffect(() => {
@@ -369,7 +382,19 @@ export function CommerceOrdersPanel() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  useEffect(() => {
+    if (!storePickerOpen) return;
+    function closeOnOutside(event: PointerEvent) {
+      if (storePickerRef.current && !storePickerRef.current.contains(event.target as Node)) {
+        setStorePickerOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", closeOnOutside);
+    return () => document.removeEventListener("pointerdown", closeOnOutside);
+  }, [storePickerOpen]);
+
   const storesQuery = mtrpc.commerce.stores.useQuery(undefined, { retry: 1 });
+  const catalogQuery = trpc.supplier.adminCatalog.useQuery(undefined, { retry: false, staleTime: 5 * 60 * 1000 });
   const ordersQuery = mtrpc.commerce.orders.useQuery(
     { storeKey, status, search, page, pageSize },
     { retry: 1, placeholderData: (previous: any) => previous }
@@ -383,11 +408,18 @@ export function CommerceOrdersPanel() {
   const maxPage = Math.max(1, Math.ceil(total / pageSize));
   const currentPage = Math.min(page, maxPage);
   const isFetching = ordersQuery.isFetching || storesQuery.isFetching;
+  const productImageMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const product of catalogQuery.data?.products ?? []) {
+      if (product.productKey && product.image) map[product.productKey] = product.image;
+    }
+    return map;
+  }, [catalogQuery.data]);
 
   const storeTabs = useMemo(() => {
     const allCount = storeCounts.reduce((sum, item) => sum + Number(item.count || 0), 0);
     return [
-      { key: "all", label: "全部门店", count: allCount, accent: "#1F2937" },
+      { key: "all", label: "全部", count: allCount, accent: "#1F2937" },
       ...stores.map((store) => ({
         key: store.storeKey,
         label: store.name,
@@ -397,111 +429,152 @@ export function CommerceOrdersPanel() {
     ];
   }, [stores, storeCounts]);
 
+  const selectedStore = storeTabs.find((tab) => tab.key === storeKey) ?? storeTabs[0];
+  const filteredStoreTabs = useMemo(() => {
+    const query = storeQuery.trim().toLowerCase();
+    if (!query) return storeTabs;
+    return storeTabs.filter((tab) => tab.key === "all" || tab.label.toLowerCase().includes(query));
+  }, [storeTabs, storeQuery]);
+
+  function selectStore(key: string) {
+    setStoreKey(key);
+    setPage(1);
+    setStorePickerOpen(false);
+    setStoreQuery("");
+  }
+
   const summaryCards = [
-    { key: "pending", label: "待处理", icon: Clock3, color: "text-amber-600", bg: "bg-amber-50" },
-    { key: "confirmed", label: "已确认", icon: CheckCircle2, color: "text-blue-600", bg: "bg-blue-50" },
-    { key: "shipped", label: "已发货", icon: Truck, color: "text-emerald-600", bg: "bg-emerald-50" },
-    { key: "delivered", label: "已完成", icon: Boxes, color: "text-gray-600", bg: "bg-gray-100" },
+    { key: "pending", label: "待处理", color: "text-amber-600" },
+    { key: "confirmed", label: "已确认", color: "text-blue-600" },
+    { key: "shipped", label: "已发货", color: "text-emerald-600" },
+    { key: "delivered", label: "已完成", color: "text-gray-600" },
   ];
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-2xl bg-white p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-[15px] font-bold text-gray-900">
-              <Layers className="h-4 w-4 text-orange-500" />统一订单中心
-            </h2>
-            <p className="mt-1 text-[11px] text-gray-400">全部门店订单汇总到米伴 · 只读视图</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => { void storesQuery.refetch(); void ordersQuery.refetch(); }}
-            disabled={isFetching}
-            className="flex shrink-0 items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 text-[10px] font-semibold text-gray-600 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} />
-            {isFetching ? "刷新中" : "刷新"}
-          </button>
-        </div>
-        <p className="mt-3 rounded-xl bg-orange-50 px-3 py-2 text-[11px] leading-5 text-orange-700">
-          米伴与旺咔共用商品、钱包与订单主表。这里能看到所有门店的订单；发货、售后和退款仍在各自门店后台完成。
-        </p>
-        {ordersQuery.isError || storesQuery.isError ? (
-          <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-[11px] leading-5 text-red-600">
-            订单读取失败：{ordersQuery.error?.message || storesQuery.error?.message || "请重试"}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="flex gap-2 overflow-x-auto pb-0.5">
-        {storeTabs.map((tab) => {
-          const active = storeKey === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => { setStoreKey(tab.key); setPage(1); }}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${active ? "border-transparent text-white shadow-sm" : "border-gray-200 bg-white text-gray-600"}`}
-              style={active ? { backgroundColor: tab.accent } : undefined}
-            >
-              <Store className="h-3 w-3" />
-              {tab.label}
-              <span className={`rounded-full px-1.5 py-0.5 text-[9px] ${active ? "bg-white/20 text-white" : "bg-gray-100 text-gray-500"}`}>{tab.count}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-4 gap-2">
+    <ProductImageContext.Provider value={productImageMap}>
+      <div className="space-y-3">
+      <div className="grid grid-cols-4 gap-1.5">
         {summaryCards.map((card) => {
-          const Icon = card.icon;
           return (
             <button
               key={card.key}
               type="button"
               onClick={() => { setStatus(status === card.key ? "all" : card.key); setPage(1); }}
-              className={`rounded-2xl bg-white px-2.5 py-2.5 text-left transition ${status === card.key ? "ring-2 ring-orange-300" : ""}`}
+              className={`flex min-w-0 items-center justify-center gap-1 rounded-xl bg-white px-1.5 py-2 transition ${status === card.key ? "ring-2 ring-orange-300" : ""}`}
             >
-              <div className={`flex h-6 w-6 items-center justify-center rounded-lg ${card.bg}`}>
-                <Icon className={`h-3.5 w-3.5 ${card.color}`} />
-              </div>
-              <div className={`mt-2 text-[18px] font-bold leading-none ${card.color}`}>{isFetching && !ordersQuery.data ? "—" : Number(statusCounts[card.key] || 0)}</div>
-              <div className="mt-1 text-[9px] text-gray-400">{card.label}</div>
+              <span className="truncate text-[9px] text-gray-500">{card.label}</span>
+              <span className={`shrink-0 text-[13px] font-bold leading-none ${card.color}`}>{isFetching && !ordersQuery.data ? "—" : Number(statusCounts[card.key] || 0)}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="rounded-2xl bg-white p-3">
-        <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-gray-50 px-2.5">
+      <div className="rounded-2xl bg-white p-2.5">
+        <div className="flex items-center gap-1.5">
+          <div
+            ref={storePickerRef}
+            className="relative w-[96px] shrink-0"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setStorePickerOpen(false);
+                setStoreQuery("");
+              }
+            }}
+          >
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={storePickerOpen}
+              onClick={() => setStorePickerOpen((open) => !open)}
+              className="flex h-10 w-full items-center justify-between gap-1 rounded-xl bg-gray-50 px-2.5 text-left"
+            >
+              <span className="truncate text-[11px] font-semibold text-gray-800">{selectedStore?.label ?? "全部"}</span>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${storePickerOpen ? "rotate-180" : ""}`} />
+            </button>
+
+            {storePickerOpen ? (
+              <div className="absolute left-0 top-full z-40 mt-2 w-[280px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl">
+                <div className="border-b border-gray-100 p-2">
+                  <div className="flex min-h-10 items-center gap-2 rounded-xl bg-gray-50 px-3">
+                    <Search className="h-4 w-4 shrink-0 text-gray-400" />
+                    <input
+                      autoFocus
+                      value={storeQuery}
+                      onChange={(event) => setStoreQuery(event.target.value)}
+                      placeholder="搜索门店"
+                      aria-label="搜索门店"
+                      inputMode="search"
+                      className="min-h-10 w-full min-w-0 bg-transparent text-[14px] text-gray-700 outline-none placeholder:text-gray-400"
+                    />
+                    {storeQuery ? (
+                      <button type="button" aria-label="清空搜索" onClick={() => setStoreQuery("")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 active:bg-gray-200">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <div role="listbox" aria-label="选择门店" className="max-h-[240px] overflow-y-auto p-1.5">
+                  {filteredStoreTabs.length === 0 ? (
+                    <p className="px-3 py-6 text-center text-xs text-gray-400">没有匹配的门店</p>
+                  ) : filteredStoreTabs.map((tab) => {
+                    const active = storeKey === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => selectStore(tab.key)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left ${active ? "bg-orange-50 text-orange-700" : "text-gray-700 active:bg-gray-50"}`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Store className={`h-4 w-4 shrink-0 ${active ? "text-orange-500" : "text-gray-400"}`} />
+                          <span className="truncate text-[13px] font-semibold">{tab.label}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${active ? "bg-white text-orange-700" : "bg-gray-100 text-gray-500"}`}>{tab.count}</span>
+                          {active ? <Check className="h-4 w-4" /> : null}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-gray-50 px-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-gray-400" />
             <input
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="搜索订单号 / 收货人 / 手机号"
-              className="h-9 min-w-0 flex-1 bg-transparent text-[11px] text-gray-700 outline-none placeholder:text-gray-400"
+              placeholder="搜索订单"
+              aria-label="搜索订单"
+              className="h-10 min-w-0 flex-1 bg-transparent text-[11px] text-gray-700 outline-none placeholder:text-gray-400"
             />
             {searchInput ? (
-              <button type="button" onClick={() => setSearchInput("")} className="shrink-0 text-gray-400">
+              <button type="button" aria-label="清空订单搜索" onClick={() => setSearchInput("")} className="shrink-0 text-gray-400">
                 <X className="h-3.5 w-3.5" />
               </button>
             ) : null}
           </div>
+
           <select
             value={status}
             onChange={(event) => { setStatus(event.target.value); setPage(1); }}
-            className="h-9 w-[96px] shrink-0 rounded-xl border border-gray-200 bg-white px-2 text-[10px] font-semibold text-gray-700 outline-none"
+            aria-label="订单状态"
+            className="h-10 w-[64px] shrink-0 cursor-pointer appearance-none rounded-xl bg-gray-50 px-1 text-center text-[10px] font-semibold text-gray-700 outline-none"
           >
             {STATUS_OPTIONS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
           </select>
         </div>
-        <div className="mt-2 flex items-center justify-between text-[9px] text-gray-400">
-          <span>{search ? `“${search}” 的搜索结果` : "按最新下单时间排序"}</span>
-          <span>{isFetching ? "读取中…" : `共 ${total} 笔`}</span>
-        </div>
       </div>
+
+      {ordersQuery.isError || storesQuery.isError ? (
+        <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[11px] leading-5 text-red-600">
+          订单读取失败：{ordersQuery.error?.message || storesQuery.error?.message || "请重试"}
+        </p>
+      ) : null}
 
       {ordersQuery.isLoading ? <div role="status" className="rounded-2xl bg-white p-8 text-center text-xs text-gray-400">正在读取统一订单…</div> : null}
       {!ordersQuery.isLoading && !ordersQuery.isError && orders.length === 0 ? (
@@ -528,7 +601,8 @@ export function CommerceOrdersPanel() {
         </div>
       ) : null}
 
-      {selectedOrderId > 0 ? <OrderDetailSheet orderId={selectedOrderId} onClose={() => setSelectedOrderId(0)} /> : null}
-    </div>
+        {selectedOrderId > 0 ? <OrderDetailSheet orderId={selectedOrderId} onClose={() => setSelectedOrderId(0)} /> : null}
+      </div>
+    </ProductImageContext.Provider>
   );
 }

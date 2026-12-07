@@ -3,11 +3,9 @@ import MibanArchitectureD11PermissionEditor from "./MibanArchitectureD11Permissi
 import MibanArchitectureD40RightsPanel from "./MibanArchitectureD40RightsPanel";
 import { MibanArchitectureD40Policy } from "./MibanArchitectureD40Disclosure";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "wouter";
 import {
   AlertCircle,
   Check,
-  ChevronRight,
   History,
   Loader2,
   Plus,
@@ -82,16 +80,11 @@ export default function SupplierAdminPanel() {
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const access = supplierApi.access.useQuery(undefined, {
-    enabled: me.isSuccess && !!me.data?.id && !me.error,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
   const canAdmin =
+    me.isSuccess &&
     !!me.data?.id &&
     !me.error &&
-    access.data?.isAdmin === true &&
-    !access.error;
+    me.data?.role === "super_admin";
   const catalog = supplierApi.adminCatalog.useQuery(undefined, {
     enabled: canAdmin,
     retry: false,
@@ -127,7 +120,7 @@ export default function SupplierAdminPanel() {
   const save = supplierApi.adminSave.useMutation({
     onSuccess: async () => {
       setEditing(false);
-      setNotice("供货商名单已保存。新成员默认无操作能力，请另外显式配置个人岗位；移除/重新加入不会继承旧能力。");
+      setNotice("门店名单已保存。新成员默认无操作能力，请另外显式配置个人岗位；移除/重新加入不会继承旧能力。");
       await Promise.all([
         utils.supplier.adminCatalog.invalidate(),
         utils.supplier.access.invalidate(),
@@ -186,7 +179,7 @@ export default function SupplierAdminPanel() {
   function submit() {
     if (saveGuard.current || save.isPending || !canAdmin || catalog.error || catalog.isFetching || !catalog.data) return;
     const name = form.name.trim();
-    if (!name) return setFormError("请填写供货商姓名或名称。");
+    if (!name) return setFormError("请填写门店名称。");
     if (!form.seriesKeys.length)
       return setFormError("请至少选择一个精选系列。");
     if (!form.userIds.length) return setFormError("请至少选择一名已注册员工。");
@@ -219,24 +212,17 @@ export default function SupplierAdminPanel() {
     );
   if (!me.data && !me.isLoading)
     return <SupplierNotice error message="请先登录本人账户。" />;
-  if (access.error)
-    return (
-      <SupplierNotice
-        error
-        message={`供货商权限读取失败：${access.error.message}`}
-      />
-    );
-  if (me.isLoading || access.isLoading)
+  if (me.isLoading)
     return (
       <p role="status" className="py-8 text-center text-sm text-gray-400">
-        正在读取供货商权限…
+        正在读取门店管理权限…
       </p>
     );
   if (!canAdmin)
     return (
       <SupplierNotice
         error
-        message="仅供货商管理员可修改设置，请返回供货商中心查看本人授权。"
+        message="仅平台管理员可修改门店设置。"
       />
     );
 
@@ -246,7 +232,7 @@ export default function SupplierAdminPanel() {
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-base font-bold">
             <Store className="h-5 w-5 text-[#FF6900]" />
-            供货商管理
+            门店管理
           </h2>
           <p className="mt-1 text-xs text-gray-400">
             精选系列归属与独立员工授权
@@ -262,27 +248,20 @@ export default function SupplierAdminPanel() {
           新增
         </button>
       </div>
-      <Link
-        href="/p/proj_hzxm2t/supplier"
-        className="flex items-center justify-between rounded-xl bg-orange-50 p-3 text-sm text-orange-700"
-      >
-        进入供货商中心审核
-        <ChevronRight className="h-4 w-4 shrink-0" />
-      </Link>
-      <SupplierNotice message="供货商是独立的额外能力，不改变米伴职级、团队或钱包权限。系列与员工冲突以服务端校验为准，保存后生效，不会自动保存。" />
+      <SupplierNotice message="门店是独立经营单元，不改变米伴职级、团队或钱包权限。系列与员工冲突以服务端校验为准，保存后生效，不会自动保存。" />
       {notice && <SupplierNotice message={notice} />}
       {catalog.error && (
         <SupplierNotice error message={catalog.error.message} />
       )}
       {catalog.isLoading ? (
         <p role="status" className="py-6 text-center text-sm text-gray-400">
-          加载供货商设置…
+          加载门店设置…
         </p>
       ) : catalog.data?.suppliers.length === 0 ? (
         <div className={supplierCardClass}>
           <Store className="mx-auto mb-2 h-8 w-8 text-gray-300" />
           <p className="text-center text-sm text-gray-500">
-            尚未设置供货商，点击“新增”开始配置。
+            尚未设置门店，点击“新增”开始配置。
           </p>
         </div>
       ) : (
@@ -335,7 +314,7 @@ export default function SupplierAdminPanel() {
                 onClick={() => openEditor(supplier)}
                 className="rounded-lg border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600"
               >
-                编辑供货商
+                编辑门店
               </button>
               <button
                 type="button"
@@ -365,7 +344,7 @@ export default function SupplierAdminPanel() {
         <div className={`${supplierCardClass} space-y-4 border-orange-200`}>
           <div className="flex items-center justify-between">
             <h3 className="font-semibold">
-              {form.id ? "编辑供货商" : "新增供货商"}
+              {form.id ? "编辑门店" : "新增门店"}
             </h3>
             <button
               type="button"
@@ -387,7 +366,7 @@ export default function SupplierAdminPanel() {
                 onChange={event =>
                   setForm({ ...form, name: event.target.value })
                 }
-                placeholder="输入供货商姓名或名称"
+                placeholder="输入门店名称"
                 className={`${supplierInputClass} mt-2`}
               />
             </label>
@@ -400,7 +379,7 @@ export default function SupplierAdminPanel() {
                 }
                 className="accent-orange-500"
               />
-              启用供货商（停用后员工不可继续操作）
+              启用门店（停用后员工不可继续操作）
             </label>
             <div>
               <p className="mb-2 text-xs font-medium">
@@ -560,7 +539,7 @@ export default function SupplierAdminPanel() {
               <X className="h-4 w-4" />
             </button>
           </div>
-          <SupplierNotice message="旧订单需确认归属，取消订单无销售额。请核对订单号、商品和创建时间，精确勾选属于该供货商的订单；未勾选的订单不会导入。" />
+          <SupplierNotice message="旧订单需确认归属，取消订单无销售额。请核对订单号、商品和创建时间，精确勾选属于该门店的订单；未勾选的订单不会导入。" />
           {history.error && (
             <SupplierNotice error message={history.error.message} />
           )}
