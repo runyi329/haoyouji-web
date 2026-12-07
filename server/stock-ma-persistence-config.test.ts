@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { userInfo } from "node:os";
+import { join } from "node:path";
 import { stockMAPersistenceOptions } from "./stock-ma-persistence-config";
 
 function pool(
@@ -32,6 +34,12 @@ describe("market checkpoint production configuration", () => {
     expect(options?.sourceIdentity).toMatch(/^[a-f0-9]{64}$/);
     expect(JSON.stringify(options)).not.toMatch(
       /fixture-secret|market\.example|3306/
+    );
+  });
+  it("ignores a stale HOME inherited from the deploy shell", () => {
+    const env = { NODE_ENV: "production" as const, HOME: "/root" };
+    expect(stockMAPersistenceOptions(pool(), env)?.root).toBe(
+      join(userInfo().homedir, ".cache", "haoyouji-web", "stock-ma")
     );
   });
   it("never enables disk persistence for ordinary injected/dev adapters", () => {
