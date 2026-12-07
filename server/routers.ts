@@ -5957,7 +5957,8 @@ ${klinesSummary}
         return result;
       }),
     
-    // 一键登录（管理员和家长功能）
+    // 一键切换为只读支持会话（超级视角、家长查看孩子）
+    // 需要真正以目标用户身份登录时，只能走下方仅超级管理员可用的 adminLoginAsUser。
     quickLogin: protectedProcedure
       .input(z.object({
         targetUserId: z.number(),
@@ -5982,7 +5983,37 @@ ${klinesSummary}
         ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: ctx.user.role === "baby" ? ONE_YEAR_MS : 1800000 });
         return { success: true, sessionToken: "", supportReadonly: ctx.user.role !== "baby", user: { id: targetUser.id, username: targetUser.username, name: targetUser.name, role: targetUser.role } };
       }),
-    
+
+    // 账户关系页专用：超级管理员以目标用户的真实 native 身份登录。
+    // 这不是“超级视角”只读支持会话；目标账户将拥有完整的本人权限。
+    // 严格限制为超级管理员、目标非超级管理员，且只能从 native 会话发起。
+    adminLoginAsUser: adminProcedure
+      .input(z.object({ targetUserId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const actorSession = d07RequireRequestSession(ctx.req);
+        if (actorSession.mode !== "native" || String(ctx.user.id) !== actorSession.userId) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "请先以超级管理员本人身份登录" });
+        }
+        const targetUser = await db.getUserById(input.targetUserId);
+        if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
+        if (targetUser.role === "super_admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "超级管理员账户请本人登录" });
+        }
+        const sessionToken = await sdk.createSessionToken(targetUser.id.toString(), {
+          expiresInMs: ONE_YEAR_MS,
+          name: targetUser.name || targetUser.username || "用户",
+        });
+        ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: ONE_YEAR_MS });
+        console.info("[Auth] admin native login", { actorId: ctx.user.id, targetUserId: targetUser.id });
+        return {
+          success: true,
+          sessionToken: "",
+          supportReadonly: false,
+          user: { id: targetUser.id, username: targetUser.username, name: targetUser.name, role: targetUser.role },
+        };
+      }),
+
     // 超级视角返回：允许当前用户切换回指定的超管账户
     // 通过 originalUserId + 验证目标用户是 super_admin 来保证安全
     superViewReturn: publicProcedure

@@ -41,7 +41,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { clearLedgerViewAsState } from "@/lib/authIdentity";
+import { clearTransientIdentityState } from "@/lib/authIdentity";
 import { saveToken } from "@/lib/tokenStorage";
 
 /**
@@ -334,18 +334,17 @@ export default function AccountRelationshipManager() {
   };
 
   const queryClient = useQueryClient();
-  // 一键登录mutation
-  const quickLoginMutation = trpc.auth.quickLogin.useMutation({
+  // 账户关系页的“一键登录”必须签发目标用户的 native 会话，
+  // 不能使用超级视角的 support_readonly 只读支持会话。
+  const nativeLoginMutation = trpc.auth.adminLoginAsUser.useMutation({
     onSuccess: async (data) => {
-      clearLedgerViewAsState();
+      // 清除超级视角残留、账本代入状态和旧运行时用户信息。
+      clearTransientIdentityState();
       toast.success(`已登录为 ${data.user.name || data.user.username}，正在跳转...`);
       // 新用户token必须同步覆盖localStorage、Cookie和IndexedDB三层存储。
       if (data.sessionToken) {
         await saveToken(data.sessionToken);
       }
-      try {
-        localStorage.removeItem('manus-runtime-user-info');
-      } catch (e) {}
       // 清空所有tRPC/React Query缓存，确保新用户数据被重新获取
       queryClient.clear();
       setTimeout(() => {
@@ -357,10 +356,10 @@ export default function AccountRelationshipManager() {
     },
   });
 
-  // 一键登录
+  // 以目标用户的真实身份登录（拥有该账户的完整权限）
   const handleQuickLogin = (userId: number) => {
-    if (confirm("确认要登录到该用户账户吗？")) {
-      quickLoginMutation.mutate({ targetUserId: userId });
+    if (confirm("确认以该用户的真实身份登录吗？登录后将拥有该账户的完整权限，而不是只读查看。")) {
+      nativeLoginMutation.mutate({ targetUserId: userId });
     }
   };
 
@@ -586,7 +585,7 @@ export default function AccountRelationshipManager() {
                   <TableHead>角色</TableHead>
                   <TableHead className="text-center">编辑</TableHead>
                   <TableHead className="text-center">功能权限</TableHead>
-                  <TableHead className="text-center">一键登录</TableHead>
+                  <TableHead className="text-center">真实登录</TableHead>
                   <TableHead className="text-center">删除</TableHead>
                 </TableRow>
               </TableHeader>
@@ -685,7 +684,7 @@ export default function AccountRelationshipManager() {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleQuickLogin(user.id)}
-                            title="一键登录"
+                            title="以该用户真实身份登录"
                           >
                             <LogIn className="w-4 h-4 text-[#1976D2]" />
                           </Button>

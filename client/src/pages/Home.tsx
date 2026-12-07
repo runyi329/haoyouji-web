@@ -1219,7 +1219,7 @@ export default function Home() {
     refetchInterval: 60000,
   });
   // 检查当前用户是否是76号账本（AJ账本）成员，用于控制「智能会计」入口权限
-  const { data: ledger76Data } = (trpc as any).ledger.getLedger.useQuery(
+  const { data: ledger76Data, isLoading: ledger76Loading } = (trpc as any).ledger.getLedger.useQuery(
     { id: 76 },
     {
       enabled: !!user,
@@ -2613,8 +2613,18 @@ export default function Home() {
               <div
                 className="flex items-center justify-center rounded-xl cursor-pointer active:scale-[0.98] relative overflow-hidden"
                 onClick={() => {
-                  if (!user) return; // 未登录无反应
-                  if (!isLedger76Member) return; // 非76号账本成员无反应
+                  if (!user) {
+                    toast.error('请先登录后再使用智能会计');
+                    return;
+                  }
+                  if (ledger76Loading) {
+                    toast('正在确认智能会计权限，请稍候');
+                    return;
+                  }
+                  if (!isLedger76Member) {
+                    toast.error('暂无智能会计权限，请联系管理员开通');
+                    return;
+                  }
                   navigate(getSmartAccountingRoute((user as any)?.id));
                 }}
                 style={{
