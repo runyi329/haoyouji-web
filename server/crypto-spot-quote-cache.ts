@@ -165,15 +165,26 @@ async function fetchJson(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<u
       requestWaiters.push(admit);
     });
   } else activeRequests += 1;
+  let hardTimer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) throw new Error('spot request queue timeout');
-    const response = await fetch(url, { signal: AbortSignal.timeout(remainingMs) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    if (Date.now() > deadline) throw new Error('spot request timeout');
-    return data;
+    const requestBudgetMs = deadline - Date.now();
+    if (requestBudgetMs <= 0) throw new Error('spot request queue timeout');
+    // AbortSignal covers connect/headers/body, but a stalled response.json() or a
+    // runtime that ignores the signal must not leave this slot and its quote flight
+    // pinned forever. The hard race releases the slot at the budget boundary.
+    const work = (async () => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(requestBudgetMs) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      if (Date.now() > deadline) throw new Error('spot request timeout');
+      return data;
+    })();
+    const hardTimeout = new Promise<never>((_, reject) => {
+      hardTimer = setTimeout(() => reject(new Error('spot request hard timeout')), requestBudgetMs + 250);
+    });
+    return await Promise.race([work, hardTimeout]);
   } finally {
+    if (hardTimer) clearTimeout(hardTimer);
     const next = requestWaiters.shift();
     if (next) next();
     else activeRequests -= 1;
@@ -256,10 +267,10 @@ export function peekUnifiedCryptoSpotInstrument(base: string): UnifiedCryptoSpot
   const htx = eligibleInstrument(code, 'HTX');
   if (!gate && !htx) return null;
   const sources: UnifiedCryptoSpotQuote['source'][] = [];
-  const gateFresh = gate && Date.now() < gateDirectory.expiresAt;
-  const htxFresh = htx && Date.now() < htxDirectory.expiresAt;
-  if (gateFresh || !htxFresh) { if (gate) sources.push('Gate.io'); if (htx) sources.push('HTX'); }
-  else { if (htx) sources.push('HTX'); if (gate) sources.push('Gate.io'); }
+  // 目录身份顺序必须与实际取价顺序一致：Gate 可用时始终排在 HTX 前，
+  // 避免前端按“第一个来源”展示或调用时误把不可达的 HTX 当主源。
+  if (gate) sources.push('Gate.io');
+  if (htx) sources.push('HTX');
   return { code, pair: `${code}_USDT`, name: gate?.name ?? htx!.name, sources,
     ...(gate ? { gatePair: gate.pair, gateDelistingAt: gate.delistingAt ?? null } : {}),
     ...(htx ? { htxPair: htx.pair } : {}) };
@@ -319,10 +330,11 @@ function tickerPatch(row: JsonRow, source: UnifiedCryptoSpotQuote['source'], pri
 async function fetchSpotQuote(code: string): Promise<{ quote: UnifiedCryptoSpotQuote | null; error: string | null }> {
   await ensureQuoteDirectory(code);
   const errors: string[] = [];
-  // 新鲜目录优先；宽限期内的旧目录只作后备，避免旧 Gate 身份压过刚刷新成功的 HTX。
-  const gateFresh = Date.now() < gateDirectory.expiresAt && !!eligibleInstrument(code, 'Gate.io');
-  const htxFresh = Date.now() < htxDirectory.expiresAt && !!eligibleInstrument(code, 'HTX');
-  const sources: UnifiedCryptoSpotQuote['source'][] = gateFresh || !htxFresh
+  // Gate 始终是主源，目录处于宽限期时也一样；HTX 只作后备。
+  // 不能因为 HTX 目录“更新鲜”就把宽限期内的 Gate 降为后备：HTX 一旦不可达，
+  // 每个币都要先等满 3 秒，最终会拖垮整个共享请求队列并让全站现货断档。
+  const gateEligible = !!eligibleInstrument(code, 'Gate.io');
+  const sources: UnifiedCryptoSpotQuote['source'][] = gateEligible
     ? ['Gate.io', 'HTX'] : ['HTX', 'Gate.io'];
   for (const source of sources) {
     await refreshDirectory(source === 'Gate.io' ? gateDirectory : htxDirectory, source);
