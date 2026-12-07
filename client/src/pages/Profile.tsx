@@ -161,6 +161,7 @@ function StaticFeatureItem({ item }: { item: FeatureItem }) {
 
 export default function Profile() {
   const [, navigate] = useLocation();
+  const utils = trpc.useUtils();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { isInstallable, isInstalled, isIOSSafari, promptInstall } = usePWAInstall();
 
@@ -301,7 +302,9 @@ export default function Profile() {
       // 清除三层存储（localStorage + Cookie + IndexedDB）
       const { clearToken } = await import('@/lib/tokenStorage');
       await clearToken();
-      navigate("/login");
+      // 先清掉 auth.me 缓存，避免登录页按旧身份自动跳回个人页。
+      utils.auth.me.setData(undefined, null);
+      window.location.replace("/login?switch=1");
     },
   });
 

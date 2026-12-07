@@ -415,6 +415,7 @@ function PersonalWalletEntry() {
  */
 export function MibanWalletAvatarGroup({ compact = false }: { compact?: boolean } = {}) {
   const { user, isAuthenticated } = useAuth();
+  const utils = trpc.useUtils();
   const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
   const supplierAccess = trpc.supplier.access.useQuery(undefined, {
@@ -425,7 +426,11 @@ export function MibanWalletAvatarGroup({ compact = false }: { compact?: boolean 
   const supplierAdmin = validIdentity && !supplierAccess.error && supplierAccess.data?.isAdmin === true;
   const hasSupplierAccess = validIdentity && !supplierAccess.error && (supplierAdmin || (supplierAccess.data?.suppliers.length ?? 0) > 0);
   const logout = trpc.auth.logout.useMutation({
-    onSuccess: () => { window.location.href = compact ? "/login" : "/p/proj_hzxm2t/"; },
+    onSuccess: () => {
+      // 退出后必须离开当前身份页面；留在米伴首页会被误认为没有退出。
+      utils.auth.me.setData(undefined, null);
+      window.location.replace("/login?switch=1");
+    },
     onError: () => toast.error("退出失败，请重试"),
   });
 
@@ -445,6 +450,7 @@ export default function NavBar({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const mainRef = useRef<HTMLElement | null>(null);
   const { user, isAuthenticated } = useAuth();
+  const utils = trpc.useUtils();
   const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
   const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
   const supplierAccess = trpc.supplier.access.useQuery(undefined, {
@@ -455,7 +461,11 @@ export default function NavBar({ children }: { children: ReactNode }) {
   const supplierAdmin = validIdentity && !supplierAccess.error && supplierAccess.data?.isAdmin === true;
   const hasSupplierAccess = validIdentity && !supplierAccess.error && (supplierAdmin || (supplierAccess.data?.suppliers.length ?? 0) > 0);
   const logout = trpc.auth.logout.useMutation({
-    onSuccess: () => { window.location.href = "/p/proj_hzxm2t/"; },
+    onSuccess: () => {
+      // 退出后必须离开当前身份页面；留在米伴首页会被误认为没有退出。
+      utils.auth.me.setData(undefined, null);
+      window.location.replace("/login?switch=1");
+    },
     onError: () => toast.error("退出失败，请重试"),
   });
 
