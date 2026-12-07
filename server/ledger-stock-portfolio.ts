@@ -7,7 +7,7 @@ import { getCryptoPortfolioEffectiveDate, getCryptoPortfolioTradeSettlementDate,
 import { guardCryptoPortfolioAllocationWrite } from './crypto-portfolio-allocation-write-guard';
 import { assertStockBuySnapshotSafe } from './stock-buy-snapshot-guard';
 import { readWithinDisplayBudget } from './read-only-display-budget';
-import { fetchCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
+import { fetchCryptoPortfolioQuotes, fetchDirectCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
 import { readStockTransferClosures, assertStockTransferAllocationMutable, hasStockLotTransfers } from './stock-participation-transfer';
 import type { StockTransferClosure } from '../shared/stock-participation-transfer';
 import { aggregateTransferClosuresByParticipation, frozenTransferredParticipationAmounts, groupStockParticipationSegments } from './shared/stock-transfer-portfolio';
@@ -1045,6 +1045,10 @@ const CRYPTO_LIVE_QUOTE_MAX_AGE_MS = 120_000;
 // 冷目录最多12秒，Gate/HTX各6秒并留4秒调度余量；不能在主源刚失败时截断备用。
 // 仅包住数字币当前批次，仍有总截止时间；失败保留未知，不影响证券原取价链。
 const CRYPTO_LIVE_QUOTE_TIMEOUT_MS = 28_000;
+// R1 展示读取预算只有3秒：共享批次后台保温，缺价立即走 Gate 精确 pair 兜底。
+// 直连单请求最多2.2秒、总窗口2.3秒，失败后只再等300毫秒尾部窗口，合计不超过2.6秒。
+const CRYPTO_LIVE_DIRECT_TIMEOUT_MS = 2_300;
+const CRYPTO_LIVE_FLIGHT_TAIL_MS = 300;
 function freshCryptoQuote(symbol: string, quote: any): StoredQuote | null {
   const updatedAt = quote?.updatedAt ? toBeijingWallClockIso(quote.updatedAt) : '';
   const age = Date.now() - Date.parse(updatedAt);
@@ -1055,8 +1059,15 @@ function freshCryptoQuote(symbol: string, quote: any): StoredQuote | null {
     source: 'intraday', providerSource: quote.source };
 }
 
-/** 只使用fresh现货quote；请求最多100个在途symbol，超时/缺价都保留未知。 */
-async function getLiveCryptoQuotes(symbols: string[]): Promise<Record<string, StoredQuote>> {
+/** 只使用fresh现货quote；请求最多100个在途symbol，超时/缺价都保留未知。
+ * directFallback 仅限展示读取：共享批次先登记并后台保温，缺价立即走 Gate 精确 pair 直连；
+ * 交易核验和份额基准不启用，仍保持原有的共享批次等待与失败关闭语义。
+ */
+async function getLiveCryptoQuotes(
+  symbols: string[],
+  options?: { directFallback?: boolean },
+): Promise<Record<string, StoredQuote>> {
+  const directFallback = options?.directFallback === true;
   const unique = Array.from(new Set(symbols.filter(isCryptoPortfolioSymbol)));
   const result: Record<string, StoredQuote> = {};
   const missing: string[] = [];
@@ -1078,8 +1089,38 @@ async function getLiveCryptoQuotes(symbols: string[]): Promise<Record<string, St
       liveCryptoQuoteFlights.set(symbol, flight);
     }
   }
-  await Promise.all(unique.filter((symbol) => !result[symbol]).map(async (symbol) => {
-    const quote = await liveCryptoQuoteFlights.get(symbol);
+  // 共享批次继续在后台保温，但展示请求不再被任一悬挂的币拖住。
+  const pending = new Map<string, Promise<StoredQuote | null>>();
+  for (const symbol of unique) {
+    const flight = liveCryptoQuoteFlights.get(symbol);
+    if (flight) pending.set(symbol, flight);
+  }
+  const directCandidates = directFallback ? unique.filter((symbol) => !result[symbol]) : [];
+  if (directCandidates.length > 0) {
+    let timer: ReturnType<typeof setTimeout>;
+    const direct = await Promise.race([
+      fetchDirectCryptoPortfolioQuotes(directCandidates),
+      new Promise<Record<string, never>>((resolve) => {
+        timer = setTimeout(() => resolve({}), CRYPTO_LIVE_DIRECT_TIMEOUT_MS);
+      }),
+    ]).catch(() => ({})).finally(() => clearTimeout(timer));
+    for (const symbol of directCandidates) {
+      const quote = freshCryptoQuote(symbol, (direct as Record<string, unknown>)[symbol]);
+      if (quote) result[symbol] = quote;
+    }
+  }
+  await Promise.all(unique.filter((symbol) => !result[symbol] && pending.has(symbol)).map(async (symbol) => {
+    const flight = pending.get(symbol)!;
+    if (!directFallback) {
+      const quote = await flight;
+      if (quote) result[symbol] = quote;
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    const quote = await Promise.race([
+      flight,
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CRYPTO_LIVE_FLIGHT_TAIL_MS); }),
+    ]).finally(() => clearTimeout(timer));
     if (quote) result[symbol] = quote;
   }));
   return result;
@@ -1320,7 +1361,7 @@ async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) 
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
     live(getUsStockExchangeMap(symbols), {}),
-    live(getLiveCryptoQuotes(symbols), {}),
+    live(getLiveCryptoQuotes(symbols, { directFallback: true }), {}),
     live(readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)), null),
     live(readLiveUsdCnyRate(), 0),
   ]);
@@ -2311,7 +2352,7 @@ async function buildMemberStockPortfolio(categoryId: number, userId: number, kno
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
     getUsStockExchangeMap(symbols),
-    getLiveCryptoQuotes(symbols),
+    getLiveCryptoQuotes(symbols, { directFallback: true }),
     readLiveUsdtCnyRate(visibleParticipations.map((item) => item.symbol)),
   ]);
   const quotes = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
@@ -2848,7 +2889,7 @@ async function buildMyStockTagObservationPortfolio(access: Access, userId: numbe
     getLatestReferenceQuotes(access.categoryId),
     getLatestQuotes(access.categoryId, symbols),
     getLatestIntradayQuotes(access.categoryId, symbols),
-    getLiveCryptoQuotes(symbols),
+    getLiveCryptoQuotes(symbols, { directFallback: true }),
   ]);
   const quoteMap = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
   const holdings: PortfolioObservationHolding[] = observations.flatMap((item) => {
@@ -3109,7 +3150,7 @@ async function readLedger37LiveHoldingValuation(current: Ledger37ValuationPositi
         const maps = await Promise.all([getLatestQuotes(categoryId, categorySymbols), getLatestIntradayQuotes(categoryId, categorySymbols)]);
         return maps;
       })).then(maps => maps.flat()),
-      getLiveCryptoQuotes(symbols),
+      getLiveCryptoQuotes(symbols, { directFallback: true }),
       getLiveStockUsdCnyQuote(),
     ]);
   } catch (error) {
@@ -5351,7 +5392,7 @@ async function getStockLotParticipationMatrixInternal(categoryId: number) {
     getLatestReferenceQuotes(categoryId),
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
-    getLiveCryptoQuotes(symbols),
+    getLiveCryptoQuotes(symbols, { directFallback: true }),
   ]);
   const quoteMap = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
   const observationRows = await getStockLotObservations(STOCK_LEDGER_ID, categoryId);

@@ -147,19 +147,30 @@ describe('demand-only crypto boundary and fresh directory evidence', () => {
     expect(htxCalls()).toHaveLength(0);
   });
 
-  it('directories expire after ten minutes; both failed reloads fail closed even under force', async () => {
+  it('directories expire after ten minutes; a failed reload keeps verified identity only within bounded grace', async () => {
     handler = url => goodGate(url);
-    const before = (await api.getUnifiedCryptoSpotQuotes(['BTC'])).BTC;
+    await api.getUnifiedCryptoSpotQuotes(['BTC']);
     vi.setSystemTime(NOW + 600_000);
     expect(api.peekUnifiedCryptoSpotInstrument('BTC')).toBeNull();
     expect(api.peekUnifiedCryptoSpotQuote('BTC')).toBeNull();
     gateDirectoryError = true; htxDirectoryError = true;
+    // 目录刚过期时刷新失败，上一份已验证目录在宽限期内仍可核验精确 pair；
+    // 报价本身必须重新取得，不能沿用旧价。
+    const duringGrace = await api.getUnifiedCryptoSpotQuotes(['BTC'], { force: true });
+    expect(duringGrace.BTC).toMatchObject({ price: 123, source: 'Gate.io' });
+    expect(api.peekUnifiedCryptoSpotInstrument('BTC')).not.toBeNull();
+    expect(api.getUnifiedCryptoSpotQuoteCacheStatus().directory.gate).toMatchObject({
+      stale: true, graceActive: true, size: 3,
+    });
+    // 宽限期结束后仍无法刷新目录，必须失败关闭，不能无限期沿用旧身份。
+    vi.setSystemTime(NOW + 40 * 60_000 + 1);
+    const priceCallCount = priceCalls().length;
     expect(await api.getUnifiedCryptoSpotQuotes(['BTC'], { force: true })).toEqual({});
-    const calls = network.mock.calls.length;
-    expect(await api.getUnifiedCryptoSpotQuotes(['BTC'], { force: true })).toEqual({});
-    expect(network).toHaveBeenCalledTimes(calls);
-    expect(api.getUnifiedCryptoSpotQuoteHealth('BTC')).toMatchObject({ stale: true, directoryVerified: false, lastSuccessAt: before.updatedAt });
-    expect(priceCalls()).toHaveLength(1);
+    expect(priceCalls()).toHaveLength(priceCallCount);
+    expect(api.peekUnifiedCryptoSpotInstrument('BTC')).toBeNull();
+    expect(api.getUnifiedCryptoSpotQuoteHealth('BTC')).toMatchObject({
+      stale: true, directoryVerified: false, lastSuccessAt: new Date(NOW + 600_000).toISOString(),
+    });
   });
 
   it('malformed and valid empty directories do not fabricate spot eligibility', async () => {
@@ -169,14 +180,15 @@ describe('demand-only crypto boundary and fresh directory evidence', () => {
     expect(priceCalls()).toHaveLength(0);
   });
 
-  it('source eligibility is not inherited on reload; HTX replaces Gate if only HTX reload succeeds', async () => {
+  it('a freshly verified source is preferred over a grace-period source; HTX leads if only HTX reload succeeds', async () => {
     htxCatalog = [htxPair('BTC')];
     handler = url => url.hostname === 'api.gateio.ws' ? goodGate(url) : htxTick('BTC');
     expect((await api.getUnifiedCryptoSpotQuotes(['BTC'])).BTC.source).toBe('Gate.io');
     vi.setSystemTime(NOW + 600_001);
     gateDirectoryError = true;
     expect((await api.getUnifiedCryptoSpotQuotes(['BTC'])).BTC.source).toBe('HTX');
-    expect(api.peekUnifiedCryptoSpotInstrument('BTC')?.sources).toEqual(['HTX']);
+    // Gate 仍处于宽限期，只作后备；新鲜 HTX 排在前面，不能压过刚刷新成功的来源。
+    expect(api.peekUnifiedCryptoSpotInstrument('BTC')?.sources).toEqual(['HTX', 'Gate.io']);
     expect(gateCalls()).toHaveLength(1);
   });
 });

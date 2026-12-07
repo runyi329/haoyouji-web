@@ -50,9 +50,14 @@ const MAX_SEARCH_RESULTS = 20;
 const MAX_CACHE = 256;
 const MAX_CONCURRENT_REQUESTS = 4;
 const MAX_PENDING_REQUESTS = 256;
+const DIRECT_QUOTE_TTL_MS = 10_000;
+const DIRECT_QUOTE_TIMEOUT_MS = 2_200;
+const MAX_DIRECT_QUOTE_FLIGHTS = 100;
 const closeCache = new Map<string, CachedQuote>();
 const closeMisses = new Map<string, number>();
 const closeFlights = new Map<string, Promise<CryptoPortfolioQuote | null>>();
+const directQuoteCache = new Map<string, CachedQuote>();
+const directQuoteFlights = new Map<string, Promise<CryptoPortfolioQuote | null>>();
 let activeRequests = 0;
 const requestWaiters: Array<() => void> = [];
 
@@ -177,6 +182,55 @@ export async function fetchCryptoPortfolioQuotes(rawSymbols: string[]): Promise<
     result[symbol] = { symbol, price: quote.price, currency: 'USDT', source: quote.source,
       updatedAt: quote.updatedAt, priceDate: beijingDate(Date.parse(quote.updatedAt)) };
   }
+  return result;
+}
+
+/**
+ * 展示层最后的 Gate 精确交易对兜底：不依赖共享目录/flight，避免目录刷新或单币请求
+ * 悬挂时整页估值空白。只按 CRYPTO:BASE-USDT 的精确 pair 取公开 ticker，不用于保存、
+ * 结算或历史价格；结果短缓存 10 秒，失败保留未知。
+ */
+function fetchDirectGateQuote(symbol: string): Promise<CryptoPortfolioQuote | null> {
+  const normalized = cryptoSymbol(symbol);
+  if (!normalized) return Promise.resolve(null);
+  const cached = directQuoteCache.get(normalized);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.quote);
+  const existing = directQuoteFlights.get(normalized);
+  if (existing) return existing;
+  if (directQuoteFlights.size >= MAX_DIRECT_QUOTE_FLIGHTS) return Promise.resolve(null);
+  const instrument = parsePortfolioInstrument(normalized);
+  if (!instrument) return Promise.resolve(null);
+  const pair = `${instrument.baseAsset}_USDT`;
+  const pending = (async () => {
+    try {
+      const response = await fetch(`${GATE}/tickers?currency_pair=${encodeURIComponent(pair)}`,
+        { signal: AbortSignal.timeout(DIRECT_QUOTE_TIMEOUT_MS) });
+      if (!response.ok) return null;
+      const data = await response.json();
+      const rows = Array.isArray(data) ? data.filter((row: any) => row?.currency_pair === pair) : [];
+      if (rows.length !== 1) return null;
+      const price = positive(rows[0]?.last);
+      if (price === null) return null;
+      const sampledAt = Date.now();
+      const quote: CryptoPortfolioQuote = { symbol: normalized, price, currency: 'USDT', source: 'Gate.io',
+        updatedAt: new Date(sampledAt).toISOString(), priceDate: beijingDate(sampledAt) };
+      boundedSet(directQuoteCache, normalized, { quote, expiresAt: Date.now() + DIRECT_QUOTE_TTL_MS });
+      return quote;
+    } catch { return null; }
+  })().finally(() => {
+    if (directQuoteFlights.get(normalized) === pending) directQuoteFlights.delete(normalized);
+  });
+  directQuoteFlights.set(normalized, pending);
+  return pending;
+}
+
+export async function fetchDirectCryptoPortfolioQuotes(rawSymbols: string[]): Promise<Record<string, CryptoPortfolioQuote>> {
+  const symbols = normalizeSymbols(rawSymbols);
+  const result: Record<string, CryptoPortfolioQuote> = {};
+  await Promise.all(symbols.map(async (symbol) => {
+    const quote = await fetchDirectGateQuote(symbol);
+    if (quote) result[symbol] = quote;
+  }));
   return result;
 }
 

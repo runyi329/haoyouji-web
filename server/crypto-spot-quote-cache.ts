@@ -3,7 +3,8 @@
  * startup I/O, interval, aliases, historical prices, swaps or mark prices.
  * This crypto-only boundary accepts BASE codes (including bare ETH as crypto), NOT
  * portfolio/security symbols. Callers must establish CRYPTO identity before calling.
- * A static catalogue is not trading evidence: each source needs a fresh spot directory.
+ * A static catalogue is not trading evidence: each source needs a verified spot directory.
+ * 目录刷新失败时仅允许上一份成功目录在有限宽限期内继续核验身份，超期必须失败关闭。
  */
 export type UnifiedCryptoSpotQuote = {
   code: string;
@@ -42,6 +43,8 @@ type Instrument = { code: string; pair: string; name: string; delistingAt?: numb
 type SourceDirectory = {
   rows: Map<string, Instrument>;
   expiresAt: number;
+  /** 最近一次成功目录在刷新失败后的有限宽限期；只用于身份核验，不冒充新目录。 */
+  graceUntil: number;
   retryAt: number;
   updatedAt: string | null;
   lastError: string | null;
@@ -54,6 +57,9 @@ type AttemptHealth = Pick<UnifiedCryptoSpotQuoteHealth,
 const GATE = 'https://api.gateio.ws/api/v4/spot';
 const HTX = 'https://api.huobi.pro';
 const DIRECTORY_TTL_MS = 10 * 60_000;
+// 目录刷新失败时保留上一份已验证身份的有限宽限期，避免一次瞬时失败清空全部持仓报价。
+// 超过宽限期仍失败则必须重新核验，不能无限期沿用旧目录。
+const DIRECTORY_STALE_GRACE_MS = 30 * 60_000;
 const DIRECTORY_RETRY_MS = 15_000;
 const QUOTE_TTL_MS = 2_500;
 const QUOTE_RETRY_MS = 2_500;
@@ -64,7 +70,7 @@ const DIRECTORY_TIMEOUT_MS = 12_000;
 const MAX_CODES = 216;
 const MAX_CONCURRENT_REQUESTS = 8;
 const MAX_PENDING_REQUESTS = 216;
-const newDirectory = (): SourceDirectory => ({ rows: new Map(), expiresAt: 0,
+const newDirectory = (): SourceDirectory => ({ rows: new Map(), expiresAt: 0, graceUntil: 0,
   retryAt: 0, updatedAt: null, lastError: null, flight: null });
 const gateDirectory = newDirectory();
 const htxDirectory = newDirectory();
@@ -194,12 +200,22 @@ function refreshDirectory(state: SourceDirectory, source: UnifiedCryptoSpotQuote
       state.rows = next; // Valid empty directory proves that no pair qualifies.
       state.updatedAt = new Date(Date.now()).toISOString();
       state.expiresAt = Date.now() + DIRECTORY_TTL_MS;
+      state.graceUntil = 0;
       state.retryAt = 0;
       state.lastError = null;
     } catch (error) {
-      // No expired source eligibility is inherited from an earlier successful load.
-      state.rows = new Map();
-      state.expiresAt = 0;
+      // 刷新失败时，上一份已验证目录在有限宽限期内仍可作为身份证据；超过宽限期
+      // 必须清空，避免已下架/已变更的交易对被无限期沿用。
+      const updatedAtMs = state.updatedAt ? Date.parse(state.updatedAt) : Number.NaN;
+      const graceUntil = Number.isFinite(updatedAtMs)
+        ? updatedAtMs + DIRECTORY_TTL_MS + DIRECTORY_STALE_GRACE_MS : 0;
+      if (state.rows.size === 0 || Date.now() >= graceUntil) {
+        state.rows = new Map();
+        state.expiresAt = 0;
+        state.graceUntil = 0;
+      } else {
+        state.graceUntil = graceUntil;
+      }
       state.retryAt = Date.now() + DIRECTORY_RETRY_MS;
       state.lastError = errorMessage(error);
     } finally { state.flight = null; }
@@ -227,7 +243,7 @@ async function ensureQuoteDirectory(code: string): Promise<void> {
 }
 function eligibleInstrument(code: string, source: UnifiedCryptoSpotQuote['source']): Instrument | null {
   const state = source === 'Gate.io' ? gateDirectory : htxDirectory;
-  if (Date.now() >= state.expiresAt) return null;
+  if (Date.now() >= state.expiresAt && Date.now() >= state.graceUntil) return null;
   const instrument = state.rows.get(code);
   if (!instrument || (instrument.delistingAt != null && instrument.delistingAt <= Date.now())) return null;
   return instrument;
@@ -240,8 +256,10 @@ export function peekUnifiedCryptoSpotInstrument(base: string): UnifiedCryptoSpot
   const htx = eligibleInstrument(code, 'HTX');
   if (!gate && !htx) return null;
   const sources: UnifiedCryptoSpotQuote['source'][] = [];
-  if (gate) sources.push('Gate.io');
-  if (htx) sources.push('HTX');
+  const gateFresh = gate && Date.now() < gateDirectory.expiresAt;
+  const htxFresh = htx && Date.now() < htxDirectory.expiresAt;
+  if (gateFresh || !htxFresh) { if (gate) sources.push('Gate.io'); if (htx) sources.push('HTX'); }
+  else { if (htx) sources.push('HTX'); if (gate) sources.push('Gate.io'); }
   return { code, pair: `${code}_USDT`, name: gate?.name ?? htx!.name, sources,
     ...(gate ? { gatePair: gate.pair, gateDelistingAt: gate.delistingAt ?? null } : {}),
     ...(htx ? { htxPair: htx.pair } : {}) };
@@ -257,7 +275,7 @@ function copyQuote(quote: UnifiedCryptoSpotQuote): UnifiedCryptoSpotQuote {
   return { ...quote, ...(quote.patch ? { patch: { ...quote.patch } } : {}) };
 }
 /** Synchronous display window is distinct from the 2.5s request TTL. No I/O.
- * A failed refresh invalidates the success cache, even within this display window.
+ * 目录刷新失败后的有限宽限期内仍可读已验证身份；报价本身仍必须通过新鲜度检查。
  */
 export function peekUnifiedCryptoSpotQuote(base: string, options?: { maxAgeMs?: number }): UnifiedCryptoSpotQuote | null {
   const code = baseCode(base);
@@ -301,9 +319,10 @@ function tickerPatch(row: JsonRow, source: UnifiedCryptoSpotQuote['source'], pri
 async function fetchSpotQuote(code: string): Promise<{ quote: UnifiedCryptoSpotQuote | null; error: string | null }> {
   await ensureQuoteDirectory(code);
   const errors: string[] = [];
-  // Gate remains preferred when verified; a ready HTX source must not wait for
-  // Gate's catalogue. If that first quote fails, still await and try the other.
-  const sources: UnifiedCryptoSpotQuote['source'][] = eligibleInstrument(code, 'Gate.io')
+  // 新鲜目录优先；宽限期内的旧目录只作后备，避免旧 Gate 身份压过刚刷新成功的 HTX。
+  const gateFresh = Date.now() < gateDirectory.expiresAt && !!eligibleInstrument(code, 'Gate.io');
+  const htxFresh = Date.now() < htxDirectory.expiresAt && !!eligibleInstrument(code, 'HTX');
+  const sources: UnifiedCryptoSpotQuote['source'][] = gateFresh || !htxFresh
     ? ['Gate.io', 'HTX'] : ['HTX', 'Gate.io'];
   for (const source of sources) {
     await refreshDirectory(source === 'Gate.io' ? gateDirectory : htxDirectory, source);
@@ -408,10 +427,13 @@ export function getUnifiedCryptoSpotQuoteHealth(base: string): UnifiedCryptoSpot
 /** Read-only diagnostics, including independent source directory status and hard limits. */
 export function getUnifiedCryptoSpotQuoteCacheStatus() {
   const describe = (state: SourceDirectory) => ({ stale: Date.now() >= state.expiresAt,
+    graceActive: Date.now() >= state.expiresAt && Date.now() < state.graceUntil,
+    graceUntil: state.graceUntil,
     updatedAt: state.updatedAt, expiresAt: state.expiresAt, retryAt: state.retryAt,
     lastError: state.lastError, inFlight: !!state.flight, size: state.rows.size });
   return { activeRequests, pendingRequests: requestWaiters.length, quoteFlights: quoteFlights.size,
     cachedQuotes: quoteCache.size, directory: { gate: describe(gateDirectory), htx: describe(htxDirectory) },
     limits: { maxCodes: MAX_CODES, maxConcurrentRequests: MAX_CONCURRENT_REQUESTS,
-      maxPendingRequests: MAX_PENDING_REQUESTS, quoteTtlMs: QUOTE_TTL_MS, directoryTtlMs: DIRECTORY_TTL_MS } };
+      maxPendingRequests: MAX_PENDING_REQUESTS, quoteTtlMs: QUOTE_TTL_MS,
+      directoryTtlMs: DIRECTORY_TTL_MS, directoryGraceMs: DIRECTORY_STALE_GRACE_MS } };
 }
