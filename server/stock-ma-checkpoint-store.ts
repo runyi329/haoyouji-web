@@ -86,6 +86,12 @@ function safe(error: unknown): Error {
     /^Stock MA checkpoint: [A-Z_]+$/.test(error.message)
   )
     return error;
+  if (process.env.NODE_ENV === "production")
+    console.error(
+      "[StockMA] checkpoint filesystem error",
+      errorCode(error) ?? "unknown",
+      error instanceof Error ? error.message : "unknown"
+    );
   return fail("FILESYSTEM_ERROR");
 }
 function errorCode(error: unknown): string | undefined {
@@ -697,41 +703,55 @@ export function openStockMACheckpointStore(
 
   return {
     async read() {
-      let reading: string | undefined;
-      try {
-        const current = await getPointer();
-        if (!current) return null;
-        const generation = current.value.generation;
-        // Temporary ref protects validation, but failure must not acquire ownership.
-        pin(namespace, generation, current.value.manifest);
-        reading = generation;
-        const manifest = await getHead(generation, current.value.manifest);
-        const directory = path.join(namespace, generation);
-        const light = (await verifyBlob(
-          path.join(directory, "light.bin"),
-          manifest.light,
-          MAX_LIGHT,
-          true
-        ))!;
-        for (const shard of manifest.shards)
-          await verifyBlob(
-            path.join(directory, `shard-${shard.name}.bin`),
-            shard,
-            MAX_SHARD,
-            false
-          );
-        ownPin(generation, current.value.manifest);
-        return {
-          generation,
-          metadata: manifest.metadata,
-          shardNames: manifest.shards.map(s => s.name),
-          light,
-        };
-      } catch (e) {
-        throw safe(e);
-      } finally {
-        if (reading) unpin(namespace, reading);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let reading: string | undefined;
+        try {
+          const current = await getPointer();
+          if (!current) return null;
+          const generation = current.value.generation;
+          // Temporary ref protects validation, but failure must not acquire ownership.
+          pin(namespace, generation, current.value.manifest);
+          reading = generation;
+          const manifest = await getHead(generation, current.value.manifest);
+          const directory = path.join(namespace, generation);
+          const light = (await verifyBlob(
+            path.join(directory, "light.bin"),
+            manifest.light,
+            MAX_LIGHT,
+            true
+          ))!;
+          for (const shard of manifest.shards)
+            await verifyBlob(
+              path.join(directory, `shard-${shard.name}.bin`),
+              shard,
+              MAX_SHARD,
+              false
+            );
+          ownPin(generation, current.value.manifest);
+          return {
+            generation,
+            metadata: manifest.metadata,
+            shardNames: manifest.shards.map(s => s.name),
+            light,
+          };
+        } catch (e) {
+          // A concurrent publication can briefly invalidate the generation
+          // being read. Retry once against the current pointer; permanent
+          // corruption still fails closed on the second attempt.
+          const current = await getPointer().catch(() => null);
+          const changed = !current || current.value.generation !== reading;
+          const transient =
+            errorCode(e) !== undefined ||
+            /FILE_CHANGED|HEAD_CHECKSUM_MISMATCH|CHECKSUM_MISMATCH|SIZE_MISMATCH|UNEXPECTED_GENERATION_FILES/.test(
+              e instanceof Error ? e.message : ""
+            );
+          if (attempt === 0 && (changed || transient)) continue;
+          throw safe(e);
+        } finally {
+          if (reading) unpin(namespace, reading);
+        }
       }
+      throw fail("FILESYSTEM_ERROR");
     },
     async readShard(generation, name) {
       let reading = false;

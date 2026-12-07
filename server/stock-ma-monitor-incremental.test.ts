@@ -492,6 +492,31 @@ describe("explicit persistence incremental integration (software only)", () => {
     );
     expect(restarted.execute).not.toHaveBeenCalled();
   });
+  it("retries a transient restore failure on the next request instead of caching the rejection", async () => {
+    const s = sample(),
+      { options } = await setup([s]),
+      head = (await store(options).read())!;
+    const namespace = (await fs.readdir(options.root))[0];
+    const file = path.join(
+      options.root,
+      namespace,
+      head.generation,
+      `shard-${head.shardNames[0]}.bin`
+    );
+    const bytes = await fs.readFile(file);
+    const corrupted = Buffer.from(bytes);
+    corrupted[20] ^= 1;
+    await fs.writeFile(file, corrupted, { mode: 0o600 });
+    const restarted = adapter([s]);
+    configureStockMAMonitorPersistence(restarted, options);
+    await expect(getStockMAMonitor(restarted, input)).rejects.toThrow(
+      "CHECKSUM_MISMATCH"
+    );
+    await fs.writeFile(file, bytes, { mode: 0o600 });
+    const result = await getStockMAMonitor(restarted, input);
+    expect(result.total).toBe(1);
+    expect(result.asOf).toBe("2026-11-06");
+  });
   it("unlocatable corrupt provenance triggers conservative stock repair next version, never permanent poison", async () => {
     const s = sample(),
       root = await fs.mkdtemp(path.join(tmpdir(), "stock-ma-poison-"));

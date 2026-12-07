@@ -212,6 +212,32 @@ describe("stock MA checkpoint store contract", () => {
     expect(await s.readShard(g.generation, "empty")).toEqual(new Uint8Array());
   });
 
+  it("retries one transient generation-file read failure", async () => {
+    const s = store();
+    const committed = await put(s);
+    const originalOpen = fs.open.bind(fs);
+    let failed = false;
+    const open = vi.spyOn(fs, "open").mockImplementation((async (
+      file: any,
+      ...args: any[]
+    ) => {
+      if (!failed && String(file).endsWith("light.bin")) {
+        failed = true;
+        throw Object.assign(new Error("transient generation change"), {
+          code: "ENOENT",
+        });
+      }
+      return (originalOpen as any)(file, ...args);
+    }) as typeof fs.open);
+    try {
+      const read = (await s.read())!;
+      expect(read.generation).toBe(committed.generation);
+      expect(failed).toBe(true);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
   it("safe shard names including light and manifest do not collide with internal files", async () => {
     const s = store();
     const tx = await s.begin(null);
