@@ -204,7 +204,7 @@ function median(values: number[]): number {
 }
 
 /** 同步只读缓存；没有足够新鲜的真实报价时返回 null，不返回旧值。 */
-export function peekVbtDexQuote(maxAgeMs = LIVE_MAX_AGE_MS): VbtDexQuote | null {
+export function peekVbtDexQuote(maxAgeMs = VBT_LIVE_QUOTE_TTL_MS): VbtDexQuote | null {
   if (!liveCache) return null;
   const observedAt = Date.parse(liveCache.quote.updatedAt);
   const age = Date.now() - observedAt;

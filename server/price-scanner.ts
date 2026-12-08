@@ -1219,7 +1219,8 @@ async function refreshLegacySpecialSpot(coin: string): Promise<void> {
   const pending = (async () => {
     const quote = coin === 'BTY' ? await fetchCryptoQuote(coin)
       : await fetchOkxSpotQuote(`${coin}-USDT`, true);
-    legacySpotRetryAt.set(coin, Date.now() + CRYPTO_SCAN_INTERVAL_MS);
+    // BTY/Hotcoin 是外部慢源，3 秒重试会触发对方限流；与慢速市场同节拍即可。
+    legacySpotRetryAt.set(coin, Date.now() + SLOW_MARKET_SCAN_INTERVAL_MS);
     if (quote) entryFromPrice(coin, quote.price, 'source' in quote ? quote.source as string : 'OKX', quote.patch);
     else markFailure(coin, coin === 'BTY' ? '未取得有效Hotcoin或MEXC BTY/USDT现货行情' : 'Gate.io、HTX、OKX均无有效现货报价');
   })().finally(() => { specialSpotFlights.delete(coin); });
@@ -1457,7 +1458,11 @@ async function scanPricesInternal() {
   if (!slowMarketScanInProgress && now - lastSlowMarketScanAt >= SLOW_MARKET_SCAN_INTERVAL_MS) {
     lastSlowMarketScanAt = now;
     slowMarketScanInProgress = true;
-    void Promise.all([updateSecuritiesAndCommodities(), ...(getActiveCryptoQuoteSymbols().includes('BTY') ? [updateCryptoFast('BTY')] : [])])
+    // VBT 没有 Gate/HTX 市场，且生产上可能暂时没有持仓/钱包余额来续租需求；
+    // 常驻慢扫描保证 37/52/钱包第一次打开时就能读到链上最近价。
+    void Promise.all([updateSecuritiesAndCommodities(),
+      ...(getActiveCryptoQuoteSymbols().includes('BTY') ? [updateCryptoFast('BTY')] : []),
+      updateCryptoFast(VBT_ASSET_CODE)])
       .catch((error) => console.warn('[行情] 慢速市场刷新失败:', error))
       .finally(() => {
         slowMarketScanInProgress = false;
