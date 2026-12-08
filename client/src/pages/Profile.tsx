@@ -306,6 +306,9 @@ export default function Profile() {
       utils.auth.me.setData(undefined, null);
       window.location.replace("/login?switch=1");
     },
+    onError: (error) => {
+      toast.error(`退出失败: ${error.message}`);
+    },
   });
 
   // 初始化功能顺序列表

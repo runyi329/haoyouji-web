@@ -35,7 +35,8 @@ export function WangkaMePage() {
       try {
         localStorage.removeItem("manus-runtime-user-info");
       } catch {}
-      navigate("/login");
+      // 用整页跳转并带 switch=1，避免登录页按旧身份缓存或残留 Cookie 自动跳回。
+      window.location.replace("/login?switch=1");
     },
   });
 

@@ -5369,7 +5369,8 @@ export default function UnifiedAdmin() {
     } catch {
       // 旧 Cookie 已失效时退出接口仍会清理浏览器 Cookie；失败也继续回登录页。
     }
-    setLocation("/login");
+    // 整页跳转并带 switch=1，避免登录页按残留 Cookie 自动跳回后台。
+    window.location.replace("/login?switch=1");
   }
   // D07 上线后旧版无版本 JWT 会被服务端拒绝。不要让缓存的登录态继续渲染半截后台，
   // 检测到 401 时清理失效 Cookie 并回到登录页；其他错误保留重试入口。

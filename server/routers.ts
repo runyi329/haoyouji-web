@@ -5637,16 +5637,25 @@ ${klinesSummary}
       }),
     
     logout: publicProcedure.mutation(async ({ ctx }) => {
-      if (ctx.realUser || ctx.user) await d07SessionService.revokeDevice(d07RequireRequestSession(ctx.req));
-      ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
-      ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+      try {
+        if (ctx.realUser || ctx.user) await d07SessionService.revokeDevice(d07RequireRequestSession(ctx.req));
+      } catch (error) {
+        // 角色或会话版本变化后旧会话可能已失效；仍必须清除浏览器 Cookie，
+        // 否则登录页会按残留 Cookie 自动跳回，表现为“退出后又登录”。
+        console.warn("[auth.logout] 会话吊销失败，继续清理 Cookie:", error instanceof Error ? error.message : error);
+      } finally {
+        ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
+        ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+      }
       return { success: true } as const;
     }),
     logoutAllDevices: protectedProcedure.mutation(async ({ ctx }) => {
-      const result = await d07SessionService.logoutAll(d07RequireRequestSession(ctx.req));
-      ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
-      ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
-      return result;
+      try {
+        return await d07SessionService.logoutAll(d07RequireRequestSession(ctx.req));
+      } finally {
+        ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
+        ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+      }
     }),
     listDevices: protectedProcedure.query(({ ctx }) => d07SessionService.listDevices(d07RequireRequestSession(ctx.req))),
     revokeDevice: protectedProcedure.input(z.object({ sessionId: z.string().uuid() })).mutation(({ ctx, input }) => d07SessionService.revokeDevice(d07RequireRequestSession(ctx.req), input.sessionId)),

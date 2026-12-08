@@ -1143,7 +1143,7 @@ const MegaSevenStrip = React.memo(function MegaSevenStrip() {
 });
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [, navigate] = useLocation();
   // 积分商城商品详情 - 跳转独立页面
 
@@ -1789,10 +1789,14 @@ export default function Home() {
   // AI 社交不自动轮播，只支持手动滑动
 
   const handleLogout = async () => {
-    // 清除三层存储（localStorage + Cookie + IndexedDB）
-    const { clearToken } = await import('@/lib/tokenStorage');
-    await clearToken();
-    navigate("/login");
+    try {
+      // 必须调用服务端注销，服务端负责吊销会话并清除 HttpOnly Cookie。
+      await logout();
+    } catch (error) {
+      console.warn('[Logout] 服务端注销失败，仍继续回登录页:', error);
+    }
+    // switch=1 阻止登录页按残留的旧身份自动跳回。
+    window.location.replace("/login?switch=1");
   };
 
   const handleRefresh = () => {
