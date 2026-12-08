@@ -155,8 +155,8 @@ describe('shared quote read budgets restored from 56aa, 20261202', () => {
     expectDrained();
   });
 
-  it('216 warm-directory demands and overlapping force followers exhaust both source budgets in six seconds, not queue waves', async () => {
-    const bases = Array.from({ length: 216 }, (_, i) => `Q${i}`);
+  it('217 warm-directory demands and overlapping force followers exhaust both source budgets in six seconds, not queue waves', async () => {
+    const bases = Array.from({ length: 217 }, (_, i) => `Q${i}`);
     handler = url => url.pathname.endsWith('/currency_pairs') ? bases.map(gatePair) : { status: 'ok', data: bases.map(htxPair) };
     await provider.getUnifiedCryptoSpotDirectory();
     handler = (_url, signal) => hang(signal);
@@ -167,7 +167,7 @@ describe('shared quote read budgets restored from 56aa, 20261202', () => {
       portfolio.fetchCryptoPortfolioQuotes(bases.map(base => `CRYPTO:${base}-USDT`)),
     ]).then(result => { completed = true; return result; });
     await vi.advanceTimersByTimeAsync(1);
-    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 8, pendingRequests: 208, quoteFlights: 216 });
+    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 8, pendingRequests: 209, quoteFlights: 217 });
     await vi.advanceTimersByTimeAsync(5_998);
     expect(completed).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
@@ -207,9 +207,11 @@ describe('shared quote read budgets restored from 56aa, 20261202', () => {
     handler = (_url, signal) => hang(signal);
     const pending = Promise.all([scanner.ensureCryptoSpotPrices(['FIL']), portfolio.fetchCryptoPortfolioQuotes(['CRYPTO:FIL-USDT'])]);
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(await pending).toEqual([undefined, {}]);
-    expect(scanner.getLatestPrice('FIL')).toBeNull();
-    expect(scanner.getAllLatestPrices().FIL).toBeUndefined();
+    const [scanResult, portfolioResult] = await pending;
+    expect(scanResult).toBeUndefined();
+    expect(portfolioResult['CRYPTO:FIL-USDT']).toMatchObject({ price: 17, stale: true });
+    expect(scanner.getLatestPrice('FIL')).toBe(17);
+    expect(scanner.getAllLatestPrices().FIL.price).toBe(17);
     expect(provider.peekUnifiedCryptoSpotQuote('FIL')).toBeNull();
     expect(provider.getUnifiedCryptoSpotQuoteHealth('FIL')).toMatchObject({ stale: true, lastSuccessAt: sampledAt });
     expectDrained();

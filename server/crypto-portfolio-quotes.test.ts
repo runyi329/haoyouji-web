@@ -76,11 +76,7 @@ beforeEach(async () => {
   provider = await import('./crypto-spot-quote-cache');
 });
 afterEach(() => {
-  try {
-    expect(scanner.getAllLatestPrices).not.toHaveBeenCalled();
-    expect(scanner.getMarketPriceHealth).not.toHaveBeenCalled();
-    expect(scanner.getLatestPrice).not.toHaveBeenCalled();
-  } finally { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); }
+  vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 });
 
 const tickerCalls = () => network.mock.calls.filter(([url]) => String(url).includes('/tickers'));
@@ -91,9 +87,9 @@ const unavailableMetadata = (base: string) => expect.objectContaining({ symbol: 
   market: 'CRYPTO', currency: 'USDT', available: false, latestPrice: null, source: null, updatedAt: null });
 
 describe('Gate普通USDT现货目录和身份', () => {
-  it('无输入下拉按钱包/52号顺序覆盖216币，零目录和报价HTTP请求', async () => {
+  it('无输入下拉按钱包/52号顺序覆盖217币，零目录和报价HTTP请求', async () => {
     const list = await api.searchCryptoPortfolio('*');
-    expect(list.results).toHaveLength(216);
+    expect(list.results).toHaveLength(217);
     expect(list.results.slice(0, 4).map(row => row.displaySymbol)).toEqual(['BTC', 'ETH', 'SOL', 'BNB']);
     expect(list.results.map(row => row.symbol)).toEqual(AI_WALLET_CRYPTO_MARKET_ASSETS.map(symbol));
     expect(REQUIRED.every(base => list.results.some(row => row.symbol === symbol(base)))).toBe(true);
@@ -254,14 +250,15 @@ describe('Gate普通USDT现货目录和身份', () => {
     expect(priceCalls()).toHaveLength(1);
   });
 
-  it('统一216静态目录按目录顺序下拉，含BTY metadata但不声称Gate/HTX报价资格', async () => {
-    expect(AI_WALLET_CRYPTO_MARKET_ASSETS).toHaveLength(216);
+  it('统一217静态目录按目录顺序下拉，含BTY metadata但不声称Gate/HTX报价资格', async () => {
+    expect(AI_WALLET_CRYPTO_MARKET_ASSETS).toHaveLength(217);
     catalog = [...AI_WALLET_CRYPTO_MARKET_ASSETS.map(base => pair(base)), pair('NEWCOIN')];
     const list = await api.searchCryptoPortfolio('*');
     expect(list.results.map(row => row.symbol)).toEqual(AI_WALLET_CRYPTO_MARKET_ASSETS.map(symbol));
     expect(list.results.every(row => row.latestPrice === null && row.available === false)).toBe(true);
     expect(list.results.find(row => row.symbol === symbol('BTY'))).toEqual(unavailableMetadata('BTY'));
     expect(network).not.toHaveBeenCalled();
+    expect(scanner.getLatestPrice).not.toHaveBeenCalled();
     htxCatalog = [htxPair('BTY')];
     freshScanner('BTY', 999, 'Gate.io');
     handler = url => url.pathname.endsWith('/candlesticks') ? [candle()]
@@ -272,11 +269,11 @@ describe('Gate普通USDT现货目录和身份', () => {
     expect(api.getCachedCryptoPortfolioQuote(symbol('BTY'))).toBeNull();
     expect(provider.peekUnifiedCryptoSpotInstrument('BTY')).toBeNull();
     expect(provider.peekUnifiedCryptoSpotQuote('BTY')).toBeNull();
-    expect(network).toHaveBeenCalledTimes(2);
+    expect(network).not.toHaveBeenCalled();
     expect(priceCalls()).toHaveLength(0);
   });
 
-  it('钱包中文名称始终可检索metadata，目录过期时不沿用旧价或发HTTP复活', async () => {
+  it('钱包中文名称始终可检索metadata，目录过期时沿用最近价且不发HTTP复活', async () => {
     await warmProvider(['BTC', 'ETH', 'DOGE']);
     const calls = network.mock.calls.length;
     for (const [name, base] of [['比特币', 'BTC'], ['以太坊', 'ETH'], ['狗狗币', 'DOGE']]) {
@@ -287,11 +284,13 @@ describe('Gate普通USDT现货目录和身份', () => {
     expect(network).toHaveBeenCalledTimes(calls);
     vi.setSystemTime(NOW + 600_001);
     catalog = [];
-    expect((await api.searchCryptoPortfolio('比特币')).results).toEqual([unavailableMetadata('BTC')]);
+    expect((await api.searchCryptoPortfolio('比特币')).results).toEqual([
+      expect.objectContaining({ symbol: symbol('BTC'), latestPrice: 100, source: 'Gate.io', available: true }),
+    ]);
     expect(network).toHaveBeenCalledTimes(calls);
-    expect(await api.fetchCryptoPortfolioQuotes([symbol('BTC')])).toEqual({});
+    expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')]).toMatchObject({ price: 100, stale: true });
     expect(await api.fetchCryptoPortfolioCloseQuotes([symbol('BTC')], '2026-11-15')).toEqual({});
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ price: 100, stale: true });
   });
 
   it('排除USDT本身、非normal、非活动、杠杆、错pair和未来上市；B2不误拦', async () => {
@@ -318,20 +317,22 @@ describe('Gate普通USDT现货目录和身份', () => {
     expect((await api.searchCryptoPortfolio('USDT')).results.every((row) => row.symbol !== symbol('USDT'))).toBe(true);
   });
 
-  it('目录缓存single-flight，TTL后重读；失败时只在有限宽限期内重试，不复活过期行情', async () => {
+  it('目录缓存single-flight，TTL后重读；失败时只在有限宽限期内重试并沿用最近价', async () => {
     handler = (url) => [{ currency_pair: url.searchParams.get('currency_pair'), last: '123' }];
     const concurrent = await Promise.all(Array.from({ length: 12 }, () => api.searchCryptoPortfolio('BTC')));
     expect(concurrent[0].results[0].latestPrice).toBe(123);
     expect(network).toHaveBeenCalledTimes(3);
     vi.setSystemTime(NOW + 10 * 60_000 + 1);
     network.mockImplementation(async () => { throw new Error('offline'); });
-    expect((await api.searchCryptoPortfolio('BTC')).results).toEqual([unavailableMetadata('BTC')]);
-    expect(await api.fetchCryptoPortfolioQuotes([symbol('BTC')])).toEqual({});
+    expect((await api.searchCryptoPortfolio('BTC')).results).toEqual([
+      expect.objectContaining({ symbol: symbol('BTC'), latestPrice: 123, source: 'Gate.io', available: true }),
+    ]);
+    expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')]).toMatchObject({ price: 123, stale: true });
     expect(await api.fetchCryptoPortfolioCloseQuotes([symbol('BTC')], '2026-11-15')).toEqual({});
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
-    // 两家目录失败各重试一次；宽限期内仍可用已验证身份尝试新报价，但不能返回旧价。
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ price: 123, stale: true });
+    // 两家目录失败各重试一次；宽限期内仍可用已验证身份尝试新报价，失败则沿用最近价。
     expect(directoryCalls()).toHaveLength(4);
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ price: 123, stale: true });
     vi.setSystemTime(NOW + 10 * 60_000 + 16_000);
     network.mockImplementation(async (input) => {
       const url = new URL(input);
@@ -353,13 +354,13 @@ describe('Gate普通USDT现货目录和身份', () => {
     expect(network).toHaveBeenCalledTimes(2);
   });
 
-  it('目录更新下架或预设下架时间到达后不得返回缓存', async () => {
+  it('目录更新下架或预设下架时间到达后仍可沿用最近价，但不再请求新价', async () => {
     catalog = [pair('BTC', { delisting_time: NOW / 1000 + 10 })];
     await warmProvider(['BTC']);
     expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')].price).toBe(100);
     vi.setSystemTime(NOW + 10_000);
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
-    expect(await api.fetchCryptoPortfolioQuotes([symbol('BTC')])).toEqual({});
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ price: 100, stale: true });
+    expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')]).toMatchObject({ price: 100, stale: true });
     expect(tickerCalls()).toHaveLength(1);
   });
 });
@@ -448,7 +449,7 @@ describe('静态可搜不等于可报价或可保存', () => {
     network.mockImplementation(async (_input: string, options: { signal: AbortSignal }) => new Promise((_, reject) => {
       options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
     }));
-    expect((await api.searchCryptoPortfolio('*')).results).toHaveLength(216);
+    expect((await api.searchCryptoPortfolio('*')).results).toHaveLength(217);
     expect((await api.searchCryptoPortfolio('比特币')).results).toEqual([unavailableMetadata('BTC')]);
     expect(network).not.toHaveBeenCalled();
     const pending = api.searchCryptoPortfolio('BTC');
@@ -555,13 +556,13 @@ describe('正数现货与有界按需缓存', () => {
     vi.setSystemTime(NOW + 2_500);
     expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))!.updatedAt).toBe(new Date(NOW).toISOString());
     handler = () => { throw new Error('offline'); };
-    expect(await api.fetchCryptoPortfolioQuotes([symbol('BTC')])).toEqual({});
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
+    expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')]).toMatchObject({ price: 9, stale: true });
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ price: 9, stale: true });
     expect(provider.peekUnifiedCryptoSpotQuote('BTC')).toBeNull();
     const calls = network.mock.calls.length;
     expect(tickerCalls()).toHaveLength(2);
     vi.setSystemTime(NOW + 4_999);
-    expect(await api.fetchCryptoPortfolioQuotes([symbol('BTC')])).toEqual({});
+    expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')]).toMatchObject({ price: 9, stale: true });
     expect(network).toHaveBeenCalledTimes(calls);
     vi.setSystemTime(NOW + 5_000);
     handler = () => [{ currency_pair: 'BTC_USDT', last: '10' }];
@@ -578,7 +579,7 @@ describe('正数现货与有界按需缓存', () => {
     vi.setSystemTime(NOW + 120_000);
     expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))?.updatedAt).toBe(new Date(NOW).toISOString());
     vi.setSystemTime(NOW + 120_001);
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ price: 9, stale: true });
     expect(provider.peekUnifiedCryptoSpotQuote('BTC')).toBeNull();
     expect(network).toHaveBeenCalledTimes(calls);
     expect(vi.getTimerCount()).toBe(0);
@@ -593,7 +594,7 @@ describe('正数现货与有界按需缓存', () => {
       price: 11, source: 'HTX', updatedAt: new Date(midnight - 1_000).toISOString(), priceDate: '2026-11-15',
     });
     vi.setSystemTime(midnight + 119_001);
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ price: 11, source: 'HTX', stale: true });
     expect(priceCalls()).toHaveLength(1);
   });
 
@@ -631,7 +632,7 @@ describe('正数现货与有界按需缓存', () => {
     expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')].priceDate).toBe('2026-11-16');
   });
 
-  it('2200币live目录不污染静态模糊搜索，前20不发HTTP；每次/全局最多216 flights、HTTP最多8并发', async () => {
+  it('2200币live目录不污染静态模糊搜索，前20不发HTTP；每次/全局最多217 flights、HTTP最多8并发', async () => {
     catalog = [...AI_WALLET_CRYPTO_MARKET_ASSETS.map(base => pair(base, { base_name: 'Catalog token' })),
       ...Array.from({ length: 2200 }, (_, i) => pair(`COIN${i}`, { base_name: 'Catalog token' }))];
     let active = 0; let peak = 0;
@@ -654,30 +655,30 @@ describe('正数现货与有界按需缓存', () => {
     expect(network).not.toHaveBeenCalled();
     expect(priceCalls()).toHaveLength(0);
     const first = api.fetchCryptoPortfolioQuotes(Array.from({ length: 2200 }, (_, i) => symbol(`COIN${i}`)));
-    await vi.waitFor(() => expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ quoteFlights: 216, activeRequests: 8, pendingRequests: 208 }));
-    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 8, pendingRequests: 208,
-      limits: { maxCodes: 216, maxConcurrentRequests: 8, maxPendingRequests: 216 } });
-    const same = provider.getUnifiedCryptoSpotQuotes(Array.from({ length: 216 }, (_, i) => `COIN${i}`), { force: true });
-    const overflow = await api.fetchCryptoPortfolioQuotes(Array.from({ length: 216 }, (_, i) => symbol(`COIN${i + 216}`)));
+    await vi.waitFor(() => expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ quoteFlights: 217, activeRequests: 8, pendingRequests: 209 }));
+    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 8, pendingRequests: 209,
+      limits: { maxCodes: 217, maxConcurrentRequests: 8, maxPendingRequests: 217 } });
+    const same = provider.getUnifiedCryptoSpotQuotes(Array.from({ length: 217 }, (_, i) => `COIN${i}`), { force: true });
+    const overflow = await api.fetchCryptoPortfolioQuotes(Array.from({ length: 217 }, (_, i) => symbol(`COIN${i + 217}`)));
     expect(overflow).toEqual({}); // Shared flight bound cannot be bypassed by another caller.
     waiting.resolve(null);
-    expect(Object.keys(await first)).toHaveLength(216);
-    expect(Object.keys(await same)).toHaveLength(216);
+    expect(Object.keys(await first)).toHaveLength(217);
+    expect(Object.keys(await same)).toHaveLength(217);
     expect(peak).toBe(8);
-    expect(tickerCalls()).toHaveLength(216);
+    expect(tickerCalls()).toHaveLength(217);
     expect(provider.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ quoteFlights: 0, activeRequests: 0, pendingRequests: 0 });
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('新增币shared缓存最多216项，超容量淘汰最老项', async () => {
+  it('新增币shared缓存最多217项，超容量淘汰最老项', async () => {
     catalog = Array.from({ length: 300 }, (_, i) => pair(`Z${i}`));
     handler = (url) => [{ currency_pair: url.searchParams.get('currency_pair'), last: '4' }];
     for (let i = 0; i < 300; i += 100) await api.fetchCryptoPortfolioQuotes(Array.from({ length: 100 }, (_, j) => symbol(`Z${i + j}`)));
     expect(api.getCachedCryptoPortfolioQuote(symbol('Z0'))).toBeNull();
-    expect(api.getCachedCryptoPortfolioQuote(symbol('Z83'))).toBeNull();
-    expect(api.getCachedCryptoPortfolioQuote(symbol('Z84'))!.price).toBe(4);
+    expect(api.getCachedCryptoPortfolioQuote(symbol('Z82'))).toBeNull();
+    expect(api.getCachedCryptoPortfolioQuote(symbol('Z83'))!.price).toBe(4);
     expect(api.getCachedCryptoPortfolioQuote(symbol('Z299'))!.price).toBe(4);
-    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus().cachedQuotes).toBe(216);
+    expect(provider.getUnifiedCryptoSpotQuoteCacheStatus().cachedQuotes).toBe(217);
     expect(tickerCalls()).toHaveLength(300);
   });
 });
@@ -805,7 +806,6 @@ describe('官方HTX目录备用与供应商资格容错', () => {
         .toMatchObject({ price: 66, source: 'crypto_close_htx_1505', priceDate: '2026-11-15', cutoffAt: '2026-11-15T07:05:00.000Z' });
     }
     expect(network.mock.calls.filter(([url]) => String(url).includes('gateio'))).toHaveLength(1);
-    expect(scanner.getLatestPrice).not.toHaveBeenCalled();
   });
 
   it('HTX目录失败不影响Gate38币和广搜，Gate报价仍优先', async () => {
@@ -816,7 +816,7 @@ describe('官方HTX目录备用与供应商资格容错', () => {
       if (url.hostname === 'api.huobi.pro') throw new Error('HTX offline');
       return response([{ currency_pair: url.searchParams.get('currency_pair'), last: '88' }]);
     });
-    expect((await api.searchCryptoPortfolio('*')).results).toHaveLength(216);
+    expect((await api.searchCryptoPortfolio('*')).results).toHaveLength(217);
     expect((await api.searchCryptoPortfolio('Filecoin')).results[0]).toMatchObject({ latestPrice: null, source: null, available: false });
     expect(network).not.toHaveBeenCalled();
     expect(tickerCalls()).toHaveLength(0);
@@ -889,12 +889,12 @@ describe('官方HTX目录备用与供应商资格容错', () => {
     handler = url => url.hostname === 'api.gateio.ws' ? [{ currency_pair: 'BTC_USDT', last: '88' }] : htxTick('BTC');
     expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')].source).toBe('Gate.io');
     vi.setSystemTime(NOW + 10_000);
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ source: 'Gate.io', stale: true });
     expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')].source).toBe('HTX');
     expect(tickerCalls()).toHaveLength(1);
   });
 
-  it('目录刷新失去HTX资格后不复用HTX scanner、实时缓存或24小时历史缓存', async () => {
+  it('目录刷新失去HTX资格后不再取新价，但保留最近一次成功价供展示', async () => {
     catalog = []; htxCatalog = [htxPair('BTC')];
     handler = url => url.pathname.endsWith('/kline') ? htxClose('BTC') : htxTick('BTC');
     const before = (await api.fetchCryptoPortfolioCloseQuotes([symbol('BTC')], '2026-11-15'))[symbol('BTC')];
@@ -904,9 +904,9 @@ describe('官方HTX目录备用与供应商资格容错', () => {
     catalog = [pair('BTC')]; htxCatalog = [htxPair('BTC', { state: 'offline' })];
     freshScanner('BTC', 999, 'HTX', Date.now());
     handler = url => url.hostname === 'api.gateio.ws' ? [] : htxClose('BTC');
-    expect(await api.fetchCryptoPortfolioQuotes([symbol('BTC')])).toEqual({});
+    expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')]).toMatchObject({ price: 77, stale: true });
     expect(await api.fetchCryptoPortfolioCloseQuotes([symbol('BTC')], '2026-11-15')).toEqual({});
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ source: 'HTX', stale: true });
   });
 
   it('两家目录畸形或失败返回缺项，退避有界，不能用钱包或scanner证明可交易', async () => {
@@ -974,11 +974,11 @@ describe('官方HTX目录备用与供应商资格容错', () => {
     }));
     const pending = api.fetchCryptoPortfolioQuotes([symbol('BTC')]);
     await vi.advanceTimersByTimeAsync(6_000);
-    expect(await pending).toEqual({});
-    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
+    expect((await pending)[symbol('BTC')]).toMatchObject({ price: 88, stale: true });
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toMatchObject({ price: 88, stale: true });
     const calls = network.mock.calls.length;
     await vi.advanceTimersByTimeAsync(2_499);
-    expect(await api.fetchCryptoPortfolioQuotes([symbol('BTC')])).toEqual({});
+    expect((await api.fetchCryptoPortfolioQuotes([symbol('BTC')]))[symbol('BTC')]).toMatchObject({ price: 88, stale: true });
     expect(network).toHaveBeenCalledTimes(calls);
     expect(before.updatedAt).toBe(new Date(NOW).toISOString());
     expect(provider.getUnifiedCryptoSpotQuoteHealth('BTC')).toMatchObject({ stale: true, lastSuccessAt: before.updatedAt, consecutiveFailures: 1 });

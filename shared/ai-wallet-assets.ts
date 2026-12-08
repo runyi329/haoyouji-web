@@ -10,7 +10,7 @@ import { CRYPTO_ASSET_CODES, CRYPTO_ASSET_NAMES, type CryptoAssetCode } from "./
  */
 export const AI_WALLET_FUNDING_ASSETS = ["CNY", "USDT"] as const;
 
-/** 独立钱包数字资产的唯一共享 tuple；216 币不会因目录展开而自动请求报价。 */
+/** 独立钱包数字资产的唯一共享 tuple；目录展开不会自动请求报价。 */
 export const AI_WALLET_CRYPTO_MARKET_ASSETS = CRYPTO_ASSET_CODES;
 
 /**
@@ -115,6 +115,7 @@ export const AI_WALLET_ASSET_COLORS: Record<AiWalletAsset, string> = {
   AAVE: "#B6509E", SUI: "#4DA2FF", ONDO: "#1A1A2E", ASTER: "#00D4AA", LDO: "#F68B1E", ENA: "#00C4B4",
   ARKM: "#FF6B00", UNI: "#FF007A", SEI: "#9C1FFF", PLUME: "#7B5EA7", ADA: "#0033AD", ZRO: "#111111", WLD: "#111111",
   LINK: "#2A5ADA", POL: "#8247E5", CRV: "#406C9A", PEPE: "#479F53", B2: "#F59E0B", BTY: "#F3BA2F",
+  VBT: "#B89050",
   MSTR: "#F7931A", COIN: "#1652F0", AAOI: "#6D28D9", HOOD: "#00C805", SLV: "#8B95A5",
   TSLA: "#CC0000", NVDA: "#76B900", AAPL: "#555555", MSFT: "#00A4EF", GOOGL: "#4285F4",
   META: "#0866FF", AMZN: "#FF9900", SPY: "#1A56DB", QQQ: "#7C3AED", NFLX: "#E50914",

@@ -184,6 +184,8 @@ function allocationHarness() {
     setSavingStockLots: vi.fn(), discardStockLotDrafts: vi.fn(), finishStockLotEditing: vi.fn(), startStockLotEditing: vi.fn(), toggleStockLotExpanded: vi.fn(), saveStockTagVisibility: vi.fn(),
     refetchStockParticipationMatrix: vi.fn(), onStockAllocationSaved: vi.fn(),
     renderLedger37AiBadge: () => null, // 原数字币回归保持全局AI关闭，不改变报价、币数量或份额行为。
+    isLedger37AiReadonlyView: () => false,
+    StockParticipationTransfer: () => null,
   };
   for (const key of ['Switch', 'Eye', 'EyeOff', 'Minus', 'Plus', 'X', 'ChevronDown', 'Save']) scope[key] = key;
   scope.setStockParticipationDraft = vi.fn((key, patch, fallback) => { scope.stockParticipationDrafts[key] = { ...(scope.stockParticipationDrafts[key] ?? fallback), ...patch }; });
@@ -230,7 +232,7 @@ describe('37号CRYPTO现货前端（完全离线）', () => {
     })));
     h.button('数字币·USDT').props.onClick(); h.render();
     expect(h.catalogItems().map(node => node.props.value)).toEqual([...assetCatalog.CRYPTO_ASSET_CODES]);
-    expect(h.catalogItems()).toHaveLength(216);
+    expect(h.catalogItems()).toHaveLength(217);
     for (const [query, base] of [['比特元', 'BTY'], ['filecoin', 'FIL'], ['Vaulta', 'A']]) {
       h.input('如 BTC、ETH、比特币（仅USDT现货）').props.onChange({ target: { value: query } }); h.render();
       expect(h.suggestion(`CRYPTO:${base}-USDT`)).toBeTruthy();
@@ -317,12 +319,12 @@ describe('37号CRYPTO现货前端（完全离线）', () => {
     h.unmount(); expect(h.timers.size).toBe(0);
     expect(h.add.mutate).not.toHaveBeenCalled(); expect(h.update.mutate).not.toHaveBeenCalled();
   });
-  it('真实需求Hook拒绝缺价、陈旧、错币、无穷、非正及未来采样，不能补成0或目录旧价', () => {
+  it('真实需求Hook沿用最近成功价，拒绝缺价、过期新鲜价、错币、无穷、非正及未来采样', () => {
     const h = tradeHarness(); h.button('数字币·USDT').props.onClick(); h.chooseCatalog(symbol);
     const fresh = { price: 100, currency: 'USDT', source: 'gate', updatedAt: new Date().toISOString(), stale: false };
     for (const patch of [
       { price: null }, { price: 0 }, { price: -1 }, { price: NaN }, { price: Infinity }, { price: '100' },
-      { stale: true }, { stale: undefined }, { currency: 'USD' }, { updatedAt: null }, { updatedAt: 'invalid' },
+      { currency: 'USD' }, { updatedAt: null }, { updatedAt: 'invalid' },
       { updatedAt: new Date(Date.now() - 120_001).toISOString() }, { updatedAt: new Date(Date.now() + 60_000).toISOString() },
     ]) {
       h.setSpotQuotes('BTC', { BTC: { ...fresh, ...patch } }); h.render();
@@ -335,7 +337,7 @@ describe('37号CRYPTO现货前端（完全离线）', () => {
     h.setSpotQuotes('BTC', { BTC: fresh }); h.render(); expect(h.input('0.00').props.value).toBe('100');
     h.setSpotQuotes('BTC', { BTC: { ...fresh, stale: true } }); h.render();
     expect(h.input('0.00').props.value).toBe('100');
-    expect(text(h.render())).toContain('参考价暂不可用'); expect(text(h.render())).not.toContain('当前参考 USDT 100.00');
+    expect(text(h.render())).toContain('当前参考 USDT 100.00'); expect(text(h.render())).not.toContain('参考价暂不可用');
   });
   it('等待BTC报价时切换美股，晚报价不能恢复币种或覆盖美股手输价', () => {
     const h = tradeHarness(); h.setSelectionQuote('BTC', [], true);

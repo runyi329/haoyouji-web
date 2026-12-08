@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isCryptoPortfolioSymbol } from '../shared/portfolio-instruments';
+import { VBT_DEX_SOURCE } from '../shared/crypto-dex-assets';
 
 // 只提取实时数字币报价函数，避免导入数据库/扫描器入口；验证展示直连兜底与
 // 交易核验默认路径的边界，防止一次共享目录悬挂再次让 R1 整页缺价。
@@ -38,8 +39,9 @@ function setup() {
   const cached = vi.fn(() => null as any);
   const factory = new Function('isCryptoPortfolioSymbol', 'getCachedCryptoPortfolioQuote',
     'fetchCryptoPortfolioQuotes', 'fetchDirectCryptoPortfolioQuotes',
+    'VBT_ASSET_CODE', 'VBT_DEX_SOURCE', 'VBT_LIVE_QUOTE_TTL_MS',
     `${javascript}\nreturn { getLiveCryptoQuotes, liveCryptoQuoteFlights };`);
-  const core = factory(isCryptoPortfolioSymbol, cached, shared, direct);
+  const core = factory(isCryptoPortfolioSymbol, cached, shared, direct, 'VBT', VBT_DEX_SOURCE, 30_000);
   return { core, shared, direct, cached };
 }
 
@@ -56,8 +58,8 @@ describe('R1 live crypto display fallback', () => {
     direct.mockResolvedValue({ [BTC]: spot });
     const quotes = await core.getLiveCryptoQuotes([BTC], { directFallback: true });
     expect(quotes[BTC]).toMatchObject({ price: 110, providerSource: 'Gate.io' });
-    expect(direct).toHaveBeenCalledWith([BTC]);
-    expect(shared).toHaveBeenCalledWith([BTC]);
+    expect(direct).toHaveBeenCalledWith([BTC], { allowStale: true });
+    expect(shared).toHaveBeenCalledWith([BTC], { allowStale: true });
   });
 
   it('直连与共享批次都悬挂时，展示最多等待2.3秒加0.3秒尾部窗口', async () => {

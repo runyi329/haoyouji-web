@@ -199,6 +199,26 @@ async function migrateUnifiedCryptoCatalogVisibility(conn: any): Promise<void> {
     }
     await conn.execute('INSERT IGNORE INTO ai_wallet_profile_migrations (migration_key) VALUES (?)', [migrationKey]);
   }
+  // VBT 是 2026-12-08 新增的 BNB Chain 资产；旧迁移已执行过，必须用独立 key
+  // 再补一次 37 号账本可见性，不能重写管理员其他资产开关。
+  const vbtMigrationKey = 'unified_crypto_catalog_vbt_20261208_ledger_37';
+  const [vbtApplied] = await conn.execute('SELECT migration_key FROM ai_wallet_profile_migrations WHERE migration_key = ? LIMIT 1', [vbtMigrationKey]);
+  if (!vbtApplied?.[0]) {
+    const [rows] = await conn.execute('SELECT id, visible_assets, CAST(updated_at AS CHAR) AS last_update FROM ai_wallet_project_profiles WHERE target_key = ? LIMIT 1', ['ledger:37']);
+    const row = rows?.[0];
+    if (row) {
+      const current = sanitizeAssets(row.visible_assets);
+      const expanded = expandCryptoCatalogProfileAssets('ledger:37', current);
+      if (expanded.length > current.length) {
+        const [result] = await conn.execute('UPDATE ai_wallet_project_profiles SET visible_assets = ?, updated_at = NOW() WHERE id = ? AND updated_at = ?', [JSON.stringify(expanded), Number(row.id), row.last_update]);
+        if (result?.affectedRows) {
+          await conn.execute('INSERT IGNORE INTO ai_wallet_profile_migrations (migration_key) VALUES (?)', [vbtMigrationKey]);
+        }
+      } else {
+        await conn.execute('INSERT IGNORE INTO ai_wallet_profile_migrations (migration_key) VALUES (?)', [vbtMigrationKey]);
+      }
+    }
+  }
 }
 
 async function ensureWalletProjectProfileTable(): Promise<void> {

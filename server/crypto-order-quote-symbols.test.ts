@@ -20,22 +20,23 @@ describe('actual order demand, not the whole catalog', () => {
 });
 
 describe('one-time profile expansion candidates', () => {
-  it.each(['ledger:37','ledger:52'])('adds new182 once to %s preserving old hidden coins', target => {
+  it.each(['ledger:37','ledger:52'])('adds new183 once to %s preserving old hidden coins', target => {
     const expanded = expandCryptoCatalogProfileAssets(target, ['CNY','USDT','BTC']);
     expect(expanded).toContain('FIL');
     expect(expanded).toContain('INJ');
+    expect(expanded).toContain('VBT');
     expect(expanded).not.toContain('ETH');
     expect(expanded).not.toContain('BTY');
-    expect(expanded).toHaveLength(185);
+    expect(expanded).toHaveLength(186);
     expect(expandCryptoCatalogProfileAssets(target, expanded)).toEqual(expanded);
   });
   it('does not expand unrelated merchant or funding-only projects', () => {
     expect(expandCryptoCatalogProfileAssets('version:proj_hzxm2t',['CNY','USDT','BTC'])).toEqual(['CNY','USDT','BTC']);
     expect(expandCryptoCatalogProfileAssets('ledger:52',['CNY','USDT'])).toEqual(['CNY','USDT']);
   });
-  it('full existing crypto becomes exactly216 without new stable/gold assets', () => {
+  it('full existing crypto becomes exactly217 without new stable/gold assets', () => {
     const expanded=expandCryptoCatalogProfileAssets('ledger:52',CRYPTO_ASSET_CODES);
-    expect(expanded).toHaveLength(216);
+    expect(expanded).toHaveLength(217);
     for(const code of ['USDC','USD1','RLUSD','USDS','XAUT','PAXG'])expect(expanded).not.toContain(code);
   });
 });

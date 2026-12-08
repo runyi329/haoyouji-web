@@ -51,12 +51,12 @@ describe('crypto quote demand normalization / exact quantity', () => {
       expect(() => cryptoDemandDecimalIsNonzero(value)).toThrow();
     }
   });
-  it('import is pure, starts with precisely legacy39, and the cap follows catalog216', () => {
+  it('import is pure, starts with precisely legacy39, and the cap follows catalog217', () => {
     expect(getActiveCryptoQuoteSymbols()).toHaveLength(39);
     expect(getActiveCryptoQuoteSymbols()).not.toContain('FIL');
     expect(getCryptoQuoteDemandDiagnostics().lastAttemptAt).toBeNull();
-    expect(CRYPTO_ASSET_CODES).toHaveLength(216);
-    expect(MAX_ACTIVE_CRYPTO_QUOTE_SYMBOLS).toBe(216);
+    expect(CRYPTO_ASSET_CODES).toHaveLength(217);
+    expect(MAX_ACTIVE_CRYPTO_QUOTE_SYMBOLS).toBe(217);
   });
 });
 

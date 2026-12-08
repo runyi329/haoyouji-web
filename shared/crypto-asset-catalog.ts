@@ -1,7 +1,8 @@
 /**
  * 钱包、37 / 52 数字币目录的唯一静态来源；目录成员不等于报价请求清单。
  *
- * 保留原钱包 34 币（含 BTY），补齐已有主目录 5 币，再附加 177 种普通数字币。
+ * 保留原钱包 34 币（含 BTY），补齐已有主目录 5 币，附加 177 种普通数字币，
+ * 再于 2026-12-08 追加 BNB Chain 的 VBT（威比特）。
  * 附加名单及名称来自 2026-11-27 的离线目录比对 result.json：
  * ordinaryNewAcrossMainDirectories 与 rows[].nameFromGate。该日期仅是资料来源日期，
  * 不保证当前交易对、价格、充提网络或商城支付可用；报价须按实际需求另行获取。
@@ -45,6 +46,8 @@ export const CRYPTO_ASSET_CODES = [
   ...LEGACY_WALLET_CRYPTO_ASSET_CODES,
   ...CRYPTO_EXISTING_MAIN_ADDITIONS,
   ...CRYPTO_CATALOG_ADDITIONS_20261127,
+  // BNB Chain 上的 Vebit Token；不在 Gate/HTX，由链上 PancakeSwap V2 单独报价。
+  "VBT",
 ] as const;
 export type CryptoAssetCode = (typeof CRYPTO_ASSET_CODES)[number];
 
@@ -266,6 +269,7 @@ export const CRYPTO_ASSET_NAMES: Record<CryptoAssetCode, string> = {
   ZIL: "Zilliqa",
   ZK: "zkSync",
   ZRX: "0xProject",
+  VBT: "威比特",
 };
 
 const cryptoAssetCodeSet: ReadonlySet<string> = new Set(CRYPTO_ASSET_CODES);

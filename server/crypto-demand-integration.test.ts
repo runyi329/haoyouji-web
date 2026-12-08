@@ -23,11 +23,11 @@ afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();vi.restoreAllMocks()});
 const tickers=()=>net.mock.calls.filter(([url])=>String(url).includes('/tickers'));
 
 describe('shared demand integration without DB or scanner startup',()=>{
- it('opening directory does not fetch216 or create balances; importing starts no timer',async()=>{
+ it('opening directory does not fetch217 or create balances; importing starts no timer',async()=>{
   expect(net).not.toHaveBeenCalled();expect(vi.getTimerCount()).toBe(0);
   const list=await portfolio.searchCryptoPortfolio('*');
   expect(list.results.map(x=>x.symbol)).toContain('CRYPTO:FIL-USDT');
-  expect(list.results).toHaveLength(216);
+  expect(list.results).toHaveLength(217);
   expect(tickers()).toHaveLength(0);expect(net).not.toHaveBeenCalled();
  });
  it('wallet+37+52 simultaneous selection joins one FIL ticker and identical sampling',async()=>{
@@ -46,8 +46,8 @@ describe('shared demand integration without DB or scanner startup',()=>{
   await scanner.ensureCryptoSpotPrices(['FIL']);const sample=new Date(NOW).toISOString();
   vi.setSystemTime(NOW+1000);expect(scanner.getAllLatestPrices().FIL.updatedAt).toBe(sample);expect(tickers()).toHaveLength(1);
   vi.setSystemTime(NOW+2600);fail=true;await scanner.ensureCryptoSpotPrices(['FIL']);
-  expect(scanner.getLatestPrice('FIL')).toBeNull();expect(scanner.getAllLatestPrices().FIL).toBeUndefined();
-  expect(portfolio.getCachedCryptoPortfolioQuote('CRYPTO:FIL-USDT')).toBeNull();
+  expect(scanner.getLatestPrice('FIL')).toBe(2.5);expect(scanner.getAllLatestPrices().FIL.price).toBe(2.5);
+  expect(portfolio.getCachedCryptoPortfolioQuote('CRYPTO:FIL-USDT')).toMatchObject({ price: 2.5, stale: true });
   const health=scanner.getMarketPriceHealth().FIL;expect(health.stale).toBe(true);expect(health.lastSuccessAt).toBe(sample);
   expect(net.mock.calls.every(([url])=>!/okx|futures|binance/i.test(String(url)))).toBe(true);
  });
@@ -55,8 +55,8 @@ describe('shared demand integration without DB or scanner startup',()=>{
   await scanner.ensureCryptoSpotPrices(['FIL']);
   for(const code of ['ETH_PERP','USDT','AAPL','NOTCOIN'])expect(provider.peekUnifiedCryptoSpotQuote(code)).toBeNull();
   expect(tickers().map(([url])=>new URL(url as string).searchParams.get('currency_pair'))).toEqual(['FIL_USDT']);
-  vi.setSystemTime(NOW+120001);expect(scanner.getLatestPrice('FIL')).toBeNull();
-  expect(scanner.getAllLatestPrices().FIL).toBeUndefined();expect(tickers()).toHaveLength(1);
+  vi.setSystemTime(NOW+120001);expect(scanner.getLatestPrice('FIL')).toBe(2.5);
+  expect(scanner.getAllLatestPrices().FIL.price).toBe(2.5);expect(tickers()).toHaveLength(1);
  });
 });
 
@@ -75,7 +75,7 @@ describe('legacy OKX spot fallback uses verified exchange sampling only',()=>{
   vi.setSystemTime(NOW+3100);
   net.mockImplementation(async()=>({ok:true,json:async()=>({code:'0',data:[{instId:'BTC-USDT',last:'100',ts:'0'}]})}));
   await scanner.ensureCryptoSpotPrices(['BTC']);
-  expect(scanner.getLatestPrice('BTC')).toBeNull();
+  expect(scanner.getLatestPrice('BTC')).toBe(100);
   expect(scanner.getMarketPriceHealth().BTC.lastSuccessAt).toBe(new Date(NOW-60000).toISOString());
  });
  it.each([

@@ -1,3 +1,7 @@
+import fs from 'fs';
+import path from 'path';
+import { CRYPTO_ASSET_CODES } from '../shared/crypto-asset-catalog';
+
 /**
  * Unified demand-only crypto USDT spot quotes. No DB/scanner/security parser imports,
  * startup I/O, interval, aliases, historical prices, swaps or mark prices.
@@ -13,6 +17,8 @@ export type UnifiedCryptoSpotQuote = {
   source: 'Gate.io' | 'HTX';
   /** Gate: actual successful HTTP receipt; HTX: validated response ts, never restamped. */
   updatedAt: string;
+  /** 刷新失败时沿用的最近一次成功价；仅供展示/估值，不能当作结算或成交证据。 */
+  stale?: boolean;
   /** Ticker rolling-24h statistics; todayOpen is the ticker-implied 24h open, not day K. */
   patch?: { todayOpen?: number; changePercent?: number; high24h?: number; low24h?: number;
     volume24h?: number; quoteVolume24h?: number };
@@ -67,14 +73,73 @@ const HTX_MAX_AGE_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 3_000;
 // 全量身份目录实测约4.5秒，冷启动预算独立于单币行情；每源仍single-flight。
 const DIRECTORY_TIMEOUT_MS = 12_000;
-const MAX_CODES = 216;
+const MAX_CODES = CRYPTO_ASSET_CODES.length;
 const MAX_CONCURRENT_REQUESTS = 8;
-const MAX_PENDING_REQUESTS = 216;
+const MAX_PENDING_REQUESTS = CRYPTO_ASSET_CODES.length;
 const newDirectory = (): SourceDirectory => ({ rows: new Map(), expiresAt: 0, graceUntil: 0,
   retryAt: 0, updatedAt: null, lastError: null, flight: null });
 const gateDirectory = newDirectory();
 const htxDirectory = newDirectory();
 const quoteCache = new Map<string, CachedQuote>();
+// 最近一次成功价的落盘副本只服务展示/估值兜底：进程重启或某个站点临时不可达时，
+// 仍能返回上一次经过目录校验的真实报价，绝不在结算或成交核验中冒充新鲜价。
+const PERSISTED_QUOTE_FILE = path.join(process.cwd(), 'crypto-spot-quote-cache.json');
+const PERSISTED_QUOTES_ENABLED = process.env.NODE_ENV !== 'test' && !process.env.VITEST;
+const catalogCodes = new Set<string>(CRYPTO_ASSET_CODES);
+let persistedQuotes: Map<string, UnifiedCryptoSpotQuote> | null = null;
+let persistedQuoteSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function loadPersistedQuotes(): Map<string, UnifiedCryptoSpotQuote> {
+  if (persistedQuotes) return persistedQuotes;
+  persistedQuotes = new Map();
+  if (!PERSISTED_QUOTES_ENABLED) return persistedQuotes;
+  try {
+    const raw = JSON.parse(fs.readFileSync(PERSISTED_QUOTE_FILE, 'utf8')) as Record<string, unknown>;
+    for (const [code, value] of Object.entries(raw)) {
+      const quote = value as Partial<UnifiedCryptoSpotQuote>;
+      if (!catalogCodes.has(code) || quote?.code !== code || quote?.currency !== 'USDT'
+        || (quote?.source !== 'Gate.io' && quote?.source !== 'HTX')
+        || !Number.isFinite(quote?.price) || Number(quote.price) <= 0
+        || typeof quote?.updatedAt !== 'string' || !Number.isFinite(Date.parse(quote.updatedAt))
+        || Date.parse(quote.updatedAt) > Date.now()) continue;
+      persistedQuotes.set(code, { code, price: Number(quote.price), currency: 'USDT',
+        source: quote.source, updatedAt: quote.updatedAt,
+        ...(quote.patch && typeof quote.patch === 'object' ? { patch: { ...quote.patch } } : {}) });
+    }
+  } catch { /* 缺失或损坏的缓存按无缓存处理，下一次成功报价会重新落盘 */ }
+  return persistedQuotes;
+}
+
+function schedulePersistedQuoteSave() {
+  if (!PERSISTED_QUOTES_ENABLED || persistedQuoteSaveTimer) return;
+  persistedQuoteSaveTimer = setTimeout(() => {
+    persistedQuoteSaveTimer = null;
+    try {
+      const rows = Object.fromEntries(Array.from(loadPersistedQuotes().entries()));
+      fs.writeFileSync(PERSISTED_QUOTE_FILE, JSON.stringify(rows, null, 2), 'utf8');
+    } catch { /* 磁盘不可写时仅失去跨重启兜底，不影响当前内存报价 */ }
+  }, 500);
+}
+
+function rememberPersistedQuote(quote: UnifiedCryptoSpotQuote) {
+  if (!PERSISTED_QUOTES_ENABLED || !catalogCodes.has(quote.code)) return;
+  loadPersistedQuotes().set(quote.code, { ...copyQuote(quote), stale: undefined });
+  schedulePersistedQuoteSave();
+}
+
+function peekPersistedQuote(base: string): UnifiedCryptoSpotQuote | null {
+  const code = baseCode(base);
+  if (!code) return null;
+  const quote = loadPersistedQuotes().get(code);
+  if (!quote || !Number.isFinite(quote.price) || quote.price <= 0) return null;
+  const observedAt = Date.parse(quote.updatedAt);
+  if (!Number.isFinite(observedAt) || observedAt > Date.now()) return null;
+  return copyQuote({ ...quote, stale: true });
+}
+
+function staleQuoteOrPersisted(base: string): UnifiedCryptoSpotQuote | null {
+  return peekUnifiedCryptoSpotQuoteAllowStale(base) ?? peekPersistedQuote(base);
+}
 const quoteMisses = new Map<string, number>();
 const quoteFlights = new Map<string, Promise<UnifiedCryptoSpotQuote | null>>();
 const health = new Map<string, AttemptHealth>();
@@ -237,9 +302,8 @@ function refreshDirectory(state: SourceDirectory, source: UnifiedCryptoSpotQuote
 async function ensureDirectories(): Promise<void> {
   // Separate TTL/retry/flight per source: one failure never invalidates the other.
   await Promise.all([refreshDirectory(gateDirectory, 'Gate.io'), refreshDirectory(htxDirectory, 'HTX')]);
-  for (const [code, cached] of Array.from(quoteCache)) {
-    if (!eligibleInstrument(code, cached.quote.source)) quoteCache.delete(code);
-  }
+  // 目录刷新失败时保留历史成功报价，展示/估值可继续沿用；身份核验仍由
+  // eligibleInstrument 单独失败关闭，结算路径不会因为这份展示缓存而放行。
 }
 /** Live demands need one verified source, not completion of both full catalogues.
  * Directory enumeration/history still explicitly waits for the complete union.
@@ -292,13 +356,27 @@ export function peekUnifiedCryptoSpotQuote(base: string, options?: { maxAgeMs?: 
   const code = baseCode(base);
   if (!code) return null;
   const cached = quoteCache.get(code);
-  if (!cached || !eligibleInstrument(code, cached.quote.source)) return null;
+  if (!cached || cached.quote.stale || !eligibleInstrument(code, cached.quote.source)) return null;
   const requestedAge = options?.maxAgeMs ?? HTX_MAX_AGE_MS;
   if (!Number.isFinite(requestedAge) || requestedAge < 0) return null;
   const maxAge = Math.min(requestedAge, HTX_MAX_AGE_MS);
   const timestamp = Date.parse(cached.quote.updatedAt);
   if (!Number.isFinite(timestamp) || timestamp > Date.now() || Date.now() - timestamp > maxAge) return null;
   return copyQuote(cached.quote);
+}
+
+/**
+ * 展示/估值用的最近成功价：忽略报价年龄与目录宽限期，但仍只返回曾经通过
+ * 来源校验的真实缓存。刷新失败时不会清空它，也不会伪造更新时间。
+ */
+export function peekUnifiedCryptoSpotQuoteAllowStale(base: string): UnifiedCryptoSpotQuote | null {
+  const code = baseCode(base);
+  if (!code) return null;
+  const cached = quoteCache.get(code);
+  if (!cached || !Number.isFinite(cached.quote.price) || cached.quote.price <= 0) return null;
+  const observedAt = Date.parse(cached.quote.updatedAt);
+  if (!Number.isFinite(observedAt) || observedAt > Date.now()) return null;
+  return copyQuote({ ...cached.quote, stale: true });
 }
 function tickerPatch(row: JsonRow, source: UnifiedCryptoSpotQuote['source'], price: number): UnifiedCryptoSpotQuote['patch'] {
   const patch: NonNullable<UnifiedCryptoSpotQuote['patch']> = {};
@@ -368,7 +446,7 @@ async function fetchSpotQuote(code: string): Promise<{ quote: UnifiedCryptoSpotQ
   }
   return { quote: null, error: errors.join('; ') || 'no fresh active USDT spot directory evidence' };
 }
-function quoteFor(code: string, force: boolean): Promise<UnifiedCryptoSpotQuote | null> {
+function quoteFor(code: string, force: boolean, allowStale: boolean): Promise<UnifiedCryptoSpotQuote | null> {
   // Even force joins a prior attempt. Non-force also joins instead of serving an old
   // cached price while a forced refresh is pending.
   const flight = quoteFlights.get(code);
@@ -376,9 +454,13 @@ function quoteFor(code: string, force: boolean): Promise<UnifiedCryptoSpotQuote 
   if (!force) {
     const cached = peekUnifiedCryptoSpotQuote(code);
     if (cached && (quoteCache.get(code)?.expiresAt ?? 0) > Date.now()) return Promise.resolve(cached);
-    if ((quoteMisses.get(code) ?? 0) > Date.now()) return Promise.resolve(null);
+    if ((quoteMisses.get(code) ?? 0) > Date.now()) {
+      return Promise.resolve(allowStale ? staleQuoteOrPersisted(code) : null);
+    }
   }
-  if (quoteFlights.size >= MAX_CODES) return Promise.resolve(null);
+  if (quoteFlights.size >= MAX_CODES) {
+    return Promise.resolve(allowStale ? staleQuoteOrPersisted(code) : null);
+  }
   const prior = health.get(code);
   const attempt: AttemptHealth = { source: prior?.source ?? null, lastSuccessAt: prior?.lastSuccessAt ?? null,
     lastAttemptAt: new Date(Date.now()).toISOString(), consecutiveFailures: prior?.consecutiveFailures ?? 0,
@@ -390,36 +472,38 @@ function quoteFor(code: string, force: boolean): Promise<UnifiedCryptoSpotQuote 
       const quote = fetched.quote;
       if (quote && eligibleInstrument(code, quote.source)) {
         boundedSet(quoteCache, code, { quote, expiresAt: Date.now() + QUOTE_TTL_MS });
+        rememberPersistedQuote(quote);
         quoteMisses.delete(code);
         boundedSet(health, code, { ...attempt, source: quote.source, lastSuccessAt: quote.updatedAt,
           consecutiveFailures: 0, lastError: null });
         return quote;
       }
-      // A failed refresh never returns 0, the previous success, or an invented timestamp.
-      quoteCache.delete(code);
+      // 保留上一次成功报价，供展示/估值兜底；刷新失败绝不返回 0 或伪造时间。
+      const cached = quoteCache.get(code);
+      if (cached) cached.quote.stale = true;
       boundedSet(quoteMisses, code, Date.now() + QUOTE_RETRY_MS);
       boundedSet(health, code, { ...attempt, consecutiveFailures: attempt.consecutiveFailures + 1,
         lastError: fetched.error ?? 'spot eligibility expired during request' });
-      return null;
+      return allowStale ? staleQuoteOrPersisted(code) : null;
     } finally { quoteFlights.delete(code); }
   })();
   quoteFlights.set(code, pending);
   return pending;
 }
 
-/** At most 216 inputs and globally 216 quote flights, regardless of overlapping callers.
+/** At most one input per catalog asset and the same global quote-flight ceiling, regardless of overlapping callers.
  * force bypasses success/miss TTL only; never directory TTL/retry or request limits.
  */
 export async function getUnifiedCryptoSpotQuotes(
-  baseCodes: readonly string[], options?: { force?: boolean },
+  baseCodes: readonly string[], options?: { force?: boolean; allowStale?: boolean },
 ): Promise<Record<string, UnifiedCryptoSpotQuote>> {
   const codes = Array.from(new Set(baseCodes.slice(0, MAX_CODES).map(baseCode)
     .filter((code): code is string => code !== null)));
   if (!codes.length) return {};
   const result: Record<string, UnifiedCryptoSpotQuote> = {};
   await Promise.all(codes.map(async code => {
-    const quote = await quoteFor(code, options?.force === true);
-    if (quote && eligibleInstrument(code, quote.source)) result[code] = copyQuote(quote);
+    const quote = await quoteFor(code, options?.force === true, options?.allowStale === true);
+    if (quote && (quote.stale || eligibleInstrument(code, quote.source))) result[code] = copyQuote(quote);
   }));
   return result;
 }

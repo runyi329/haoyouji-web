@@ -663,13 +663,16 @@ export async function refreshCryptoPortfolioIntradaySnapshots(): Promise<{ categ
     const symbols = [...Array.from(new Set(active.map(r => String(r.symbol))))];
     const quotes: Record<string, CryptoCalendarQuote> = {};
     // Sequential bounded batches; upstream additionally caps all network requests at four.
-    for (let i = 0; i < symbols.length; i += 50) Object.assign(quotes, await fetchCryptoPortfolioQuotes(symbols.slice(i, i + 50)));
+    // 结算快照只接受本轮真实刷新成功的报价；不能把展示层的“最近一次成功价”
+    // 当作盘尾估值证据，哪怕它的时间戳仍在 120 秒窗口内。
+    for (let i = 0; i < symbols.length; i += 50) Object.assign(quotes,
+      await fetchCryptoPortfolioQuotes(symbols.slice(i, i + 50), { allowStale: false }));
     const result = { categories: new Set(active.map(r => r.category_id)).size, symbols: symbols.length, updated: 0 };
     const scopes = new Set<string>(), now = Date.now();
     for (const row of Array.from(active)) {
       const key = `${row.category_id}:${row.symbol}`; if (scopes.has(key)) continue; scopes.add(key);
       const quote = quotes[row.symbol], captured = Date.parse(quote?.updatedAt ?? '');
-      if (!quote || quote.symbol !== row.symbol || quote.currency !== 'USDT' || !Number.isFinite(quote.price) || quote.price <= 0
+      if (!quote || (quote as { stale?: boolean }).stale === true || quote.symbol !== row.symbol || quote.currency !== 'USDT' || !Number.isFinite(quote.price) || quote.price <= 0
         || !Number.isFinite(captured) || captured > now || now - captured > 120_000 || quote.priceDate !== cryptoPortfolioBeijingDate(new Date(captured))) continue;
       const wall = new Date(captured + 8 * 60 * 60_000).toISOString().slice(0, 19).replace('T', ' ');
       await (conn as any).execute(`INSERT INTO ledger_stock_intraday_quotes (ledger_id,category_id,symbol,price,price_date,captured_at)

@@ -1,5 +1,5 @@
 import { parsePortfolioInstrument } from '../shared/portfolio-instruments';
-import { getUnifiedCryptoSpotQuotes } from './crypto-spot-quote-cache';
+import { fetchCryptoPortfolioQuotes } from './crypto-portfolio-quotes';
 import type { Ledger37OwnershipQuote } from './ledger37-ai-ownership-pnl';
 
 /** Preserve the provider's numeric value as decimal text, including sub-eight-digit crypto prices. */
@@ -23,17 +23,17 @@ export async function getLedger37OwnershipCryptoQuotes(symbols: readonly string[
     .filter((instrument): instrument is NonNullable<typeof instrument> => instrument?.market === 'CRYPTO' && instrument.currency === 'USDT');
   const bases = Array.from(new Set(pairs.map(instrument => instrument.symbol.replace(/^CRYPTO:/, '').replace(/-USDT$/, ''))));
   if (!bases.length) return {};
-  const quotes = await getUnifiedCryptoSpotQuotes(bases);
+  const quotes = await fetchCryptoPortfolioQuotes(Array.from(new Set(pairs.map(instrument => instrument.symbol))), { allowStale: true });
   const result: Record<string, Ledger37OwnershipQuote> = {};
   for (const instrument of pairs) {
-    const base = instrument.symbol.replace(/^CRYPTO:/, '').replace(/-USDT$/, '');
-    const quote = quotes[base];
+    const quote = quotes[instrument.symbol];
     const price = quote ? decimalPrice(quote.price) : null;
-    if (!quote || quote.code !== base || quote.currency !== 'USDT' || !price) continue;
+    if (!quote || quote.symbol !== instrument.symbol || quote.currency !== 'USDT' || !price) continue;
     const timestamp = Date.parse(quote.updatedAt);
     if (!Number.isFinite(timestamp)) continue;
     result[instrument.symbol] = { symbol: instrument.symbol, price, asOf: quote.updatedAt,
-      priceDate: new Date(timestamp + 8 * 60 * 60_000).toISOString().slice(0, 10), source: quote.source };
+      priceDate: new Date(timestamp + 8 * 60 * 60_000).toISOString().slice(0, 10), source: quote.source,
+      ...(quote.stale ? { stale: true } : {}) };
   }
   return result;
 }

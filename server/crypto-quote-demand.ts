@@ -7,7 +7,7 @@ export const CRYPTO_QUOTE_DEMAND_GRACE_MS = 300_000;
 export const CRYPTO_QUOTE_DEMAND_REFRESH_MS = 30_000;
 const MAX_LEASE_MS = 1_800_000;
 
-/** Exact old price-scanner CRYPTO_COINS, not all 216 catalog entries. */
+/** Exact old price-scanner CRYPTO_COINS, not every catalog entry. */
 export const LEGACY_CRYPTO_QUOTE_SYMBOLS = [
   'BTC', 'ETH', 'SOL', 'BNB', 'HYPE', 'TRUMP', 'PENGU', 'XPL', 'WLFI', 'AVAX',
   'DOGE', 'XLM', 'TIA', 'EIGEN', 'FET', 'AAVE', 'SUI', 'ONDO', 'ASTER', 'LDO',

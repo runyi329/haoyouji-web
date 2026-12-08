@@ -536,26 +536,26 @@ describe('single-flight, timeout and globally bounded resources', () => {
     const waiting = deferred<unknown>();
     handler = async url => { await waiting.promise; return goodGate(url); };
     const first = api.getUnifiedCryptoSpotQuotes(Array.from({ length: 1000 }, (_, i) => `C${i}`), { force: true });
-    await vi.waitFor(() => expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ quoteFlights: 216, activeRequests: 8, pendingRequests: 208 }));
+    await vi.waitFor(() => expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ quoteFlights: 217, activeRequests: 8, pendingRequests: 209 }));
     const status = api.getUnifiedCryptoSpotQuoteCacheStatus();
     expect(status.activeRequests).toBe(8);
-    expect(status.pendingRequests).toBe(208);
-    const overflow = api.getUnifiedCryptoSpotQuotes(Array.from({ length: 216 }, (_, i) => `C${i + 216}`), { force: true });
+    expect(status.pendingRequests).toBe(209);
+    const overflow = api.getUnifiedCryptoSpotQuotes(Array.from({ length: 217 }, (_, i) => `C${i + 217}`), { force: true });
     expect(await overflow).toEqual({});
-    expect(api.getUnifiedCryptoSpotQuoteCacheStatus().quoteFlights).toBe(216);
+    expect(api.getUnifiedCryptoSpotQuoteCacheStatus().quoteFlights).toBe(217);
     waiting.resolve(null);
-    expect(Object.keys(await first)).toHaveLength(216);
+    expect(Object.keys(await first)).toHaveLength(217);
     expect(peak).toBeLessThanOrEqual(8);
-    expect(gateCalls()).toHaveLength(216);
-    expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 0, pendingRequests: 0, quoteFlights: 0, cachedQuotes: 216 });
+    expect(gateCalls()).toHaveLength(217);
+    expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 0, pendingRequests: 0, quoteFlights: 0, cachedQuotes: 217 });
   });
 
-  it('success/health maps remain capped after more than 216 sequential unique demands', async () => {
+  it('success/health maps remain capped after more than 217 sequential unique demands', async () => {
     gateCatalog = Array.from({ length: 300 }, (_, i) => gatePair(`C${i}`));
     handler = url => goodGate(url);
-    await api.getUnifiedCryptoSpotQuotes(Array.from({ length: 216 }, (_, i) => `C${i}`));
-    await api.getUnifiedCryptoSpotQuotes(Array.from({ length: 84 }, (_, i) => `C${i + 216}`));
-    expect(api.getUnifiedCryptoSpotQuoteCacheStatus().cachedQuotes).toBe(216);
+    await api.getUnifiedCryptoSpotQuotes(Array.from({ length: 217 }, (_, i) => `C${i}`));
+    await api.getUnifiedCryptoSpotQuotes(Array.from({ length: 84 }, (_, i) => `C${i + 217}`));
+    expect(api.getUnifiedCryptoSpotQuoteCacheStatus().cachedQuotes).toBe(217);
     expect(api.peekUnifiedCryptoSpotQuote('C0')).toBeNull();
     expect(api.peekUnifiedCryptoSpotQuote('C299')?.price).toBe(123);
   });

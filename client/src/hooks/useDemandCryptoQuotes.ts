@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
-import { isCryptoAssetCode, type CryptoAssetCode } from "@shared/crypto-asset-catalog";
+import { CRYPTO_ASSET_CODES, isCryptoAssetCode, type CryptoAssetCode } from "@shared/crypto-asset-catalog";
 
 export type DemandCryptoSpotQuote = {
   price: number | null;
@@ -20,10 +20,13 @@ export function normalizeDemandCryptoSymbols(rawSymbols: readonly unknown[]): Cr
     const instrument = /^CRYPTO:([A-Z0-9_]+)-USDT$/.exec(value);
     return instrument ? instrument[1] : value;
   }).filter((code): code is CryptoAssetCode => code !== "USDT" && code !== "CNY" && isCryptoAssetCode(code));
-  return Array.from(new Set(symbols)).sort().slice(0, 216);
+  return Array.from(new Set(symbols)).sort().slice(0, CRYPTO_ASSET_CODES.length);
 }
 
-/** Server stale metadata is mandatory; the browser also expires a disconnected cached response. */
+/**
+ * Server stale metadata is mandatory. A stale quote is the last successful server price and
+ * remains usable for display/order defaults; only a quote without any observed price is skipped.
+ */
 export function getFreshDemandCryptoPrices(
   quotes: DemandCryptoSpotQuotes | undefined,
   symbols: readonly string[],
@@ -32,13 +35,18 @@ export function getFreshDemandCryptoPrices(
   const prices: Record<string, number> = {};
   for (const symbol of symbols) {
     const quote = quotes?.[symbol];
-    if (!quote || quote.stale !== false || quote.currency !== "USDT"
+    if (!quote || quote.currency !== "USDT"
       || typeof quote.price !== "number" || !Number.isFinite(quote.price) || quote.price <= 0
       || !quote.updatedAt) continue;
     const observedAt = Date.parse(quote.updatedAt);
+    if (!Number.isFinite(observedAt) || observedAt > now + 5_000) continue;
+    if (quote.stale) {
+      prices[symbol] = quote.price;
+      continue;
+    }
     // BTY MEXC spot snapshots are allowed up to six minutes by the unified quote service.
     const maxAge = symbol === "BTY" && quote.source === "MEXC BTY/USDT 现货" ? 360_000 : MAX_QUOTE_AGE_MS;
-    if (!Number.isFinite(observedAt) || observedAt > now + 5_000 || now - observedAt > maxAge) continue;
+    if (now - observedAt > maxAge) continue;
     prices[symbol] = quote.price;
   }
   return prices;

@@ -86,7 +86,7 @@ function tradeHarness(props: Record<string, any> = {}) {
 describe('按需报价hook只读契约', () => {
   it('规范化去重，并拒绝CNY/USDT、证券和错误资产身份', () => {
     expect(normalize(['btc', 'BTC', 'CRYPTO:ETH-USDT', 'CNY', 'USDT', 'AAPL', 'CRYPTO:BTC-USD', null])).toEqual(['BTC', 'ETH']);
-    expect(normalize(catalog.CRYPTO_ASSET_CODES)).toHaveLength(216);
+    expect(normalize(catalog.CRYPTO_ASSET_CODES)).toHaveLength(217);
   });
   it('仅返回所请求资产的fresh价格', () => {
     expect(fresh({ BTC: quote(), ETH: quote(200) }, ['ETH'], now)).toEqual({ ETH: 200 });
@@ -125,7 +125,7 @@ describe('按需报价hook只读契约', () => {
 });
 
 describe('目录可搜索且打开目录不取价格', () => {
-  it('216种目录代码、名称与人民币/泰达币均可搜索，选择器没有报价依赖', () => {
+  it('217种目录代码、名称与人民币/泰达币均可搜索，选择器没有报价依赖', () => {
     expect(searchText('BTC')).toMatch(/BTC.*比特币/);
     expect(searchText('CNY')).toMatch(/人民币/); expect(searchText('USDT')).toMatch(/Tether/);
     for (const code of catalog.CRYPTO_ASSET_CODES) expect(searchText(code)).toContain(code);
@@ -156,9 +156,9 @@ describe('目录可搜索且打开目录不取价格', () => {
     expect(setFormData.mock.calls[0][0](previous)).toMatchObject({ amountCurrency: 'ETH', buyPrice: '' });
     expect(resetLinkedAmountFields).toHaveBeenCalledOnce();
   });
-  it('弹窗默认目录216种无币价请求，名称搜索也不租约搜索结果', () => {
+  it('弹窗默认目录217种无币价请求，名称搜索也不租约搜索结果', () => {
     const h = tradeHarness(); h.button('数字币·USDT').props.onClick(); h.render();
-    expect(h.selector().props.options).toHaveLength(216);
+    expect(h.selector().props.options).toHaveLength(217);
     expect(h.demands.at(-1)).toMatchObject({ symbols: [], enabled: false });
     h.input('如 BTC、ETH、比特币（仅USDT现货）').props.onChange({ target: { value: '比特币' } });
     const tree = h.render(); expect(nodes(tree).some(n => n.key === 'CRYPTO:BTC-USDT')).toBe(true);
@@ -195,7 +195,7 @@ describe('目录可搜索且打开目录不取价格', () => {
 });
 
 describe('Wallet真实余额估值只读接线', () => {
-  it('只对非零真实余额保活，冻结余额属于真实资产，216零余额不铺卡', () => {
+  it('只对非零真实余额保活，冻结余额属于真实资产，217零余额不铺卡', () => {
     const rows = catalog.CRYPTO_ASSET_CODES.map(assetCode => ({ assetCode, totalBalance: assetCode === 'BTC' ? 1 : 0 }));
     rows.push({ assetCode: 'ETH', availableBalance: 0, frozenBalance: 2 } as any);
     const capture = vi.fn(); execute(walletSource, 'walletDemandQuotes', { useDemandCryptoQuotes: capture, multiAssetBalancesQuery: { data: rows }, isGlobalWalletView: true });

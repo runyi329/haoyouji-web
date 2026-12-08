@@ -1,7 +1,7 @@
 import type { Ledger37AiProjectOwnershipResult, Ledger37AiProjectOwnershipRow, Ledger37AiProjectStockRow } from '../shared/ledger37-ai-project-ownership';
 import { parsePortfolioInstrument } from '../shared/portfolio-instruments';
 
-export type Ledger37OwnershipQuote = { symbol: string; price: string; asOf: string; priceDate: string; source: string };
+export type Ledger37OwnershipQuote = { symbol: string; price: string; asOf: string; priceDate: string; source: string; stale?: boolean };
 export type Ledger37OwnershipPnlDependencies = {
   connection: any;
   now?: Date;
@@ -80,7 +80,9 @@ function quote(raw: any, now: number, today: string, crypto: boolean): Quote | n
   if (!instrument || raw.symbol !== instrument.symbol || (instrument.market === 'CRYPTO') !== crypto
     || !price || price.units <= ZERO || !asOf || !priceDate || priceDate > today) return null;
   if (crypto) {
-    if (!['Gate.io', 'HTX'].includes(raw.source) || asOf.time > now + 5_000 || now - asOf.time > 120_000) return null;
+    const allowed = ['Gate.io', 'HTX', 'PancakeSwap V2 (BSC)', 'Hotcoin BTY/USDT 现货', 'MEXC BTY/USDT 现货'];
+    if (!allowed.includes(raw.source) || asOf.time > now + 5_000
+      || (!raw.stale && now - asOf.time > 120_000)) return null;
   } else if (!['close', 'intraday', 'reference'].includes(raw.source) || asOf.time > now) return null;
   return { symbol: raw.symbol, price: text(price), asOf: asOf.iso, priceDate, source: raw.source,
     time: asOf.time, rank: raw.source === 'intraday' ? 3 : raw.source === 'close' ? 2 : 1, value: price };

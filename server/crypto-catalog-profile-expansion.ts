@@ -5,5 +5,6 @@ export function expandCryptoCatalogProfileAssets(targetKey: string, visibleAsset
   const original = Array.from(new Set(visibleAssets));
   if (!['ledger:37', 'ledger:52'].includes(targetKey)
     || !original.some(code => (LEGACY_WALLET_CRYPTO_ASSET_CODES as readonly string[]).includes(code))) return original;
-  return Array.from(new Set([...original, ...CRYPTO_EXISTING_MAIN_ADDITIONS, ...CRYPTO_CATALOG_ADDITIONS_20261127]));
+  return Array.from(new Set([...original, ...CRYPTO_EXISTING_MAIN_ADDITIONS,
+    ...CRYPTO_CATALOG_ADDITIONS_20261127, 'VBT']));
 }

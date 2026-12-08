@@ -129,7 +129,7 @@ export function isCryptoCalendarCloseQuote(quote: CryptoCalendarQuote, expectedD
     || !Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(captured)) return false;
   if (instrument.market !== 'CRYPTO') return isTrustedMemberCalendarClose({ ...quote, capturedAt: quote.updatedAt });
   const cutoff = cryptoPortfolioCutoffAt(expectedDate).getTime();
-  return ['crypto_close_gate_1505', 'crypto_close_htx_1505'].includes(quote.source) && captured >= cutoff
+  return ['crypto_close_gate_1505', 'crypto_close_htx_1505', 'crypto_close_bsc_pancake_1505'].includes(quote.source) && captured >= cutoff
     && (!quote.cutoffAt || Date.parse(quote.cutoffAt) === cutoff);
 }
 export function isCryptoCalendarFxValid(fx: CryptoCalendarFx | CryptoCalendarUsdFx | null, date: string, pair: 'USDT/CNY' | 'USD/CNY', now = Date.now()): boolean {

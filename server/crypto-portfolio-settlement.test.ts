@@ -451,7 +451,14 @@ describe('real settlement exports with mock SQL/network', () => {
     const db = fakeDb(); mocks.conn = db.conn;
     mocks.live.mockResolvedValue({ [symbol]: { ...cryptoQuote(), source: 'HTX', updatedAt: new Date().toISOString() } });
     expect(await refreshCryptoPortfolioIntradaySnapshots()).toEqual({ categories: 1, symbols: 1, updated: 1 });
-    expect(mocks.live).toHaveBeenCalledWith([symbol]); expect(mocks.crypto).not.toHaveBeenCalled(); expect(mocks.fx).not.toHaveBeenCalled(); expect(mocks.dirty).not.toHaveBeenCalled();
+    expect(mocks.live).toHaveBeenCalledWith([symbol], { allowStale: false }); expect(mocks.crypto).not.toHaveBeenCalled(); expect(mocks.fx).not.toHaveBeenCalled(); expect(mocks.dirty).not.toHaveBeenCalled();
     expect(db.sqls.filter(q => !q.sql.startsWith('SELECT') && !q.sql.startsWith('CREATE')).every(q => q.sql.startsWith('INSERT INTO ledger_stock_intraday_quotes'))).toBe(true);
+  });
+  it('crypto intraday snapshot rejects a stale display quote even when its timestamp is fresh', async () => {
+    const db = fakeDb(); mocks.conn = db.conn;
+    mocks.live.mockResolvedValue({ [symbol]: { ...cryptoQuote(), source: 'HTX', stale: true, updatedAt: new Date().toISOString() } });
+    expect(await refreshCryptoPortfolioIntradaySnapshots()).toEqual({ categories: 1, symbols: 1, updated: 0 });
+    expect(db.sqls.filter(q => q.sql.startsWith('INSERT INTO ledger_stock_intraday_quotes'))).toEqual([]);
+    expect(mocks.dirty).not.toHaveBeenCalled();
   });
 });

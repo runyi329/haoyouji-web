@@ -6,7 +6,9 @@
  */
 import { CRYPTO_ASSET_CODES, isCryptoAssetCode } from '../shared/crypto-asset-catalog';
 import { getActiveCryptoQuoteSymbols, refreshPersistentCryptoQuoteDemand, touchCryptoQuoteDemand, LEGACY_CRYPTO_QUOTE_SYMBOLS } from './crypto-quote-demand';
-import { getUnifiedCryptoSpotQuotes, peekUnifiedCryptoSpotQuote, getUnifiedCryptoSpotQuoteHealth, type UnifiedCryptoSpotQuote } from './crypto-spot-quote-cache';
+import { getUnifiedCryptoSpotQuotes, peekUnifiedCryptoSpotQuoteAllowStale, getUnifiedCryptoSpotQuoteHealth, type UnifiedCryptoSpotQuote } from './crypto-spot-quote-cache';
+import { VBT_ASSET_CODE } from '../shared/crypto-dex-assets';
+import { getVbtDexQuote, peekLastVbtDexQuote } from './bsc-vbt-quote';
 import fs from 'fs';
 import path from 'path';
 import { hasLedger52T0PendingOrders, scanLedger52T0PendingOrders } from './ledger52-t0-journal';
@@ -1197,6 +1199,14 @@ async function updateCrypto(coin: string) {
 export function recordSharedCryptoSpotQuotes(quotes: Record<string, UnifiedCryptoSpotQuote>): void {
   for (const quote of Object.values(quotes)) {
     if (!isCryptoAssetCode(quote.code) || quote.code === 'BTY') continue;
+    if (quote.stale) {
+      // 沿用价仍可展示，但刷新失败必须保留失败计数，健康状态不能伪装成新鲜。
+      if (!latestPrices[quote.code] || !isValidPrice(latestPrices[quote.code].price)) {
+        entryFromPrice(quote.code, quote.price, quote.source, { ...quote.patch, updatedAt: quote.updatedAt });
+      }
+      markFailure(quote.code, getUnifiedCryptoSpotQuoteHealth(quote.code).lastError ?? '现货源暂时不可用，沿用最近成功价');
+      continue;
+    }
     entryFromPrice(quote.code, quote.price, quote.source, { ...quote.patch, updatedAt: quote.updatedAt });
   }
 }
@@ -1220,9 +1230,24 @@ async function refreshLegacySpecialSpot(coin: string): Promise<void> {
 async function refreshDemandCryptoSpotPrices(symbols: readonly string[]): Promise<void> {
   const codes = Array.from(new Set(symbols.map(code => code.trim().toUpperCase()).filter(isCryptoAssetCode)));
   if (!codes.length) return;
-  const quotes = await getUnifiedCryptoSpotQuotes(codes.filter(code => code !== 'BTY'));
+  const spotCodes = codes.filter(code => code !== 'BTY' && code !== VBT_ASSET_CODE);
+  // 即使只刷新 BTY/VBT 也保留空批次调用，维持既有需求租约与 single-flight 契约。
+  const quotes = await getUnifiedCryptoSpotQuotes(spotCodes, { allowStale: true });
   recordSharedCryptoSpotQuotes(quotes);
-  await Promise.all(codes.filter(code => !quotes[code]).map(async code => {
+  if (codes.includes(VBT_ASSET_CODE)) {
+    const quote = await getVbtDexQuote();
+    if (quote && !quote.stale) {
+      entryFromPrice(VBT_ASSET_CODE, quote.price, quote.source, {
+        updatedAt: quote.updatedAt,
+      });
+    } else {
+      if (quote && (!latestPrices[VBT_ASSET_CODE] || !isValidPrice(latestPrices[VBT_ASSET_CODE].price))) {
+        entryFromPrice(VBT_ASSET_CODE, quote.price, quote.source, { updatedAt: quote.updatedAt });
+      }
+      markFailure(VBT_ASSET_CODE, 'PancakeSwap V2 链上暂无有效 VBT/USDT 报价，保留最近成功价');
+    }
+  }
+  await Promise.all(codes.filter(code => !quotes[code] && code !== VBT_ASSET_CODE).map(async code => {
     if (legacyCryptoCodes.has(code)) await refreshLegacySpecialSpot(code);
     else markFailure(code, getUnifiedCryptoSpotQuoteHealth(code).lastError ?? 'Gate.io和HTX暂无有效现货报价');
   }));
@@ -1486,21 +1511,26 @@ function isBtySpotQuoteFresh(entry: PriceEntry | undefined): boolean {
   return Number.isFinite(observedAt) && age >= 0 && age <= limit;
 }
 
-/** 普通数字币读共享cache；不得从磁盘/镜像绕过失败或活动现货资格检查。 */
+/** 普通数字币读共享cache；刷新失败时沿用最近成功价，绝不把一次超时显示成无价。 */
 function freshPriceEntry(key: string): PriceEntry | undefined {
   const entry = latestPrices[key];
-  if (key === 'BTY') return isBtySpotQuoteFresh(entry) ? entry : undefined;
+  if (key === 'BTY') return entry && isValidPrice(entry.price) ? entry : undefined;
+  if (key === VBT_ASSET_CODE) {
+    if (entry && isValidPrice(entry.price)) return entry;
+    const quote = peekLastVbtDexQuote();
+    if (!quote) return undefined;
+    // 只构造只读快照，不在读取路径写 health，避免把沿用价伪装成新的成功。
+    return { price: quote.price, todayOpen: quote.price, changePercent: 0,
+      high24h: 0, low24h: 0, volume24h: 0, quoteVolume24h: 0, updatedAt: quote.updatedAt };
+  }
   if (!isCryptoAssetCode(key)) return entry;
-  const quote = peekUnifiedCryptoSpotQuote(key);
+  const quote = peekUnifiedCryptoSpotQuoteAllowStale(key);
   if (quote) {
     recordSharedCryptoSpotQuotes({ [key]: quote });
     return latestPrices[key];
   }
-  // 仅旧39币保持既有OKX现货兜底；绝不放行过期/未来时间或新币。
-  const age = entry ? Date.now() - Date.parse(entry.updatedAt) : Number.NaN;
-  return legacyCryptoCodes.has(key) && priceHealth[key]?.source === 'OKX'
-    && priceHealth[key]?.consecutiveFailures === 0
-    && Number.isFinite(age) && age >= 0 && age <= 120_000 ? entry : undefined;
+  // 共享缓存与交易所都失败时，沿用上次成功值；展示/估值不能因单币断档整页缺失。
+  return entry && isValidPrice(entry.price) ? entry : undefined;
 }
 export function getAllLatestPrices() {
   const visible: Record<string, PriceEntry> = {};
@@ -1563,8 +1593,8 @@ export function getMarketPriceHealth() {
     // 开盘资产120秒、休市资产30分钟后标记为需要人工核查；不删除最后有效价。
     const limit = isCryptoAssetCode(coin) || coin === ETH_PERP_MARK_CACHE_KEY ? 120 : 1800;
     const stale = coin === 'BTY'
-      ? !health.lastSuccessAt || !isBtySpotQuoteFresh(latestPrices.BTY)
-      : isCryptoAssetCode(coin) ? !freshPriceEntry(coin) : ageSeconds > limit;
+      ? health.consecutiveFailures > 0 || !health.lastSuccessAt || !isBtySpotQuoteFresh(latestPrices.BTY)
+      : isCryptoAssetCode(coin) ? health.consecutiveFailures > 0 || ageSeconds > limit : ageSeconds > limit;
     result[coin] = { ...health, ageSeconds, stale };
   }
   return result;

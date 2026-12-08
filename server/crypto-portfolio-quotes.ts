@@ -6,9 +6,14 @@
  * Gate 返回 [timestamp, quoteVolume, close, high, low, open, baseVolume, closed]。
  */
 import { parsePortfolioInstrument } from '../shared/portfolio-instruments';
-import { getUnifiedCryptoSpotDirectory, getUnifiedCryptoSpotQuotes, peekUnifiedCryptoSpotInstrument, peekUnifiedCryptoSpotQuote } from './crypto-spot-quote-cache';
+import { getUnifiedCryptoSpotDirectory, getUnifiedCryptoSpotQuotes, peekUnifiedCryptoSpotInstrument,
+  peekUnifiedCryptoSpotQuote, peekUnifiedCryptoSpotQuoteAllowStale } from './crypto-spot-quote-cache';
 import { touchCryptoQuoteDemand } from './crypto-quote-demand';
 import { AI_WALLET_ASSET_CATALOG, AI_WALLET_CRYPTO_MARKET_ASSETS } from '../shared/ai-wallet-assets';
+import { CRYPTO_ASSET_CODES } from '../shared/crypto-asset-catalog';
+import { VBT_ASSET_CODE, VBT_DEX_CLOSE_SOURCE, VBT_DEX_SOURCE } from '../shared/crypto-dex-assets';
+import { getVbtDexCloseQuote, getVbtDexQuote, peekLastVbtDexQuote } from './bsc-vbt-quote';
+import { getLatestPrice as getScannerLatestPrice, getMarketPriceHealth } from './price-scanner';
 
 const walletCryptoNames = new Map(AI_WALLET_ASSET_CATALOG.filter(asset => (AI_WALLET_CRYPTO_MARKET_ASSETS as readonly string[]).includes(asset.code)).map(asset => [asset.code as string, asset.name]));
 
@@ -23,6 +28,8 @@ export type CryptoPortfolioQuote = {
   priceDate: string;
   /** 历史报价对应的分钟结束边界；不等同于取数时刻。 */
   cutoffAt?: string;
+  /** 沿用最近一次成功价；只用于展示/估值，结算会另行校验时间。 */
+  stale?: boolean;
 };
 
 export type CryptoPortfolioSearchResult = {
@@ -37,7 +44,7 @@ export type CryptoPortfolioSearchResult = {
   available?: boolean;
 };
 
-type SpotInstrument = { symbol: string; base: string; pair: string; name: string;
+type SpotInstrument = { symbol: string; base: string; pair: string; name: string; special?: 'vbt' | 'bty';
   gate?: { delistingAt: number | null }; htxPair?: string };
 type CachedQuote = { quote: CryptoPortfolioQuote; expiresAt: number };
 const GATE = 'https://api.gateio.ws/api/v4/spot';
@@ -45,7 +52,7 @@ const HTX = 'https://api.huobi.pro';
 const RETRY_MS = 15_000;
 const SCANNER_FRESH_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 6_000;
-const MAX_SYMBOLS = 216;
+const MAX_SYMBOLS = CRYPTO_ASSET_CODES.length;
 const MAX_SEARCH_RESULTS = 20;
 const MAX_CACHE = 256;
 const MAX_CONCURRENT_REQUESTS = 4;
@@ -98,12 +105,40 @@ function beijingDate(milliseconds: number): string {
   return new Date(milliseconds + 8 * 60 * 60_000).toISOString().slice(0, 10);
 }
 
+function vbtPortfolioQuote(quote: { price: number; source: string; updatedAt: string; cutoffAt?: string; stale?: boolean } | null, symbol = `CRYPTO:${VBT_ASSET_CODE}-USDT`): CryptoPortfolioQuote | null {
+  if (!quote || !Number.isFinite(quote.price) || quote.price <= 0) return null;
+  return { symbol, price: quote.price, currency: 'USDT', source: quote.source,
+    updatedAt: quote.updatedAt, priceDate: beijingDate(Date.parse(quote.updatedAt)),
+    ...(quote.cutoffAt ? { cutoffAt: quote.cutoffAt } : {}),
+    ...(quote.stale ? { stale: true } : {}) };
+}
+
+/** BTY 不在 Gate/HTX；复用现有 Hotcoin/MEXC 扫描结果，失败时沿用最近成功价。 */
+function btyPortfolioQuote(symbol = 'CRYPTO:BTY-USDT'): CryptoPortfolioQuote | null {
+  try {
+    const price = getScannerLatestPrice('BTY');
+    if (price === null || !Number.isFinite(price) || price <= 0) return null;
+    const health = getMarketPriceHealth().BTY;
+    const updatedAt = health?.lastSuccessAt;
+    if (!updatedAt || !Number.isFinite(Date.parse(updatedAt))) return null;
+    const source = health?.source || '';
+    if (!source.startsWith('Hotcoin BTY/USDT') && !source.startsWith('MEXC BTY/USDT')) return null;
+    return { symbol, price, currency: 'USDT', source,
+      updatedAt, priceDate: beijingDate(Date.parse(updatedAt)),
+      ...(health?.stale ? { stale: true } : {}) };
+  } catch { return null; }
+}
+
 function cryptoSymbol(raw: unknown): string | null {
   const instrument = parsePortfolioInstrument(raw);
   return instrument?.market === 'CRYPTO' ? instrument.symbol : null;
 }
 
 function eligibleSource(instrument: SpotInstrument, source: string): boolean {
+  if (instrument.special === 'vbt') return source === VBT_DEX_SOURCE || source === VBT_DEX_CLOSE_SOURCE;
+  if (instrument.special === 'bty') {
+    return source.startsWith('Hotcoin BTY/USDT') || source.startsWith('MEXC BTY/USDT') || source === 'BTY';
+  }
   if (source === 'Gate.io' || source === 'crypto_close_gate_1505') {
     return !!instrument.gate && (instrument.gate.delistingAt === null || instrument.gate.delistingAt > Date.now());
   }
@@ -119,10 +154,25 @@ function liveInstrument(symbol: string): SpotInstrument | null {
   const parsed = parsePortfolioInstrument(symbol);
   if (parsed?.market !== 'CRYPTO') return null;
   const base = symbol.replace(/^CRYPTO:/, '').replace(/-USDT$/, '');
+  if (base === VBT_ASSET_CODE) {
+    return { symbol, base, pair: `${base}_USDT`, name: '威比特', special: 'vbt' };
+  }
+  if (base === 'BTY') {
+    return { symbol, base, pair: 'BTY_USDT', name: '比特元', special: 'bty' };
+  }
   const instrument = peekUnifiedCryptoSpotInstrument(base);
   return instrument ? { symbol, base, pair: instrument.pair, name: instrument.name,
     ...(instrument.gatePair ? { gate: { delistingAt: instrument.gateDelistingAt ?? null } } : {}),
     ...(instrument.htxPair ? { htxPair: instrument.htxPair } : {}) } : null;
+}
+
+/** 目录暂时不可用时仍保留静态目录身份，让最近一次成功价可以继续展示。 */
+function fallbackInstrument(symbol: string): SpotInstrument | null {
+  const parsed = parsePortfolioInstrument(symbol);
+  if (parsed?.market !== 'CRYPTO') return null;
+  const base = symbol.replace(/^CRYPTO:/, '').replace(/-USDT$/, '');
+  if (!(CRYPTO_ASSET_CODES as readonly string[]).includes(base)) return null;
+  return { symbol, base, pair: `${base}_USDT`, name: walletCryptoNames.get(base) || base };
 }
 
 /** 共享活动现货目录，加载列表只获取身份，不取任何币价。 */
@@ -137,15 +187,20 @@ async function getDirectory(): Promise<Map<string, SpotInstrument> | null> {
   return result.size ? result : null;
 }
 
-/** 同步只读共享缓存：无资格/失败/过期不返回旧价，也不触发网络。 */
+/** 同步只读共享缓存：优先新鲜价，失败时返回最近一次成功价并标记 stale。 */
 export function getCachedCryptoPortfolioQuote(symbol: string): CryptoPortfolioQuote | null {
   const normalized = cryptoSymbol(symbol);
   if (!normalized) return null;
   const instrument = liveInstrument(normalized);
-  if (!instrument) return null;
-  const quote = peekUnifiedCryptoSpotQuote(instrument.base);
+  if (instrument?.special === 'vbt') return vbtPortfolioQuote(peekLastVbtDexQuote(), normalized);
+  if (instrument?.special === 'bty') return btyPortfolioQuote(normalized);
+  const base = instrument?.base || normalized.replace(/^CRYPTO:/, '').replace(/-USDT$/, '');
+  // 优先严格快照（未过 120 秒且来源仍有效），让展示路径在新鲜期内直接复用；
+  // 过期后才标记 stale，交给 getLiveCryptoQuotes 发起刷新。
+  const quote = peekUnifiedCryptoSpotQuote(base) ?? peekUnifiedCryptoSpotQuoteAllowStale(base);
   return quote ? { symbol: normalized, price: quote.price, currency: 'USDT', source: quote.source,
-    updatedAt: quote.updatedAt, priceDate: beijingDate(Date.parse(quote.updatedAt)) } : null;
+    updatedAt: quote.updatedAt, priceDate: beijingDate(Date.parse(quote.updatedAt)),
+    ...(quote.stale ? { stale: true } : {}) } : null;
 }
 
 function makeQuote(instrument: SpotInstrument, price: number, source: string): CryptoPortfolioQuote {
@@ -165,22 +220,50 @@ function normalizeSymbols(symbols: string[]): string[] {
   return Array.from(new Set(symbols.slice(0, MAX_SYMBOLS).map(cryptoSymbol).filter((s): s is string => s !== null)));
 }
 
-export async function fetchCryptoPortfolioQuotes(rawSymbols: string[]): Promise<Record<string, CryptoPortfolioQuote>> {
+export async function fetchCryptoPortfolioQuotes(
+  rawSymbols: string[], options?: { allowStale?: boolean },
+): Promise<Record<string, CryptoPortfolioQuote>> {
   const symbols = normalizeSymbols(rawSymbols);
   if (!symbols.length) return {};
   const bases = symbols.map(symbol => parsePortfolioInstrument(symbol)!.baseAsset);
   touchCryptoQuoteDemand(bases);
+  const allowStale = options?.allowStale !== false;
   // The shared provider verifies each source itself. Waiting for a full merged
   // directory here blocks a healthy source behind an unrelated backup timeout.
-  const quotes = await getUnifiedCryptoSpotQuotes(bases);
+  const spotBases = bases.filter(base => base !== VBT_ASSET_CODE && base !== 'BTY');
+  const quotes = spotBases.length ? await getUnifiedCryptoSpotQuotes(spotBases, { allowStale }) : {};
   const result: Record<string, CryptoPortfolioQuote> = {};
   for (const symbol of symbols) {
-    const instrument = liveInstrument(symbol);
+    const live = liveInstrument(symbol);
+    const instrument = live ?? fallbackInstrument(symbol);
     if (!instrument) continue;
+    if (instrument.special === 'vbt') {
+      let quote: CryptoPortfolioQuote | null = null;
+      try { quote = vbtPortfolioQuote(await getVbtDexQuote(), symbol); } catch { quote = null; }
+      if (quote) result[symbol] = quote;
+      continue;
+    }
+    if (instrument.special === 'bty') {
+      const quote = btyPortfolioQuote(symbol);
+      if (quote) result[symbol] = quote;
+      continue;
+    }
     const quote = quotes[instrument.base];
-    if (!quote || !eligibleSource(instrument, quote.source)) continue;
-    result[symbol] = { symbol, price: quote.price, currency: 'USDT', source: quote.source,
-      updatedAt: quote.updatedAt, priceDate: beijingDate(Date.parse(quote.updatedAt)) };
+    // 持久化最近价在冷启动/目录暂不可用时没有 live 目录身份；它已经在保存时
+    // 通过 Gate/HTX 活动目录校验，且带 stale 标记，只可用于展示/估值。
+    const sourceAllowed = quote?.stale
+      ? quote.source === 'Gate.io' || quote.source === 'HTX'
+      : !!live && !!quote && eligibleSource(live, quote.source);
+    if (quote && instrument && sourceAllowed) {
+      result[symbol] = { symbol, price: quote.price, currency: 'USDT', source: quote.source,
+        updatedAt: quote.updatedAt, priceDate: beijingDate(Date.parse(quote.updatedAt)),
+        ...(quote.stale ? { stale: true } : {}) };
+      continue;
+    }
+    if (allowStale) {
+      const cached = getCachedCryptoPortfolioQuote(symbol);
+      if (cached) result[symbol] = cached;
+    }
   }
   return result;
 }
@@ -224,11 +307,18 @@ function fetchDirectGateQuote(symbol: string): Promise<CryptoPortfolioQuote | nu
   return pending;
 }
 
-export async function fetchDirectCryptoPortfolioQuotes(rawSymbols: string[]): Promise<Record<string, CryptoPortfolioQuote>> {
+export async function fetchDirectCryptoPortfolioQuotes(
+  rawSymbols: string[], options?: { allowStale?: boolean },
+): Promise<Record<string, CryptoPortfolioQuote>> {
   const symbols = normalizeSymbols(rawSymbols);
   const result: Record<string, CryptoPortfolioQuote> = {};
   await Promise.all(symbols.map(async (symbol) => {
-    const quote = await fetchDirectGateQuote(symbol);
+    const instrument = liveInstrument(symbol);
+    let quote: CryptoPortfolioQuote | null = null;
+    if (instrument?.special === 'vbt') quote = vbtPortfolioQuote(await getVbtDexQuote({ force: true }), symbol);
+    else if (instrument?.special === 'bty') quote = btyPortfolioQuote(symbol);
+    else quote = await fetchDirectGateQuote(symbol);
+    if (!quote && options?.allowStale !== false) quote = getCachedCryptoPortfolioQuote(symbol);
     if (quote) result[symbol] = quote;
   }));
   return result;
@@ -280,6 +370,11 @@ async function fetchClose(instrument: SpotInstrument, snapshotDate: string, cuto
   const makeClose = (price: number, source: string): CryptoPortfolioQuote => ({
     ...makeQuote(instrument, price, source), priceDate: snapshotDate, cutoffAt: new Date(cutoff).toISOString(),
   });
+  if (instrument.special === 'vbt') {
+    const quote = await getVbtDexCloseQuote(snapshotDate);
+    const mapped = vbtPortfolioQuote(quote, instrument.symbol);
+    return mapped ? { ...mapped, priceDate: snapshotDate, cutoffAt: new Date(cutoff).toISOString() } : null;
+  }
   if (eligibleSource(instrument, 'Gate.io')) try {
     // 不指定limit，它与from/to互斥；请求截止15:04:59，仅接受15:04起点且明确已完成的行。
     const params = new URLSearchParams({ currency_pair: instrument.pair, interval: '1m', from: String(openedAt), to: String(cutoff / 1_000 - 1) });
@@ -314,7 +409,10 @@ async function fetchClose(instrument: SpotInstrument, snapshotDate: string, cuto
 export async function fetchCryptoPortfolioCloseQuotes(symbols: string[], snapshotDate: string): Promise<Record<string, CryptoPortfolioQuote>> {
   const cutoff = snapshotCutoff(snapshotDate);
   const normalized = normalizeSymbols(symbols);
-  if (cutoff === null || !normalized.length || !await getDirectory()) return {};
+  if (cutoff === null || !normalized.length) return {};
+  // VBT/BTY 不依赖 Gate/HTX 目录；只要请求中包含特殊资产，就不能因为目录失败整批返回空。
+  const hasSpecial = normalized.some(symbol => liveInstrument(symbol)?.special);
+  if (!hasSpecial && !await getDirectory()) return {};
   const result: Record<string, CryptoPortfolioQuote> = {};
   await Promise.all(normalized.map(async (symbol) => {
     const instrument = liveInstrument(symbol);

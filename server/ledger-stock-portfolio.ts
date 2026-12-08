@@ -8,6 +8,8 @@ import { guardCryptoPortfolioAllocationWrite } from './crypto-portfolio-allocati
 import { assertStockBuySnapshotSafe } from './stock-buy-snapshot-guard';
 import { readWithinDisplayBudget } from './read-only-display-budget';
 import { fetchCryptoPortfolioQuotes, fetchDirectCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
+import { VBT_ASSET_CODE, VBT_DEX_SOURCE } from '../shared/crypto-dex-assets';
+import { VBT_LIVE_QUOTE_TTL_MS } from './bsc-vbt-quote';
 import { readStockTransferClosures, assertStockTransferAllocationMutable, hasStockLotTransfers } from './stock-participation-transfer';
 import type { StockTransferClosure } from '../shared/stock-participation-transfer';
 import { aggregateTransferClosuresByParticipation, frozenTransferredParticipationAmounts, groupStockParticipationSegments } from './shared/stock-transfer-portfolio';
@@ -81,6 +83,7 @@ type StoredQuote = {
   updatedAt: string;
   source?: 'intraday' | 'close';
   providerSource?: string;
+  stale?: boolean;
 };
 
 let tablesReady: Promise<void> | null = null;
@@ -1053,11 +1056,18 @@ const CRYPTO_LIVE_FLIGHT_TAIL_MS = 300;
 function freshCryptoQuote(symbol: string, quote: any): StoredQuote | null {
   const updatedAt = quote?.updatedAt ? toBeijingWallClockIso(quote.updatedAt) : '';
   const age = Date.now() - Date.parse(updatedAt);
+  const providerSource = String(quote?.source ?? '');
+  const specialStale = quote?.stale === true;
+  const btyMexcFresh = providerSource.startsWith('MEXC BTY/USDT');
+  const allowedSource = providerSource === 'Gate.io' || providerSource === 'HTX'
+    || providerSource === VBT_DEX_SOURCE || providerSource.startsWith('Hotcoin BTY/USDT')
+    || providerSource.startsWith('MEXC BTY/USDT');
+  const maxAge = btyMexcFresh ? 360_000 : CRYPTO_LIVE_QUOTE_MAX_AGE_MS;
   if (!isCryptoPortfolioSymbol(symbol) || quote?.symbol !== symbol || quote?.currency !== 'USDT'
     || !Number.isFinite(quote?.price) || quote.price <= 0 || !Number.isFinite(age) || age < -5_000
-    || age > CRYPTO_LIVE_QUOTE_MAX_AGE_MS || !['Gate.io', 'HTX'].includes(quote?.source) || quote?.cutoffAt) return null;
+    || (!specialStale && age > maxAge) || !allowedSource || quote?.cutoffAt) return null;
   return { symbol, price: quote.price, updatedAt, priceDate: quote.priceDate || beijingDate(),
-    source: 'intraday', providerSource: quote.source };
+    source: 'intraday', providerSource: quote.source, ...(specialStale ? { stale: true } : {}) };
 }
 
 /** 只使用fresh现货quote；请求最多100个在途symbol，超时/缺价都保留未知。
@@ -1073,14 +1083,21 @@ async function getLiveCryptoQuotes(
   const result: Record<string, StoredQuote> = {};
   const missing: string[] = [];
   for (const symbol of unique) {
-    const cached = freshCryptoQuote(symbol, getCachedCryptoPortfolioQuote(symbol));
+    const cachedQuote = getCachedCryptoPortfolioQuote(symbol);
+    // VBT 的链上缓存只有 30 秒；不能让 120 秒展示窗口把它当成“仍然新鲜”，
+    // 否则 37 页面会一直读到旧值，直到超过 120 秒才重新请求 BSC。
+    const cachedAt = cachedQuote?.updatedAt ? Date.parse(cachedQuote.updatedAt) : Number.NaN;
+    const vbtNeedsRefresh = symbol === `CRYPTO:${VBT_ASSET_CODE}-USDT`
+      && (!Number.isFinite(cachedAt) || Date.now() - cachedAt > VBT_LIVE_QUOTE_TTL_MS);
+    const cached = vbtNeedsRefresh || cachedQuote?.stale === true
+      ? null : freshCryptoQuote(symbol, cachedQuote);
     if (cached) result[symbol] = cached;
     else if (!liveCryptoQuoteFlights.has(symbol) && liveCryptoQuoteFlights.size + missing.length < 100) missing.push(symbol);
   }
   if (missing.length > 0) {
     let timer: ReturnType<typeof setTimeout>;
     const request = Promise.race([
-      Promise.resolve().then(() => fetchCryptoPortfolioQuotes(missing)),
+      Promise.resolve().then(() => fetchCryptoPortfolioQuotes(missing, { allowStale: true })),
       new Promise<Record<string, never>>((resolve) => { timer = setTimeout(() => resolve({}), CRYPTO_LIVE_QUOTE_TIMEOUT_MS); }),
     ]).catch(() => ({})).finally(() => clearTimeout(timer));
     for (const symbol of missing) {
@@ -1100,7 +1117,7 @@ async function getLiveCryptoQuotes(
   if (directCandidates.length > 0) {
     let timer: ReturnType<typeof setTimeout>;
     const direct = await Promise.race([
-      fetchDirectCryptoPortfolioQuotes(directCandidates),
+      fetchDirectCryptoPortfolioQuotes(directCandidates, { allowStale: true }),
       new Promise<Record<string, never>>((resolve) => {
         timer = setTimeout(() => resolve({}), CRYPTO_LIVE_DIRECT_TIMEOUT_MS);
       }),

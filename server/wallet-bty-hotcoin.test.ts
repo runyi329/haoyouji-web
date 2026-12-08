@@ -120,7 +120,10 @@ function scannerHarness(primary: unknown = hotcoin(), backup: unknown = mexc()) 
     ${functions.map(fn).join('\n')}
     ({${functions.join(',')}, getRawLatestPrices: () => ({ ...latestPrices })});`,
     { fetch: network, Date, AbortSignal: { timeout }, setTimeout, clearTimeout, CRYPTO_ASSET_CODES, isCryptoAssetCode,
+      VBT_ASSET_CODE: 'VBT',
+      peekLastVbtDexQuote: () => null,
       LEGACY_CRYPTO_QUOTE_SYMBOLS, getUnifiedCryptoSpotQuotes, peekUnifiedCryptoSpotQuote,
+      peekUnifiedCryptoSpotQuoteAllowStale: peekUnifiedCryptoSpotQuote,
       getUnifiedCryptoSpotQuoteHealth, touchCryptoQuoteDemand });
   const seedSharedSpotQuote = (code: string, price: number) => {
     expect(code).not.toBe('BTY');
@@ -289,7 +292,7 @@ describe('BTY Hotcoin → MEXC 串行回退，不混供应商字段和观察时�
     expect(network.mock.calls.map(([url]) => url)).toEqual([HOTCOIN_URL, MEXC_URL]);
   });
 
-  it.each([HOTCOIN_SOURCE, MEXC_SOURCE])('%s成功后双方失败仅保留旧缓存，绝不伪刷新', async source => {
+  it.each([HOTCOIN_SOURCE, MEXC_SOURCE])('%s成功后双方失败沿用最近成功价，绝不伪刷新', async source => {
     const observedAt = NOW - 5_000;
     const { runtime, network } = scannerHarness(
       source === HOTCOIN_SOURCE ? hotcoin({ timestamp: observedAt }) : hotcoin({ status: 'error' }),
@@ -302,17 +305,17 @@ describe('BTY Hotcoin → MEXC 串行回退，不混供应商字段和观察时�
     network.mockRejectedValue(new Error('both providers offline'));
     await runtime.updateCrypto('BTY');
     expect(runtime.getRawLatestPrices().BTY).toEqual(previous);
-    expect(runtime.getAllLatestPrices().BTY).toBeUndefined();
-    expect(runtime.getLatestPrice('BTY')).toBeNull();
-    expect(runtime.getLatestTickerData('BTY')).toBeNull();
-    expect(runtime.getLatestChangePercent('BTY')).toBeNull();
+    expect(runtime.getAllLatestPrices().BTY).toEqual(previous);
+    expect(runtime.getLatestPrice('BTY')).toBe(previous.price);
+    expect(runtime.getLatestTickerData('BTY')).toMatchObject({ price: previous.price });
+    expect(runtime.getLatestChangePercent('BTY')).toBe(previous.changePercent);
     expect(runtime.getLatestPrice('BTC')).toBe(90_000);
     expect(runtime.getAllLatestPrices().BTC.price).toBe(90_000);
     expect(runtime.getMarketPriceHealth().BTY).toMatchObject({ source, lastSuccessAt: iso(observedAt),
       lastAttemptAt: iso(NOW + 360_001), stale: true, consecutiveFailures: 1, lastError: FAILURE });
     vi.setSystemTime(NOW);
     runtime.seedSharedSpotQuote('BTC', 90_000);
-    expect(runtime.getAllLatestPrices().BTY).toEqual(previous); // 原缓存未删除，只限制估值读取。
+    expect(runtime.getAllLatestPrices().BTY).toEqual(previous); // 原缓存未删除，过期后仍用于展示。
     expect(runtime.getLatestPrice('BTY')).toBe(previous.price);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -337,7 +340,7 @@ describe('BTY 新按需共用入口仍保留专源与同币singleflight', () => 
     expect(touchCryptoQuoteDemand).toHaveBeenCalledTimes(1);
     expect(touchCryptoQuoteDemand).toHaveBeenCalledWith(symbols);
     expect(getUnifiedCryptoSpotQuotes).toHaveBeenCalledTimes(1);
-    expect(getUnifiedCryptoSpotQuotes).toHaveBeenCalledWith([]);
+    expect(getUnifiedCryptoSpotQuotes).toHaveBeenCalledWith([], { allowStale: true });
     expect(runtime.getLatestPrice('bty')).toBe(source === HOTCOIN_SOURCE ? 0.02191 : 0.02179);
     expect(runtime.getLatestTickerData('BTY')).not.toBeNull();
     expect(runtime.getLatestChangePercent('BTY')).not.toBeNull();
@@ -397,7 +400,7 @@ describe('BTY 新按需共用入口仍保留专源与同币singleflight', () => 
     vi.setSystemTime(observedAt + maximumAge);
     expect(runtime.getLatestPrice('BTY')).not.toBeNull();
     vi.setSystemTime(observedAt + maximumAge + 1);
-    expect(runtime.getLatestPrice('BTY')).toBeNull();
+    expect(runtime.getLatestPrice('BTY')).toBe(nextSource === HOTCOIN_SOURCE ? 0.02191 : 0.02179);
     expect(runtime.getMarketPriceHealth().BTY.stale).toBe(true);
   });
 
@@ -420,7 +423,7 @@ describe('BTY 新按需共用入口仍保留专源与同币singleflight', () => 
 
 describe('BTY 供应商freshness、BTC/ETH隔离与原后台节拍', () => {
   it.each([[HOTCOIN_SOURCE, 120_000], [MEXC_SOURCE, 360_000]] as const)(
-    '%s健康时限为%s毫秒，边界之后stale且对外隐藏旧价但不删内部缓存', async (source, maximumAge) => {
+    '%s健康时限为%s毫秒，边界之后stale但沿用最近价且不删内部缓存', async (source, maximumAge) => {
       const observedAt = NOW - maximumAge;
       const { runtime } = scannerHarness(
         source === HOTCOIN_SOURCE ? hotcoin({ timestamp: observedAt }) : hotcoin({ status: 'error' }),
@@ -433,10 +436,10 @@ describe('BTY 供应商freshness、BTC/ETH隔离与原后台节拍', () => {
         ageSeconds: maximumAge / 1_000, stale: false, consecutiveFailures: 0 });
       vi.setSystemTime(NOW + 1);
       expect(runtime.getMarketPriceHealth().BTY.stale).toBe(true);
-      expect(runtime.getLatestPrice('BTY')).toBeNull();
-      expect(runtime.getLatestTickerData('BTY')).toBeNull();
-      expect(runtime.getLatestChangePercent('BTY')).toBeNull();
-      expect(runtime.getAllLatestPrices().BTY).toBeUndefined();
+      expect(runtime.getLatestPrice('BTY')).toBe(price);
+      expect(runtime.getLatestTickerData('BTY')).toMatchObject({ price });
+      expect(runtime.getLatestChangePercent('BTY')).not.toBeNull();
+      expect(runtime.getAllLatestPrices().BTY.price).toBe(price);
       expect(runtime.getRawLatestPrices().BTY.price).toBe(price);
       expect(runtime.getLatestPrice('BTC')).toBe(90_000);
       vi.setSystemTime(NOW);
@@ -456,15 +459,10 @@ describe('BTY 供应商freshness、BTC/ETH隔离与原后台节拍', () => {
     runtime.entryFromPrice('BTY', 0.02191, source, { updatedAt, changePercent: -3.98 });
     runtime.seedSharedSpotQuote('BTC', 90_000);
     expect(runtime.getMarketPriceHealth().BTY.stale).toBe(stale);
-    expect(runtime.getLatestPrice('BTY')).toBe(stale ? null : 0.02191);
-    expect(runtime.getLatestChangePercent('BTY')).toBe(stale ? null : -3.98);
-    if (stale) {
-      expect(runtime.getLatestTickerData('BTY')).toBeNull();
-      expect(runtime.getAllLatestPrices().BTY).toBeUndefined();
-    } else {
-      expect(runtime.getLatestTickerData('BTY')).toMatchObject({ price: 0.02191 });
-      expect(runtime.getAllLatestPrices().BTY.price).toBe(0.02191);
-    }
+    expect(runtime.getLatestPrice('BTY')).toBe(0.02191);
+    expect(runtime.getLatestChangePercent('BTY')).toBe(-3.98);
+    expect(runtime.getLatestTickerData('BTY')).toMatchObject({ price: 0.02191 });
+    expect(runtime.getAllLatestPrices().BTY.price).toBe(0.02191);
     expect(runtime.getRawLatestPrices().BTY).toMatchObject({ price: 0.02191, updatedAt });
     expect(runtime.getLatestPrice('BTC')).toBe(90_000);
   });

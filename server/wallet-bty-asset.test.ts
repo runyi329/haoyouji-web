@@ -125,7 +125,10 @@ const latestPrices = {}; const priceHealth = {};
 ${functions.map(name => fn(scanner, name)).join('\n')}
 ({${functions.join(',')}});`, {
     fetch: network, Date, AbortSignal, setTimeout, clearTimeout, CRYPTO_ASSET_CODES, isCryptoAssetCode,
+    VBT_ASSET_CODE: 'VBT',
+    peekLastVbtDexQuote: () => null,
     LEGACY_CRYPTO_QUOTE_SYMBOLS, getUnifiedCryptoSpotQuotes, peekUnifiedCryptoSpotQuote,
+    peekUnifiedCryptoSpotQuoteAllowStale: peekUnifiedCryptoSpotQuote,
     getUnifiedCryptoSpotQuoteHealth, touchCryptoQuoteDemand,
   });
   const seedSharedSpotQuote = (code: string, price: number) => {
@@ -205,9 +208,10 @@ describe('BTY 比特元钱包独立目录与真实validator（无DB）', () => {
     }
     expect(formatDigitalAssetAmount('BTY', 0.00000001)).toBe('0.00000001');
   });
-  it('真实BTY图标映射为受版本管理的本地PNG，独立于BTC且PNG能完整解码', async () => {
-    expect(getCryptoAssetIconSrc('BTY')).toBe('/assets/crypto-icons/bty.png');
-    expect(getCryptoAssetIconSrc(' bty ')).toBe('/assets/crypto-icons/bty.png');
+  it('真实BTY图标映射为腾讯云COS PNG，独立于BTC且本地源PNG能完整解码', async () => {
+    const cosIcon = 'https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/crypto-icons/bty.png';
+    expect(getCryptoAssetIconSrc('BTY')).toBe(cosIcon);
+    expect(getCryptoAssetIconSrc(' bty ')).toBe(cosIcon);
     expect(getCryptoAssetIconSrc('BTY')).not.toBe(getCryptoAssetIconSrc('BTC'));
     const png = readFileSync(new URL('../client/public/assets/crypto-icons/bty.png', import.meta.url));
     expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -265,7 +269,7 @@ describe('BTY 真实MEXC现货解析与原扫描缓存隔离（fetch本地夹具
     expect(network.mock.calls.some(([url]) => url.includes('mexc'))).toBe(false);
     expect(runtime.getLatestPrice('BTY')).toBe(0.02179);
   });
-  it('初始缺价为null，失败记录none/unknown健康、不生成0价/BTC别名，最后成功值只保留为旧缓存', async () => {
+  it('初始缺价为null，失败记录none/unknown健康、不生成0价/BTC别名，最后成功值过期后仍沿用', async () => {
     const { runtime, network } = scannerHarness({}, false);
     runtime.seedSharedSpotQuote('BTC', 90_000);
     await runtime.updateCryptoFast('BTY');
@@ -280,11 +284,11 @@ describe('BTY 真实MEXC现货解析与原扫描缓存隔离（fetch本地夹具
     network.mockRejectedValue(new Error('offline timeout'));
     await runtime.updateCryptoFast('BTY');
     vi.setSystemTime(NOW + 360_001);
-    expect(runtime.getLatestPrice('BTY')).toBeNull();
-    expect(runtime.getLatestTickerData('BTY')).toBeNull();
+    expect(runtime.getLatestPrice('BTY')).toBe(0.02179);
+    expect(runtime.getLatestTickerData('BTY')).toMatchObject({ price: 0.02179 });
     expect(runtime.getMarketPriceHealth().BTY).toMatchObject({ stale: true, consecutiveFailures: 1,
       lastSuccessAt: new Date(NOW).toISOString(), source: 'MEXC BTY/USDT 现货' });
-    // 只拦截过期估值，不删除最后成功缓存；回拨测试时钟可证明原记录仍在。
+    // 过期后仍沿用最近成功价，健康状态保持 stale；回拨时钟不改变原记录。
     vi.setSystemTime(NOW);
     expect(runtime.getLatestPrice('BTY')).toBe(0.02179);
     expect(vi.getTimerCount()).toBe(0); // 新兼容刷新不启动scanner或新增timer。

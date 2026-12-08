@@ -73,16 +73,16 @@ const cardCoins = evaluate<readonly string[]>(initializer(card, "COIN_OPTIONS"),
 const cardColors = evaluate<Record<string, string>>(initializer(card, "COIN_COLORS"), { AI_WALLET_ASSET_COLORS });
 const financeColors = evaluate<Record<string, string>>(initializer(finance, "COIN_COLORS"), { FUNDER_COIN_COLORS: cardColors });
 
-describe("216币静态共享目录及来源边界（完全离线）", () => {
-  it("保留原钱包34币+已有目录补5币+恰好177新增币，稳定顺序且无重复", () => {
+describe("217币静态共享目录及来源边界（完全离线）", () => {
+  it("保留原钱包34币+已有目录补5币+177新增币+VBT，稳定顺序且无重复", () => {
     expect(LEGACY_WALLET_CRYPTO_ASSET_CODES).toEqual(EXPECTED_LEGACY);
     expect(LEGACY_WALLET_CRYPTO_ASSET_CODES).toHaveLength(34);
     expect(CRYPTO_EXISTING_MAIN_ADDITIONS).toEqual(["INJ", "NEAR", "TAO", "PENDLE", "STRK"]);
     expect(CRYPTO_CATALOG_ADDITIONS_20261127).toEqual(EXPECTED_ADDITIONS);
     expect(CRYPTO_CATALOG_ADDITIONS_20261127).toHaveLength(177);
-    expect(CRYPTO_ASSET_CODES).toHaveLength(216);
-    expect(CRYPTO_ASSET_CODES).toEqual([...EXPECTED_LEGACY, ...CRYPTO_EXISTING_MAIN_ADDITIONS, ...EXPECTED_ADDITIONS]);
-    expect(new Set(CRYPTO_ASSET_CODES).size).toBe(216);
+    expect(CRYPTO_ASSET_CODES).toHaveLength(217);
+    expect(CRYPTO_ASSET_CODES).toEqual([...EXPECTED_LEGACY, ...CRYPTO_EXISTING_MAIN_ADDITIONS, ...EXPECTED_ADDITIONS, "VBT"]);
+    expect(new Set(CRYPTO_ASSET_CODES).size).toBe(217);
     expect(CRYPTO_ASSET_CODES.slice(0, 2)).toEqual(["BTC", "ETH"]);
     expect(CRYPTO_CATALOG_SOURCE_DATE).toBe("2026-11-27");
   });
@@ -91,10 +91,10 @@ describe("216币静态共享目录及来源边界（完全离线）", () => {
     expect(AI_WALLET_CRYPTO_MARKET_ASSETS).toBe(CRYPTO_ASSET_CODES);
     expect(AI_WALLET_FUNDING_ASSETS).toEqual(["CNY", "USDT"]);
     expect(AI_WALLET_SECURITIES_AND_COMMODITIES_ASSETS).toEqual(EXPECTED_SECURITIES);
-    expect(AI_WALLET_MARKET_ASSETS).toHaveLength(241);
+    expect(AI_WALLET_MARKET_ASSETS).toHaveLength(242);
     expect(AI_WALLET_SETTLEMENT_ASSETS).toEqual(AI_WALLET_MARKET_ASSETS);
-    expect(AI_WALLET_ASSETS).toHaveLength(243);
-    expect(new Set(AI_WALLET_ASSETS).size).toBe(243);
+    expect(AI_WALLET_ASSETS).toHaveLength(244);
+    expect(new Set(AI_WALLET_ASSETS).size).toBe(244);
     expect(AI_WALLET_ASSET_CATALOG.map(asset => asset.code)).toEqual(AI_WALLET_ASSETS);
   });
 
@@ -106,7 +106,7 @@ describe("216币静态共享目录及来源边界（完全离线）", () => {
     for (const code of EXCLUDED) expect(AI_WALLET_ASSETS).not.toContain(code);
   });
 
-  it("所有216名称与243颜色完整，原34名称颜色逐项保持", () => {
+  it("所有217名称与244颜色完整，原34名称颜色逐项保持", () => {
     expect(Object.keys(CRYPTO_ASSET_NAMES).sort()).toEqual([...CRYPTO_ASSET_CODES].sort());
     expect(Object.keys(AI_WALLET_ASSET_COLORS).sort()).toEqual([...AI_WALLET_ASSETS].sort());
     for (const asset of AI_WALLET_ASSET_CATALOG) {
@@ -127,6 +127,8 @@ describe("216币静态共享目录及来源边界（完全离线）", () => {
 
   it("BTY独立保留，FIL为真实Filecoin，Gate缺名仅代码、不猜测", () => {
     expect(CRYPTO_ASSET_NAMES.BTY).toBe("比特元");
+    expect(CRYPTO_ASSET_NAMES.VBT).toBe("威比特");
+    expect(AI_WALLET_ASSET_COLORS.VBT).toBe("#B89050");
     expect(CRYPTO_ASSET_NAMES.BTY).not.toBe(CRYPTO_ASSET_NAMES.BTC);
     expect(AI_WALLET_ASSET_COLORS.BTY).not.toBe(AI_WALLET_ASSET_COLORS.BTC);
     expect(CRYPTO_ASSET_NAMES.FIL).toBe("Filecoin(IPFS)");
@@ -143,7 +145,7 @@ describe("216币静态共享目录及来源边界（完全离线）", () => {
     expect(AI_WALLET_ASSET_CATALOG.find(asset => asset.code === "FIL")?.detail).toContain("行情按需求获取");
   });
 
-  it("z.enum完整接受216 crypto和243 wallet代码，类型守卫只接受规范大写、不生成请求", () => {
+  it("z.enum完整接受217 crypto和244 wallet代码，类型守卫只接受规范大写、不生成请求", () => {
     const cryptoEnum = z.enum(CRYPTO_ASSET_CODES);
     const walletEnum = z.enum(AI_WALLET_ASSETS);
     for (const code of CRYPTO_ASSET_CODES) {
@@ -165,10 +167,10 @@ describe("216币静态共享目录及来源边界（完全离线）", () => {
 });
 
 describe("52新旧订单公共目录接入（读取真实源码，仅执行纯表达式）", () => {
-  it("COIN_OPTIONS/CoinType导出保持严格tuple；全216可选，BTC/ETH优先，资金与证券保留", () => {
+  it("COIN_OPTIONS/CoinType导出保持严格tuple；全217可选，BTC/ETH优先，资金与证券保留", () => {
     expect(cardCoins).toEqual([...CRYPTO_ASSET_CODES, "USDT", "CNY", ...EXPECTED_SECURITIES]);
-    expect(cardCoins).toHaveLength(243);
-    expect(new Set(cardCoins).size).toBe(243);
+    expect(cardCoins).toHaveLength(244);
+    expect(new Set(cardCoins).size).toBe(244);
     expect(cardCoins.slice(0, 2)).toEqual(["BTC", "ETH"]);
     expect(initializer(card, "COIN_OPTIONS").getText()).toContain("as const");
     expect(card.getText()).toContain("export type CoinType = typeof COIN_OPTIONS[number]");
@@ -188,7 +190,7 @@ describe("52新旧订单公共目录接入（读取真实源码，仅执行纯�
     expect(finance.getText()).toContain("COIN_OPTIONS.map");
   });
 
-  it("两入口243色均有效，原页面特殊颜色保持，新币继承共享确定性色", () => {
+  it("两入口244色均有效，原页面特殊颜色保持，新币继承共享确定性色", () => {
     for (const code of cardCoins) {
       expect(cardColors[code], `card ${code}`).toMatch(/^#[0-9a-f]{6}$/i);
       expect(financeColors[code], `finance ${code}`).toMatch(/^#[0-9a-f]{6}$/i);
