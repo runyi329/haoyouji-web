@@ -11,6 +11,7 @@ type WangkaOrderSuccessNoticeProps = {
 /**
  * 下单成功后的常驻反馈卡，放在订单详情内容最上方。
  * 不依赖 toast，避免跳转后用户看不到提交结果。
+ * 仅在从结算页携带 submitted=1 跳转时展示，普通查看历史订单不展示。
  */
 export function WangkaOrderSuccessNotice({
   orderNo,
