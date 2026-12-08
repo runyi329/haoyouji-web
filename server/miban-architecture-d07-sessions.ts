@@ -6,10 +6,12 @@ import { D07_AUTH_DDL } from "./miban-architecture-d07-schema";
 /** Native/password sessions follow the product's long-lived login; support sessions stay short. */
 export const D07_NATIVE_SESSION_TTL_MS = ONE_YEAR_MS;
 export const D07_SUPPORT_SESSION_TTL_MS = 1800000;
+/** 管理员真实账户切换的返回凭证有效期；足够完成一次工作，又不会长期留在浏览器。 */
+export const D07_ADMIN_SWITCH_TTL_MS = 8 * 60 * 60 * 1000;
 
 export type D07Executor = { execute(sql: string, values?: any[]): Promise<any> };
 export type D07Connection = D07Executor & { beginTransaction(): Promise<void>; commit(): Promise<void>; rollback(): Promise<void>; release?: () => void; end?: () => Promise<void> };
-export type D07Session = { userId: string; sessionVersion: string; sessionId: string; mode: "native" | "support_readonly"; targetUserId?: string; parentSessionId?: string; issuedAtMs: number; expiresAtMs: number };
+export type D07Session = { userId: string; sessionVersion: string; sessionId: string; mode: "native" | "support_readonly"; targetUserId?: string; parentSessionId?: string; adminReturnProof?: boolean; issuedAtMs: number; expiresAtMs: number };
 export type D07Actor = { id: string; role: string; passwordHash: string | null; name: string | null; username: string | null; isLocked: unknown };
 const deny: () => never = () => { throw new TRPCError({ code: "FORBIDDEN", message: "当前真实账户会话或支持权限不可用，请本人重新登录" }); };
 const id = (value: string) => { if (!/^[1-9]\d{0,19}$/.test(value)) deny(); return value; };
@@ -30,7 +32,7 @@ async function checkSupport(ex: D07Executor, actor: D07Actor, targetId: string, 
   const target = await current(ex, targetId, lock);
   if (actor.role === "super_admin") return target;
   if (actor.role !== "parent" || target.role !== "baby") deny();
-  const links = await rows(ex, `SELECT CAST(userId AS CHAR) AS userId FROM special_kids WHERE parentUserId=? AND userId=?${lock ? " FOR SHARE" : ""}`, [actor.id, targetId]);
+  const links = await rows(ex, `SELECT CAST(userId AS CHAR) AS userId FROM special_kids WHERE parentUserId=? AND userId=?${lock ? " LOCK IN SHARE MODE" : ""}`, [actor.id, targetId]);
   if (!links.length) deny();
   return target;
 }
@@ -46,8 +48,10 @@ export function d07ParseSession(value: unknown): D07Session | null {
     if (v.mode === "support_readonly") {
       if (typeof v.targetUserId !== "string" || typeof v.parentSessionId !== "string" || !/^[a-f0-9-]{36}$/.test(v.parentSessionId)) return null;
       id(v.targetUserId);
-      if (v.targetUserId === v.userId || v.expiresAtMs - v.issuedAtMs > D07_SUPPORT_SESSION_TTL_MS) return null;
-    } else if (v.targetUserId != null || v.parentSessionId != null) return null;
+      if (v.targetUserId === v.userId) return null;
+      if (v.adminReturnProof != null && v.adminReturnProof !== true) return null;
+      if (v.expiresAtMs - v.issuedAtMs > (v.adminReturnProof === true ? D07_ADMIN_SWITCH_TTL_MS : D07_SUPPORT_SESSION_TTL_MS)) return null;
+    } else if (v.targetUserId != null || v.parentSessionId != null || v.adminReturnProof != null) return null;
     return v as unknown as D07Session;
   } catch { return null; }
 }
@@ -67,7 +71,7 @@ export async function d07ValidateSessionInExecutor(ex: D07Executor, session: D07
   const d = devices[0];
   if (devices.length !== 1 || d.revoked_at_ms != null || d.user_id !== session.userId || d.version !== session.sessionVersion || d.mode !== session.mode || (d.target_user_id ?? undefined) !== session.targetUserId || (d.parent_session_id ?? undefined) !== session.parentSessionId || Number(d.issued_at_ms) !== session.issuedAtMs || Number(d.expires_at_ms) !== session.expiresAtMs) deny();
   if (session.mode === "support_readonly") {
-    const parents = await rows(ex, `SELECT session_id,user_id,CAST(version AS CHAR) AS version,mode,expires_at_ms,revoked_at_ms FROM d07_auth_devices WHERE session_id=?${lock ? " FOR SHARE" : ""}`, [session.parentSessionId]);
+    const parents = await rows(ex, `SELECT session_id,user_id,CAST(version AS CHAR) AS version,mode,expires_at_ms,revoked_at_ms FROM d07_auth_devices WHERE session_id=?${lock ? " LOCK IN SHARE MODE" : ""}`, [session.parentSessionId]);
     const parent = parents[0];
     if (parents.length !== 1 || parent.user_id !== session.userId || parent.version !== session.sessionVersion || parent.mode !== "native" || parent.revoked_at_ms != null || Number(parent.expires_at_ms) <= now) deny();
     await checkSupport(ex, actor, session.targetUserId!, lock);
@@ -89,12 +93,12 @@ export function createD07SessionService(dependencies: { transactionFactory?: () 
       throw error;
     } finally { await close(ex); }
   }
-  async function issue(ex: D07Executor, actorId: string, ttlMs: number, support?: { targetId: string; parentSessionId: string }) {
-    const at = ms(now());
+  async function issue(ex: D07Executor, actorId: string, ttlMs: number, support?: { targetId: string; parentSessionId: string; adminReturnProof?: boolean }, issuedAtMs?: number) {
+    const at = ms(issuedAtMs ?? now());
     await ex.execute("INSERT INTO d07_auth_versions (user_id,version,changed_at_ms) VALUES (?,1,?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id)", [actorId, at]);
     const versions = await rows(ex, "SELECT CAST(version AS CHAR) AS version FROM d07_auth_versions WHERE user_id=? FOR UPDATE", [actorId]);
     if (versions.length !== 1) throw new Error("D07 missing version evidence");
-    const session: D07Session = { userId: actorId, sessionVersion: version(versions[0].version), sessionId: (dependencies.uuid ?? randomUUID)(), mode: support ? "support_readonly" : "native", ...(support ? { targetUserId: support.targetId, parentSessionId: support.parentSessionId } : {}), issuedAtMs: at, expiresAtMs: ms(at + ttlMs) };
+    const session: D07Session = { userId: actorId, sessionVersion: version(versions[0].version), sessionId: (dependencies.uuid ?? randomUUID)(), mode: support ? "support_readonly" : "native", ...(support ? { targetUserId: support.targetId, parentSessionId: support.parentSessionId, ...(support.adminReturnProof ? { adminReturnProof: true } : {}) } : {}), issuedAtMs: at, expiresAtMs: ms(at + ttlMs) };
     if (!d07ParseSession(session)) throw new Error("D07 invalid issued session");
     await ex.execute("INSERT INTO d07_auth_devices (session_id,user_id,version,mode,target_user_id,parent_session_id,issued_at_ms,expires_at_ms) VALUES (?,?,?,?,?,?,?,?)", [session.sessionId, actorId, session.sessionVersion, session.mode, session.targetUserId ?? null, session.parentSessionId ?? null, at, session.expiresAtMs]);
     return session;
@@ -118,7 +122,7 @@ export function createD07SessionService(dependencies: { transactionFactory?: () 
       const child = await d07ValidateSessionInExecutor(ex, session, now(), true);
       const parent = await current(ex, id(targetId), true);
       if (session.mode !== "native" || child.role !== "baby" || parent.role !== "parent") deny();
-      const links = await rows(ex, "SELECT CAST(userId AS CHAR) AS userId FROM special_kids WHERE parentUserId=? AND userId=? FOR SHARE", [targetId, child.id]);
+      const links = await rows(ex, "SELECT CAST(userId AS CHAR) AS userId FROM special_kids WHERE parentUserId=? AND userId=? LOCK IN SHARE MODE", [targetId, child.id]);
       if (!links.length || !parent.passwordHash || !await verify(password, parent.passwordHash)) deny();
       return issue(ex, parent.id, D07_NATIVE_SESSION_TTL_MS);
     }),
@@ -127,6 +131,70 @@ export function createD07SessionService(dependencies: { transactionFactory?: () 
       if (parent.mode !== "native") deny();
       await checkSupport(ex, actor, id(targetId), true);
       return issue(ex, actor.id, Math.min(D07_SUPPORT_SESSION_TTL_MS, parent.expiresAtMs - now()), { targetId, parentSessionId: parent.sessionId });
+    }),
+    /**
+     * 超级管理员正式登录目标用户：目标获得真实 native 会话，返回凭证是绑定
+     * 管理员原会话与目标用户的短时 support_readonly 会话，仅用于安全退回。
+     * 两张设备记录在同一事务内签发，避免出现“切过去却回不来”的半成品状态。
+     */
+    issueAdminSwitch: (parent: D07Session, targetId: string) => transaction(async ex => {
+      const actor = await d07ValidateSessionInExecutor(ex, parent, now(), true);
+      if (parent.mode !== "native" || actor.role !== "super_admin") deny();
+      const target = await current(ex, id(targetId), true);
+      if (target.role === "super_admin") deny();
+      const at = ms(now());
+      const remaining = parent.expiresAtMs - at;
+      if (remaining <= 0) deny();
+      const targetSession = await issue(ex, target.id, D07_NATIVE_SESSION_TTL_MS, undefined, at);
+      const returnProof = await issue(ex, actor.id, Math.min(D07_ADMIN_SWITCH_TTL_MS, remaining), {
+        targetId: target.id,
+        parentSessionId: parent.sessionId,
+        adminReturnProof: true,
+      }, at);
+      return { targetSession, returnProof };
+    }),
+    /** 仅当当前 native 会话与返回凭证精确匹配时，恢复管理员原会话并撤销本次目标会话。 */
+    returnFromAdminSwitch: (session: D07Session, originalUserId: string, returnProof?: D07Session) => transaction(async ex => {
+      await d07ValidateSessionInExecutor(ex, session, now(), true);
+      if (session.mode !== "native" || session.userId === originalUserId) deny();
+      if (!returnProof || returnProof.mode !== "support_readonly" || returnProof.adminReturnProof !== true || returnProof.userId !== originalUserId || returnProof.targetUserId !== session.userId || !returnProof.parentSessionId) deny();
+      await d07ValidateSessionInExecutor(ex, returnProof, now(), true);
+      const parents = await rows(ex, `SELECT session_id,user_id,CAST(version AS CHAR) AS version,mode,issued_at_ms,expires_at_ms,revoked_at_ms FROM d07_auth_devices WHERE session_id=? FOR UPDATE`, [returnProof.parentSessionId]);
+      const parentRow = parents[0];
+      if (parents.length !== 1 || parentRow.user_id !== originalUserId || parentRow.mode !== "native" || parentRow.revoked_at_ms != null) deny();
+      const parent: D07Session = {
+        userId: String(parentRow.user_id),
+        sessionVersion: version(parentRow.version),
+        sessionId: String(parentRow.session_id),
+        mode: "native",
+        issuedAtMs: Number(parentRow.issued_at_ms),
+        expiresAtMs: Number(parentRow.expires_at_ms),
+      };
+      const parentActor = await d07ValidateSessionInExecutor(ex, parent, now(), true);
+      if (parentActor.role !== "super_admin") deny();
+      const at = ms(now());
+      await ex.execute("UPDATE d07_auth_devices SET revoked_at_ms=? WHERE session_id=? AND user_id=? AND revoked_at_ms IS NULL", [at, session.sessionId, session.userId]);
+      await ex.execute("UPDATE d07_auth_devices SET revoked_at_ms=? WHERE session_id=? AND user_id=? AND revoked_at_ms IS NULL", [at, returnProof.sessionId, returnProof.userId]);
+      return parent;
+    }),
+    /** 返回凭证是否仍有效；查询不产生副作用，用于决定是否展示“返回管理账户”悬浮条。 */
+    adminSwitchStatus: (session: D07Session, returnProof?: D07Session) => transaction(async ex => {
+      if (session.mode !== "native" || !returnProof || returnProof.mode !== "support_readonly" || returnProof.adminReturnProof !== true || returnProof.userId === session.userId || returnProof.targetUserId !== session.userId) return null;
+      try {
+        await d07ValidateSessionInExecutor(ex, session, now(), false);
+        await d07ValidateSessionInExecutor(ex, returnProof, now(), false);
+        const admin = await current(ex, returnProof.userId);
+        const target = await current(ex, session.userId);
+        if (admin.role !== "super_admin") return null;
+        return {
+          active: true as const,
+          admin: { id: Number(admin.id), username: admin.username, name: admin.name },
+          target: { id: Number(target.id), username: target.username, name: target.name },
+          expiresAtMs: returnProof.expiresAtMs,
+        };
+      } catch {
+        return null;
+      }
     }),
     returnFromSupport: (session: D07Session, originalUserId: string, nativeProof?: D07Session) => transaction(async ex => {
       await d07ValidateSessionInExecutor(ex, session, now(), true);

@@ -141,6 +141,41 @@ class SDKServer {
     return this.signSession({ userId: session.userId, appId: "local-app", name: "", session });
   }
 
+  /**
+   * 超级管理员真实账户切换：目标拿到可完整操作的 native 会话，同时签发一张
+   * 绑定管理员原会话的 HttpOnly 返回凭证。调用方负责设置两个 Cookie。
+   */
+  async createAdminSwitchSessionToken(req: Request, targetUserId: string): Promise<{ targetToken: string; returnProofToken: string }> {
+    const parent = d07RequestSessions.get(req);
+    if (!parent) throw ForbiddenError("Invalid session cookie");
+    const { targetSession, returnProof } = await d07SessionService.issueAdminSwitch(parent, targetUserId);
+    return {
+      targetToken: await this.signSession({ userId: targetSession.userId, appId: "local-app", name: "", session: targetSession }),
+      returnProofToken: await this.signSession({ userId: returnProof.userId, appId: "local-app", name: "", session: returnProof }),
+    };
+  }
+
+  /** 只有当前目标 native 会话与返回凭证匹配时才恢复管理员原会话。 */
+  async returnFromAdminSwitch(req: Request, originalUserId: string): Promise<string> {
+    const session = d07RequestSessions.get(req);
+    if (!session) throw ForbiddenError("Invalid session cookie");
+    const returnProofToken = this.parseCookies(req.headers.cookie).get("d07_native_return");
+    const returnProof = await this.verifySession(returnProofToken);
+    const native = await d07SessionService.returnFromAdminSwitch(session, originalUserId, returnProof ?? undefined);
+    if (!native) throw ForbiddenError("Invalid session cookie");
+    return this.signSession({ userId: native.userId, appId: "local-app", name: "", session: native });
+  }
+
+  /** 返回凭证只用于服务端校验，绝不作为当前登录身份使用。 */
+  async adminSwitchStatus(req: Request) {
+    const session = d07RequestSessions.get(req);
+    if (!session) return null;
+    const returnProofToken = this.parseCookies(req.headers.cookie).get("d07_native_return");
+    const returnProof = await this.verifySession(returnProofToken);
+    if (!returnProof) return null;
+    return d07SessionService.adminSwitchStatus(session, returnProof);
+  }
+
   async preserveNativeReturn(req: Request, res: import("express").Response): Promise<void> {
     const originalToken = this.parseCookies(req.headers.cookie).get(COOKIE_NAME);
     const original = await this.verifySession(originalToken);

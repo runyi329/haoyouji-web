@@ -1,6 +1,7 @@
 const LEDGER_VIEW_AS_KEY = 'view-as-user-id';
 const SUPER_VIEW_ORIGINAL_USER_KEY = 'super_admin_original_user';
 const RUNTIME_USER_INFO_KEY = 'manus-runtime-user-info';
+const VIEWING_VERSION_KEY = '_viewing_version';
 
 /**
  * 清除账本内的“查看其他用户视角”状态。
@@ -32,6 +33,7 @@ export function restoreLedgerViewAsState(rawUserId: string | null | undefined): 
 export function clearTransientIdentityState(): void {
   clearLedgerViewAsState();
   try {
+    sessionStorage.removeItem(VIEWING_VERSION_KEY);
     localStorage.removeItem(SUPER_VIEW_ORIGINAL_USER_KEY);
     localStorage.removeItem(RUNTIME_USER_INFO_KEY);
   } catch {}

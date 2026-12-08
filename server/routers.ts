@@ -11,7 +11,7 @@ import { createMibanD32CommunicationRouter, ensureMibanD32CommunicationInfrastru
 import { syncMibanOrderOperationsInTransaction } from "./miban-platform-phase2-hooks";
 import { createMibanD38DiscoveryRouter } from "./miban-architecture-d38-router";
 import { mibanD39ReorderRouter } from "./miban-architecture-d39-router";
-import { d07SessionService, d07RequireRequestSession } from "./miban-architecture-d07-sessions";
+import { d07SessionService, d07RequireRequestSession, D07_ADMIN_SWITCH_TTL_MS } from "./miban-architecture-d07-sessions";
 import { mibanD10Router } from "./miban-architecture-d10-router";
 import { mibanD11CapabilitiesRouter } from "./miban-architecture-d11-router";
 import { mibanD40PrivacyRouter } from "./miban-architecture-d40-router";
@@ -5596,8 +5596,6 @@ ${klinesSummary}
       const safeUser = opts.ctx.user ? { ...opts.ctx.user, passwordHash: null } : null;
       if (opts.ctx.supportSession) return safeUser; // reviewed support read: no skin lookup side effects
       if (!opts.ctx.user) return opts.ctx.user;
-      // 临时快速预览不等待皮肤版本解析；真实身份与业务数据不变，发布前撤销此分支。
-      if (process.env.FAST_PREVIEW === 'true') return safeUser;
       // 附带用户生效版本（皮肤）信息，供前端登录后分发与切换器使用
       try {
         const { resolveUserVersion } = await import('./version-resolver');
@@ -5993,8 +5991,8 @@ ${klinesSummary}
         return { success: true, sessionToken: "", supportReadonly: ctx.user.role !== "baby", user: { id: targetUser.id, username: targetUser.username, name: targetUser.name, role: targetUser.role } };
       }),
 
-    // 账户关系页专用：超级管理员以目标用户的真实 native 身份登录。
-    // 这不是“超级视角”只读支持会话；目标账户将拥有完整的本人权限。
+    // 超级管理员以目标用户的真实 native 身份登录（账户关系页、超级视角共用）。
+    // 目标账户拥有完整的本人权限；同时签发绑定管理员原会话的 HttpOnly 返回凭证。
     // 严格限制为超级管理员、目标非超级管理员，且只能从 native 会话发起。
     adminLoginAsUser: adminProcedure
       .input(z.object({ targetUserId: z.number().int().positive() }))
@@ -6008,12 +6006,11 @@ ${klinesSummary}
         if (targetUser.role === "super_admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "超级管理员账户请本人登录" });
         }
-        const sessionToken = await sdk.createSessionToken(targetUser.id.toString(), {
-          expiresInMs: ONE_YEAR_MS,
-          name: targetUser.name || targetUser.username || "用户",
-        });
-        ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
-        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: ONE_YEAR_MS });
+        const { targetToken, returnProofToken } = await sdk.createAdminSwitchSessionToken(ctx.req, targetUser.id.toString());
+        const cookieOptions = getSessionCookieOptions(ctx.req);
+        // 返回凭证先写入；即使主 Cookie 写入异常，也不会留下无法退回的孤立目标会话。
+        ctx.res.cookie("d07_native_return", returnProofToken, { ...cookieOptions, maxAge: D07_ADMIN_SWITCH_TTL_MS });
+        ctx.res.cookie(COOKIE_NAME, targetToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
         console.info("[Auth] admin native login", { actorId: ctx.user.id, targetUserId: targetUser.id });
         return {
           success: true,
@@ -6021,6 +6018,25 @@ ${klinesSummary}
           supportReadonly: false,
           user: { id: targetUser.id, username: targetUser.username, name: targetUser.name, role: targetUser.role },
         };
+      }),
+
+    // 当前目标账户是否由超级管理员真实登录而来；只有持有 HttpOnly 返回凭证才返回 active。
+    adminSwitchStatus: publicProcedure.query(async ({ ctx }) => {
+      const status = await sdk.adminSwitchStatus(ctx.req);
+      return status ?? { active: false as const };
+    }),
+
+    // 结束超级视角真实登录，恢复管理员原 native 会话，并撤销本次目标会话。
+    adminReturnToAdmin: publicProcedure
+      .input(z.object({ originalUserId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const nativeToken = await sdk.returnFromAdminSwitch(ctx.req, input.originalUserId.toString());
+        const actual = await db.getUserById(input.originalUserId);
+        if (!actual || actual.role !== "super_admin") throw new TRPCError({ code: "NOT_FOUND", message: "管理账户不存在" });
+        const cookieOptions = getSessionCookieOptions(ctx.req);
+        ctx.res.clearCookie("d07_native_return", cookieOptions);
+        ctx.res.cookie(COOKIE_NAME, nativeToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
+        return { success: true, sessionToken: "", user: { id: actual.id, username: actual.username, name: actual.name, role: actual.role } };
       }),
 
     // 超级视角返回：允许当前用户切换回指定的超管账户
@@ -6143,6 +6159,14 @@ ${klinesSummary}
         throw new TRPCError({ code: "FORBIDDEN", message: "只有管理员可以访问" });
       }
       return db.getAllUsers();
+    }),
+
+    // 超级视角用户列表：按当前管理员历史代登次数排序，常登用户优先。
+    getSuperViewUsers: protectedProcedure.query(async ({ ctx }) => {
+      if (ctx.user.role !== "super_admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "只有管理员可以访问" });
+      }
+      return db.getSuperViewUsers(ctx.user.id);
     }),
     
     // 解锁用户

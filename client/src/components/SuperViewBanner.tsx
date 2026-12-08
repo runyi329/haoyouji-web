@@ -1,87 +1,69 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Loader2, Undo2 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { clearLedgerViewAsState } from "@/lib/authIdentity";
-import { saveToken } from "@/lib/tokenStorage";
+import { clearTransientIdentityState } from "@/lib/authIdentity";
 
-// 超级视角悬浮返回条
-// 当 localStorage 中存在 super_admin_original_user 时显示
+/**
+ * 超级视角真实账户登录悬浮按钮。
+ * 是否显示完全由服务端校验 HttpOnly 返回凭证后决定，localStorage 不能伪造。
+ */
 export function SuperViewBanner() {
   const queryClient = useQueryClient();
+  const status = trpc.auth.adminSwitchStatus.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: true,
+    staleTime: 15_000,
+  });
 
-  const originalUserStr = localStorage.getItem("super_admin_original_user");
-  if (!originalUserStr) return null;
-
-  let originalUser: { id: number; name: string; username: string } | null = null;
-  try {
-    originalUser = JSON.parse(originalUserStr);
-  } catch {
-    return null;
-  }
-
-  if (!originalUser) return null;
-
-  // 使用专门的 superViewReturn 接口，不受角色限制，只验证目标是超管
-  const switchBackMutation = trpc.auth.superViewReturn.useMutation({
-    onSuccess: async (data) => {
-      clearLedgerViewAsState();
-      if (data.sessionToken) {
-        await saveToken(data.sessionToken);
-      }
-      try {
-        localStorage.removeItem("super_admin_original_user");
-        localStorage.removeItem("manus-runtime-user-info");
-      } catch {}
+  const returnMutation = trpc.auth.adminReturnToAdmin.useMutation({
+    onSuccess: (data) => {
+      clearTransientIdentityState();
       queryClient.clear();
+      toast.success(`已返回 ${data.user.name || data.user.username} 管理账户`);
       window.location.href = "/";
     },
     onError: (error) => {
-      toast.error(error.message || "切换失败");
+      toast.error(error.message || "返回管理账户失败，请重新登录");
     },
   });
 
-  const handleReturn = () => {
-    if (!originalUser) return;
-    switchBackMutation.mutate({ originalUserId: originalUser.id });
-  };
+  const data = status.data;
+  if (!data || data.active !== true) return null;
+  const adminLabel = data.admin.name || data.admin.username || String(data.admin.id);
 
   return (
-    <div
+    <button
+      type="button"
+      aria-label={`返回${adminLabel}管理账户`}
+      title={`返回${adminLabel}管理账户`}
+      onClick={() => returnMutation.mutate({ originalUserId: data.admin.id })}
+      disabled={returnMutation.isPending}
       style={{
         position: "fixed",
-        bottom: 60,
-        left: 0,
-        right: 0,
+        right: 16,
+        bottom: "calc(84px + env(safe-area-inset-bottom, 0px))",
         zIndex: 9999,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
+        width: 50,
+        height: 50,
+        borderRadius: "50%",
+        border: "none",
         background: "#F59E0B",
         color: "#1a1a1a",
-        padding: "10px 16px",
-        fontSize: 13,
-        fontWeight: 600,
-        boxShadow: "0 -2px 8px rgba(0,0,0,0.15)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        boxShadow: "0 4px 14px rgba(0,0,0,0.22)",
+        cursor: returnMutation.isPending ? "wait" : "pointer",
+        opacity: returnMutation.isPending ? 0.75 : 1,
+        WebkitTapHighlightColor: "transparent",
       }}
     >
-      <span role="status">只读支持模式 · 保留真实操作者 · 交易请本人登录</span>
-      <button
-        onClick={handleReturn}
-        disabled={switchBackMutation.isPending}
-        style={{
-          background: "#1a1a1a",
-          color: "#F59E0B",
-          border: "none",
-          borderRadius: 6,
-          padding: "5px 14px",
-          fontSize: 12,
-          fontWeight: 700,
-          cursor: "pointer",
-          opacity: switchBackMutation.isPending ? 0.6 : 1,
-        }}
-      >
-        {switchBackMutation.isPending ? "切换中..." : `返回 ${originalUser.name || originalUser.username} 账户`}
-      </button>
-    </div>
+      {returnMutation.isPending ? (
+        <Loader2 size={22} className="animate-spin" />
+      ) : (
+        <Undo2 size={24} strokeWidth={2.4} />
+      )}
+    </button>
   );
 }
