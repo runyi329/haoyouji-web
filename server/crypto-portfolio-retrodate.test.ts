@@ -299,3 +299,47 @@ describe('crypto mixed retrodate derived revaluation', () => {
     expect(r.total.nativePnl.USD).toBe(-100); expect(r.total.downsideRuleAudit?.some(a => a.lotId === 2)).toBeFalsy();
   });
 });
+
+describe('sealed v1 publication history is not vetoed by later mutable-row timestamps', () => {
+  it('keeps a backfilled sealed member ready when its current updatedAt is after that historical cutoff', () => {
+    const f = fixture(true);
+    // A later correction/backfill can touch the mutable participation row long after
+    // the publication day. The sealed v1 evidence already proves membership at cutoff.
+    for (const p of f.originalPayloads) {
+      p.historyEvidence!.participations = p.historyEvidence!.participations.map(row => ({
+        ...row, updatedAt: '2026-11-25T14:00:00+08:00',
+      }));
+    }
+    const r = revalueCryptoPortfolioDailyPayloads(f);
+    expect(r.payloads[2].members['28']).toMatchObject({ ready: true });
+    expect(r.payloads[2].members['28'].totalPnl).not.toBeNull();
+    expect(r.payloads[3].members['28']).toMatchObject({ ready: true });
+  });
+
+  it('still rejects the same late updatedAt when no sealed v1 history exists', () => {
+    const f = fixture(false);
+    f.history.participations = f.history.participations.map(row => ({
+      ...row, updatedAt: '2026-11-25T14:00:00+08:00',
+    }));
+    const r = revalueCryptoPortfolioDailyPayloads(f);
+    expect(r.payloads[2].members['28']).toMatchObject({ ready: false, totalPnl: null,
+      dailyPnlReason: 'unverifiable_allocation_history' });
+  });
+
+  it('still excludes a genuinely new sealed participation/observation assigned at/after cutoff', () => {
+    const f = fixture(true);
+    const lateMember = { ...f.originalPayloads[0].historyEvidence!.participations[0], id: 12,
+      userId: 29, assignedAt: '2026-11-25T14:00:00+08:00', updatedAt: '2026-11-25T14:00:00+08:00' };
+    const lateObserver = { ...f.originalPayloads[0].historyEvidence!.observations![0],
+      userId: 98, assignedAt: '2026-11-25T14:00:00+08:00', updatedAt: '2026-11-25T14:00:00+08:00' };
+    for (const p of f.originalPayloads) {
+      p.historyEvidence!.participations = [...p.historyEvidence!.participations, lateMember];
+      p.historyEvidence!.observations = [...p.historyEvidence!.observations!, lateObserver];
+    }
+    const r = revalueCryptoPortfolioDailyPayloads(f);
+    expect(r.payloads[0].members['28']).toMatchObject({ ready: true });
+    expect(r.payloads[0].members['29']).toBeUndefined();
+    expect(r.payloads[0].observations['99']).toMatchObject({ ready: true });
+    expect(r.payloads[0].observations['98']).toBeUndefined();
+  });
+});

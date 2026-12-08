@@ -890,12 +890,17 @@ export default function LedgerDetailAA({
   // 如果当前选中的标签已被隐藏，切换到全部模式
   useEffect(() => {
     if (!initialBalancesData || !rawCategories) return;
+    // 分类尚未完成可见性计算时不要把深链接里的 categoryId 清空。
+    if (!categories.length) return;
     if (ledgerId === 37 && (stockTagOverviewQuery.isPending || stockTagOverviewQuery.error)) return;
     if (selectedTagId !== null) {
-      const stillVisible = categories.find((c: any) => c.id === selectedTagId);
+      // 37 号账本的深链接以股票概览为准：分类可见性可能晚一拍才补齐，
+      // 但概览已经返回的标签不应被提前清空。
+      const stillVisible = categories.find((c: any) => c.id === selectedTagId)
+        || (ledgerId === 37 && stockTagOverview.some((item: any) => Number(item.categoryId) === selectedTagId));
       if (!stillVisible) setSelectedTagId(null);
     }
-  }, [categories, initialBalancesData, rawCategories, selectedTagId, ledgerId, stockTagOverviewQuery.isPending, stockTagOverviewQuery.error]);
+  }, [categories, initialBalancesData, rawCategories, selectedTagId, ledgerId, stockTagOverview, stockTagOverviewQuery.isPending, stockTagOverviewQuery.error]);
 
   // 普通标签的日历由父层一次性交易记录筛选而来。切换标签时主动重拉，避免首屏
   // 仍短暂使用上一个标签加载期的记录，必须切换月份才触发下一次渲染的问题。
@@ -3133,10 +3138,13 @@ export default function LedgerDetailAA({
                       }
                       const pauseDateStr = selectedTagPauseDate;
                       const endDateStr = selectedTagEndDate;
+                      const stockStartDate = selectedStockOverview?.startDate;
+                      const beforeStockStart = Boolean(stockStartDate) && dayDateStr2 < stockStartDate!;
+                      const stockFirstDay = Boolean(stockStartDate) && dayDateStr2 === stockStartDate;
                       const stockDayPlaceholder = isSelectedStockPortfolio && !isNonTrading && !hasRecord
                         && dayDateStr2 <= new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
-                        && (ledgerId === 37 || !selectedStockOverview?.startDate || dayDateStr2 >= selectedStockOverview.startDate)
-                        ? stockCalendarLoading ? '加载中' : stockCalendarError ? '加载失败' : '待更新'
+                        && !beforeStockStart
+                        ? stockCalendarLoading ? '加载中' : stockCalendarError ? '加载失败' : stockFirstDay ? '首日' : '待更新'
                         : null;
                       const ordinaryDayPlaceholder = selectedOrdinaryDownside && !hasRecord && !isNonTrading
                         && dayDateStr2 <= getBeijingLedgerRecordToday()

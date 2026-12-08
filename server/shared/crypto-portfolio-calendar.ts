@@ -112,6 +112,8 @@ export type CryptoCalendarInput = {
   historicalQuotes?: readonly CryptoCalendarQuote[];
   /** New publication only; the revaluation pipeline never replaces this evidence. */
   captureHistoryEvidence?: boolean;
+  /** Revaluation-only: rows are immutable v1 evidence, so a later mutable updatedAt is not a veto. */
+  sealedPublicationHistory?: boolean;
 };
 
 export function cryptoPortfolioStockAnchor(date: string): { A: string; US: string; CRYPTO: string } | null {
@@ -454,15 +456,19 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
         ...p, symbol: lot.symbol,
       }) : undefined;
       const calendarStart = incomingClosures.reduce((d, c) => c.settlementDate > d ? c.settlementDate : d, start);
-      if (!finite(assignedAt) || !finite(updatedAt)) throw new Error('unverifiable_allocation_history');
+      if (!finite(assignedAt) || (!input.sealedPublicationHistory && !finite(updatedAt)))
+        throw new Error('unverifiable_allocation_history');
       // A row genuinely first created after this cutoff and starting in the
       // future never belonged to this historical day. An OLD row whose start
       // was subsequently moved forward must still fail the timestamp guard.
-      if (calendarStart > businessDate && assignedAt >= publicationCutoff && updatedAt >= assignedAt) continue;
+      if (calendarStart > businessDate && assignedAt >= publicationCutoff
+        && (input.sealedPublicationHistory || updatedAt >= assignedAt)) continue;
       // Mutable source rows edited after the historical publication cutoff cannot reconstruct that day.
       const incoming = transfers.incoming.has(p.id);
       if ((incoming ? assignedAt > publicationCutoff : assignedAt >= publicationCutoff)
-        || (incoming ? updatedAt > publicationCutoff : updatedAt >= publicationCutoff)) throw new Error('unverifiable_allocation_history');
+        || (!input.sealedPublicationHistory
+          && (incoming ? updatedAt > publicationCutoff : updatedAt >= publicationCutoff)))
+        throw new Error('unverifiable_allocation_history');
       if (calendarStart > businessDate) continue;
       const asOf = p.pauseDate && p.pauseDate < cutoff ? p.pauseDate : cutoff;
       const closures = input.closures.filter(c => c.participationId === p.id);
@@ -501,9 +507,13 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
       if (lot.openedDate! > cutoff) continue;
       const assignedAt = Date.parse(o.assignedAt ?? ''), updatedAt = Date.parse(o.updatedAt ?? '');
       const publicationCutoff = cryptoPortfolioCutoffAt(date).getTime();
-      if (!finite(assignedAt) || !finite(updatedAt)) throw new Error('unverifiable_observation_history');
-      if (o.startDate > businessDate && assignedAt >= publicationCutoff && updatedAt >= assignedAt) continue;
-      if (assignedAt >= publicationCutoff || updatedAt >= publicationCutoff) throw new Error('unverifiable_observation_history');
+      if (!finite(assignedAt) || (!input.sealedPublicationHistory && !finite(updatedAt)))
+        throw new Error('unverifiable_observation_history');
+      if (o.startDate > businessDate && assignedAt >= publicationCutoff
+        && (input.sealedPublicationHistory || updatedAt >= assignedAt)) continue;
+      if (assignedAt >= publicationCutoff
+        || (!input.sealedPublicationHistory && updatedAt >= publicationCutoff))
+        throw new Error('unverifiable_observation_history');
       if (o.startDate > businessDate || o.quantity === 0) continue;
       const asOf = o.pauseDate && o.pauseDate < cutoff ? o.pauseDate : cutoff;
       const sales = (salesByLot.get(lot.id) ?? []).filter(s => s.closeDate! <= asOf);
@@ -661,10 +671,15 @@ function* revalueCryptoPortfolioDailyPayloadSteps(input: CryptoPortfolioRevaluat
     const beforePublicationRules = rules.filter(r => !r.startDate && (!r.createdAt || Date.parse(r.createdAt) <= Date.parse(original.publishedAt)));
     const build = (ps: readonly CryptoCalendarParticipation[], os: readonly CryptoCalendarObservation[], verify = false) =>
       buildCryptoPortfolioDailyPayload({ ...common, participations: ps, observations: os,
+        sealedPublicationHistory,
         ...(verify ? { downsideRules: beforePublicationRules, userTagDownsideOverrides: [], previous: null, baseline: null } : {}) });
     const cutoff = cryptoPortfolioCutoffAt(date).getTime();
     const dates = cryptoPortfolioStockAnchor(date)!;
     const lotsById = new Map(evidence.lots.map(lot => [lot.id, lot]));
+    // Version-1 historyEvidence is the immutable publication-time state. A later
+    // mutable-row update cannot invalidate a row that already existed at that cutoff;
+    // only a row first assigned at/after the cutoff is new for this historical day.
+    const sealedPublicationHistory = original.historyEvidence?.version === 1;
     const outsideHistoricalDay = (lotId: number, startDate: string | null, assigned: number, updated: number) => {
       const lot = lotsById.get(lotId), instrument = parsePortfolioInstrument(lot?.symbol);
       // Match the builder's physical effective-day skip before its mutable-row guard.
@@ -683,13 +698,16 @@ function* revalueCryptoPortfolioDailyPayloadSteps(input: CryptoPortfolioRevaluat
       const calendarStart = incomingClosures.reduce((d, c) => !d || c.settlementDate > d ? c.settlementDate : d, p.startDate);
       const trulyFuture = outsideHistoricalDay(p.lotId, calendarStart, assigned, updated);
       const incoming = evidence.transferClosures?.some(c => c.recipientParticipationId === p.id);
-      return !trulyFuture && (!finite(assigned) || !finite(updated)
-        || (incoming ? assigned > cutoff || updated > cutoff : assigned >= cutoff || updated >= cutoff));
+      return !trulyFuture && (!finite(assigned)
+        || (!sealedPublicationHistory && !finite(updated))
+        || (incoming ? assigned > cutoff || (!sealedPublicationHistory && updated > cutoff)
+          : assigned >= cutoff || (!sealedPublicationHistory && updated >= cutoff)));
     }).map(p => p.userId));
     const badObserverIds = new Set((evidence.observations ?? []).filter(o => {
       const assigned = Date.parse(o.assignedAt ?? ''), updated = Date.parse(o.updatedAt ?? '');
       const trulyFuture = outsideHistoricalDay(o.lotId, o.startDate, assigned, updated);
-      return !trulyFuture && (!finite(assigned) || !finite(updated) || assigned >= cutoff || updated >= cutoff);
+      return !trulyFuture && (!finite(assigned) || (!sealedPublicationHistory && !finite(updated))
+        || assigned >= cutoff || (!sealedPublicationHistory && updated >= cutoff));
     }).map(o => o.userId));
     const validPs = evidence.participations.filter(p => !badMemberIds.has(p.userId));
     const validOs = (evidence.observations ?? []).filter(o => !badObserverIds.has(o.userId));
@@ -734,7 +752,7 @@ function* revalueCryptoPortfolioDailyPayloadSteps(input: CryptoPortfolioRevaluat
       if (!globalRevaluationApplies && !exemptUserIds.has(Number(user))) { derived.members[user] = original.members[user]; continue; }
       const ps = evidence.participations.filter(p => String(p.userId) === user);
       try {
-        if (!ps.length || ps.some(p => !input.history.participations.some(current => current.id === p.id && current.userId === p.userId && current.lotId === p.lotId)) || badMemberIds.has(Number(user))) throw new Error('unverifiable_allocation_history');
+        if (!ps.length || (!sealedPublicationHistory && ps.some(p => !input.history.participations.some(current => current.id === p.id && current.userId === p.userId && current.lotId === p.lotId))) || badMemberIds.has(Number(user))) throw new Error('unverifiable_allocation_history');
         const next = (allDerived ?? build(ps, [])).members[user];
         if (!next || !trustedMemberHistory(Number(user)) && !sameEconomics((allVerified ?? build(ps, [], true)).members[user], original.members[user]))
           throw new Error('unverifiable_allocation_history');

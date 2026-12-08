@@ -52,7 +52,7 @@ describe('数字币新旧日历最终接线', () => {
     const text = fn('buildMemberStockPortfolio');
     expect(text).toContain('visibleParticipations.filter(item => !isCryptoPortfolioSymbol(item.symbol))');
     expect(text).toContain('participations: legacyParticipations');
-    expect(text).toContain('readCryptoPortfolioCalendar(categoryId, userId, new Date(), conn)');
+    expect(text).toMatch(/readCryptoPortfolioCalendar\(categoryId, userId, new Date\(\), conn,\s*createCryptoDerivedSnapshotStore\(conn, CRYPTO_PORTFOLIO_POLICY_VERSION\)\)/);
   });
   it('旧日结在新策略已生效时退出，旧交易时段取价永不包含数字币', () => {
     expect(fn('refreshLedgerStockTagCloseSnapshots')).toContain('if (activationDate && snapshotDate >= activationDate) continue;');

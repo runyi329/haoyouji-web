@@ -23,6 +23,7 @@ import { fetchOvernightUnifiedCloseQuotes, marketSessionDateFromBeijingTradeTime
 import { getOvernightUsSessionDate, isStockMarketSession, isStockSessionDate } from '../shared/stock-market-session';
 import { getUnifiedStockCloseSnapshotDate, getUnifiedStockCloseVersion, isUnifiedStockCloseReady, isUnifiedStockCloseQuoteForDate, type UnifiedStockClosePublicationResult } from '../shared/stock-unified-close-policy';
 import { getCryptoPortfolioActivationDate, readCryptoPortfolioCalendar, invalidateCryptoPortfolioDerivedReadCaches } from './crypto-portfolio-settlement';
+import { createCryptoDerivedSnapshotStore } from './crypto-portfolio-derived-snapshots';
 import { StockPortfolioReadCache } from './stock-portfolio-read-cache';
 import { mergeCryptoPortfolioCalendarSnapshots } from './shared/crypto-portfolio-calendar-integration';
 import { fetchStockUsdCnyAtClose, getLiveStockUsdCnyQuote } from './stock-usd-cny-rate';
@@ -2564,7 +2565,8 @@ async function buildMemberStockPortfolio(categoryId: number, userId: number, kno
   const cryptoActivationDate = memberActivationDate && memberActivationDate <= today ? memberActivationDate : null;
   const settlementPolicy = cryptoActivationDate ? 'mixed-crypto-natural-day' as const : 'stock-trading-day' as const;
   const dailySnapshots = mergeCryptoPortfolioCalendarSnapshots(legacyDailySnapshots,
-    cryptoActivationDate ? await readCryptoPortfolioCalendar(categoryId, userId, new Date(), conn) : [], cryptoActivationDate);
+    cryptoActivationDate ? await readCryptoPortfolioCalendar(categoryId, userId, new Date(), conn,
+      createCryptoDerivedSnapshotStore(conn, CRYPTO_PORTFOLIO_POLICY_VERSION)) : [], cryptoActivationDate);
   const latestSnapshot = dailySnapshots[dailySnapshots.length - 1] || null;
   const priorSnapshot = dailySnapshots.length > 1 ? dailySnapshots[dailySnapshots.length - 2] : null;
   const dailyChange = latestSnapshot?.dailyPnl ?? null;

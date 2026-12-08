@@ -28,6 +28,8 @@ import { readStockTransferClosures } from './stock-participation-transfer';
 import { stockTransferHistoryIndex } from './shared/stock-transfer-history';
 import { processStockLotDownsideAutoQuote } from './stock-lot-downside-auto-trigger';
 import { readCryptoPublishedAnchorEvidence, readCryptoPublishedPauseQuotes } from './crypto-portfolio-published-anchor';
+import { CRYPTO_PORTFOLIO_DERIVED_HEAD_TABLE_DDL, CRYPTO_PORTFOLIO_DERIVED_SNAPSHOT_TABLE_DDL,
+  cryptoDerivedSnapshotRevision, type CryptoDerivedSnapshotStore } from './crypto-portfolio-derived-snapshots';
 const LEDGER_ID = 37;
 const POLICY = CRYPTO_PORTFOLIO_POLICY_VERSION;
 const STOCK_POLICY = 'cn-day-us-overnight-1505-v1';
@@ -62,6 +64,8 @@ export async function ensureCryptoPortfolioSettlementTables(): Promise<void> {
   if (!tableReady) tableReady = (async () => {
     const conn = await getDbConnection(); if (!conn) throw new Error('数据库连接不可用');
     await (conn as any).execute(CRYPTO_PORTFOLIO_SNAPSHOT_TABLE_DDL);
+    await (conn as any).execute(CRYPTO_PORTFOLIO_DERIVED_HEAD_TABLE_DDL);
+    await (conn as any).execute(CRYPTO_PORTFOLIO_DERIVED_SNAPSHOT_TABLE_DDL);
   })().catch(error => { tableReady = null; throw error; });
   await tableReady;
 }
@@ -486,22 +490,112 @@ async function readRevaluedStockBaseline(conn: any, categoryId: number, activati
   const { readStockLotDownsideCalendarBaselines } = await import('./ledger-stock-portfolio');
   return readStockLotDownsideCalendarBaselines(categoryId, date, Object.keys(payloads[0]?.members ?? {}).map(Number), conn, now, true, overrides);
 }
-async function readDerivedPayloads(conn: any, categoryId: number, activationDate: string, now: Date, includeUserOverrides = true): Promise<CryptoPortfolioDailyPayload[]> {
+async function loadOriginalCryptoPayloads(conn: any, categoryId: number, activationDate: string, now: Date): Promise<CryptoPortfolioDailyPayload[]> {
+  let rows: any[];
+  try {
+    [rows] = await conn.execute(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots
+      WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date>=? AND snapshot_date<=? ORDER BY snapshot_date ASC`,
+      [LEDGER_ID, categoryId, POLICY, activationDate, cryptoPortfolioBeijingDate(now)]);
+  } catch (error) { if (!missingTable(error)) throw error; rows = []; }
+  return rows.map(r => decodePayload(r.payload, categoryId)).filter(p =>
+    cryptoPortfolioCutoffAt(p.snapshotDate).getTime() <= now.getTime() && Date.parse(p.publishedAt) <= now.getTime());
+}
+
+async function readCryptoPublicationMetadata(conn: any, categoryId: number, activationDate: string, now: Date): Promise<{ dates: string[]; publicationKey: string }> {
+  const nowWall = new Date(now.getTime() + 8 * 60 * 60_000).toISOString().slice(0, 23).replace('T', ' ');
+  let rows: any[];
+  try {
+    [rows] = await conn.execute(`SELECT DATE_FORMAT(snapshot_date,'%Y-%m-%d') AS snapshot_date,
+        DATE_FORMAT(captured_at,'%Y-%m-%d %H:%i:%s.%f') AS captured_at
+      FROM ledger_crypto_portfolio_daily_snapshots
+      WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date>=? AND snapshot_date<=?
+        AND captured_at<=? ORDER BY snapshot_date ASC`,
+      [LEDGER_ID, categoryId, POLICY, activationDate, cryptoPortfolioBeijingDate(now), nowWall]);
+  } catch (error) { if (!missingTable(error)) throw error; rows = []; }
+  const dates: string[] = [], keyParts: string[] = [], seen = new Set<string>();
+  for (const row of rows) {
+    const date = String(row.snapshot_date ?? '');
+    if (!date || !isStockSessionDate(date) || seen.has(date)) continue;
+    seen.add(date); dates.push(date); keyParts.push(`${date}|${String(row.captured_at ?? '')}`);
+  }
+  return { dates, publicationKey: keyParts.join(';') };
+}
+
+/**
+ * Compact watermark over every mutable source that can change a revalued history.
+ * A persisted derived revision is valid only while this watermark is unchanged.
+ * Optional/legacy tables that are absent simply disable the durable cache (null),
+ * never the normal SELECT-only read path.
+ */
+async function readCryptoHistoryWatermark(conn: any, categoryId: number): Promise<string | null> {
+  const scope = [LEDGER_ID, categoryId];
+  try {
+    const [rows] = await conn.execute(`SELECT 'p' AS k,COUNT(*) AS n,
+        DATE_FORMAT(MAX(updated_at),'%Y-%m-%d %H:%i:%s.%f') AS t,
+        COALESCE(SUM(CRC32(CONCAT_WS('|',id,lot_id,user_id,allocated_quantity,remaining_quantity,entry_price,start_date,pause_date,assigned_at,updated_at))),0) AS h
+      FROM ledger_stock_lot_participations WHERE ledger_id=? AND category_id=?
+      UNION ALL SELECT 'o',COUNT(*),DATE_FORMAT(MAX(updated_at),'%Y-%m-%d %H:%i:%s.%f'),
+        COALESCE(SUM(CRC32(CONCAT_WS('|',lot_id,user_id,quantity,entry_price,start_date,pause_date,enabled,created_at,updated_at))),0)
+      FROM ledger_stock_lot_observations WHERE ledger_id=? AND category_id=?
+      UNION ALL SELECT 'l',COUNT(*),DATE_FORMAT(MAX(created_at),'%Y-%m-%d %H:%i:%s.%f'),
+        COALESCE(SUM(CRC32(CONCAT_WS('|',id,symbol,initial_quantity,unit_cost,opened_event_id))),0)
+      FROM ledger_stock_lots WHERE ledger_id=? AND category_id=?
+      UNION ALL SELECT 'e',COUNT(*),DATE_FORMAT(MAX(created_at),'%Y-%m-%d %H:%i:%s.%f'),
+        COALESCE(SUM(CRC32(CONCAT_WS('|',id,status,event_type,execution_price,quantity,transaction_fee,actual_traded_at,settlement_effective_date,server_registered_at))),0)
+      FROM ledger_stock_events WHERE ledger_id=? AND category_id=?
+      UNION ALL SELECT 'a',COUNT(*),DATE_FORMAT(MAX(a.created_at),'%Y-%m-%d %H:%i:%s.%f'),
+        COALESCE(SUM(CRC32(CONCAT_WS('|',a.id,a.event_id,a.lot_id,a.quantity,a.created_at))),0)
+      FROM ledger_stock_event_lot_allocations a INNER JOIN ledger_stock_lots l
+        ON l.id=a.lot_id AND l.ledger_id=? AND l.category_id=?
+      UNION ALL SELECT 'c',COUNT(*),DATE_FORMAT(MAX(c.closed_at),'%Y-%m-%d %H:%i:%s.%f'),
+        COALESCE(SUM(CRC32(CONCAT_WS('|',c.id,c.participation_id,c.sell_event_id,c.quantity,c.sale_price,c.closed_at))),0)
+      FROM ledger_stock_participation_closures c INNER JOIN ledger_stock_lot_participations p
+        ON p.id=c.participation_id AND p.ledger_id=? AND p.category_id=?
+      UNION ALL SELECT 't',COUNT(*),DATE_FORMAT(MAX(effective_at),'%Y-%m-%d %H:%i:%s.%f'),
+        COALESCE(SUM(CRC32(CONCAT_WS('|',id,transfer_id,participation_id,recipient_participation_id,lot_id,quantity,transfer_price,counted_transfer_price,entry_counted_offset,effective_at,settlement_date,source_rule_version,recipient_rule_version))),0)
+      FROM ledger_stock_participation_transfer_closures WHERE ledger_id=? AND category_id=?
+      UNION ALL SELECT 'q',COUNT(*),DATE_FORMAT(MAX(captured_at),'%Y-%m-%d %H:%i:%s.%f'),
+        COALESCE(SUM(CRC32(CONCAT_WS('|',symbol,session_date,price,currency,source,captured_at))),0)
+      FROM ledger_stock_unified_close_prices WHERE ledger_id=? AND category_id=?
+      UNION ALL SELECT 'f',COUNT(*),DATE_FORMAT(MAX(captured_at),'%Y-%m-%d %H:%i:%s.%f'),
+        COALESCE(SUM(CRC32(CONCAT_WS('|',snapshot_date,usd_cny_rate,source,quote_as_of,locked_at))),0)
+      FROM ledger_stock_unified_close_fx WHERE ledger_id=? AND category_id=?
+      UNION ALL SELECT 'r',COUNT(*),'',
+        COALESCE(SUM(CRC32(CONCAT_WS('|',policy_version,payload))),0)
+      FROM ledger_stock_calendar_results WHERE ledger_id=? AND category_id=?`,
+      [...scope, ...scope, ...scope, ...scope, ...scope, ...scope, ...scope, ...scope, ...scope, ...scope]);
+    if (!Array.isArray(rows) || rows.length !== 10) return null;
+    return rows.map((row: any) => `${String(row.k)}:${String(row.n)}:${String(row.t ?? '')}:${String(row.h)}`).join(';');
+  } catch {
+    return null;
+  }
+}
+
+async function readDerivedPayloads(conn: any, categoryId: number, activationDate: string, now: Date,
+  includeUserOverrides = true, derivedStore?: CryptoDerivedSnapshotStore): Promise<CryptoPortfolioDailyPayload[]> {
   // Fresh, scoped revision read invalidates derived cache immediately after a save; no stale 15s rule cache.
   const rules = await readStockLotDownsideRules(conn, LEDGER_ID, categoryId, true);
   const overrides = includeUserOverrides ? await readUserTagDownsideOverrides(conn, LEDGER_ID) : [];
   const hasExempt = overrides.some(row => row.categoryId === categoryId && isUserTagDownsideExempt(overrides, row.targetUserId, categoryId));
   const retro = rules.some(r => r.startDate && r.startDate <= cryptoPortfolioBeijingDate(now));
-  const load = async () => {
-    let rows: any[];
+  if (!retro && !hasExempt) return loadOriginalCryptoPayloads(conn, categoryId, activationDate, now);
+  const publication = await readCryptoPublicationMetadata(conn, categoryId, activationDate, now);
+  if (!publication.dates.length) return [];
+  const fingerprint = cryptoPortfolioDownsideFingerprint(categoryId, { downsideRules: rules, userTagDownsideOverrides: overrides });
+  const historyWatermark = derivedStore ? await readCryptoHistoryWatermark(conn, categoryId) : null;
+  const revision = historyWatermark === null ? null : cryptoDerivedSnapshotRevision({ categoryId, policyVersion: POLICY, activationDate,
+    rulesFingerprint: fingerprint, publicationKey: publication.publicationKey, historyWatermark });
+  if (derivedStore && revision) {
     try {
-      [rows] = await conn.execute(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots
-        WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date>=? AND snapshot_date<=? ORDER BY snapshot_date ASC`,
-        [LEDGER_ID, categoryId, POLICY, activationDate, cryptoPortfolioBeijingDate(now)]);
-    } catch (error) { if (!missingTable(error)) throw error; rows = []; }
-    const originals = rows.map(r => decodePayload(r.payload, categoryId)).filter(p =>
-      cryptoPortfolioCutoffAt(p.snapshotDate).getTime() <= now.getTime() && Date.parse(p.publishedAt) <= now.getTime());
-    if ((!retro && !hasExempt) || !originals.length) return originals;
+      const saved = await derivedStore.read(categoryId, revision, publication.dates);
+      if (saved) return saved;
+    } catch (error) {
+      console.warn('[37数字币派生快照] 读取失败，回退重算:', error instanceof Error ? error.message : '核验失败');
+    }
+  }
+  const load = async () => {
+    const originals = await loadOriginalCryptoPayloads(conn, categoryId, activationDate, now);
+    if (!originals.length) return originals;
     const history = await readHistory(conn, categoryId, rules, overrides);
     const historicalQuotes = await savedStockProofs(conn, categoryId);
     const baseline = (hasExempt || rules.some(r => r.startDate && r.startDate < activationDate))
@@ -509,21 +603,25 @@ async function readDerivedPayloads(conn: any, categoryId: number, activationDate
     const publicationHistoryByDate = originals.some(p => !p.historyEvidence)
       ? buildLegacyCryptoPublicationHistory({ originalPayloads: originals, history: { ...history, historicalQuotes },
         proofs: await readLegacyPublicationProofs(conn, categoryId), now }) : undefined;
-    return (await revalueCryptoPortfolioDailyPayloadsAsync({ categoryId, originalPayloads: originals,
+    const payloads = (await revalueCryptoPortfolioDailyPayloadsAsync({ categoryId, originalPayloads: originals,
       history: { ...history, historicalQuotes }, publicationHistoryByDate, baseline, now })).payloads;
+    if (derivedStore && revision) {
+      try { await derivedStore.write(categoryId, revision, payloads); }
+      catch (error) { console.warn('[37数字币派生快照] 写入失败，保留本次内存结果:', error instanceof Error ? error.message : '核验失败'); }
+    }
+    return payloads;
   };
-  if (!retro && !hasExempt) return load(); // Exact legacy/no-startDate path has no new history/economic queries.
-  const fingerprint = cryptoPortfolioDownsideFingerprint(categoryId, { downsideRules: rules, userTagDownsideOverrides: overrides });
-  const key = `${categoryId}:${activationDate}:${cryptoPortfolioBeijingDate(now)}:${now.getTime() >= cryptoPortfolioCutoffAt(cryptoPortfolioBeijingDate(now)).getTime()}:${fingerprint}`;
+  const key = `${categoryId}:${activationDate}:${cryptoPortfolioBeijingDate(now)}:${now.getTime() >= cryptoPortfolioCutoffAt(cryptoPortfolioBeijingDate(now)).getTime()}:${fingerprint}:${revision ?? 'no-derived-store'}`;
   return derivedCalendarCaches.read(conn, String(categoryId), key, load);
 }
 
 /** SELECT-only derived read. Missing evidence/days remain pending, never live price/FX fallback. */
-export async function readCryptoPortfolioCalendar(categoryId: number, userId?: number, now = new Date(), readConnection?: any): Promise<MemberCalendarSnapshot[]> {
+export async function readCryptoPortfolioCalendar(categoryId: number, userId?: number, now = new Date(), readConnection?: any,
+  derivedStore?: CryptoDerivedSnapshotStore): Promise<MemberCalendarSnapshot[]> {
   validateId(categoryId); if (userId !== undefined) validateId(userId);
   const conn = readConnection ?? await getDbConnection(); if (!conn) throw new Error('数据库连接不可用');
   const activationDate = await readActivation(conn, categoryId); if (!activationDate) return [];
-  const payloads = await readDerivedPayloads(conn, categoryId, activationDate, now);
+  const payloads = await readDerivedPayloads(conn, categoryId, activationDate, now, true, derivedStore);
   // A user with no actual participation has no member calendar. Observations remain display-only
   // in stored payload; they are never silently substituted for an actual member's returns.
   if (userId !== undefined && !payloads.some(p => Object.hasOwn(p.members, String(userId)))) {
