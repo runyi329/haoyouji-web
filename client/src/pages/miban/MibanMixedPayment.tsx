@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, RefreshCw } from "lucide-react";
+import { ArrowLeftRight, Check, RefreshCw } from "lucide-react";
 import { MibanWalletUserAvatar } from "./MibanWalletUserAvatar";
 import { mtrpc } from "./mibanTrpc";
 import {
@@ -390,14 +390,17 @@ function usablePaymentRows(payment: MibanMixedPayment): MibanPaymentAssetRow[] {
 function combinationHint(payment: MibanMixedPayment): string {
   const rows = usablePaymentRows(payment);
   if (!payment.quotedAt) return "正在读取真实可用余额";
-  if (positiveUnits(payment.remainingCny) === 0n) return payment.selectedCodes.length > 1 ? "已按所选币种联合分配，确认付款时核验最新报价。" : "当前币种可覆盖本次订单，也可切换其他可用币种。";
+  if (positiveUnits(payment.remainingCny) === 0n) {
+    if (payment.selectedCodes.length > 1) return "已按所选币种联合分配，确认付款时核验最新报价。";
+    return rows.length > 1 ? "当前币种可覆盖本次订单，也可切换其他可用币种。" : "当前币种可覆盖本次订单。";
+  }
   return rows.some(row => !payment.selectedCodes.includes(row.assetCode))
     ? `当前币种不足，还差 ¥${displayCny(payment.remainingCny)}，可用多币种联合支付。`
     : `可用余额不足，还差 ¥${displayCny(payment.remainingCny)}，请充值或调整购买数量。`;
 }
 
 /** 统一紧凑付款区：余额在前、可用币种在后；只显示真实可用数量。 */
-export function MibanWalletAvailableSummary({ payment, disabled = false, accent = "#FF6900" }: { payment: MibanMixedPayment; disabled?: boolean; accent?: string }) {
+export function MibanWalletAvailableSummary({ payment, disabled = false, accent = "#FF6900", compact = false }: { payment: MibanMixedPayment; disabled?: boolean; accent?: string; compact?: boolean }) {
   const jointMode = payment.selectedCodes.length > 1;
   const [secondaryCode, setSecondaryCode] = useState<string | null>(null);
   const locked = disabled || !payment.ready || payment.refreshing;
@@ -451,6 +454,35 @@ export function MibanWalletAvailableSummary({ payment, disabled = false, accent 
     }
     else payment.useOnlyAsset(secondary?.selected ? secondary.assetCode : visibleRows[0].assetCode);
   };
+  const selectedRow = rows.find(row => row.selected) ?? rows[0];
+  const cycleAsset = () => {
+    if (locked || rows.length < 2) return;
+    const index = rows.findIndex(row => row.assetCode === selectedRow?.assetCode);
+    payment.useOnlyAsset(rows[(index + 1) % rows.length].assetCode);
+  };
+  if (compact) {
+    return <div data-payment-summary data-payment-compact aria-busy={payment.refreshing} className="min-w-0 space-y-1 text-[11px]">
+      <div data-payment-wallet-total data-balance-quoted-at={payment.quotedAt ?? ""} aria-live="polite" className="flex min-w-0 items-center justify-between gap-3 py-0.5">
+        <span className="shrink-0 text-[11px] text-gray-500">钱包余额</span>
+        <span data-payment-wallet-total-usdt className="min-w-0 break-all text-[14px] font-bold leading-5 tabular-nums" style={{ color: accent }}>{hasBalance ? displayUsdt(payment.availableValueUsdt) : "--"} <span className="text-[10px] font-medium">u</span></span>
+      </div>
+      <div className="flex min-w-0 items-center justify-between gap-3 py-0.5">
+        <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-gray-500">
+          支付币种
+          <button type="button" aria-label="切换支付币种" title={rows.length < 2 ? "当前仅有一个可用币种" : "切换支付币种"} disabled={locked || rows.length < 2} onClick={cycleAsset} className="flex h-7 w-7 items-center justify-center rounded-lg text-white shadow-sm ring-1 ring-white/80 transition active:scale-95 disabled:cursor-not-allowed disabled:shadow-none" style={{ background: locked || rows.length < 2 ? "#C7CBD1" : accent }}>
+            <ArrowLeftRight size={15} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        </span>
+        <span data-payment-asset={selectedRow?.assetCode} data-payment-selected="true" className="min-w-0 text-right text-[12px] font-semibold" style={{ color: accent }}>
+          {selectedRow ? (selectedRow.assetCode === "CNY" ? "人民币" : selectedRow.assetCode === "USDT" ? "USDT" : selectedRow.assetCode) : <span className="text-[10px] font-normal text-gray-400">{payment.refreshing ? "读取中…" : "暂无可用币种"}</span>}
+        </span>
+      </div>
+      {rows.length > 1 && <div className="pt-0.5 text-right">
+        <button type="button" data-payment-joint-toggle aria-pressed={jointMode} disabled={locked} onClick={toggleJoint} className="text-[10px] font-semibold disabled:text-gray-400" style={{ color: accent }}>{jointMode ? "取消组合支付" : "组合支付"}</button>
+      </div>}
+      <span data-payment-balance-status role="status" className="sr-only">{payment.refreshing ? "正在更新可用余额" : hasBalance ? "钱包可用余额已更新" : "余额待查询"}</span>
+    </div>;
+  }
   return <div data-payment-summary aria-busy={payment.refreshing} className="min-w-0 space-y-3 text-[11px]">
     <div data-payment-wallet-total data-balance-quoted-at={payment.quotedAt ?? ""} aria-live="polite" className="flex min-w-0 items-center gap-2 border-b border-gray-100 pb-3">
       <span data-payment-wallet-avatar aria-label="当前用户头像" className="flex h-7 w-7 shrink-0 items-center justify-center"><MibanWalletUserAvatar /></span>
@@ -464,12 +496,15 @@ export function MibanWalletAvailableSummary({ payment, disabled = false, accent 
       <button type="button" aria-label="刷新钱包可用余额" title="刷新余额" disabled={disabled || payment.refreshing} onClick={() => { if (!disabled && !payment.refreshing) payment.refresh(); }} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-400 disabled:opacity-40"><RefreshCw size={12} aria-hidden="true" /></button>
       <span data-payment-balance-status role="status" className="sr-only">{payment.refreshing ? "正在更新可用余额" : hasBalance ? "钱包可用余额已更新" : "余额待查询"}</span>
     </div>
-    <h3 data-payment-selection-heading className="text-[12px] font-semibold leading-5 text-gray-800">选择币种</h3>
+    <div className="flex items-baseline justify-between gap-2">
+      <h3 data-payment-selection-heading className="text-[12px] font-semibold leading-5 text-gray-800">选择币种</h3>
+      {rows.length > 2 ? <span className="text-[10px] leading-4 text-gray-400">下拉切换</span> : rows.length > 1 ? <span className="text-[10px] leading-4 text-gray-400">点选即可切换</span> : null}
+    </div>
     {visibleRows.length ? <div data-payment-categories className="space-y-2">
       {visibleRows.map((row, index) => <div key={row.assetCode} data-payment-category={row.assetCode === "CNY" ? "CNY" : "digital"} data-payment-asset={row.assetCode} data-payment-selected={row.selected} className="flex min-w-0 items-center gap-2 rounded-lg border bg-white px-2.5 py-2" style={{ borderColor: row.selected ? accent : "#e5e7eb" }}>
         {jointMode && <input type="checkbox" aria-label={`参与支付 ${row.assetCode}`} checked={row.selected} disabled={locked} onChange={() => { if (!locked) payment.toggleAsset(row.assetCode); }} className="h-3.5 w-3.5 shrink-0" style={{ accentColor: accent }} />}
         {rows.length > 2 && index === 1
-          ? <select aria-label="选择支付币种" value={row.assetCode} disabled={locked} onChange={event => chooseSecondary(event.target.value)} className="h-7 w-[112px] min-w-0 max-w-[45%] shrink-0 rounded-md border-0 bg-transparent pl-0 pr-1 text-[12px] font-semibold" style={{ color: accent }}>
+          ? <select aria-label="选择支付币种" value={row.assetCode} disabled={locked} onChange={event => chooseSecondary(event.target.value)} className="h-7 w-[112px] min-w-0 max-w-[45%] shrink-0 rounded-md border border-gray-200 bg-white px-1.5 text-[12px] font-semibold" style={{ color: accent }}>
               {alternatives.map(asset => <option key={asset.assetCode} value={asset.assetCode}>{assetLabel(asset.assetCode)} · {assetAmount(asset)}</option>)}
             </select>
           : null}

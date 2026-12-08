@@ -22,15 +22,17 @@ describe("Wangka address book selection", () => {
     expect(canUseAddressForSelection(failed)).toBe(false);
   });
 
-  it("shows a clear change-address entry and the number of saved addresses", () => {
+  it("shows a clean frequently-used-address entry without a saved-address count", () => {
     const checkout = source("../client/src/pages/wangka/WangkaCartPage.tsx");
     expect(checkout).not.toContain("与米伴共用地址簿");
-    expect(checkout).toContain("更换地址 · ${addressList.length} 个");
-    expect(checkout).toContain("已保存 ${addressList.length} 个地址，点击即可用于本单");
+    expect(checkout).not.toContain("与米伴共用");
+    expect(checkout).not.toContain("更换地址");
+    expect(checkout).toContain("常用地址");
+    expect(checkout).toContain("点击地址即可用于本单");
     expect(checkout).toContain("selectedId={selectedAddress?.id}");
     expect(checkout).toContain("showSelectHeading={false}");
     expect(checkout).toContain("showSelectHint={false}");
-    expect(checkout).toContain('aria-label="更换收货地址"');
+    expect(checkout).toContain('aria-label="常用地址"');
   });
 
   it("marks the current address and keeps verified cards usable during refresh", () => {
@@ -45,5 +47,35 @@ describe("Wangka address book selection", () => {
     const addresses = source("../client/src/pages/wangka/WangkaAddresses.tsx");
     expect(addresses).not.toContain("与米伴商城共用");
     expect(addresses).toContain("下单时会自动带入");
+  });
+
+  it("sorts saved addresses by the most recent Wangka order usage", () => {
+    const router = source("../server/miban.ts");
+    expect(router).toContain("wangka_orders");
+    expect(router).toContain("receiver_address_id = a.id");
+    expect(router).toContain("AS last_used_at");
+    expect(router).toContain("ORDER BY (last_used_at IS NULL) ASC, last_used_at DESC");
+  });
+
+  it("offers add, edit, delete and default actions while selecting an address", () => {
+    const addressBook = source("../client/src/pages/miban/AddressBook.tsx");
+    expect(addressBook).toContain("新增地址");
+    expect(addressBook).toContain("编辑");
+    expect(addressBook).toContain("删除");
+    expect(addressBook).toContain("设为默认");
+    expect(addressBook).toContain("最近使用");
+    expect(addressBook).toContain("recentlyUsed");
+  });
+
+  it("removes the shared-address-book wording from the Wangka profile page", () => {
+    const profile = source("../client/src/pages/wangka/WangkaMe.tsx");
+    expect(profile).not.toContain("与米伴共用地址簿");
+    expect(profile).toContain("新增、编辑或删除常用地址");
+  });
+
+  it("preselects the most recently used address on the Wangka checkout page", () => {
+    const checkout = source("../client/src/pages/wangka/WangkaCartPage.tsx");
+    expect(checkout).toContain("addressList[0]");
+    expect(checkout).not.toContain("Number(address.is_default) === 1");
   });
 });

@@ -6931,10 +6931,25 @@ export const mibanAddressRouter = router({
     const conn = await getDbConnection();
     if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "收货地址暂不可用，请稍后重试" });
     const userId = ctx.user!.openId || String(ctx.user!.id);
-    const [rows]: any = await (conn as any).execute(
-      "SELECT *, CAST(id AS CHAR) AS id FROM miban_addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC",
-      [userId]
-    );
+    let rows: any;
+    try {
+      [rows] = await (conn as any).execute(
+        `SELECT a.*, CAST(a.id AS CHAR) AS id,
+          (SELECT MAX(o.created_at) FROM wangka_orders o
+            WHERE o.user_id = ? AND o.receiver_address_id = a.id) AS last_used_at
+         FROM miban_addresses a
+         WHERE a.user_id = ?
+         ORDER BY (last_used_at IS NULL) ASC, last_used_at DESC, a.is_default DESC, a.created_at DESC`,
+        [ctx.user!.id, userId]
+      );
+    } catch (error: any) {
+      // 米伴地址簿与旺咔共用；旺咔尚未初始化时不能让整个地址簿不可用。
+      if (error?.code !== "ER_NO_SUCH_TABLE" && error?.errno !== 1146) throw error;
+      [rows] = await (conn as any).execute(
+        "SELECT *, CAST(id AS CHAR) AS id FROM miban_addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC",
+        [userId]
+      );
+    }
     return (Array.isArray(rows) ? rows : []) as any[];
   }),
   add: d36AddressProcedure.input(d36AddressFieldsSchema).mutation(({ ctx, input }) =>

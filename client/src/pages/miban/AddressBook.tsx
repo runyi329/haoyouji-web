@@ -234,13 +234,14 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
 }
 
 // ─── 地址卡片 ─────────────────────────────────────────────────────────────────
-function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, selected, onSelect }: {
+function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, selected, recentlyUsed, onSelect }: {
   addr: any;
   onEdit?: () => void;
   onDelete?: () => void;
   onSetDefault?: () => void;
   selectable?: boolean;
   selected?: boolean;
+  recentlyUsed?: boolean;
   onSelect?: (addr: any) => void;
 }) {
   const ContentTag = selectable ? "button" : "div";
@@ -253,18 +254,21 @@ function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, selecte
         className={`flex w-full items-start justify-between gap-3 text-left ${selectable ? "cursor-pointer active:scale-[0.99]" : ""}`}
       >
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[14px] font-bold text-black">{addr.name}</span>
-            <span className="text-[12px] text-gray-500">{addr.phone}</span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
+            <span className="text-[14px] font-bold text-black whitespace-nowrap">{addr.name}</span>
+            <span className="text-[12px] text-gray-500 whitespace-nowrap">{addr.phone}</span>
             <span
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium"
+              className="flex shrink-0 items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium"
               style={{ background: "#FFF3EC", color: "#FF6900" }}
             >
               {LABEL_ICON[addr.label] ?? null}
               {addr.label}
             </span>
             {addr.is_default === 1 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-orange-50 text-orange-500">默认</span>
+              <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-orange-50 text-orange-500">默认</span>
+            )}
+            {recentlyUsed && (
+              <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-gray-50 text-gray-500">最近使用</span>
             )}
           </div>
           <p className="text-[13px] text-gray-500 leading-relaxed">
@@ -280,39 +284,32 @@ function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, selecte
         ))}
       </ContentTag>
 
-      {selectable && (
+      <div className="flex items-center gap-3 mt-3 pt-3 border-t border-gray-50">
+        {addr.is_default !== 1 && (
+          <button
+            type="button"
+            onClick={e => { e.stopPropagation(); onSetDefault?.(); }}
+            className="text-[12px] text-gray-400 hover:text-orange-500 transition-colors"
+          >
+            设为默认
+          </button>
+        )}
+        <div className="flex-1" />
         <button
+          type="button"
           onClick={e => { e.stopPropagation(); onEdit?.(); }}
-          className="mt-3 flex items-center gap-1 text-[12px] text-orange-500"
+          className="flex items-center gap-1 text-[12px] text-gray-400 hover:text-black transition-colors"
         >
-          <Pencil className="w-3.5 h-3.5" /> 编辑地址
+          <Pencil className="w-3.5 h-3.5" /> 编辑
         </button>
-      )}
-      {!selectable && (
-        <div className="flex items-center gap-3 mt-3 pt-3 border-t border-gray-50">
-          {addr.is_default !== 1 && (
-            <button
-              onClick={e => { e.stopPropagation(); onSetDefault?.(); }}
-              className="text-[12px] text-gray-400 hover:text-orange-500 transition-colors"
-            >
-              设为默认
-            </button>
-          )}
-          <div className="flex-1" />
-          <button
-            onClick={e => { e.stopPropagation(); onEdit?.(); }}
-            className="flex items-center gap-1 text-[12px] text-gray-400 hover:text-black transition-colors"
-          >
-            <Pencil className="w-3.5 h-3.5" /> 编辑
-          </button>
-          <button
-            onClick={e => { e.stopPropagation(); onDelete?.(); }}
-            className="flex items-center gap-1 text-[12px] text-red-400 hover:text-red-600 transition-colors"
-          >
-            <Trash2 className="w-3.5 h-3.5" /> 删除
-          </button>
-        </div>
-      )}
+        <button
+          type="button"
+          onClick={e => { e.stopPropagation(); onDelete?.(); }}
+          className="flex items-center gap-1 text-[12px] text-red-400 hover:text-red-600 transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" /> 删除
+        </button>
+      </div>
     </div>
   );
 }
@@ -368,11 +365,23 @@ export default function AddressBook({
   const list = addresses ?? [];
   const canSelect = canUseAddressForSelection(addressState);
   const canRenderList = mode === "select" ? canSelect : addressState.canUseForAction;
+  const latestUsedId = list.find((addr: any) => addr.last_used_at)?.id;
 
   return (
     <div className="miban-architecture-d37 space-y-3">
       <D37LiveStatus>{announcement}</D37LiveStatus>
       <D35ReadStatus query={addressQuery} label="地址列表" empty={addresses?.length === 0} />
+      {mode === "select" && !showForm && !editAddr && list.length > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-3 py-1.5 text-[12px] font-semibold text-orange-500"
+          >
+            <Plus className="h-3.5 w-3.5" /> 新增地址
+          </button>
+        </div>
+      )}
       {/* 选择模式标题 */}
       {mode === "select" && (showSelectHeading || showSelectHint) && (
         <div className="mb-1">
@@ -406,6 +415,7 @@ export default function AddressBook({
               addr={addr}
               selectable={mode === "select" && canSelect}
               selected={String(addr.id) === String(selectedId ?? "")}
+              recentlyUsed={String(addr.id) === String(latestUsedId ?? "")}
               onSelect={canSelect ? onSelect : undefined}
               onEdit={() => setEditAddr(addr)}
               onDelete={() => {
@@ -430,7 +440,7 @@ export default function AddressBook({
       )}
 
       {/* 新增按钮 */}
-      {!showForm && (
+      {!showForm && (mode === "manage" || list.length === 0) && (
         <button
           onClick={() => setShowForm(true)}
           className="w-full py-[15px] rounded-xl text-[15px] font-bold text-white tracking-wide active:scale-[0.98] transition-transform flex items-center justify-center gap-2"

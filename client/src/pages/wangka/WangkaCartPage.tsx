@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ChevronRight, MapPin, Minus, Plus, ReceiptText, Trash2, Wallet, X } from "lucide-react";
+import { Minus, Plus, ReceiptText, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { BottomNav, Button, EmptyState, Field, Loading, PageShell, TopBar, inputStyle } from "./WangkaUi";
@@ -157,6 +157,7 @@ type WangkaAddress = {
   detail?: string;
   label?: string;
   is_default?: number | boolean;
+  last_used_at?: string | null;
 };
 
 function formatWangkaAddress(address: WangkaAddress | null) {
@@ -176,15 +177,16 @@ export function WangkaCheckoutPage() {
   const [invoiceType, setInvoiceType] = useState<"personal" | "company">("personal");
   const [invoiceTitle, setInvoiceTitle] = useState("");
   const [invoiceTaxNo, setInvoiceTaxNo] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"wallet" | "offline">("wallet");
   const walletPayment = useMibanMixedPayment(total, total > 0);
+  const payableUsdt = Number.isFinite(total) && total > 0 && Number.isFinite(walletPayment.usdtCnyRate) && walletPayment.usdtCnyRate > 0
+    ? (total / walletPayment.usdtCnyRate).toFixed(2)
+    : "--";
   const favorites = trpc.limitedProduct.invoiceFavorites.useQuery(undefined, { enabled: needInvoice, retry: 1 });
   const rememberInvoice = trpc.limitedProduct.rememberInvoice.useMutation();
 
   const addressList = (addresses.data || []) as WangkaAddress[];
   const selectedAddress =
     addressList.find((address) => String(address.id) === selectedAddressId) ||
-    addressList.find((address) => Number(address.is_default) === 1) ||
     addressList[0] ||
     null;
   const receiverAddress = formatWangkaAddress(selectedAddress);
@@ -219,15 +221,13 @@ export function WangkaCheckoutPage() {
     }
     if (!activeLines.length) return toast.error("没有可结算的商品");
     let walletPayload: { paymentAssets: { assetCode: string; amount: string }[]; paymentQuoteToken: string } | undefined;
-    if (paymentMethod === "wallet") {
-      if (!walletPayment.canPay) return toast.error("旺咔钱包可用余额不足，请充值或改用客服转账");
-      const prepared = await walletPayment.preparePayment();
-      if (!prepared) return toast.message("支付报价已更新，请再确认一次");
-      walletPayload = {
-        paymentAssets: prepared.paymentAssets,
-        paymentQuoteToken: prepared.paymentQuoteToken,
-      };
-    }
+    if (!walletPayment.canPay) return toast.error("旺咔钱包可用余额不足，请先充值");
+    const prepared = await walletPayment.preparePayment();
+    if (!prepared) return toast.message("支付报价已更新，请再确认一次");
+    walletPayload = {
+      paymentAssets: prepared.paymentAssets,
+      paymentQuoteToken: prepared.paymentQuoteToken,
+    };
     createOrder.mutate({
       items: activeLines.map((line) => ({ productKey: line.productKey, skuId: line.skuId, qty: line.qty })),
       receiverName: selectedAddress.name.trim(),
@@ -297,9 +297,19 @@ export function WangkaCheckoutPage() {
                 </div>
               ))}
             </div>
-            <div className="mt-2 flex items-center justify-between border-t pt-3" style={{ borderColor: WK.line }}>
-              <span className="text-[12px]" style={{ color: WK.muted }}>应付合计</span>
-              <span className="text-[22px] font-black" style={{ color: WK.primary }}>{money(total)}</span>
+            <div className="mt-2 flex items-end justify-between border-t pt-3" style={{ borderColor: WK.line }}>
+              <span className="pb-0.5 text-[12px]" style={{ color: WK.muted }}>应付合计</span>
+              <div className="text-right">
+                <div className="text-[22px] font-black leading-7" style={{ color: WK.primary }}>{money(total)}</div>
+                <div className="mt-0.5 text-[11px] font-semibold tabular-nums" style={{ color: WK.primary }}>需支付 {payableUsdt} <span className="text-[9px] font-medium">u</span></div>
+              </div>
+            </div>
+            <div className="mt-3 border-t pt-3" style={{ borderColor: WK.line }}>
+              <div className="mb-1.5 text-[12px] font-bold" style={{ color: WK.ink }}>钱包付款</div>
+              <MibanWalletAvailableSummary payment={walletPayment} accent={WK.primary} compact />
+              {(!walletPayment.ready || !walletPayment.canPay) ? (
+                <p className="mt-1 text-[10px] leading-4" style={{ color: WK.primary }}>{walletPayment.statusMessage}</p>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -318,16 +328,15 @@ export function WangkaCheckoutPage() {
               }}
               className="inline-flex items-center gap-0.5 text-[11px] font-semibold"
               style={{ color: WK.primary }}
-              aria-label="更换收货地址"
+              aria-label="常用地址"
             >
               {addresses.isLoading
                 ? "读取地址…"
                 : addresses.isError
                   ? "重新读取"
                   : addressList.length > 0
-                    ? `更换地址 · ${addressList.length} 个`
+                    ? "常用地址"
                     : "添加地址"}
-              <ChevronRight size={13} />
             </button>
           </div>
           <button
@@ -336,9 +345,6 @@ export function WangkaCheckoutPage() {
             className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left"
             style={{ background: WK.canvas }}
           >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full" style={{ background: WK.primarySoft, color: WK.primary }}>
-              <MapPin size={17} />
-            </span>
             {addresses.isLoading ? (
               <span className="flex-1 text-[12px]" style={{ color: WK.muted }}>正在读取地址簿…</span>
             ) : selectedAddress ? (
@@ -355,10 +361,6 @@ export function WangkaCheckoutPage() {
             ) : (
               <span className="flex-1 text-[12px]" style={{ color: WK.muted }}>还没有收货地址，点击添加</span>
             )}
-            <span className="flex shrink-0 items-center gap-0.5 text-[10px] font-semibold" style={{ color: WK.primary }}>
-              {selectedAddress ? "更换" : "选择"}
-              <ChevronRight size={14} style={{ color: WK.subtle }} />
-            </span>
           </button>
           <div className="mt-3">
             <Field label="订单备注" hint="选填，例如希望的发货时间">
@@ -368,53 +370,11 @@ export function WangkaCheckoutPage() {
         </div>
 
         <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-[13px] font-bold" style={{ color: WK.ink }}>支付方式</span>
-            <span className="text-[10px]" style={{ color: WK.subtle }}>旺咔钱包余额支付</span>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {[
-              { key: "wallet" as const, label: "旺咔钱包", hint: "余额支付" },
-              { key: "offline" as const, label: "客服转账", hint: "转账后上传凭证" },
-            ].map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                onClick={() => setPaymentMethod(option.key)}
-                className="rounded-2xl px-3 py-2.5 text-left"
-                style={{
-                  background: paymentMethod === option.key ? WK.primarySoft : WK.canvas,
-                  border: `1px solid ${paymentMethod === option.key ? WK.primary : WK.line}`,
-                }}
-              >
-                <span className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: paymentMethod === option.key ? WK.primary : WK.ink }}>
-                  {option.key === "wallet" ? <Wallet size={14} /> : <ReceiptText size={14} />}
-                  {option.label}
-                </span>
-                <span className="mt-0.5 block text-[9px]" style={{ color: WK.muted }}>{option.hint}</span>
-              </button>
-            ))}
-          </div>
-          {paymentMethod === "wallet" ? (
-            <div className="mt-3 rounded-2xl px-3 py-3" style={{ background: "#FFFFFF", border: `1px solid ${WK.line}` }}>
-              <MibanWalletAvailableSummary payment={walletPayment} accent={WK.primary} />
-              <p className="mt-2 text-[10px] leading-5" style={{ color: WK.subtle }}>
-                余额不足时可在「我的 - 旺咔钱包」充值后再支付；确认付款时会核验最新余额。
-              </p>
-            </div>
-          ) : (
-            <p className="mt-3 text-[11px] leading-5" style={{ color: WK.muted }}>
-              提交订单后按订单详情里的说明转账并上传凭证，管理员确认收款后发货。
-            </p>
-          )}
-        </div>
-
-        <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
           <button type="button" onClick={() => setNeedInvoice(!needInvoice)} className="flex w-full items-center justify-between">
             <span className="flex items-center gap-2">
               <ReceiptText size={16} style={{ color: needInvoice ? WK.primary : WK.muted }} />
               <span className="text-[13px] font-bold" style={{ color: WK.ink }}>开具发票</span>
-              <span className="text-[10px]" style={{ color: WK.subtle }}>选填，与米伴共用常用发票</span>
+              <span className="text-[10px]" style={{ color: WK.subtle }}>选填，常用抬头会自动保存</span>
             </span>
             <span
               className="relative h-6 w-11 rounded-full transition-colors"
@@ -480,19 +440,13 @@ export function WangkaCheckoutPage() {
           ) : null}
         </div>
 
-        <div className="rounded-[22px] px-4 py-3 text-[11px] leading-5" style={{ background: WK.warningSoft, color: WK.warning }}>
-          {paymentMethod === "wallet"
-            ? "余额支付成功后立即扣减共享库存；待发货前可在「我的订单」申请退款，款项原路退回旺咔钱包。"
-            : "提交订单后，请按订单详情里的说明完成付款并上传凭证。管理员确认收款后安排发货。"}
-        </div>
-
         <Button
           onClick={() => { void submit(); }}
           loading={createOrder.isPending || walletPayment.refreshing}
-          disabled={activeLines.length === 0 || (paymentMethod === "wallet" && !walletPayment.canPay)}
+          disabled={activeLines.length === 0 || !walletPayment.canPay}
           className="w-full"
         >
-          {paymentMethod === "wallet" ? `余额支付 ${money(total)}` : "提交订单"}
+          钱包支付 {money(total)}
         </Button>
         {context.data ? <div className="pb-4 text-center text-[10px]" style={{ color: WK.subtle }}>下单账号：{context.data.user.name}</div> : null}
       </main>
@@ -509,7 +463,7 @@ export function WangkaCheckoutPage() {
                     : addresses.isError
                       ? "地址读取失败，请点击下方重新加载"
                       : addressList.length > 0
-                        ? `已保存 ${addressList.length} 个地址，点击即可用于本单`
+                        ? "点击地址即可用于本单"
                         : "还没有保存的地址，请先新增"}
                 </p>
               </div>

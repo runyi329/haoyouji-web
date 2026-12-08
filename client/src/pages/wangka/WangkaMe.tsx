@@ -111,7 +111,7 @@ export function WangkaMePage() {
         </section>
 
         <section className="mt-3 overflow-hidden rounded-[22px]" style={{ background: WK.paper }}>
-          <MenuRow icon={<MapPin size={17} />} label="收货地址" hint="与米伴共用地址簿" onClick={() => navigate(wkPath("/addresses"))} />
+          <MenuRow icon={<MapPin size={17} />} label="收货地址" hint="新增、编辑或删除常用地址" onClick={() => navigate(wkPath("/addresses"))} />
           <MenuRow
             icon={<Images size={17} />}
             label="首页相册设置"
