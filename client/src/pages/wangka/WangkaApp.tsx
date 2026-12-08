@@ -6,10 +6,11 @@ import WangkaHome from "./WangkaHome";
 import { WangkaProductDetail } from "./WangkaProductDetail";
 import { WangkaCartPage, WangkaCheckoutPage } from "./WangkaCartPage";
 import { WangkaOrdersPage, WangkaOrderDetailPage } from "./WangkaOrders";
-import { WangkaPetsPage, WangkaPetDetailPage, WangkaPetEditorPage } from "./WangkaPets";
+import { WangkaPetsPage, WangkaPetDetailPage, WangkaPetEditorPage, WangkaPetProfilePage } from "./WangkaPets";
 import { WangkaMePage } from "./WangkaMe";
 import { WangkaHomeAlbumPage } from "./WangkaHomeAlbum";
 import { WangkaAdminPage } from "./WangkaAdmin";
+import { WangkaBarcodeAdminPage } from "./WangkaBarcodeAdmin";
 import { WangkaAddressesPage } from "./WangkaAddresses";
 import { WK, WK_BASE, WK_BRAND, WK_BRAND_LOGO, wkPath } from "./wangka-theme";
 
@@ -80,6 +81,7 @@ export default function WangkaApp() {
   if (segments[0] === "orders" && segments[1]) return <WangkaOrderDetailPage orderId={Number(segments[1])} justSubmitted={justSubmitted} />;
   if (segments[0] === "orders") return <WangkaOrdersPage />;
   if (segments[0] === "pets" && segments[1] === "new") return <WangkaPetEditorPage />;
+  if (segments[0] === "pets" && segments[1] && segments[2] === "profile") return <WangkaPetProfilePage petId={Number(segments[1]) || 0} />;
   if (segments[0] === "pets" && segments[1] && segments[2] === "edit") return <WangkaPetEditorPage petId={Number(segments[1]) || null} />;
   if (segments[0] === "pets" && segments[1]) return <WangkaPetDetailPage petId={Number(segments[1]) || 0} />;
   if (segments[0] === "pets") return <WangkaPetsPage />;
@@ -91,6 +93,7 @@ export default function WangkaApp() {
     </Suspense>
   );
   if (segments[0] === "home-album") return <WangkaHomeAlbumPage />;
+  if (segments[0] === "admin" && segments[1] === "barcodes") return <WangkaBarcodeAdminPage />;
   if (segments[0] === "admin") return <WangkaAdminPage />;
 
   return (

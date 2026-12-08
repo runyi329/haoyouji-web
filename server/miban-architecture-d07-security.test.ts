@@ -1,10 +1,17 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { d07SecurityConfig, d07AssertWriteSource, d07MintCsrf, d07VerifyCsrf, d07CookieOptions, d07SafeLogUrl, d07AssertSupportOperation } from "./miban-architecture-d07-security";
-import { createD07SessionService, d07ParseSession, d07CheckInfrastructure, d07PrepareInfrastructure, type D07Session, type D07Connection } from "./miban-architecture-d07-sessions";
+import { createD07SessionService, d07ParseSession, d07CheckInfrastructure, d07PrepareInfrastructure, D07_NATIVE_SESSION_TTL_MS, D07_ADMIN_SWITCH_TTL_MS, type D07Session, type D07Connection } from "./miban-architecture-d07-sessions";
 
 const config = d07SecurityConfig({ NODE_ENV: "production", JWT_SECRET: "d07-test-secret-not-production-1234567890", AUTH_TRUSTED_ORIGINS: "https://shop.example" });
 const at = 1795850000000;
-const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"];
+const ids = [
+  "11111111-1111-4111-8111-111111111111",
+  "22222222-2222-4222-8222-222222222222",
+  "33333333-3333-4333-8333-333333333333",
+  "44444444-4444-4444-8444-444444444444",
+  "55555555-5555-4555-8555-555555555555",
+  "66666666-6666-4666-8666-666666666666",
+];
 // SQL state fixture, not auth mocks: every new validator/guard and transaction service runs unmodified.
 class D07SqlFixture implements D07Connection {
   users = new Map<string, any>([["1", { id: "1", role: "super_admin", passwordHash: "hash1", name: "real", username: "real", isLocked: 0 }], ["2", { id: "2", role: "parent", passwordHash: "hash2", name: "target", username: "target", isLocked: 0 }], ["3", { id: "3", role: "baby", passwordHash: "hash3", name: "child", username: "child", isLocked: 0 }]]);
@@ -43,7 +50,7 @@ class D07SqlFixture implements D07Connection {
     throw new Error(`Unexpected D07 SQL: ${sql}`);
   }
 }
-function setup() { const db = new D07SqlFixture(); let n = 0; const service = createD07SessionService({ transactionFactory: async () => db, now: () => at, uuid: () => ids[n++ % 3] }); return { db, service }; }
+function setup() { const db = new D07SqlFixture(); let n = 0; const service = createD07SessionService({ transactionFactory: async () => db, now: () => at, uuid: () => ids[n++ % ids.length] }); return { db, service }; }
 
 describe("D07 production and request source policy", () => {
   it.each([undefined, "", "haoyouji-dev-fallback-secret-2026", "short"])("rejects signing secret %s without fallback", secret => expect(() => d07SecurityConfig({ NODE_ENV: "production", JWT_SECRET: secret, AUTH_TRUSTED_ORIGINS: "https://shop.example" })).toThrow());
@@ -85,6 +92,14 @@ describe("D07 persisted sessions and executor authorization", () => {
     expect(db.devices.get(support.sessionId).parent_session_id).toBe(native.sessionId);
     expect(db.log.filter(q => q.includes("FROM users") && q.includes("FOR UPDATE")).length).toBeGreaterThanOrEqual(3);
   });
+  it("keeps native/password login for one year and rejects anything longer", async () => {
+    const { service } = setup();
+    const native = await service.issueNative("1");
+    expect(native.expiresAtMs - native.issuedAtMs).toBe(D07_NATIVE_SESSION_TTL_MS);
+    const capped = await service.issueNative("1", D07_NATIVE_SESSION_TTL_MS * 2);
+    expect(capped.expiresAtMs - capped.issuedAtMs).toBe(D07_NATIVE_SESSION_TTL_MS);
+    expect(d07ParseSession({ ...native, expiresAtMs: native.issuedAtMs + D07_NATIVE_SESSION_TTL_MS + 1 })).toBeNull();
+  });
   it("rejects current administrator revocation before support issue and replay", async () => {
     const { db, service } = setup(); const native = await service.issueNative("1"); const support = await service.issueSupport(native, "2"); db.users.get("1").role = "baby";
     await expect(service.validate(support)).rejects.toThrow(); await expect(service.issueSupport(native, "2")).rejects.toThrow();
@@ -101,6 +116,42 @@ describe("D07 persisted sessions and executor authorization", () => {
     await expect(service.returnFromSupport(support, "2")).rejects.toThrow();
     await expect(service.returnFromSupport(support, "1")).rejects.toThrow();
     const back = await service.returnFromSupport(support, "1", native); expect(back.userId).toBe("1"); expect(back.mode).toBe("native"); expect(back.sessionId).toBe(native.sessionId); await expect(service.validate(support)).rejects.toThrow();
+  });
+  it("admin switch issues a real native target session plus a bound return proof", async () => {
+    const { db, service } = setup(); const admin = await service.issueNative("1");
+    const { targetSession, returnProof } = await service.issueAdminSwitch(admin, "2");
+    expect(targetSession).toMatchObject({ userId: "2", mode: "native" });
+    expect(targetSession.expiresAtMs - targetSession.issuedAtMs).toBe(D07_NATIVE_SESSION_TTL_MS);
+    expect(returnProof).toMatchObject({ userId: "1", mode: "support_readonly", targetUserId: "2", parentSessionId: admin.sessionId, adminReturnProof: true });
+    expect(returnProof.expiresAtMs - returnProof.issuedAtMs).toBe(D07_ADMIN_SWITCH_TTL_MS);
+    expect(db.devices.get(targetSession.sessionId).parent_session_id).toBeNull();
+    await expect(service.validate(targetSession)).resolves.toMatchObject({ id: "2" });
+  });
+  it("admin switch rejects non-admin actors and super-admin targets", async () => {
+    const { service } = setup(); const parent = await service.issueNative("2");
+    await expect(service.issueAdminSwitch(parent, "3")).rejects.toThrow();
+    const admin = await service.issueNative("1");
+    await expect(service.issueAdminSwitch(admin, "1")).rejects.toThrow();
+  });
+  it("returns from admin switch only with the exact target session and proof", async () => {
+    const { service } = setup(); const admin = await service.issueNative("1"); const { targetSession, returnProof } = await service.issueAdminSwitch(admin, "2");
+    await expect(service.returnFromAdminSwitch(targetSession, "1")).rejects.toThrow();
+    await expect(service.returnFromAdminSwitch(targetSession, "1", { ...returnProof, targetUserId: "3" })).rejects.toThrow();
+    const ordinarySupport = await service.issueSupport(admin, "2");
+    await expect(service.returnFromAdminSwitch(targetSession, "1", ordinarySupport)).rejects.toThrow();
+    expect(await service.adminSwitchStatus(targetSession, ordinarySupport)).toBeNull();
+    const back = await service.returnFromAdminSwitch(targetSession, "1", returnProof);
+    expect(back.sessionId).toBe(admin.sessionId);
+    await expect(service.validate(targetSession)).rejects.toThrow();
+    await expect(service.validate(returnProof)).rejects.toThrow();
+    await expect(service.validate(admin)).resolves.toMatchObject({ id: "1" });
+  });
+  it("reports active admin switch only while both current target and proof remain valid", async () => {
+    const { service } = setup(); const admin = await service.issueNative("1"); const { targetSession, returnProof } = await service.issueAdminSwitch(admin, "2");
+    expect(await service.adminSwitchStatus(targetSession, returnProof)).toMatchObject({ active: true, admin: { id: 1 }, target: { id: 2 } });
+    expect(await service.adminSwitchStatus(targetSession)).toBeNull();
+    await service.returnFromAdminSwitch(targetSession, "1", returnProof);
+    expect(await service.adminSwitchStatus(targetSession, returnProof)).toBeNull();
   });
   it("revokes a device and its support children but keeps other native device", async () => {
     const { service } = setup(); const one = await service.issueNative("1"); const support = await service.issueSupport(one, "2"); const other = await service.issueNative("1");

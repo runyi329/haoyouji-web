@@ -14,7 +14,7 @@ import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-archit
 import { useMibanProductAttention } from "./useMibanProductAttention";
 import { useMibanClassification } from "./useMibanClassification";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
-import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
+import { MibanStandardProductCard } from "./MibanStandardProductCard";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
@@ -22,14 +22,23 @@ import { mibanLimitedProducts } from "../../../../shared/miban-limited-products"
 import { mibanNutrientCollections } from "../../../../shared/miban-nutrition-collections";
 import { HERBALIFE_THEME } from "../../../../shared/herbalife-theme";
 import { mibanCountryCollections, getMibanCountryCardImage, type MibanCountryCollection } from "../../../../shared/miban-country-collections";
+import { mibanProvinceCollections } from "../../../../shared/miban-province-collections";
 import {
+  BEIJING_THEME,
+  FUJIAN_THEME,
+  GUANGDONG_THEME,
   GUANGXI_THEME,
+  HAINAN_THEME,
   HEILONGJIANG_THEME,
   LINGCHUANG_THEME,
+  MIBAN_EXTRA_PROVINCE_THEMES,
   MIDANIANG_THEME,
+  SHAANXI_THEME,
   TIBET_THEME,
   TUOQUETANG_THEME,
   XINJIANG_THEME,
+  YUNNAN_THEME,
+  ZHEJIANG_THEME,
   mibanLimitedBrands,
   type MibanLimitedAttentionSlug,
 } from "../../../../shared/miban-limited-brand-config";
@@ -44,35 +53,36 @@ import {
   type MibanProductSearchItem,
 } from "../../../../shared/miban-limited-product-search";
 import { NutrientIcon } from "./NutritionIcon";
+import { MibanDetailLink } from "./MibanDetailLink";
 
 const BRAND_CARD_COS_BASE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v2";
 const HERBALIFE_NUTRITION_CARD =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v4/herbalife-nutrition-card-stage.webp";
-const HERBALIFE_WORDMARK_LOGO = "/miban-herbalife/herbalife-wordmark-2023.png";
+const HERBALIFE_WORDMARK_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/440539ff6ef92981aa4b-600w-q90.webp";
 const SEASONAL_FRUITS_CARD =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/brand-cards/v5/seasonal-fruits-card-rich-stage.webp";
 const LINGCHUANG_DUO_CARD =
-  "/miban-lingchuang-preview/v6/brand-card-red-white-duo.webp";
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/42c96c44aac690dd1ad1-1080w-q80.webp";
 
 const MIDANIANG_BRAND_CARD =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/midaniang/v1/brand-card-rice-pantry-2e8d06304b9e.webp";
 const MIDANIANG_APPROVED_LOGO =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/midaniang/v1/logo-red-gold-integrated-r1-36e01e489757.webp";
 
-const AMWAY_DAILY_PRODUCTS_STAGE = "/miban-amway/amway-daily-products-stage-v3-home.webp";
-const AMWAY_OFFICIAL_LOGO = "/miban-amway/amway-official-logo.png";
+const AMWAY_DAILY_PRODUCTS_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d667c0ba0745ef432cfb-1080w-q80.webp";
+const AMWAY_OFFICIAL_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/a7436dade44265c46d9f-288w-q90.webp";
 
-const MARYKAY_BEAUTY_PRODUCTS_STAGE = "/miban-marykay/marykay-products-stage-v2-satin.webp";
-const MARYKAY_OFFICIAL_LOGO = "/miban-marykay/marykay-official-logo.png";
-const NUSKIN_BEAUTY_PRODUCTS_STAGE = "/miban-nuskin/nuskin-products-stage-v2-clear.webp";
-const NUSKIN_OFFICIAL_LOGO = "/miban-nuskin/nuskin-official-logo.png";
+const MARYKAY_BEAUTY_PRODUCTS_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d91440c08afd0322bf75-1080w-q80.webp";
+const MARYKAY_OFFICIAL_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/6c7de46e2a94cc589066-122w-q90.webp";
+const NUSKIN_BEAUTY_PRODUCTS_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/b44c92e0e0768ffb276b-1080w-q80.webp";
+const NUSKIN_OFFICIAL_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/043483673454744c7b06-480w-q90.webp";
 
-const JIANGHAI_FRESH_SELECTION_STAGE = "/miban-jianghai/jianghai-fresh-selection-stage-v13.webp";
-const GUANGXI_SELECTION_STAGE = "/miban-guangxi/guangxi-selection-stage-v1.webp";
+const JIANGHAI_FRESH_SELECTION_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/3835f8084969d9395817-1080w-q80.webp";
+const GUANGXI_SELECTION_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/guangxi/v1/brand-hero-v1.webp";
 
-const SPAIN_SELECTION_STAGE = "/miban-spain/spain-bodega-stage-v1.webp";
-const SPAIN_SELECTION_FLAG = "/miban-spain/spain-flag-r1.webp";
+const SPAIN_SELECTION_STAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/2e5730ade50e04151cd3-1080w-q80.webp";
+const SPAIN_SELECTION_FLAG = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/d89721d4571e2d95c8f9-204w-q90.webp";
 
 const BRAND_CARD_FRAME_CLASS =
   "relative w-full min-w-0 min-h-[224px] overflow-hidden rounded-[22px] md:aspect-[16/9]";
@@ -87,9 +97,22 @@ const WINE_TASTING_PREVIEW = "https://haoyouji-images-1396946788.cos.ap-shanghai
 const XINJIANG_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/xinjiang/v3/brand-hero-v1.webp";
 const TIBET_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/tibet/v2/brand-hero-v1.webp";
 const HEILONGJIANG_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/heilongjiang/v5/brand-hero-v1.webp";
+const BEIJING_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/beijing/v1/brand-hero-v1.webp";
+const ZHEJIANG_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/zhejiang/v1/brand-hero-v1.webp";
+const YUNNAN_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/yunnan/v1/brand-hero-v1.webp";
+const HAINAN_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/hainan/v1/brand-hero-v1.webp";
+const FUJIAN_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/fujian/v1/brand-hero-v1.webp";
+const SHAANXI_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/shaanxi/v1/brand-hero-v1.webp";
+const GUANGDONG_BRAND_HERO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/guangdong/v1/brand-hero-v1.webp";
 
 // 西班牙沿用已确认的国别卡片，固定在贵州后；不再进入常规品牌排序重复渲染。
 const BRAND_ORDER = mibanLimitedBrands.filter(brand => brand.slug !== "spain").map(brand => brand.slug);
+type RegionScope = "china" | "overseas";
+const REGION_BRAND_SLUGS = new Set([
+  "spain",
+  ...mibanProvinceCollections.map(province => province.slug),
+  ...mibanCountryCollections.map(country => country.slug),
+]);
 type BrandSlug = MibanLimitedAttentionSlug;
 type BrandAttention = { brandSlug: string; viewCount: number };
 
@@ -328,6 +351,541 @@ function HeilongjiangSelectionPreviewCard({ onClick, viewCount }: PreviewCardPro
   );
 }
 
+type ProvinceTextCardConfig = {
+  slug:
+    | "beijing"
+    | "zhejiang"
+    | "yunnan"
+    | "hainan"
+    | "fujian"
+    | "shaanxi"
+    | "guangdong"
+    | "tianjin"
+    | "hebei"
+    | "shanxi"
+    | "inner-mongolia"
+    | "liaoning"
+    | "jilin"
+    | "shanghai"
+    | "jiangsu"
+    | "anhui"
+    | "jiangxi"
+    | "shandong"
+    | "henan"
+    | "hubei"
+    | "hunan"
+    | "chongqing"
+    | "sichuan"
+    | "gansu"
+    | "qinghai"
+    | "ningxia"
+    | "taiwan"
+    | "hong-kong"
+    | "macau";
+  title: string;
+  eyebrow: string;
+  lines: readonly [string, string];
+  cta: string;
+  image: string;
+  imageAlt: string;
+  ariaLabel: string;
+  background: string;
+  overlay: string;
+  shadow: string;
+  theme: { primary: string; navy: string; muted: string };
+};
+
+const provinceHero = (slug: string) =>
+  `https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/provinces/${slug}/v1/brand-hero-v1.webp`;
+
+const provinceCardOverlay = (hex: string) => {
+  const value = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map(offset => parseInt(value.slice(offset, offset + 2), 16));
+  return `linear-gradient(90deg,rgba(${r},${g},${b},0.99) 0%,rgba(${r},${g},${b},0.985) 18%,rgba(${r},${g},${b},0.95) 30%,rgba(${r},${g},${b},0.86) 40%,rgba(${r},${g},${b},0.66) 50%,rgba(${r},${g},${b},0.38) 60%,rgba(${r},${g},${b},0.14) 70%,rgba(${r},${g},${b},0.03) 78%,rgba(${r},${g},${b},0) 85%)`;
+};
+
+const provinceCardShadow = (hex: string) => {
+  const value = hex.replace("#", "");
+  const [r, g, b] = [0, 2, 4].map(offset => parseInt(value.slice(offset, offset + 2), 16));
+  return `0 14px 32px rgba(${r},${g},${b},0.16)`;
+};
+
+const PROVINCE_TEXT_CARDS: readonly ProvinceTextCardConfig[] = [
+  {
+    slug: "beijing",
+    title: "北京精选",
+    eyebrow: "京畿风物 · 炉火百年",
+    lines: ["百年炉火，", "皮酥肉嫩香。"],
+    cta: "查看北京精选",
+    image: BEIJING_BRAND_HERO,
+    imageAlt: "全聚德烤鸭与荷叶饼、甜面酱、京八件、密云甘栗、柿子和冰糖葫芦置于暖木桌，背景是砖墙与挂炉",
+    ariaLabel: "北京精选，全聚德炉火烤鸭与荷叶饼、京八件、密云甘栗、柿子、冰糖葫芦组成京味桌面",
+    background: "#F8F1E6",
+    overlay:
+      "linear-gradient(90deg,rgba(248,241,230,0.99) 0%,rgba(248,241,230,0.985) 18%,rgba(248,241,230,0.95) 30%,rgba(248,241,230,0.86) 40%,rgba(248,241,230,0.66) 50%,rgba(248,241,230,0.38) 60%,rgba(248,241,230,0.14) 70%,rgba(248,241,230,0.03) 78%,rgba(248,241,230,0) 85%)",
+    shadow: "0 14px 32px rgba(154,59,38,0.16)",
+    theme: BEIJING_THEME,
+  },
+  {
+    slug: "zhejiang",
+    title: "浙江精选",
+    eyebrow: "越地鉴湖 · 黄酒陈香",
+    lines: ["一坛陈香，", "温润江南味。"],
+    cta: "查看浙江精选",
+    image: ZHEJIANG_BRAND_HERO,
+    imageAlt: "古越龙山绍兴黄酒酒坛与青瓷酒盏、大闸蟹、龙井茶、金华火腿、粽子置于江南木桌，窗外是鉴湖茶山与梅花",
+    ariaLabel: "浙江精选，古越龙山绍兴黄酒与青瓷酒盏、大闸蟹、龙井、金华火腿、粽子组成江南桌面",
+    background: "#F4F1E6",
+    overlay:
+      "linear-gradient(90deg,rgba(244,241,230,0.99) 0%,rgba(244,241,230,0.985) 18%,rgba(244,241,230,0.95) 30%,rgba(244,241,230,0.86) 40%,rgba(244,241,230,0.66) 50%,rgba(244,241,230,0.38) 60%,rgba(244,241,230,0.14) 70%,rgba(244,241,230,0.03) 78%,rgba(244,241,230,0) 85%)",
+    shadow: "0 14px 32px rgba(63,107,90,0.16)",
+    theme: ZHEJIANG_THEME,
+  },
+  {
+    slug: "yunnan",
+    title: "云南精选",
+    eyebrow: "云岭茶山 · 陈香醇厚",
+    lines: ["一饼陈香，", "山野气韵长。"],
+    cta: "查看云南精选",
+    image: YUNNAN_BRAND_HERO,
+    imageAlt: "大益普洱熟茶饼与咖啡豆、宣威火腿、鲜花、野生菌、石榴置于高原木桌，窗外是云岭茶山",
+    ariaLabel: "云南精选，大益普洱熟茶饼与咖啡豆、宣威火腿、鲜花、野生菌、石榴组成云岭桌面",
+    background: "#F5EEE2",
+    overlay:
+      "linear-gradient(90deg,rgba(245,238,226,0.99) 0%,rgba(245,238,226,0.985) 18%,rgba(245,238,226,0.95) 30%,rgba(245,238,226,0.86) 40%,rgba(245,238,226,0.66) 50%,rgba(245,238,226,0.38) 60%,rgba(245,238,226,0.14) 70%,rgba(245,238,226,0.03) 78%,rgba(245,238,226,0) 85%)",
+    shadow: "0 14px 32px rgba(95,53,38,0.18)",
+    theme: YUNNAN_THEME,
+  },
+  {
+    slug: "hainan",
+    title: "海南精选",
+    eyebrow: "椰岛海风 · 清甜椰香",
+    lines: ["一颗椰糖，", "海风清甜香。"],
+    cta: "查看海南精选",
+    image: HAINAN_BRAND_HERO,
+    imageAlt: "春光椰子糖与新鲜椰子、兴隆咖啡、文昌鸡、儋州粽子、芒果置于椰林木桌，窗外是海岛椰林与海面",
+    ariaLabel: "海南精选，春光椰子糖与新鲜椰子、兴隆咖啡、文昌鸡、儋州粽子、芒果组成椰岛桌面",
+    background: "#F7F3E8",
+    overlay:
+      "linear-gradient(90deg,rgba(247,243,232,0.99) 0%,rgba(247,243,232,0.985) 18%,rgba(247,243,232,0.95) 30%,rgba(247,243,232,0.86) 40%,rgba(247,243,232,0.66) 50%,rgba(247,243,232,0.38) 60%,rgba(247,243,232,0.14) 70%,rgba(247,243,232,0.03) 78%,rgba(247,243,232,0) 85%)",
+    shadow: "0 14px 32px rgba(28,110,90,0.16)",
+    theme: HAINAN_THEME,
+  },
+  {
+    slug: "fujian",
+    title: "福建精选",
+    eyebrow: "闽山闽水 · 茶香海味",
+    lines: ["一盏兰香，", "山海入席来。"],
+    cta: "查看福建精选",
+    image: FUJIAN_BRAND_HERO,
+    imageAlt: "八马安溪铁观音素面茶罐与青瓷茶盏、佛跳墙、福州鱼丸、肉燕、荔枝置于闽南红砖窗前",
+    ariaLabel: "福建精选，八马安溪铁观音与佛跳墙、福州鱼丸、肉燕、荔枝组成闽南山海桌面",
+    background: "#F5F1E4",
+    overlay:
+      "linear-gradient(90deg,rgba(245,241,228,0.99) 0%,rgba(245,241,228,0.985) 18%,rgba(245,241,228,0.95) 30%,rgba(245,241,228,0.86) 40%,rgba(245,241,228,0.66) 50%,rgba(245,241,228,0.38) 60%,rgba(245,241,228,0.14) 70%,rgba(245,241,228,0.03) 78%,rgba(245,241,228,0) 85%)",
+    shadow: "0 14px 32px rgba(111,123,69,0.16)",
+    theme: FUJIAN_THEME,
+  },
+  {
+    slug: "shaanxi",
+    title: "陕西精选",
+    eyebrow: "秦川厚土 · 凤香长安",
+    lines: ["一坛凤香，", "长安烟火长。"],
+    cta: "查看陕西精选",
+    image: SHAANXI_BRAND_HERO,
+    imageAlt: "西凤酒与瓷杯、肉夹馍、羊肉泡馍、凉皮、甑糕、洛川苹果、狗头枣置于长安城墙前的暖木桌",
+    ariaLabel: "陕西精选，西凤酒与肉夹馍、羊肉泡馍、凉皮、甑糕、洛川苹果、狗头枣组成长安桌面",
+    background: "#F7F0E2",
+    overlay:
+      "linear-gradient(90deg,rgba(247,240,226,0.99) 0%,rgba(247,240,226,0.985) 18%,rgba(247,240,226,0.95) 30%,rgba(247,240,226,0.86) 40%,rgba(247,240,226,0.66) 50%,rgba(247,240,226,0.38) 60%,rgba(247,240,226,0.14) 70%,rgba(247,240,226,0.03) 78%,rgba(247,240,226,0) 85%)",
+    shadow: "0 14px 32px rgba(165,106,47,0.18)",
+    theme: SHAANXI_THEME,
+  },
+  {
+    slug: "guangdong",
+    title: "广东精选",
+    eyebrow: "岭南骑楼 · 广式烟火",
+    lines: ["一煲腊味，", "老广家常香。"],
+    cta: "查看广东精选",
+    image: GUANGDONG_BRAND_HERO,
+    imageAlt: "皇上皇广式腊肠煲仔饭与虾饺、烧卖、叉烧包、烧鹅、荔枝、陈皮置于岭南骑楼窗前",
+    ariaLabel: "广东精选，皇上皇广式腊肠煲仔饭与虾饺、烧卖、叉烧包、烧鹅、荔枝、陈皮组成岭南桌面",
+    background: "#F8F0E8",
+    overlay:
+      "linear-gradient(90deg,rgba(248,240,232,0.99) 0%,rgba(248,240,232,0.985) 18%,rgba(248,240,232,0.95) 30%,rgba(248,240,232,0.86) 40%,rgba(248,240,232,0.66) 50%,rgba(248,240,232,0.38) 60%,rgba(248,240,232,0.14) 70%,rgba(248,240,232,0.03) 78%,rgba(248,240,232,0) 85%)",
+    shadow: "0 14px 32px rgba(178,58,74,0.16)",
+    theme: GUANGDONG_THEME,
+  },
+  {
+    slug: "tianjin",
+    title: "天津精选",
+    eyebrow: "津门故里 · 麻花酥香",
+    lines: ["一根麻花，", "津味酥脆香。"],
+    cta: "查看天津精选",
+    image: provinceHero("tianjin"),
+    imageAlt: "桂发祥十八街麻花与狗不理包子、耳朵眼炸糕、煎饼馃子、板栗置于海河边暖木桌，背景是天津意式风情区与解放桥",
+    ariaLabel: "天津精选，桂发祥十八街麻花与狗不理包子、耳朵眼炸糕、煎饼馃子、板栗组成津门桌面",
+    background: "#F8F1E4",
+    overlay: provinceCardOverlay("#F8F1E4"),
+    shadow: provinceCardShadow("#C08A45"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.tianjin,
+  },
+  {
+    slug: "hebei",
+    title: "河北精选",
+    eyebrow: "燕赵厚土 · 太行风物",
+    lines: ["一捧核桃，", "太行醇香长。"],
+    cta: "查看河北精选",
+    image: provinceHero("hebei"),
+    imageAlt: "六个核桃核桃乳与整颗核桃、核桃仁、驴肉火烧、赵州雪花梨、唐山麻糖、承德板栗置于赵州桥前暖木桌",
+    ariaLabel: "河北精选，六个核桃核桃乳与核桃、驴肉火烧、赵州雪花梨、唐山麻糖、承德板栗组成燕赵桌面",
+    background: "#F3F1E7",
+    overlay: provinceCardOverlay("#F3F1E7"),
+    shadow: provinceCardShadow("#4F6B52"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.hebei,
+  },
+  {
+    slug: "shanxi",
+    title: "山西精选",
+    eyebrow: "晋地山河 · 汾酒清香",
+    lines: ["一坛汾香，", "晋味千年长。"],
+    cta: "查看山西精选",
+    image: provinceHero("shanxi"),
+    imageAlt: "汾酒青花瓷瓶与平遥牛肉、刀削面、太谷饼、老陈醋、沁州黄小米置于平遥古城窗前",
+    ariaLabel: "山西精选，汾酒与平遥牛肉、刀削面、太谷饼、老陈醋、沁州黄小米组成晋地桌面",
+    background: "#F2F4EE",
+    overlay: provinceCardOverlay("#F2F4EE"),
+    shadow: provinceCardShadow("#4F7F7A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.shanxi,
+  },
+  {
+    slug: "inner-mongolia",
+    title: "内蒙古精选",
+    eyebrow: "草原辽阔 · 乳香飘远",
+    lines: ["一碗奶香，", "草原风味长。"],
+    cta: "查看内蒙古精选",
+    image: provinceHero("inner-mongolia"),
+    imageAlt: "伊利草原牛奶与奶豆腐、奶皮子、风干牛肉、炒米、奶茶、手把肉置于草原蒙古包前",
+    ariaLabel: "内蒙古精选，伊利牛奶与奶豆腐、奶皮子、风干牛肉、炒米、奶茶、手把肉组成草原桌面",
+    background: "#F6F2E6",
+    overlay: provinceCardOverlay("#F6F2E6"),
+    shadow: provinceCardShadow("#4F7A3A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES["inner-mongolia"],
+  },
+  {
+    slug: "liaoning",
+    title: "辽宁精选",
+    eyebrow: "辽海之滨 · 山海鲜味",
+    lines: ["一只海参，", "辽海深鲜味。"],
+    cta: "查看辽宁精选",
+    image: provinceHero("liaoning"),
+    imageAlt: "獐子岛海参菜品与沟帮子熏鸡、盘锦大米、丹东草莓、大连鲍鱼、老龙口白酒置于大连海岸礁石旁",
+    ariaLabel: "辽宁精选，獐子岛海参与沟帮子熏鸡、盘锦大米、丹东草莓、大连鲍鱼、老龙口白酒组成辽海桌面",
+    background: "#F1F4F5",
+    overlay: provinceCardOverlay("#F1F4F5"),
+    shadow: provinceCardShadow("#2F6B8A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.liaoning,
+  },
+  {
+    slug: "jilin",
+    title: "吉林精选",
+    eyebrow: "长白林海 · 人参故乡",
+    lines: ["一支山参，", "长白草木香。"],
+    cta: "查看吉林精选",
+    image: provinceHero("jilin"),
+    imageAlt: "长白山人参放在木托盘上，配延边辣白菜、吉林大米、松子、蓝莓、鹿茸片，背景是长白山雪林木屋",
+    ariaLabel: "吉林精选，长白山人参与延边辣白菜、吉林大米、松子、蓝莓、鹿茸片组成长白桌面",
+    background: "#F3F1E6",
+    overlay: provinceCardOverlay("#F3F1E6"),
+    shadow: provinceCardShadow("#2F5D4A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.jilin,
+  },
+  {
+    slug: "shanghai",
+    title: "上海精选",
+    eyebrow: "海上繁华 · 弄堂甜香",
+    lines: ["一颗奶糖，", "海派童年甜。"],
+    cta: "查看上海精选",
+    image: provinceHero("shanghai"),
+    imageAlt: "大白兔奶糖般的白色牛轧糖块与梨膏糖、五香豆、南翔小笼、生煎、蟹壳黄置于石库门弄堂窗前",
+    ariaLabel: "上海精选，大白兔奶糖与梨膏糖、五香豆、南翔小笼、生煎、蟹壳黄组成海派桌面",
+    background: "#F4F1EA",
+    overlay: provinceCardOverlay("#F4F1EA"),
+    shadow: provinceCardShadow("#5B6B7A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.shanghai,
+  },
+  {
+    slug: "jiangsu",
+    title: "江苏精选",
+    eyebrow: "江南水乡 · 运河风物",
+    lines: ["一坛洋河，", "江南绵柔香。"],
+    cta: "查看江苏精选",
+    image: `${provinceHero("jiangsu")}?v=2`,
+    imageAlt: "洋河蓝色经典风格的青花酒瓶与阳澄湖大闸蟹、南京盐水鸭、扬州炒饭、无锡酱排骨、苏州糕团、碧螺春置于江南水乡窗前",
+    ariaLabel: "江苏精选，洋河酒与阳澄湖大闸蟹、南京盐水鸭、扬州炒饭、无锡酱排骨、苏州糕团、碧螺春组成江南桌面",
+    background: "#F2F4F7",
+    overlay: provinceCardOverlay("#F2F4F7"),
+    shadow: provinceCardShadow("#3F6B9F"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.jiangsu,
+  },
+  {
+    slug: "anhui",
+    title: "安徽精选",
+    eyebrow: "徽州山水 · 古井陈香",
+    lines: ["一坛古井，", "徽州岁月长。"],
+    cta: "查看安徽精选",
+    image: provinceHero("anhui"),
+    imageAlt: "古井贡酒红金酒瓶与徽州臭鳜鱼、毛豆腐、黄山毛峰、符离集烧鸡、砀山梨置于徽派白墙黑瓦前",
+    ariaLabel: "安徽精选，古井贡酒与徽州臭鳜鱼、毛豆腐、黄山毛峰、符离集烧鸡、砀山梨组成徽州桌面",
+    background: "#F4F1E8",
+    overlay: provinceCardOverlay("#F4F1E8"),
+    shadow: provinceCardShadow("#4B4A45"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.anhui,
+  },
+  {
+    slug: "jiangxi",
+    title: "江西精选",
+    eyebrow: "赣鄱大地 · 瓷都茶香",
+    lines: ["一块猴姑，", "赣鄱米香长。"],
+    cta: "查看江西精选",
+    image: provinceHero("jiangxi"),
+    imageAlt: "江中猴姑饼干般的金黄圆饼与赣南脐橙、南昌拌粉、瓦罐汤、庐山云雾茶、南丰蜜桔置于景德镇瓷窑窗前",
+    ariaLabel: "江西精选，江中猴姑饼干与赣南脐橙、南昌拌粉、瓦罐汤、庐山云雾茶、南丰蜜桔组成赣鄱桌面",
+    background: "#F2F3EC",
+    overlay: provinceCardOverlay("#F2F3EC"),
+    shadow: provinceCardShadow("#5B8A8A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.jiangxi,
+  },
+  {
+    slug: "shandong",
+    title: "山东精选",
+    eyebrow: "齐鲁大地 · 山海麦香",
+    lines: ["一杯青啤，", "齐鲁麦香长。"],
+    cta: "查看山东精选",
+    image: provinceHero("shandong"),
+    imageAlt: "青岛啤酒风格的绿色玻璃瓶与啤酒杯、德州扒鸡、烟台苹果、章丘大葱、周村烧饼、潍坊萝卜置于青岛海岸红瓦屋顶前",
+    ariaLabel: "山东精选，青岛啤酒与德州扒鸡、烟台苹果、章丘大葱、周村烧饼、潍坊萝卜组成齐鲁桌面",
+    background: "#F4F1E5",
+    overlay: provinceCardOverlay("#F4F1E5"),
+    shadow: provinceCardShadow("#1F6B4F"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.shandong,
+  },
+  {
+    slug: "henan",
+    title: "河南精选",
+    eyebrow: "中原厚土 · 麦香万里",
+    lines: ["一根火腿，", "中原家常香。"],
+    cta: "查看河南精选",
+    image: provinceHero("henan"),
+    imageAlt: "双汇火腿肠切片与烩面、胡辣汤、道口烧鸡、开封灌汤包、铁棍山药、新郑红枣置于古城墙与麦田前",
+    ariaLabel: "河南精选，双汇火腿肠与烩面、胡辣汤、道口烧鸡、开封灌汤包、铁棍山药、新郑红枣组成中原桌面",
+    background: "#F7F0E2",
+    overlay: provinceCardOverlay("#F7F0E2"),
+    shadow: provinceCardShadow("#8E5A2B"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.henan,
+  },
+  {
+    slug: "hubei",
+    title: "湖北精选",
+    eyebrow: "荆楚大地 · 江湖鲜香",
+    lines: ["一盒鸭脖，", "荆楚麻辣香。"],
+    cta: "查看湖北精选",
+    image: provinceHero("hubei"),
+    imageAlt: "周黑鸭卤鸭脖与热干面、武昌鱼、莲藕排骨汤、孝感麻糖、秭归脐橙置于黄鹤楼与长江窗前",
+    ariaLabel: "湖北精选，周黑鸭卤鸭脖与热干面、武昌鱼、莲藕排骨汤、孝感麻糖、秭归脐橙组成荆楚桌面",
+    background: "#F3F1E6",
+    overlay: provinceCardOverlay("#F3F1E6"),
+    shadow: provinceCardShadow("#5B7A5A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.hubei,
+  },
+  {
+    slug: "hunan",
+    title: "湖南精选",
+    eyebrow: "潇湘大地 · 辣椒鲜香",
+    lines: ["一口鸭脖，", "潇湘热辣香。"],
+    cta: "查看湖南精选",
+    image: provinceHero("hunan"),
+    imageAlt: "绝味鸭脖与臭豆腐、剁椒鱼头、湘西腊肉、糖油粑粑、米粉、君山银针置于张家界山峰窗前",
+    ariaLabel: "湖南精选，绝味鸭脖与臭豆腐、剁椒鱼头、湘西腊肉、糖油粑粑、米粉、君山银针组成潇湘桌面",
+    background: "#F8F0E6",
+    overlay: provinceCardOverlay("#F8F0E6"),
+    shadow: provinceCardShadow("#B23A2B"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.hunan,
+  },
+  {
+    slug: "chongqing",
+    title: "重庆精选",
+    eyebrow: "山城雾都 · 火锅江湖",
+    lines: ["一包榨菜，", "山城麻辣香。"],
+    cta: "查看重庆精选",
+    image: provinceHero("chongqing"),
+    imageAlt: "乌江榨菜般的金黄榨菜丝与重庆火锅、小面、毛血旺、酸辣粉、陈麻花置于山城夜景前",
+    ariaLabel: "重庆精选，乌江榨菜与重庆火锅、小面、毛血旺、酸辣粉、陈麻花组成山城桌面",
+    background: "#F8EFE4",
+    overlay: provinceCardOverlay("#F8EFE4"),
+    shadow: provinceCardShadow("#C04A2F"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.chongqing,
+  },
+  {
+    slug: "sichuan",
+    title: "四川精选",
+    eyebrow: "天府之国 · 蜀味悠长",
+    lines: ["一杯五粮，", "天府浓香长。"],
+    cta: "查看四川精选",
+    image: provinceHero("sichuan"),
+    imageAlt: "五粮液风格的透明水晶酒瓶与四川火锅、担担面、麻辣兔头、腊肉、郫县豆瓣置于成都竹椅茶馆前",
+    ariaLabel: "四川精选，五粮液与四川火锅、担担面、麻辣兔头、腊肉、郫县豆瓣组成天府桌面",
+    background: "#F8EFE6",
+    overlay: provinceCardOverlay("#F8EFE6"),
+    shadow: provinceCardShadow("#A6322A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.sichuan,
+  },
+  {
+    slug: "gansu",
+    title: "甘肃精选",
+    eyebrow: "丝路古道 · 敦煌风物",
+    lines: ["一碗牛肉面，", "丝路麦香长。"],
+    cta: "查看甘肃精选",
+    image: provinceHero("gansu"),
+    imageAlt: "马子禄兰州牛肉面与手抓羊肉、兰州百合、白兰瓜、杏皮水、枸杞置于敦煌沙漠与烽燧前",
+    ariaLabel: "甘肃精选，马子禄兰州牛肉面与手抓羊肉、兰州百合、白兰瓜、杏皮水、枸杞组成丝路桌面",
+    background: "#F7F1E3",
+    overlay: provinceCardOverlay("#F7F1E3"),
+    shadow: provinceCardShadow("#C09A5A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.gansu,
+  },
+  {
+    slug: "qinghai",
+    title: "青海精选",
+    eyebrow: "青海湖畔 · 高原牧歌",
+    lines: ["一杯青稞，", "高原青草香。"],
+    cta: "查看青海精选",
+    image: provinceHero("qinghai"),
+    imageAlt: "天佑德青稞酒与牦牛肉、青海湖酸奶、酿皮、甜醅、枸杞、冬虫夏草置于青海湖与经幡前",
+    ariaLabel: "青海精选，天佑德青稞酒与牦牛肉、青海湖酸奶、酿皮、甜醅、枸杞、冬虫夏草组成高原桌面",
+    background: "#F1F6F7",
+    overlay: provinceCardOverlay("#F1F6F7"),
+    shadow: provinceCardShadow("#2F7F9E"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.qinghai,
+  },
+  {
+    slug: "ningxia",
+    title: "宁夏精选",
+    eyebrow: "贺兰山下 · 塞上江南",
+    lines: ["一把枸杞，", "塞上红宝香。"],
+    cta: "查看宁夏精选",
+    image: provinceHero("ningxia"),
+    imageAlt: "百瑞源枸杞与盐池滩羊、贺兰山葡萄酒、沙湖大鱼头、硒砂瓜置于贺兰山与长城前",
+    ariaLabel: "宁夏精选，百瑞源枸杞与盐池滩羊、贺兰山葡萄酒、沙湖大鱼头、硒砂瓜组成塞上桌面",
+    background: "#F6F0E7",
+    overlay: provinceCardOverlay("#F6F0E7"),
+    shadow: provinceCardShadow("#6B3A5E"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.ningxia,
+  },
+  {
+    slug: "taiwan",
+    title: "台湾精选",
+    eyebrow: "宝岛风情 · 山海滋味",
+    lines: ["一块凤梨酥，", "宝岛甜香长。"],
+    cta: "查看台湾精选",
+    image: provinceHero("taiwan"),
+    imageAlt: "微热山丘凤梨酥与珍珠奶茶、牛肉面、卤肉饭、太阳饼、高山茶、凤梨置于阿里山茶园与台北天际线前",
+    ariaLabel: "台湾精选，微热山丘凤梨酥与珍珠奶茶、牛肉面、卤肉饭、太阳饼、高山茶、凤梨组成宝岛桌面",
+    background: "#F7F1E5",
+    overlay: provinceCardOverlay("#F7F1E5"),
+    shadow: provinceCardShadow("#8A5A3A"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.taiwan,
+  },
+  {
+    slug: "hong-kong",
+    title: "香港精选",
+    eyebrow: "维港两岸 · 港式烟火",
+    lines: ["一盒美心，", "港式团圆香。"],
+    cta: "查看香港精选",
+    image: provinceHero("hong-kong"),
+    imageAlt: "美心月饼般的广式月饼与虾饺、烧鹅、蛋挞、菠萝包、丝袜奶茶、老婆饼置于维多利亚港与叮叮车前",
+    ariaLabel: "香港精选，美心月饼与虾饺、烧鹅、蛋挞、菠萝包、丝袜奶茶、老婆饼组成维港桌面",
+    background: "#F1F4F6",
+    overlay: provinceCardOverlay("#F1F4F6"),
+    shadow: provinceCardShadow("#2F5F8F"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES["hong-kong"],
+  },
+  {
+    slug: "macau",
+    title: "澳门精选",
+    eyebrow: "濠江小城 · 葡韵手信",
+    lines: ["一块杏仁饼，", "澳门街巷香。"],
+    cta: "查看澳门精选",
+    image: provinceHero("macau"),
+    imageAlt: "钜记饼家杏仁饼与葡挞、猪肉干、花生糖、水蟹粥、非洲鸡置于澳门议事亭前地与葡式碎石路前",
+    ariaLabel: "澳门精选，钜记饼家杏仁饼与葡挞、猪肉干、花生糖、水蟹粥、非洲鸡组成濠江桌面",
+    background: "#F8F0E6",
+    overlay: provinceCardOverlay("#F8F0E6"),
+    shadow: provinceCardShadow("#A63A2F"),
+    theme: MIBAN_EXTRA_PROVINCE_THEMES.macau,
+  },
+];
+
+function ProvinceTextPreviewCard({
+  config,
+  onClick,
+  viewCount,
+}: PreviewCardProps & { config: ProvinceTextCardConfig }) {
+  const { slug, theme } = config;
+  return (
+    <article
+      className={`${BRAND_CARD_FRAME_CLASS} isolate`}
+      data-testid={`brand-card-${slug}`}
+      data-brand-slug={slug}
+      style={{
+        background: config.background,
+        clipPath: "inset(0 round 22px)",
+        boxShadow: config.shadow,
+      }}
+      aria-label={config.ariaLabel}
+    >
+      <MibanImage
+        variant="card"
+        src={config.image}
+        alt={config.imageAlt}
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        loading="eager"
+        priority
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{ background: config.overlay }}
+      />
+      <div className={BRAND_CARD_CONTENT_CLASS}>
+        <div>
+          <div className="flex min-h-[34px] items-center">
+            <p className="min-w-0 text-[11px] font-medium leading-[17px]" style={{ color: theme.muted }}>
+              {config.eyebrow}
+            </p>
+          </div>
+          <h3 className={`mt-2 ${BRAND_CARD_TITLE_CLASS}`} style={{ color: theme.navy }}>
+            {config.title}
+          </h3>
+          <p className="mt-2 text-[11px] leading-[18px]" style={{ color: theme.muted }}>
+            {config.lines[0]}<br />{config.lines[1]}
+          </p>
+        </div>
+        <Link
+          href={`/p/proj_hzxm2t/limited/${slug}`}
+          onClick={onClick}
+          data-testid={`brand-cta-${slug}`}
+          className={`mt-3 ${BRAND_CARD_CTA_CLASS} text-[#FFF9F0] transition-[filter] hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.985]`}
+          style={{ background: theme.primary, outlineColor: theme.primary }}
+        >
+          {config.cta}
+          <ChevronRight className={BRAND_CARD_CTA_ICON_CLASS} strokeWidth={2.5} />
+        </Link>
+      </div>
+      <AttentionCount brandSlug={slug} viewCount={viewCount} />
+    </article>
+  );
+}
+
 function SpainSelectionPreviewCard({ onClick, viewCount }: PreviewCardProps) {
   return (
     <article
@@ -395,7 +953,12 @@ function SpainSelectionPreviewCard({ onClick, viewCount }: PreviewCardProps) {
 }
 
 /** 完整的已批准3:2国别卡片不裁切；只有图中胶囊入口对应的真实Link能导航和计数。 */
-function CountrySelectionCard({ country, onClick, viewCount }: PreviewCardProps & { country: MibanCountryCollection }) {
+function CountrySelectionCard({
+  country,
+  onClick,
+  viewCount,
+  isPreparing = false,
+}: PreviewCardProps & { country: MibanCountryCollection; isPreparing?: boolean }) {
   return <article
     id={`brand-${country.slug}`}
     data-testid={`brand-card-${country.slug}`}
@@ -407,11 +970,24 @@ function CountrySelectionCard({ country, onClick, viewCount }: PreviewCardProps 
     <MibanImage variant="card" src={getMibanCountryCardImage(country.slug)} alt={`${country.title}，圆形国旗右上角红金R1标记；${country.description}`}
       className="pointer-events-none absolute inset-0 h-full w-full object-contain" loading="lazy" />
     <h3 className="sr-only">{country.title}</h3>
-    <Link href={`/p/proj_hzxm2t/limited/${country.slug}`}
-      onClick={onClick} data-testid={`brand-cta-${country.slug}`} aria-label={`查看${country.title}`}
-      className="absolute z-10 cursor-pointer rounded-full active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ left: "4.8%", top: "77%", width: country.ctaWidth, height: "15.5%", outlineColor: country.accent }}
-    ><span className="sr-only">查看{country.title}</span></Link>
+    {isPreparing ? (
+      <button
+        type="button"
+        onClick={() => toast.info(`${country.title}正在筹备中，敬请期待`)}
+        data-testid={`brand-cta-${country.slug}`}
+        aria-label={`${country.title}筹备中，敬请期待`}
+        className="absolute z-10 flex cursor-default items-center justify-center rounded-full border border-[#D9C9B6] bg-[#FBF7F1] text-[11px] font-semibold tracking-wide text-[#7A5B3E] shadow-sm"
+        style={{ left: "4.8%", top: "77%", width: country.ctaWidth, height: "15.5%" }}
+      >
+        筹备中
+      </button>
+    ) : (
+      <Link href={`/p/proj_hzxm2t/limited/${country.slug}`}
+        onClick={onClick} data-testid={`brand-cta-${country.slug}`} aria-label={`查看${country.title}`}
+        className="absolute z-10 cursor-pointer rounded-full active:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ left: "4.8%", top: "77%", width: country.ctaWidth, height: "15.5%", outlineColor: country.accent }}
+      ><span className="sr-only">查看{country.title}</span></Link>
+    )}
     <AttentionCount brandSlug={country.slug} viewCount={viewCount} />
   </article>;
 }
@@ -756,13 +1332,19 @@ function LimitedProductResultRow({
   const herbalifeSku =
     herbalifeProduct?.skus.find(sku => sku.active) ?? herbalifeProduct?.skus[0];
   const priceU = herbalifeSku ? cnyToU(herbalifeSku.priceCny, usdtCnyRate) : null;
-  const isCenteredHam =
-    item.collectionSlug === "spain" && item.categoryLabel.includes("火腿");
+  const itemPriceU = item.priceCny === null ? null : cnyToU(item.priceCny, usdtCnyRate);
+  const priceSuffix = item.priceLabel.includes("起") ? "起" : undefined;
+  const priceCny = item.priceCny === null
+    ? null
+    : item.priceCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const priceSecondary = priceCny === null
+    ? undefined
+    : `≈ ¥${priceCny}${item.unitLabel ? ` / ${item.unitLabel}` : ""}${priceSuffix ? " 起" : ""}`;
 
   if (isHerbalife && herbalifeProduct) {
     return (
       <article className="relative isolate min-w-0">
-        <Link
+        <MibanDetailLink
           href={item.href}
           data-product-key={item.key}
           onClick={() => onAttention(item.key)}
@@ -775,89 +1357,49 @@ function LimitedProductResultRow({
             priceU={priceU}
             priority={eager}
             compact
-            activityBadge={afGiftBadge.enabled && afGiftBadge.eligible && afGiftBadge.hasProduct(herbalifeProduct.key)}
+            activityBadge={afGiftBadge.enabled && afGiftBadge.hasProduct(herbalifeProduct.key)}
             renderImage={props => <MibanImage {...props} variant="thumbnail" priority={eager} />}
           />
-        </Link>
+        </MibanDetailLink>
       </article>
     );
   }
 
   return (
-    <article
-      className="relative isolate min-w-0 overflow-hidden rounded-[20px] border shadow-[0_6px_16px_rgba(47,62,62,0.05)]"
-      style={{
-        borderColor: item.theme.border,
-        background: isHerbalife ? "#F4F7EC" : "#FFFFFF",
-      }}
-    >
+    <article className="relative isolate min-w-0">
       <Link
+
         href={item.href}
         data-product-key={item.key}
         onClick={() => onAttention(item.key)}
-        className={`grid active:scale-[0.99] ${
-          isHerbalife
-            ? "h-[204px] grid-cols-[minmax(0,1fr)_132px]"
-            : "h-[165px] grid-cols-[132px_minmax(0,1fr)]"
-        }`}
+        className="block active:scale-[0.99]"
       >
-        <div
-          className={`relative min-w-0 overflow-hidden ${isHerbalife ? "order-2" : ""}`}
-          style={{ background: isHerbalife ? "#F4F7EC" : item.theme.imageBackground }}
-        >
-          {!isHerbalife && item.badge && item.collectionSlug !== "spain" && (
-            <div
-              className="absolute left-0 top-3 z-10 max-w-[calc(100%-8px)] truncate rounded-r-full px-2.5 py-1 text-[9px] font-bold text-white"
-              style={{ background: item.theme.accent }}
-            >
-              {item.badge}
-            </div>
-          )}
-          {!isHerbalife && (
-            <MibanProductActivityBadge
-              productKey={item.key}
-              imageUrl={item.image}
-              size={64}
-              reservedCorners={item.badge && item.collectionSlug !== "spain" ? ["top-left"] : []}
-            />
-          )}
-          <MibanImage
-            variant="thumbnail"
-            src={item.image}
-            alt={item.title}
-            className={`h-full w-full ${
-              isCenteredHam
-                ? "object-contain object-center"
-                : item.imageFit === "contain"
-                  ? "object-contain p-3"
-                  : "object-cover"
-            }`}
-            style={{ objectPosition: item.imagePosition ?? "center" }}
-            loading={eager ? "eager" : "lazy"}
-          />
-        </div>
-        <div className={`flex min-w-0 flex-col justify-between px-3.5 py-3 ${isHerbalife ? "order-1" : ""}`}>
-          <div>
-            <p className="truncate text-[10px] font-bold" style={{ color: item.theme.primary }}>{item.categoryLabel}</p>
-            <h3 className="mt-1 line-clamp-1 text-[15px] font-extrabold leading-5" style={{ color: item.theme.navy }}>
-              {item.title}
-            </h3>
-            <p className="mt-1 line-clamp-2 text-[11px] leading-4" style={{ color: item.theme.muted }}>{item.subtitle}</p>
-          </div>
-          <div className="mt-2 flex items-end justify-between gap-2">
-            <p className="min-w-0 truncate text-[18px] font-extrabold leading-6" style={{ color: item.theme.price }}>
-              {item.priceLabel}
-            </p>
-            <span
-              className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[10px] font-bold"
-              style={{ color: item.theme.primary, background: item.theme.surfaceMuted }}
-            >
-              查看
-              <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-            </span>
-          </div>
-        </div>
+        <MibanStandardProductCard
+          title={item.title}
+          subtitle={item.subtitle}
+          badge={item.badge || item.categoryLabel}
+          image={item.image}
+          imageAlt={item.title}
+          priority={eager}
+          imageFit={item.collectionSlug === "spain" ? "cover" : "contain"}
+          imagePosition={item.imagePosition ?? "center"}
+          theme={{
+            background: item.theme.surfaceMuted,
+            border: item.theme.border,
+            accent: item.theme.primary,
+            title: item.theme.navy,
+            muted: item.theme.muted,
+            price: item.theme.price,
+          }}
+          pricePrimary={itemPriceU === null ? "--" : itemPriceU.toFixed(2)}
+          priceSuffix={priceSuffix}
+          priceSecondary={priceSecondary}
+          ctaLabel="购买"
+          activityProductKey={item.key}
+          showActivityBadge={afGiftBadge.enabled && afGiftBadge.hasProduct(item.key)}
+        />
       </Link>
+
     </article>
   );
 }
@@ -1049,6 +1591,9 @@ type LimitedCategoryToolsProps = {
   nutritionDirectoryOpen: boolean;
   onOpenNutritionDirectory: () => void;
   onCloseNutritionDirectory: () => void;
+  regionScope: RegionScope | null;
+  onOpenRegionDirectory: (scope: RegionScope) => void;
+  onCloseRegionDirectory: () => void;
   groups: typeof MIBAN_LIMITED_FILTER_GROUPS;
 };
 
@@ -1065,6 +1610,9 @@ function LimitedCategoryTools({
   nutritionDirectoryOpen,
   onOpenNutritionDirectory,
   onCloseNutritionDirectory,
+  regionScope,
+  onOpenRegionDirectory,
+  onCloseRegionDirectory,
   groups,
 }: LimitedCategoryToolsProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -1100,7 +1648,41 @@ function LimitedCategoryTools({
     onSelectFilter(group, value);
   };
 
+  const originSection = (
+    <section key="origin">
+      <h3 className="text-[13px] font-semibold text-[#2F3E3E]">产地</h3>
+      <p className="mt-1 text-[11px] leading-5 text-[#8B9794]">
+        先选中国或海外，再看具体地区
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {([
+          ["china", "中国", "34 个省级地区"],
+          ["overseas", "海外", "海外精选"],
+        ] as const).map(([scope, label, hint]) => (
+          <button
+            key={scope}
+            type="button"
+            onClick={() => {
+              onOpenRegionDirectory(scope);
+              setSheetOpen(false);
+            }}
+            aria-pressed={regionScope === scope}
+            className={`flex min-h-[72px] flex-col items-start justify-center rounded-[14px] border px-4 text-left transition-colors ${
+              regionScope === scope
+                ? "border-[#2F4F4F] bg-[#E9F0EC] text-[#2F4F4F]"
+                : "border-[#E4DCD1] bg-white text-[#2F4F4F]"
+            }`}
+          >
+            <span className="text-[14px] font-semibold">{label}</span>
+            <span className="mt-0.5 text-[10px] text-[#8B9794]">{hint}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+
   const renderGroup = (group: (typeof groups)[number]) => {
+    if (group.key === "origin") return originSection;
     if (group.key === "nutrition") {
       return (
         <section key={group.key}>
@@ -1120,9 +1702,12 @@ function LimitedCategoryTools({
         </section>
       );
     }
-    const baseOptions = group.key === "brand" && productMode
+    const baseOptions = group.key === "brand"
       ? group.options.filter(option =>
-          availableBrandSlugs.has(option.value) || (selected.brand?.includes(option.value) ?? false)
+          !REGION_BRAND_SLUGS.has(option.value) &&
+          (!productMode ||
+            availableBrandSlugs.has(option.value) ||
+            (selected.brand?.includes(option.value) ?? false))
         )
       : group.options;
     const optionMap = new Map(baseOptions.map(option => [option.value, option] as const));
@@ -1219,6 +1804,24 @@ function LimitedCategoryTools({
             selectedValues={selected[visibleFacet.key] ?? []}
             onSelect={value => selectAndTrack(visibleFacet.key, value)}
           />
+        )}
+
+        {regionScope && (
+          <div
+            data-testid="region-mode-bar"
+            className="mt-2 flex items-center justify-between rounded-full bg-[#E9F0EC] px-3 py-1.5 text-[11px] text-[#2F4F4F]"
+          >
+            <span>
+              按产地 · {regionScope === "china" ? "中国 34 个省级地区" : "海外精选"}
+            </span>
+            <button
+              type="button"
+              onClick={onCloseRegionDirectory}
+              className="shrink-0 text-[11px] font-medium underline underline-offset-2"
+            >
+              返回全部
+            </button>
+          </div>
         )}
 
         {(query || activeCount > 0) && resultCount > 0 && (
@@ -1318,15 +1921,21 @@ function LimitedCategoryTools({
               >
                 重置
               </button>
-              <button
-                type="button"
-                onClick={() => setSheetOpen(false)}
-                className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-[#2F4F4F] text-[12px] font-medium text-white"
-              >
-                {nutritionDirectoryOpen && !productMode
-                  ? "查看七类营养"
-                  : `查看 ${resultCount} ${productMode ? "件商品" : "个精选"}`}
-              </button>
+              {sheetGroup === "origin" ? (
+                <p className="flex h-10 flex-1 items-center justify-center rounded-full bg-[#F3EEE6] text-[11px] text-[#8B9794]">
+                  点上方中国或海外查看地区
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSheetOpen(false)}
+                  className="inline-flex h-10 flex-1 items-center justify-center rounded-full bg-[#2F4F4F] text-[12px] font-medium text-white"
+                >
+                  {nutritionDirectoryOpen && !productMode
+                    ? "查看七类营养"
+                    : `查看 ${resultCount} ${productMode ? "件商品" : "个精选"}`}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1338,16 +1947,21 @@ function LimitedCategoryTools({
 export default function LimitedSale() {
   const utils = mtrpc.useUtils();
   const collectionsQuery = useMibanLimitedCollections();
-  const { visibleSlugs, inactiveSlugs } = collectionsQuery;
+  const { visibleSlugs, inactiveSlugs, activeSlugs, canPreviewInactive } = collectionsQuery;
   const [, navigate] = useLocation();
   const categoryPreview = isMibanCategoryPreview();
   const [searchQuery, setSearchQuery] = useState("");
   const [nutritionDirectoryOpen, setNutritionDirectoryOpen] = useState(false);
+  const [regionScope, setRegionScope] = useState<RegionScope | null>(null);
   const [selectedFilters, setSelectedFilters] = useState<
     Partial<Record<MibanLimitedFilterGroupKey, string[]>>
   >({});
   const collectionCard = (slug: string, card: ReactNode) => visibleSlugs.has(slug)
     ? <LimitedCollectionCard key={slug} slug={slug} isInactive={inactiveSlugs.has(slug)}>{card}</LimitedCollectionCard> : null;
+  const regionCollectionCard = (slug: string, card: ReactNode, includeInactive = false) =>
+    visibleSlugs.has(slug) || includeInactive
+      ? <LimitedCollectionCard key={slug} slug={slug} isInactive={inactiveSlugs.has(slug)}>{card}</LimitedCollectionCard>
+      : null;
   const emptyCollectionClick = (slug: BrandSlug, message: string) => {
     recordBrandClick(slug);
     if (inactiveSlugs.has(slug)) navigate(`/p/proj_hzxm2t/limited/${slug}`);
@@ -1710,8 +2324,8 @@ export default function LimitedSale() {
     ),
   };
 
-  // 统一排列全部分类：上架在前、下架置底，各组内保留原有顺序与关注度排序。
-  const orderedCards: Array<{ slug: string; card: ReactNode }> = [
+  // 地域频道单独成组，默认精选只展示品牌与专题，不再把 34 个地域铺在第一屏。
+  const provinceCards: Array<{ slug: string; card: ReactNode }> = [
     { slug: "guizhou", card: <WineTastingPreviewCard
       onClick={() => recordBrandClick("guizhou")}
       viewCount={viewCountFor("guizhou")}
@@ -1732,13 +2346,32 @@ export default function LimitedSale() {
       onClick={() => recordBrandClick("heilongjiang")}
       viewCount={viewCountFor("heilongjiang")}
     /> },
+    ...PROVINCE_TEXT_CARDS.map(config => ({
+      slug: config.slug,
+      card: <ProvinceTextPreviewCard
+        key={config.slug}
+        config={config}
+        onClick={() => recordBrandClick(config.slug)}
+        viewCount={viewCountFor(config.slug)}
+      />,
+    })),
+  ];
+  const overseasCards: Array<{ slug: string; card: ReactNode }> = [
     { slug: "spain", card: <SpainSelectionPreviewCard
       onClick={() => recordBrandClick("spain")}
       viewCount={viewCountFor("spain")}
     /> },
     ...mibanCountryCollections.map(country => ({ slug: country.slug, card:
-      <CountrySelectionCard country={country} onClick={() => recordBrandClick(country.slug)} viewCount={viewCountFor(country.slug)} />
+      <CountrySelectionCard
+        country={country}
+        onClick={() => recordBrandClick(country.slug)}
+        viewCount={viewCountFor(country.slug)}
+        isPreparing={!canPreviewInactive && !activeSlugs.has(country.slug)}
+      />
     })),
+  ];
+  // 默认列表保留品牌专题：上架在前、下架置底，组内保留原有顺序与关注度排序。
+  const orderedCards: Array<{ slug: string; card: ReactNode }> = [
     ...sortedBrands.map(slug => ({ slug, card: brandCards[slug] })),
     { slug: "amway", card: <AmwayDailyPreviewCard
       onClick={() => recordBrandClick("amway")}
@@ -1758,6 +2391,9 @@ export default function LimitedSale() {
     /> },
   ];
   orderedCards.sort((a, b) => Number(inactiveSlugs.has(a.slug)) - Number(inactiveSlugs.has(b.slug)));
+  const visibleProvinceCards = provinceCards.filter(({ slug }) => visibleSlugs.has(slug));
+  const visibleOverseasCards = overseasCards.filter(({ slug }) => visibleSlugs.has(slug));
+  const visibleRegionCards = [...visibleProvinceCards, ...visibleOverseasCards];
   const visibleCards = orderedCards.filter(({ slug }) => visibleSlugs.has(slug));
   const filteredCards = useMemo(
     () =>
@@ -1770,9 +2406,10 @@ export default function LimitedSale() {
     nutritionDirectoryOpen && !(selectedFilters.nutrition?.length);
   const filtersActive =
     nutritionDirectoryOpen ||
+    regionScope !== null ||
     searchQuery.trim().length > 0 ||
     Object.keys(selectedFilters).length > 0;
-  const productMode = filtersActive && !nutritionDirectoryLevel1;
+  const productMode = filtersActive && !nutritionDirectoryLevel1 && regionScope === null;
   const productAttention = useMibanProductAttention();
   const classification = useMibanClassification();
   const nutritionDirectoryKeys = useMemo(() => {
@@ -1800,12 +2437,19 @@ export default function LimitedSale() {
     () => getMibanProductBrandSlugs(searchQuery, visibleSlugs, classification.index),
     [searchQuery, visibleSlugs, classification.index]
   );
-  const resultCount = productMode ? filteredProducts.length : filteredCards.length;
+  const resultCount = regionScope
+    ? regionScope === "china"
+      ? visibleProvinceCards.length
+      : overseasCards.length
+    : productMode
+      ? filteredProducts.length
+      : filteredCards.length;
   const selectedNutrition =
     selectedFilters.nutrition?.length === 1
       ? mibanNutrientCollections.find(nutrient => nutrient.key === selectedFilters.nutrition?.[0])
       : undefined;
   const toggleFilter = (group: MibanLimitedFilterGroupKey, value: string) => {
+    setRegionScope(null);
     setSelectedFilters(previous => {
       const current = previous[group] ?? [];
       const next = current.includes(value)
@@ -1818,6 +2462,7 @@ export default function LimitedSale() {
     });
   };
   const selectFilterValue = (group: MibanLimitedFilterGroupKey, value: string) => {
+    setRegionScope(null);
     setSelectedFilters(previous => {
       const current = previous[group] ?? [];
       const isSame = current.length === 1 && current[0] === value;
@@ -1831,14 +2476,25 @@ export default function LimitedSale() {
     setSelectedFilters({});
     setSearchQuery("");
     setNutritionDirectoryOpen(false);
+    setRegionScope(null);
   };
   const openNutritionDirectory = () => {
+    setRegionScope(null);
     setNutritionDirectoryOpen(true);
     setSelectedFilters({});
     setSearchQuery("");
   };
   const closeNutritionDirectory = () => {
     setNutritionDirectoryOpen(false);
+  };
+  const openRegionDirectory = (scope: RegionScope) => {
+    setNutritionDirectoryOpen(false);
+    setRegionScope(scope);
+    setSelectedFilters({});
+    setSearchQuery("");
+  };
+  const closeRegionDirectory = () => {
+    setRegionScope(null);
   };
   const backToNutritionDirectory = () => {
     setSelectedFilters({});
@@ -1850,6 +2506,7 @@ export default function LimitedSale() {
   };
   const handleQueryChange = (value: string) => {
     setSearchQuery(value);
+    if (value.trim()) setRegionScope(null);
     if (
       value.trim() &&
       nutritionDirectoryOpen &&
@@ -1879,13 +2536,18 @@ export default function LimitedSale() {
           nutritionDirectoryOpen={nutritionDirectoryOpen}
           onOpenNutritionDirectory={openNutritionDirectory}
           onCloseNutritionDirectory={closeNutritionDirectory}
+          regionScope={regionScope}
+          onOpenRegionDirectory={openRegionDirectory}
+          onCloseRegionDirectory={closeRegionDirectory}
           groups={classification.groups}
         />
       </div>
       <section
         className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-4 px-5 pt-6 md:grid-cols-2"
         aria-label={
-          nutritionDirectoryOpen
+          regionScope
+            ? "按产地精选"
+            : nutritionDirectoryOpen
             ? "营养成分分类"
             : productMode
               ? "商品搜索结果"
@@ -1893,7 +2555,38 @@ export default function LimitedSale() {
         }
         data-testid="limited-brand-list"
       >
-        {nutritionDirectoryOpen ? (
+        {regionScope ? (
+          <div
+            className="col-span-full mx-auto w-full max-w-[1040px]"
+            data-testid="region-directory"
+          >
+            <div className="rounded-[22px] border border-[#E7E0D7] bg-[#FBF7F1] px-5 py-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] tracking-[0.18em] text-[#A1834F]">BY ORIGIN</p>
+                  <h2 className="mt-1 font-serif text-[24px] font-semibold leading-tight text-[#4D2E1B]">
+                    {regionScope === "china" ? "中国省级地区" : "海外精选"}
+                  </h2>
+                </div>
+                <span className="shrink-0 pt-1 text-[11px] text-[#8B9794]">
+                  {regionScope === "china"
+                    ? `${visibleProvinceCards.length} 个省级地区`
+                    : `${overseasCards.length} 个海外地区`}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[11px] leading-5 text-[#8C6B50]">
+                {regionScope === "china"
+                  ? "先选地区，再看这一地区的精选商品。"
+                  : "海外产地与风味，按地区查看精选商品。"}
+              </p>
+            </div>
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              {regionScope === "china"
+                ? visibleProvinceCards.map(({ slug, card }) => regionCollectionCard(slug, card))
+                : overseasCards.map(({ slug, card }) => regionCollectionCard(slug, card, true))}
+            </div>
+          </div>
+        ) : nutritionDirectoryOpen ? (
           nutritionDirectoryLevel1 ? (
             <div
               className="col-span-full mx-auto w-full max-w-[480px] pt-1"
@@ -1965,6 +2658,9 @@ export default function LimitedSale() {
           )
         ) : (
           <>
+            <div hidden data-testid="region-directory-source" aria-hidden="true">
+              {visibleRegionCards.map(({ slug, card }) => collectionCard(slug, card))}
+            </div>
             {collectionsQuery.isLoading && <p role="status" className="py-8 text-center text-sm text-gray-400">正在加载精选…</p>}
             {collectionsQuery.isError && <button type="button" onClick={() => collectionsQuery.refetch()} className="py-8 text-center text-sm text-gray-400">精选暂时无法读取，点击重试</button>}
             {!collectionsQuery.isLoading && !collectionsQuery.isError && resultCount === 0 && (

@@ -7,7 +7,7 @@ import { getCryptoPortfolioEffectiveDate, getCryptoPortfolioTradeSettlementDate,
 import { guardCryptoPortfolioAllocationWrite } from './crypto-portfolio-allocation-write-guard';
 import { assertStockBuySnapshotSafe } from './stock-buy-snapshot-guard';
 import { readWithinDisplayBudget } from './read-only-display-budget';
-import { fetchCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
+import { fetchCryptoPortfolioQuotes, fetchDirectCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
 import { readStockTransferClosures, assertStockTransferAllocationMutable, hasStockLotTransfers } from './stock-participation-transfer';
 import type { StockTransferClosure } from '../shared/stock-participation-transfer';
 import { aggregateTransferClosuresByParticipation, frozenTransferredParticipationAmounts, groupStockParticipationSegments } from './shared/stock-transfer-portfolio';
@@ -32,8 +32,11 @@ import type { UserTagDownsideOverride } from '../shared/user-tag-downside-overri
 import { stockUserDownsideRules, isStockUserDownsideExemptSelection, stockUserCountedSalePrice,
   stockUserTagOverrideVersion, stockUserTagOverridesFingerprint } from './shared/stock-user-tag-downside';
 import { valueStockLotDownside, isStockLotDownsideBaselineQuoteValid, stockLotDownsideBaselineMarketContext, countedStockLotPrice, stockLotDownsideMemberOffset, stockLotDownsideMemberEntryAt, selectStockLotDownsideRule, latestStockLotDownsideRule, createStockLotDownsideVersion, stockLotDownsidePriceAsOf,
-  validateStockLotDownsideStartDate, stockLotDownsideEffectiveAt, stockLotDownsideAutoThreshold, resolveStockLotDownsideHistoricalRules, stockLotDownsideHistoricalEntryProof, type StockLotDownsideHistoricalQuote, type StockLotDownsideRule } from '../shared/stock-lot-downside';
+  validateStockLotDownsideStartDate, stockLotDownsideEffectiveAt, stockLotDownsideAutoThreshold, resolveStockLotDownsideHistoricalRules, stockLotDownsideHistoricalEntryProof,
+  createStockLotUpsideVersion, latestStockLotUpsideRule, validateStockLotUpsideProfitPercent,
+  type StockLotDownsideHistoricalQuote, type StockLotDownsideRule, type StockLotUpsideRule } from '../shared/stock-lot-downside';
 import { readStockLotDownsideRules as readStoredStockLotDownsideRules, appendStockLotDownsideRule, ensureStockLotDownsideRulesTables, invalidateStockLotDownsideRuleCache, readStockLotDownsideSales, freezeStockLotDownsideSale, readStockLotDownsideMemberEpochs, appendStockLotDownsideMemberEpoch } from './stock-lot-downside-rules';
+import { readAllStockLotUpsideRules, readStockLotUpsideRules, appendStockLotUpsideRule, ensureStockLotUpsideRulesTable } from './stock-lot-upside-rules';
 import { processStockLotDownsideAutoQuote } from './stock-lot-downside-auto-trigger';
 import { isR1StockSaleFxScope, ensureStockSaleFxLocksTable, readStockSaleFxLocks,
   buildStockSaleFxLock, validateStockSaleFxLock, insertStockSaleFxLock, inheritStockSaleFxLock,
@@ -1042,6 +1045,10 @@ const CRYPTO_LIVE_QUOTE_MAX_AGE_MS = 120_000;
 // 冷目录最多12秒，Gate/HTX各6秒并留4秒调度余量；不能在主源刚失败时截断备用。
 // 仅包住数字币当前批次，仍有总截止时间；失败保留未知，不影响证券原取价链。
 const CRYPTO_LIVE_QUOTE_TIMEOUT_MS = 28_000;
+// R1 展示读取预算只有3秒：共享批次后台保温，缺价立即走 Gate 精确 pair 兜底。
+// 直连单请求最多2.2秒、总窗口2.3秒，失败后只再等300毫秒尾部窗口，合计不超过2.6秒。
+const CRYPTO_LIVE_DIRECT_TIMEOUT_MS = 2_300;
+const CRYPTO_LIVE_FLIGHT_TAIL_MS = 300;
 function freshCryptoQuote(symbol: string, quote: any): StoredQuote | null {
   const updatedAt = quote?.updatedAt ? toBeijingWallClockIso(quote.updatedAt) : '';
   const age = Date.now() - Date.parse(updatedAt);
@@ -1052,8 +1059,15 @@ function freshCryptoQuote(symbol: string, quote: any): StoredQuote | null {
     source: 'intraday', providerSource: quote.source };
 }
 
-/** 只使用fresh现货quote；请求最多100个在途symbol，超时/缺价都保留未知。 */
-async function getLiveCryptoQuotes(symbols: string[]): Promise<Record<string, StoredQuote>> {
+/** 只使用fresh现货quote；请求最多100个在途symbol，超时/缺价都保留未知。
+ * directFallback 仅限展示读取：共享批次先登记并后台保温，缺价立即走 Gate 精确 pair 直连；
+ * 交易核验和份额基准不启用，仍保持原有的共享批次等待与失败关闭语义。
+ */
+async function getLiveCryptoQuotes(
+  symbols: string[],
+  options?: { directFallback?: boolean },
+): Promise<Record<string, StoredQuote>> {
+  const directFallback = options?.directFallback === true;
   const unique = Array.from(new Set(symbols.filter(isCryptoPortfolioSymbol)));
   const result: Record<string, StoredQuote> = {};
   const missing: string[] = [];
@@ -1075,8 +1089,38 @@ async function getLiveCryptoQuotes(symbols: string[]): Promise<Record<string, St
       liveCryptoQuoteFlights.set(symbol, flight);
     }
   }
-  await Promise.all(unique.filter((symbol) => !result[symbol]).map(async (symbol) => {
-    const quote = await liveCryptoQuoteFlights.get(symbol);
+  // 共享批次继续在后台保温，但展示请求不再被任一悬挂的币拖住。
+  const pending = new Map<string, Promise<StoredQuote | null>>();
+  for (const symbol of unique) {
+    const flight = liveCryptoQuoteFlights.get(symbol);
+    if (flight) pending.set(symbol, flight);
+  }
+  const directCandidates = directFallback ? unique.filter((symbol) => !result[symbol]) : [];
+  if (directCandidates.length > 0) {
+    let timer: ReturnType<typeof setTimeout>;
+    const direct = await Promise.race([
+      fetchDirectCryptoPortfolioQuotes(directCandidates),
+      new Promise<Record<string, never>>((resolve) => {
+        timer = setTimeout(() => resolve({}), CRYPTO_LIVE_DIRECT_TIMEOUT_MS);
+      }),
+    ]).catch(() => ({})).finally(() => clearTimeout(timer));
+    for (const symbol of directCandidates) {
+      const quote = freshCryptoQuote(symbol, (direct as Record<string, unknown>)[symbol]);
+      if (quote) result[symbol] = quote;
+    }
+  }
+  await Promise.all(unique.filter((symbol) => !result[symbol] && pending.has(symbol)).map(async (symbol) => {
+    const flight = pending.get(symbol)!;
+    if (!directFallback) {
+      const quote = await flight;
+      if (quote) result[symbol] = quote;
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    const quote = await Promise.race([
+      flight,
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CRYPTO_LIVE_FLIGHT_TAIL_MS); }),
+    ]).finally(() => clearTimeout(timer));
     if (quote) result[symbol] = quote;
   }));
   return result;
@@ -1302,6 +1346,7 @@ async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) 
   const ruleConn = await getDbConnection();
   if (!ruleConn) throw new Error('数据库连接不可用');
   const downsideRules = await readStockLotDownsideRules(ruleConn, STOCK_LEDGER_ID, categoryId);
+  const upsideRules = await readStockLotUpsideRules(ruleConn, STOCK_LEDGER_ID, categoryId);
   const valuationAt = new Date();
   const activeLots = allLots.filter((lot) => !portfolioQuantityIsEmpty(lot.symbol, lot.remainingQuantity));
   const symbols = activeLots.map((lot) => lot.symbol);
@@ -1316,7 +1361,7 @@ async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) 
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
     live(getUsStockExchangeMap(symbols), {}),
-    live(getLiveCryptoQuotes(symbols), {}),
+    live(getLiveCryptoQuotes(symbols, { directFallback: true }), {}),
     live(readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)), null),
     live(readLiveUsdCnyRate(), 0),
   ]);
@@ -1358,7 +1403,7 @@ async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) 
       marketPrice, marketValue: marketPrice === null ? null : lot.quantity * marketPrice,
       floatingPnl: marketPrice === null ? null : lot.quantity * (marketPrice - lot.unitCost),
       ...valueStockLotDownside({ lotId: lot.id, quantity: lot.quantity, entryPrice: lot.unitCost,
-        rawPrice: marketPrice, rules: downsideRules, asOf: valuationAt }) }));
+        rawPrice: marketPrice, rules: downsideRules, upsideRules, asOf: valuationAt }) }));
     const countedMarketValue = marketPrice === null || lots.some((lot: any) => lot.countedMarketValue === null)
       ? null : lots.reduce((n: number, lot: any) => n + lot.countedMarketValue, 0);
     const countedFloatingPnl = countedMarketValue === null ? null : countedMarketValue - position.costValue;
@@ -1654,6 +1699,91 @@ export async function setStockLotDownsideRule(input: StockLotDownsideAccessInput
     invalidateMemberStockReadCaches();
     // Keep the dirty generation for the existing scheduler. A rule-save response must not
     // race frontend refetches with another full CPU reconstruction on the same Node event loop.
+    return rule;
+  } catch (error) { await tx.rollback(); throw error; }
+  finally { if (typeof tx.release === 'function') tx.release(); }
+}
+
+/** Owner-only take-profit configuration. Read never performs lazy table creation. */
+export async function getStockLotUpsideRule(input: StockLotDownsideAccessInput): Promise<StockLotUpsideRule | null> {
+  await assertStockTagAccess(input.ledgerId, input.categoryId, input.userId, input.systemRole, true, false, input.isViewingAs);
+  if (!Number.isSafeInteger(input.lotId) || input.lotId <= 0) throw new Error('持仓编号无效');
+  const lots = await getActiveLots(input.categoryId);
+  if (!lots.some(lot => lot.id === input.lotId)) throw new Error('持仓编号不存在或已作废');
+  const conn = await getDbConnection(); if (!conn) throw new Error('数据库连接不可用');
+  return latestStockLotUpsideRule(await readStockLotUpsideRules(conn, input.ledgerId, input.categoryId), input.lotId);
+}
+/** Independent append-only take-profit revision; does not create or modify a downside rule. */
+export async function setStockLotUpsideRule(input: StockLotDownsideAccessInput & {
+  enabled: boolean; profitPercent: number; expectedVersion: number; startDate: string;
+}): Promise<StockLotUpsideRule> {
+  await assertStockTagAccess(input.ledgerId, input.categoryId, input.userId, input.systemRole, true, false, input.isViewingAs);
+  if (!Number.isSafeInteger(input.lotId) || input.lotId <= 0) throw new Error('持仓编号无效');
+  validateStockLotDownsideStartDate(input.startDate);
+  validateStockLotUpsideProfitPercent(input.profitPercent);
+  const lots = await getActiveLots(input.categoryId), lot = lots.find(l => l.id === input.lotId);
+  if (!lot || portfolioQuantityIsEmpty(lot.symbol, lot.remainingQuantity)) throw new Error('已平仓或不存在的持仓不能设置止盈');
+  const conn = await getDbConnection(); if (!conn) throw new Error('数据库连接不可用');
+  const createdAt = new Date().toISOString();
+  const existing = await readStockLotUpsideRules(conn, input.ledgerId, input.categoryId);
+  const previous = latestStockLotUpsideRule(existing, input.lotId);
+  const [openingEvidenceRows] = await conn.execute(`SELECT l.id,l.symbol,l.unit_cost,
+    DATE_FORMAT(e.actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at
+    FROM ledger_stock_lots l INNER JOIN ledger_stock_events e ON e.id=l.opened_event_id
+      AND e.ledger_id=l.ledger_id AND e.category_id=l.category_id AND e.status='active'
+    WHERE l.ledger_id=? AND l.category_id=? AND l.id=?`, [input.ledgerId, input.categoryId, input.lotId]);
+  const openingRow = (openingEvidenceRows as any[])[0];
+  const openingEvidence = openingRow ? { symbol: String(openingRow.symbol),
+    unitCost: calendarSourceNumber(openingRow.unit_cost), openedAt: toBeijingWallClockIso(openingRow.actual_traded_at) } : null;
+  if (!openingEvidence || openingEvidence.symbol !== lot.symbol || openingEvidence.unitCost !== lot.unitCost
+    || !Number.isFinite(Date.parse(openingEvidence.openedAt))) {
+    throw new Error('开仓或持仓资料已变化，请刷新后重新设置止盈');
+  }
+  const settings = { ledgerId: input.ledgerId, categoryId: input.categoryId, lotId: input.lotId, userId: input.userId,
+    currency: stockCurrency(lot.symbol), enabled: input.enabled, profitPercent: input.profitPercent,
+    expectedVersion: input.expectedVersion, startDate: input.startDate, createdAt,
+    holdingStartAt: openingEvidence.openedAt, entryPrice: openingEvidence.unitCost };
+  createStockLotUpsideVersion(settings, previous); // Validate/CAS before any DDL.
+  await ensureStockLotUpsideRulesTable(conn);
+  const tx: any = await getDbTransactionConnection(); if (!tx) throw new Error('数据库事务连接不可用');
+  try {
+    await tx.beginTransaction();
+    const [locked] = await tx.execute(`SELECT l.id, l.symbol, l.initial_quantity, l.unit_cost, l.opened_event_id, l.opened_at,
+      ledger.ownerId AS ledger_owner_id FROM ledger_stock_lots l
+      INNER JOIN ledgers ledger ON ledger.id=l.ledger_id WHERE l.id=? AND l.ledger_id=? AND l.category_id=? FOR UPDATE`,
+    [input.lotId, input.ledgerId, input.categoryId]);
+    if (!locked[0] || Number(locked[0].ledger_owner_id) !== input.userId) throw new Error('仅37号账本所有者可以维护止盈');
+    const currentLot = locked[0], currentSymbol = String(currentLot.symbol), currentQuantity = Number(currentLot.initial_quantity);
+    const [openingRows] = await tx.execute(`SELECT id, ledger_id, category_id, event_type, status, symbol, quantity, execution_price,
+      actual_traded_at, DATE_FORMAT(actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at_wall
+      FROM ledger_stock_events WHERE id=? AND ledger_id=? AND category_id=? LIMIT 1 FOR UPDATE`,
+    [Number(currentLot.opened_event_id), input.ledgerId, input.categoryId]);
+    const opening = openingRows[0];
+    if (!opening || Number(opening.id) !== Number(currentLot.opened_event_id)
+      || Number(opening.ledger_id) !== input.ledgerId || Number(opening.category_id) !== input.categoryId
+      || opening.status !== 'active' || !['buy', 'add'].includes(opening.event_type) || String(opening.symbol) !== currentSymbol) {
+      throw new Error('开仓或持仓资料已变化，请刷新后重新设置止盈');
+    }
+    const [sold] = await tx.execute(`SELECT COALESCE(SUM(a.quantity),0) AS quantity FROM ledger_stock_event_lot_allocations a
+      INNER JOIN ledger_stock_events e ON e.id=a.event_id AND e.status='active'
+      WHERE a.lot_id=? AND e.ledger_id=? AND e.category_id=?`, [input.lotId, input.ledgerId, input.categoryId]);
+    if (portfolioQuantityIsEmpty(currentSymbol, currentQuantity - Number(sold[0]?.quantity ?? 0))) {
+      throw new Error('已平仓持仓不能设置止盈，请刷新后重试');
+    }
+    const currentOpenedAt = isCryptoPortfolioSymbol(currentSymbol) ? toBeijingWallClockIso(currentLot.opened_at) : toIso(currentLot.opened_at);
+    const currentTradedAt = isCryptoPortfolioSymbol(currentSymbol) ? toBeijingWallClockIso(opening.actual_traded_at) : toIso(opening.actual_traded_at);
+    if (currentSymbol !== lot.symbol || currentQuantity !== lot.initialQuantity || Number(currentLot.unit_cost) !== lot.unitCost
+      || Number(currentLot.opened_event_id) !== lot.openedEventId || Date.parse(currentOpenedAt) !== Date.parse(lot.openedAt)
+      || Number(opening.quantity) !== currentQuantity || Number(opening.execution_price) !== Number(currentLot.unit_cost)
+      || Date.parse(currentTradedAt) !== Date.parse(lot.openedAt)
+      || openingEvidence.symbol !== currentSymbol || openingEvidence.unitCost !== Number(currentLot.unit_cost)
+      || Date.parse(toBeijingWallClockIso(opening.actual_traded_at_wall)) !== Date.parse(openingEvidence.openedAt)) {
+      throw new Error('开仓或持仓资料已变化，请刷新后重新设置止盈');
+    }
+    const savedAt = new Date().toISOString();
+    const rule = await appendStockLotUpsideRule(tx, { ...settings, createdAt: savedAt });
+    await tx.commit();
+    invalidateMemberStockReadCaches();
     return rule;
   } catch (error) { await tx.rollback(); throw error; }
   finally { if (typeof tx.release === 'function') tx.release(); }
@@ -2120,6 +2250,7 @@ async function buildMemberStockPortfolio(categoryId: number, userId: number, kno
   if (!conn) throw new Error("数据库连接不可用");
   const overrides = knownOverrides ?? await readUserTagDownsideOverrides(conn, STOCK_LEDGER_ID, userId);
   const downsideRules = stockUserDownsideRules(await readStockLotDownsideRules(conn, STOCK_LEDGER_ID, categoryId), overrides, userId, categoryId);
+  const upsideRules = await readStockLotUpsideRules(conn, STOCK_LEDGER_ID, categoryId);
   const userTagOverrideVersion = stockUserTagOverrideVersion(overrides, userId, categoryId);
   const valuationAt = new Date();
   const memberEpochs = downsideRules.length ? await readStockLotDownsideMemberEpochs(conn, STOCK_LEDGER_ID, categoryId, userId) : [];
@@ -2221,7 +2352,7 @@ async function buildMemberStockPortfolio(categoryId: number, userId: number, kno
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
     getUsStockExchangeMap(symbols),
-    getLiveCryptoQuotes(symbols),
+    getLiveCryptoQuotes(symbols, { directFallback: true }),
     readLiveUsdtCnyRate(visibleParticipations.map((item) => item.symbol)),
   ]);
   const quotes = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
@@ -2266,9 +2397,9 @@ async function buildMemberStockPortfolio(categoryId: number, userId: number, kno
       marketPrice, marketValue: marketPrice === null ? null : lot.quantity * marketPrice,
       floatingPnl: marketPrice === null ? null : lot.quantity * (lot.entryPrice - marketPrice),
       ...valueStockLotDownside({ lotId: lot.id, quantity: lot.quantity, entryPrice: lot.entryPrice,
-        rawPrice: marketPrice, rules: downsideRules, asOf: valuationAt, direction: 'counterparty', entryCountedOffset: lot.entryCountedOffset }) }));
+        rawPrice: marketPrice, rules: downsideRules, upsideRules, asOf: valuationAt, direction: 'counterparty', entryCountedOffset: lot.entryCountedOffset }) }));
     // The owner-setting configuration must not travel through any ordinary member/public DTO.
-    for (const lot of lots) delete lot.downsideRule;
+    for (const lot of lots) { delete lot.downsideRule; delete lot.upsideRule; }
     const countedMarketValue = lots.some((lot: any) => lot.countedMarketValue === null) ? null : lots.reduce((n: number, lot: any) => n + lot.countedMarketValue, 0);
     const countedFloatingPnl = countedMarketValue === null ? null : position.costValue - countedMarketValue;
     {
@@ -2758,7 +2889,7 @@ async function buildMyStockTagObservationPortfolio(access: Access, userId: numbe
     getLatestReferenceQuotes(access.categoryId),
     getLatestQuotes(access.categoryId, symbols),
     getLatestIntradayQuotes(access.categoryId, symbols),
-    getLiveCryptoQuotes(symbols),
+    getLiveCryptoQuotes(symbols, { directFallback: true }),
   ]);
   const quoteMap = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
   const holdings: PortfolioObservationHolding[] = observations.flatMap((item) => {
@@ -3019,7 +3150,7 @@ async function readLedger37LiveHoldingValuation(current: Ledger37ValuationPositi
         const maps = await Promise.all([getLatestQuotes(categoryId, categorySymbols), getLatestIntradayQuotes(categoryId, categorySymbols)]);
         return maps;
       })).then(maps => maps.flat()),
-      getLiveCryptoQuotes(symbols),
+      getLiveCryptoQuotes(symbols, { directFallback: true }),
       getLiveStockUsdCnyQuote(),
     ]);
   } catch (error) {
@@ -5261,7 +5392,7 @@ async function getStockLotParticipationMatrixInternal(categoryId: number) {
     getLatestReferenceQuotes(categoryId),
     getLatestQuotes(categoryId, symbols),
     getLatestIntradayQuotes(categoryId, symbols),
-    getLiveCryptoQuotes(symbols),
+    getLiveCryptoQuotes(symbols, { directFallback: true }),
   ]);
   const quoteMap = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
   const observationRows = await getStockLotObservations(STOCK_LEDGER_ID, categoryId);

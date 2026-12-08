@@ -147,19 +147,30 @@ describe('demand-only crypto boundary and fresh directory evidence', () => {
     expect(htxCalls()).toHaveLength(0);
   });
 
-  it('directories expire after ten minutes; both failed reloads fail closed even under force', async () => {
+  it('directories expire after ten minutes; a failed reload keeps verified identity only within bounded grace', async () => {
     handler = url => goodGate(url);
-    const before = (await api.getUnifiedCryptoSpotQuotes(['BTC'])).BTC;
+    await api.getUnifiedCryptoSpotQuotes(['BTC']);
     vi.setSystemTime(NOW + 600_000);
     expect(api.peekUnifiedCryptoSpotInstrument('BTC')).toBeNull();
     expect(api.peekUnifiedCryptoSpotQuote('BTC')).toBeNull();
     gateDirectoryError = true; htxDirectoryError = true;
+    // 目录刚过期时刷新失败，上一份已验证目录在宽限期内仍可核验精确 pair；
+    // 报价本身必须重新取得，不能沿用旧价。
+    const duringGrace = await api.getUnifiedCryptoSpotQuotes(['BTC'], { force: true });
+    expect(duringGrace.BTC).toMatchObject({ price: 123, source: 'Gate.io' });
+    expect(api.peekUnifiedCryptoSpotInstrument('BTC')).not.toBeNull();
+    expect(api.getUnifiedCryptoSpotQuoteCacheStatus().directory.gate).toMatchObject({
+      stale: true, graceActive: true, size: 3,
+    });
+    // 宽限期结束后仍无法刷新目录，必须失败关闭，不能无限期沿用旧身份。
+    vi.setSystemTime(NOW + 40 * 60_000 + 1);
+    const priceCallCount = priceCalls().length;
     expect(await api.getUnifiedCryptoSpotQuotes(['BTC'], { force: true })).toEqual({});
-    const calls = network.mock.calls.length;
-    expect(await api.getUnifiedCryptoSpotQuotes(['BTC'], { force: true })).toEqual({});
-    expect(network).toHaveBeenCalledTimes(calls);
-    expect(api.getUnifiedCryptoSpotQuoteHealth('BTC')).toMatchObject({ stale: true, directoryVerified: false, lastSuccessAt: before.updatedAt });
-    expect(priceCalls()).toHaveLength(1);
+    expect(priceCalls()).toHaveLength(priceCallCount);
+    expect(api.peekUnifiedCryptoSpotInstrument('BTC')).toBeNull();
+    expect(api.getUnifiedCryptoSpotQuoteHealth('BTC')).toMatchObject({
+      stale: true, directoryVerified: false, lastSuccessAt: new Date(NOW + 600_000).toISOString(),
+    });
   });
 
   it('malformed and valid empty directories do not fabricate spot eligibility', async () => {
@@ -169,15 +180,18 @@ describe('demand-only crypto boundary and fresh directory evidence', () => {
     expect(priceCalls()).toHaveLength(0);
   });
 
-  it('source eligibility is not inherited on reload; HTX replaces Gate if only HTX reload succeeds', async () => {
+  it('a grace-period Gate directory remains primary; HTX is only the fallback', async () => {
     htxCatalog = [htxPair('BTC')];
     handler = url => url.hostname === 'api.gateio.ws' ? goodGate(url) : htxTick('BTC');
     expect((await api.getUnifiedCryptoSpotQuotes(['BTC'])).BTC.source).toBe('Gate.io');
     vi.setSystemTime(NOW + 600_001);
     gateDirectoryError = true;
-    expect((await api.getUnifiedCryptoSpotQuotes(['BTC'])).BTC.source).toBe('HTX');
-    expect(api.peekUnifiedCryptoSpotInstrument('BTC')?.sources).toEqual(['HTX']);
-    expect(gateCalls()).toHaveLength(1);
+    // Gate 目录刷新失败但仍在宽限期时，不能把 Gate 降为后备；HTX 一旦不可达，
+    // 每个币都先等满 3 秒会拖垮共享队列，导致全站现货和账户盈亏一起断档。
+    expect((await api.getUnifiedCryptoSpotQuotes(['BTC'])).BTC.source).toBe('Gate.io');
+    expect(api.peekUnifiedCryptoSpotInstrument('BTC')?.sources).toEqual(['Gate.io', 'HTX']);
+    expect(gateCalls()).toHaveLength(2);
+    expect(htxCalls()).toHaveLength(0);
   });
 });
 
@@ -472,6 +486,18 @@ describe('single-flight, timeout and globally bounded resources', () => {
     expect(gateCalls()).toHaveLength(8);
     expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({ activeRequests: 0, pendingRequests: 0, quoteFlights: 0 });
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a hung ticker response releases its slot and flight within the hard budget', async () => {
+    handler = () => new Promise(() => {});
+    const pending = api.getUnifiedCryptoSpotQuotes(['BTC']);
+    await vi.advanceTimersByTimeAsync(3_300);
+    await expect(pending).resolves.toEqual({});
+    expect(api.getUnifiedCryptoSpotQuoteCacheStatus()).toMatchObject({
+      activeRequests: 0, pendingRequests: 0, quoteFlights: 0,
+    });
+    handler = url => goodGate(url);
+    expect((await api.getUnifiedCryptoSpotQuotes(['BTC'], { force: true })).BTC.price).toBe(123);
   });
 
   it('concurrent normal/forced calls share one directory pair and one quote request per coin', async () => {

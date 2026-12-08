@@ -22,7 +22,7 @@ function draftFrom(c: D13Case): Draft {
 export default function MibanArchitectureD13Workspace() {
   const identity = trpc.auth.me.useQuery(undefined, { retry: false, staleTime: 0, refetchOnWindowFocus: true });
   return <main className="mx-auto max-w-[480px] space-y-3 px-4 pb-24 pt-4 text-gray-800">
-    <Link className={phase2ButtonClass} href={BASE + "/supplier"}><ArrowLeft className="h-4 w-4" />返回内部商家工作区</Link>
+    <Link className={phase2ButtonClass} href={BASE}><ArrowLeft className="h-4 w-4" />返回米伴首页</Link>
     <h1 className="flex items-center gap-2 text-lg font-semibold"><ShieldCheck className="h-5 w-5 text-orange-600" />监督案件 · 告知与申诉</h1>
     <p className="text-xs leading-6 text-gray-500">平台人工监督、当事商家申诉、指定独立负责人复核。不自动罚扣。紧急暂停新单与D10正常退出分开，不恢复原停用商家或覆盖历史卖家。</p>
     {!identity.isSuccess || identity.isFetching || identity.error || !identity.data ? <p role="alert">正在确认本人身份；确认失败不展示历史案件。</p> : <Workspace key={identity.data.id} actorId={String(identity.data.id)} />}

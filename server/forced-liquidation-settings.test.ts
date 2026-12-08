@@ -48,7 +48,7 @@ function fixture() {
     lots: [initial],
     events: [opening(initial)] as any[],
     allocations: [] as { lot_id: number; event_id: number; quantity: unknown }[],
-    stockRules: [] as any[], ordinaryRules: [] as any[],
+    stockRules: [] as any[], upsideRules: [] as any[], ordinaryRules: [] as any[],
     rawStockRows: null as any[] | null,
     tagConfigs: [] as any[], rawTagConfigRows: null as any[] | null,
     tagConfigError: null as Error | null, missingTagEndDate: null as Error | null, tagConfigFallbackError: null as Error | null,
@@ -81,6 +81,9 @@ function fixture() {
       if (state.missingRules) throw Object.assign(new Error('missing rule table'), { code: 'ER_NO_SUCH_TABLE' });
       if (state.oldRulesSchema && sql.includes('start_date')) throw Object.assign(new Error('old date schema'), { errno: 1054 });
       return [state.stockRules.filter(r => r.ledger_id === params[0] && (params.length < 2 || r.category_id === params[1]))];
+    }
+    if (sql.includes('FROM ledger_stock_lot_upside_rules')) {
+      return [state.upsideRules.filter(r => r.ledger_id === params[0] && (params.length < 2 || r.category_id === params[1]))];
     }
     if (sql.includes('FROM ledger_stock_price_snapshots ')) return [state.close];
     if (sql.includes('FROM ledger_stock_intraday_quotes ')) return [state.intraday];
@@ -172,14 +175,14 @@ describe('中央批量分类与真实规则来源', () => {
     expect(result.categories.every(c => c.currency === 'CNY' && c.ordinaryRule === null)).toBe(true);
     expect(result.categories.find(c => c.categoryId === 82)?.stocks).toEqual([]);
     expect(result.categories.find(c => c.categoryId === 83)?.stocks).toEqual([]);
-    expect(conn.execute).toHaveBeenCalledTimes(6); expect(ordinary.read).toHaveBeenCalledTimes(1);
+    expect(conn.execute).toHaveBeenCalledTimes(7); expect(ordinary.read).toHaveBeenCalledTimes(1);
     expect(conn.execute.mock.calls[0]?.[0]).toContain('SELECT ownerId FROM ledgers');
     expect(conn.execute.mock.calls[1]?.[0]).toContain('ORDER BY sortOrder,id');
   });
   it('普通真实store缺表返回空map，ordinaryRule仍null且仅一次普通batch SELECT', async () => {
     const { state, conn } = fixture(); state.missingOrdinaryRules = true;
     expect((await getForcedLiquidationSettings(input)).categories.find(c => c.categoryId === 83)?.ordinaryRule).toBeNull();
-    expect(conn.execute).toHaveBeenCalledTimes(6); expect(ordinary.read).toHaveBeenCalledTimes(1);
+    expect(conn.execute).toHaveBeenCalledTimes(7); expect(ordinary.read).toHaveBeenCalledTimes(1);
     expect(conn.execute.mock.calls.every(([sql]) => /^SELECT/.test(sql))).toBe(true);
   });
   it('100个类别/持仓仍只6次SELECT，无逐标签N+1', async () => {
@@ -189,7 +192,7 @@ describe('中央批量分类与真实规则来源', () => {
     state.events = state.lots.map(l => opening(l));
     const result = await getForcedLiquidationSettings(input);
     expect(result.categories).toHaveLength(100); expect(result.categories.flatMap(c => c.stocks)).toHaveLength(50);
-    expect(conn.execute).toHaveBeenCalledTimes(6);
+    expect(conn.execute).toHaveBeenCalledTimes(7);
     expect(conn.execute.mock.calls.filter(([sql]) => sql.includes('FROM ledger_tag_config '))).toHaveLength(1);
     expect(conn.execute.mock.calls.filter(([sql]) => sql.includes('FROM ledger_stock_lots l'))).toHaveLength(1);
     expect(conn.execute.mock.calls.filter(([sql]) => sql.includes('FROM ledger_stock_lot_downside_rules '))).toHaveLength(1);
@@ -197,9 +200,9 @@ describe('中央批量分类与真实规则来源', () => {
   it('没有普通类别不读普通规则：5次SELECT；完全空类别也不虚构数据', async () => {
     const { state, conn } = fixture(); state.categories = [category(81)];
     expect((await getForcedLiquidationSettings(input)).categories).toHaveLength(1);
-    expect(conn.execute).toHaveBeenCalledTimes(5); expect(ordinary.read).not.toHaveBeenCalled();
+    expect(conn.execute).toHaveBeenCalledTimes(6); expect(ordinary.read).not.toHaveBeenCalled();
     conn.execute.mockClear(); state.categories = [];
-    expect((await getForcedLiquidationSettings(input)).categories).toEqual([]); expect(conn.execute).toHaveBeenCalledTimes(5);
+    expect((await getForcedLiquidationSettings(input)).categories).toEqual([]); expect(conn.execute).toHaveBeenCalledTimes(6);
   });
   it('普通账户规则独立batch最高future版本，stock不套普通规则、无saved普通保持null', async () => {
     const { state, conn } = fixture(); state.categories.push(category(84, 'manual_balance'));
@@ -213,7 +216,7 @@ describe('中央批量分类与真实规则来源', () => {
       thresholdAmount: 120, downsidePercent: 25, startDate: '2099-12-01' });
     expect(result.categories.find(c => c.categoryId === 84)?.ordinaryRule).toBeNull();
     expect(result.categories.find(c => c.categoryId === 81)?.ordinaryRule).toBeNull();
-    expect(conn.execute).toHaveBeenCalledTimes(6); expect(ordinary.read).toHaveBeenCalledWith(conn, 37);
+    expect(conn.execute).toHaveBeenCalledTimes(7); expect(ordinary.read).toHaveBeenCalledWith(conn, 37);
   });
   it('中央列表和原stock row规则同store，最高future保存版本保留source/CAS和disabled，不按effectiveNow筛掉', async () => {
     const { state, conn } = fixture(); state.stockRules = [future(), stored(), stored({ version: 2 })];
@@ -239,7 +242,7 @@ describe('中央批量分类与真实规则来源', () => {
     expect((await getForcedLiquidationSettings(input)).categories[0]?.stocks[0]?.currentDownsideRule?.version).toBe(4);
     state.stockRules.push(stored({ version: 5 }));
     expect((await getForcedLiquidationSettings(input)).categories[0]?.stocks[0]?.currentDownsideRule?.version).toBe(5);
-    expect(conn.execute).toHaveBeenCalledTimes(14);
+    expect(conn.execute).toHaveBeenCalledTimes(16);
     expect((await readStockLotDownsideRules(conn, 37, 81))[0]?.version).toBe(1); // Existing cache policy remains untouched.
   });
 });
@@ -328,7 +331,7 @@ describe('账本真实全局标签生命周期（不读取个人配置）', () =
     expect((await getForcedLiquidationSettings(input)).categories.every(c => c.lifecycleStatus === 'active')).toBe(true);
     state.tagConfigError = null; state.tagConfigs = [tagConfig(83, { margin_pause_date: '2026-11-20' })];
     expect((await getForcedLiquidationSettings(input)).categories.find(c => c.categoryId === 83)?.lifecycleStatus).toBe('paused');
-    expect(conn.execute).toHaveBeenCalledTimes(12);
+    expect(conn.execute).toHaveBeenCalledTimes(14);
   });
   it.each([{ code: 'ER_BAD_FIELD_ERROR' }, { errno: 1054 }])('仅精确缺end_date %o多一次ledger SELECT保留真实暂停', async details => {
     const { state, conn } = fixture(); state.missingTagEndDate = Object.assign(new Error("Unknown column 'end_date' in 'field list'"), details);
@@ -336,7 +339,7 @@ describe('账本真实全局标签生命周期（不读取个人配置）', () =
     expect((await getForcedLiquidationSettings(input)).categories.find(c => c.categoryId === 83))
       .toMatchObject({ lifecycleStatus: 'paused', lifecycleDate: '2026-11-20' });
     const calls = conn.execute.mock.calls.filter(([sql]) => sql.includes('FROM ledger_tag_config '));
-    expect(calls).toHaveLength(2); expect(conn.execute).toHaveBeenCalledTimes(7);
+    expect(calls).toHaveLength(2); expect(conn.execute).toHaveBeenCalledTimes(8);
     expect(calls.every(([sql, params]) => /^SELECT/.test(sql) && JSON.stringify(params) === '[37]' && sql.includes('WHERE ledger_id=?'))).toBe(true);
     expect(calls[0]?.[0]).toContain('end_date'); expect(calls[1]?.[0]).not.toContain('end_date');
   });
@@ -345,7 +348,7 @@ describe('账本真实全局标签生命周期（不读取个人配置）', () =
       { code: 'ER_BAD_FIELD_ERROR', sqlMessage: "Unknown column 'ledger_tag_config.end_date' in 'field list'" });
     state.tagConfigFallbackError = Object.assign(new Error('missing table'), { errno: 1146 });
     expect((await getForcedLiquidationSettings(input)).categories.every(c => c.lifecycleStatus === 'active')).toBe(true);
-    expect(conn.execute).toHaveBeenCalledTimes(7);
+    expect(conn.execute).toHaveBeenCalledTimes(8);
   });
   it.each([
     new Error('connection failed'), Object.assign(new Error('permission denied'), { code: 'ER_TABLEACCESS_DENIED_ERROR' }),
@@ -386,7 +389,7 @@ describe('真实开仓、sale作用域和quantity保护', () => {
     state.allocations = [201, 202, 203, 204, 205, 206].map(event_id => ({ lot_id: 101, event_id, quantity: 10 }));
     const c = (await getForcedLiquidationSettings(input)).categories[0]!, stock = c.stocks[0]!;
     expect(stock).toMatchObject({ remainingQuantity: 70, quantity: 100, positionNumber: '01', ineffectiveFunds: 144, ineffectiveStatus: 'ready' });
-    expect(c.ineffectiveFunds).toBe(144); expect(conn.execute).toHaveBeenCalledTimes(8);
+    expect(c.ineffectiveFunds).toBe(144); expect(conn.execute).toHaveBeenCalledTimes(9);
     const query = conn.execute.mock.calls.find(([sql]) => sql.includes('FROM ledger_stock_lots l'))!;
     expect(query[0]).toContain('sale.symbol=l.symbol'); expect(query[0]).toContain('sale.actual_traded_at<=?');
     expect(query[1]).toEqual(['2026-11-26 09:00:00', 37]);
@@ -433,7 +436,7 @@ describe('真实开仓、sale作用域和quantity保护', () => {
     const result = await getForcedLiquidationSettings(input);
     expect(result.categories[0]).toMatchObject({ lifecycleStatus: 'ended', lifecycleDate: null, stocks: [] });
     expect(result.categories.slice(1).every(c => c.lifecycleStatus === 'active')).toBe(true);
-    expect(conn.execute).toHaveBeenCalledTimes(6);
+    expect(conn.execute).toHaveBeenCalledTimes(7);
   });
   it('多个有效批次全闭仓才ended；只要仍有真实剩余批次就保持active并仅返回剩余批次', async () => {
     const { state } = fixture();
@@ -558,10 +561,10 @@ describe('全账本stock规则helper复用store decode与兼容（无cache/DDL�
   it('中央missingtable正常6SELECT，old schema仅额外1SELECT，不DDL', async () => {
     const { state, conn } = fixture(); state.missingRules = true;
     expect((await getForcedLiquidationSettings(input)).categories[0]?.stocks[0]?.currentDownsideRule).toBeNull();
-    expect(conn.execute).toHaveBeenCalledTimes(6); conn.execute.mockClear();
+    expect(conn.execute).toHaveBeenCalledTimes(7); conn.execute.mockClear();
     state.missingRules = false; state.oldRulesSchema = true; state.stockRules = [stored()];
     expect((await getForcedLiquidationSettings(input)).categories[0]?.stocks[0]?.currentDownsideRule?.version).toBe(1);
-    expect(conn.execute).toHaveBeenCalledTimes(9); expect(conn.execute.mock.calls.every(([sql]) => /^SELECT/.test(sql))).toBe(true);
+    expect(conn.execute).toHaveBeenCalledTimes(10); expect(conn.execute.mock.calls.every(([sql]) => /^SELECT/.test(sql))).toBe(true);
   });
 });
 
@@ -589,7 +592,7 @@ describe('与原阿姨页一致的逐lot持仓编号（完整active列表先编�
     expect(sql).toContain("DATE_FORMAT(l.opened_at,'%Y-%m-%d %H:%i:%s') AS opened_at");
     expect(sql).toContain('ORDER BY category.sortOrder,category.id,l.opened_at ASC,l.id ASC');
     expect(sql).not.toMatch(/ORDER BY[^\n]*opening\.actual_traded_at/);
-    expect(conn.execute).toHaveBeenCalledTimes(6);
+    expect(conn.execute).toHaveBeenCalledTimes(7);
   });
 
   it('交错symbol先按opened_at/id建立首次出现分组，再展开编号，与原页reference完全一致', async () => {
@@ -609,7 +612,7 @@ describe('与原阿姨页一致的逐lot持仓编号（完整active列表先编�
       [900, '01'], [100, '02'], [500, '03'], [701, '04'], [702, '05'],
     ]);
     expect(stocks.find(s => s.lotId === 100)?.actualTradedAt).toBe('2026-11-19T09:32:00+08:00');
-    expect(conn.execute).toHaveBeenCalledTimes(6);
+    expect(conn.execute).toHaveBeenCalledTimes(7);
   });
 
   it('opened_at同秒真实id升序且不依赖异常返回顺序，原始SQL rows不被修改', async () => {
@@ -670,7 +673,7 @@ describe('与原阿姨页一致的逐lot持仓编号（完整active列表先编�
       .toEqual([[603, '02'], [604, '04']]);
     expect(stocks.filter(s => s.stockName === '乙').map(s => s.positionNumber)).toEqual(['03', '04']);
     expect(stocks.filter(s => s.stockName === '乙' && s.currentDownsideRule?.enabled).map(s => s.positionNumber)).toEqual(['04']);
-    expect(stocks).toEqual(before); expect(conn.execute).toHaveBeenCalledTimes(8);
+    expect(stocks).toEqual(before); expect(conn.execute).toHaveBeenCalledTimes(9);
   });
 
   it('void/已闭仓/股票epsilon空仓都不占编号，也不能抢占symbol首次出现顺序', async () => {
@@ -700,7 +703,7 @@ describe('与原阿姨页一致的逐lot持仓编号（完整active列表先编�
     expect(result.categories.map(c => [c.categoryId, c.lifecycleStatus, c.stocks.map(s => [s.lotId, s.positionNumber])]))
       .toEqual([[81, 'active', [[801, '01'], [803, '02'], [802, '03']]],
         [82, 'paused', [[901, '01'], [903, '02'], [902, '03']]], [83, 'active', []], [84, 'ended', [[1001, '01']]]]);
-    expect(conn.execute).toHaveBeenCalledTimes(6);
+    expect(conn.execute).toHaveBeenCalledTimes(7);
   });
 
   it('超过99仍是原padStart而非两位截断；批量持仓不加SELECT', async () => {
@@ -710,7 +713,7 @@ describe('与原阿姨页一致的逐lot持仓编号（完整active列表先编�
     const stocks = (await getForcedLiquidationSettings(input)).categories[0]!.stocks;
     expect(stocks.map(s => [s.lotId, s.positionNumber])).toEqual(originalPageNumbers(state.lots));
     expect(stocks[0]?.positionNumber).toBe('01'); expect(stocks[99]?.positionNumber).toBe('100');
-    expect(stocks[104]?.positionNumber).toBe('105'); expect(conn.execute).toHaveBeenCalledTimes(6);
+    expect(stocks[104]?.positionNumber).toBe('105'); expect(conn.execute).toHaveBeenCalledTimes(7);
   });
 
   it.each([undefined, null, '', 'invalid', '2026-2-01 09:00:00', '2026-02-30 09:00:00', '0000-00-00 00:00:00',
@@ -727,7 +730,7 @@ describe('与原阿姨页一致的逐lot持仓编号（完整active列表先编�
         actualTradedAt: '2026-11-20T09:35:16+08:00', note: '原始开仓备注' });
     }
     expect(result.categories[1]!.stocks[0]).toMatchObject({ lotId: 401, positionNumber: '01' });
-    expect(conn.execute).toHaveBeenCalledTimes(6);
+    expect(conn.execute).toHaveBeenCalledTimes(7);
   });
 
   it('旧raw fixture缺opened_at保守省略而非采用actual_traded_at/server_registered_at或DB lotId', async () => {

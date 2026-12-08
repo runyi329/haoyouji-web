@@ -1150,123 +1150,134 @@ async function queryIncrementalSource(
 async function restoreCheckpoint(cache: Cache, cutoff: string): Promise<void> {
   const persistence = cache.persistence;
   if (!persistence) return;
-  if (!persistence.restored)
-    persistence.restored = (async () => {
-      const head = await (await persistence.store).read();
-      if (!head) return;
-      const meta = head.metadata as CheckpointMetadata;
-      const source = deserialize(Buffer.from(head.light)) as Source;
-      if (
-        !meta ||
-        meta.engine !== STOCK_MA_ALGORITHM_VERSION ||
-        !/^[a-f0-9]{64}$/.test(meta.version) ||
-        !meta.probe ||
-        !Array.isArray(meta.probe.dates) ||
-        !Array.isArray(meta.shards) ||
-        !meta.fingerprint ||
-        !Array.isArray(meta.fingerprint.metadata) ||
-        meta.fingerprint.version !== meta.version ||
-        !source ||
-        !Array.isArray(source.dates) ||
-        !source.dates.length ||
-        source.dates.length > HISTORY_DAYS ||
-        source.dates.some(
-          (d, i) =>
-            !isValidAShareTradeDate(d) || (i > 0 && d <= source.dates[i - 1])
-        ) ||
-        source.dates.join() !== meta.probe.dates.join() ||
-        !Number.isFinite(Date.parse(source.fetchedAt)) ||
-        !Array.isArray(source.stocks) ||
-        !Array.isArray(source.ranked) ||
-        source.ranked.length !== COMBINATIONS.length
+  if (persistence.restored) {
+    await persistence.restored;
+    return;
+  }
+  const attempt = (async () => {
+    const head = await (await persistence.store).read();
+    if (!head) return;
+    const meta = head.metadata as CheckpointMetadata;
+    const source = deserialize(Buffer.from(head.light)) as Source;
+    if (
+      !meta ||
+      meta.engine !== STOCK_MA_ALGORITHM_VERSION ||
+      !/^[a-f0-9]{64}$/.test(meta.version) ||
+      !meta.probe ||
+      !Array.isArray(meta.probe.dates) ||
+      !Array.isArray(meta.shards) ||
+      !meta.fingerprint ||
+      !Array.isArray(meta.fingerprint.metadata) ||
+      meta.fingerprint.version !== meta.version ||
+      !source ||
+      !Array.isArray(source.dates) ||
+      !source.dates.length ||
+      source.dates.length > HISTORY_DAYS ||
+      source.dates.some(
+        (d, i) =>
+          !isValidAShareTradeDate(d) || (i > 0 && d <= source.dates[i - 1])
+      ) ||
+      source.dates.join() !== meta.probe.dates.join() ||
+      !Number.isFinite(Date.parse(source.fetchedAt)) ||
+      !Array.isArray(source.stocks) ||
+      !Array.isArray(source.ranked) ||
+      source.ranked.length !== COMBINATIONS.length
+    )
+      throw new TypeError("Invalid stock MA lightweight checkpoint");
+    if (
+      !Number.isFinite(meta.fingerprintAt) ||
+      meta.fingerprintAt < 0 ||
+      !Number.isFinite(meta.probe.observedAt) ||
+      !Array.isArray(meta.probe.epochs) ||
+      meta.probe.epochs.length !== 2 ||
+      meta.probe.epochs.some(
+        epoch => epoch !== null && utcTimestamp(epoch) !== epoch
+      ) ||
+      meta.fingerprint.metadata.length !== source.dates.length ||
+      meta.fingerprint.metadata.some(
+        (row, i) =>
+          !Array.isArray(row) ||
+          row.length !== 5 ||
+          row[0] !== source.dates[i] ||
+          unsignedInteger(row[1]) === "0" ||
+          utcTimestamp(row[2]) !== row[2] ||
+          unsignedInteger(row[3]) !== row[3] ||
+          unsignedInteger(row[4]) !== row[4]
       )
-        throw new TypeError("Invalid stock MA lightweight checkpoint");
-      if (
-        !Number.isFinite(meta.fingerprintAt) ||
-        meta.fingerprintAt < 0 ||
-        !Number.isFinite(meta.probe.observedAt) ||
-        !Array.isArray(meta.probe.epochs) ||
-        meta.probe.epochs.length !== 2 ||
-        meta.probe.epochs.some(
-          epoch => epoch !== null && utcTimestamp(epoch) !== epoch
-        ) ||
-        meta.fingerprint.metadata.length !== source.dates.length ||
-        meta.fingerprint.metadata.some(
-          (row, i) =>
-            !Array.isArray(row) ||
-            row.length !== 5 ||
-            row[0] !== source.dates[i] ||
-            unsignedInteger(row[1]) === "0" ||
-            utcTimestamp(row[2]) !== row[2] ||
-            unsignedInteger(row[3]) !== row[3] ||
-            unsignedInteger(row[4]) !== row[4]
-        )
+    )
+      throw new TypeError("Invalid stock MA checkpoint metadata");
+    if (source.dates.some(date => date > cutoff))
+      throw new RangeError(
+        "Cached stock MA source exceeds current close cutoff"
+      );
+    const codes = meta.shards.flatMap(s => s.codes);
+    if (
+      codes.length !== new Set(codes).size ||
+      codes.length !== source.stocks.length ||
+      meta.shards.some(
+        s =>
+          !head.shardNames.includes(s.name) ||
+          s.codes.length > SOURCE_BATCH_STOCKS
+      ) ||
+      source.stocks.some(
+        s =>
+          !codes.includes(s.code) ||
+          s.days?.averages?.length !== 7 ||
+          s.days.candles.length > CANDLE_DAYS ||
+          s.days.candles.some(c => c.averages.length > CANDLE_DAYS * 7)
       )
-        throw new TypeError("Invalid stock MA checkpoint metadata");
-      if (source.dates.some(date => date > cutoff))
-        throw new RangeError(
-          "Cached stock MA source exceeds current close cutoff"
-        );
-      const codes = meta.shards.flatMap(s => s.codes);
-      if (
-        codes.length !== new Set(codes).size ||
-        codes.length !== source.stocks.length ||
-        meta.shards.some(
-          s =>
-            !head.shardNames.includes(s.name) ||
-            s.codes.length > SOURCE_BATCH_STOCKS
-        ) ||
-        source.stocks.some(
-          s =>
-            !codes.includes(s.code) ||
-            s.days?.averages?.length !== 7 ||
-            s.days.candles.length > CANDLE_DAYS ||
-            s.days.candles.some(c => c.averages.length > CANDLE_DAYS * 7)
-        )
-      )
-        throw new TypeError("Invalid stock MA checkpoint light identities");
-      // v8.deserialize can give typed views into its input blob. Re-own every
-      // light buffer, then reconnect shared ranking references to those owners.
-      source.stocks = source.stocks.map(stock => ({
-        ...stock,
-        days: {
-          ...stock.days,
-          averages: Float64Array.from(stock.days.averages),
-          candles: ownCandles(stock.days.candles),
-        },
-      }));
-      const stocks = new Map(source.stocks.map(stock => [stock.code, stock]));
-      source.ranked = source.ranked.map(ranked => ({
-        ...ranked,
-        items: ranked.items.map(item => {
-          const stock = stocks.get(item.tsCode);
-          if (!stock)
-            throw new TypeError("Invalid stock MA checkpoint ranking identity");
-          return {
-            ...item,
-            averages: stock.days.averages,
-            averageOffset: 0,
-            candles: stock.days.candles,
-          };
-        }),
-      }));
-      source.warning = undefined;
-      sourceVersions.set(source, meta.version);
-      persistence.head = { ...head, light: new Uint8Array(0) };
-      persistence.metadata = meta;
-      cache.source = {
-        value: source,
-        version: meta.version,
-        probe: meta.probe,
-        fingerprintAt: meta.fingerprintAt,
-      };
-      cache.epochReliable = meta.epochReliable === true;
-      cache.nextProbeAt = 0;
-      console.info("[StockMA] checkpoint restored", {
-        asOf: formatStockComparisonDate(source.dates.at(-1)),
-      });
-    })();
-  await persistence.restored;
+    )
+      throw new TypeError("Invalid stock MA checkpoint light identities");
+    // v8.deserialize can give typed views into its input blob. Re-own every
+    // light buffer, then reconnect shared ranking references to those owners.
+    source.stocks = source.stocks.map(stock => ({
+      ...stock,
+      days: {
+        ...stock.days,
+        averages: Float64Array.from(stock.days.averages),
+        candles: ownCandles(stock.days.candles),
+      },
+    }));
+    const stocks = new Map(source.stocks.map(stock => [stock.code, stock]));
+    source.ranked = source.ranked.map(ranked => ({
+      ...ranked,
+      items: ranked.items.map(item => {
+        const stock = stocks.get(item.tsCode);
+        if (!stock)
+          throw new TypeError("Invalid stock MA checkpoint ranking identity");
+        return {
+          ...item,
+          averages: stock.days.averages,
+          averageOffset: 0,
+          candles: stock.days.candles,
+        };
+      }),
+    }));
+    source.warning = undefined;
+    sourceVersions.set(source, meta.version);
+    persistence.head = { ...head, light: new Uint8Array(0) };
+    persistence.metadata = meta;
+    cache.source = {
+      value: source,
+      version: meta.version,
+      probe: meta.probe,
+      fingerprintAt: meta.fingerprintAt,
+    };
+    cache.epochReliable = meta.epochReliable === true;
+    cache.nextProbeAt = 0;
+    console.info("[StockMA] checkpoint restored", {
+      asOf: formatStockComparisonDate(source.dates.at(-1)),
+    });
+  })();
+  persistence.restored = attempt;
+  try {
+    await attempt;
+  } catch (error) {
+    // A transient read failure must not poison every later request for the
+    // lifetime of this executor. Only clear our own rejected attempt.
+    if (persistence.restored === attempt) persistence.restored = undefined;
+    throw error;
+  }
 }
 
 class SourceVersionPendingError extends Error {

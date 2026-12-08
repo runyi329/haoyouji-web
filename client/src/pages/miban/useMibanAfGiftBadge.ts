@@ -31,5 +31,11 @@ export function useMibanAfGiftBadge(options?: { enabled?: boolean }) {
       const base = baseProductKey(productKey);
       return rawKeys.includes(base) || (!!skuId && rawKeys.includes(`${base}::${skuId}`));
     },
+    /** 列表卡片只表达“该商品有任意规格参加活动”，不要求当前展示规格恰好命中。 */
+    hasAnyProductSku(productKey: string) {
+      if (!enabled) return false;
+      const base = baseProductKey(productKey);
+      return rawKeys.some(key => baseProductKey(key) === base);
+    },
   };
 }

@@ -65,7 +65,7 @@ async function compressImageToWebP(
  */
 export async function uploadImageToCOS(
   imageData: string | Buffer,
-  folder: 'avatars' | 'ledger-photos' | 'payment-qrcodes' | 'reimbursement-vouchers' | 'recharge-proofs' | 'posters' | 'lottery-images' | 'ag-prompts' | 'beauty-showcase' | 'beauty-material' | 'diet-meals' | 'miban-reviews' | 'signatures' | 'yaban-shop' | 'wecom-materials' | 'wangka-pets' | 'wangka-home-album' | 'wangka-pet-moments' = 'avatars',
+  folder: 'avatars' | 'ledger-photos' | 'payment-qrcodes' | 'reimbursement-vouchers' | 'recharge-proofs' | 'posters' | 'lottery-images' | 'ag-prompts' | 'beauty-showcase' | 'beauty-material' | 'diet-meals' | 'miban-reviews' | 'signatures' | 'yaban-shop' | 'wecom-materials' | 'wangka-pets' | 'wangka-home-album' | 'wangka-pet-moments' | 'wangka-products' = 'avatars',
   filename?: string
 ): Promise<string> {
   try {
@@ -158,6 +158,39 @@ export async function deleteImageFromCOS(url: string): Promise<void> {
     console.error('[COS] 删除失败:', error);
     throw new Error(`图片删除失败: ${error instanceof Error ? error.message : '未知错误'}`);
   }
+}
+
+/**
+ * 生成带附件下载头的 COS 短时签名地址。浏览器直连 COS 下载，
+ * 不占用应用服务器带宽；链接默认 5 分钟后失效。
+ */
+export async function getSignedWangkaPhotoUrl(url: string, filename: string): Promise<string> {
+  const parsed = new URL(url);
+  const key = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+  return new Promise((resolve, reject) => {
+    cos.getObjectUrl(
+      {
+        Bucket: BUCKET,
+        Region: REGION,
+        Key: key,
+        Sign: true,
+        Method: "GET",
+        Expires: 300,
+        Domain: "{Bucket}.cos.{Region}.tencentcos.cn",
+        Protocol: "https:",
+        Query: {
+          "response-content-disposition": `attachment; filename="${filename}"`,
+        },
+      },
+      (error: any, data: any) => {
+        if (error || !data?.Url) {
+          reject(error || new Error("生成照片下载地址失败"));
+          return;
+        }
+        resolve(data.Url);
+      }
+    );
+  });
 }
 
 /**

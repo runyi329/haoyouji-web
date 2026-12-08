@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import {
   ArrowLeft,
@@ -11,9 +11,11 @@ import {
   EyeOff,
 } from "lucide-react";
 import { trpc } from "../../lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import Recharge from "../Recharge";
 import Withdraw from "../Withdraw";
 import { isWalletFlowCurrency } from "@shared/wallet-flow-currency";
+import { getUsdtCnyRate, getWalletFxValuation, usdtToCny as convertUsdtToCny, cnyToUsdt as convertCnyToUsdt } from "@shared/usdt-cny-display";
 // 从交易备注中提取世界杯球队 code（小写）
 function extractWcTeamCode(note: string): string | null {
   const isWcRelated = note.includes("世界杯投注") || note.includes("订单作废-退回投注");
@@ -41,6 +43,48 @@ const Y = {
 };
 
 type ModalType = "recharge" | "withdraw" | "cny-recharge" | "cny-withdraw" | null;
+
+const WALLET_LAST_ACCOUNT_STORAGE_PREFIX = "haoyouji-wallet-last-account";
+const WALLET_LAST_FX_RATE_STORAGE_KEY = "haoyouji-wallet-last-usdt-cny-rate";
+
+/** 与主钱包共用同一份账户记忆：CNY 对应人民币，CRYPTO 对应 USDT。 */
+function readWalletLastAccount(userId?: number | string | null): "CNY" | "CRYPTO" | null {
+  if (!userId || typeof window === "undefined") return null;
+  try {
+    const stored = window.localStorage.getItem(`${WALLET_LAST_ACCOUNT_STORAGE_PREFIX}:${userId}`);
+    return stored === "CNY" || stored === "CRYPTO" ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveWalletLastAccount(userId: number | string | null | undefined, account: "CNY" | "CRYPTO") {
+  if (!userId || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${WALLET_LAST_ACCOUNT_STORAGE_PREFIX}:${userId}`, account);
+  } catch {
+    // 浏览器禁用本地存储时仍保持当前页面选择。
+  }
+}
+
+function readCachedWalletFxRate(): number | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = Number(window.localStorage.getItem(WALLET_LAST_FX_RATE_STORAGE_KEY));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedWalletFxRate(rate: number) {
+  if (typeof window === "undefined" || !Number.isFinite(rate) || rate <= 0) return;
+  try {
+    window.localStorage.setItem(WALLET_LAST_FX_RATE_STORAGE_KEY, String(rate));
+  } catch {
+    // 本地存储不可用时只影响下次进入的估算回退。
+  }
+}
 
 function StatusIcon({ status }: { status: string }) {
   if (status === "completed" || status === "approved")
@@ -261,10 +305,22 @@ function CnyWithdrawContent({ cnyBalance, onClose }: { cnyBalance: number; onClo
 // ─── 主页面 ──────────────────────────────────────────────────
 export default function YabanWallet() {
   const [, setLocation] = useLocation();
+  const { user } = useAuth();
   const [modal, setModal] = useState<ModalType>(null);
   const [hideBalance, setHideBalance] = useState(false);
-  // 牙伴入口默认停在人民币(CNY)
+  // 首次进入默认人民币；之后沿用用户上次主动选择的账户。
   const [activeTab, setActiveTab] = useState<"usdt" | "cny">("cny");
+  const rememberedAccountApplied = useRef(false);
+  useEffect(() => {
+    if (rememberedAccountApplied.current || !user?.id) return;
+    const remembered = readWalletLastAccount(user.id);
+    if (remembered) setActiveTab(remembered === "CNY" ? "cny" : "usdt");
+    rememberedAccountApplied.current = true;
+  }, [user?.id]);
+  const selectAccount = (tab: "usdt" | "cny") => {
+    setActiveTab(tab);
+    saveWalletLastAccount(user?.id, tab === "cny" ? "CNY" : "CRYPTO");
+  };
 
   const balanceQuery = trpc.recharge.getBalance.useQuery();
   const recentRechargeQuery = trpc.recharge.getMyOrders.useQuery({ limit: 5 });
@@ -273,10 +329,29 @@ export default function YabanWallet() {
   const recentBalanceHistoryQuery = trpc.recharge.getBalanceHistory.useQuery({ limit: 5 });
   const cnyBalanceQuery = trpc.recharge.getCnyBalance.useQuery();
   const cnyHistoryQuery = trpc.recharge.getCnyHistory.useQuery({ limit: 5 });
+  // 新报价暂不可用时静默沿用上一次成功汇率，不把“待更新”提示顶到首页。
+  const walletFxQuery = trpc.exchange.getRate.useQuery({ fromcoin: "USDT", tocoin: "CNY", money: 1 }, {
+    refetchInterval: 10_000,
+    staleTime: 5_000,
+    refetchIntervalInBackground: false,
+  });
 
   const balance = typeof balanceQuery.data === "number" ? balanceQuery.data : 0;
   const cnyBalance = typeof cnyBalanceQuery.data === "number" ? cnyBalanceQuery.data : 0;
-  const usdtToCny = balance * 7.25;
+  const [cachedUsdtCnyRate, setCachedUsdtCnyRate] = useState<number | null>(() => readCachedWalletFxRate());
+  const walletFxValuation = getWalletFxValuation(balance, cnyBalance, {
+    usdtCnyRate: getUsdtCnyRate(walletFxQuery.data),
+    usdtCnyFx: walletFxQuery.data,
+  });
+  const freshUsdtCnyRate = walletFxValuation.rate;
+  useEffect(() => {
+    if (freshUsdtCnyRate === null) return;
+    setCachedUsdtCnyRate(previous => previous === freshUsdtCnyRate ? previous : freshUsdtCnyRate);
+    saveCachedWalletFxRate(freshUsdtCnyRate);
+  }, [freshUsdtCnyRate]);
+  const usdtCnyRate = freshUsdtCnyRate ?? cachedUsdtCnyRate;
+  const usdtToCny = usdtCnyRate === null ? null : convertUsdtToCny(balance, usdtCnyRate);
+  const cnyToUsdt = usdtCnyRate === null ? null : convertCnyToUsdt(cnyBalance, usdtCnyRate);
 
   const recentUsdtTx = (() => {
     const recharges = (recentRechargeQuery.data ?? []).map((r: any) => ({
@@ -369,7 +444,7 @@ export default function YabanWallet() {
             {(["usdt", "cny"] as const).map((tab) => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => selectAccount(tab)}
                 className="px-3 h-6 rounded-md text-xs font-bold transition-all"
                 style={{
                   background: activeTab === tab
@@ -469,7 +544,7 @@ export default function YabanWallet() {
           label="USDT 账户"
           balance={mask(balance.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
           unit="USDT"
-          subLine={!hideBalance && (
+          subLine={!hideBalance && usdtToCny !== null && (
             <div className="flex items-center space-x-1 mt-0.5" style={{ color: Y.whiteDim }}>
               <span className="text-xs">≈ ¥{usdtToCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 人民币</span>
             </div>
@@ -530,8 +605,8 @@ export default function YabanWallet() {
           label="CNY 账户"
           balance={mask(cnyBalance.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
           unit="CNY"
-          subLine={!hideBalance && (
-            <span className="text-xs" style={{ color: Y.whiteDim }}>≈ {(cnyBalance / 7.25).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</span>
+          subLine={!hideBalance && cnyToUsdt !== null && (
+            <span className="text-xs" style={{ color: Y.whiteDim }}>≈ {cnyToUsdt.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</span>
           )}
           onRecharge={() => setModal("cny-recharge")}
           onWithdraw={() => setModal("cny-withdraw")}

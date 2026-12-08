@@ -26,6 +26,16 @@ export type ForcedLiquidationSettingDetail = {
     triggerQuoteAsOf?: string;
     triggerSource?: string;
   } | null;
+  /** Independent take-profit rule; null means no saved cap, never an implicit 0% rule. */
+  upsideRule: {
+    version: number;
+    enabled: boolean;
+    threshold: number;
+    profitPercent: number;
+    startDate: string;
+    baselineSource?: string;
+    baselineStatus?: string;
+  } | null;
   status: 'ready' | 'pending' | 'no_data';
   notice: string | null;
   capitalChange: number | null;
@@ -34,9 +44,16 @@ export type ForcedLiquidationSettingDetail = {
    * Ordinary: cashflow-neutral replay using configured principal, or the first observed balance. */
   effectiveFunds: number | null;
   ineffectiveFunds: number | null;
+  /** Take-profit: profit above the saved threshold is excluded; below it remains fully counted. */
+  upsideEffectiveFunds: number | null;
+  upsideIneffectiveFunds: number | null;
+  upsideStatus: 'ready' | 'pending' | 'no_data';
+  upsideNotice: string | null;
   fundBasis: 'segmented_price_drop' | 'cashflow_neutral_replay';
   initialToThresholdPercent: number | null;
   thresholdToLatestPercent: number | null;
+  upsideInitialToThresholdPercent: number | null;
+  upsideThresholdToLatestPercent: number | null;
   /** Signed real replay profit (downside contract direction), not an endpoint difference. */
   rawPnl?: number | null;
   countedPnl?: number | null;
@@ -75,10 +92,39 @@ export function segmentedForcedLiquidationPriceDrop(input: {
   if (![total, below, effective, ineffective].every(Number.isFinite) || effective < 0) return missing;
   return { effectiveFunds: clean(effective), ineffectiveFunds: clean(ineffective) };
 }
+/** Current user-defined take-profit amounts. Profit at or below K is fully counted; only the
+ * interval above K is capped. A position already above K at the initial observation has its
+ * entire gain above K, so it is all ineffective. This is a display/current basis, not a sale. */
+export function segmentedForcedLiquidationPriceRise(input: {
+  initialPrice: number | null; latestPrice: number | null; remainingQuantity: number | null;
+  threshold: number | null; remainingPercent: number | null; enabled: boolean;
+}): ForcedLiquidationDrop {
+  const missing = { effectiveFunds: null, ineffectiveFunds: null };
+  const { initialPrice: initial, latestPrice: latest, remainingQuantity: quantity,
+    threshold, remainingPercent: percent } = input;
+  if (!positive(initial) || !positive(latest) || !finite(quantity) || quantity < 0
+    || !positive(threshold) || !finite(percent) || percent < 0 || percent > 100
+    || typeof input.enabled !== 'boolean') return missing;
+  const total = Math.max(0, latest - initial) * quantity;
+  const above = Math.max(0, Math.max(initial, latest) - Math.max(initial, threshold)) * quantity;
+  const ineffective = input.enabled ? above * ((100 - percent) / 100) : 0;
+  const effective = total - ineffective;
+  if (![total, above, effective, ineffective].every(Number.isFinite) || effective < 0) return missing;
+  return { effectiveFunds: clean(effective), ineffectiveFunds: clean(ineffective) };
+}
 /** Signed source-level percentage changes, deliberately not a money formula. */
 export function forcedLiquidationLevelPercents(initial: number | null, threshold: number | null, latest: number | null) {
   const first = positive(initial) && positive(threshold) ? ((initial - threshold) / initial) * 100 : null;
   const second = positive(threshold) && finite(latest) && latest >= 0 ? ((threshold - latest) / threshold) * 100 : null;
+  return {
+    initialToThresholdPercent: first !== null && Number.isFinite(first) ? clean(first) : null,
+    thresholdToLatestPercent: second !== null && Number.isFinite(second) ? clean(second) : null,
+  };
+}
+/** Signed source-level percentage changes for the take-profit threshold. */
+export function forcedLiquidationRiseLevelPercents(initial: number | null, threshold: number | null, latest: number | null) {
+  const first = positive(initial) && positive(threshold) ? ((threshold - initial) / initial) * 100 : null;
+  const second = positive(threshold) && finite(latest) && latest >= 0 ? ((latest - threshold) / threshold) * 100 : null;
   return {
     initialToThresholdPercent: first !== null && Number.isFinite(first) ? clean(first) : null,
     thresholdToLatestPercent: second !== null && Number.isFinite(second) ? clean(second) : null,

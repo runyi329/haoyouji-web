@@ -972,6 +972,47 @@ export async function getAllUsers() {
   }).from(users).orderBy(desc(users.createdAt));
 }
 
+/**
+ * 超级视角用户列表：按当前管理员历史代登次数优先排序。
+ * 代登记录来自 d07_auth_devices 的 support_readonly 返回凭证行，
+ * 该行与管理员原会话通过 parent_session_id 关联，不会把用户本人登录算进去。
+ */
+export async function getSuperViewUsers(adminUserId: number) {
+  const allUsers = await getAllUsers();
+  try {
+    const db = await getDb();
+    if (!db) return allUsers.map(user => ({ ...user, switchCount: 0 }));
+    const [rows] = await db.execute(sql`
+      SELECT child.target_user_id AS targetUserId,
+             COUNT(*) AS switchCount,
+             MAX(child.issued_at_ms) AS lastSwitchAtMs
+      FROM d07_auth_devices child
+      INNER JOIN d07_auth_devices parent ON parent.session_id = child.parent_session_id
+      WHERE child.mode = 'support_readonly'
+        AND child.target_user_id IS NOT NULL
+        AND parent.user_id = ${adminUserId}
+      GROUP BY child.target_user_id
+    `) as any;
+    const stats = new Map<number, { count: number; lastAt: number }>();
+    for (const row of (rows || []) as any[]) {
+      stats.set(Number(row.targetUserId), {
+        count: Number(row.switchCount) || 0,
+        lastAt: Number(row.lastSwitchAtMs) || 0,
+      });
+    }
+    return allUsers
+      .map(user => {
+        const stat = stats.get(Number(user.id));
+        return { ...user, switchCount: stat?.count ?? 0, _lastSwitchAtMs: stat?.lastAt ?? 0 };
+      })
+      .sort((a, b) => b.switchCount - a.switchCount || b._lastSwitchAtMs - a._lastSwitchAtMs)
+      .map(({ _lastSwitchAtMs, ...user }) => user);
+  } catch (error) {
+    console.warn("[SuperView] 代登次数统计不可用，按默认顺序返回用户", error);
+    return allUsers.map(user => ({ ...user, switchCount: 0 }));
+  }
+}
+
 export async function updateUserRole(userId: number, role: "super_admin" | "parent" | "baby") {
   const db = await getDb();
  if (!db) throw new Error("Database not available");

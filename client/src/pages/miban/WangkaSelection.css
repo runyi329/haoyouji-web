@@ -246,6 +246,8 @@
 
 .wangka-product-card {
   display: grid;
+  /* 商品图统一在右、内容在左；子块恢复 ltr，避免文字方向受影响。 */
+  direction: rtl;
   grid-template-columns: 132px minmax(0, 1fr);
   height: 165px;
   overflow: hidden;
@@ -261,6 +263,7 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
+  direction: ltr;
   background: linear-gradient(155deg, #f5e1e0, #e3eef0 65%, #f7f6ee);
 }
 
@@ -291,6 +294,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  direction: ltr;
   padding: 12px 14px;
 }
 
@@ -1443,6 +1447,7 @@
 
 .wangka-overview-head {
   display: grid;
+  direction: rtl;
   grid-template-columns: 64px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
@@ -1452,12 +1457,14 @@
   display: block;
   width: 64px;
   height: 64px;
+  direction: ltr;
   border-radius: 12px;
   background: #f3eee4;
   object-fit: contain;
 }
 
 .wangka-overview-copy {
+  direction: ltr;
   min-width: 0;
 }
 
@@ -1502,6 +1509,7 @@
 
 .wangka-overview-link {
   display: inline-flex;
+  direction: ltr;
   align-items: center;
   gap: 1px;
   align-self: end;
@@ -1562,4 +1570,18 @@
   .wangka-overview-link {
     font-size: 8px;
   }
+}
+
+/* 统一列表卡：外链只负责跳转，视觉全部交给 MibanStandardProductCard。 */
+.wangka-product-card.wangka-standard-card-link {
+  display: block;
+  direction: ltr;
+  height: auto;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  text-decoration: none;
 }

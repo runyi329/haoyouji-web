@@ -1143,7 +1143,7 @@ const MegaSevenStrip = React.memo(function MegaSevenStrip() {
 });
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [, navigate] = useLocation();
   // 积分商城商品详情 - 跳转独立页面
 
@@ -1219,7 +1219,7 @@ export default function Home() {
     refetchInterval: 60000,
   });
   // 检查当前用户是否是76号账本（AJ账本）成员，用于控制「智能会计」入口权限
-  const { data: ledger76Data } = (trpc as any).ledger.getLedger.useQuery(
+  const { data: ledger76Data, isLoading: ledger76Loading } = (trpc as any).ledger.getLedger.useQuery(
     { id: 76 },
     {
       enabled: !!user,
@@ -1789,10 +1789,14 @@ export default function Home() {
   // AI 社交不自动轮播，只支持手动滑动
 
   const handleLogout = async () => {
-    // 清除三层存储（localStorage + Cookie + IndexedDB）
-    const { clearToken } = await import('@/lib/tokenStorage');
-    await clearToken();
-    navigate("/login");
+    try {
+      // 必须调用服务端注销，服务端负责吊销会话并清除 HttpOnly Cookie。
+      await logout();
+    } catch (error) {
+      console.warn('[Logout] 服务端注销失败，仍继续回登录页:', error);
+    }
+    // switch=1 阻止登录页按残留的旧身份自动跳回。
+    window.location.replace("/login?switch=1");
   };
 
   const handleRefresh = () => {
@@ -2613,8 +2617,18 @@ export default function Home() {
               <div
                 className="flex items-center justify-center rounded-xl cursor-pointer active:scale-[0.98] relative overflow-hidden"
                 onClick={() => {
-                  if (!user) return; // 未登录无反应
-                  if (!isLedger76Member) return; // 非76号账本成员无反应
+                  if (!user) {
+                    toast.error('请先登录后再使用智能会计');
+                    return;
+                  }
+                  if (ledger76Loading) {
+                    toast('正在确认智能会计权限，请稍候');
+                    return;
+                  }
+                  if (!isLedger76Member) {
+                    toast.error('暂无智能会计权限，请联系管理员开通');
+                    return;
+                  }
                   navigate(getSmartAccountingRoute((user as any)?.id));
                 }}
                 style={{

@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowUpRight, ChevronRight, ShieldCheck } from "lucide-react
 import { Link, useLocation } from "wouter";
 import { getMibanProvinceCollection } from "../../../../shared/miban-province-collections";
 import { getMibanProvinceFirstBatch } from "../../../../shared/miban-province-first-batch";
+import { MibanDetailLink } from "./MibanDetailLink";
 import "@/components/MoutaiDetail.css";
 
 const BASE = "/p/proj_hzxm2t";
@@ -47,7 +48,7 @@ export default function ProvinceFeaturePage() {
       </section>
 
       <p className="mx-5 mb-2 text-[10px] tracking-[0.2em] text-[var(--mt-gold)]">本批主打</p>
-      <Link
+      <MibanDetailLink
         href={detailHref}
         className="mx-4 block overflow-hidden rounded-[12px] border border-[var(--mt-line)] bg-[var(--mt-paper)]"
       >
@@ -67,7 +68,7 @@ export default function ProvinceFeaturePage() {
           </div>
           <ArrowUpRight className="h-5 w-5 shrink-0 text-[var(--mt-red)]" />
         </div>
-      </Link>
+      </MibanDetailLink>
 
       <section className="mx-4 mt-8 border-t border-[var(--mt-line)] pt-5">
         <div className="flex items-end justify-between">

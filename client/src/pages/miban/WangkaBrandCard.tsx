@@ -3,8 +3,8 @@ import { ChevronRight } from "lucide-react";
 import { MibanImage } from "./MibanImage";
 import { MIBAN_D38_ATTENTION_EXPLANATION } from "../../../../shared/miban-architecture-d38-discovery";
 
-export const WANGKA_BRAND_CARD_IMAGE = "/miban-wangka/wangka-real-products-abundant-ingredients-v9.webp";
-export const WANGKA_BRAND_LOGO = "/icons/chongban-logo-symbol-v3.webp";
+export const WANGKA_BRAND_CARD_IMAGE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/limited-local-v2/13610d7d3bdffe22c0b1-1080w-q80.webp";
+export const WANGKA_BRAND_LOGO = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/ddc34111566647ce8fd6e243ee545604a789d281-192w-q94.webp";
 export const WANGKA_BRAND_PATH = "/p/proj_hzxm2t/limited/wangka";
 
 export function WangkaBrandCard({

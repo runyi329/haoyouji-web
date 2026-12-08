@@ -9,6 +9,7 @@ import { getForcedLiquidationSettingDetail } from './forced-liquidation-setting-
 import { aggregateForcedLiquidationStockSummaries, buildForcedLiquidationStockDetail,
   type ForcedLiquidationIneffectiveSummary } from './forced-liquidation-setting-summary';
 import { calculateOrdinaryTagDownsideSeries } from '../shared/ordinary-tag-downside';
+import { segmentedForcedLiquidationPriceRise } from '../shared/forced-liquidation-display';
 
 const input = { ledgerId: 37, userId: 7 };
 const today = '2026-11-26';
@@ -24,6 +25,13 @@ const stockRule = (lotId = 101, categoryId = 81, currency = 'CNY', overrides: Re
   ledger_id: 37, category_id: categoryId, lot_id: lotId, user_id: 7, version: 1, enabled: 1,
   threshold_price: '80', downside_percent: '20', start_date: '2026-11-20', effective_at: '2026-11-19T16:00:00.000000Z',
   baseline_raw_price: '79', baseline_counted_price: '79', baseline_source: 'verified_close', baseline_status: 'pending',
+  holding_start_at: '2026-11-20T09:35:16+08:00', currency, created_at: '2026-11-25T06:00:00.000000Z', ...overrides,
+});
+const upsideRule = (lotId = 101, categoryId = 81, currency = 'CNY', overrides: Record<string, unknown> = {}) => ({
+  ledger_id: 37, category_id: categoryId, lot_id: lotId, user_id: 7, version: 1, enabled: 1,
+  threshold_price: '110', profit_percent: '10', remaining_percent: '0', start_date: '2026-11-20',
+  effective_at: '2026-11-19T16:00:00.000000Z', baseline_raw_price: '110', baseline_counted_price: '110',
+  baseline_source: 'owner_threshold', baseline_status: 'ready',
   holding_start_at: '2026-11-20T09:35:16+08:00', currency, created_at: '2026-11-25T06:00:00.000000Z', ...overrides,
 });
 const quote = (categoryId = 81, symbol = '600000.SH', overrides: Record<string, unknown> = {}) => ({ id: 1,
@@ -42,7 +50,7 @@ const record = (id: number, recordDate: string, amount: unknown, overrides: Reco
 });
 function fixture() {
   const state = { owner: 7 as number | null, categories: [category(), category(83, 'manual_balance')],
-    lots: [lot()] as any[], stockRules: [stockRule()] as any[], ordinaryRules: [] as any[],
+    lots: [lot()] as any[], stockRules: [stockRule()] as any[], upsideRules: [] as any[], ordinaryRules: [] as any[],
     close: [quote()] as any[], intraday: [] as any[], configs: [config()] as any[],
     records: [record(1, '2026-11-20', 100), record(2, '2026-11-25', 60)] as any[],
     missing: new Set<string>(), failures: new Map<string, Error>(), missingInitial: false, missingEnd: false };
@@ -63,6 +71,11 @@ function fixture() {
       if (sql.includes('LIMIT 1')) return [[...state.stockRules].filter(r => r.category_id === values[1] && r.lot_id === values[2])
         .sort((a, b) => b.version - a.version).slice(0, 1)];
       return [state.stockRules];
+    }
+    if (table === 'ledger_stock_lot_upside_rules') {
+      if (sql.includes('LIMIT 1')) return [[...state.upsideRules].filter(r => r.category_id === values[1] && r.lot_id === values[2])
+        .sort((a, b) => b.version - a.version).slice(0, 1)];
+      return [state.upsideRules];
     }
     if (table === 'ledger_ordinary_tag_downside_rules') return [values.length === 2
       ? state.ordinaryRules.filter(r => r.category_id === values[1]) : state.ordinaryRules];
@@ -99,7 +112,7 @@ describe('enabled-only scoped batch list summaries, not lazy detail N+1', () => 
     expect(s).toMatchObject({ lotId: 101, eventId: 1101, quantity: 20, remainingQuantity: 10,
       executionPrice: 100, positionNumber: '01', note: '真实原始备注', ineffectiveFunds: 160, ineffectiveCurrency: 'CNY' });
     expect(s.ineffectiveNotice).toContain('历史收益核验状态仍保留');
-    expect(conn.execute).toHaveBeenCalledTimes(8);
+    expect(conn.execute).toHaveBeenCalledTimes(9);
     expect(callsFor(conn, 'ledger_records')).toHaveLength(0);
     const detail = await getForcedLiquidationSettingDetail({ ...input, categoryId: 81, lotId: 101 });
     expect(s.ineffectiveFunds).toBe(detail.ineffectiveFunds); expect(s.ineffectiveNotice).toBe(detail.notice);
@@ -110,7 +123,7 @@ describe('enabled-only scoped batch list summaries, not lazy detail N+1', () => 
     state.lots = Array.from({ length: count }, (_, i) => lot(101 + i));
     state.stockRules = state.lots.map(l => stockRule(l.id));
     const c = await categoryAt(); expect(c.stocks).toHaveLength(count);
-    expect(c.ineffectiveFunds).toBe(count * 160); expect(conn.execute).toHaveBeenCalledTimes(8);
+    expect(c.ineffectiveFunds).toBe(count * 160); expect(conn.execute).toHaveBeenCalledTimes(9);
     for (const table of ['ledger_stock_price_snapshots', 'ledger_stock_intraday_quotes']) {
       const calls = callsFor(conn, table); expect(calls).toHaveLength(1);
       expect(calls[0]![1]).toEqual([37, 81, '600000.SH', today, '2026-11-26 09:00:00']);
@@ -123,7 +136,7 @@ describe('enabled-only scoped batch list summaries, not lazy detail N+1', () => 
     const { state, conn } = fixture(); state.stockRules.push(stockRule(101, 81, 'CNY', { version: 2, enabled: 0,
       start_date: '2099-01-01', effective_at: '2098-12-31T16:00:00.000Z' }));
     state.ordinaryRules = [ordinaryRule(83, { enabled: 0 })];
-    const result = await getForcedLiquidationSettings(input); expect(conn.execute).toHaveBeenCalledTimes(6);
+    const result = await getForcedLiquidationSettings(input); expect(conn.execute).toHaveBeenCalledTimes(7);
     for (const c of result.categories) { expect(c).not.toHaveProperty('ineffectiveFunds'); for (const s of c.stocks) expect(s).not.toHaveProperty('ineffectiveFunds'); }
     for (const table of ['ledger_records', 'ledger_stock_price_snapshots', 'ledger_stock_intraday_quotes']) expect(callsFor(conn, table)).toHaveLength(0);
   });
@@ -139,7 +152,7 @@ describe('enabled-only scoped batch list summaries, not lazy detail N+1', () => 
     for (const table of ['ledger_stock_price_snapshots', 'ledger_stock_intraday_quotes']) {
       expect(callsFor(conn, table)[0]![1]).toEqual([37, 81, '600000.SH', 82, 'AAPL', today, '2026-11-26 09:00:00']);
     }
-    expect(conn.execute).toHaveBeenCalledTimes(8);
+    expect(conn.execute).toHaveBeenCalledTimes(9);
   });
   it('authorizer first; failed owner has exactly one SELECT and viewAs rejects before connection', async () => {
     const { state, conn } = fixture(); state.owner = 8;
@@ -166,7 +179,44 @@ describe('enabled-only scoped batch list summaries, not lazy detail N+1', () => 
     state.stockRules.push(stockRule(101, 81, 'CNY', { version: 2, downside_percent: 50 }));
     expect(await stockAt()).toMatchObject({ ineffectiveFunds: 100, currentDownsideRule: { version: 2 } });
     state.close[0].price = 110; expect((await stockAt()).ineffectiveFunds).toBe(0);
-    expect(conn.execute).toHaveBeenCalledTimes(24);
+    expect(conn.execute).toHaveBeenCalledTimes(27);
+  });
+  it('take-profit independently caps only profit above its threshold, including upside-only lots', async () => {
+    expect(segmentedForcedLiquidationPriceRise({ initialPrice: 100, latestPrice: 120, remainingQuantity: 10,
+      threshold: 110, remainingPercent: 0, enabled: true })).toEqual({ effectiveFunds: 100, ineffectiveFunds: 100 });
+    expect(segmentedForcedLiquidationPriceRise({ initialPrice: 100, latestPrice: 105, remainingQuantity: 10,
+      threshold: 110, remainingPercent: 0, enabled: true })).toEqual({ effectiveFunds: 50, ineffectiveFunds: 0 });
+    expect(segmentedForcedLiquidationPriceRise({ initialPrice: 115, latestPrice: 120, remainingQuantity: 10,
+      threshold: 110, remainingPercent: 0, enabled: true })).toEqual({ effectiveFunds: 0, ineffectiveFunds: 50 });
+    const { state } = fixture(); state.upsideRules = [upsideRule()]; state.close[0].price = 120;
+    const c = await categoryAt(), s = c.stocks[0]!;
+    expect(s.ineffectiveFunds).toBe(0);
+    expect(s.upsideIneffectiveFunds).toBe(100);
+    expect(s.upsideFundsCny).toBe(100);
+    const detail = await getForcedLiquidationSettingDetail({ ...input, categoryId: 81, lotId: 101 });
+    expect(detail.upsideInitialToThresholdPercent).toBe(10);
+    expect(detail.upsideThresholdToLatestPercent).toBeCloseTo(9.0909090909, 8);
+    expect(c.upsideFundsCny).toBe(100);
+    state.stockRules = [];
+    const upsideOnly = await stockAt();
+    expect(upsideOnly.currentDownsideRule).toBeNull();
+    expect(upsideOnly.ineffectiveFunds).toBeNull();
+    expect(upsideOnly.upsideIneffectiveFunds).toBe(100);
+    expect(upsideOnly.upsideStatus).toBe('ready');
+    expect(upsideOnly.ineffectiveNotice).toBe('尚未设置强平规则；止盈按独立开关单独计算，强平金额待设置核验');
+    state.stockRules = [stockRule(101, 81, 'CNY', { version: 2, start_date: '2099-01-01',
+      effective_at: '2098-12-31T16:00:00.000000Z' })];
+    const pendingDownside = await stockAt();
+    expect(pendingDownside.currentDownsideRule).toMatchObject({ version: 2 });
+    expect(pendingDownside.ineffectiveFunds).toBeNull();
+    expect(pendingDownside.upsideIneffectiveFunds).toBe(100);
+    expect(pendingDownside.ineffectiveNotice).toContain('最新保存强平版本尚未在报价日生效');
+    expect(pendingDownside.ineffectiveNotice).toContain('止盈按独立开关单独计算');
+    expect(pendingDownside.ineffectiveNotice).not.toContain('尚未设置强平规则');
+    state.stockRules = [stockRule(101, 81, 'CNY', { version: 3, threshold_price: null })];
+    const invalidDetail = await getForcedLiquidationSettingDetail({ ...input, categoryId: 81, lotId: 101 });
+    expect(invalidDetail.notice).toContain('尚无有效保存强平规则');
+    expect(invalidDetail.notice).not.toContain('尚未设置强平规则');
   });
 });
 
@@ -206,7 +256,7 @@ describe('enabled stock missing/invalid/future evidence never silently zero or o
   it('both quote tables absent remains no_data, recreated tables immediately recover; no negative cache', async () => {
     const { state, conn } = fixture(); state.missing.add('ledger_stock_price_snapshots'); state.missing.add('ledger_stock_intraday_quotes');
     expect(await stockAt()).toMatchObject({ ineffectiveFunds: null, ineffectiveStatus: 'no_data' });
-    state.missing.clear(); expect((await stockAt()).ineffectiveFunds).toBe(160); expect(conn.execute).toHaveBeenCalledTimes(16);
+    state.missing.clear(); expect((await stockAt()).ineffectiveFunds).toBe(160); expect(conn.execute).toHaveBeenCalledTimes(18);
   });
   it('one quote table absent can use actual evidence in the other', async () => {
     const { state } = fixture(); state.missing.add('ledger_stock_price_snapshots'); state.intraday = [quote()];
@@ -258,7 +308,7 @@ describe('ordinary enabled categories batch exact complete replay, no all-53 rec
     state.ordinaryRules = Array.from({ length: count }, (_, i) => ordinaryRule(100 + i));
     state.configs = Array.from({ length: count }, (_, i) => config(100 + i));
     state.records = state.configs.flatMap((_, i) => [record(2 * i + 1, '2026-11-20', 100, { categoryId: 100 + i }), record(2 * i + 2, '2026-11-25', 60, { categoryId: 100 + i })]);
-    const result = await getForcedLiquidationSettings(input); expect(conn.execute).toHaveBeenCalledTimes(7);
+    const result = await getForcedLiquidationSettings(input); expect(conn.execute).toHaveBeenCalledTimes(8);
     const ids = Array.from({ length: count }, (_, i) => 100 + i), calls = callsFor(conn, 'ledger_records');
     expect(calls).toHaveLength(1); expect(calls[0]![1]).toEqual([37, ...ids, ...ids, today]);
     expect(calls[0]![0]).toContain('c.id IN ('); expect(calls[0]![0]).toContain('c.parentId IN (');
@@ -337,7 +387,7 @@ describe('ordinary enabled categories batch exact complete replay, no all-53 rec
   it('compatibility missing both initial and end columns never SELECT * or expand personal evidence', async () => {
     const { state, conn } = fixture(); state.stockRules = []; state.missingInitial = true; state.missingEnd = true;
     const result = await getForcedLiquidationSettings(input); expect(result.categories).toHaveLength(2);
-    expect(callsFor(conn, 'ledger_tag_config')).toHaveLength(3); expect(conn.execute).toHaveBeenCalledTimes(8);
+    expect(callsFor(conn, 'ledger_tag_config')).toHaveLength(3); expect(conn.execute).toHaveBeenCalledTimes(9);
     expect(callsFor(conn, 'ledger_tag_config').every(([sql, values]) => values.length === 1 && values[0] === 37 && !/SELECT \*|initial_balances|user_id|history/.test(sql))).toBe(true);
   });
 });
@@ -373,7 +423,7 @@ describe('CNY display list integration: one live FX leg, full enabled totals, na
     expect(c.stocks.slice(0, 3).map(s => s.ineffectiveFundsCny)).toEqual([160, 1120, 1120]);
     expect(c.stocks.slice(0, 3).map(s => s.ineffectiveFunds)).toEqual([160, 160, 160]);
     expect(c.stocks[3]).not.toHaveProperty('ineffectiveFundsCny');
-    expect(fx.get).toHaveBeenCalledTimes(1); expect(conn.execute).toHaveBeenCalledTimes(8);
+    expect(fx.get).toHaveBeenCalledTimes(1); expect(conn.execute).toHaveBeenCalledTimes(9);
     expect(state).toEqual(original); expect(db.tx).not.toHaveBeenCalled();
     const d = await getForcedLiquidationSettingDetail({ ...input, categoryId: 81, lotId: 102 });
     expect(d.currency).toBe('USD'); expect(d.ineffectiveFunds).toBe(160);
@@ -388,7 +438,7 @@ describe('CNY display list integration: one live FX leg, full enabled totals, na
     const c = await categoryAt();
     expect(c.ineffectiveFundsCny).toBe(count * 1120);
     expect(c.ineffectiveFundsCny).toBe(c.stocks.reduce((sum, s) => sum + s.ineffectiveFundsCny!, 0));
-    expect(fx.get).toHaveBeenCalledTimes(1); expect(conn.execute).toHaveBeenCalledTimes(8);
+    expect(fx.get).toHaveBeenCalledTimes(1); expect(conn.execute).toHaveBeenCalledTimes(9);
   });
   it('CNY-only ordinary and stocks never wait for FX, ordinary signed replay stays native', async () => {
     const { state } = fixture(); state.ordinaryRules = [ordinaryRule()];

@@ -111,7 +111,16 @@ async function stockDetail(conn: Connection, input: ForcedLiquidationSettingDeta
       catch (legacyError) { if (!missingColumn(legacyError)) throw legacyError; saved = await rows(conn, `SELECT ${baseColumns} ${suffix}`, [37, input.categoryId, input.lotId]); }
     }
   } catch (error) { if (!missingTable(error)) throw error; }
-  return buildForcedLiquidationStockDetail(input, lots, quotes, saved, now);
+  let savedUpside: any[] = [];
+  try {
+    savedUpside = await rows(conn, `SELECT ledger_id,category_id,lot_id,user_id,version,enabled,threshold_price,
+        profit_percent,remaining_percent,DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
+        ${utcMillisColumn('effective_at')},baseline_raw_price,baseline_counted_price,baseline_status,baseline_source,
+        holding_start_at,currency,${utcMillisColumn('created_at')}
+      FROM ledger_stock_lot_upside_rules WHERE ledger_id=? AND category_id=? AND lot_id=?
+      ORDER BY version DESC LIMIT 1`, [37, input.categoryId, input.lotId]);
+  } catch (error) { if (!missingTable(error)) throw error; }
+  return buildForcedLiquidationStockDetail(input, lots, quotes, saved, now, savedUpside);
 }
 
 async function ordinaryDetail(conn: Connection, input: ForcedLiquidationSettingDetailInput, name: string, today: string) {

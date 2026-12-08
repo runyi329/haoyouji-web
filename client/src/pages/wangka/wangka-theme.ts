@@ -73,6 +73,16 @@ export function petAge(birthday: string): string {
   return rest ? `${years}岁${rest}个月` : `${years}岁`;
 }
 
+export function petAgeFromBirthYear(birthday: string): string {
+  const match = String(birthday || "").match(/^(\d{4})/);
+  if (!match) return "";
+  const year = Number(match[1]);
+  const currentYear = new Date().getFullYear();
+  if (!Number.isInteger(year) || year < 1900 || year > currentYear) return "";
+  const age = currentYear - year;
+  return age <= 0 ? "未满1岁" : `${age}岁`;
+}
+
 export const ORDER_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
   pending_payment: { label: "待付款", color: "#C77A1E", bg: "#FDF3E2" },
   proof_submitted: { label: "待确认收款", color: "#5B8FB9", bg: "#EDF5FB" },
@@ -94,7 +104,36 @@ export const GENDER_LABEL: Record<string, string> = {
   unknown: "未知",
 };
 
-/** 把用户选择的图片压缩到最长边 1280px 的 WebP，减少手机上传等待。 */
+function dataUrlByteSize(dataUrl: string) {
+  const base64 = dataUrl.split(",")[1] || "";
+  return Math.ceil((base64.length * 3) / 4);
+}
+
+function encodePetImage(canvas: HTMLCanvasElement, quality: number) {
+  const webp = canvas.toDataURL("image/webp", quality);
+  // Safari 旧版本不支持 WebP 编码时会静默返回 PNG，体积可能是 WebP 的十几倍。
+  if (webp.startsWith("data:image/webp") && dataUrlByteSize(webp) <= 1.8 * 1024 * 1024) {
+    return webp;
+  }
+  const jpeg = canvas.toDataURL("image/jpeg", Math.min(0.92, quality + 0.04));
+  if (jpeg.startsWith("data:image/jpeg") && dataUrlByteSize(jpeg) <= 2.4 * 1024 * 1024) return jpeg;
+  const smaller = document.createElement("canvas");
+  const scale = Math.min(1, 1200 / Math.max(canvas.width, canvas.height));
+  smaller.width = Math.max(1, Math.round(canvas.width * scale));
+  smaller.height = Math.max(1, Math.round(canvas.height * scale));
+  const context = smaller.getContext("2d");
+  if (!context) return jpeg;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(canvas, 0, 0, smaller.width, smaller.height);
+  const result = smaller.toDataURL("image/jpeg", 0.8);
+  if (!result.startsWith("data:image/jpeg") || result.length < 100) {
+    throw new Error("图片处理失败，请换一张照片");
+  }
+  return result;
+}
+
+/** 把用户选择的图片压缩到最长边 1280px，优先 WebP，Safari 不支持时回退 JPEG。 */
 export async function compressPetImage(file: File, maxSide = 1280, quality = 0.86): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -113,7 +152,7 @@ export async function compressPetImage(file: File, maxSide = 1280, quality = 0.8
     const context = canvas.getContext("2d");
     if (!context) throw new Error("当前浏览器无法处理图片");
     context.drawImage(image, 0, 0, width, height);
-    return canvas.toDataURL("image/webp", quality);
+    return encodePetImage(canvas, quality);
   } finally {
     URL.revokeObjectURL(objectUrl);
   }

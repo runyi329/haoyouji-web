@@ -13,6 +13,7 @@ import { restoreToken } from "@/lib/tokenStorage";
 import { clearLedgerViewAsState } from "@/lib/authIdentity";
 import { isAdminWalletRequest } from "@/lib/adminWalletRequests";
 import { isT0JournalRequest } from "@/lib/t0JournalRequests";
+import { getD07Csrf } from "@/lib/d07-csrf";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -148,26 +149,11 @@ const trpcEndpoint = typeof window === "undefined"
   ? "/api/trpc"
   : new URL("/api/trpc", window.location.origin).toString();
 
-let d07Csrf: string | null = null;
-let d07CsrfLoading: Promise<string> | null = null;
-async function d07GetCsrf(): Promise<string> {
-  if (d07Csrf) return d07Csrf;
-  if (!d07CsrfLoading) d07CsrfLoading = fetch(new URL('/api/auth/d07-csrf', window.location.origin), { credentials: 'include', cache: 'no-store' })
-    .then(async response => {
-      if (!response.ok) throw new Error('会话安全验证暂不可用，请从HTTPS正式入口进入');
-      const data = await response.json();
-      if (typeof data.csrf !== 'string') throw new Error('会话安全验证暂不可用');
-      d07Csrf = data.csrf;
-      setTimeout(() => { d07Csrf = null; }, 3600000);
-      return data.csrf;
-    }).finally(() => { d07CsrfLoading = null; });
-  return d07CsrfLoading;
-}
 const trpcFetch: typeof globalThis.fetch = async (input, init) => {
   // D07: HttpOnly host-only cookie is the browser credential. No JS token mirror.
   const headers = new Headers(init?.headers);
   headers.delete('Authorization');
-  if (!["GET", "HEAD"].includes((init?.method || "GET").toUpperCase())) headers.set("x-d07-csrf", await d07GetCsrf());
+  if (!["GET", "HEAD"].includes((init?.method || "GET").toUpperCase())) headers.set("x-d07-csrf", await getD07Csrf());
   // 账本页切换到钱包/明细页时，旧页面的卸载清理可能会先移除 sessionStorage。
   // 因此优先使用 URL 中显式携带的 viewAs，确保 /wallet?viewAs=... 请求仍以被查看成员身份读取；
   // 服务端会再次校验真实管理员角色和目标用户，前端参数不能提升权限。
@@ -270,6 +256,9 @@ const trpcClient = trpc.createClient({
           || op.path === "ledger.t0CreatePayoutLog"
           || op.path === "ledger.t0UpdatePayoutLog"
           || op.path === "ledger.t0DeletePayoutLog"
+          // 宠物档案/相册照片是 base64 大字段；走 batch 会被拼进 GET 查询串，
+          // iOS WebView 在第二张较大图片时会报 “The string did not match the expected pattern”。
+          || op.path === "wangka.pets.uploadPhoto"
           || op.path === "yabanCustomer.uploadMedia"
           || op.path === "ledger.getStockTagPortfolio"
           || op.path === "ledger.getStockTagPublicPortfolio"

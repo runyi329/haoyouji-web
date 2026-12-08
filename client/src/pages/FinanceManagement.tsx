@@ -1436,7 +1436,7 @@ const emptyForm = {
   status: 'active',
   collateralCoin: 'BTC' as CoinType,
   collateralQty: '',
-  collateralAssets: [] as { coin: string; qty: string }[],
+  collateralAssets: [] as { coin: string; qty: string; note?: string; source?: string }[],
   lentOutAssets: [] as { coin: string; qty: string }[],
   financeType: '保本分成' as '保本分成' | '自负盈亏',
   showProfitShare: true,
@@ -2817,6 +2817,11 @@ export default function FinanceManagement({ ledgerIdProp, hideHeader }: FinanceM
                     <Plus className="w-3.5 h-3.5" /> 添加担保物
                   </button>
                 </div>
+                {ledgerId === 52 && (
+                  <div className="text-[11px] text-amber-600 mb-2">
+                    带“钱包冻结”标记的条目，保存时会同步冻结/解冻对应钱包资产；新增的普通担保物不会动用钱包。
+                  </div>
+                )}
                 {formData.collateralAssets.length === 0 && (
                   <div className="text-xs text-gray-400 py-2 text-center border border-dashed border-gray-200 rounded-xl">暂无担保物，点击上方添加</div>
                 )}
@@ -2825,7 +2830,14 @@ export default function FinanceManagement({ ledgerIdProp, hideHeader }: FinanceM
                     <div key={idx} className="rounded-xl border border-gray-200 overflow-hidden">
                       <div className="px-4 pt-3 pb-2">
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs text-gray-400">担保币种 #{idx + 1}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-gray-400">担保币种 #{idx + 1}</span>
+                            {(item.source === 'wallet' || item.note?.startsWith('钱包担保冻结')) && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-medium border border-amber-200">
+                                钱包冻结
+                              </span>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => setFormData(d => ({ ...d, collateralAssets: d.collateralAssets.filter((_, i) => i !== idx) }))}

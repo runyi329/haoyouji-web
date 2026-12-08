@@ -36,7 +36,7 @@ export function WalletDigitalAssetList({ assets, usdtCnyRate, mask = value => va
           <div className="min-w-0 truncate text-sm font-semibold leading-5" style={{ color: COLORS.white }}>{assetCode}</div>
           <div className="shrink-0 text-right text-xl font-bold leading-5 tabular-nums" style={{ color: COLORS.white }}>{mask(formatDigitalAssetAmount(assetCode, amount))}</div>
           <div className="min-w-0 truncate text-[10px] leading-4 tabular-nums" style={{ color: COLORS.whiteDim }}>可用 {availableAmount === null ? "—" : mask(formatDigitalAssetAmount(assetCode, availableAmount))}</div>
-          <div className="shrink-0 text-right text-[11px] leading-4 tabular-nums" style={{ color: COLORS.whiteDim }}>{hasMarketPrice ? (isUsdtAsset ? `≈ ¥${mask(valueCny.toLocaleString("zh-CN", { maximumFractionDigits: 2 }))}` : `≈ ${mask(valueUsdt.toLocaleString("zh-CN", { maximumFractionDigits: 2 }))} u`) : "行情加载中"}</div>
+          <div className="shrink-0 text-right text-[11px] leading-4 tabular-nums" style={{ color: COLORS.whiteDim }}>{hasMarketPrice ? (isUsdtAsset ? `≈ ¥${mask(valueCny.toLocaleString("zh-CN", { maximumFractionDigits: 2 }))}` : `≈ ${mask(valueUsdt.toLocaleString("zh-CN", { maximumFractionDigits: 2 }))} u`) : "—"}</div>
           <div className="min-w-0 truncate text-[10px] leading-4 tabular-nums" style={{ color: hasCollateral ? COLORS.goldLight : COLORS.whiteDim }}>担保 {frozenAmount === null ? "—" : mask(formatDigitalAssetAmount(assetCode, frozenAmount))}</div>
           {!isUsdtAsset && <div className="shrink-0 text-right text-[11px] leading-4 tabular-nums" style={{ color: COLORS.whiteDim }}>{hasMarketPrice ? `≈ ${mask(valueCny.toLocaleString("zh-CN", { maximumFractionDigits: 2 }))}元` : "—"}</div>}
         </div>

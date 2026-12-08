@@ -117,4 +117,11 @@ describe("Miban NavBar identity switch removal", () => {
     expect(importsNavBar).toBe(true);
     expect(mibanAppSource).toContain("<NavBar>");
   });
+
+  it("returns to the login page after logout instead of staying on the miban home", () => {
+    expect(navBarSource).toContain('window.location.replace("/login?switch=1")');
+    expect(navBarSource).toContain("utils.auth.me.setData(undefined, null)");
+    expect(navBarSource).not.toContain('window.location.href = compact ? "/login" : "/p/proj_hzxm2t/"');
+    expect(navBarSource).not.toContain('window.location.href = "/p/proj_hzxm2t/"');
+  });
 });

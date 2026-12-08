@@ -1,4 +1,5 @@
 import { getDb, getDbConnection } from "./db";
+import { backfillCommerceOrders, ensureCommerceOrderInfrastructure } from "./commerce-orders";
 
 /**
  * 数据库初始化模块
@@ -109,6 +110,19 @@ export async function initDatabase() {
     if (dbConn) {
       await ensureOpinionBookColumns(dbConn);
       await ensureMibanSupplierTables(dbConn);
+      try {
+        await ensureCommerceOrderInfrastructure(dbConn);
+        console.log("[DB Init] ✅ commerce order center ready; legacy backfill running in background");
+        void backfillCommerceOrders()
+          .then((backfilled) => {
+            console.log(`[DB Init] ✅ commerce legacy backfill done (miban +${backfilled.miban}, wangka +${backfilled.wangka})`);
+          })
+          .catch((error) => {
+            console.warn("[DB Init] ⚠️ commerce legacy backfill skipped:", error instanceof Error ? error.message : error);
+          });
+      } catch (error) {
+        console.warn("[DB Init] ⚠️ commerce order center init skipped:", error instanceof Error ? error.message : error);
+      }
     }
 
     // ─── 抽奖模块：确保四张表存在 ────────────────────────────────────────────

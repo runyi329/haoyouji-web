@@ -61,6 +61,7 @@ type Props = {
   hideValuationSummary?: boolean;
   onPreviewDownsideChange?: (lotId: number, rule: StockLotDownsideRuleSaveDraft) => Promise<void> | void;
   previewDownsideRule?: StockLotDownsideRuleView | null;
+  labelledBy?: string;
 };
 
 /** Calendar validation, without Date's silent rollover of dates such as February 30. */
@@ -134,7 +135,7 @@ export function stockTagDownsideAutoStatus(rule: StockLotDownsideRuleView | null
 }
 
 /** Only the owner's active right tab mounts this hook tree. No original-order mutation here. */
-export function StockTagDownsideRulePanel({ categoryId, order, canEdit, readOnlyPreview = false, isViewingAs = false, onClose, onPendingChange, onPreviewDownsideChange, previewDownsideRule, currentMarketPrice, currentCountedPrice, hideValuationSummary = false }: Props) {
+export function StockTagDownsideRulePanel({ categoryId, order, canEdit, readOnlyPreview = false, isViewingAs = false, onClose, onPendingChange, onPreviewDownsideChange, previewDownsideRule, currentMarketPrice, currentCountedPrice, hideValuationSummary = false, labelledBy }: Props) {
   const utils = trpc.useUtils();
   const localPreview = readOnlyPreview || import.meta.env.DEV;
   const canPreviewSave = localPreview && !!onPreviewDownsideChange && !isViewingAs && canEdit;
@@ -247,7 +248,7 @@ export function StockTagDownsideRulePanel({ categoryId, order, canEdit, readOnly
     try { return stockLotDownsideAutoThreshold(order.executionPrice, Number(autoDrop)); } catch { return null; }
   })();
   if (!canEdit || isViewingAs) return null;
-  return <div role="tabpanel" id="stock-buy-downside-panel" aria-labelledby="stock-buy-downside-tab" className="space-y-3">
+  return <div role="tabpanel" id="stock-buy-downside-panel" aria-labelledby={labelledBy ?? "stock-buy-downside-tab"} className="space-y-3">
     {!hideValuationSummary && <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#FFF5F5] px-3 py-2 text-xs">
       <div><div className="text-[11px] text-gray-500">实际当前价 · {currency}</div><div className="mt-1 font-semibold">{quote(actualPrice)}</div></div>
       <div><div className="text-[11px] text-gray-500">当前计入价 · {currency}</div><div className="mt-1 font-semibold text-[#C62828]">{quote(countedPrice)}</div></div>

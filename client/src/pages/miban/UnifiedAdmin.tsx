@@ -1,7 +1,7 @@
 import { D26_TEXT_IMPORT_GUIDANCE } from "@shared/miban-architecture-d26-export";
 import { MibanImage } from "./MibanImage";
 // @ts-nocheck
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { mtrpc, cosImg } from "./mibanTrpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import InventoryPanel from "./InventoryPanel";
 import ProductManagementPanel from "./ProductManagementPanel";
-import SupplierAdminPanel from "./SupplierAdminPanel";
+import StoreDirectoryPanel from "./StoreDirectoryPanel";
 import FulfillmentPanel from "./FulfillmentPanel";
 import MibanAftersalePanel from "./MibanAftersalePanel";
 import { D05ProblemsPanel } from "./miban-architecture-d05-problems";
@@ -24,11 +24,12 @@ import MibanOperationsHealthPanel from "./MibanOperationsHealthPanel";
 import MibanArchitectureD34Panel from "./mibanArchitecture-d34-Panel";
 import MibanArchitectureD22Panel from "./miban-architecture-d22-panel";
 import MibanArchitectureD08ReleasePanel from "./miban-architecture-d08-release-panel";
+import { CommerceOrdersPanel } from "./CommerceOrdersPanel";
 import { MibanArchitectureD04ReceiptExtension } from "./MibanArchitectureD04Receipt";
 import type { MibanHealthNavigation } from "@shared/miban-operations-health";
 import { MibanOperationFocusNotice, resolveMibanOperationFocus, type MibanOperationFocus } from "./mibanOperationFocus";
 import type { MibanOperationLink } from "@shared/miban-operations";
-import { fulfillmentCandidateFromOrder, type FulfillmentCandidate } from "./fulfillmentModel";
+import { fulfillmentCandidateFromOrder } from "./fulfillmentModel";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { formatMibanPaymentSummary, getMibanOrderWalletPaymentSummary } from "@shared/miban-wallet-payment";
 import { MibanOrderInvoiceDetails } from "./MibanOrderInvoiceDetails";
@@ -64,7 +65,6 @@ import {
   AlertCircle,
   ChevronUp,
   Check,
-  Upload,
 } from "lucide-react";
 
 const AdminFulfillmentCenter = lazy(() => import("./AdminFulfillmentCenter"));
@@ -272,6 +272,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [searchText, setSearchText] = useState<string>("");
   const [showAdvFilter, setShowAdvFilter] = useState(false);
+  const [showOrderTools, setShowOrderTools] = useState(false);
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterRice, setFilterRice] = useState(""); // 按商品（米种名）筛选
@@ -510,74 +511,17 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
   const countPending = matchingOrders.filter(
     (o: any) => o.status === "pending"
   ).length;
-  const countConfirmed = matchingOrders.filter(
-    (o: any) => o.status === "confirmed"
-  ).length;
-  const countPacking = matchingOrders.filter(
-    (o: any) => o.status === "packing"
-  ).length;
-  const countShipped = matchingOrders.filter(
-    (o: any) => o.status === "shipped"
-  ).length;
-  const countDelivered = matchingOrders.filter(
-    (o: any) => o.status === "delivered"
-  ).length;
-  const countCancelled = matchingOrders.filter(
-    (o: any) => o.status === "cancelled"
-  ).length;
-  const totalRevenue = matchingOrders
-    .filter((o: any) => o.status !== "cancelled")
-    .reduce((s: number, o: any) => s + Number(o.totalPrice ?? 0), 0);
 
   const stats = [
     {
       key: "all",
-      label: "全部",
+      label: "全部订单",
       count: total,
-      color: "#FF6900",
-      bg: "#fff5ee",
     },
     {
       key: "pending",
       label: "待处理",
       count: countPending,
-      color: "#FF6900",
-      bg: "#fff5ee",
-    },
-    {
-      key: "confirmed",
-      label: "已确认",
-      count: countConfirmed,
-      color: "#FF6900",
-      bg: "#fff5ee",
-    },
-    {
-      key: "packing",
-      label: "打包中",
-      count: countPacking,
-      color: "#FF6900",
-      bg: "#fff5ee",
-    },
-    {
-      key: "shipped",
-      label: "已发货",
-      count: countShipped,
-      color: "#FF6900",
-      bg: "#fff5ee",
-    },
-    {
-      key: "delivered",
-      label: "已确认收货",
-      count: countDelivered,
-      color: "#6b7280",
-      bg: "#f5f5f5",
-    },
-    {
-      key: "cancelled",
-      label: "已取消",
-      count: countCancelled,
-      color: "#6b7280",
-      bg: "#f5f5f5",
     },
   ];
 
@@ -585,11 +529,6 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     filterStatus === "all"
       ? matchingOrders
       : matchingOrders.filter((o: any) => o.status === filterStatus);
-
-  const fulfillmentScope = JSON.stringify([filterStatus, searchText, filterStartDate, filterEndDate, filterRice, filterMinPrice, filterMaxPrice, filterUser]);
-  const fulfillmentCandidates: FulfillmentCandidate[] = filteredOrders
-    .map((order: unknown) => fulfillmentCandidateFromOrder(order))
-    .filter((order: FulfillmentCandidate | null): order is FulfillmentCandidate => order !== null);
 
   const hasAdvFilter = !!(
     filterStartDate ||
@@ -599,66 +538,36 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     filterMaxPrice ||
     filterUser
   );
+  const orderToolsOpen = showOrderTools || batchMode;
 
   return (
     <div className="min-w-0 space-y-2">
       <MibanOperationFocusNotice orderId={focusedOrderId} onClear={onClearFocus} />
-      <div id="admin-fulfillment" className="min-w-0"><FulfillmentPanel
-        key={fulfillmentScope}
-        orders={fulfillmentCandidates}
-        scopeKey={fulfillmentScope}
-        onChanged={() => void refetch()}
-      /></div>
-      {/* 统计栏 - 紧凑单行 */}
-      <div className="bg-white rounded-xl px-3 py-2 shadow-sm border border-gray-100">
-        {/* 总金额小行 */}
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] text-gray-400">总金额（不含取消）</span>
-          <span className="text-[13px] font-bold" style={{ color: "#FF6900" }}>
-            ¥{totalRevenue.toFixed(2)}
-          </span>
-        </div>
-        {/* 状态按鈕单行横排 */}
-        <div
-          className="flex gap-1 overflow-x-auto pb-0.5"
-          style={{ scrollbarWidth: "none" }}
-        >
-          {stats.map(s => (
+      <div className="grid grid-cols-2 gap-2">
+        {stats.map(s => {
+          const selected = filterStatus === s.key;
+          return (
             <button
               key={s.key}
               onClick={() => setFilterStatus(s.key)}
-              className="flex-shrink-0 rounded-lg px-2 py-1 text-center transition-all"
-              style={{
-                background: filterStatus === s.key ? s.color : s.bg,
-                border: `1px solid ${filterStatus === s.key ? s.color : "transparent"}`,
-                minWidth: "44px",
-              }}
+              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 shadow-sm transition-all ${
+                selected
+                  ? "border-orange-300 bg-orange-50"
+                  : "border-gray-100 bg-white"
+              }`}
             >
-              <p
-                className="text-[13px] font-bold leading-tight"
-                style={{ color: filterStatus === s.key ? "#fff" : s.color }}
-              >
+              <span className="text-[12px] text-gray-500">{s.label}</span>
+              <span className="text-[18px] font-bold leading-none text-orange-500">
                 {s.count}
-              </p>
-              <p
-                className="text-[9px]"
-                style={{
-                  color:
-                    filterStatus === s.key
-                      ? "rgba(255,255,255,0.85)"
-                      : "#9ca3af",
-                }}
-              >
-                {s.label}
-              </p>
+              </span>
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
-      {/* 搜索框 + 高级筛选 + 导出 + 批量 */}
-      <div className="flex min-w-0 flex-wrap gap-2 items-center">
-        <div className="relative min-w-0 flex-1 basis-full">
+      {/* 搜索框 + 更多订单工具 */}
+      <div className="flex min-w-0 gap-2 items-center">
+        <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-300 pointer-events-none" />
           <input
             value={searchText}
@@ -675,6 +584,36 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
             </button>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (orderToolsOpen) {
+              setShowOrderTools(false);
+              setBatchMode(false);
+              setSelectedIds(new Set());
+              setShowAdvFilter(false);
+            } else {
+              setShowOrderTools(true);
+            }
+          }}
+          className="relative flex-shrink-0 rounded-xl border px-3 py-2.5 text-[12px] font-medium transition-colors"
+          style={{
+            background: orderToolsOpen ? "#FF6900" : "#fff",
+            color: orderToolsOpen ? "#fff" : "#6b7280",
+            borderColor: orderToolsOpen ? "#FF6900" : "#e5e7eb",
+          }}
+        >
+          {orderToolsOpen ? "收起" : "更多"}
+          {hasAdvFilter ? (
+            <span
+              className="absolute -right-1 -top-1 h-2 w-2 rounded-full"
+              style={{ background: "#FF6900", border: "2px solid #fff" }}
+            />
+          ) : null}
+        </button>
+      </div>
+      {orderToolsOpen ? (
+        <div className="flex min-w-0 flex-wrap gap-2 items-center">
         {/* 高级筛选按鈕 */}
         <button
           onClick={() => setShowAdvFilter(v => !v)}
@@ -707,14 +646,6 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
           title="机器物流固定CSV，不用于表格软件往返；编辑回传请用履约中心的文本XLSX">
           机器物流CSV
         </button>
-        {/* 上传快递单号按鈕 */}
-        <button
-          onClick={() => document.getElementById("admin-fulfillment")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-          className="flex-shrink-0 p-2.5 rounded-xl border border-gray-200 bg-white text-gray-500 hover:border-orange-300 hover:text-orange-500 transition-colors"
-          title="上传快递单号"
-        >
-          <Upload className="w-3.5 h-3.5" />
-        </button>
         <button
           onClick={() => {
             setBatchMode(v => !v);
@@ -729,9 +660,10 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
         >
           {batchMode ? "退出" : "批量"}
         </button>
-      </div>
+        </div>
+      ) : null}
       {/* 高级筛选展开面板 */}
-      {showAdvFilter && (
+      {orderToolsOpen && showAdvFilter && (
         <div className="bg-white rounded-xl border border-orange-100 px-3 py-3 space-y-3">
           {/* 标题行 */}
           <div className="flex items-center justify-between">
@@ -2530,42 +2462,47 @@ function WarehousePanel() {
 }
 
 // ─── 用户管理 ─────────────────────────────────────────────────────────────────
-const ROLE_LABELS: Record<string, string> = {
-  baby: "顾客",
-  parent: "米商/经销商",
-};
-const ROLE_COLORS: Record<string, string> = {
-  baby: "bg-gray-100 text-gray-500",
-  parent: "bg-blue-50 text-blue-600",
-};
+function formatUserAmount(value: unknown) {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount)
+    ? amount.toLocaleString("zh-CN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    : "0.00";
+}
 
-// 米伴职级体系
-const RANK_LEVELS = [
-  { index: 1, name: "米农", color: "bg-gray-100 text-gray-500" },
-  { index: 2, name: "米商", color: "bg-blue-50 text-blue-600" },
-  { index: 3, name: "米行", color: "bg-purple-50 text-purple-600" },
-  { index: 4, name: "米庄", color: "bg-orange-50 text-orange-600" },
-  { index: 5, name: "米王", color: "bg-yellow-50 text-yellow-600" },
-];
-function getRankInfo(rankIndex: number) {
-  return RANK_LEVELS.find(r => r.index === rankIndex) ?? RANK_LEVELS[0];
+function UserAvatar({ user }: { user: any }) {
+  const [failed, setFailed] = useState(false);
+  const src = String(user.avatar ?? "").trim();
+  const displayName = String(user.name ?? user.username ?? "用").trim() || "用";
+  const initial = displayName.slice(0, 1) || "用";
+  return (
+    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full bg-[#FFF1E5] text-[#B54708]">
+      {src && !failed ? (
+        <MibanImage
+          variant="thumbnail"
+          src={src}
+          alt={`${displayName}头像`}
+          className="h-full w-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center text-[17px] font-bold">
+          {initial}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function UsersPanel() {
-  const utils = mtrpc.useUtils();
   const [, setLocation] = useLocation();
   const { data: users, isLoading } = mtrpc.adminUser.list.useQuery();
-  const setRankMutation = mtrpc.adminUser.setRank.useMutation({
-    onSuccess: () => {
-      utils.adminUser.list.invalidate();
-      toast.success("职级已更新");
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<
-    "createdAt" | "usdtBalance" | "cnyBalance" | "orderCount" | "inviteCount"
-  >("createdAt");
+    "createdAt" | "usdtBalance" | "orderCount" | "orderAmount"
+  >("orderCount");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
 
   const handleSort = (key: typeof sortBy) => {
@@ -2584,25 +2521,33 @@ function UsersPanel() {
         (u.username ?? "").includes(search)
     )
     .sort((a: any, b: any) => {
-      let av = 0,
-        bv = 0;
-      if (sortBy === "usdtBalance") {
-        av = a.usdtBalance ?? parseFloat(a.balance ?? "0");
-        bv = b.usdtBalance ?? parseFloat(b.balance ?? "0");
-      } else if (sortBy === "cnyBalance") {
-        av = a.cnyBalance ?? 0;
-        bv = b.cnyBalance ?? 0;
-      } else if (sortBy === "orderCount") {
-        av = a.orderCount ?? 0;
-        bv = b.orderCount ?? 0;
-      } else if (sortBy === "inviteCount") {
-        av = a.inviteCount ?? 0;
-        bv = b.inviteCount ?? 0;
-      } else {
-        av = new Date(a.createdAt ?? 0).getTime();
-        bv = new Date(b.createdAt ?? 0).getTime();
+      const direction = sortDir === "desc" ? 1 : -1;
+      const createdAt = (user: any) => new Date(user.createdAt ?? 0).getTime();
+      const lastOrderAt = (user: any) => {
+        const value = new Date(user.lastOrderAt ?? 0).getTime();
+        return Number.isFinite(value) ? value : 0;
+      };
+      if (sortBy === "orderCount") {
+        const countDiff =
+          Number(b.orderCount ?? 0) - Number(a.orderCount ?? 0);
+        if (countDiff !== 0) return countDiff * direction;
+        const recencyDiff = lastOrderAt(b) - lastOrderAt(a);
+        if (recencyDiff !== 0) return recencyDiff * direction;
+        return (createdAt(b) - createdAt(a)) * direction;
       }
-      return sortDir === "desc" ? bv - av : av - bv;
+      let av = 0;
+      let bv = 0;
+      if (sortBy === "usdtBalance") {
+        av = Number(a.usdtBalance ?? a.balance ?? 0);
+        bv = Number(b.usdtBalance ?? b.balance ?? 0);
+      } else if (sortBy === "orderAmount") {
+        av = Number(a.orderAmount ?? 0);
+        bv = Number(b.orderAmount ?? 0);
+      } else {
+        av = createdAt(a);
+        bv = createdAt(b);
+      }
+      return (bv - av) * direction;
     });
 
   return (
@@ -2612,32 +2557,33 @@ function UsersPanel() {
           placeholder="搜索昵称或用户名…"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          className="flex-1 text-[13px] border border-gray-200 rounded-xl px-4 py-2.5 bg-white focus:outline-none focus:border-orange-300"
+          className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-[13px] focus:border-orange-300 focus:outline-none"
         />
         <button
+          type="button"
           onClick={() => setLocation("/admin/wallet-adjust?from=miban")}
-          className="flex-shrink-0 text-[12px] font-medium px-3 py-2.5 rounded-xl bg-orange-50 text-orange-500 border border-orange-200 hover:bg-orange-100 transition-colors"
+          className="flex-shrink-0 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2.5 text-[12px] font-medium text-orange-500 transition-colors hover:bg-orange-100"
         >
           调账
         </button>
       </div>
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-[11px] text-gray-400">排序：</span>
         {(
           [
             { key: "createdAt", label: "注册时间" },
-            { key: "usdtBalance", label: "USDT" },
-            { key: "cnyBalance", label: "人民币" },
+            { key: "usdtBalance", label: "钱包" },
             { key: "orderCount", label: "订单数" },
-            { key: "inviteCount", label: "推荐数" },
+            { key: "orderAmount", label: "订单金额" },
           ] as const
         ).map(({ key, label }) => (
           <button
+            type="button"
             key={key}
             onClick={() => handleSort(key)}
-            className={`text-[11px] px-2.5 py-1 rounded-lg border transition-colors ${
+            className={`rounded-lg border px-2.5 py-1 text-[11px] transition-colors ${
               sortBy === key
-                ? "border-orange-400 text-orange-500 bg-orange-50 font-medium"
+                ? "border-orange-400 bg-orange-50 font-medium text-orange-500"
                 : "border-gray-200 text-gray-400 hover:border-orange-300 hover:text-orange-400"
             }`}
           >
@@ -2650,91 +2596,76 @@ function UsersPanel() {
         </span>
       </div>
       {isLoading ? (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 rounded-xl" />
+            <Skeleton key={i} className="h-[132px] rounded-2xl" />
           ))}
         </div>
       ) : !filtered.length ? (
-        <div className="text-center py-12 text-gray-300 text-[13px]">
+        <div className="py-12 text-center text-[13px] text-gray-300">
           暂无用户
         </div>
       ) : (
-        <div className="space-y-2">
-          {filtered.map((u: any) => (
-            <div
-              key={u.id}
-              className="bg-white border border-gray-100 rounded-2xl px-4 py-3 shadow-sm"
-            >
-              <div className="flex items-center gap-3 mb-2">
-                <div
-                  className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 text-white text-sm font-bold"
-                  style={{ background: "#FF6900" }}
-                >
-                  {(u.name ?? "用").slice(0, 1)}
+        <div className="space-y-3">
+          {filtered.map((u: any) => {
+            const displayName = String(u.name ?? "匿名用户");
+            const username = String(u.username ?? "").trim();
+            const usdtBalance = Number(u.usdtBalance ?? u.balance ?? 0);
+            const cnyBalance = Number(u.cnyBalance ?? 0);
+            return (
+              <div
+                key={u.id}
+                className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+              >
+                <div className="flex items-start gap-3 px-4 pt-4">
+                  <UserAvatar user={u} />
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <p className="truncate text-[15px] font-bold text-gray-900">
+                      {displayName}
+                    </p>
+                    <p className="mt-1 truncate text-[11px] text-gray-400">
+                      {username ? `@${username}` : "未设置账号"}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-[10px] text-gray-400">钱包余额</p>
+                    <p className="mt-1 whitespace-nowrap text-[13px] font-bold text-orange-500">
+                      {formatUserAmount(usdtBalance)}
+                      <span className="ml-1 text-[9px] font-medium text-gray-400">
+                        USDT
+                      </span>
+                    </p>
+                    <p className="mt-0.5 whitespace-nowrap text-[12px] font-semibold text-gray-800">
+                      ¥{formatUserAmount(cnyBalance)}
+                      <span className="ml-1 text-[9px] font-medium text-gray-400">
+                        CNY
+                      </span>
+                    </p>
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-bold text-black truncate">
-                    {u.name ?? "匿名用户"}
-                  </p>
-                  <p className="text-[11px] text-gray-400 truncate">
-                    @{u.username}
-                  </p>
+                <div className="mt-3 grid grid-cols-2 divide-x divide-gray-100 border-t border-gray-50 px-4 py-3">
+                  <div className="pr-3">
+                    <p className="text-[10px] text-gray-400">订单数量</p>
+                    <p className="mt-1 text-[16px] font-bold text-gray-900">
+                      {Number(u.orderCount ?? 0)}
+                      <span className="ml-1 text-[10px] font-normal text-gray-400">
+                        笔
+                      </span>
+                    </p>
+                  </div>
+                  <div className="pl-3">
+                    <p className="text-[10px] text-gray-400">订单金额</p>
+                    <p className="mt-1 truncate text-[16px] font-bold text-gray-900">
+                      <span className="mr-0.5 text-[11px] font-semibold text-gray-400">
+                        ¥
+                      </span>
+                      {formatUserAmount(u.orderAmount)}
+                    </p>
+                  </div>
                 </div>
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${getRankInfo(u.mibanRankIndex ?? 1).color}`}
-                >
-                  {getRankInfo(u.mibanRankIndex ?? 1).name}
-                </span>
               </div>
-              <div className="flex items-center gap-3 mb-2 flex-wrap">
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-gray-400">USDT</span>
-                  <span className="text-[12px] font-bold text-orange-500">
-                    {(u.usdtBalance ?? parseFloat(u.balance ?? "0")).toFixed(2)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-gray-400">人民币</span>
-                  <span className="text-[12px] font-bold text-green-600">
-                    ¥{(u.cnyBalance ?? 0).toFixed(2)}
-                  </span>
-                </div>
-                <span className="text-[11px] text-gray-300 ml-auto">
-                  积分 {u.points ?? 0}
-                </span>
-              </div>
-              {/* 职级设置（点击同步更新权限：米农=顾客，米商及以上=经销商） */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] text-gray-400">职级：</span>
-                {RANK_LEVELS.map(rank => (
-                  <button
-                    key={rank.index}
-                    disabled={
-                      (u.mibanRankIndex ?? 1) === rank.index ||
-                      setRankMutation.isPending
-                    }
-                    onClick={() =>
-                      setRankMutation.mutate({
-                        userId: u.id,
-                        rankIndex: rank.index,
-                      })
-                    }
-                    className={`text-[11px] px-2 py-0.5 rounded-lg border transition-colors ${
-                      (u.mibanRankIndex ?? 1) === rank.index
-                        ? `${rank.color} border-transparent font-medium`
-                        : "border-gray-200 text-gray-400 hover:border-orange-300 hover:text-orange-500 cursor-pointer"
-                    }`}
-                  >
-                    {rank.name}
-                  </button>
-                ))}
-                <span className="ml-auto text-[11px] text-gray-300">
-                  订单 {u.orderCount ?? 0} | 推荐 {u.inviteCount} 人
-                </span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -5379,11 +5310,50 @@ function TeamOrdersPanel() {
   );
 }
 
+function StoreManagementWorkspace() {
+  const [view, setView] = useState<"profile" | "orders">("orders");
+  const [orderStoreKey, setOrderStoreKey] = useState("all");
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2 rounded-xl bg-gray-100 p-1">
+        {([
+          ["orders", "门店订单"],
+          ["profile", "门店资料"],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => {
+              if (key === "orders") setOrderStoreKey("all");
+              setView(key);
+            }}
+            className={`min-h-9 flex-1 rounded-lg text-[12px] font-semibold transition-colors ${view === key ? "bg-white text-[#FF6900] shadow-sm" : "text-gray-500"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {view === "profile" ? (
+        <StoreDirectoryPanel onOpenOrders={(storeKey) => { setOrderStoreKey(storeKey); setView("orders"); }} />
+      ) : (
+        <CommerceOrdersPanel key={orderStoreKey} initialStoreKey={orderStoreKey} />
+      )}
+    </div>
+  );
+}
+
 export default function UnifiedAdmin() {
   const { user, isAuthenticated, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const search = useSearch();
-  const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  // 商品管理子面板也会读取 auth.me。共享查询在子面板挂载时可能背景刷新，
+  // 若这里把 isFetching 当成整页加载条件，会反复卸载/重挂子面板形成死循环。
+  // 仅首次没有身份数据时占满页面，已有身份的后台刷新交给各面板自己的 ready 状态。
+  const identity = trpc.auth.me.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+  });
   const validIdentity = identity.isSuccess && !!identity.data?.id && !identity.error;
   const authErrorCode = (identity.error as any)?.data?.code;
   const authErrorMessage = String(identity.error?.message || "");
@@ -5399,15 +5369,15 @@ export default function UnifiedAdmin() {
     } catch {
       // 旧 Cookie 已失效时退出接口仍会清理浏览器 Cookie；失败也继续回登录页。
     }
-    setLocation("/login");
+    // 整页跳转并带 switch=1，避免登录页按残留 Cookie 自动跳回后台。
+    window.location.replace("/login?switch=1");
   }
   // D07 上线后旧版无版本 JWT 会被服务端拒绝。不要让缓存的登录态继续渲染半截后台，
   // 检测到 401 时清理失效 Cookie 并回到登录页；其他错误保留重试入口。
   useEffect(() => {
     if (identity.isError && sessionInvalid) void relogin();
   }, [identity.isError, sessionInvalid]);
-  const supplierAccess = trpc.supplier.access.useQuery(undefined, { enabled: validIdentity, retry: false, refetchOnWindowFocus: false });
-  const isSupplierAdmin = validIdentity && !supplierAccess.error && supplierAccess.data?.isAdmin === true;
+  const isSupplierAdmin = validIdentity && user?.role === "super_admin";
   const username = ((user as any)?.username as string) ?? "";
   const mibanRole = ((user as any)?.mibanRole as string) ?? "baby";
   const isMibanAdmin = username === "jiang";
@@ -5417,39 +5387,48 @@ export default function UnifiedAdmin() {
   const [benefitsLocked, setBenefitsLocked] = useState(false);
   const [operationFocus, setOperationFocus] = useState<(MibanOperationFocus & { actorId: number }) | null>(null);
   const focusedOperation = validIdentity && operationFocus?.actorId === identity.data?.id ? operationFocus : null;
-  // Supplier capability must never grant access to unrelated legacy administration.
+  // 门店资料只由平台超级管理员维护，米伴内不再保留供货商登录身份。
+  // 待结算、售后、商家应结、统一待办、站内通知、历史证据核对、运营健康、
+  // 迁移与发布闸门、账户逐币核对暂不展示；代码保留，需要时恢复对应标签即可。
   const adminTabs: Array<{ key: AdminTabKey; label: string }> = isMibanAdmin
     ? [
         { key: "orders", label: "订单管理" },
-        { key: "pending", label: "待结算" },
-        ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
+        ...(isSupplierAdmin ? [{ key: "suppliers" as const, label: "门店管理" }] : []),
         { key: "products", label: "商品管理" },
         { key: "users", label: "用户管理" },
-        ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "优惠设置" }] : []),
+        ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "活动管理" }] : []),
         { key: "teamManage", label: "团队管理" },
-        ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }, { key: "suppliers" as const, label: "供货商管理" }] : []),
+        ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }] : []),
       ]
     : [
         ...(isAftersaleAdmin ? [{ key: "orders" as const, label: "订单管理" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
-        ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "优惠设置" }] : []),
+        ...(isSupplierAdmin ? [{ key: "suppliers" as const, label: "门店管理" }] : []),
+        ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "活动管理" }] : []),
         ...(isMibanAgent ? [
           { key: "team" as const, label: "团队业绩" },
           { key: "teamOrders" as const, label: "团队订单" },
           { key: "commission" as const, label: "我的佣金" },
           { key: "referrals" as const, label: "我的推荐" },
         ] : []),
-        ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }, { key: "suppliers" as const, label: "供货商管理" }] : []),
+        ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }] : []),
       ];
   const [requestedTab, setRequestedTab] = useState<string>(() => new URLSearchParams(search).get("tab") ?? "");
   useEffect(() => { setRequestedTab(new URLSearchParams(search).get("tab") ?? ""); }, [search]);
   const normalizedTab = ["rice", "inventory", "limitedProducts"].includes(requestedTab) ? "products" : requestedTab;
-  const activeTab = normalizedTab === "suppliers" ? "suppliers" : adminTabs.find(tab => tab.key === normalizedTab)?.key ?? adminTabs[0]?.key;
+  const activeTab = normalizedTab === "suppliers" && isSupplierAdmin ? "suppliers" : adminTabs.find(tab => tab.key === normalizedTab)?.key ?? adminTabs[0]?.key;
   const isAdmin = isMibanAdmin || isSupplierAdmin || isBenefitsAdmin;
+  useEffect(() => {
+    const raw = new URLSearchParams(search).get("orderId");
+    if (!raw || !validIdentity || !(isMibanAdmin || isAftersaleAdmin)) return;
+    if (!/^[1-9]\d{0,19}$/.test(raw)) return;
+    const numeric = Number(raw);
+    if (!Number.isSafeInteger(numeric)) return;
+    setOperationFocus((current) => (
+      current?.tab === "orders" && current.orderId === numeric && current.actorId === identity.data?.id
+        ? current
+        : { actorId: identity.data!.id, tab: "orders", orderId: numeric, caseId: null }
+    ));
+  }, [search, validIdentity, isMibanAdmin, isAftersaleAdmin, identity.data?.id]);
   function changeTab(tab: AdminTabKey) {
     if (benefitsLocked) { toast.info("请先保存或取消当前优惠设置，再切换管理页面。"); return; }
     setRequestedTab(tab);
@@ -5470,7 +5449,7 @@ export default function UnifiedAdmin() {
     if (link.target === "operations_refund_review") { changeTab("tasks"); return; }
     if (link.target === "merchant_profile") {
       if (!/^[1-9]\d{0,19}$/.test(link.supplierId)) return;
-      changeTab("suppliers"); toast.info(`请在供货商管理中明确核验商家 ID ${link.supplierId}`); return;
+      changeTab("suppliers"); toast.info(`请在门店管理中明确核验商家 ID ${link.supplierId}`); return;
     }
     if (link.target === "admin_order") {
       if (!/^[1-9]\d{0,19}$/.test(link.orderId)) return;
@@ -5481,7 +5460,7 @@ export default function UnifiedAdmin() {
     }
   }
 
-  if (identity.isLoading || identity.isFetching) {
+  if (identity.isLoading) {
     return <div role="status" className="py-12 text-center text-sm text-gray-400">正在读取管理权限…</div>;
   }
   if (!isAuthenticated) {
@@ -5500,11 +5479,8 @@ export default function UnifiedAdmin() {
       </div>
     );
   }
-  if (!isMibanAdmin && !isMibanAgent && supplierAccess.isLoading) {
-    return <div role="status" className="py-12 text-center text-sm text-gray-400">正在读取管理权限…</div>;
-  }
   if (!isMibanAdmin && !isMibanAgent && !isSupplierAdmin && !isBenefitsAdmin) {
-    return <div className="bg-white min-h-screen flex items-center justify-center"><div className="text-center px-6"><ShieldCheck className="w-12 h-12 mx-auto mb-4 text-gray-200" /><p className="text-[14px] text-gray-400 mb-4">{supplierAccess.error ? "供货商管理权限读取失败，请重试" : "此页面仅限管理员或销售团队访问"}</p>{supplierAccess.error && <button type="button" onClick={() => void supplierAccess.refetch()} className="mb-4 block w-full text-sm text-orange-600">重新读取授权</button>}<button onClick={() => setLocation("/p/proj_hzxm2t")} className="text-[13px] font-semibold text-[#FF6900]">返回首页</button></div></div>;
+    return <div className="bg-white min-h-screen flex items-center justify-center"><div className="text-center px-6"><ShieldCheck className="w-12 h-12 mx-auto mb-4 text-gray-200" /><p className="text-[14px] text-gray-400 mb-4">此页面仅限管理员或销售团队访问</p><button onClick={() => setLocation("/p/proj_hzxm2t")} className="text-[13px] font-semibold text-[#FF6900]">返回首页</button></div></div>;
   }
 
   return (
@@ -5515,15 +5491,18 @@ export default function UnifiedAdmin() {
           <div className="flex-1 min-w-0"><h1 className="text-[17px] font-bold text-black">{isAdmin ? "管理中心" : "销售中心"}</h1><p className="text-[11px] text-gray-400">{isAdmin ? "米伴平台运营管理" : "我的销售数据"}</p></div>
           <span className={`text-[10px] px-2.5 py-1 rounded-full font-semibold flex-shrink-0 ${isAdmin ? "bg-orange-50 text-orange-600" : "bg-blue-50 text-blue-600"}`}>{isAdmin ? "管理员" : "销售"}</span>
         </div>
-        {user?.role === "super_admin" && <Link href="/p/proj_hzxm2t/admin/logistics" className="mb-3 flex min-w-0 items-start gap-2 rounded-xl border border-orange-100 bg-orange-50 px-3 py-2.5 text-xs leading-5 text-orange-700"><Truck className="mt-0.5 h-4 w-4 shrink-0" /><span className="min-w-0 break-words">物流服务状态<span className="block text-[11px] font-normal text-gray-500">查看额度不足与接口反馈；发货仍沿用 Excel 流程</span></span></Link>}
         <div className="flex gap-0 -mx-4 overflow-x-auto scrollbar-none">
-          {adminTabs.map(tab => <button key={tab.key} onClick={() => changeTab(tab.key)} className="flex-shrink-0 px-3 py-2.5 text-[11px] font-semibold transition-all border-b-2" style={{ color: activeTab === tab.key ? "#FF6900" : "#888", borderBottomColor: activeTab === tab.key ? "#FF6900" : "transparent" }}>{tab.label}</button>)}
+          {adminTabs.map(tab => (
+            <Fragment key={tab.key}>
+              <button onClick={() => changeTab(tab.key)} className="flex-shrink-0 px-3 py-2.5 text-[11px] font-semibold transition-all border-b-2" style={{ color: activeTab === tab.key ? "#FF6900" : "#888", borderBottomColor: activeTab === tab.key ? "#FF6900" : "transparent" }}>{tab.label}</button>
+              {tab.key === "benefits" && isSupplierAdmin && (
+                <Link href="/p/proj_hzxm2t/admin/logistics" className="flex-shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-[11px] font-semibold text-gray-500 transition-colors active:text-orange-600">物流服务状态</Link>
+              )}
+            </Fragment>
+          ))}
         </div>
       </div>
       <div className="px-4 py-4 pb-24 min-w-0">
-        {requestedTab === "suppliers" && !isSupplierAdmin && supplierAccess.isLoading && <p role="status" className="mb-4 text-xs text-gray-400">正在确认供货商管理权限…</p>}
-        {requestedTab === "suppliers" && supplierAccess.error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-xs text-red-600">供货商管理权限读取失败：{supplierAccess.error.message}</p>}
-        {requestedTab === "suppliers" && !supplierAccess.isLoading && !supplierAccess.error && !isSupplierAdmin && <p role="alert" className="mb-4 rounded-xl bg-orange-50 p-3 text-xs text-orange-700">当前身份没有供货商管理权限，请联系管理员或切换到本人已授权的供货商中心。</p>}
         {activeTab === "fulfillment" && isSupplierAdmin && validIdentity && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载物流中心…</p>}><AdminFulfillmentCenter key={`fulfillment:${identity.data?.id}`} actorId={identity.data!.id} /></Suspense>}
         {activeTab === "orders" && validIdentity && <OrdersPanel key={`orders:${identity.data?.id}:${focusedOperation?.orderId ?? "all"}`} focusedOrderId={focusedOperation?.tab === "orders" ? focusedOperation.orderId : undefined} onClearFocus={() => setOperationFocus(null)} />}
         {activeTab === "pending" && <PendingCommissionsPanel />}
@@ -5543,11 +5522,9 @@ export default function UnifiedAdmin() {
         {activeTab === "products" && isMibanAdmin && <ProductManagementPanel key={`products:${identity.data?.id ?? "loading"}`} legacyTab={requestedTab} grainProducts={<RicePanel />} grainInventory={<InventoryPanel />} />}
         {activeTab === "warehouse" && <WarehousePanel />}
         {activeTab === "users" && <UsersPanel />}
-        {activeTab === "benefits" && isBenefitsAdmin && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载优惠设置…</p>}><BenefitsAdmin embedded onLockChange={setBenefitsLocked} /></Suspense>}
+        {activeTab === "benefits" && isBenefitsAdmin && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载活动管理…</p>}><BenefitsAdmin embedded onLockChange={setBenefitsLocked} /></Suspense>}
         {activeTab === "teamManage" && <SalesPanel />}
-        {activeTab === "suppliers" && isAftersaleAdmin && <Link href={`/p/proj_hzxm2t/supervision`} className="flex min-h-11 items-center rounded-xl bg-orange-50 p-3 text-sm font-semibold text-orange-600">商家监督案件 · 告知、申诉与独立恢复</Link>}
-        {activeTab === "suppliers" && isSupplierAdmin && <SupplierAdminPanel />}
-        {activeTab === "suppliers" && isAftersaleAdmin && <MibanAdminPhase3Workspace key={`inventory-access:${identity.data?.id}`} actorId={identity.data!.id} ready={validIdentity && !identity.isFetching} mode="inventory" />}
+        {activeTab === "suppliers" && isSupplierAdmin && <StoreManagementWorkspace />}
         {(activeTab === "team" || activeTab === "commission" || activeTab === "referrals") && <AgentTeamPanel />}
         {activeTab === "teamOrders" && <TeamOrdersPanel />}
       </div>

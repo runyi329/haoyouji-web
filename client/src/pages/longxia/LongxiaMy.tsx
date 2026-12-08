@@ -8,6 +8,7 @@
  */
 import { useLocation } from "wouter";
 import { ChevronLeft, LayoutTemplate, Palette, ChevronRight, LogOut, type LucideIcon } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 
 // ─── 龙虾 UI 配色 ──────────────────────────────────────────────
 const C = {
@@ -38,11 +39,15 @@ const MANAGE_ITEMS: ManageItem[] = [
 
 export default function LongxiaMy() {
   const [, navigate] = useLocation();
+  const logout = trpc.auth.logout.useMutation({
+    onSettled: () => {
+      // 整页跳转并带 switch=1，避免登录页按旧 Cookie 自动跳回。
+      window.location.replace("/login?switch=1");
+    },
+  });
 
   async function handleLogout() {
-    const { clearToken } = await import("@/lib/tokenStorage");
-    await clearToken();
-    navigate("/login");
+    logout.mutate();
   }
 
   return (

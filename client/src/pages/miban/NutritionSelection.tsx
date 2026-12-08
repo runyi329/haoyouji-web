@@ -228,7 +228,13 @@ export function NutritionDetail({ params }: { params?: { nutrientKey?: string } 
 
         {nutrient.heroImage && (
           <figure className="nutrition-hero">
-            <img src={nutrient.heroImage} alt={nutrient.heroCaption ?? `${nutrient.title}食材静物`} />
+            <img
+              src={nutrient.heroImage}
+              alt={nutrient.heroCaption ?? `${nutrient.title}食材静物`}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+            />
             {nutrient.heroCaption && <figcaption>{nutrient.heroCaption}</figcaption>}
           </figure>
         )}
@@ -424,6 +430,8 @@ function NutritionProducts({ productKeys, english }: { productKeys: string[]; en
                   skuId={sku.id}
                   imageUrl={product.card.image}
                   size={64}
+                  corner="top-right"
+                  matchAnySku
                 />
               </div>
               <div className="nutrition-product-copy">

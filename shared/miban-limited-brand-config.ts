@@ -150,6 +150,160 @@ export const HEILONGJIANG_THEME = {
   subtle: "#C2A596",
 } as const;
 
+/** 北京精选以宫墙朱红、琉璃金和奶油米白为主，突出全聚德炉火烤鸭。 */
+export const BEIJING_THEME = {
+  primary: "#9A3B26",
+  price: "#A9472E",
+  navy: "#4A1E16",
+  canvas: "#F8F1E6",
+  surface: "#FFFBF4",
+  surfaceMuted: "#F3E7D9",
+  border: "#E8D6C5",
+  text: "#4A1E16",
+  muted: "#806056",
+  subtle: "#B39A8B",
+} as const;
+
+/** 浙江精选用越窑青瓷与鉴湖米白，突出古越龙山绍兴黄酒。 */
+export const ZHEJIANG_THEME = {
+  primary: "#3F6B5A",
+  price: "#8F6A36",
+  navy: "#223D34",
+  canvas: "#F4F1E6",
+  surface: "#FFFDF8",
+  surfaceMuted: "#E9EFE7",
+  border: "#D5E2D9",
+  text: "#223D34",
+  muted: "#66796F",
+  subtle: "#9DADA4",
+} as const;
+
+/** 云南精选用普洱熟茶的深褐与高原暖沙，突出大益普洱。 */
+export const YUNNAN_THEME = {
+  primary: "#5F3526",
+  price: "#8A5435",
+  navy: "#382016",
+  canvas: "#F5EEE2",
+  surface: "#FFFBF5",
+  surfaceMuted: "#F0E5D6",
+  border: "#E5D4C1",
+  text: "#382016",
+  muted: "#7A6253",
+  subtle: "#AE9785",
+} as const;
+
+/** 海南精选用椰林青与椰白，突出春光椰子糖的清甜海风。 */
+export const HAINAN_THEME = {
+  primary: "#1C6E5A",
+  price: "#A9793D",
+  navy: "#103D36",
+  canvas: "#F7F3E8",
+  surface: "#FFFDF8",
+  surfaceMuted: "#EAF1E9",
+  border: "#D6E4DC",
+  text: "#103D36",
+  muted: "#60786F",
+  subtle: "#9AB0A6",
+} as const;
+
+/** 福建精选用闽茶青与红砖暖光，突出八马安溪铁观音与山海物产。 */
+export const FUJIAN_THEME = {
+  primary: "#6F7B45",
+  price: "#8A6A36",
+  navy: "#3F4A2A",
+  canvas: "#F5F1E4",
+  surface: "#FFFDF8",
+  surfaceMuted: "#ECEFE2",
+  border: "#DCE2CE",
+  text: "#3F4A2A",
+  muted: "#6F7A5E",
+  subtle: "#A8B096",
+} as const;
+
+/** 陕西精选用黄土赭色与秦川暖光，突出西凤酒与长安面食。 */
+export const SHAANXI_THEME = {
+  primary: "#A56A2F",
+  price: "#B07836",
+  navy: "#4A2E1B",
+  canvas: "#F7F0E2",
+  surface: "#FFFBF4",
+  surfaceMuted: "#F1E3CE",
+  border: "#E4D1B8",
+  text: "#4A2E1B",
+  muted: "#80654D",
+  subtle: "#B49A7C",
+} as const;
+
+/** 广东精选用荔枝红与骑楼暖光，突出皇上皇广式腊味与早茶点心。 */
+export const GUANGDONG_THEME = {
+  primary: "#B23A4A",
+  price: "#B84955",
+  navy: "#4A1F28",
+  canvas: "#F8F0E8",
+  surface: "#FFFBF7",
+  surfaceMuted: "#F4E3E4",
+  border: "#E8D2D3",
+  text: "#4A1F28",
+  muted: "#85626A",
+  subtle: "#B99AA0",
+} as const;
+
+function mixHex(base: string, overlay: string, ratio: number) {
+  const parse = (hex: string) => {
+    const value = hex.replace("#", "");
+    return [0, 2, 4].map(offset => parseInt(value.slice(offset, offset + 2), 16));
+  };
+  const [br, bg, bb] = parse(base);
+  const [or, og, ob] = parse(overlay);
+  const blend = (a: number, b: number) =>
+    Math.round(a * (1 - ratio) + b * ratio)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${blend(br, or)}${blend(bg, og)}${blend(bb, ob)}`.toUpperCase();
+}
+
+/** 用各省主色从米白画布推导浅底、描边与次级文字，保证频道主题成套且互不雷同。 */
+function makeProvinceTheme(primary: string, navy: string, canvas: string, muted: string) {
+  return {
+    primary,
+    price: primary,
+    navy,
+    canvas,
+    surface: "#FFFCF7",
+    surfaceMuted: mixHex(canvas, primary, 0.08),
+    border: mixHex(canvas, primary, 0.18),
+    text: navy,
+    muted,
+    subtle: mixHex(muted, canvas, 0.42),
+  } as const;
+}
+
+/** 第三批省份精选频道主题，按地理与物产各取一套独立色系。 */
+export const MIBAN_EXTRA_PROVINCE_THEMES = {
+  tianjin: makeProvinceTheme("#C08A45", "#4A2E1B", "#F8F1E4", "#80654D"),
+  hebei: makeProvinceTheme("#4F6B52", "#2F3F31", "#F3F1E7", "#66745F"),
+  shanxi: makeProvinceTheme("#4F7F7A", "#23403C", "#F2F4EE", "#647A75"),
+  "inner-mongolia": makeProvinceTheme("#4F7A3A", "#2F4525", "#F6F2E6", "#6D7A5A"),
+  liaoning: makeProvinceTheme("#2F6B8A", "#1D3F52", "#F1F4F5", "#5E7580"),
+  jilin: makeProvinceTheme("#2F5D4A", "#1F3A2F", "#F3F1E6", "#62746A"),
+  shanghai: makeProvinceTheme("#5B6B7A", "#33404A", "#F4F1EA", "#6F7A82"),
+  jiangsu: makeProvinceTheme("#3F6B9F", "#223F63", "#F2F4F7", "#637A96"),
+  anhui: makeProvinceTheme("#4B4A45", "#2F2E2A", "#F4F1E8", "#716E66"),
+  jiangxi: makeProvinceTheme("#5B8A8A", "#2F4A4A", "#F2F3EC", "#6E8583"),
+  shandong: makeProvinceTheme("#1F6B4F", "#123F2F", "#F4F1E5", "#5F7568"),
+  henan: makeProvinceTheme("#8E5A2B", "#42281A", "#F7F0E2", "#7B624D"),
+  hubei: makeProvinceTheme("#5B7A5A", "#334A33", "#F3F1E6", "#6E7D68"),
+  hunan: makeProvinceTheme("#B23A2B", "#4A1F18", "#F8F0E6", "#856257"),
+  chongqing: makeProvinceTheme("#C04A2F", "#4A2418", "#F8EFE4", "#856657"),
+  sichuan: makeProvinceTheme("#A6322A", "#4A1A17", "#F8EFE6", "#85605A"),
+  gansu: makeProvinceTheme("#C09A5A", "#4A3822", "#F7F1E3", "#806E52"),
+  qinghai: makeProvinceTheme("#2F7F9E", "#1D4A5C", "#F1F6F7", "#5E7D88"),
+  ningxia: makeProvinceTheme("#6B3A5E", "#3F1F36", "#F6F0E7", "#7D5E72"),
+  taiwan: makeProvinceTheme("#8A5A3A", "#4A2E1D", "#F7F1E5", "#7D6654"),
+  "hong-kong": makeProvinceTheme("#2F5F8F", "#1D3A57", "#F1F4F6", "#5E7388"),
+  macau: makeProvinceTheme("#A63A2F", "#4A241D", "#F8F0E6", "#85645A"),
+} as const;
+
 export const TUOQUETANG_COS_BASE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/tuoquetang/v1";
 
@@ -250,6 +404,15 @@ export function getMibanLimitedChannelTheme(slug: string) {
   if (slug === "xinjiang") return XINJIANG_THEME;
   if (slug === "tibet") return TIBET_THEME;
   if (slug === "heilongjiang") return HEILONGJIANG_THEME;
+  if (slug === "beijing") return BEIJING_THEME;
+  if (slug === "zhejiang") return ZHEJIANG_THEME;
+  if (slug === "yunnan") return YUNNAN_THEME;
+  if (slug === "hainan") return HAINAN_THEME;
+  if (slug === "fujian") return FUJIAN_THEME;
+  if (slug === "shaanxi") return SHAANXI_THEME;
+  if (slug === "guangdong") return GUANGDONG_THEME;
+  const extraTheme = MIBAN_EXTRA_PROVINCE_THEMES[slug as keyof typeof MIBAN_EXTRA_PROVINCE_THEMES];
+  if (extraTheme) return extraTheme;
   const provinceTheme = getMibanProvinceTheme(slug);
   if (provinceTheme) return provinceTheme;
   return HERBALIFE_THEME;
@@ -257,7 +420,10 @@ export function getMibanLimitedChannelTheme(slug: string) {
 
 export const mibanLimitedAttentionSlugs = [
   ...mibanLimitedBrands.map(brand => brand.slug),
-  'guizhou', 'guangxi', 'xinjiang', 'tibet', 'heilongjiang', 'amway', 'marykay', 'nuskin', 'jianghai', 'provinces',
+  'guizhou', 'guangxi', 'xinjiang', 'tibet', 'heilongjiang', 'beijing', 'zhejiang', 'yunnan', 'hainan', 'fujian', 'shaanxi', 'guangdong',
+  'tianjin', 'hebei', 'shanxi', 'inner-mongolia', 'liaoning', 'jilin', 'shanghai', 'jiangsu', 'anhui', 'jiangxi', 'shandong', 'henan',
+  'hubei', 'hunan', 'chongqing', 'sichuan', 'gansu', 'qinghai', 'ningxia', 'taiwan', 'hong-kong', 'macau',
+  'amway', 'marykay', 'nuskin', 'jianghai', 'provinces',
   ...mibanCountryCollections.map(collection => collection.slug),
 ] as const;
 export type MibanLimitedAttentionSlug = (typeof mibanLimitedAttentionSlugs)[number];

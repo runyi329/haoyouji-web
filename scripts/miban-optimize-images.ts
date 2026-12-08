@@ -46,7 +46,7 @@ function isPublicMarketingSource(value: string): boolean {
       return !value.startsWith("//") && path.resolve(publicRoot, `.${value}`).startsWith(publicRoot + path.sep);
     }
     return value.startsWith(cosBase + "/") && url.origin === cosBase && !url.username && !url.password
-      && /^\/(?:miban-[^/]+|assets\/miban)(?:\/|$)/.test(url.pathname);
+      && /^\/(?:miban-[^/]+|assets\/miban|assets\/romanico-[^/]+|wine-products)(?:\/|$)/.test(url.pathname);
   } catch { return false; }
 }
 function collect(value: unknown): void {

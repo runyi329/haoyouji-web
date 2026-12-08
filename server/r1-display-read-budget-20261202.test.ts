@@ -50,11 +50,20 @@ describe('R1 display-only live quote wait budget', () => {
   });
   it('keeps unknowns and snapshot queries outside the display deadline', () => {
     const s=source(), build=s.slice(s.indexOf('async function buildPortfolio'),s.indexOf('type StockLotDownsideAccessInput'));
-    expect(build).toContain('live(getLiveCryptoQuotes(symbols), {})');
+    expect(build).toContain('live(getLiveCryptoQuotes(symbols, { directFallback: true }), {})');
     expect(build).toContain('live(readLiveUsdtCnyRate(allLots.map((lot) => lot.symbol)), null)');
     expect(build).toContain('live(readLiveUsdCnyRate(), 0)');
     expect(build).toContain('await getLatestDailySnapshots(categoryId)');
     expect(build).toContain('marketValue: hasUnpricedPositions ? null : marketValue');
     expect(build).not.toContain('live(readCryptoPortfolioCalendar');
+  });
+  it('never lets the display-only direct fallback change trade verification or allocation baselines', () => {
+    const s = source();
+    const verify = s.slice(s.indexOf('async function verifyStockForTrade'), s.indexOf('async function allocateFifo'));
+    expect(verify).toContain('getLiveCryptoQuotes([normalized])');
+    expect(verify).not.toContain('directFallback');
+    const allocation = s.slice(s.indexOf('let epochQuote: StoredQuote | null = null'), s.indexOf('if (portfolioQuantityIsEmpty(lot.symbol, quantity))'));
+    expect(allocation).toContain('getLiveCryptoQuotes([lot.symbol])');
+    expect(allocation).not.toContain('directFallback');
   });
 });

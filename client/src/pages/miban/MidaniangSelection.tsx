@@ -2,7 +2,7 @@ import { useMibanProductCatalog } from "./useMibanProductCatalog";
 import { resolveMidaniangDisplay } from "./mibanProductCatalogView";
 import { useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import { midaniangSelectionCatalog } from "@shared/midaniang-selection-catalog";
 import { midaniangSelectionAssets } from "@shared/midaniang-selection-assets";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
@@ -37,10 +37,13 @@ export default function MidaniangSelection() {
     const runtime = availabilityQuery.data?.find((row: { productKey: string; skuId: string; isOffShelf: boolean }) => row.productKey === item.productKey && row.skuId === item.skuId);
     return categoryOffShelf || product?.status !== "on_sale" || !sku?.active || runtime?.isOffShelf !== false;
   };
-  // 不把加载中、接口失败或缺少SKU行当成上架；缺货但未下架的商品仍可展示。
-  const visibleItems = categoryVisible && availabilityReady ? midaniangSelectionCatalog.filter(item =>
-    canPreviewInactive || (activeSlugs.has("midaniang") && !isItemOffShelf(item))
-  ) : [];
+  // 先展示固定目录中的两款商品，避免进入页面后只剩商家介绍；
+  // 上架状态返回后再做下架过滤，加载中或接口失败时不把商品整段藏起来。
+  const visibleItems = midaniangSelectionCatalog.filter(item =>
+    canPreviewInactive
+    || !availabilityReady
+    || (activeSlugs.has("midaniang") && !isItemOffShelf(item))
+  );
 
   return (
     <main
@@ -122,7 +125,7 @@ export default function MidaniangSelection() {
             const item = resolveMidaniangDisplay(template, catalog.getProduct(template.productKey));
             const unitLabel = catalog.getProduct(template.productKey)?.skus.find(sku => sku.id === template.skuId)?.unitLabel ?? "盒";
             const priceU = cnyToU(item.priceCny, usdtCnyRate);
-            const isOffShelf = canPreviewInactive && isItemOffShelf(item);
+            const isOffShelf = canPreviewInactive && availabilityReady && isItemOffShelf(item);
             return (
               <div
                 key={item.key}
@@ -133,18 +136,20 @@ export default function MidaniangSelection() {
                 <Link
                   href={`${MIDANIANG_SELECTION_PATH}/${item.key}`}
                   aria-label={`查看${item.title}详情`}
-                  className="relative isolate block overflow-hidden rounded-[20px] border border-[#e5e0d5] bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#8d292c]"
+                  className="relative isolate block overflow-hidden rounded-[20px] border border-[#efe4d5] bg-[#fbf6ee] shadow-[0_7px_22px_rgba(94,72,49,0.05)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#8d292c]"
                   data-selection-key={item.key}
                   data-product-key={item.productKey}
                 >
-                  {isOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
+                  {isOffShelf && <LimitedOffShelfGradient grayscaleSide="right" />}
                   <article
-                    className="grid min-h-[165px] grid-cols-[132px_minmax(0,1fr)_24px] max-[360px]:grid-cols-[106px_minmax(0,1fr)_20px]"
+                    dir="rtl"
+                    className="grid min-h-[165px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[106px_minmax(0,1fr)]"
                     data-testid="midaniang-product-row"
                   >
                     <div
-                      className="relative isolate min-w-0 overflow-hidden rounded-l-[19px] bg-white"
-                      style={{ clipPath: "inset(0 round 19px 0 0 19px)" }}
+                      dir="ltr"
+                      className="relative isolate min-w-0 overflow-hidden rounded-r-[19px] bg-[#fbf6ee]"
+                      style={{ clipPath: "inset(0 round 0 19px 19px 0)" }}
                       data-testid="midaniang-product-media"
                     >
                       <MibanProductActivityBadge
@@ -152,10 +157,12 @@ export default function MidaniangSelection() {
                         skuId={item.skuId}
                         imageUrl={midaniangSelectionAssets.grid[item.key]}
                         size={64}
+                        corner="top-right"
+                        matchAnySku
                       />
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-50 blur-[10px]"
+                        className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-70 blur-[12px]"
                         style={{
                           backgroundImage: `url("${getMibanImageSource(midaniangSelectionAssets.grid[item.key], "thumbnail")}")`,
                         }}
@@ -185,7 +192,7 @@ export default function MidaniangSelection() {
                         className="pointer-events-none absolute inset-0"
                         style={{
                           background:
-                            "linear-gradient(90deg, rgba(255,255,255,0) 60%, rgba(255,255,255,0.35) 80%, #fff 100%)",
+                            "linear-gradient(270deg, rgba(251,246,238,0) 58%, rgba(251,246,238,0.55) 82%, #fbf6ee 100%)",
                         }}
                       />
                       <div
@@ -194,21 +201,26 @@ export default function MidaniangSelection() {
                         className="pointer-events-none absolute inset-0"
                         style={{
                           background:
-                            "linear-gradient(180deg, #fff 0%, rgba(255,255,255,0.85) 8%, rgba(255,255,255,0.35) 20%, rgba(255,255,255,0) 35%, rgba(255,255,255,0) 65%, rgba(255,255,255,0.35) 80%, rgba(255,255,255,0.85) 92%, #fff 100%)",
+                            "linear-gradient(180deg, #fbf6ee 0%, rgba(251,246,238,0.82) 8%, rgba(251,246,238,0.28) 20%, rgba(251,246,238,0) 35%, rgba(251,246,238,0) 65%, rgba(251,246,238,0.28) 80%, rgba(251,246,238,0.82) 92%, #fbf6ee 100%)",
                         }}
                       />
                     </div>
-                    <div className="flex min-w-0 flex-col justify-between px-3 py-3 max-[360px]:px-2.5">
-                      <div className="min-w-0 pr-6">
+                    <div dir="ltr" className="relative flex min-w-0 flex-col justify-between px-3 py-3 max-[360px]:px-2.5">
+                      <MidaniangOrganicMark
+                        variant="compact"
+                        className="absolute right-2 top-3 z-10"
+                        data-testid={`midaniang-list-organic-mark-${item.key}`}
+                      />
+                      <div className="min-w-0 pr-12">
                         <h2
-                          className="min-h-11 line-clamp-2 break-words text-[16px] font-medium leading-[22px]"
+                          className="min-h-11 line-clamp-2 break-words text-[15px] font-medium leading-[22px]"
                           data-testid="midaniang-product-name"
                         >
                           {item.title}
                         </h2>
                         {isOffShelf && <LimitedOffShelfBadge className="mt-1" />}
                         <p
-                          className="mt-1 text-[11px] leading-[18px] text-[#676b60]"
+                          className="mt-1 text-[10px] leading-[14px] text-[#7d7164]"
                           data-testid="midaniang-product-specification"
                         >
                           {item.specification
@@ -230,10 +242,10 @@ export default function MidaniangSelection() {
                           className="flex flex-wrap items-baseline gap-x-1 tabular-nums text-[#8d292c]"
                           data-testid="midaniang-list-price-u"
                         >
-                          <span className="text-[20px] font-medium leading-6">
+                          <span className="text-[19px] font-semibold leading-6">
                             {priceU.toFixed(2)}
                           </span>
-                          <span className="text-[10px]">USDT /{unitLabel}</span>
+                          <span className="text-[9px] font-normal">USDT /{unitLabel}</span>
                         </p>
                         <p
                           className="mt-1 text-[10px] leading-4 text-[#777b70]"
@@ -243,20 +255,8 @@ export default function MidaniangSelection() {
                         </p>
                       </div>
                     </div>
-                    <span
-                      aria-hidden="true"
-                      data-testid="midaniang-product-entry-arrow"
-                      className="flex items-center justify-center text-[#8d292c]/70"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </span>
                   </article>
                 </Link>
-                <MidaniangOrganicMark
-                  variant="compact"
-                  className="absolute right-2 top-3 z-10"
-                  data-testid={`midaniang-list-organic-mark-${item.key}`}
-                />
               </div>
             );
           })}

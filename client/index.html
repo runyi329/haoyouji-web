@@ -64,32 +64,12 @@
         }
       })();
     </script>
-    
-    <!-- 禁用Safari bfcache + 页面加载时立即同步Cookie -->
+
+    <!-- 禁用 Safari bfcache，避免从缓存恢复旧登录页面；认证只由服务端 HttpOnly Cookie 负责。 -->
     <script>
-      // 1. 注册unload事件禁用Safari的bfcache
       window.addEventListener('unload', function() {});
-      
-      // 2. 页面加载时立即用localStorage的token覆盖Cookie
-      try {
-        var token = localStorage.getItem('auth-token');
-        if (token) {
-          document.cookie = 'app_session_id=' + token + '; path=/; max-age=' + (365*24*60*60);
-        }
-      } catch(e) {}
-      
-      // 3. pageshow事件：从缓存(bfcache)恢复时只静默同步Cookie，不再整页重定向刷新
-      //    （此前的 location.replace 会导致页面"先显示再刷新"出现闪两次/双跳，已移除）
-      window.addEventListener('pageshow', function(e) {
-        if (e.persisted) {
-          try {
-            var t = localStorage.getItem('auth-token');
-            if (t) document.cookie = 'app_session_id=' + t + '; path=/; max-age=' + (365*24*60*60);
-          } catch(ex) {}
-        }
-      });
     </script>
-    
+
     <script type="module" src="/src/main.tsx"></script>
     <!-- analytics disabled in dev
     <script

@@ -84,7 +84,13 @@ export default function LimitedProductsPanel({ collectionSlug, view = "products"
   embedded?: boolean;
 } = {}) {
   const catalogQuery = mtrpc.limitedProduct.adminCatalog.useQuery();
-  const identity = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+  // 与 UnifiedAdmin 共用同一身份查询；设置 staleTime 防止子面板每次挂载
+  // 都触发背景刷新，导致后台整页在“权限读取/商品列表”之间反复切换。
+  const identity = trpc.auth.me.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+  });
   const canEditBasics = identity.isSuccess && !!identity.data?.id && !identity.error && identity.data.role === "super_admin";
   const basicsCatalogQuery = trpc.productBasics.adminCatalog.useQuery(
     { storefront: MIBAN_PRODUCT_BASICS_STOREFRONT },

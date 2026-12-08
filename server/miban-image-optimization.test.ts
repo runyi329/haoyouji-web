@@ -484,7 +484,7 @@ describe("lazy routes keep identity, wallet and cart business protections", () =
   it("declares all storefront, logistics and benefits pages lazily, with no eager imports for those pages", () => {
     const file = parse("MibanApp");
     const declarations = walk(file, node => ts.isVariableDeclaration(node) && Boolean(node.initializer && ts.isCallExpression(node.initializer) && node.initializer.expression.getText(file) === "lazy")) as ts.VariableDeclaration[];
-    const expected = ["Home", "RiceEncyclopedia", "RiceDetail", "DiyWorkshop", "LimitedSale", "AiHealth", "PresetRecipes", "MyRecipes", "MyOrders", "UnifiedAdmin", "MibanWallet", "JoinPage", "BrandAssets", "TianguiPearDetail", "ReviewPage", "HerbalifeRedGinsengDetail", "LimitedBrandProducts", "SeasonalFruitSelection", "MidaniangSelection", "MidaniangSelectionDetail", "SupplierCenter", "LogisticsSetup", "MoutaiFeitianDetail", "BenefitsAdmin"];
+    const expected = ["Home", "RiceEncyclopedia", "RiceDetail", "DiyWorkshop", "LimitedSale", "AiHealth", "PresetRecipes", "MyRecipes", "MyOrders", "UnifiedAdmin", "MibanWallet", "JoinPage", "BrandAssets", "TianguiPearDetail", "ReviewPage", "HerbalifeRedGinsengDetail", "LimitedBrandProducts", "SeasonalFruitSelection", "MidaniangSelection", "MidaniangSelectionDetail", "LogisticsSetup", "MoutaiFeitianDetail", "BenefitsAdmin"];
     expect(declarations.map(node => node.name.getText(file)).sort()).toEqual([...expected].sort());
     for (const declaration of declarations) {
       const calls = walk(declaration, node => ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) as ts.CallExpression[];

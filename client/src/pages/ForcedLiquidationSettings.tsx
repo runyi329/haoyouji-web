@@ -7,16 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ForcedLiquidationSettingDetail } from "@shared/forced-liquidation-display";
+import type { StockLotUpsideRule } from "@shared/stock-lot-downside";
 import ForcedLiquidationUserControl from "@/components/ForcedLiquidationUserControl";
 import { parsePortfolioInstrument, portfolioDisplaySymbol } from "@shared/portfolio-instruments";
 import {
-  StockTagDownsideRulePanel,
   beijingStockTagDownsideDate,
   beijingStockTagDownsideTimestamp,
   isValidStockTagDownsideStartDate,
   stockTagDownsideAutoStatus,
   type StockLotDownsideRuleView,
 } from "@/components/StockTagDownsideRulePanel";
+import { StockLotRiskSettingsPanel } from "@/components/StockLotRiskSettingsPanel";
 import type { EditableStockBuyOrder } from "@/components/StockTagBuyEditDialog";
 
 export type OrdinaryTagDownsideRule = {
@@ -38,9 +39,13 @@ export type ForcedLiquidationStock = {
   actualTradedAt: string;
   note: string;
   currentDownsideRule: StockLotDownsideRuleView | null;
+  currentUpsideRule: StockLotUpsideRule | null;
   ineffectiveFunds?: number | null;
   ineffectiveCurrency?: string;
   ineffectiveFundsCny?: number | null;
+  upsideIneffectiveFunds?: number | null;
+  upsideCurrency?: string;
+  upsideFundsCny?: number | null;
 };
 export type ForcedLiquidationCategory = {
   categoryId: number;
@@ -54,6 +59,9 @@ export type ForcedLiquidationCategory = {
   ineffectiveFunds?: number | null;
   ineffectiveCurrency?: string;
   ineffectiveFundsCny?: number | null;
+  upsideIneffectiveFunds?: number | null;
+  upsideCurrency?: string;
+  upsideFundsCny?: number | null;
 };
 type ForcedLiquidationList = { ledgerId: number; canEdit: boolean; categories: ForcedLiquidationCategory[] };
 type Selection = { kind: "stock"; category: ForcedLiquidationCategory; stock: ForcedLiquidationStock }
@@ -294,7 +302,7 @@ function ForcedLiquidationSettingsList() {
       <InlineDetail key={rowKey} selection={selected} canEdit={canEdit} isViewingAs={isViewingAs} />
       <div className="space-y-3 border-t border-red-100 pt-3">
         <h3 className="text-sm font-semibold text-gray-800">设置内容</h3>
-        {selected.kind === "stock" ? <StockTagDownsideRulePanel key={rowKey} categoryId={selected.category.categoryId} order={forcedLiquidationStockOrder(selected.stock)} canEdit={canEdit} isViewingAs={isViewingAs} hideValuationSummary onPendingChange={setPending} onClose={closeEditor} />
+        {selected.kind === "stock" ? <StockLotRiskSettingsPanel key={rowKey} categoryId={selected.category.categoryId} order={forcedLiquidationStockOrder(selected.stock)} canEdit={canEdit} isViewingAs={isViewingAs} hideValuationSummary onPendingChange={setPending} onClose={closeEditor} />
           : <OrdinaryTagDownsideRuleForm key={`${selected.category.categoryId}:${selected.category.ordinaryRule?.version ?? 0}`} category={selected.category} canEdit={canEdit} isViewingAs={isViewingAs} onPendingChange={setPending} onClose={closeEditor} onReload={() => { void query.refetch(); void utils.ledger.getForcedLiquidationSettingDetail.invalidate({ ledgerId: 37, categoryId: selected.category.categoryId }); }} />}
       </div>
       <Button variant="outline" disabled={pending} className="h-8 w-full text-xs" onClick={() => {
@@ -336,7 +344,7 @@ function ForcedLiquidationSettingsList() {
       {canEdit && <div className="overflow-hidden rounded-lg border border-red-100">
         <table aria-label="标签股票强平设置列表" className="w-full table-fixed border-collapse text-xs">
           <colgroup><col className="w-[48%]" /><col className="w-[29%]" /><col className="w-[23%]" /></colgroup>
-          <thead className="bg-red-50 text-[#C62828]"><tr><th scope="col" className="px-2 py-2 text-left font-medium">标签 / 股票</th><th scope="col" className="px-2 py-2 text-left font-medium">强平</th><th scope="col" className="px-2 py-2 text-left font-medium">状态</th></tr></thead>
+          <thead className="bg-red-50 text-[#C62828]"><tr><th scope="col" className="px-2 py-2 text-left font-medium">标签 / 股票</th><th scope="col" className="px-2 py-2 text-left font-medium">强平 / 止盈</th><th scope="col" className="px-2 py-2 text-left font-medium">状态</th></tr></thead>
           <tbody>{categories.map(category => {
             const lifecycle = forcedLiquidationLifecycle(category);
             const isStock = category.accountingMode === "stock_portfolio";
@@ -344,9 +352,11 @@ function ForcedLiquidationSettingsList() {
             const allActiveStocks = (fullCategory?.stocks ?? []).filter(stock => stock.remainingQuantity > 0);
             const enabledCount = allActiveStocks.filter(stock => stock.currentDownsideRule?.enabled === true).length;
             const waitingCount = allActiveStocks.filter(stock => stockTagDownsideAutoStatus(stock.currentDownsideRule) === "waiting").length;
+            const upsideEnabledCount = allActiveStocks.filter(stock => stock.currentUpsideRule?.enabled === true).length;
             // Stock summaries share the full-query scope of enabledCount, never the searched/filtered lots.
             const summaryCategory = isStock ? fullCategory : category;
             const categoryIneffectiveNumber = forcedLiquidationIneffectiveNumber(summaryCategory?.ineffectiveFundsCny);
+            const categoryUpsideNumber = forcedLiquidationIneffectiveNumber(summaryCategory?.upsideFundsCny);
             const editable = !isStock || category.stocks.length > 0;
             const enabled = isStock ? enabledCount > 0 : category.ordinaryRule?.enabled === true;
             const categoryExpanded = isStock ? expandedCategoryId === category.categoryId : currentSelection?.kind === "ordinary" && currentSelection.category.categoryId === category.categoryId;
@@ -360,9 +370,11 @@ function ForcedLiquidationSettingsList() {
                     {isStock && !allActiveStocks.length && <span className="mt-0.5 block text-[11px] opacity-75">暂无持仓</span>}
                   </button></td>
                   <td className="whitespace-nowrap px-2 py-2 text-[11px]">
-                    <span className={enabled ? "font-medium text-[#C62828]" : "text-gray-500"}>{isStock && enabled && waitingCount === enabledCount ? "预设待触发" : enabled ? "已开启强平" : "未开启强平"}</span>
-                    {enabled && <span data-ineffective-funds={rowKey} data-ineffective-currency="CNY" title={categoryIneffectiveNumber === "—" ? "无效金额人民币折算待核验" : "无效金额 · CNY"} className="mt-0.5 block tabular-nums text-[#C62828]">{categoryIneffectiveNumber}</span>}
+                    <span className={enabled || upsideEnabledCount > 0 ? "font-medium text-[#C62828]" : "text-gray-500"}>{isStock && enabled && waitingCount === enabledCount ? "预设待触发" : enabled ? "已开启强平" : upsideEnabledCount > 0 ? "仅止盈" : "未开启强平"}</span>
+                    {enabled && <span data-ineffective-funds={rowKey} data-ineffective-currency="CNY" title={categoryIneffectiveNumber === "—" ? "强平无效金额人民币折算待核验" : "强平无效金额 · CNY"} className="mt-0.5 block tabular-nums text-[#C62828]">强平 {categoryIneffectiveNumber}</span>}
+                    {upsideEnabledCount > 0 && <span data-upside-funds={rowKey} data-upside-currency="CNY" title={categoryUpsideNumber === "—" ? "止盈无效金额人民币折算待核验" : "止盈无效金额 · CNY"} className="mt-0.5 block tabular-nums text-[#A42222]">止盈 {categoryUpsideNumber}</span>}
                     {isStock && <span className="mt-0.5 block text-[10px] text-gray-500">已开启 {enabledCount}/{allActiveStocks.length}</span>}
+                    {isStock && upsideEnabledCount > 0 && <span className="block text-[10px] text-gray-500">止盈 {upsideEnabledCount} 笔</span>}
                     {isStock && waitingCount > 0 && <span className="block text-[10px] text-gray-500">待触发 {waitingCount}</span>}
                   </td>
                   <td title={category.lifecycleDate ? `${lifecycle.label} · ${category.lifecycleDate}` : lifecycle.label} className="px-2 py-2 text-[11px]"><span className="flex items-center justify-between gap-1 whitespace-nowrap">{lifecycle.label}{editable && <ChevronDown aria-hidden="true" className={`h-3 w-3 shrink-0 transition-transform ${categoryExpanded ? "rotate-180" : ""}`} />}</span></td>
@@ -377,7 +389,9 @@ function ForcedLiquidationSettingsList() {
                   const fullName = `${category.categoryName} · ${name} · ${position} · ${quantity}`;
                   const lotExpanded = currentSelection?.kind === "stock" && currentSelection.category.categoryId === category.categoryId && currentSelection.stock.lotId === stock.lotId;
                   const lotEnabled = stock.currentDownsideRule?.enabled === true;
+                  const lotUpsideEnabled = stock.currentUpsideRule?.enabled === true;
                   const lotIneffectiveNumber = forcedLiquidationIneffectiveNumber(stock.ineffectiveFundsCny);
+                  const lotUpsideNumber = forcedLiquidationIneffectiveNumber(stock.upsideFundsCny);
                   const toggleLot = () => selectEditor({ kind: "stock", category, stock });
                   return <Fragment key={lotKey}>
                     <tr id={index === 0 ? `forced-liquidation-lots-${category.categoryId}` : undefined} data-category-id={category.categoryId} data-lot-id={stock.lotId} data-lifecycle-status={lifecycle.status} onClick={toggleLot} className={`border-t border-red-100 ${!pending ? "cursor-pointer" : ""} ${lifecycle.rowClassName}`}>
@@ -387,8 +401,9 @@ function ForcedLiquidationSettingsList() {
                         {stock.note && <span className="block truncate text-[11px] opacity-75">{stock.note}</span>}
                       </button></td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-[11px]">
-                        <span className={lotEnabled ? "font-medium text-[#C62828]" : "text-gray-500"}>{forcedLiquidationStockRuleLabel(stock.currentDownsideRule)}</span>
-                        {lotEnabled && <span data-ineffective-funds={lotKey} data-ineffective-currency="CNY" title={lotIneffectiveNumber === "—" ? "无效金额人民币折算待核验" : "无效金额 · CNY"} className="mt-0.5 block tabular-nums text-[#C62828]">{lotIneffectiveNumber}</span>}
+                        <span className={lotEnabled || lotUpsideEnabled ? "font-medium text-[#C62828]" : "text-gray-500"}>{lotEnabled ? forcedLiquidationStockRuleLabel(stock.currentDownsideRule) : lotUpsideEnabled ? "仅止盈" : "未开启强平"}</span>
+                        {lotEnabled && <span data-ineffective-funds={lotKey} data-ineffective-currency="CNY" title={lotIneffectiveNumber === "—" ? "强平无效金额人民币折算待核验" : "强平无效金额 · CNY"} className="mt-0.5 block tabular-nums text-[#C62828]">强平 {lotIneffectiveNumber}</span>}
+                        {lotUpsideEnabled && <span data-upside-funds={lotKey} data-upside-currency="CNY" title={lotUpsideNumber === "—" ? "止盈无效金额人民币折算待核验" : "止盈无效金额 · CNY"} className="mt-0.5 block tabular-nums text-[#A42222]">止盈 {lotUpsideNumber}</span>}
                       </td>
                       <td className="px-2 py-1.5 text-[11px]"><span className="flex items-center justify-between gap-1 whitespace-nowrap">{lifecycle.label}<ChevronDown aria-hidden="true" className={`h-3 w-3 shrink-0 transition-transform ${lotExpanded ? "rotate-180" : ""}`} /></span></td>
                     </tr>
@@ -416,6 +431,11 @@ export function forcedLiquidationDetailNumber(value: number | null | undefined, 
 export function forcedLiquidationDetailDrop(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "待核验";
   return `${value < 0 ? "上涨" : "下跌"}${Math.abs(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}%`;
+}
+/** Take-profit percentages are signed rises: positive is a rise, negative is a fall. */
+export function forcedLiquidationDetailRise(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "待核验";
+  return `${value >= 0 ? "上涨" : "下跌"}${Math.abs(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}%`;
 }
 
 /** Lazily mounted only inside the owner's single expanded row; never reuse another actor/lot's stale detail. */
@@ -467,6 +487,19 @@ function InlineDetail({ selection, canEdit, isViewingAs }: { selection: Selectio
       ...(rule?.triggeredAt ? [["触发行情价", money(rule.triggerPrice)], ["行情证据时间", beijingStockTagDownsideTimestamp(rule.triggerQuoteAsOf)], ["触发行情来源", rule.triggerSource ?? "待核验"]] : []),
     ] as [string, string][] : [["已保存启用日期", rule?.startDate ?? "未设置"]] as [string, string][]),
   ];
+  if (detail.kind === "stock") {
+    const upside = detail.upsideRule;
+    rows.push(["止盈规则", upside ? upside.enabled ? "已开启" : "未开启" : "未设置"]);
+    if (upside) {
+      rows.push(["止盈门槛", money(upside.threshold)],
+        ["止盈盈利比例", `${forcedLiquidationDetailNumber(upside.profitPercent)}%`],
+        ["从初始到止盈门槛涨幅", forcedLiquidationDetailRise(detail.upsideInitialToThresholdPercent)],
+        ["从门槛到最新涨幅", forcedLiquidationDetailRise(detail.upsideThresholdToLatestPercent)],
+        ["止盈有效金额", money(detail.upsideEffectiveFunds)],
+        ["止盈无效金额", money(detail.upsideIneffectiveFunds)],
+        ["已保存止盈启用日期", upside.startDate || "未设置"]);
+    }
+  }
   if (detail.kind === "stock" && selection.kind === "stock") rows.push([parsePortfolioInstrument(selection.stock.symbol)?.market === "CRYPTO" ? "剩余币数" : "剩余股数", detail.remainingQuantity == null ? "待核验" : forcedLiquidationStockQuantity(selection.stock, detail.remainingQuantity)]);
   if (detail.kind === "ordinary" && detail.fundBasis === "cashflow_neutral_replay") {
     rows.push(["初始本金来源", detail.initialBasis === "configured" ? "管理员填写" : detail.initialBasis === "first_balance" ? "首条历史余额（未填写本金）" : "待核验"],
@@ -481,6 +514,8 @@ function InlineDetail({ selection, canEdit, isViewingAs }: { selection: Selectio
     {detail.fundBasis === "segmented_price_drop" && !autoWaiting && <p className="text-[11px] leading-5 text-gray-500">资金口径：分段价格变动。有效资金为门槛以上下跌金额全额，加上门槛以下下跌金额×剩余比例；无效资金为门槛以下未计入的部分，均按真实剩余股数计算。仅展示当前门槛的两段金额，不改旧规则历史收益，不是钱包可用余额。</p>}
     {autoWaiting && <p role="status" className="text-[11px] leading-5 text-gray-500">预设待触发：当前完全计入，预设财务影响为0；有效 / 无效资金仅显示服务端核验值，不提前套用0%比例。</p>}
     {autoConfirmed && <p role="status" className="text-[11px] leading-5 text-gray-500">从首次扫描确认瞬间起计入，不从兼容日期00:00起，不追溯历史。{rule?.enabled && detail.latestValue != null && detail.latestValue >= rule.threshold ? "当前恢复正常计入；" : ""}回升或再次下跌均不清除首次触发记录。用户豁免优先，不会自动卖出。</p>}
+    {detail.kind === "stock" && detail.upsideRule && <p className="text-[11px] leading-5 text-gray-500">止盈口径：盈利未超过门槛时全额计入；超过门槛的部分不计入，止盈有效金额为门槛以内盈利，止盈无效金额为超过门槛的盈利。止盈与强平是两个独立开关，可同时设置或单独设置，互不覆盖；不是实际卖出或钱包余额。</p>}
+    {detail.kind === "stock" && !detail.upsideRule && <p role="status" className="text-[11px] leading-5 text-gray-500">尚未设置止盈。止盈与强平相互独立，可在下方“设置内容”中单独设置。</p>}
     {(detail.notice || detail.status !== "ready" || rule?.baselineStatus === "pending") && <p role="status" className="rounded-lg bg-amber-50 px-2 py-2 text-xs leading-5 text-amber-800">{detail.notice ?? (detail.status === "no_data" ? "缺少历史数据，待核验；不以0代替。" : "数据或规则待生效 / 核验，不代表收益重算已完成。")}</p>}
     <p className="text-[11px] text-gray-500">以上为已保存规则与真实数据，下方试填不会改变展示。</p>
   </div>;

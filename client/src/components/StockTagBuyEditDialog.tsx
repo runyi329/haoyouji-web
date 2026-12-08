@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { beijingTradeInputTime, parseTradeInputTime } from "@/components/StockTagTradeDialog";
 import { isValidCryptoPortfolioQuantity, portfolioMarket, portfolioQuantityUnit, portfolioQuotePrefix, portfolioCurrency, portfolioDisplaySymbol } from "@shared/portfolio-instruments";
-import { StockTagDownsideRulePanel, type StockLotDownsideRuleSaveDraft, type StockLotDownsideRuleView } from "@/components/StockTagDownsideRulePanel";
+import type { StockLotDownsideRuleSaveDraft, StockLotDownsideRuleView } from "@/components/StockTagDownsideRulePanel";
+import { StockLotRiskSettingsPanel } from "@/components/StockLotRiskSettingsPanel";
 
 export type EditableStockBuyOrder = {
   lotId: number;
@@ -171,14 +172,14 @@ export function StockTagBuyEditDialog({ categoryId, order, canEdit, readOnlyPrev
       <DialogHeader><DialogTitle>修改买入订单</DialogTitle></DialogHeader>
       {canEdit && <div role="tablist" aria-label="股票修改设置" className="grid grid-cols-2 gap-1 rounded-lg bg-[#FAF3ED] p-1">
         <button id="stock-buy-edit-tab" type="button" role="tab" aria-selected={activeTab === "edit"} aria-controls="stock-buy-edit-panel" disabled={mutation.isPending || downsidePending} onClick={() => { if (!mutation.isPending && !downsidePending) setActiveTab("edit"); }} className={`rounded-md py-2 text-sm font-medium ${activeTab === "edit" ? "bg-[#C62828] text-white" : "text-gray-600"}`}>修改</button>
-        {allowDownside && !isViewingAs && <button id="stock-buy-downside-tab" type="button" role="tab" aria-selected={activeTab === "downside"} aria-controls="stock-buy-downside-panel" disabled={mutation.isPending || downsidePending} onClick={() => { if (!mutation.isPending && !downsidePending && canEdit && !isViewingAs) setActiveTab("downside"); }} className={`rounded-md py-2 text-sm font-medium ${activeTab === "downside" ? "bg-[#C62828] text-white" : "text-gray-600"}`}>欠保证金</button>}
+        {allowDownside && !isViewingAs && <button id="stock-buy-downside-tab" type="button" role="tab" aria-selected={activeTab === "downside"} aria-controls="stock-buy-downside-panel" disabled={mutation.isPending || downsidePending} onClick={() => { if (!mutation.isPending && !downsidePending && canEdit && !isViewingAs) setActiveTab("downside"); }} className={`rounded-md py-2 text-sm font-medium ${activeTab === "downside" ? "bg-[#C62828] text-white" : "text-gray-600"}`}>强平/止盈</button>}
       </div>}
       {order && <div className="space-y-4 pt-1">
         <div className="rounded-lg bg-[#FAF3ED] px-3 py-2">
           <div className="break-words text-sm font-semibold">{order.stockName} <span className="text-xs font-normal text-gray-500">{portfolioDisplaySymbol(order.symbol)}</span></div>
           <div className="mt-1 text-[11px] text-gray-500">保留原持仓编号及股票标的，不会重新开仓。</div>
         </div>
-        {activeTab === "downside" && allowDownside && canEdit && !isViewingAs ? <StockTagDownsideRulePanel key={order.lotId} categoryId={categoryId} order={order} canEdit={canEdit} isViewingAs={isViewingAs} readOnlyPreview={readOnlyPreview} onClose={onClose} onPendingChange={setDownsidePending} currentMarketPrice={currentMarketPrice} currentCountedPrice={currentCountedPrice} previewDownsideRule={previewDownsideRule} onPreviewDownsideChange={onPreviewDownsideChange} /> : <div role="tabpanel" id="stock-buy-edit-panel" aria-labelledby="stock-buy-edit-tab" className="space-y-4">
+        {activeTab === "downside" && allowDownside && canEdit && !isViewingAs ? <StockLotRiskSettingsPanel key={order.lotId} categoryId={categoryId} order={order} canEdit={canEdit} isViewingAs={isViewingAs} readOnlyPreview={readOnlyPreview} onClose={onClose} onPendingChange={setDownsidePending} currentMarketPrice={currentMarketPrice} currentCountedPrice={currentCountedPrice} previewDownsideRule={previewDownsideRule} onPreviewDownsideChange={onPreviewDownsideChange} /> : <div role="tabpanel" id="stock-buy-edit-panel" aria-labelledby="stock-buy-edit-tab" className="space-y-4">
         {order.hasSales && <div role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">本批次已有卖出记录：成交信息已锁定，仍可修改开仓备注。</div>}
         <div className="grid grid-cols-2 gap-3">
           <div><Label htmlFor="buy-edit-price">账户买入价格（{portfolioQuotePrefix(portfolioCurrency(order.symbol))}）</Label><Input id="buy-edit-price" inputMode="decimal" value={price} onChange={event => { if (!mutation.isPending && !isViewingAs && !order.hasSales) { setPrice(event.target.value); setConfirmationKey(null); } }} disabled={mutation.isPending || isViewingAs || order.hasSales} className="mt-1" /></div>

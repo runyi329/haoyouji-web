@@ -170,6 +170,56 @@ describe('Gate普通USDT现货目录和身份', () => {
     expect(await api.fetchCryptoPortfolioQuotes(['ETH', 'USDT', 'ETH_PERP', 'BTC-USDT', 'AAPL', 'CRYPTO:NOTLISTED-USDT'])).toEqual({});
   });
 
+  it('共享目录不可用时，Gate精确pair直连兜底返回新鲜报价并短缓存', async () => {
+    network.mockImplementation(async (input) => {
+      const url = new URL(input);
+      if (/\/currency_pairs$|\/v1\/common\/symbols$/.test(url.pathname)) return response({ error: 'directory unavailable' });
+      return response([{ currency_pair: url.searchParams.get('currency_pair'), last: '321' }]);
+    });
+    const first = await api.fetchDirectCryptoPortfolioQuotes([symbol('BTC'), symbol('ETH')]);
+    expect(first).toMatchObject({
+      [symbol('BTC')]: { symbol: symbol('BTC'), price: 321, currency: 'USDT', source: 'Gate.io', priceDate: '2026-11-15' },
+      [symbol('ETH')]: { symbol: symbol('ETH'), price: 321, currency: 'USDT', source: 'Gate.io', priceDate: '2026-11-15' },
+    });
+    expect(directoryCalls()).toHaveLength(0);
+    expect(tickerCalls().map(([url]) => new URL(String(url)).searchParams.get('currency_pair')).sort())
+      .toEqual(['BTC_USDT', 'ETH_USDT']);
+    const calls = network.mock.calls.length;
+    expect(await api.fetchDirectCryptoPortfolioQuotes([symbol('BTC')])).toMatchObject({
+      [symbol('BTC')]: { price: 321 },
+    });
+    expect(network).toHaveBeenCalledTimes(calls);
+  });
+
+  it('Gate直连兜底拒绝错pair、非正数和非数字币输入', async () => {
+    network.mockImplementation(async (input) => {
+      const url = new URL(input);
+      return response([{ currency_pair: 'ETH_USDT', last: url.searchParams.get('currency_pair') === 'BTC_USDT' ? '321' : '0' }]);
+    });
+    expect(await api.fetchDirectCryptoPortfolioQuotes([symbol('BTC'), symbol('ETH'), 'ETH', 'CRYPTO:USDT-USDT'])).toEqual({});
+    expect(tickerCalls().length).toBeGreaterThan(0);
+    expect(directoryCalls()).toHaveLength(0);
+  });
+
+  it('Gate直连兜底并发只发一笔请求', async () => {
+    const waiting = deferred<unknown>();
+    network.mockImplementation(async (input) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith('/tickers')) return waiting.promise;
+      return response({ error: 'directory unavailable' });
+    });
+    const pending = Promise.all([
+      api.fetchDirectCryptoPortfolioQuotes([symbol('BTC')]),
+      api.fetchDirectCryptoPortfolioQuotes([symbol('BTC')]),
+    ]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tickerCalls()).toHaveLength(1);
+    waiting.resolve(response([{ currency_pair: 'BTC_USDT', last: '123' }]));
+    const [first, second] = await pending;
+    expect(first[symbol('BTC')].price).toBe(123);
+    expect(second[symbol('BTC')].price).toBe(123);
+  });
+
   it('模糊World只读静态metadata+peek，不发HTTP、不续租所有命中；已有shared价可展示', async () => {
     catalog = [pair('WLD'), pair('WLFI')];
     const demand = await import('./crypto-quote-demand');
@@ -268,7 +318,7 @@ describe('Gate普通USDT现货目录和身份', () => {
     expect((await api.searchCryptoPortfolio('USDT')).results.every((row) => row.symbol !== symbol('USDT'))).toBe(true);
   });
 
-  it('目录缓存single-flight，TTL后重读；失败不复用过期目录或过期行情', async () => {
+  it('目录缓存single-flight，TTL后重读；失败时只在有限宽限期内重试，不复活过期行情', async () => {
     handler = (url) => [{ currency_pair: url.searchParams.get('currency_pair'), last: '123' }];
     const concurrent = await Promise.all(Array.from({ length: 12 }, () => api.searchCryptoPortfolio('BTC')));
     expect(concurrent[0].results[0].latestPrice).toBe(123);
@@ -279,7 +329,9 @@ describe('Gate普通USDT现货目录和身份', () => {
     expect(await api.fetchCryptoPortfolioQuotes([symbol('BTC')])).toEqual({});
     expect(await api.fetchCryptoPortfolioCloseQuotes([symbol('BTC')], '2026-11-15')).toEqual({});
     expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
-    expect(network).toHaveBeenCalledTimes(5); // 两家失败退避不反复打目录。
+    // 两家目录失败各重试一次；宽限期内仍可用已验证身份尝试新报价，但不能返回旧价。
+    expect(directoryCalls()).toHaveLength(4);
+    expect(api.getCachedCryptoPortfolioQuote(symbol('BTC'))).toBeNull();
     vi.setSystemTime(NOW + 10 * 60_000 + 16_000);
     network.mockImplementation(async (input) => {
       const url = new URL(input);

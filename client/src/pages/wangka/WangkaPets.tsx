@@ -1,14 +1,28 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
-import { CalendarDays, Camera, Check, Download, PawPrint, PencilLine, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, LayoutGrid, Loader2, MapPin, Mars, MoreHorizontal, PawPrint, PencilLine, Play, Plus, RefreshCw, Share2, Trash2, Venus, X } from "lucide-react";
+import {
+  DndContext,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { BottomNav, Button, EmptyState, Field, Loading, PageShell, TopBar, inputStyle } from "./WangkaUi";
+import { getD07Csrf } from "@/lib/d07-csrf";
+import { Button, EmptyState, Field, Loading, PageShell, TopBar, inputStyle } from "./WangkaUi";
 import { WangkaPhotoCropper } from "./WangkaPhotoCropper";
+import { WangkaLocationPicker } from "./WangkaLocationPicker";
 import {
   GENDER_LABEL,
-  petAge,
-  SPECIES_LABEL,
+  compressPetImage,
+  petAgeFromBirthYear,
   WK,
   wkPath,
 } from "./wangka-theme";
@@ -18,14 +32,18 @@ type PetForm = {
   species: "cat" | "dog" | "other";
   breed: string;
   gender: "" | "male" | "female" | "unknown";
-  birthday: string;
+  birthYear: string;
   birthplace: string;
+  weightKg: string;
   weightRange: string;
   coatColor: string;
+  personality: string;
   sterilized: boolean;
   sterilizedDate: string;
   hadOffspring: boolean;
   offspringDate: string;
+  offspringYears: string;
+  offspringCount: string;
   medicalHistory: string;
   vaccineDate: string;
   dewormDate: string;
@@ -38,14 +56,18 @@ const EMPTY_FORM: PetForm = {
   species: "cat",
   breed: "",
   gender: "",
-  birthday: "",
+  birthYear: "",
   birthplace: "",
+  weightKg: "",
   weightRange: "",
   coatColor: "",
+  personality: "",
   sterilized: false,
   sterilizedDate: "",
   hadOffspring: false,
   offspringDate: "",
+  offspringYears: "",
+  offspringCount: "",
   medicalHistory: "",
   vaccineDate: "",
   dewormDate: "",
@@ -53,111 +75,875 @@ const EMPTY_FORM: PetForm = {
   notes: "",
 };
 
+const COAT_COLOR_GROUPS: { label: string; options: string[] }[] = [
+  {
+    label: "猫咪常见",
+    options: ["橘色", "橘白", "狸花", "黑狸花", "银渐层", "金渐层", "蓝灰", "蓝白", "三花", "玳瑁", "奶牛", "重点色", "棕虎斑", "银虎斑"],
+  },
+  {
+    label: "狗狗常见",
+    options: ["金色", "奶油色", "香槟色", "巧克力色", "黄白", "棕白", "黑白", "三色", "虎斑", "陨石色", "狼灰色", "铁包金", "花色"],
+  },
+  {
+    label: "通用",
+    options: ["黑色", "白色", "灰色", "棕色", "黄色", "红色", "混色"],
+  },
+];
+
+const COAT_COLOR_OPTIONS = COAT_COLOR_GROUPS.flatMap((group) => group.options);
+
 function formatDate(value: string) {
   if (!value) return "";
   const [year, month, day] = value.split("-");
   return `${year}.${month}.${day}`;
 }
 
+function formatDuration(seconds: number) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+type SharePhotoEntry = {
+  file?: File;
+  promise: Promise<File | null>;
+};
+
+const sharePhotoCache = new Map<string, SharePhotoEntry>();
+
+function photoExtension(url: string) {
+  return (url.split("?")[0].match(/\.([a-z0-9]{2,5})$/i)?.[1] || "jpg").toLowerCase();
+}
+
+function photoDownloadHref(url: string) {
+  return `/api/wangka/photo-download?url=${encodeURIComponent(url)}`;
+}
+
+function prefetchSharePhoto(url: string) {
+  const existing = sharePhotoCache.get(url);
+  if (existing) return existing;
+  const entry: SharePhotoEntry = { promise: Promise.resolve(null) };
+  entry.promise = fetch(`${photoDownloadHref(url)}&proxy=1`, { credentials: "include" })
+    .then(async (response) => {
+      if (!response.ok) throw new Error("图片读取失败");
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("图片内容为空");
+      const file = new File([blob], `旺咔相册.${photoExtension(url)}`, { type: blob.type || "image/jpeg" });
+      entry.file = file;
+      return file;
+    })
+    .catch(() => {
+      sharePhotoCache.delete(url);
+      return null;
+    });
+  sharePhotoCache.set(url, entry);
+  return entry;
+}
+
+type DraftPhoto = { id: string; url: string };
+
+function SortableDraftPhoto({
+  photo,
+  index,
+  uploading,
+  onRemove,
+}: {
+  photo: DraftPhoto;
+  index: number;
+  uploading: boolean;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: photo.id });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.55 : 1,
+        zIndex: isDragging ? 20 : undefined,
+        WebkitTouchCallout: "none",
+        WebkitUserSelect: "none",
+      }}
+      {...attributes}
+      {...listeners}
+      onContextMenu={(event) => event.preventDefault()}
+      className="relative aspect-square cursor-grab overflow-hidden rounded-[3px] active:cursor-grabbing"
+    >
+      <img src={photo.url} alt={`记录照片 ${index + 1}`} className="pointer-events-none h-full w-full object-cover" draggable={false} />
+      {uploading && photo.url.startsWith("blob:") ? (
+        <span className="absolute inset-0 grid place-items-center bg-black/25 text-white">
+          <Loader2 size={22} className="animate-spin" />
+        </span>
+      ) : null}
+      <button
+        type="button"
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          onRemove();
+        }}
+        disabled={uploading && photo.url.startsWith("blob:")}
+        className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/55 text-white disabled:opacity-40"
+        aria-label="删除照片"
+      >
+        <X size={11} />
+      </button>
+    </div>
+  );
+}
+
+function readVideoDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const duration = Number(video.duration);
+      URL.revokeObjectURL(objectUrl);
+      resolve(Number.isFinite(duration) ? duration : 0);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("无法读取视频，请换一个视频"));
+    };
+    video.src = objectUrl;
+  });
+}
+
+function createVideoPoster(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    let settled = false;
+    const cleanup = () => {
+      URL.revokeObjectURL(objectUrl);
+      video.removeAttribute("src");
+      video.load();
+    };
+    const finish = (poster: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(poster);
+    };
+    video.preload = "auto";
+    video.muted = true;
+    video.playsInline = true;
+    video.onloadeddata = () => {
+      try {
+        video.currentTime = Math.min(0.1, Math.max(0, video.duration / 2));
+      } catch {
+        finish("");
+      }
+    };
+    video.onseeked = () => {
+      try {
+        const width = Math.min(360, video.videoWidth || 360);
+        const height = Math.max(1, Math.round((width * (video.videoHeight || 640)) / (video.videoWidth || 360)));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) return finish("");
+        context.drawImage(video, 0, 0, width, height);
+        finish(canvas.toDataURL("image/jpeg", 0.8));
+      } catch {
+        finish("");
+      }
+    };
+    video.onerror = () => finish("");
+    video.src = objectUrl;
+    video.load();
+  });
+}
+
+function DateField({
+  value,
+  onChange,
+  placeholder = "选择日期",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <div className="relative w-full min-w-0 overflow-hidden rounded-[14px]">
+      <div
+        className="pointer-events-none flex h-11 w-full min-w-0 items-center justify-center text-[13px]"
+        style={{ ...inputStyle, padding: "0 8px" }}
+      >
+        {value ? formatDate(value) : <span style={{ color: WK.subtle }}>{placeholder}</span>}
+      </div>
+      <input
+        type="date"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-label={placeholder}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        style={{
+          minWidth: 0,
+          maxWidth: "100%",
+          boxSizing: "border-box",
+          padding: 0,
+          border: 0,
+          background: "transparent",
+        }}
+      />
+    </div>
+  );
+}
+
+function birthYearOf(value: string) {
+  const match = String(value || "").match(/^(\d{4})/);
+  return match ? match[1] : "";
+}
+
+function birthYearText(value: string) {
+  const year = birthYearOf(value);
+  return year ? `${year}年` : "";
+}
+
 export function WangkaPetsPage() {
   const [, navigate] = useLocation();
   const pets = trpc.wangka.pets.list.useQuery(undefined, { retry: 1 });
 
+  useEffect(() => {
+    if (!pets.isLoading && pets.data?.length) {
+      navigate(wkPath(`/pets/${pets.data[0].id}`), { replace: true });
+    }
+  }, [navigate, pets.data, pets.isLoading]);
+
+  if (pets.isLoading || pets.data?.length) {
+    return (
+      <PageShell className="pb-10">
+        <TopBar title="档案" back={() => navigate(wkPath())} />
+        <Loading text="正在读取档案…" />
+      </PageShell>
+    );
+  }
+
   return (
-    <PageShell className="pb-[86px]">
-      <TopBar
-        title="档案"
-        back={() => navigate(wkPath())}
-        right={
-          <button
-            type="button"
-            onClick={() => navigate(wkPath("/pets/new"))}
-            className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-[12px] font-bold text-white"
-            style={{ background: WK.primary }}
-          >
-            <Plus size={14} /> 添加档案
-          </button>
-        }
+    <PageShell className="pb-10">
+      <TopBar title="档案" back={() => navigate(wkPath())} />
+      <EmptyState
+        title="还没有档案"
+        description="给家里的每只猫咪或狗狗单独建档。名字、品种、出生年份等都可以先空着，之后再慢慢补充。"
+        action={<Button onClick={() => navigate(wkPath("/pets/new"))}>添加第一份档案</Button>}
       />
-      <main className="px-4 pt-3">
-        {pets.isLoading ? (
-          <Loading text="正在读取档案…" />
-        ) : (pets.data || []).length === 0 ? (
-          <EmptyState
-            title="还没有档案"
-            description="给家里的每只猫咪或狗狗单独建档。名字、品种、生日等都可以先空着，之后再慢慢补充。"
-            action={<Button onClick={() => navigate(wkPath("/pets/new"))}>添加第一份档案</Button>}
-          />
-        ) : (
-          <div className="grid grid-cols-2 gap-2.5">
-            {(pets.data || []).map((pet) => (
-              <button
-                key={pet.id}
-                type="button"
-                onClick={() => navigate(wkPath(`/pets/${pet.id}`))}
-                className="overflow-hidden rounded-[22px] text-left active:scale-[0.99]"
-                style={{ background: WK.paper }}
-              >
-                <div className="aspect-square w-full overflow-hidden" style={{ background: WK.primarySoft }}>
-                  {pet.avatarUrl || pet.photos[0] ? (
-                    <img src={pet.avatarUrl || pet.photos[0]} alt={pet.name || "宠物照片"} className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="grid h-full w-full place-items-center" style={{ color: WK.primary }}>
-                      <PawPrint size={38} strokeWidth={1.6} />
-                    </div>
-                  )}
-                </div>
-                <div className="p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="truncate text-[14px] font-bold" style={{ color: WK.ink }}>{pet.name || "未命名"}</span>
-                    <span className="text-[10px]" style={{ color: WK.muted }}>{SPECIES_LABEL[pet.species] || "其他"}</span>
-                  </div>
-                  <div className="mt-1 truncate text-[10px]" style={{ color: WK.muted }}>
-                    {[
-                      pet.breed,
-                      pet.gender ? GENDER_LABEL[pet.gender] : "",
-                      petAge(pet.birthday),
-                      pet.weightRange,
-                      pet.coatColor,
-                      pet.birthplace ? `出生地 ${pet.birthplace}` : "",
-                      pet.sterilized ? "已绝育" : "",
-                      pet.hadOffspring ? "生过仔" : "",
-                    ].filter(Boolean).join(" · ") || "资料待补充"}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </main>
-      <BottomNav active="pets" />
     </PageShell>
   );
 }
 
-function InfoRow({ label, value, last = false }: { label: string; value: string; last?: boolean }) {
+function InfoTile({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
   return (
     <div
-      className="flex items-start justify-between gap-4 py-2.5"
-      style={last ? undefined : { borderBottom: `1px solid ${WK.line}` }}
+      className={`${wide ? "col-span-2" : ""} min-w-0 rounded-[14px] px-3 py-2`}
+      style={{ background: "#FBF6F8" }}
     >
-      <span className="shrink-0 text-[11px]" style={{ color: WK.muted }}>{label}</span>
-      <span className="max-w-[64%] break-words text-right text-[12px] font-medium" style={{ color: value ? WK.text : WK.subtle }}>
+      <div className="text-[12px] leading-none" style={{ color: WK.muted }}>{label}</div>
+      <div
+        className="mt-1.5 break-words text-[15px] font-semibold leading-[1.45]"
+        style={{ color: value ? WK.text : WK.subtle }}
+      >
         {value || "未填写"}
-      </span>
+      </div>
     </div>
   );
 }
 
 export function WangkaPetDetailPage({ petId }: { petId: number }) {
   const [, navigate] = useLocation();
+  const utils = trpc.useUtils();
   const pets = trpc.wangka.pets.list.useQuery(undefined, { retry: 1 });
   const pet = (pets.data || []).find((item) => item.id === petId);
+  const petList = pets.data || [];
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileTab, setProfileTab] = useState<"basic" | "health">("basic");
+  const [coverSheetOpen, setCoverSheetOpen] = useState(false);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const profileScrollRef = useRef<HTMLDivElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const albumInputRef = useRef<HTMLInputElement>(null);
+
+  const remove = trpc.wangka.pets.remove.useMutation({
+    onSuccess: async () => {
+      toast.success("档案已删除");
+      try {
+        await utils.wangka.pets.list.refetch();
+      } catch {
+        // 列表刷新失败时仍回到档案入口，由入口页按现有缓存处理。
+      }
+      utils.wangka.myContext.invalidate();
+      navigate(wkPath("/pets"));
+    },
+    onError: (error) => toast.error(error.message || "删除失败"),
+  });
+
+  const uploadCoverPhoto = trpc.wangka.pets.uploadPhoto.useMutation();
+  const setCover = trpc.wangka.pets.setCover.useMutation();
+
+  useEffect(() => {
+    if (pets.isLoading || !pets.data?.length) return;
+    if (!pets.data.some((item) => item.id === petId)) {
+      navigate(wkPath(`/pets/${pets.data[0].id}`), { replace: true });
+    }
+  }, [navigate, petId, pets.data, pets.isLoading]);
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setProfileOpen(false);
+    setProfileTab("basic");
+    setCoverSheetOpen(false);
+    setCoverFile(null);
+  }, [petId]);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !remove.isPending) setProfileOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [profileOpen, remove.isPending]);
+
+  useEffect(() => {
+    if (!profileOpen) setCoverSheetOpen(false);
+  }, [profileOpen]);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    profileScrollRef.current?.scrollTo({ top: 0 });
+  }, [profileOpen, profileTab]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
 
   if (pets.isLoading) {
     return (
       <PageShell className="pb-10">
-        <TopBar title="档案" back={() => navigate(wkPath("/pets"))} />
+        <TopBar title="档案" back={() => navigate(wkPath())} />
+        <Loading text="正在读取档案…" />
+      </PageShell>
+    );
+  }
+
+  if (!pet) {
+    const hasOtherPets = petList.length > 0;
+    return (
+      <PageShell className="pb-10">
+        <TopBar title="档案" back={() => navigate(wkPath())} />
+        <EmptyState
+          title={hasOtherPets ? "正在打开其他档案…" : "还没有档案"}
+          description={hasOtherPets ? "这份档案可能已经被删除。" : "先给家里的第一只宠物建个档案吧。"}
+          action={hasOtherPets ? undefined : <Button onClick={() => navigate(wkPath("/pets/new"))}>添加第一份档案</Button>}
+        />
+      </PageShell>
+    );
+  }
+
+  const name = pet.name || "未命名";
+  const cover = pet.avatarUrl || pet.photos[0] || "";
+  const ageText = petAgeFromBirthYear(pet.birthday);
+  const hasHealth = Boolean(pet.vaccineDate || pet.dewormDate || pet.medicalHistory || pet.notes);
+  const basicFields: { label: string; value: string; wide?: boolean }[] = [
+    { label: "品种", value: pet.breed },
+    { label: "性别", value: pet.gender ? GENDER_LABEL[pet.gender] : "" },
+    { label: "出生年份", value: pet.birthday ? birthYearText(pet.birthday) : "" },
+    { label: "年龄", value: ageText },
+    { label: "体重", value: pet.weightKg != null ? `${Number(pet.weightKg)} kg` : pet.weightRange },
+    { label: "毛发颜色", value: pet.coatColor },
+    { label: "性格", value: pet.personality, wide: true },
+    { label: "绝育", value: pet.sterilized ? `已绝育${pet.sterilizedDate ? ` · ${formatDate(pet.sterilizedDate)}` : ""}` : "未绝育" },
+    ...(pet.gender === "female"
+      ? [{ label: "生育", value: pet.hadOffspring ? `已生育${pet.offspringYears ? ` · ${pet.offspringYears}` : ""}${pet.offspringCount ? ` · ${pet.offspringCount} 只` : ""}${!pet.offspringYears && !pet.offspringCount && pet.offspringDate ? ` · ${formatDate(pet.offspringDate)}` : ""}` : "未生育" }]
+      : []),
+    { label: "出生地", value: pet.birthplace, wide: true },
+  ];
+  const sortedBasicFields = [...basicFields].sort(
+    (left, right) => Number(Boolean(right.value.trim())) - Number(Boolean(left.value.trim()))
+  );
+
+  const chooseCover = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("请选择图片文件");
+      return;
+    }
+    setCoverSheetOpen(false);
+    setCoverFile(file);
+  };
+
+  const uploadCroppedCover = async (imageData: string) => {
+    if (coverUploading) return;
+    setCoverUploading(true);
+    try {
+      const uploaded = await uploadCoverPhoto.mutateAsync({ imageData, purpose: "profile" });
+      await setCover.mutateAsync({ id: pet.id, avatarUrl: uploaded.url });
+      await utils.wangka.pets.list.refetch();
+      toast.success("封面已更新");
+      setCoverFile(null);
+    } catch (error: any) {
+      toast.error(error?.message || "封面更新失败");
+    } finally {
+      setCoverUploading(false);
+    }
+  };
+
+  const switchToNextPet = () => {
+    if (petList.length < 2) return;
+    const currentIndex = petList.findIndex((item) => item.id === pet.id);
+    const nextPet = petList[(currentIndex + 1) % petList.length];
+    if (nextPet && nextPet.id !== pet.id) navigate(wkPath(`/pets/${nextPet.id}`));
+  };
+
+  return (
+    <PageShell className="pb-10">
+      <TopBar
+        title=""
+        transparent
+        back={() => navigate(wkPath())}
+        right={
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((open) => !open)}
+              className="grid h-9 w-9 place-items-center rounded-full active:scale-95"
+              style={{ background: menuOpen ? WK.primarySoft : "rgba(255,255,255,0.72)", color: WK.ink }}
+              aria-label="档案操作"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+            >
+              <MoreHorizontal size={20} />
+            </button>
+            {menuOpen ? (
+              <div
+                role="menu"
+                className="absolute right-0 top-11 z-50 w-[172px] overflow-hidden rounded-2xl border py-1"
+                style={{ background: WK.paper, borderColor: WK.line, boxShadow: "0 14px 36px rgba(101,58,73,0.16)" }}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    navigate(wkPath(`/pets/${pet.id}/profile`));
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[12px] font-medium"
+                  style={{ color: WK.text }}
+                >
+                  <FileText size={14} style={{ color: WK.primary }} /> 查看档案
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    navigate(wkPath("/pets/new"));
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[12px] font-medium"
+                  style={{ color: WK.text }}
+                >
+                  <Plus size={14} style={{ color: WK.primary }} /> 添加档案
+                </button>
+              </div>
+            ) : null}
+          </div>
+        }
+      />
+      <main className="-mt-14 space-y-3 pt-0">
+        <div className="relative">
+          <div className="relative">
+            <div className="relative aspect-[4/3] w-full overflow-hidden" style={{ background: WK.primarySoft }}>
+              {cover ? (
+                <img src={cover} alt={name} className="h-full w-full object-cover" />
+              ) : (
+                <div className="grid h-full w-full place-items-center" style={{ color: WK.primary }}>
+                  <PawPrint size={54} strokeWidth={1.4} />
+                </div>
+              )}
+            </div>
+            <div className="absolute inset-x-0 bottom-0 flex translate-y-1/2 items-end justify-end gap-1.5 px-3">
+              {[...petList].sort((a, b) => (a.id === pet.id ? 1 : 0) - (b.id === pet.id ? 1 : 0)).map((item) => {
+              const active = item.id === pet.id;
+              const size = active
+                ? (petList.length >= 4 ? 54 : 68)
+                : (petList.length >= 4 ? 46 : 58);
+              return (
+                <div
+                  key={item.id}
+                  className="flex shrink-0 flex-col items-center"
+                >
+                  <span
+                    className={`mb-1 max-w-[84px] truncate text-center text-white ${
+                      active ? "text-[12px] font-semibold" : "text-[11px] font-medium"
+                    }`}
+                    style={{ textShadow: "0 1px 4px rgba(0,0,0,0.8), 0 0 2px rgba(0,0,0,0.55)" }}
+                  >
+                    {item.name || "未命名"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (active) switchToNextPet();
+                      else navigate(wkPath(`/pets/${item.id}`));
+                    }}
+                    className="relative shrink-0 overflow-hidden rounded-[12px] border-[3px] bg-white shadow-[0_3px_10px_rgba(101,58,73,0.22)] transition-all duration-200"
+                    style={{
+                      width: size,
+                      height: size,
+                      borderColor: active ? "#FFFFFF" : "rgba(255,255,255,0.72)",
+                      opacity: active ? 1 : 0.55,
+                    }}
+                    aria-label={active ? "切换到下一只宠物" : `切换到${item.name || "未命名"}`}
+                    title={active ? "点击切换到下一只宠物" : `切换到${item.name || "未命名"}`}
+                  >
+                    {item.avatarUrl ? (
+                      <img src={item.avatarUrl} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="grid h-full w-full place-items-center" style={{ color: WK.primary }}>
+                        <PawPrint size={18} />
+                      </span>
+                    )}
+                  </button>
+                </div>
+              );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="px-4 pt-8">
+          <PetMomentsSection pets={petList} activePetId={pet.id} />
+        </div>
+      </main>
+
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(event) => {
+          chooseCover(event.target.files?.[0]);
+          event.currentTarget.value = "";
+        }}
+      />
+      <input
+        ref={albumInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(event) => {
+          chooseCover(event.target.files?.[0]);
+          event.currentTarget.value = "";
+        }}
+      />
+
+      {coverSheetOpen && typeof document !== "undefined" ? createPortal(
+        <div
+          className="fixed inset-0 z-[96] flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+          onClick={() => setCoverSheetOpen(false)}
+        >
+          <div
+            className="w-full max-w-[430px] overflow-hidden rounded-t-[16px] bg-white pb-[env(safe-area-inset-bottom)] sm:rounded-[16px]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              className="w-full py-4 text-center active:bg-black/[0.03]"
+            >
+              <span className="block text-[16px] font-semibold" style={{ color: WK.ink }}>拍摄</span>
+              <span className="mt-1 block text-[11px]" style={{ color: WK.subtle }}>照片</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => albumInputRef.current?.click()}
+              className="w-full py-4 text-center text-[16px] font-semibold active:bg-black/[0.03]"
+              style={{ color: WK.ink, borderTop: "1px solid #F1ECEE" }}
+            >
+              从手机相册选择
+            </button>
+            <div className="h-2" style={{ background: "#F2EFF0" }} />
+            <button
+              type="button"
+              onClick={() => setCoverSheetOpen(false)}
+              className="w-full py-4 text-center text-[16px] font-semibold active:bg-black/[0.03]"
+              style={{ color: WK.ink }}
+            >
+              取消
+            </button>
+          </div>
+        </div>,
+        document.body
+      ) : null}
+
+      {coverFile ? (
+        <WangkaPhotoCropper
+          file={coverFile}
+          uploading={coverUploading}
+          aspect={4 / 3}
+          title="更换封面"
+          note="照片会按 4:3 裁剪并压缩后上传，仅作为当前宠物的封面。服务端再统一压缩存储到腾讯云 COS。"
+          onCancel={() => {
+            if (!coverUploading) setCoverFile(null);
+          }}
+          onConfirm={uploadCroppedCover}
+        />
+      ) : null}
+
+      {profileOpen && typeof document !== "undefined" ? createPortal(
+        <div
+          className="fixed inset-0 z-[88] flex items-end justify-center bg-black/40 pt-[88px] sm:items-center sm:p-4"
+          onClick={() => {
+            if (!remove.isPending) setProfileOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="现有档案"
+            className="flex h-full max-h-[92vh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[26px] bg-white px-4 pb-5 pt-3 shadow-xl sm:h-[88vh] sm:max-h-[88vh] sm:rounded-[26px]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mx-auto mb-3 h-1 w-9 rounded-full" style={{ background: "#EADDE3" }} />
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[18px] font-bold" style={{ color: WK.ink }}>宠物档案</div>
+                <p className="mt-1 text-[12px] leading-relaxed" style={{ color: WK.subtle }}>
+                  资料和健康记录，点下方修改。
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCoverSheetOpen(true)}
+                  disabled={remove.isPending}
+                  className="grid h-9 w-9 place-items-center rounded-full disabled:opacity-50"
+                  style={{ background: WK.primarySoft, color: WK.primary }}
+                  aria-label="更换首页封面"
+                  title="更换首页封面"
+                >
+                  <Camera size={17} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(false)}
+                  disabled={remove.isPending}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full disabled:opacity-50"
+                  style={{ background: "#FBF6F8", color: WK.muted }}
+                  aria-label="关闭档案"
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="mt-4 flex min-h-[104px] overflow-hidden rounded-[18px]"
+              style={{ background: "linear-gradient(135deg, #FBEAF1 0%, #FBF6F8 100%)", border: `1px solid ${WK.line}` }}
+            >
+              <span className="relative grid w-[112px] shrink-0 self-stretch place-items-center" style={{ color: WK.primary }}>
+                {!pet.avatarUrl ? <PawPrint size={28} /> : null}
+                {pet.avatarUrl ? (
+                  <img
+                    src={pet.avatarUrl}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-cover"
+                    style={{
+                      WebkitMaskImage:
+                        "linear-gradient(90deg, #000 0%, #000 62%, rgba(0,0,0,0.72) 82%, rgba(0,0,0,0.28) 94%, transparent 100%)",
+                      maskImage:
+                        "linear-gradient(90deg, #000 0%, #000 62%, rgba(0,0,0,0.72) 82%, rgba(0,0,0,0.28) 94%, transparent 100%)",
+                    }}
+                  />
+                ) : null}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col justify-center px-4 py-3">
+                <span className="block truncate text-[20px] font-bold" style={{ color: WK.ink }}>{name}</span>
+                <span className="mt-2 flex items-center gap-2">
+                  {pet.gender === "male" || pet.gender === "female" ? (
+                    <span
+                      className="grid h-6 w-6 shrink-0 place-items-center rounded-full"
+                      style={{
+                        background: pet.gender === "male" ? "#EAF1FF" : "#FBEAF1",
+                        color: pet.gender === "male" ? "#5B8DEF" : WK.primary,
+                      }}
+                    >
+                      {pet.gender === "male" ? <Mars size={14} strokeWidth={2.4} /> : <Venus size={14} strokeWidth={2.4} />}
+                    </span>
+                  ) : null}
+                  <span className="text-[13px] font-medium" style={{ color: ageText ? WK.text : WK.subtle }}>
+                    {ageText || "年龄未填写"}
+                  </span>
+                </span>
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-1 rounded-[15px] p-1" style={{ background: "#FBF6F8" }}>
+              {([
+                { key: "basic" as const, label: "基础资料" },
+                { key: "health" as const, label: "健康记录" },
+              ]).map((tab) => {
+                const active = profileTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setProfileTab(tab.key)}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-[12px] text-[15px] transition-colors"
+                    style={{
+                      background: active ? "#FFFFFF" : "transparent",
+                      color: active ? WK.primaryDark : WK.muted,
+                      fontWeight: active ? 700 : 600,
+                      boxShadow: active ? "0 1px 5px rgba(142,36,80,0.10)" : "none",
+                    }}
+                    aria-pressed={active}
+                  >
+                    {tab.label}
+                    {tab.key === "health" && hasHealth ? (
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: active ? WK.primary : WK.subtle }} />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div ref={profileScrollRef} className="min-h-0 flex-1 overflow-y-auto">
+              {profileTab === "basic" ? (
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {sortedBasicFields.map((field) => (
+                    <InfoTile key={field.label} label={field.label} value={field.value} wide={field.wide} />
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-3">
+                  {hasHealth ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <InfoTile label="最近疫苗" value={pet.vaccineDate ? formatDate(pet.vaccineDate) : ""} />
+                      <InfoTile label="最近驱虫" value={pet.dewormDate ? formatDate(pet.dewormDate) : ""} />
+                      {pet.medicalHistory ? (
+                        <div className="col-span-2 rounded-[14px] px-3 py-3" style={{ background: "#FBF6F8" }}>
+                          <div className="text-[12px] leading-none" style={{ color: WK.muted }}>疾病史</div>
+                          <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-[1.65]" style={{ color: WK.text }}>{pet.medicalHistory}</p>
+                        </div>
+                      ) : null}
+                      {pet.notes ? (
+                        <div className="col-span-2 rounded-[14px] px-3 py-3" style={{ background: "#FBF6F8" }}>
+                          <div className="text-[12px] leading-none" style={{ color: WK.muted }}>备注</div>
+                          <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-[1.65]" style={{ color: WK.text }}>{pet.notes}</p>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="rounded-[14px] px-3 py-3 text-[13px] leading-relaxed" style={{ background: "#FBF6F8", color: WK.subtle }}>
+                      还没有填写疫苗、驱虫、疾病史或备注，点下方「编辑档案」补充。
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div
+              className="sticky bottom-0 -mx-4 mt-3 grid grid-cols-2 gap-2 border-t px-4 pb-2 pt-3"
+              style={{ background: "#FFFFFF", borderColor: WK.line }}
+            >
+              <Button
+                kind="ghost"
+                className="text-[15px]"
+                onClick={() => {
+                  setProfileOpen(false);
+                  navigate(wkPath(`/pets/${pet.id}/edit`));
+                }}
+              >
+                <PencilLine size={14} /> 编辑档案
+              </Button>
+              <Button
+                kind="danger"
+                className="text-[14px]"
+                disabled={remove.isPending}
+                loading={remove.isPending}
+                onClick={() => {
+                  if (window.confirm(`删除「${name}」的档案？照片和相册也会一起删除，且无法恢复。`)) {
+                    remove.mutate({ id: pet.id });
+                  }
+                }}
+              >
+                <Trash2 size={14} /> {remove.isPending ? "正在删除…" : "删除档案"}
+              </Button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      ) : null}
+    </PageShell>
+  );
+}
+
+export function WangkaPetProfilePage({ petId }: { petId: number }) {
+  const [, navigate] = useLocation();
+  const utils = trpc.useUtils();
+  const pets = trpc.wangka.pets.list.useQuery(undefined, { retry: 1 });
+  const pet = (pets.data || []).find((item) => item.id === petId);
+  const [profileTab, setProfileTab] = useState<"basic" | "health">("basic");
+  const [coverSheetOpen, setCoverSheetOpen] = useState(false);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const albumInputRef = useRef<HTMLInputElement>(null);
+
+  const remove = trpc.wangka.pets.remove.useMutation({
+    onSuccess: async () => {
+      toast.success("档案已删除");
+      try {
+        await utils.wangka.pets.list.refetch();
+      } catch {
+        // 列表刷新失败时仍回到档案入口，由入口页按现有缓存处理。
+      }
+      utils.wangka.myContext.invalidate();
+      navigate(wkPath("/pets"));
+    },
+    onError: (error) => toast.error(error.message || "删除失败"),
+  });
+  const uploadCoverPhoto = trpc.wangka.pets.uploadPhoto.useMutation();
+  const setCover = trpc.wangka.pets.setCover.useMutation();
+
+  useEffect(() => {
+    if (pets.isLoading || !pets.data?.length) return;
+    if (!pets.data.some((item) => item.id === petId)) {
+      navigate(wkPath(`/pets/${pets.data[0].id}/profile`), { replace: true });
+    }
+  }, [navigate, petId, pets.data, pets.isLoading]);
+
+  if (pets.isLoading) {
+    return (
+      <PageShell className="pb-10">
+        <TopBar title="宠物档案" back={() => navigate(wkPath("/pets"))} />
         <Loading text="正在读取档案…" />
       </PageShell>
     );
@@ -166,10 +952,10 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
   if (!pet) {
     return (
       <PageShell className="pb-10">
-        <TopBar title="档案" back={() => navigate(wkPath("/pets"))} />
+        <TopBar title="宠物档案" back={() => navigate(wkPath("/pets"))} />
         <EmptyState
-          title="没有找到这份档案"
-          description="它可能已经被删除，回档案列表看看吧。"
+          title="正在打开其他档案…"
+          description="这份档案可能已经被删除。"
           action={<Button onClick={() => navigate(wkPath("/pets"))}>返回档案列表</Button>}
         />
       </PageShell>
@@ -177,114 +963,272 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
   }
 
   const name = pet.name || "未命名";
-  const cover = pet.avatarUrl || pet.photos[0] || "";
-  const speciesText = SPECIES_LABEL[pet.species] || "其他";
-  const chips = [
-    pet.gender ? GENDER_LABEL[pet.gender] : "",
-    pet.weightRange,
-    pet.coatColor,
-    pet.birthplace ? `出生地 ${pet.birthplace}` : "",
-    pet.sterilized ? "已绝育" : "",
-    pet.hadOffspring ? "生过仔" : "",
-  ].filter(Boolean);
+  const ageText = petAgeFromBirthYear(pet.birthday);
   const hasHealth = Boolean(pet.vaccineDate || pet.dewormDate || pet.medicalHistory || pet.notes);
+  const basicFields: { label: string; value: string; wide?: boolean }[] = [
+    { label: "品种", value: pet.breed },
+    { label: "性别", value: pet.gender ? GENDER_LABEL[pet.gender] : "" },
+    { label: "出生年份", value: pet.birthday ? birthYearText(pet.birthday) : "" },
+    { label: "年龄", value: ageText },
+    { label: "体重", value: pet.weightKg != null ? `${Number(pet.weightKg)} kg` : pet.weightRange },
+    { label: "毛发颜色", value: pet.coatColor },
+    { label: "性格", value: pet.personality, wide: true },
+    { label: "绝育", value: pet.sterilized ? `已绝育${pet.sterilizedDate ? ` · ${formatDate(pet.sterilizedDate)}` : ""}` : "未绝育" },
+    ...(pet.gender === "female"
+      ? [{ label: "生育", value: pet.hadOffspring ? `已生育${pet.offspringYears ? ` · ${pet.offspringYears}` : ""}${pet.offspringCount ? ` · ${pet.offspringCount} 只` : ""}${!pet.offspringYears && !pet.offspringCount && pet.offspringDate ? ` · ${formatDate(pet.offspringDate)}` : ""}` : "未生育" }]
+      : []),
+    { label: "出生地", value: pet.birthplace, wide: true },
+  ];
+  const sortedBasicFields = [...basicFields].sort(
+    (left, right) => Number(Boolean(right.value.trim())) - Number(Boolean(left.value.trim()))
+  );
+
+  const chooseCover = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("请选择图片文件");
+      return;
+    }
+    setCoverSheetOpen(false);
+    setCoverFile(file);
+  };
+
+  const uploadCroppedCover = async (imageData: string) => {
+    if (coverUploading) return;
+    setCoverUploading(true);
+    try {
+      const uploaded = await uploadCoverPhoto.mutateAsync({ imageData, purpose: "profile" });
+      await setCover.mutateAsync({ id: pet.id, avatarUrl: uploaded.url });
+      await utils.wangka.pets.list.refetch();
+      toast.success("封面已更新");
+      setCoverFile(null);
+    } catch (error: any) {
+      toast.error(error?.message || "封面更新失败");
+    } finally {
+      setCoverUploading(false);
+    }
+  };
 
   return (
     <PageShell className="pb-10">
       <TopBar
-        title={name}
-        back={() => navigate(wkPath("/pets"))}
+        title="宠物档案"
+        back={() => navigate(wkPath(`/pets/${pet.id}`))}
         right={
           <button
             type="button"
-            onClick={() => navigate(wkPath(`/pets/${pet.id}/edit`))}
-            className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-[12px] font-bold text-white"
-            style={{ background: WK.primary }}
+            onClick={() => setCoverSheetOpen(true)}
+            disabled={remove.isPending}
+            className="grid h-9 w-9 place-items-center rounded-full disabled:opacity-50"
+            style={{ background: WK.primarySoft, color: WK.primary }}
+            aria-label="更换首页封面"
+            title="更换首页封面"
           >
-            <PencilLine size={13} /> 编辑
+            <Camera size={17} />
           </button>
         }
       />
-      <main className="space-y-3 px-4 pt-3">
-        <div className="overflow-hidden rounded-[24px]" style={{ background: WK.paper }}>
-          <div className="relative aspect-[4/3] w-full overflow-hidden" style={{ background: WK.primarySoft }}>
-            {cover ? (
-              <img src={cover} alt={name} className="h-full w-full object-cover" />
-            ) : (
-              <div className="grid h-full w-full place-items-center" style={{ color: WK.primary }}>
-                <PawPrint size={54} strokeWidth={1.4} />
-              </div>
-            )}
-            <div className="absolute inset-x-0 bottom-0 px-4 pb-3 pt-12" style={{ background: "linear-gradient(180deg, rgba(101,58,73,0) 0%, rgba(101,58,73,0.72) 100%)" }}>
-              <div className="text-[22px] font-bold text-white">{name}</div>
-              <div className="mt-0.5 text-[11px] text-white/85">
-                {[speciesText, pet.breed, petAge(pet.birthday)].filter(Boolean).join(" · ")}
-              </div>
-            </div>
-          </div>
-          {pet.photos.length > 1 ? (
-            <div className="flex gap-2 overflow-x-auto px-4 pt-3">
-              {pet.photos.map((photo, index) => (
-                <a key={`${photo}-${index}`} href={photo} target="_blank" rel="noreferrer" className="h-16 w-16 shrink-0 overflow-hidden rounded-xl">
-                  <img src={photo} alt={`${name} 照片 ${index + 1}`} className="h-full w-full object-cover" loading="lazy" />
-                </a>
-              ))}
-            </div>
-          ) : null}
-          {chips.length ? (
-            <div className="flex flex-wrap gap-1.5 px-4 py-3">
-              {chips.map((chip) => (
-                <span key={chip} className="rounded-full px-2.5 py-1 text-[10px] font-medium" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
-                  {chip}
+
+      <main className="px-4 pb-10">
+        <div
+          className="mt-3 flex min-h-[104px] overflow-hidden rounded-[18px]"
+          style={{ background: "linear-gradient(135deg, #FBEAF1 0%, #FBF6F8 100%)", border: `1px solid ${WK.line}` }}
+        >
+          <span className="relative grid w-[112px] shrink-0 self-stretch place-items-center" style={{ color: WK.primary }}>
+            {!pet.avatarUrl ? <PawPrint size={28} /> : null}
+            {pet.avatarUrl ? (
+              <img
+                src={pet.avatarUrl}
+                alt=""
+                className="absolute inset-0 h-full w-full object-cover"
+                style={{
+                  WebkitMaskImage:
+                    "linear-gradient(90deg, #000 0%, #000 62%, rgba(0,0,0,0.72) 82%, rgba(0,0,0,0.28) 94%, transparent 100%)",
+                  maskImage:
+                    "linear-gradient(90deg, #000 0%, #000 62%, rgba(0,0,0,0.72) 82%, rgba(0,0,0,0.28) 94%, transparent 100%)",
+                }}
+              />
+            ) : null}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col justify-center px-4 py-3">
+            <span className="block truncate text-[20px] font-bold" style={{ color: WK.ink }}>{name}</span>
+            <span className="mt-2 flex items-center gap-2">
+              {pet.gender === "male" || pet.gender === "female" ? (
+                <span
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-full"
+                  style={{
+                    background: pet.gender === "male" ? "#EAF1FF" : "#FBEAF1",
+                    color: pet.gender === "male" ? "#5B8DEF" : WK.primary,
+                  }}
+                >
+                  {pet.gender === "male" ? <Mars size={14} strokeWidth={2.4} /> : <Venus size={14} strokeWidth={2.4} />}
                 </span>
+              ) : null}
+              <span className="text-[13px] font-medium" style={{ color: ageText ? WK.text : WK.subtle }}>
+                {ageText || "年龄未填写"}
+              </span>
+            </span>
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-[15px] p-1" style={{ background: "#FBF6F8" }}>
+          {([
+            { key: "basic" as const, label: "基础资料" },
+            { key: "health" as const, label: "健康记录" },
+          ]).map((tab) => {
+            const active = profileTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setProfileTab(tab.key)}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-[12px] text-[15px] transition-colors"
+                style={{
+                  background: active ? "#FFFFFF" : "transparent",
+                  color: active ? WK.primaryDark : WK.muted,
+                  fontWeight: active ? 700 : 600,
+                  boxShadow: active ? "0 1px 5px rgba(142,36,80,0.10)" : "none",
+                }}
+                aria-pressed={active}
+              >
+                {tab.label}
+                {tab.key === "health" && hasHealth ? (
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: active ? WK.primary : WK.subtle }} />
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3">
+          {profileTab === "basic" ? (
+            <div className="grid grid-cols-2 gap-2">
+              {sortedBasicFields.map((field) => (
+                <InfoTile key={field.label} label={field.label} value={field.value} wide={field.wide} />
               ))}
             </div>
-          ) : null}
-        </div>
-
-        <div className="rounded-[22px] px-4 py-3" style={{ background: WK.paper }}>
-          <div className="mb-1 text-[13px] font-bold" style={{ color: WK.ink }}>档案信息</div>
-          <InfoRow label="种类" value={speciesText} />
-          <InfoRow label="品种" value={pet.breed} />
-          <InfoRow label="性别" value={pet.gender ? GENDER_LABEL[pet.gender] : ""} />
-          <InfoRow label="生日" value={pet.birthday ? `${formatDate(pet.birthday)}${petAge(pet.birthday) ? `（${petAge(pet.birthday)}）` : ""}` : ""} />
-          <InfoRow label="体重范围" value={pet.weightRange} />
-          <InfoRow label="出生地" value={pet.birthplace} />
-          <InfoRow label="毛发颜色" value={pet.coatColor} />
-          <InfoRow label="绝育" value={pet.sterilized ? `已绝育${pet.sterilizedDate ? ` · ${formatDate(pet.sterilizedDate)}` : ""}` : "未绝育"} />
-          <InfoRow label="生育" value={pet.hadOffspring ? `生过仔${pet.offspringDate ? ` · ${formatDate(pet.offspringDate)}` : ""}` : "未生过仔"} last />
-        </div>
-
-        <div className="rounded-[22px] px-4 py-3" style={{ background: WK.paper }}>
-          <div className="mb-1 text-[13px] font-bold" style={{ color: WK.ink }}>健康记录</div>
-          {hasHealth ? (
-            <>
-              <InfoRow label="最近疫苗" value={pet.vaccineDate ? formatDate(pet.vaccineDate) : ""} />
-              <InfoRow label="最近驱虫" value={pet.dewormDate ? formatDate(pet.dewormDate) : ""} last={!pet.medicalHistory && !pet.notes} />
+          ) : hasHealth ? (
+            <div className="grid grid-cols-2 gap-2">
+              <InfoTile label="最近疫苗" value={pet.vaccineDate ? formatDate(pet.vaccineDate) : ""} />
+              <InfoTile label="最近驱虫" value={pet.dewormDate ? formatDate(pet.dewormDate) : ""} />
               {pet.medicalHistory ? (
-                <div className="py-2.5" style={pet.notes ? { borderBottom: `1px solid ${WK.line}` } : undefined}>
-                  <div className="text-[11px]" style={{ color: WK.muted }}>疾病史</div>
-                  <p className="mt-1 whitespace-pre-wrap text-[12px] leading-relaxed" style={{ color: WK.text }}>{pet.medicalHistory}</p>
+                <div className="col-span-2 rounded-[14px] px-3 py-3" style={{ background: "#FBF6F8" }}>
+                  <div className="text-[12px] leading-none" style={{ color: WK.muted }}>疾病史</div>
+                  <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-[1.65]" style={{ color: WK.text }}>{pet.medicalHistory}</p>
                 </div>
               ) : null}
               {pet.notes ? (
-                <div className="py-2.5">
-                  <div className="text-[11px]" style={{ color: WK.muted }}>备注</div>
-                  <p className="mt-1 whitespace-pre-wrap text-[12px] leading-relaxed" style={{ color: WK.text }}>{pet.notes}</p>
+                <div className="col-span-2 rounded-[14px] px-3 py-3" style={{ background: "#FBF6F8" }}>
+                  <div className="text-[12px] leading-none" style={{ color: WK.muted }}>备注</div>
+                  <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-[1.65]" style={{ color: WK.text }}>{pet.notes}</p>
                 </div>
               ) : null}
-            </>
+            </div>
           ) : (
-            <div className="py-3 text-[11px]" style={{ color: WK.subtle }}>还没有填写疫苗、驱虫、疾病史或备注，点右上角「编辑」补充。</div>
+            <div className="rounded-[14px] px-3 py-3 text-[13px] leading-relaxed" style={{ background: "#FBF6F8", color: WK.subtle }}>
+              还没有填写疫苗、驱虫、疾病史或备注，点下方「编辑档案」补充。
+            </div>
           )}
         </div>
 
-        <PetMomentsSection petId={pet.id} petName={name} />
-
-        <Button kind="quiet" onClick={() => navigate(wkPath(`/pets/${pet.id}/edit`))} className="w-full">
-          <PencilLine size={15} /> 编辑档案
-        </Button>
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <Button
+            kind="ghost"
+            className="text-[15px]"
+            onClick={() => navigate(wkPath(`/pets/${pet.id}/edit`))}
+          >
+            <PencilLine size={14} /> 编辑档案
+          </Button>
+          <Button
+            kind="danger"
+            className="text-[14px]"
+            disabled={remove.isPending}
+            loading={remove.isPending}
+            onClick={() => {
+              if (window.confirm(`删除「${name}」的档案？照片和相册也会一起删除，且无法恢复。`)) {
+                remove.mutate({ id: pet.id });
+              }
+            }}
+          >
+            <Trash2 size={14} /> {remove.isPending ? "正在删除…" : "删除档案"}
+          </Button>
+        </div>
       </main>
+
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(event) => {
+          chooseCover(event.target.files?.[0]);
+          event.currentTarget.value = "";
+        }}
+      />
+      <input
+        ref={albumInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(event) => {
+          chooseCover(event.target.files?.[0]);
+          event.currentTarget.value = "";
+        }}
+      />
+
+      {coverSheetOpen && typeof document !== "undefined" ? createPortal(
+        <div
+          className="fixed inset-0 z-[96] flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+          onClick={() => setCoverSheetOpen(false)}
+        >
+          <div
+            className="w-full max-w-[430px] overflow-hidden rounded-t-[16px] bg-white pb-[env(safe-area-inset-bottom)] sm:rounded-[16px]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              className="w-full py-4 text-center active:bg-black/[0.03]"
+            >
+              <span className="block text-[16px] font-semibold" style={{ color: WK.ink }}>拍摄</span>
+              <span className="mt-1 block text-[11px]" style={{ color: WK.subtle }}>照片</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => albumInputRef.current?.click()}
+              className="w-full py-4 text-center text-[16px] font-semibold active:bg-black/[0.03]"
+              style={{ color: WK.ink, borderTop: "1px solid #F1ECEE" }}
+            >
+              从手机相册选择
+            </button>
+            <div className="h-2" style={{ background: "#F2EFF0" }} />
+            <button
+              type="button"
+              onClick={() => setCoverSheetOpen(false)}
+              className="w-full py-4 text-center text-[16px] font-semibold active:bg-black/[0.03]"
+              style={{ color: WK.ink }}
+            >
+              取消
+            </button>
+          </div>
+        </div>,
+        document.body
+      ) : null}
+
+      {coverFile ? (
+        <WangkaPhotoCropper
+          file={coverFile}
+          uploading={coverUploading}
+          aspect={4 / 3}
+          title="更换封面"
+          note="照片会按 4:3 裁剪并压缩后上传，仅作为当前宠物的封面。服务端再统一压缩存储到腾讯云 COS。"
+          onCancel={() => {
+            if (!coverUploading) setCoverFile(null);
+          }}
+          onConfirm={uploadCroppedCover}
+        />
+      ) : null}
     </PageShell>
   );
 }
@@ -308,14 +1252,18 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
         species: pet.species as PetForm["species"],
         breed: pet.breed,
         gender: pet.gender as PetForm["gender"],
-        birthday: pet.birthday,
+        birthYear: birthYearOf(pet.birthday),
         birthplace: pet.birthplace,
+        weightKg: pet.weightKg == null ? "" : String(pet.weightKg),
         weightRange: pet.weightRange,
         coatColor: pet.coatColor,
+        personality: pet.personality,
         sterilized: pet.sterilized,
         sterilizedDate: pet.sterilizedDate,
-        hadOffspring: pet.hadOffspring,
-        offspringDate: pet.offspringDate,
+        hadOffspring: pet.gender === "female" ? pet.hadOffspring : false,
+        offspringDate: pet.gender === "female" ? pet.offspringDate : "",
+        offspringYears: pet.gender === "female" ? pet.offspringYears || "" : "",
+        offspringCount: pet.gender === "female" ? pet.offspringCount || "" : "",
         medicalHistory: pet.medicalHistory,
         vaccineDate: pet.vaccineDate,
         dewormDate: pet.dewormDate,
@@ -334,19 +1282,27 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
   });
 
   const save = trpc.wangka.pets.save.useMutation({
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       toast.success("档案已保存");
-      utils.wangka.pets.list.invalidate();
+      try {
+        await utils.wangka.pets.list.refetch();
+      } catch {
+        // 列表刷新失败时仍进入详情，避免保存成功后停在编辑页。
+      }
       utils.wangka.myContext.invalidate();
-      navigate(wkPath(`/pets/${result.id}`));
+      navigate(wkPath(`/pets/${result.id}/profile`));
     },
     onError: (error) => toast.error(error.message || "保存失败"),
   });
 
   const remove = trpc.wangka.pets.remove.useMutation({
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success("档案已删除");
-      utils.wangka.pets.list.invalidate();
+      try {
+        await utils.wangka.pets.list.refetch();
+      } catch {
+        // 列表刷新失败时仍回到档案入口，由入口页按现有缓存处理。
+      }
       utils.wangka.myContext.invalidate();
       navigate(wkPath("/pets"));
     },
@@ -375,21 +1331,35 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
   };
 
   const submit = () => {
+    const birthYear = Number(form.birthYear);
+    if (form.birthYear && (!/^\d{4}$/.test(form.birthYear) || birthYear < 1900 || birthYear > new Date().getFullYear())) {
+      toast.error("出生年份请填写 1900 到今年的四位数字");
+      return;
+    }
+    const weightText = form.weightKg.trim();
+    const parsedWeight = Number(weightText);
+    if (weightText && (!Number.isFinite(parsedWeight) || parsedWeight < 0 || parsedWeight > 200)) {
+      toast.error("体重请填写 0 到 200 kg 之间的数字");
+      return;
+    }
     save.mutate({
       id: petId || undefined,
       name: form.name.trim(),
       species: form.species,
       breed: form.breed.trim(),
       gender: form.gender,
-      birthday: form.birthday,
+      birthday: form.birthYear ? `${form.birthYear}-01-01` : "",
       birthplace: form.birthplace.trim(),
-      weightKg: null,
-      weightRange: form.weightRange,
+      weightKg: weightText ? parsedWeight : null,
+      weightRange: weightText ? "" : form.weightRange,
       coatColor: form.coatColor.trim(),
+      personality: form.personality.trim(),
       sterilized: form.sterilized,
       sterilizedDate: form.sterilized ? form.sterilizedDate : "",
-      hadOffspring: form.hadOffspring,
-      offspringDate: form.hadOffspring ? form.offspringDate : "",
+      hadOffspring: form.gender === "female" ? form.hadOffspring : false,
+      offspringDate: form.gender === "female" && form.hadOffspring ? form.offspringDate : "",
+      offspringYears: form.gender === "female" && form.hadOffspring ? form.offspringYears.trim() : "",
+      offspringCount: form.gender === "female" && form.hadOffspring ? form.offspringCount.trim() : "",
       medicalHistory: form.medicalHistory.trim(),
       vaccineDate: form.vaccineDate,
       dewormDate: form.dewormDate,
@@ -398,6 +1368,9 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
       notes: form.notes.trim(),
     });
   };
+
+  const coatColorIsPreset = COAT_COLOR_OPTIONS.includes(form.coatColor);
+  const coatColorSelectValue = !form.coatColor ? "" : coatColorIsPreset ? form.coatColor : "__custom";
 
   return (
     <PageShell className="pb-10">
@@ -469,7 +1442,18 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
                 </select>
               </Field>
               <Field label="性别">
-                <select style={inputStyle} value={form.gender} onChange={(event) => setForm({ ...form, gender: event.target.value as PetForm["gender"] })}>
+                <select
+                  style={inputStyle}
+                  value={form.gender}
+                  onChange={(event) => {
+                    const gender = event.target.value as PetForm["gender"];
+                    setForm({
+                      ...form,
+                      gender,
+                      ...(gender === "female" ? {} : { hadOffspring: false, offspringDate: "" }),
+                    });
+                  }}
+                >
                   <option value="">未填写</option>
                   <option value="male">公</option>
                   <option value="female">母</option>
@@ -480,70 +1464,160 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
             <Field label="品种">
               <input style={inputStyle} value={form.breed} onChange={(event) => setForm({ ...form, breed: event.target.value })} placeholder="例如：英国短毛猫" maxLength={30} />
             </Field>
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="生日">
-                <input className="date-centered" style={inputStyle} type="date" value={form.birthday} onChange={(event) => setForm({ ...form, birthday: event.target.value })} />
-              </Field>
-              <Field label="体重范围">
-                <select style={inputStyle} value={form.weightRange} onChange={(event) => setForm({ ...form, weightRange: event.target.value })}>
-                  <option value="">未填写</option>
-                  <option value="3kg 以下">3kg 以下</option>
-                  <option value="3–5kg">3–5kg</option>
-                  <option value="5–10kg">5–10kg</option>
-                  <option value="10–20kg">10–20kg</option>
-                  <option value="20kg 以上">20kg 以上</option>
-                </select>
-              </Field>
+            <Field label="性格">
+              <textarea
+                style={{ ...inputStyle, height: 88, padding: "11px 13px", lineHeight: 1.6, resize: "vertical" }}
+                value={form.personality}
+                onChange={(event) => setForm({ ...form, personality: event.target.value })}
+                placeholder="例如：亲人、黏人、怕生、活泼好动"
+                maxLength={500}
+              />
+            </Field>
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <Field label="出生年份">
+                  <input
+                    style={inputStyle}
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={4}
+                    value={form.birthYear}
+                    onChange={(event) => setForm({ ...form, birthYear: event.target.value.replace(/\D/g, "").slice(0, 4) })}
+                    placeholder="例如 2022"
+                  />
+                </Field>
+              </div>
+              <div className="shrink-0">
+                <div className="mb-1.5 text-[12px] font-semibold" style={{ color: WK.muted }}>年龄</div>
+                <div className="flex h-11 min-w-[82px] items-center justify-center rounded-[14px] px-3 text-[13px] font-semibold" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
+                  {form.birthYear ? petAgeFromBirthYear(`${form.birthYear}-01-01`) || "年份有误" : "自动计算"}
+                </div>
+              </div>
             </div>
+            <Field label="体重（kg）">
+              <input
+                style={inputStyle}
+                inputMode="decimal"
+                value={form.weightKg}
+                maxLength={6}
+                onChange={(event) => {
+                  const raw = event.target.value.replace(/[^\d.]/g, "");
+                  const [whole, ...decimal] = raw.split(".");
+                  const next = decimal.length ? `${whole}.${decimal.join("").slice(0, 2)}` : whole;
+                  setForm({ ...form, weightKg: next });
+                }}
+                placeholder="例如 5.2"
+              />
+            </Field>
             <Field label="出生地">
               <input style={inputStyle} value={form.birthplace} onChange={(event) => setForm({ ...form, birthplace: event.target.value })} placeholder="例如：上海 / 德国" maxLength={60} />
             </Field>
             <Field label="毛发颜色">
-              <input style={inputStyle} value={form.coatColor} onChange={(event) => setForm({ ...form, coatColor: event.target.value })} placeholder="例如：橘白 / 银渐层 / 黑色" maxLength={30} />
+              <select
+                style={inputStyle}
+                value={coatColorSelectValue}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "__custom") {
+                    setForm({ ...form, coatColor: coatColorIsPreset ? "" : form.coatColor });
+                  } else {
+                    setForm({ ...form, coatColor: value });
+                  }
+                }}
+              >
+                <option value="">未填写</option>
+                {COAT_COLOR_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value="__custom">其他（手动填写）</option>
+              </select>
+              {coatColorSelectValue === "__custom" ? (
+                <input
+                  className="mt-2"
+                  style={inputStyle}
+                  value={form.coatColor}
+                  onChange={(event) => setForm({ ...form, coatColor: event.target.value })}
+                  placeholder="请填写具体毛色"
+                  maxLength={30}
+                />
+              ) : null}
             </Field>
-            <button
-              type="button"
-              onClick={() => setForm({ ...form, sterilized: !form.sterilized })}
-              className="flex w-full items-center justify-between rounded-xl px-3 py-3"
-              style={{ background: form.sterilized ? WK.successSoft : "#F8F3F5" }}
-            >
-              <span className="text-[12px] font-semibold" style={{ color: WK.text }}>是否已绝育</span>
-              <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: form.sterilized ? WK.success : "#FFFFFF", border: `1px solid ${form.sterilized ? WK.success : WK.line}` }}>
-                {form.sterilized ? <Check size={12} color="#FFFFFF" /> : null}
-              </span>
-            </button>
-            {form.sterilized ? (
-              <Field label="绝育时间（可选）">
-                <input className="date-centered" style={inputStyle} type="date" value={form.sterilizedDate} onChange={(event) => setForm({ ...form, sterilizedDate: event.target.value })} />
-              </Field>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setForm({ ...form, hadOffspring: !form.hadOffspring })}
-              className="flex w-full items-center justify-between rounded-xl px-3 py-3"
-              style={{ background: form.hadOffspring ? WK.successSoft : "#F8F3F5" }}
-            >
-              <span className="text-[12px] font-semibold" style={{ color: WK.text }}>是否生过仔</span>
-              <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: form.hadOffspring ? WK.success : "#FFFFFF", border: `1px solid ${form.hadOffspring ? WK.success : WK.line}` }}>
-                {form.hadOffspring ? <Check size={12} color="#FFFFFF" /> : null}
-              </span>
-            </button>
-            {form.hadOffspring ? (
-              <Field label="生育时间（可选）">
-                <input className="date-centered" style={inputStyle} type="date" value={form.offspringDate} onChange={(event) => setForm({ ...form, offspringDate: event.target.value })} />
-              </Field>
+            <div className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: form.sterilized ? WK.successSoft : "#F8F3F5" }}>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, sterilized: !form.sterilized })}
+                className="flex shrink-0 items-center gap-2"
+                aria-pressed={form.sterilized}
+              >
+                <span className="text-[12px] font-semibold" style={{ color: WK.text }}>是否已绝育</span>
+                <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: form.sterilized ? WK.success : "#FFFFFF", border: `1px solid ${form.sterilized ? WK.success : WK.line}` }}>
+                  {form.sterilized ? <Check size={12} color="#FFFFFF" /> : null}
+                </span>
+              </button>
+              {form.sterilized ? (
+                <input
+                  aria-label="绝育时间（可选）"
+                  className="date-centered h-9 min-w-0 flex-1"
+                  style={{ ...inputStyle, width: "auto", height: 36, borderRadius: 12, padding: "0 8px", fontSize: 12 }}
+                  type="date"
+                  value={form.sterilizedDate}
+                  onChange={(event) => setForm({ ...form, sterilizedDate: event.target.value })}
+                />
+              ) : <span className="flex-1" />}
+            </div>
+            {form.gender === "female" ? (
+              <div className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: form.hadOffspring ? WK.successSoft : "#F8F3F5" }}>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, hadOffspring: !form.hadOffspring })}
+                  className="flex shrink-0 items-center gap-2"
+                  aria-pressed={form.hadOffspring}
+                >
+                  <span className="text-[12px] font-semibold" style={{ color: WK.text }}>是否已生育</span>
+                  <span className="grid h-5 w-5 place-items-center rounded-full" style={{ background: form.hadOffspring ? WK.success : "#FFFFFF", border: `1px solid ${form.hadOffspring ? WK.success : WK.line}` }}>
+                    {form.hadOffspring ? <Check size={12} color="#FFFFFF" /> : null}
+                  </span>
+                </button>
+                {form.hadOffspring ? (
+                  <>
+                    <input
+                      aria-label="哪几年生的"
+                      className="h-9 min-w-0 flex-1 rounded-xl border-0 bg-white px-2 text-[11px] outline-none"
+                      style={{ color: WK.text }}
+                      value={form.offspringYears}
+                      onChange={(event) => setForm({ ...form, offspringYears: event.target.value })}
+                      placeholder="哪几年"
+                      maxLength={30}
+                    />
+                    <input
+                      aria-label="生过几只"
+                      className="h-9 w-[54px] shrink-0 rounded-xl border-0 bg-white px-1 text-center text-[11px] outline-none"
+                      style={{ color: WK.text }}
+                      value={form.offspringCount}
+                      onChange={(event) => setForm({ ...form, offspringCount: event.target.value.replace(/\D/g, "").slice(0, 3) })}
+                      placeholder="几只"
+                      inputMode="numeric"
+                      maxLength={3}
+                    />
+                  </>
+                ) : <span className="flex-1" />}
+              </div>
             ) : null}
           </div>
         </div>
 
-        <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
+        <div className="min-w-0 overflow-hidden rounded-[22px] p-4" style={{ background: WK.paper }}>
           <div className="mb-3 text-[13px] font-bold" style={{ color: WK.ink }}>健康记录</div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-3">
             <Field label="最近疫苗">
-              <input className="date-centered" style={inputStyle} type="date" value={form.vaccineDate} onChange={(event) => setForm({ ...form, vaccineDate: event.target.value })} />
+              <DateField value={form.vaccineDate} onChange={(value) => setForm({ ...form, vaccineDate: value })} />
             </Field>
             <Field label="最近驱虫">
-              <input className="date-centered" style={inputStyle} type="date" value={form.dewormDate} onChange={(event) => setForm({ ...form, dewormDate: event.target.value })} />
+              <DateField value={form.dewormDate} onChange={(value) => setForm({ ...form, dewormDate: value })} />
             </Field>
           </div>
           <div className="mt-3">
@@ -603,210 +1677,1762 @@ function todayText() {
   return new Date().toLocaleDateString("en-CA");
 }
 
-function momentDateText(value: string) {
-  if (!value) return "未写日期";
-  const [year, month, day] = value.split("-");
-  return `${year} 年 ${Number(month)} 月 ${Number(day)} 日`;
+function momentYearText(value: string) {
+  return value ? value.slice(0, 4) : "未写日期";
 }
 
-function PetMomentsSection({ petId, petName }: { petId: number; petName: string }) {
+function momentDayText(value: string) {
+  if (!value) return "—";
+  const day = value.split("-")[2];
+  return Number(day) ? String(Number(day)).padStart(2, "0") : "—";
+}
+
+function momentMonthText(value: string) {
+  if (!value) return "";
+  const month = value.split("-")[1];
+  return Number(month) ? `${Number(month)}月` : "";
+}
+
+function momentFullDate(value: string) {
+  if (!value) return "未写日期";
+  const [year, month, day] = value.split("-");
+  return `${year}年${Number(month)}月${Number(day)}日`;
+}
+
+type MomentPetTag = { petIds: number[]; scores?: Record<string, number>; confidence?: number; auto?: boolean };
+
+type CollageCell = { col: number; row: number; colSpan: number; rowSpan: number };
+
+// 1-9 张照片都收进一个正方形拼图，按微信朋友圈常见的拼法分配 6x6 网格。
+function collageLayout(count: number): CollageCell[] {
+  if (count <= 1) return [{ col: 1, row: 1, colSpan: 6, rowSpan: 6 }];
+  if (count === 2) return [
+    { col: 1, row: 1, colSpan: 3, rowSpan: 6 },
+    { col: 4, row: 1, colSpan: 3, rowSpan: 6 },
+  ];
+  if (count === 3) return [
+    { col: 1, row: 1, colSpan: 3, rowSpan: 6 },
+    { col: 4, row: 1, colSpan: 3, rowSpan: 3 },
+    { col: 4, row: 4, colSpan: 3, rowSpan: 3 },
+  ];
+  if (count === 4) return [
+    { col: 1, row: 1, colSpan: 3, rowSpan: 3 },
+    { col: 4, row: 1, colSpan: 3, rowSpan: 3 },
+    { col: 1, row: 4, colSpan: 3, rowSpan: 3 },
+    { col: 4, row: 4, colSpan: 3, rowSpan: 3 },
+  ];
+  if (count === 5) return [
+    { col: 1, row: 1, colSpan: 3, rowSpan: 3 },
+    { col: 4, row: 1, colSpan: 3, rowSpan: 3 },
+    { col: 1, row: 4, colSpan: 2, rowSpan: 3 },
+    { col: 3, row: 4, colSpan: 2, rowSpan: 3 },
+    { col: 5, row: 4, colSpan: 2, rowSpan: 3 },
+  ];
+  if (count === 6) return Array.from({ length: 6 }, (_, index) => ({
+    col: (index % 3) * 2 + 1,
+    row: Math.floor(index / 3) * 3 + 1,
+    colSpan: 2,
+    rowSpan: 3,
+  }));
+  if (count === 7) return [
+    ...[0, 1, 2].map((index) => ({ col: index * 2 + 1, row: 1, colSpan: 2, rowSpan: 2 })),
+    ...[0, 1, 2].map((index) => ({ col: index * 2 + 1, row: 3, colSpan: 2, rowSpan: 2 })),
+    { col: 1, row: 5, colSpan: 6, rowSpan: 2 },
+  ];
+  if (count === 8) return [
+    ...[0, 1, 2].map((index) => ({ col: index * 2 + 1, row: 1, colSpan: 2, rowSpan: 2 })),
+    ...[0, 1, 2].map((index) => ({ col: index * 2 + 1, row: 3, colSpan: 2, rowSpan: 2 })),
+    { col: 1, row: 5, colSpan: 3, rowSpan: 2 },
+    { col: 4, row: 5, colSpan: 3, rowSpan: 2 },
+  ];
+  return Array.from({ length: 9 }, (_, index) => ({
+    col: (index % 3) * 2 + 1,
+    row: Math.floor(index / 3) * 2 + 1,
+    colSpan: 2,
+    rowSpan: 2,
+  }));
+}
+
+function MomentPhotoCollage({ photos, altPrefix }: { photos: string[]; altPrefix: string }) {
+  const visible = photos.slice(0, 9);
+  const layout = collageLayout(visible.length);
+  return (
+    <div
+      className="shrink-0 overflow-hidden rounded-[3px] bg-white"
+      style={{ width: "clamp(128px, 40vw, 158px)", aspectRatio: "1 / 1" }}
+    >
+      <div
+        className="grid h-full w-full gap-[2px]"
+        style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gridTemplateRows: "repeat(6, minmax(0, 1fr))" }}
+      >
+        {visible.map((photo, index) => {
+          const cell = layout[index] || layout[layout.length - 1];
+          return (
+            <div
+              key={`${photo}-${index}`}
+              className="relative overflow-hidden bg-[#F4F1F2]"
+              style={{
+                gridColumn: `${cell.col} / span ${cell.colSpan}`,
+                gridRow: `${cell.row} / span ${cell.rowSpan}`,
+              }}
+            >
+              <img
+                src={photo}
+                alt={`${altPrefix || "它"} 相册照片 ${index + 1}`}
+                className="h-full w-full object-cover"
+                loading="lazy"
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+type PetAlbumPet = { id: number; name: string; avatarUrl?: string | null };
+
+type PetMoment = {
+  id: number;
+  petId: number;
+  petIds: number[];
+  petName: string;
+  petAvatarUrl: string;
+  petSpecies: string;
+  content: string;
+  photos: string[];
+  videoUrl: string;
+  videoDurationSeconds: number;
+  photoPetTags: MomentPetTag[];
+  happenedAt: string;
+  location: string;
+  recognitionStatus: string;
+  recognitionError: string;
+  createdAt: unknown;
+};
+
+type AlbumItem = {
+  key: string;
+  kind: "photo" | "video";
+  url: string;
+  moment: PetMoment;
+  photoIndex: number;
+};
+
+type MomentFilter = number | "all" | "unrecognized";
+
+function uniquePetIds(ids: number[]) {
+  return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))];
+}
+
+function momentPetIds(moment: PetMoment) {
+  const ids = uniquePetIds(
+    moment.petIds?.length ? moment.petIds : (moment.photoPetTags || []).flatMap((tag) => tag.petIds || [])
+  );
+  if (ids.length) return ids;
+  return moment.petId ? [moment.petId] : [];
+}
+
+function momentPhotoTags(moment: PetMoment) {
+  if (moment.photoPetTags?.length) {
+    return moment.photos.map((_, index) => moment.photoPetTags[index] || { petIds: [] });
+  }
+  const ids = momentPetIds(moment);
+  return moment.photos.map(() => ({ petIds: ids }));
+}
+
+function momentMatches(moment: PetMoment, filter: MomentFilter) {
+  if (filter === "all") return true;
+  const ids = momentPetIds(moment);
+  if (filter === "unrecognized") return ids.length === 0;
+  // 识别不出宠物的照片不属于任何一只，点哪只宠物的头像都保留展示。
+  if (ids.length === 0) return true;
+  return ids.includes(filter) || momentPhotoTags(moment).some((tag) => tag.petIds.includes(filter));
+}
+
+function MomentDetailPhotoGrid({
+  photos,
+  altPrefix,
+  onOpen,
+}: {
+  photos: string[];
+  altPrefix: string;
+  onOpen: (index: number) => void;
+}) {
+  if (!photos.length) return null;
+  if (photos.length === 1) {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpen(0)}
+        className="mt-4 block w-full overflow-hidden rounded-[4px] bg-black"
+        aria-label="查看大图"
+      >
+        <img
+          src={photos[0]}
+          alt={`${altPrefix || "它"} 相册照片 1`}
+          className="max-h-[68vh] w-full object-contain"
+        />
+      </button>
+    );
+  }
+  return (
+    <div className={`mt-4 grid gap-1.5 ${photos.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+      {photos.slice(0, 9).map((photo, index) => (
+        <button
+          key={`${photo}-${index}`}
+          type="button"
+          onClick={() => onOpen(index)}
+          className="relative aspect-square overflow-hidden rounded-[3px] bg-[#F4F1F2]"
+          aria-label={`查看第 ${index + 1} 张照片`}
+        >
+          <img
+            src={photo}
+            alt={`${altPrefix || "它"} 相册照片 ${index + 1}`}
+            className="h-full w-full object-cover"
+            loading="lazy"
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function MomentPhotoViewer({
+  photos,
+  index,
+  onClose,
+}: {
+  photos: string[];
+  index: number;
+  onClose: () => void;
+}) {
+  const initialIndex = Math.min(Math.max(index, 0), Math.max(0, photos.length - 1));
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const [sharing, setSharing] = useState(false);
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const gestureRef = useRef<{ x: number; y: number; dx: number; dy: number; horizontal: boolean } | null>(null);
+
+  const safeIndex = Math.min(Math.max(currentIndex, 0), Math.max(0, photos.length - 1));
+  const photo = photos[safeIndex] || "";
+  const extension = photoExtension(photo);
+  const downloadName = `旺咔相册-${safeIndex + 1}.${extension}`;
+  const downloadHref = photo ? photoDownloadHref(photo) : "";
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    scroller.scrollLeft = initialIndex * scroller.clientWidth;
+  }, [initialIndex]);
+
+  // 原生分享要求在用户点击的同一段激活期内调用 navigator.share。提前把当前
+  // 图片取成 File，点击时就能直接打开系统分享面板，不再先 await 网络请求。
+  useEffect(() => {
+    if (photo) prefetchSharePhoto(photo);
+  }, [photo]);
+
+  if (typeof document === "undefined" || !photos.length || !photo) return null;
+
+  const sharePhoto = async () => {
+    if (sharing || !photo) return;
+    setSharing(true);
+    try {
+      const shareNavigator = navigator as Navigator & {
+        canShare?: (data: { files?: File[] }) => boolean;
+        share?: (data: { files?: File[]; title?: string; text?: string; url?: string }) => Promise<void>;
+      };
+      if (shareNavigator.share) {
+        const file = sharePhotoCache.get(photo)?.file;
+        if (file && (!shareNavigator.canShare || shareNavigator.canShare({ files: [file] }))) {
+          await shareNavigator.share({ files: [file], title: "旺咔相册" });
+          return;
+        }
+        await shareNavigator.share({ title: "旺咔相册", url: photo });
+        return;
+      }
+      await navigator.clipboard.writeText(photo);
+      toast.success("图片链接已复制");
+    } catch (error: any) {
+      if (error?.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(photo);
+        toast.success("图片链接已复制，可粘贴分享");
+      } catch {
+        toast.error("分享失败，请点下载保存后再分享");
+      }
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[105] overflow-hidden bg-black"
+      style={{ touchAction: "pan-x" }}
+    >
+      <div
+        ref={scrollerRef}
+        className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
+        style={{
+          scrollbarWidth: "none",
+          WebkitOverflowScrolling: "touch",
+          transform: `translate3d(0, ${dragY}px, 0) scale(${Math.max(0.9, 1 - dragY / 1800)})`,
+          transition: dragging ? "none" : "transform 180ms ease-out",
+        }}
+        onScroll={(event) => {
+          const scroller = event.currentTarget;
+          if (!scroller.clientWidth) return;
+          const next = Math.round(scroller.scrollLeft / scroller.clientWidth);
+          setCurrentIndex(Math.min(Math.max(next, 0), photos.length - 1));
+        }}
+        onTouchStart={(event) => {
+          if (event.touches.length !== 1) return;
+          const touch = event.touches[0];
+          gestureRef.current = { x: touch.clientX, y: touch.clientY, dx: 0, dy: 0, horizontal: false };
+          setDragging(true);
+        }}
+        onTouchMove={(event) => {
+          const gesture = gestureRef.current;
+          if (!gesture || event.touches.length !== 1) return;
+          const touch = event.touches[0];
+          gesture.dx = touch.clientX - gesture.x;
+          gesture.dy = touch.clientY - gesture.y;
+          if (Math.abs(gesture.dx) > Math.abs(gesture.dy)) {
+            gesture.horizontal = true;
+            if (dragY !== 0) setDragY(0);
+            return;
+          }
+          if (!gesture.horizontal && gesture.dy > 0) setDragY(gesture.dy);
+        }}
+        onTouchEnd={() => {
+          const gesture = gestureRef.current;
+          gestureRef.current = null;
+          setDragging(false);
+          if (dragY > 100 || (gesture && gesture.dy > 90 && Math.abs(gesture.dx) < 60)) {
+            onClose();
+            return;
+          }
+          setDragY(0);
+        }}
+        onTouchCancel={() => {
+          gestureRef.current = null;
+          setDragging(false);
+          setDragY(0);
+        }}
+      >
+        {photos.map((url, photoIndex) => (
+          <div
+            key={`${url}-${photoIndex}`}
+            className="relative h-full w-full shrink-0 snap-center snap-always"
+          >
+            <img
+              src={url}
+              alt={`相册照片 ${photoIndex + 1}`}
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+              draggable={false}
+              loading={Math.abs(photoIndex - initialIndex) <= 1 ? "eager" : "lazy"}
+            />
+          </div>
+        ))}
+      </div>
+
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between bg-gradient-to-b from-black/70 via-black/30 to-transparent px-3 pb-12 text-white"
+        style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}
+      >
+        <span className="pointer-events-auto rounded-full bg-black/25 px-2.5 py-1.5 text-[12px] font-medium tabular-nums backdrop-blur-md">
+          {safeIndex + 1} / {photos.length}
+        </span>
+        <div className="pointer-events-auto flex items-center gap-2">
+          <a
+            href={downloadHref}
+            download={downloadName}
+            className="grid h-10 w-10 place-items-center rounded-full bg-black/35 text-white backdrop-blur-md active:scale-95"
+            aria-label="下载照片"
+            title="下载照片"
+          >
+            <Download size={18} />
+          </a>
+          <button
+            type="button"
+            onClick={() => void sharePhoto()}
+            disabled={sharing}
+            className="grid h-10 w-10 place-items-center rounded-full bg-black/35 text-white backdrop-blur-md active:scale-95 disabled:opacity-55"
+            aria-label="分享照片"
+            title="分享照片"
+          >
+            {sharing ? <Loader2 size={18} className="animate-spin" /> : <Share2 size={18} />}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid h-10 w-10 place-items-center rounded-full bg-black/35 text-white backdrop-blur-md active:scale-95"
+            aria-label="关闭大图"
+          >
+            <X size={19} />
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function MomentDetailOverlay({
+  moment,
+  pets,
+  onClose,
+  onEdit,
+  onDelete,
+  onTag,
+  onPhotoOpen,
+}: {
+  moment: PetMoment;
+  pets: PetAlbumPet[];
+  onClose: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onTag: () => void;
+  onPhotoOpen: (index: number) => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  if (typeof document === "undefined") return null;
+  const petIds = momentPetIds(moment);
+  const author = pets.find((pet) => pet.id === petIds[0]);
+  return createPortal(
+    <div className="fixed inset-0 z-[88] overflow-y-auto" style={{ background: WK.paper }}>
+      <header
+        className="sticky top-0 z-30 flex items-center justify-between px-4 pb-2"
+        style={{
+          paddingTop: "calc(env(safe-area-inset-top) + 10px)",
+          background: "rgba(251,246,248,0.94)",
+          backdropFilter: "blur(14px)",
+        }}
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          className="grid h-9 w-9 place-items-center rounded-full"
+          style={{ background: "#F4F1F2", color: WK.text }}
+          aria-label="返回相册"
+        >
+          <ChevronLeft size={20} />
+        </button>
+        <h3 className="text-[16px] font-bold" style={{ color: WK.ink }}>详情</h3>
+        <div className="relative z-40">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((current) => !current)}
+            className="grid h-9 w-9 place-items-center rounded-full"
+            style={{ background: "#F4F1F2", color: WK.text }}
+            aria-label="更多操作"
+          >
+            <MoreHorizontal size={20} />
+          </button>
+          {menuOpen ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="fixed inset-0 z-30 cursor-default"
+                aria-label="关闭菜单"
+              />
+              <div className="absolute right-0 top-11 z-40 w-40 overflow-hidden rounded-[12px] bg-white p-1 shadow-xl" style={{ boxShadow: "0 12px 40px rgba(70,35,50,0.16)" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onEdit();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[9px] px-3 py-2.5 text-left text-[13px] font-medium active:bg-[#FBF6F8]"
+                  style={{ color: WK.text }}
+                >
+                  <PencilLine size={15} /> 编辑
+                </button>
+                {moment.photos.length ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onTag();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[9px] px-3 py-2.5 text-left text-[13px] font-medium active:bg-[#FBF6F8]"
+                    style={{ color: WK.text }}
+                  >
+                    <PawPrint size={15} /> 宠物标记
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onDelete();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[9px] px-3 py-2.5 text-left text-[13px] font-medium active:bg-[#FCEBEB]"
+                  style={{ color: WK.danger }}
+                >
+                  <Trash2 size={15} /> 删除
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-md px-4 pb-32 pt-3">
+        <div className="flex items-center gap-2.5">
+          <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-[8px] bg-white" style={{ color: WK.primary }}>
+            {author?.avatarUrl ? (
+              <img src={author.avatarUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <PawPrint size={18} />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[14px] font-semibold" style={{ color: WK.ink }}>
+              {author?.name || "我的相册"}
+            </div>
+            <div className="mt-0.5 text-[11px]" style={{ color: WK.muted }}>
+              {momentFullDate(moment.happenedAt)}
+            </div>
+          </div>
+        </div>
+
+        {moment.content ? (
+          <p className="mt-4 whitespace-pre-wrap text-[17px] leading-[1.75]" style={{ color: WK.text }}>
+            {moment.content}
+          </p>
+        ) : null}
+
+        {moment.videoUrl ? (
+          <video
+            src={moment.videoUrl}
+            controls
+            playsInline
+            className="mt-4 max-h-[68vh] w-full rounded-[4px] bg-black"
+          />
+        ) : (
+          <MomentDetailPhotoGrid
+            photos={moment.photos}
+            altPrefix={author?.name || "它"}
+            onOpen={onPhotoOpen}
+          />
+        )}
+
+        {moment.location ? (
+          <div className="mt-4 flex items-start gap-1.5 text-[12px] leading-relaxed" style={{ color: WK.muted }}>
+            <MapPin size={14} className="mt-0.5 shrink-0" />
+            <span className="min-w-0 break-words">{moment.location}</span>
+          </div>
+        ) : null}
+      </main>
+
+      <div
+        className="fixed bottom-0 left-0 right-0 z-30 border-t bg-white/95 px-4 pt-2 backdrop-blur"
+        style={{ borderColor: WK.line, paddingBottom: "calc(env(safe-area-inset-bottom) + 10px)" }}
+      >
+        <div className="mx-auto flex max-w-md gap-2">
+          <button
+            type="button"
+            onClick={onEdit}
+            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[14px] font-semibold"
+            style={{ background: WK.primarySoft, color: WK.primaryDark }}
+          >
+            <PencilLine size={16} /> 编辑
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[14px] font-semibold"
+            style={{ background: WK.dangerSoft, color: WK.danger }}
+          >
+            <Trash2 size={16} /> 删除
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activePetId: number }) {
   const utils = trpc.useUtils();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const moments = trpc.wangka.pets.moments.list.useQuery({ petId }, { retry: 1 });
+  const momentMediaRef = useRef<HTMLInputElement>(null);
+  const moments = trpc.wangka.pets.moments.all.useQuery(undefined, {
+    retry: 1,
+    refetchInterval: (query) => {
+      const rows = query.state.data as PetMoment[] | undefined;
+      return rows?.some((row) => row.recognitionStatus === "pending" || row.recognitionStatus === "processing") ? 2500 : false;
+    },
+  });
+  const albumViewPreference = trpc.wangka.pets.preferences.get.useQuery(undefined, {
+    retry: 1,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+  const albumViewTouchedRef = useRef(false);
+  const albumColumnsTouchedRef = useRef(false);
   const [content, setContent] = useState("");
   const [happenedAt, setHappenedAt] = useState(todayText());
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [location, setLocation] = useState("");
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [videoPoster, setVideoPoster] = useState("");
+  const [videoDurationSeconds, setVideoDurationSeconds] = useState(0);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [activeVideo, setActiveVideo] = useState<string | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [editingMomentId, setEditingMomentId] = useState<number | null>(null);
+  const [detailMoment, setDetailMoment] = useState<PetMoment | null>(null);
+  const [photoViewer, setPhotoViewer] = useState<{ photos: string[]; index: number } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PetMoment | null>(null);
+  const [viewMode, setViewMode] = useState<"date" | "album">(() => {
+    if (typeof window === "undefined") return "date";
+    try {
+      return window.localStorage.getItem("wangka-album-view") === "album" ? "album" : "date";
+    } catch {
+      return "date";
+    }
+  });
+  const [albumColumns, setAlbumColumns] = useState<1 | 2 | 3 | 4>(() => {
+    if (typeof window === "undefined") return 3;
+    try {
+      const stored = Number(window.localStorage.getItem("wangka-album-columns"));
+      return stored === 1 || stored === 2 || stored === 3 || stored === 4 ? stored : 3;
+    } catch {
+      return 3;
+    }
+  });
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
+  const [tagMoment, setTagMoment] = useState<PetMoment | null>(null);
+  const [draftPetIds, setDraftPetIds] = useState<number[]>([]);
 
-  const uploadPhoto = trpc.wangka.pets.uploadPhoto.useMutation({
-    onError: (error) => toast.error(error.message || "照片上传失败"),
+  const saveAlbumView = trpc.wangka.pets.preferences.setAlbumView.useMutation({
+    onError: () => toast.error("显示方式已保存在本机，账号同步失败"),
+  });
+  const saveAlbumColumns = trpc.wangka.pets.preferences.setAlbumColumns.useMutation({
+    onError: () => toast.error("每行张数已保存在本机，账号同步失败"),
   });
 
+  useEffect(() => {
+    if (!albumViewPreference.data || albumViewTouchedRef.current) return;
+    const saved = albumViewPreference.data.albumView === "album" ? "album" : "date";
+    setViewMode((current) => (current === saved ? current : saved));
+    try {
+      window.localStorage.setItem("wangka-album-view", saved);
+    } catch {
+      // 忽略隐私模式下的存储限制。
+    }
+  }, [albumViewPreference.data]);
+
+  useEffect(() => {
+    if (!albumViewPreference.data || albumColumnsTouchedRef.current) return;
+    const saved = albumViewPreference.data.albumColumns;
+    setAlbumColumns((current) => (current === saved ? current : saved));
+    try {
+      window.localStorage.setItem("wangka-album-columns", String(saved));
+    } catch {
+      // 忽略隐私模式下的存储限制。
+    }
+  }, [albumViewPreference.data]);
+
+  const chooseViewMode = (mode: "date" | "album") => {
+    albumViewTouchedRef.current = true;
+    setViewMode(mode);
+    setViewMenuOpen(false);
+    setColumnsMenuOpen(false);
+    try {
+      window.localStorage.setItem("wangka-album-view", mode);
+    } catch {
+      // 忽略隐私模式下的存储限制。
+    }
+    saveAlbumView.mutate({ view: mode });
+  };
+
+  const chooseAlbumColumns = (columns: 1 | 2 | 3 | 4) => {
+    albumColumnsTouchedRef.current = true;
+    setAlbumColumns(columns);
+    setColumnsMenuOpen(false);
+    try {
+      window.localStorage.setItem("wangka-album-columns", String(columns));
+    } catch {
+      // 忽略隐私模式下的存储限制。
+    }
+    saveAlbumColumns.mutate({ columns });
+  };
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } })
+  );
+
+  const handlePhotoDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setPhotos((items) => {
+      const oldIndex = items.findIndex((item) => item.id === active.id);
+      const newIndex = items.findIndex((item) => item.id === over.id);
+      if (oldIndex < 0 || newIndex < 0) return items;
+      return arrayMove(items, oldIndex, newIndex);
+    });
+  };
+
+  useEffect(() => {
+    if (!composerOpen && !activeVideo && !detailMoment) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [composerOpen, activeVideo, detailMoment]);
+
+  const uploadPhoto = trpc.wangka.pets.uploadPhoto.useMutation();
+
+  const resetComposer = () => {
+    setEditingMomentId(null);
+    setContent("");
+    setPhotos([]);
+    setVideoUrl("");
+    setVideoPoster("");
+    setVideoDurationSeconds(0);
+    setLocation("");
+    setHappenedAt(todayText());
+  };
+
   const add = trpc.wangka.pets.moments.add.useMutation({
-    onSuccess: () => {
-      toast.success("已记下这一刻");
-      setContent("");
-      setPhotos([]);
-      setHappenedAt(todayText());
-      utils.wangka.pets.moments.list.invalidate({ petId });
+    onSuccess: (result) => {
+      toast.success(result.recognitionStatus === "pending" ? "已发布，正在自动识别照片里的宠物" : "已记下这一刻");
+      resetComposer();
+      setComposerOpen(false);
+      utils.wangka.pets.moments.all.invalidate();
     },
     onError: (error) => toast.error(error.message || "记录失败"),
   });
 
-  const remove = trpc.wangka.pets.moments.remove.useMutation({
-    onSuccess: () => {
-      toast.success("记录已删除");
-      utils.wangka.pets.moments.list.invalidate({ petId });
+  const update = trpc.wangka.pets.moments.update.useMutation({
+    onSuccess: (result) => {
+      const savedContent = content.trim();
+      const savedPhotos = photos.map((photo) => photo.url);
+      const savedLocation = location.trim();
+      if (detailMoment) {
+        setDetailMoment({
+          ...detailMoment,
+          content: savedContent,
+          photos: savedPhotos,
+          videoUrl,
+          videoDurationSeconds,
+          happenedAt,
+          location: savedLocation,
+          recognitionStatus: result.recognitionStatus,
+        });
+      }
+      toast.success(result.recognitionStatus === "pending" ? "已保存，正在识别新照片" : "已保存");
+      resetComposer();
+      setComposerOpen(false);
+      utils.wangka.pets.moments.all.invalidate();
     },
-    onError: (error) => toast.error(error.message || "删除失败"),
+    onError: (error) => toast.error(error.message || "保存失败"),
   });
 
-  const pickPhoto = (file: File | undefined) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) return toast.error("请选择图片文件");
-    if (photos.length >= 6) return toast.error("每条记录最多 6 张照片");
-    setPendingPhoto(file);
+  const remove = trpc.wangka.pets.moments.remove.useMutation({
+    onSuccess: (_result, variables) => {
+      toast.success("记录已删除");
+      setDeleteTarget(null);
+      setDetailMoment((current) => (current?.id === variables.id ? null : current));
+      utils.wangka.pets.moments.all.setData(undefined, (current) => {
+        const rows = (current || []) as PetMoment[];
+        return rows.filter((moment) => moment.id !== variables.id);
+      });
+      utils.wangka.pets.moments.all.invalidate();
+    },
+    onError: (error) => {
+      toast.error(error.message || "删除失败");
+      utils.wangka.pets.moments.all.invalidate();
+    },
+  });
+
+  const deleteMomentNow = (moment: PetMoment) => {
+    // 先关详情、从列表移除，删除请求在后台完成；失败时 invalidate 恢复。
+    setDeleteTarget(null);
+    setDetailMoment((current) => (current?.id === moment.id ? null : current));
+    utils.wangka.pets.moments.all.setData(undefined, (current) => {
+      const rows = (current || []) as PetMoment[];
+      return rows.filter((row) => row.id !== moment.id);
+    });
+    remove.mutate({ id: moment.id });
   };
 
-  const uploadCroppedPhoto = async (imageData: string) => {
+  const setPets = trpc.wangka.pets.moments.setPets.useMutation({
+    onSuccess: () => {
+      toast.success("宠物标记已更新");
+      setTagMoment(null);
+      utils.wangka.pets.moments.all.invalidate();
+    },
+    onError: (error) => toast.error(error.message || "标记失败"),
+  });
+
+  const recognize = trpc.wangka.pets.moments.recognize.useMutation({
+    onSuccess: () => {
+      toast.success("已开始重新识别");
+      setTagMoment(null);
+      utils.wangka.pets.moments.all.invalidate();
+    },
+    onError: (error) => toast.error(error.message || "识别失败"),
+  });
+
+  const uploadMomentPhotos = async (files: File[]) => {
+    if (videoUploading) return toast.error("视频还在上传，请稍候");
     if (uploading) return;
+    const available = 9 - photos.length;
+    if (available <= 0) return toast.error("每条记录最多 9 张照片");
+    const accepted = files.slice(0, available);
+    if (files.length > available) toast.error(`每条记录最多 9 张照片，已添加 ${available} 张`);
+    if (!accepted.length) return;
+    const stamp = Date.now();
+    const drafts: DraftPhoto[] = accepted.map((file, index) => ({
+      id: `${stamp}-${index}-${Math.random().toString(36).slice(2, 8)}`,
+      url: URL.createObjectURL(file),
+    }));
+    const fileById = new Map(drafts.map((draft, index) => [draft.id, accepted[index]]));
+    setUploading(true);
+    setPhotos((current) => [...current, ...drafts].slice(0, 9));
+    setVideoUrl("");
+    setVideoPoster("");
+    setVideoDurationSeconds(0);
+    let failed = 0;
+    let firstError = "";
+    const prepared: { draft: DraftPhoto; imageData: string; file: File }[] = [];
     try {
-      setUploading(true);
-      const result = await uploadPhoto.mutateAsync({ imageData, purpose: "moment" });
-      setPhotos((current) => [...current, result.url].slice(0, 6));
-      setPendingPhoto(null);
-    } catch (error: any) {
-      toast.error(error?.message || "照片处理失败");
+      // 先逐张压缩：手机上同时处理多张大图容易触发内存上限。缩略图先全部展示。
+      for (const draft of drafts) {
+        const file = fileById.get(draft.id);
+        if (!file) {
+          failed += 1;
+          firstError = firstError || "照片读取失败";
+          setPhotos((current) => current.filter((item) => item.id !== draft.id));
+          URL.revokeObjectURL(draft.url);
+          continue;
+        }
+        let imageData = "";
+        try {
+          imageData = await compressPetImage(file, 1280, 0.84);
+        } catch (error: any) {
+          // iPhone 原图常为 HEIC，浏览器无法用 canvas 解码；不在这里判失败，
+          // 稍后把原文件交给服务端 sharp 转码上传。
+          console.warn("[旺咔相册] 本地压缩失败，改由服务端处理原图", { type: file.type, size: file.size }, error);
+        }
+        prepared.push({ draft, imageData, file });
+      }
+      // 压缩完成后再上传，两张并发：避免 9 张 base64 合并成一个过大的 tRPC 请求。
+      const queue = [...prepared];
+      const uploadWithRetry = async <T,>(task: () => Promise<T>): Promise<T> => {
+        try {
+          return await task();
+        } catch (firstError) {
+          console.warn("[旺咔相册] 上传中断，1.2 秒后重试", firstError);
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          return task();
+        }
+      };
+      const uploadOriginalFile = async (file: File) => {
+        const form = new FormData();
+        form.append("photo", file);
+        form.append("purpose", "moment");
+        const response = await fetch(new URL("/api/wangka/upload-photo", window.location.origin), {
+          method: "POST",
+          credentials: "include",
+          headers: { "x-d07-csrf": await getD07Csrf() },
+          body: form,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.url) throw new Error(data?.error || "照片上传失败");
+        return data.url as string;
+      };
+      const worker = async () => {
+        while (queue.length) {
+          const item = queue.shift();
+          if (!item) continue;
+          try {
+            let url = "";
+            if (item.imageData) {
+              try {
+                const result = await uploadWithRetry(() => uploadPhoto.mutateAsync({ imageData: item.imageData, purpose: "moment" }));
+                url = result.url;
+              } catch (mutationError) {
+                // 正式服发布重启、网关中断或旧版本缺少接口时，原图通道兜底。
+                console.warn("[旺咔相册] 压缩图上传失败，改用原图通道", mutationError);
+              }
+            }
+            if (!url) url = await uploadWithRetry(() => uploadOriginalFile(item.file));
+            setPhotos((current) => current.map((photo) => (photo.id === item.draft.id ? { ...photo, url } : photo)));
+            setTimeout(() => URL.revokeObjectURL(item.draft.url), 1000);
+          } catch (error: any) {
+            failed += 1;
+            firstError = firstError || error?.message || "照片上传失败";
+            console.error("[旺咔相册] 照片上传失败", error);
+            setPhotos((current) => current.filter((photo) => photo.id !== item.draft.id));
+            URL.revokeObjectURL(item.draft.url);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(2, prepared.length) }, worker));
     } finally {
       setUploading(false);
+      if (failed) toast.error(failed === 1 ? firstError : `${failed} 张照片上传失败，请重试`);
     }
   };
 
-  const submit = () => {
-    if (!content.trim() && photos.length === 0) return toast.error("写点什么或放张照片吧");
-    add.mutate({ petId, content: content.trim(), photos, happenedAt });
+  const uploadVideoFile = async (file: File) => {
+    if (videoUploading || uploading) return toast.error("上一段内容还在上传，请稍候");
+    if (!file.type.startsWith("video/")) {
+      toast.error("请选择视频文件");
+      return;
+    }
+    if (file.size > 200 * 1024 * 1024) {
+      toast.error("视频不能超过 200MB");
+      return;
+    }
+    setVideoUploading(true);
+    let preview = "";
+    try {
+      const [duration, poster] = await Promise.all([
+        readVideoDuration(file),
+        createVideoPoster(file).catch(() => ""),
+      ]);
+      if (!duration) throw new Error("无法读取视频时长，请换一个视频");
+      if (duration > 300.5) {
+        toast.error("视频最长 5 分钟");
+        return;
+      }
+      preview = URL.createObjectURL(file);
+      setPhotos([]);
+      setVideoUrl(preview);
+      setVideoPoster(poster);
+      setVideoDurationSeconds(Math.round(duration));
+      const form = new FormData();
+      form.append("video", file);
+      form.append("durationSeconds", String(duration));
+      const response = await fetch(new URL("/api/wangka/upload-video", window.location.origin), {
+        method: "POST",
+        credentials: "include",
+        headers: { "x-d07-csrf": await getD07Csrf() },
+        body: form,
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "视频上传失败");
+      setVideoUrl(data.url);
+      setVideoDurationSeconds(Number(data.durationSeconds) || Math.round(duration));
+      setTimeout(() => URL.revokeObjectURL(preview), 1000);
+      toast.success("视频已添加");
+    } catch (error: any) {
+      if (preview) {
+        setVideoUrl("");
+        setVideoPoster("");
+        setVideoDurationSeconds(0);
+        URL.revokeObjectURL(preview);
+      }
+      toast.error(error?.message || "视频上传失败");
+    } finally {
+      setVideoUploading(false);
+    }
   };
 
-  const list = moments.data || [];
+  const handleMomentFiles = (files: File[]) => {
+    if (!files.length) return;
+    setComposerOpen(true);
+    const video = files.find((file) => file.type.startsWith("video/"));
+    if (video) {
+      if (files.length > 1) toast.error("视频一次只能选一个，照片可以一次多选");
+      void uploadVideoFile(video);
+      return;
+    }
+    const images = files.filter((file) => file.type.startsWith("image/"));
+    if (images.length) {
+      void uploadMomentPhotos(images);
+      return;
+    }
+    toast.error("请选择照片或视频");
+  };
+
+  const submit = () => {
+    if (!content.trim() && photos.length === 0 && !videoUrl) return toast.error("写点什么或放张照片、视频吧");
+    const payload = {
+      content: content.trim(),
+      photos: photos.map((photo) => photo.url),
+      videoUrl,
+      videoDurationSeconds,
+      happenedAt,
+      location: location.trim(),
+    };
+    if (editingMomentId) {
+      update.mutate({ id: editingMomentId, ...payload });
+    } else {
+      add.mutate(payload);
+    }
+  };
+
+  const startEdit = (moment: PetMoment) => {
+    setEditingMomentId(moment.id);
+    setContent(moment.content);
+    setPhotos(moment.photos.map((url, index) => ({
+      id: `saved-${moment.id}-${index}`,
+      url,
+    })));
+    setVideoUrl(moment.videoUrl);
+    setVideoPoster("");
+    setVideoDurationSeconds(moment.videoDurationSeconds);
+    setLocation(moment.location);
+    setHappenedAt(moment.happenedAt || todayText());
+    setComposerOpen(true);
+  };
+
+  const closeComposer = () => {
+    if (uploading || videoUploading || add.isPending || update.isPending) return;
+    resetComposer();
+    setComposerOpen(false);
+  };
+
+  const composerSaving = add.isPending || update.isPending;
+
+  const openTagSheet = (moment: PetMoment) => {
+    setTagMoment(moment);
+    setDraftPetIds(momentPetIds(moment));
+  };
+
+  const toggleDraftPet = (petId: number) => {
+    setDraftPetIds((current) =>
+      current.includes(petId) ? current.filter((id) => id !== petId) : [...current, petId]
+    );
+  };
+
+  const filter: MomentFilter = activePetId;
+  const allMoments = (moments.data || []) as PetMoment[];
+  const list = allMoments.filter((moment) => momentMatches(moment, filter));
+  const albumPhotos = list.flatMap((moment) => moment.photos);
+  let albumPhotoIndex = 0;
+  const albumItems: AlbumItem[] = [];
+  for (const moment of list) {
+    if (moment.videoUrl) {
+      albumItems.push({
+        key: `video-${moment.id}`,
+        kind: "video",
+        url: moment.videoUrl,
+        moment,
+        photoIndex: -1,
+      });
+    }
+    moment.photos.forEach((url, index) => {
+      albumItems.push({
+        key: `photo-${moment.id}-${index}`,
+        kind: "photo",
+        url,
+        moment,
+        photoIndex: albumPhotoIndex++,
+      });
+    });
+  }
+  const albumPhotoKey = albumItems
+    .filter((item) => item.kind === "photo")
+    .map((item) => item.url)
+    .join("|");
+
+  useEffect(() => {
+    if (viewMode !== "album") return;
+    albumItems
+      .filter((item) => item.kind === "photo")
+      .slice(0, 3)
+      .forEach((item) => prefetchSharePhoto(item.url));
+  }, [albumPhotoKey, viewMode]);
+
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const hasToday = list.some((moment) => String(moment.happenedAt || "").slice(0, 10) === todayKey);
+  const groups: { year: string; items: PetMoment[] }[] = [];
+  for (const moment of list) {
+    const year = momentYearText(moment.happenedAt);
+    const last = groups[groups.length - 1];
+    if (last?.year === year) last.items.push(moment);
+    else groups.push({ year, items: [moment] });
+  }
 
   return (
-    <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
-      <div className="text-[13px] font-bold" style={{ color: WK.ink }}>时光相册</div>
-      <p className="mt-1 text-[10px]" style={{ color: WK.subtle }}>
-        记录{petName || "它"}的日常，按日期倒序排列。照片可拖动、缩放裁剪，仅自己可见。
-      </p>
-
-      <div className="mt-3 rounded-2xl p-3" style={{ background: "#FBF6F8" }}>
+    <div id="pet-moments" className="scroll-mt-4">
+      <div>
         <div className="flex items-center gap-2">
-          <CalendarDays size={14} color={WK.primary} />
-          <input
-            type="date"
-            value={happenedAt}
-            onChange={(event) => setHappenedAt(event.target.value)}
-            className="h-9 min-w-0 flex-1 rounded-xl border-0 bg-white px-3 text-[12px] outline-none"
-            style={{ color: WK.text }}
-          />
-        </div>
-        <textarea
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          placeholder="今天它做了什么？吃了什么、去了哪里、有什么小进步…"
-          rows={3}
-          maxLength={1000}
-          className="mt-2 w-full rounded-xl border-0 bg-white px-3 py-2.5 text-[12px] outline-none"
-          style={{ color: WK.text, lineHeight: 1.6 }}
-        />
-        <div className="mt-2 flex flex-wrap gap-2">
-          {photos.map((photo, index) => (
-            <div key={`${photo}-${index}`} className="relative h-[68px] w-[68px] overflow-hidden rounded-xl">
-              <img src={photo} alt={`记录照片 ${index + 1}`} className="h-full w-full object-cover" />
-              <button
-                type="button"
-                onClick={() => setPhotos((current) => current.filter((_, i) => i !== index))}
-                className="absolute right-0.5 top-0.5 grid h-4 w-4 place-items-center rounded-full bg-black/50 text-white"
-                aria-label="删除照片"
-              >
-                <X size={9} />
-              </button>
-            </div>
-          ))}
-          {photos.length < 6 ? (
+          <div className="relative z-40">
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="grid h-[68px] w-[68px] place-items-center rounded-xl text-[9px]"
-              style={{ background: "#FFFFFF", color: WK.primary, border: `1px dashed ${WK.primary}` }}
+              onClick={() => {
+                setColumnsMenuOpen(false);
+                setViewMenuOpen((open) => !open);
+              }}
+              className="flex items-center gap-1.5"
+              aria-label="切换相册显示方式"
+              aria-haspopup="menu"
+              aria-expanded={viewMenuOpen}
             >
-              {uploading ? <Camera size={16} className="animate-pulse" /> : <><Camera size={16} /><span className="mt-0.5">照片</span></>}
+              <h3 className="text-[17px] font-bold" style={{ color: WK.ink }}>旺咔相册</h3>
+              <ChevronDown
+                size={14}
+                style={{ color: WK.muted }}
+                className={`transition-transform duration-150 ${viewMenuOpen ? "rotate-180" : ""}`}
+              />
             </button>
-          ) : null}
-        </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(event) => {
-            pickPhoto(event.target.files?.[0]);
-            event.currentTarget.value = "";
-          }}
-        />
-        <Button onClick={submit} loading={add.isPending} className="mt-3 w-full" disabled={uploading}>
-          记下这一刻
-        </Button>
-      </div>
-
-      <div className="mt-4 space-y-3">
-        {moments.isLoading ? (
-          <Loading text="正在读取时光相册…" />
-        ) : list.length === 0 ? (
-          <div className="rounded-2xl px-4 py-6 text-center text-[11px]" style={{ background: "#FBF6F8", color: WK.muted }}>
-            还没有照片和记录。第一条，就从今天开始吧。
-          </div>
-        ) : (
-          list.map((moment) => (
-            <div key={moment.id} className="relative rounded-2xl p-3 pl-5" style={{ background: "#FBF6F8" }}>
-              <span className="absolute bottom-3 left-2 top-3 w-[2px] rounded-full" style={{ background: WK.primarySoft }} />
-              <span className="absolute left-[5px] top-4 h-[6px] w-[6px] rounded-full" style={{ background: WK.primary }} />
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: WK.primarySoft, color: WK.primary }}>
-                  {momentDateText(moment.happenedAt)}
-                </span>
+          {viewMenuOpen ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setViewMenuOpen(false)}
+                className="fixed inset-0 z-30 cursor-default"
+                aria-label="关闭相册显示方式菜单"
+              />
+              <div
+                role="menu"
+                className="absolute left-0 top-8 z-40 w-[136px] overflow-hidden rounded-[12px] bg-white p-1 shadow-xl"
+                style={{ boxShadow: "0 12px 36px rgba(70,35,50,0.16)" }}
+              >
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm("删除这条时光记录？照片也会一起删除。")) remove.mutate({ id: moment.id });
-                  }}
-                  className="grid h-7 w-7 place-items-center rounded-full"
-                  style={{ background: "#FFFFFF", color: WK.muted }}
-                  aria-label="删除记录"
+                  role="menuitemradio"
+                  aria-checked={viewMode === "date"}
+                  onClick={() => chooseViewMode("date")}
+                  className="flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2.5 text-left text-[13px] font-medium active:bg-[#FBF6F8]"
+                  style={{ color: WK.text }}
                 >
-                  <Trash2 size={13} />
+                  <CalendarDays size={15} style={{ color: viewMode === "date" ? WK.primary : WK.muted }} />
+                  <span className="flex-1">按日期</span>
+                  {viewMode === "date" ? <Check size={14} style={{ color: WK.primary }} /> : null}
+                </button>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={viewMode === "album"}
+                  onClick={() => chooseViewMode("album")}
+                  className="flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2.5 text-left text-[13px] font-medium active:bg-[#FBF6F8]"
+                  style={{ color: WK.text }}
+                >
+                  <LayoutGrid size={15} style={{ color: viewMode === "album" ? WK.primary : WK.muted }} />
+                  <span className="flex-1">按相册</span>
+                  {viewMode === "album" ? <Check size={14} style={{ color: WK.primary }} /> : null}
                 </button>
               </div>
-              {moment.content ? (
-                <p className="mt-2 whitespace-pre-wrap text-[12px] leading-relaxed" style={{ color: WK.text }}>{moment.content}</p>
-              ) : null}
-              {moment.photos.length ? (
-                <div className="mt-2 grid grid-cols-3 gap-1.5">
-                  {moment.photos.map((photo, index) => (
-                    <a
-                      key={`${photo}-${index}`}
-                      href={photo}
-                      target="_blank"
-                      rel="noreferrer"
-                      download={`${petName || "pet"}-${moment.happenedAt || moment.id}-${index + 1}.webp`}
-                      className="group relative block aspect-square overflow-hidden rounded-xl"
-                    >
-                      <img src={photo} alt={`${petName || "宠物"} 时光照片 ${index + 1}`} className="h-full w-full object-cover" loading="lazy" />
-                      <span className="absolute bottom-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-black/45 text-white">
-                        <Download size={11} />
-                      </span>
-                    </a>
+            </>
+          ) : null}
+          </div>
+          {viewMode === "album" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setViewMenuOpen(false);
+                setColumnsMenuOpen(false);
+                momentMediaRef.current?.click();
+              }}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full"
+              style={{ background: WK.primarySoft, color: WK.primary }}
+              aria-label="发表相册"
+              title="发表相册"
+            >
+              <Plus size={16} strokeWidth={1.7} />
+            </button>
+          ) : null}
+          {viewMode === "album" ? (
+            <div className="relative z-40">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMenuOpen(false);
+                  setColumnsMenuOpen((open) => !open);
+                }}
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full"
+                style={{ background: WK.primarySoft, color: WK.primary }}
+                aria-label={`选择每行照片张数，当前 ${albumColumns} 张`}
+                aria-haspopup="menu"
+                aria-expanded={columnsMenuOpen}
+              >
+                <span
+                  className="grid h-4 w-4 gap-[1px] rounded-[2px] border p-[1.5px]"
+                  style={{
+                    gridTemplateColumns: `repeat(${albumColumns}, minmax(0, 1fr))`,
+                    borderColor: WK.primary,
+                  }}
+                  aria-hidden="true"
+                >
+                  {Array.from({ length: albumColumns * (albumColumns === 1 ? 3 : 2) }).map((_, index) => (
+                    <span
+                      key={index}
+                      className="rounded-[0.5px]"
+                      style={{ background: WK.primary }}
+                    />
                   ))}
-                </div>
+                </span>
+              </button>
+              {columnsMenuOpen ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setColumnsMenuOpen(false)}
+                    className="fixed inset-0 z-30 cursor-default"
+                    aria-label="关闭每行张数菜单"
+                  />
+                  <div
+                    role="menu"
+                    className="absolute left-0 top-9 z-40 w-[132px] overflow-hidden rounded-[12px] bg-white p-1 shadow-xl"
+                    style={{ boxShadow: "0 12px 36px rgba(70,35,50,0.16)" }}
+                  >
+                    {([1, 2, 3, 4] as const).map((columns) => (
+                      <button
+                        key={columns}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={albumColumns === columns}
+                        onClick={() => chooseAlbumColumns(columns)}
+                        className="flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2.5 text-left text-[13px] font-medium active:bg-[#FBF6F8]"
+                        style={{ color: WK.text }}
+                      >
+                        <span className="flex-1">一行{["", "一", "两", "三", "四"][columns]}张</span>
+                        {albumColumns === columns ? <Check size={14} style={{ color: WK.primary }} /> : null}
+                      </button>
+                    ))}
+                  </div>
+                </>
               ) : null}
             </div>
+          ) : null}
+        </div>
+      </div>
+
+      {viewMode === "date" ? (
+        <div className="mt-4 flex items-center gap-3">
+          <div className="w-[64px] shrink-0">
+            {hasToday || list.length === 0 ? (
+              <span className="text-[22px] font-bold" style={{ color: WK.ink }}>今天</span>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => momentMediaRef.current?.click()}
+            className="grid aspect-square shrink-0 place-items-center rounded-[3px]"
+            style={{ width: "calc(clamp(128px, 40vw, 158px) / 2)", background: WK.primarySoft, color: WK.primary }}
+            aria-label="发表相册"
+            title="发表相册"
+          >
+            <Plus size={20} strokeWidth={1.4} />
+          </button>
+        </div>
+      ) : null}
+
+      {viewMode === "album" ? (
+        <div className="mt-4">
+          {moments.isLoading ? (
+            <Loading text="正在读取相册…" />
+          ) : albumItems.length ? (
+            <div
+              className="grid gap-[2px]"
+              style={{ gridTemplateColumns: `repeat(${albumColumns}, minmax(0, 1fr))` }}
+            >
+              {albumItems.map((item) => (
+                item.kind === "video" ? (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setActiveVideo(item.url)}
+                    className="relative aspect-square overflow-hidden bg-black"
+                    aria-label="播放视频"
+                  >
+                    <video
+                      src={item.url}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      onLoadedMetadata={(event) => {
+                        const video = event.currentTarget;
+                        if (video.duration > 0.2) video.currentTime = 0.1;
+                      }}
+                      className="h-full w-full object-cover"
+                    />
+                    <span className="absolute inset-0 grid place-items-center bg-black/10">
+                      <span className="grid h-7 w-7 place-items-center rounded-full bg-black/45 text-white">
+                        <Play size={13} fill="currentColor" />
+                      </span>
+                    </span>
+                    {item.moment.videoDurationSeconds > 0 ? (
+                      <span className="absolute bottom-1 right-1 rounded bg-black/55 px-1 py-0.5 text-[8px] font-medium text-white">
+                        {formatDuration(item.moment.videoDurationSeconds)}
+                      </span>
+                    ) : null}
+                  </button>
+                ) : (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setPhotoViewer({ photos: albumPhotos, index: item.photoIndex })}
+                    className="relative aspect-square overflow-hidden bg-[#F4F1F2]"
+                    aria-label="查看照片"
+                  >
+                    <img
+                      src={item.url}
+                      alt=""
+                      className="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  </button>
+                )
+              ))}
+            </div>
+          ) : (
+            <div className="px-4 py-8 text-center text-[11px]" style={{ color: WK.muted }}>
+              {allMoments.length ? "这只宠物还没有照片。" : "还没有照片，点右上角加号发表。"}
+            </div>
+          )}
+        </div>
+      ) : (
+      <div className="mt-4">
+        {moments.isLoading ? (
+          <Loading text="正在读取相册…" />
+        ) : list.length === 0 ? (
+          <div className="px-4 py-8 text-center text-[11px]" style={{ color: WK.muted }}>
+            {allMoments.length ? "这只宠物还没有相册记录。" : "还没有相册记录，点上面的加号发表第一条。"}
+          </div>
+        ) : (
+          groups.map((group) => (
+            <section key={group.year} className="mt-7 first:mt-0">
+              <div className="flex items-baseline gap-2">
+                <h4 className="text-[20px] font-bold" style={{ color: WK.ink }}>
+                  {group.year === "未写日期" ? group.year : `${group.year}年`}
+                </h4>
+              </div>
+              <div className="mt-2">
+                {group.items.map((moment) => {
+                  return (
+                    <div
+                      key={moment.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setDetailMoment(moment)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setDetailMoment(moment);
+                        }
+                      }}
+                      className="flex cursor-pointer gap-3 rounded-[10px] py-4 outline-none active:bg-black/[0.02] focus-visible:bg-black/[0.03]"
+                      aria-label="查看这条相册记录"
+                    >
+                      <div className="w-[64px] shrink-0 pt-0.5">
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-[24px] font-bold leading-none" style={{ color: WK.ink }}>{momentDayText(moment.happenedAt)}</span>
+                          <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold" style={{ color: WK.muted }}>{momentMonthText(moment.happenedAt)}</span>
+                        </div>
+                        {moment.location ? (
+                          <div className="mt-1.5 text-[10px] leading-[1.4]" style={{ color: WK.muted }}>
+                            <span className="line-clamp-3">{moment.location}</span>
+                          </div>
+                        ) : null}
+                      </div>
+                      {moment.videoUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveVideo(moment.videoUrl)}
+                          className="relative aspect-square shrink-0 overflow-hidden rounded-[2px] bg-black"
+                          style={{ width: "clamp(88px, 28vw, 108px)" }}
+                          aria-label="播放视频"
+                        >
+                          <video
+                            src={moment.videoUrl}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            onLoadedMetadata={(event) => {
+                              const video = event.currentTarget;
+                              if (video.duration > 0.2) video.currentTime = 0.1;
+                            }}
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute inset-0 grid place-items-center bg-black/10">
+                            <span className="grid h-7 w-7 place-items-center rounded-full bg-black/45 text-white">
+                              <Play size={13} fill="currentColor" />
+                            </span>
+                          </span>
+                          {moment.videoDurationSeconds > 0 ? (
+                            <span className="absolute bottom-1 right-1 rounded bg-black/55 px-1 py-0.5 text-[8px] font-medium text-white">
+                              {formatDuration(moment.videoDurationSeconds)}
+                            </span>
+                          ) : null}
+                        </button>
+                      ) : moment.photos.length ? (
+                        <MomentPhotoCollage photos={moment.photos} altPrefix={moment.petName || "它"} />
+                      ) : null}
+                      <div className="min-w-0 flex-1">
+                        {moment.content ? (
+                          <p className="whitespace-pre-wrap text-[15px] leading-[1.6]" style={{ color: WK.text }}>{moment.content}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           ))
         )}
       </div>
-      <p className="mt-2 text-[9px]" style={{ color: WK.subtle }}>点照片可查看原图，长按或点右下角图标保存到手机。</p>
+      )}
+      <input
+        ref={momentMediaRef}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          handleMomentFiles(Array.from(event.target.files || []));
+          event.currentTarget.value = "";
+        }}
+      />
 
-      {pendingPhoto ? (
-        <WangkaPhotoCropper
-          file={pendingPhoto}
-          uploading={uploading}
-          aspect={1}
-          title="裁剪时光照片"
-          note="照片会按 1:1 裁剪并压缩后上传，仅自己可见。服务端再统一压缩存储到腾讯云 COS。"
-          onCancel={() => {
-            if (!uploading) setPendingPhoto(null);
-          }}
-          onConfirm={uploadCroppedPhoto}
+      {composerOpen && typeof document !== "undefined" ? createPortal(
+        <div className="fixed inset-0 z-[95] overflow-hidden" style={{ background: WK.paper }}>
+          <div className="mx-auto flex h-full w-full max-w-md flex-col">
+            <header
+              className="flex shrink-0 items-center justify-between px-4 pb-2"
+              style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}
+            >
+              <button
+                type="button"
+                onClick={closeComposer}
+                className="py-1 text-[15px] font-medium disabled:opacity-40"
+                style={{ color: WK.text }}
+                disabled={composerSaving || uploading || videoUploading}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={submit}
+                disabled={composerSaving || uploading || videoUploading || (!content.trim() && photos.length === 0 && !videoUrl)}
+                className="rounded-[6px] px-4 py-1.5 text-[14px] font-semibold text-white disabled:opacity-40"
+                style={{ background: WK.primary }}
+              >
+                {update.isPending ? "保存中…" : add.isPending ? "发表中…" : editingMomentId ? "保存" : "发表"}
+              </button>
+            </header>
+
+            <div className="flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+28px)]">
+              <textarea
+                autoFocus
+                value={content}
+                onChange={(event) => setContent(event.target.value)}
+                placeholder="这一刻的记录…"
+                rows={5}
+                maxLength={1000}
+                className="mt-3 w-full resize-none border-0 bg-transparent p-0 text-[16px] outline-none placeholder:text-[#B4969E]"
+                style={{ color: WK.text, lineHeight: 1.65 }}
+              />
+
+              {videoUrl ? (
+                <div className="mt-4 flex items-start gap-3">
+                  <div className="relative h-[88px] w-[88px] shrink-0 overflow-hidden rounded-[3px] bg-black">
+                    {videoPoster ? (
+                      <img src={videoPoster} alt="视频封面" className="h-full w-full object-cover" />
+                    ) : (
+                      <video
+                        src={videoUrl}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        onLoadedMetadata={(event) => {
+                          const video = event.currentTarget;
+                          if (video.duration > 0.2) video.currentTime = 0.1;
+                        }}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                    {videoUploading ? (
+                      <span className="absolute inset-0 grid place-items-center bg-black/35 text-white">
+                        <Loader2 size={22} className="animate-spin" />
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVideoUrl("");
+                        setVideoPoster("");
+                        setVideoDurationSeconds(0);
+                      }}
+                      disabled={videoUploading}
+                      className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-black/55 text-white disabled:opacity-40"
+                      aria-label="删除视频"
+                    >
+                      <X size={11} />
+                    </button>
+                    <span className="absolute bottom-1 left-1 rounded bg-black/55 px-1 py-0.5 text-[8px] font-medium text-white">
+                      {formatDuration(videoDurationSeconds)}
+                    </span>
+                  </div>
+                  <div className="pt-1 text-[11px] leading-relaxed" style={{ color: WK.muted }}>
+                    视频已添加
+                    <span className="mt-0.5 block text-[9px]" style={{ color: WK.subtle }}>发布后可点开播放</span>
+                  </div>
+                </div>
+              ) : (
+                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handlePhotoDragEnd}>
+                  <SortableContext items={photos.map((photo) => photo.id)} strategy={rectSortingStrategy}>
+                    <div className="mt-4 grid grid-cols-3 gap-1.5">
+                      {photos.map((photo, index) => (
+                        <SortableDraftPhoto
+                          key={photo.id}
+                          photo={photo}
+                          index={index}
+                          uploading={uploading}
+                          onRemove={() => setPhotos((current) => current.filter((item) => item.id !== photo.id))}
+                        />
+                      ))}
+                      {photos.length < 9 ? (
+                        <button
+                          type="button"
+                          onClick={() => momentMediaRef.current?.click()}
+                          disabled={uploading || videoUploading}
+                          className="grid aspect-square place-items-center rounded-[3px] disabled:opacity-60"
+                          style={{ background: "#F4F1F2", color: "#B4969E" }}
+                          aria-label="添加照片或视频"
+                        >
+                          <Plus size={30} strokeWidth={1.4} />
+                        </button>
+                      ) : null}
+                    </div>
+                  </SortableContext>
+                </DndContext>
+              )}
+              <p className="mt-2 text-[9px] leading-relaxed" style={{ color: WK.subtle }}>
+                {uploading
+                  ? `正在上传照片 ${photos.filter((photo) => !photo.url.startsWith("blob:")).length}/${photos.length}…`
+                  : "照片可一次多选，最多 9 张；长按拖动可调整顺序；视频最长 5 分钟。"}
+              </p>
+
+              <div className="mt-4 border-t" style={{ borderColor: WK.line }}>
+                <div className="flex h-[52px] items-center gap-2.5 border-b" style={{ borderColor: WK.line }}>
+                  <MapPin size={20} strokeWidth={1.6} style={{ color: WK.text }} className="shrink-0" />
+                  <button
+                    type="button"
+                    onClick={() => setLocationPickerOpen(true)}
+                    className="min-w-0 flex-1 truncate text-left text-[14px]"
+                    style={{ color: location ? WK.text : "#B4969E" }}
+                  >
+                    {location || "所在位置"}
+                  </button>
+                  <ChevronRight size={17} style={{ color: WK.subtle }} className="shrink-0" />
+                </div>
+                <div className="flex h-[52px] items-center gap-2.5">
+                  <CalendarDays size={20} strokeWidth={1.6} style={{ color: WK.text }} className="shrink-0" />
+                  <span className="shrink-0 text-[14px]" style={{ color: WK.text }}>日期</span>
+                  <input
+                    type="date"
+                    value={happenedAt}
+                    onChange={(event) => setHappenedAt(event.target.value)}
+                    className="min-w-0 flex-1 border-0 bg-transparent text-right text-[13px] outline-none"
+                    style={{ color: WK.muted }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      ) : null}
+
+      {activeVideo && typeof document !== "undefined" ? createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 p-4"
+          onClick={() => setActiveVideo(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveVideo(null)}
+            className="absolute right-4 grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white"
+            style={{ top: "calc(env(safe-area-inset-top) + 16px)" }}
+            aria-label="关闭视频"
+          >
+            <X size={18} />
+          </button>
+          <video
+            src={activeVideo}
+            controls
+            autoPlay
+            playsInline
+            className="max-h-[82vh] w-full max-w-[430px] rounded-[8px] bg-black"
+            onClick={(event) => event.stopPropagation()}
+          />
+        </div>,
+        document.body
+      ) : null}
+
+      {detailMoment ? (
+        <MomentDetailOverlay
+          moment={detailMoment}
+          pets={pets}
+          onClose={() => setDetailMoment(null)}
+          onEdit={() => startEdit(detailMoment)}
+          onDelete={() => setDeleteTarget(detailMoment)}
+          onTag={() => openTagSheet(detailMoment)}
+          onPhotoOpen={(index) => setPhotoViewer({ photos: detailMoment.photos, index })}
         />
       ) : null}
+
+      {photoViewer ? (
+        <MomentPhotoViewer
+          photos={photoViewer.photos}
+          index={photoViewer.index}
+          onClose={() => setPhotoViewer(null)}
+        />
+      ) : null}
+
+      {deleteTarget && typeof document !== "undefined" ? createPortal(
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/45 px-6"
+          onClick={() => {
+            if (!remove.isPending) setDeleteTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-[320px] rounded-[18px] bg-white p-5 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="text-[16px] font-bold" style={{ color: WK.ink }}>删除这条记录？</div>
+            <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: WK.muted }}>
+              照片和视频也会一起删除，删除后不能恢复。
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={remove.isPending}
+                className="h-10 rounded-[9px] text-[13px] font-semibold disabled:opacity-40"
+                style={{ background: "#F4F1F2", color: WK.text }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteMomentNow(deleteTarget)}
+                disabled={remove.isPending}
+                className="h-10 rounded-[9px] text-[13px] font-semibold text-white disabled:opacity-40"
+                style={{ background: WK.danger }}
+              >
+                {remove.isPending ? "删除中…" : "删除"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      ) : null}
+
+      {tagMoment && typeof document !== "undefined" ? createPortal(
+        <div
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+          onClick={() => {
+            if (!setPets.isPending && !recognize.isPending) setTagMoment(null);
+          }}
+        >
+          <div
+            className="max-h-[82vh] w-full max-w-[420px] overflow-y-auto rounded-t-[24px] bg-white p-4 shadow-xl sm:rounded-[24px]"
+            style={{ background: "#FFFFFF" }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-bold" style={{ color: WK.ink }}>照片里有谁？</div>
+                <p className="mt-1 text-[10px] leading-relaxed" style={{ color: WK.subtle }}>
+                  系统已经自动识别；不准的话，点选照片里出现的宠物，保存后会按新的标记筛选。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTagMoment(null)}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+                style={{ background: "#FBF6F8", color: WK.muted }}
+                aria-label="关闭"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="mt-3 grid gap-2">
+              {pets.length ? pets.map((pet) => {
+                const selected = draftPetIds.includes(pet.id);
+                return (
+                  <button
+                    key={pet.id}
+                    type="button"
+                    onClick={() => toggleDraftPet(pet.id)}
+                    className="flex w-full items-center gap-3 rounded-2xl px-2.5 py-2 text-left"
+                    style={{ background: selected ? WK.primarySoft : "#FBF6F8" }}
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-white" style={{ color: WK.primary }}>
+                      {pet.avatarUrl ? <img src={pet.avatarUrl} alt="" className="h-full w-full object-cover" /> : <PawPrint size={16} />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-semibold" style={{ color: WK.ink }}>{pet.name || "未命名"}</span>
+                      <span className="mt-0.5 block text-[9px]" style={{ color: WK.muted }}>{selected ? "已选" : "点一下选中"}</span>
+                    </span>
+                    <span
+                      className="grid h-5 w-5 shrink-0 place-items-center rounded-full border"
+                      style={{
+                        background: selected ? WK.primary : "#FFFFFF",
+                        borderColor: selected ? WK.primary : WK.line,
+                        color: "#FFFFFF",
+                      }}
+                    >
+                      {selected ? <Check size={12} /> : null}
+                    </span>
+                  </button>
+                );
+              }) : (
+                <div className="rounded-2xl px-3 py-5 text-center text-[11px]" style={{ background: "#FBF6F8", color: WK.muted }}>
+                  还没有宠物档案，先添加一只宠物吧。
+                </div>
+              )}
+            </div>
+            <p className="mt-2 text-[9px]" style={{ color: WK.subtle }}>
+              不选任何宠物也可以保存，这条记录会留在“未识别”里，之后还能改。
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Button
+                kind="ghost"
+                onClick={() => recognize.mutate({ id: tagMoment.id })}
+                loading={recognize.isPending}
+                disabled={!tagMoment.photos.length || setPets.isPending}
+              >
+                <RefreshCw size={13} /> 重新识别
+              </Button>
+              <Button
+                onClick={() => setPets.mutate({ id: tagMoment.id, petIds: draftPetIds })}
+                loading={setPets.isPending}
+                disabled={recognize.isPending}
+              >
+                保存标记
+              </Button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      ) : null}
+      <WangkaLocationPicker
+        open={locationPickerOpen}
+        value={location}
+        onClose={() => setLocationPickerOpen(false)}
+        onSelect={setLocation}
+      />
     </div>
   );
 }

@@ -327,12 +327,20 @@ jobs:
           # 绕过用户入口的代理等待时限；后续部署可直接恢复原有检查点。
           echo "初始化或恢复 A股监控检查点…"
           python3 - <<'PYWARM'
-          import json, urllib.parse, urllib.request
+          import json, time, urllib.parse, urllib.request
           args = {'market': 'all', 'periods': [5, 10, 20], 'page': 1, 'pageSize': 10, 'sort': 'newest'}
           encoded = urllib.parse.quote(json.dumps({'json': args}, separators=(',', ':')))
           url = 'http://127.0.0.1:3000/api/trpc/aiStockMAMonitor?input=' + encoded
-          with urllib.request.urlopen(url, timeout=600) as response:
-              data = json.load(response)['result']['data']['json']
+          for attempt in range(1, 21):
+              try:
+                  with urllib.request.urlopen(url, timeout=120) as response:
+                      data = json.load(response)['result']['data']['json']
+                  break
+              except Exception as error:
+                  if attempt == 20:
+                      raise
+                  print(f"A股监控检查点尚未就绪（{attempt}/20）：{error}", flush=True)
+                  time.sleep(3)
           assert data.get('asOf') and data.get('sourceVersion') and data.get('mode') == 'close-confirmed'
           print(json.dumps({'monitor_ready': True, 'as_of': data['asOf'], 'qualified_count': data['total'], 'readonly': True}, ensure_ascii=False))
           PYWARM

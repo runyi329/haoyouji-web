@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 export type StockMAPersistenceOptions = {
@@ -12,11 +12,21 @@ type PersistenceEnv = Pick<
   "NODE_ENV" | "STOCK_MA_STATE_DIR" | "STOCK_MA_PERSISTENCE_DISABLED"
 >;
 
+function accountHome(): string {
+  try {
+    return userInfo().homedir;
+  } catch {
+    return homedir();
+  }
+}
+
 /** Pure configuration only: no directory creation, database reads or secrets. */
 export function stockMAPersistenceOptions(
   pool: unknown,
   env: PersistenceEnv = process.env,
-  home: string = homedir()
+  // PM2 --update-env can inherit a stale HOME from the deploy shell. Use the
+  // account database home so a process running as ubuntu never reads /root.
+  home: string = accountHome()
 ): StockMAPersistenceOptions | null {
   if (env.STOCK_MA_PERSISTENCE_DISABLED === "1") return null;
   if (env.NODE_ENV !== "production" && !env.STOCK_MA_STATE_DIR) return null;

@@ -1,12 +1,11 @@
 import { useMibanProductCatalog } from "./useMibanProductCatalog";
-import { MibanImage } from "./MibanImage";
 import { Link } from "wouter";
-import { ArrowLeft, ChevronRight, MapPin } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { mtrpc } from "./mibanTrpc";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { LimitedCartButton } from "./LimitedProductCart";
-import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
-import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
+import { LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import { MibanStandardProductCard } from "./MibanStandardProductCard";
 
 const PEAR_DEADLINE = new Date("2026-07-25T00:00:00+08:00").getTime();
 const TIANGUI_PEAR_IMAGE =
@@ -20,12 +19,22 @@ const MAJIAYOU_INITIAL_SOLD_PIECES = 32_000;
 function FruitSalesLabel({
   sales,
   initialSoldPieces = 0,
+  compact = false,
 }: {
   sales?: { soldPieces: number; estimated: boolean; unresolvedOrders: number };
   initialSoldPieces?: number;
+  compact?: boolean;
 }) {
   // 加载失败或未完成时不显示虚假的 0 销量。
   if (!sales) return null;
+  if (compact) {
+    return (
+      <span className="block text-right text-[9px] font-bold leading-3 tabular-nums text-[#C65A42]">
+        {sales.estimated ? "约" : ""}{(initialSoldPieces + sales.soldPieces).toLocaleString("zh-CN")}
+        <span className="ml-0.5 text-[8px] font-medium text-[#718064]">颗</span>
+      </span>
+    );
+  }
   return (
     <p className="shrink-0 text-right font-medium text-[#718064]">
       <span className="block text-[14px] font-extrabold leading-4 tabular-nums text-[#C65A42]">
@@ -105,73 +114,32 @@ export default function SeasonalFruitSelection() {
           <Link
             data-product-key="guangfeng-majiayou"
             href="/p/proj_hzxm2t/limited/guangfeng-majiayou"
-            className="relative isolate block overflow-hidden rounded-[20px] border border-[#DFE7CA] bg-white shadow-[0_6px_16px_rgba(73,91,38,0.09)] active:scale-[0.99]"
+            className="block active:scale-[0.99]"
           >
-            {canPreviewInactive && majiayouOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
-            <article className="grid min-h-[174px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
-              <div className="relative overflow-hidden bg-[#EFF3E3]">
-                <MibanImage variant="thumbnail" priority
-                  src={MAJIAYOU_IMAGE}
-                  alt="广丰马家柚"
-                  className="h-full w-full object-cover object-center"
-                />
-                <span className="absolute left-0 top-3 rounded-r-full bg-[#647B35] px-2.5 py-1 text-[9px] font-bold text-white">
-                  秋冬鲜果
-                </span>
-                <MibanProductActivityBadge
-                  productKey="guangfeng-majiayou"
-                  imageUrl={MAJIAYOU_IMAGE}
-                  size={64}
-                  reservedCorners={["top-left"]}
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-col justify-between px-3.5 py-3 max-[360px]:px-2.5">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="shrink-0 text-[10px] font-bold text-[#647B35]">
-                      产地鲜果
-                    </span>
-                    {canPreviewInactive && majiayouOffShelf && <LimitedOffShelfBadge />}
-                    <FruitSalesLabel
-                      sales={fruitSales?.["guangfeng-majiayou"]}
-                      initialSoldPieces={MAJIAYOU_INITIAL_SOLD_PIECES}
-                    />
-                  </div>
-                  <h3 className="mt-1 text-[17px] font-extrabold leading-5 text-[#2E3C30]">
-                    {majiayou?.card.title ?? "广丰马家柚"}
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[#718064]">
-                    江西上饶广丰 · 厚皮玫红果肉 · 果实以当季实物为准
-                  </p>
-                  <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F2F4E8] px-2 py-0.5 text-[9px] font-medium text-[#647B35]">
-                    <MapPin className="h-2.5 w-2.5" strokeWidth={2.3} />
-                    江西上饶广丰
-                  </span>
-                </div>
-
-                <div className="mt-3 flex items-end justify-between gap-2">
-                  <div className="tabular-nums leading-none">
-                    <div className="text-[20px] font-extrabold tracking-[-0.04em] text-[#C65A42]">
-                      {majiayouStartingPriceU?.toFixed(2) ?? "--"}
-                      <span className="ml-0.5 text-[9px] font-bold tracking-normal">
-                        USDT
-                      </span>
-                      <span className="ml-0.5 text-[10px] font-medium text-[#A39C8C]">
-                        起
-                      </span>
-                    </div>
-                    <div className="mt-1 text-[10px] font-medium text-[#A39C8C]">
-                      ≈ ¥{majiayouMinPrice?.toFixed(2) ?? "--"}
-                    </div>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#F2F4E8] px-2.5 py-1.5 text-[10px] font-bold text-[#52652B]">
-                    查看详情
-                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-                  </span>
-                </div>
-              </div>
-            </article>
+            <MibanStandardProductCard
+              title={majiayou?.card.title ?? "广丰马家柚"}
+              subtitle="江西上饶广丰 · 厚皮玫红果肉 · 果实以当季实物为准"
+              badge="产地鲜果"
+              image={MAJIAYOU_IMAGE}
+              imageAlt="广丰马家柚"
+              priority
+              theme={{
+                background: "#F2F5E8",
+                border: "#DFE7CA",
+                accent: "#52652B",
+                title: "#26301F",
+                muted: "#6E7A62",
+                price: "#566C2D",
+              }}
+              pricePrimary={majiayouStartingPriceU?.toFixed(2) ?? "--"}
+              priceSuffix={majiayouSkus.length > 1 ? "起" : undefined}
+              priceSecondary={majiayouMinPrice === null ? undefined : `≈ ¥${majiayouMinPrice.toFixed(2)} / 箱`}
+              topAside={<FruitSalesLabel compact sales={fruitSales?.["guangfeng-majiayou"]} initialSoldPieces={MAJIAYOU_INITIAL_SOLD_PIECES} />}
+              ctaLabel={majiayouOffShelf ? undefined : "购买"}
+              activityProductKey="guangfeng-majiayou"
+              showActivityBadge
+              overlay={canPreviewInactive && majiayouOffShelf ? <LimitedOffShelfGradient grayscaleSide="right" /> : undefined}
+            />
           </Link>
           )}
 
@@ -180,78 +148,33 @@ export default function SeasonalFruitSelection() {
           <Link
             data-product-key="tiangui-pear"
             href="/p/proj_hzxm2t/pear/tiangui"
-            className="relative isolate block overflow-hidden rounded-[20px] border border-[#EAE5D6] bg-white shadow-[0_6px_16px_rgba(77,65,34,0.07)] active:scale-[0.99]"
+            className="block active:scale-[0.99]"
           >
-            {categoryOffShelf && <LimitedOffShelfGradient grayscaleSide="left" />}
-            <article className="grid min-h-[168px] grid-cols-[132px_minmax(0,1fr)] max-[360px]:grid-cols-[118px_minmax(0,1fr)]">
-              <div className="relative overflow-hidden bg-[#F2F0E9]">
-                <MibanImage variant="thumbnail"
-                  src={TIANGUI_PEAR_IMAGE}
-                  alt="天桂梨"
-                  className="h-full w-full object-cover object-center"
-                />
-                <span
-                  className="absolute left-0 top-3 rounded-r-full px-2.5 py-1 text-[9px] font-bold text-white"
-                  style={{ background: pearExpired ? "#A9A9A4" : "#D99A35" }}
-                >
-                  {pearExpired ? "本季已结束" : "夏日限定"}
-                </span>
-                <MibanProductActivityBadge
-                  productKey="tiangui-pear"
-                  imageUrl={TIANGUI_PEAR_IMAGE}
-                  size={64}
-                  reservedCorners={["top-left"]}
-                />
-              </div>
-
-              <div className="flex min-w-0 flex-col justify-between px-3.5 py-3 max-[360px]:px-2.5">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="shrink-0 text-[10px] font-bold text-[#9B8552]">
-                      产地鲜果
-                    </span>
-                    {categoryOffShelf && <LimitedOffShelfBadge />}
-                    <FruitSalesLabel sales={fruitSales?.["tiangui-pear"]} />
-                  </div>
-                  <h3 className="mt-1 text-[17px] font-extrabold leading-5 text-[#2E3C30]">
-                    天桂梨
-                  </h3>
-                  <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[#918B7E]">
-                    江西广丰 · 地理标志产品 · 夏日第一口清甜
-                  </p>
-                  <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#F3F0E8] px-2 py-0.5 text-[9px] font-medium text-[#867650]">
-                    <MapPin className="h-2.5 w-2.5" strokeWidth={2.3} />
-                    江西广丰
-                  </span>
-                </div>
-
-                <div className="mt-3 flex items-end justify-between gap-2">
-                  <div className="tabular-nums leading-none">
-                    {pearExpired ? (
-                      <span className="text-[12px] font-bold text-[#A49F95]">
-                        本季已结束
-                      </span>
-                    ) : (
-                      <>
-                        <span className="text-[11px] font-bold text-[#D68B24]">
-                          ¥
-                        </span>
-                        <span className="ml-0.5 text-[22px] font-extrabold tracking-[-0.04em] text-[#D68B24]">
-                          {pearMinPrice.toFixed(0)}
-                        </span>
-                        <span className="ml-0.5 text-[10px] text-[#A39C8C]">
-                          起
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#F3EFE2] px-2.5 py-1.5 text-[10px] font-bold text-[#806A38]">
-                    查看详情
-                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.4} />
-                  </span>
-                </div>
-              </div>
-            </article>
+            <MibanStandardProductCard
+              title="天桂梨"
+              subtitle="江西广丰 · 地理标志产品 · 夏日第一口清甜"
+              badge={pearExpired ? "本季已结束" : "夏日限定"}
+              image={TIANGUI_PEAR_IMAGE}
+              imageAlt="天桂梨"
+              priority
+              theme={{
+                background: "#F6F2E9",
+                border: "#EAE5D6",
+                accent: "#9B8552",
+                title: "#2E3C30",
+                muted: "#918B7E",
+                price: "#D68B24",
+              }}
+              pricePrimary={pearExpired ? "—" : cnyToU(pearMinPrice, usdtCnyRate).toFixed(2)}
+              priceUnit={pearExpired ? "" : "USDT"}
+              priceSuffix={pearExpired ? undefined : "起"}
+              priceSecondary={pearExpired ? "本季已结束" : `≈ ¥${pearMinPrice.toFixed(2)} / 箱 起`}
+              topAside={<FruitSalesLabel compact sales={fruitSales?.["tiangui-pear"]} />}
+              ctaLabel={categoryOffShelf || pearExpired ? undefined : "购买"}
+              activityProductKey="tiangui-pear"
+              showActivityBadge
+              overlay={categoryOffShelf ? <LimitedOffShelfGradient grayscaleSide="right" /> : undefined}
+            />
           </Link>
           )}
         </div>

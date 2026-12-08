@@ -1,19 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowDownToLine,
+  ArrowLeft,
   ArrowUpFromLine,
   Barcode,
-  Camera,
+  Boxes,
   CheckCircle2,
-  ChevronRight,
+  ChevronDown,
   ClipboardList,
-  Eye,
+  Minus,
   PackageCheck,
+  Pencil,
   Plus,
   QrCode,
   RefreshCw,
+  Save,
+  ScanLine,
   Settings2,
   ShieldCheck,
   Trash2,
@@ -24,21 +28,21 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button, EmptyState, Field, inputStyle, Loading, PageShell, TopBar } from "./WangkaUi";
-import { formatDate, money, ORDER_STATUS_META, WK, wkPath } from "./wangka-theme";
-import { useWangkaPreviewMode } from "./wangka-preview";
+import { formatDate, money, ORDER_STATUS_META, WK, WK_BRAND_LOGO, wkPath } from "./wangka-theme";
 import { WangkaScanner } from "./WangkaScanner";
 import { getMibanOrderWalletPaymentSummary } from "../../../../shared/miban-wallet-payment";
 
-type TabKey = "overview" | "products" | "orders" | "scan" | "members" | "settings";
+type TabKey = "orders" | "members" | "inventory" | "products";
 
-const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: "overview", label: "概览" },
-  { key: "products", label: "商品库存" },
-  { key: "orders", label: "订单" },
-  { key: "scan", label: "扫码出入库" },
-  { key: "members", label: "会员" },
-  { key: "settings", label: "店铺设置" },
+const TABS: Array<{ key: TabKey; label: string; desc: string; icon: any }> = [
+  { key: "orders", label: "订单管理", desc: "收款确认、发货与订单状态", icon: ClipboardList },
+  { key: "members", label: "会员管理", desc: "会员身份、档案与权限", icon: Users },
+  { key: "inventory", label: "库存管理", desc: "扫码出入库、库存流水与商品码", icon: Boxes },
+  { key: "products", label: "商品管理", desc: "商品资料、编号条码与上下架", icon: PackageCheck },
 ];
+
+const adminInputClass =
+  "w-full min-w-0 max-w-full h-11 rounded-[14px] border border-[#EAD3DC] bg-white px-3 text-[13px] text-[#4A2B38] outline-none placeholder:text-[#B4969E]";
 
 const ORDER_FILTERS = [
   { key: "all", label: "全部" },
@@ -52,11 +56,16 @@ const ORDER_FILTERS = [
 
 export function WangkaAdminPage() {
   const [, navigate] = useLocation();
+  const search = useSearch();
   const context = trpc.wangka.myContext.useQuery(undefined, { retry: 1 });
-  const [tab, setTab] = useState<TabKey>("overview");
-  const { setPreview } = useWangkaPreviewMode();
-
-  if (context.isLoading) {
+  const [tab, setTab] = useState<TabKey>(() => {
+    const requested = new URLSearchParams(search).get("tab");
+    return TABS.some((item) => item.key === requested) ? (requested as TabKey) : "orders";
+  });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const orderIdParam = new URLSearchParams(search).get("orderId");
+  const initialOrderId = orderIdParam && /^[1-9]\d{0,9}$/.test(orderIdParam) ? Number(orderIdParam) : null;
+  if (context.isLoading && !context.data) {
     return (
       <PageShell>
         <TopBar title="旺咔管理后台" back={() => navigate(wkPath())} />
@@ -86,248 +95,678 @@ export function WangkaAdminPage() {
         right={
           <button
             type="button"
-            onClick={() => {
-              setPreview(true);
-              navigate(wkPath());
-            }}
-            className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-[11px] font-semibold"
-            style={{ background: WK.primarySoft, color: WK.primary }}
+            onClick={() => setSettingsOpen(true)}
+            aria-label="店铺设置"
+            className="grid h-9 w-9 place-items-center rounded-full"
+            style={{ background: WK.paper, color: WK.muted, border: `1px solid ${WK.line}` }}
           >
-            <Eye size={13} /> 用户视角
+            <Settings2 size={15} />
           </button>
         }
       />
-      <div className="sticky top-14 z-20 -mb-px overflow-x-auto border-b px-3 py-2" style={{ background: WK.canvas, borderColor: WK.line }}>
-        <div className="flex gap-1.5">
+      <div className="sticky top-14 z-20 -mb-px border-b px-4 py-2.5" style={{ background: WK.canvas, borderColor: WK.line }}>
+        <div className="grid grid-cols-4 gap-1.5">
           {TABS.map((item) => {
             const active = item.key === tab;
+            const Icon = item.icon;
             return (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setTab(item.key)}
-                className="shrink-0 rounded-full px-3.5 py-2 text-[12px] font-semibold transition-colors"
-                style={{ background: active ? WK.primary : "#FFFFFF", color: active ? "#FFFFFF" : WK.muted, border: `1px solid ${active ? WK.primary : WK.line}` }}
+                className="rounded-2xl px-1 py-2 text-center transition-colors"
+                style={{ background: active ? WK.primary : WK.paper, color: active ? "#FFFFFF" : WK.muted, border: `1px solid ${active ? WK.primary : WK.line}` }}
               >
-                {item.label}
+                <Icon size={16} className="mx-auto" />
+                <span className="mt-1 block text-[10px] font-bold">{item.label}</span>
               </button>
             );
           })}
         </div>
       </div>
       <main className="px-4 pt-3">
-        {tab === "overview" ? <OverviewTab onJump={setTab} /> : null}
-        {tab === "products" ? <ProductsTab /> : null}
-        {tab === "orders" ? <OrdersTab /> : null}
-        {tab === "scan" ? <ScanTab /> : null}
-        {tab === "members" ? <MembersTab /> : null}
-        {tab === "settings" ? <SettingsTab /> : null}
+        <div className="mb-2.5 flex items-center gap-1.5 text-[10px]" style={{ color: WK.muted }}>
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: WK.primary }} />
+          {TABS.find((item) => item.key === tab)?.desc}
+        </div>
+        {tab === "products" ? <ProductsTab isSuperAdmin={Boolean(context.data?.member.isSuperAdmin)} /> : null}
+        {tab === "orders" ? <OrdersTab initialOrderId={initialOrderId} /> : null}
+        {tab === "inventory" ? <InventoryTab /> : null}
+        {tab === "members" ? <MembersTab canManageRoles={Boolean(context.data?.member.isSuperAdmin)} /> : null}
       </main>
+      {settingsOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={() => setSettingsOpen(false)}>
+          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-4 pb-6" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <div className="text-[15px] font-bold" style={{ color: WK.ink }}>店铺设置</div>
+                <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>付款说明与客服信息</div>
+              </div>
+              <button type="button" onClick={() => setSettingsOpen(false)} className="grid h-8 w-8 place-items-center rounded-full" style={{ background: WK.canvas }} aria-label="关闭店铺设置">
+                <X size={16} style={{ color: WK.muted }} />
+              </button>
+            </div>
+            <SettingsTab />
+          </div>
+        </div>
+      ) : null}
     </PageShell>
   );
 }
 
-function OverviewTab({ onJump }: { onJump: (tab: TabKey) => void }) {
-  const summary = trpc.wangka.admin.summary.useQuery(undefined, { retry: 1 });
-  const orders = trpc.wangka.admin.orders.useQuery({ status: "proof_submitted" }, { retry: 1 });
-  const movements = trpc.wangka.admin.movements.useQuery(undefined, { retry: 1 });
-  const data = summary.data;
-
-  const stats = [
-    { label: "待确认收款", value: data?.proofSubmitted ?? 0, color: WK.blue, bg: WK.blueSoft, tab: "orders" as TabKey },
-    { label: "待发货", value: data?.paid ?? 0, color: WK.primary, bg: WK.primarySoft, tab: "orders" as TabKey },
-    { label: "会员", value: data?.members ?? 0, color: WK.accent, bg: WK.accentSoft, tab: "members" as TabKey },
-    { label: "档案", value: data?.pets ?? 0, color: WK.warning, bg: WK.warningSoft, tab: "members" as TabKey },
-  ];
-
+function StatStrip({ items, columns = 3, loading = false }: { items: Array<{ label: string; value: number | string; color?: string }>; columns?: 2 | 3 | 4; loading?: boolean }) {
   return (
-    <div className="space-y-3">
-      <section className="relative overflow-hidden rounded-[24px] p-4 text-white" style={{ background: `linear-gradient(135deg, ${WK.primaryDark}, ${WK.primary})` }}>
-        <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/10" />
-        <div className="text-[11px] text-white/75">共享库存总量（与米伴实时同步）</div>
-        <div className="mt-1 flex items-end gap-2">
-          <span className="text-[32px] font-bold leading-none">{summary.isLoading ? "—" : data?.stock ?? 0}</span>
-          <span className="pb-0.5 text-[11px] text-white/70">件</span>
+    <div className={`grid gap-2 ${columns === 2 ? "grid-cols-2" : columns === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+      {items.map((item) => (
+        <div key={item.label} className="rounded-2xl px-3 py-2.5" style={{ background: WK.paper }}>
+          <div className="text-[18px] font-bold leading-none" style={{ color: item.color || WK.ink }}>{loading ? "—" : item.value}</div>
+          <div className="mt-1 text-[9px]" style={{ color: WK.muted }}>{item.label}</div>
         </div>
-        <button type="button" onClick={() => onJump("scan")} className="mt-3 inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold">
-          <Camera size={13} /> 去扫码入库
-        </button>
-      </section>
-
-      <div className="grid grid-cols-2 gap-2.5">
-        {stats.map((stat) => (
-          <button key={stat.label} type="button" onClick={() => onJump(stat.tab)} className="rounded-[20px] p-3.5 text-left" style={{ background: WK.paper }}>
-            <div className="grid h-8 w-8 place-items-center rounded-xl" style={{ background: stat.bg, color: stat.color }}>
-              <ClipboardList size={15} />
-            </div>
-            <div className="mt-2 text-[22px] font-bold leading-none" style={{ color: WK.ink }}>{summary.isLoading ? "—" : stat.value}</div>
-            <div className="mt-1 text-[10px]" style={{ color: WK.muted }}>{stat.label}</div>
-          </button>
-        ))}
-      </div>
-
-      <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[13px] font-bold" style={{ color: WK.ink }}>待确认收款的订单</span>
-          <button type="button" onClick={() => onJump("orders")} className="text-[11px] font-semibold" style={{ color: WK.primary }}>全部订单</button>
-        </div>
-        {(orders.data || []).length === 0 ? (
-          <p className="py-4 text-center text-[11px]" style={{ color: WK.muted }}>暂无待确认的付款凭证</p>
-        ) : (
-          <div className="divide-y" style={{ borderColor: WK.line }}>
-            {(orders.data || []).slice(0, 3).map((order: any) => (
-              <button key={order.id} type="button" onClick={() => onJump("orders")} className="flex w-full items-center gap-2 py-2.5 text-left">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] font-semibold" style={{ color: WK.text }}>{order.orderNo}</div>
-                  <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>{order.userName || order.receiverName} · {formatDate(order.createdAt, true)}</div>
-                </div>
-                <span className="text-[12px] font-bold" style={{ color: WK.primary }}>{order.totalCny}</span>
-                <ChevronRight size={14} style={{ color: WK.subtle }} />
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[13px] font-bold" style={{ color: WK.ink }}>最近库存动态</span>
-          <button type="button" onClick={() => onJump("scan")} className="text-[11px] font-semibold" style={{ color: WK.primary }}>库存流水</button>
-        </div>
-        {(movements.data || []).length === 0 ? (
-          <p className="py-4 text-center text-[11px]" style={{ color: WK.muted }}>还没有库存变动</p>
-        ) : (
-          <div className="space-y-2">
-            {(movements.data || []).slice(0, 4).map((movement: any) => (
-              <div key={movement.id} className="flex items-center justify-between gap-2 text-[11px]">
-                <div className="min-w-0">
-                  <div className="truncate font-semibold" style={{ color: WK.text }}>{movementEventLabel(movement.eventType)}</div>
-                  <div className="truncate text-[10px]" style={{ color: WK.subtle }}>{formatDate(movement.createdAt, true)} · {movement.operatorName || "系统"}</div>
-                </div>
-                <span className="font-bold" style={{ color: movement.deltaQty >= 0 ? WK.success : WK.danger }}>
-                  {movement.deltaQty >= 0 ? "+" : ""}{movement.deltaQty}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      ))}
     </div>
   );
 }
 
-function ProductsTab() {
+function ProductEditor({
+  product,
+  isSuperAdmin,
+  onClose,
+  onSaved,
+}: {
+  product?: any;
+  isSuperAdmin: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const isEdit = Boolean(product?.key);
+  const canEditBasics = isSuperAdmin || !isEdit;
+  const [form, setForm] = useState({
+    title: product?.master?.title || product?.title || "",
+    subtitle: product?.master?.subtitle || product?.subtitle || "",
+    category: product?.master?.category || product?.category || "宠物用品",
+    badge: product?.master?.badge || product?.badge || "",
+    highlights: (product?.card?.highlights || []).join("，"),
+    imageUrl: product?.master?.imageUrl || product?.image || "",
+    detailImages: (product?.master?.detailImages || product?.detail?.detailImages || []).join("\n"),
+    description: product?.master?.description || product?.detail?.description || "",
+    shippingMode: product?.master?.shippingMode || "free",
+    agentScope: product?.master?.agentScope || "brand_only",
+  });
+  const [skus, setSkus] = useState<Array<{ skuId?: string; name: string; spec: string; priceCny: string; stockQty: string; maxPurchaseQty: string; isActive: boolean }>>(
+    product?.skus?.length
+      ? product.skus.map((sku: any) => ({
+          skuId: sku.skuId || sku.id,
+          name: sku.name || "",
+          spec: sku.spec || sku.subtitle || "",
+          priceCny: String(sku.priceCny ?? ""),
+          stockQty: String(sku.stockQty ?? 0),
+          maxPurchaseQty: String(sku.maxPurchaseQty ?? 10),
+          isActive: sku.isActive !== false,
+        }))
+      : [{ name: "默认规格", spec: "1件", priceCny: "", stockQty: "0", maxPurchaseQty: "10", isActive: true }]
+  );
+  const upload = trpc.wangka.admin.uploadProductImage.useMutation({
+    onSuccess: (data) => {
+      setForm((current) => ({ ...current, imageUrl: data.url }));
+      toast.success("商品主图已上传");
+    },
+    onError: (error) => toast.error(error.message || "图片上传失败"),
+  });
+  const save = trpc.wangka.admin.saveProduct.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(data?.status === "pending_review" ? "已提交确认" : isEdit ? "商品资料已保存" : "商品已上架");
+      onSaved();
+      onClose();
+    },
+    onError: (error) => toast.error(error.message || "保存失败"),
+  });
+
+  const updateSku = (index: number, patch: Record<string, any>) => {
+    setSkus((current) => current.map((sku, i) => (i === index ? { ...sku, ...patch } : sku)));
+  };
+  const submit = () => {
+    if (!form.title.trim()) return toast.error("请输入商品名称");
+    if (!form.imageUrl.trim()) return toast.error("请上传或填写商品主图");
+    if (!skus.length) return toast.error("至少保留一个规格");
+    for (const sku of skus) {
+      if (!sku.name.trim()) return toast.error("规格名称不能为空");
+      if (!Number.isFinite(Number(sku.priceCny)) || Number(sku.priceCny) <= 0) return toast.error("请输入正确的售价");
+      if (!Number.isInteger(Number(sku.stockQty)) || Number(sku.stockQty) < 0) return toast.error("库存必须是非负整数");
+    }
+    save.mutate({
+      productKey: isEdit ? product.key : undefined,
+      version: isEdit ? product.master?.version : undefined,
+      title: form.title,
+      subtitle: form.subtitle,
+      category: form.category,
+      badge: form.badge,
+      highlights: form.highlights.split(/[，,、\n]/).map((item) => item.trim()).filter(Boolean).slice(0, 8),
+      imageUrl: form.imageUrl,
+      detailImages: form.detailImages.split(/\n/).map((item) => item.trim()).filter(Boolean).slice(0, 12),
+      description: form.description,
+      shippingMode: form.shippingMode,
+      agentScope: isSuperAdmin ? form.agentScope : product?.master?.agentScope || "brand_only",
+      skus: skus.map((sku) => ({
+        skuId: sku.skuId,
+        name: sku.name,
+        spec: sku.spec,
+        priceCny: Number(sku.priceCny),
+        stockQty: Number(sku.stockQty),
+        preserveStock: true,
+        maxPurchaseQty: Number(sku.maxPurchaseQty) || 10,
+        isActive: sku.isActive,
+      })),
+    });
+  };
+
+  const input = adminInputClass;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={onClose}>
+      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-4 pb-8" onClick={(event) => event.stopPropagation()}>
+        <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 rounded-t-[28px] border-b bg-white px-4 pb-2.5 pt-3" style={{ borderColor: WK.line }}>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold active:scale-[0.98]" style={{ background: WK.canvas, color: WK.text }} aria-label="返回商品管理">
+              <ArrowLeft size={15} />返回
+            </button>
+            <div className="flex-1 text-center text-[14px] font-bold" style={{ color: WK.ink }}>{isEdit ? "编辑商品" : "新建商品"}</div>
+            <div className="w-[58px] shrink-0" />
+          </div>
+          <div className="mt-1 text-center text-[10px]" style={{ color: WK.muted }}>
+            {isSuperAdmin ? "保存后直接上架" : "提交后等待确认，确认后上架"}
+          </div>
+        </div>
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>商品主图</span>
+            <div className="flex gap-2">
+              {form.imageUrl ? <img src={form.imageUrl} alt="商品主图" className="h-20 w-20 rounded-xl object-cover" /> : <div className="grid h-20 w-20 place-items-center rounded-xl text-[10px]" style={{ background: WK.canvas, color: WK.subtle }}>未上传</div>}
+              {canEditBasics ? (
+                <div className="min-w-0 flex-1">
+                  <input
+                    id="wangka-product-image-upload"
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => upload.mutate({ imageData: String(reader.result || "") });
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                  <label htmlFor="wangka-product-image-upload" className="inline-flex h-8 cursor-pointer items-center rounded-lg px-3 text-[10px] font-semibold" style={{ background: WK.primarySoft, color: WK.primary }}>
+                    {upload.isPending ? "上传中…" : "选择图片"}
+                  </label>
+                  <input value={form.imageUrl} onChange={(event) => setForm((current) => ({ ...current, imageUrl: event.target.value }))} placeholder="或粘贴图片 URL" className={`${input} mt-1 !h-9 !text-[10px]`} />
+                  {upload.isPending ? <div className="mt-1 text-[9px]" style={{ color: WK.primary }}>正在压缩并上传到 COS…</div> : null}
+                </div>
+              ) : (
+                <div className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[10px] leading-5" style={{ background: WK.canvas, color: WK.muted }}>
+                  图片、详情、分类与卖点由更高权限维护；可修改名称、售价和包邮。
+                </div>
+              )}
+            </div>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>商品名称</span>
+            <input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} className={input} placeholder="例如：GranataPet 牛肉海鲜成猫主食罐" />
+          </label>
+          {canEditBasics ? (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>分类</span>
+                  <input value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} className={input} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>角标</span>
+                  <input value={form.badge} onChange={(event) => setForm((current) => ({ ...current, badge: event.target.value }))} className={input} placeholder="例如：新品" />
+                </label>
+              </div>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>副标题</span>
+                <input value={form.subtitle} onChange={(event) => setForm((current) => ({ ...current, subtitle: event.target.value }))} className={input} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>卖点（逗号分隔，最多 8 个）</span>
+                <input value={form.highlights} onChange={(event) => setForm((current) => ({ ...current, highlights: event.target.value }))} className={input} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>详情图 URL（每行一个，可选）</span>
+                <textarea value={form.detailImages} onChange={(event) => setForm((current) => ({ ...current, detailImages: event.target.value }))} className={`${input} min-h-[70px]`} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>商品描述</span>
+                <textarea value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} className={`${input} min-h-[80px]`} />
+              </label>
+            </>
+          ) : null}
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>包邮设置</span>
+              <select value={form.shippingMode} onChange={(event) => setForm((current) => ({ ...current, shippingMode: event.target.value }))} className={input}>
+                <option value="free">包邮</option>
+                <option value="collect">不包邮，运费到付</option>
+                <option value="inherit">沿用商品原说明</option>
+              </select>
+            </label>
+            {isSuperAdmin ? (
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>代理范围</span>
+                <select value={form.agentScope} onChange={(event) => setForm((current) => ({ ...current, agentScope: event.target.value }))} className={input}>
+                  <option value="brand_only">仅旺咔可卖</option>
+                  <option value="all_agents">允许所有子品牌代理</option>
+                </select>
+              </label>
+            ) : (
+              <div className="rounded-xl px-3 py-2 text-[10px] leading-4" style={{ background: WK.canvas, color: WK.muted }}>代理范围由米伴总店设置</div>
+            )}
+          </div>
+          <div className="rounded-2xl p-3" style={{ background: WK.canvas }}>
+            <div className="mb-2 flex items-center justify-between">
+              <div className="text-[11px] font-bold" style={{ color: WK.ink }}>规格与售价</div>
+              <button type="button" onClick={() => setSkus((current) => [...current, { name: `规格 ${current.length + 1}`, spec: "", priceCny: "", stockQty: "0", maxPurchaseQty: "10", isActive: true }])} className="text-[10px] font-semibold" style={{ color: WK.primary }}>+ 添加规格</button>
+            </div>
+            <div className="space-y-2">
+              {skus.map((sku, index) => (
+                <div key={index} className="rounded-xl bg-white p-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <input value={sku.name} onChange={(event) => updateSku(index, { name: event.target.value })} className={`${input} !h-9 min-w-0 flex-1 !text-[11px]`} placeholder="规格名称" />
+                    {skus.length > 1 ? <button type="button" onClick={() => setSkus((current) => current.filter((_, i) => i !== index))} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg" style={{ background: WK.dangerSoft, color: WK.danger }} aria-label="删除规格"><Trash2 size={13} /></button> : null}
+                  </div>
+                  <input value={sku.spec} onChange={(event) => updateSku(index, { spec: event.target.value })} className={`${input} mt-1.5 !h-9 !text-[10px]`} placeholder="规格说明，例如 200g/罐" />
+                  <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                    <label className="block"><span className="text-[9px]" style={{ color: WK.subtle }}>售价</span><input type="number" min="0" step="0.01" value={sku.priceCny} onChange={(event) => updateSku(index, { priceCny: event.target.value })} className={`${input} !h-9 !text-[11px]`} /></label>
+                    <div><span className="text-[9px]" style={{ color: WK.subtle }}>当前库存</span><div className="flex h-9 items-center justify-end rounded-[10px] px-2 text-[11px] font-semibold" style={{ background: WK.paper, color: WK.muted }}>{sku.stockQty || 0} 件</div></div>
+                    <label className="block"><span className="text-[9px]" style={{ color: WK.subtle }}>每单限购</span><input type="number" min="1" max="20" step="1" value={sku.maxPurchaseQty} onChange={(event) => updateSku(index, { maxPurchaseQty: event.target.value })} className={`${input} !h-9 !text-[11px]`} /></label>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[9px] leading-4" style={{ color: WK.subtle }}>库存请在商品列表的快速编辑中修改，避免与库存管理的扫码数量冲突。</p>
+          </div>
+          <Button className="w-full" loading={save.isPending} disabled={upload.isPending} onClick={submit}>{isEdit ? "保存商品资料" : isSuperAdmin ? "保存并上架" : "提交确认"}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AgentListings({ onClose }: { onClose: () => void }) {
+  const [storeId, setStoreId] = useState<number | null>(null);
+  const stores = trpc.wangka.admin.agentStores.useQuery(undefined, { retry: 1 });
+  const products = trpc.wangka.admin.agentProducts.useQuery({ storeId: storeId || 0 }, { enabled: Boolean(storeId), retry: 1 });
+  const setListing = trpc.wangka.admin.setAgentListing.useMutation({
+    onSuccess: () => {
+      toast.success("代理上架关系已更新");
+      products.refetch();
+    },
+    onError: (error) => toast.error(error.message || "代理上架失败"),
+  });
+  useEffect(() => {
+    if (!storeId && stores.data?.length) setStoreId(stores.data[0].id);
+  }, [storeId, stores.data]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={onClose}>
+      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-4 pb-8" onClick={(event) => event.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between">
+          <div><div className="text-[15px] font-bold" style={{ color: WK.ink }}>代理上架</div><div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>总店允许代理的商品，代理店勾选后同步到自己的店铺</div></div>
+          <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full" style={{ background: WK.canvas }} aria-label="关闭"><X size={16} style={{ color: WK.muted }} /></button>
+        </div>
+        {(stores.data || []).length ? (
+          <select value={storeId || ""} onChange={(event) => setStoreId(Number(event.target.value))} className={adminInputClass}>
+            {(stores.data || []).map((store: any) => <option key={store.id} value={store.id}>{store.storeName}（{store.storeKey}）</option>)}
+          </select>
+        ) : null}
+        <div className="mt-3 space-y-2">
+          {!stores.isLoading && !(stores.data || []).length ? <EmptyState title="还没有可代理的子品牌门店" description="新建其他子品牌门店后，可在这里勾选旺咔商品同步上架。" /> : null}
+          {products.isLoading ? <Loading /> : null}
+          {Boolean(storeId) && !products.isLoading && !(products.data || []).length ? <EmptyState title="没有可代理商品" description="商品需要先在米伴总店把代理范围设为“允许所有子品牌代理”。" /> : null}
+          {(products.data || []).map((product: any) => (
+            <div key={product.key} className="flex items-center gap-2 rounded-2xl border p-2.5" style={{ borderColor: WK.line }}>
+              <img src={product.image} alt={product.title} className="h-12 w-12 rounded-lg object-cover" />
+              <div className="min-w-0 flex-1"><div className="line-clamp-2 text-[11px] font-semibold" style={{ color: WK.text }}>{product.title}</div><div className="mt-0.5 text-[9px]" style={{ color: WK.muted }}>{product.brand} · {product.skus?.length || 0} 个规格</div></div>
+              <button type="button" onClick={() => setListing.mutate({ storeId: storeId!, productKey: product.key, active: !product.listed })} disabled={setListing.isPending} className="shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold" style={{ background: product.listed ? WK.successSoft : WK.primarySoft, color: product.listed ? WK.success : WK.primary }}>{product.listed ? "已代理" : "勾选代理"}</button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+  const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const products = trpc.wangka.admin.products.useQuery(undefined, { retry: 1 });
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [qr, setQr] = useState<{ code: string; title: string } | null>(null);
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const quickBaseRef = useRef<Record<string, { stock: number; price: number }>>({});
+  const [quickEditKey, setQuickEditKey] = useState<string | null>(null);
+  const [quickSavingKey, setQuickSavingKey] = useState<string | null>(null);
+  const [editMenuKey, setEditMenuKey] = useState<string | null>(null);
+  const [qr, setQr] = useState<{ title: string; items: { label: string; code: string }[] } | null>(null);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [editor, setEditor] = useState<{ product?: any } | null>(null);
+  const [agentOpen, setAgentOpen] = useState(false);
 
   const setStock = trpc.wangka.admin.setStock.useMutation({
-    onSuccess: (result: any) => {
-      toast.success(`库存已更新：${result.before} → ${result.after}`);
+    onSuccess: () => {
       utils.wangka.admin.products.invalidate();
       utils.wangka.admin.summary.invalidate();
       utils.wangka.admin.movements.invalidate();
     },
     onError: (error) => toast.error(error.message || "库存更新失败"),
   });
-
+  const saveProduct = trpc.wangka.admin.saveProduct.useMutation({
+    onSuccess: () => utils.wangka.admin.products.invalidate(),
+    onError: (error) => toast.error(error.message || "价格更新失败"),
+  });
   const toggle = trpc.wangka.admin.toggleActive.useMutation({
     onSuccess: (_data, variables) => {
-      toast.success(variables.isActive ? "已上架" : "已下架，米伴同步隐藏");
+      toast.success(variables.isActive ? "已上架" : "已下架，米伴和代理店同步隐藏");
       utils.wangka.admin.products.invalidate();
     },
     onError: (error) => toast.error(error.message || "操作失败"),
   });
+  const review = trpc.wangka.admin.reviewProduct.useMutation({
+    onSuccess: () => { toast.success("审核结果已保存"); utils.wangka.admin.products.invalidate(); },
+    onError: (error) => toast.error(error.message || "审核失败"),
+  });
+
+  const beginQuickEdit = (product: any) => {
+    const nextStock: Record<string, string> = {};
+    const nextPrice: Record<string, string> = {};
+    for (const sku of product.skus || []) {
+      const key = `${product.key}:${sku.id}`;
+      nextStock[key] = String(sku.stockQty);
+      nextPrice[key] = String(sku.priceCny);
+      quickBaseRef.current[key] = { stock: Number(sku.stockQty), price: Number(sku.priceCny) };
+    }
+    setDrafts((current) => ({ ...current, ...nextStock }));
+    setPriceDrafts((current) => ({ ...current, ...nextPrice }));
+    setQuickEditKey(product.key);
+  };
+
+  const saveQuickEdit = async (product: any) => {
+    if (quickSavingKey) return;
+    const changes = (product.skus || []).map((sku: any) => {
+      const key = `${product.key}:${sku.id}`;
+      const stock = drafts[key] ?? String(sku.stockQty);
+      const price = priceDrafts[key] ?? String(sku.priceCny);
+      const base = quickBaseRef.current[key] ?? { stock: Number(sku.stockQty), price: Number(sku.priceCny) };
+      return {
+        sku,
+        stock,
+        price,
+        baseStock: base.stock,
+        basePrice: base.price,
+        stockDirty: Number(stock) !== base.stock,
+        priceDirty: Number(price) !== base.price,
+      };
+    });
+    for (const item of changes) {
+      const stock = Number(item.stock);
+      const price = Number(item.price);
+      if (!Number.isInteger(stock) || stock < 0) {
+        toast.error(`请输入正确的库存：${item.sku.name}`);
+        return;
+      }
+      if (!Number.isFinite(price) || price <= 0) {
+        toast.error(`请输入正确的价格：${item.sku.name}`);
+        return;
+      }
+    }
+    const stockChanges = changes.filter((item: any) => item.stockDirty);
+    const priceChanges = changes.filter((item: any) => item.priceDirty);
+    if (!stockChanges.length && !priceChanges.length) {
+      setQuickEditKey(null);
+      return;
+    }
+    const stockConflict = stockChanges.find((item: any) => Number(item.sku.stockQty) !== item.baseStock);
+    if (stockConflict) {
+      toast.error(`「${stockConflict.sku.name}」库存已被扫码更新为 ${stockConflict.sku.stockQty} 件，请返回列表刷新后再修改`);
+      return;
+    }
+    setQuickSavingKey(product.key);
+    try {
+      for (const item of stockChanges) {
+        await setStock.mutateAsync({
+          productKey: product.key,
+          skuId: item.sku.id,
+          stockQty: Number(item.stock),
+          expectedStock: item.baseStock,
+          note: "旺咔后台快捷编辑库存",
+        });
+      }
+      if (priceChanges.length) {
+        await saveProduct.mutateAsync({
+          productKey: product.key,
+          version: product.master?.version,
+          title: product.master?.title || product.title,
+          subtitle: product.master?.subtitle || product.subtitle || "",
+          category: product.master?.category || product.category || "宠物用品",
+          badge: product.master?.badge || product.badge || "",
+          highlights: product.highlights || [],
+          imageUrl: product.master?.imageUrl || product.image,
+          detailImages: product.master?.detailImages || [],
+          description: product.master?.description || "",
+          shippingMode: product.master?.shippingMode || "free",
+          agentScope: product.master?.agentScope || "brand_only",
+          skus: changes.map((item: any) => ({
+            skuId: item.sku.id,
+            name: item.sku.name,
+            spec: item.sku.spec || "",
+            priceCny: Number(item.price),
+            stockQty: item.stockDirty ? Number(item.stock) : Number(item.sku.stockQty),
+            maxPurchaseQty: item.sku.maxPurchaseQty || 10,
+            unitLabel: item.sku.unitLabel || "件",
+            netContentText: item.sku.netContentText || "",
+            imageUrl: item.sku.image || "",
+            isActive: Boolean(item.sku.isActive),
+          })),
+        });
+      }
+      setQuickEditKey(null);
+      toast.success(stockChanges.length && priceChanges.length ? "库存与价格已保存" : priceChanges.length ? "价格已保存" : "库存已保存");
+    } catch (error: any) {
+      toast.error(error?.message || "保存失败，请重试");
+    } finally {
+      setQuickSavingKey(null);
+    }
+  };
+
+  const productList = products.data || [];
+  const pending = productList.filter((product: any) => product.master?.status === "pending_review");
+  const productCount = productList.length;
+  const skuCount = productList.reduce((sum: number, product: any) => sum + product.skus.length, 0);
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl px-4 py-3 text-[11px] leading-5" style={{ background: WK.accentSoft, color: "#2F776B" }}>
-        商品资料与米伴「旺咔限时」共用一份目录，库存也写在同一张表。这里的上下架和数量调整会立即反映到米伴。
-      </div>
-      {products.isLoading ? <Loading /> : null}
-      {(products.data || []).map((product: any) => (
-        <section key={product.key} className="overflow-hidden rounded-[22px]" style={{ background: WK.paper }}>
-          <div className="flex gap-3 p-3.5">
-            <img src={product.image} alt={product.title} className="h-16 w-16 rounded-xl object-cover" />
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-semibold" style={{ color: WK.primary }}>{product.brand} · {product.badge || "在售"}</div>
-              <div className="mt-0.5 line-clamp-2 text-[12px] font-bold leading-5" style={{ color: WK.ink }}>{product.title}</div>
-              <div className="mt-1 text-[10px]" style={{ color: WK.muted }}>合计库存 {product.totalStock} 件 · {product.skus.length} 个规格</div>
+      <div
+        className="rounded-2xl px-3 py-2.5"
+        style={{ background: WK.paper, border: `1px solid ${WK.line}`, boxShadow: "0 4px 14px rgba(101,58,73,0.05)" }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-baseline gap-1">
+              <span className="text-[16px] font-bold leading-none" style={{ color: WK.ink }}>{products.isLoading ? "—" : productCount}</span>
+              <span className="text-[9px]" style={{ color: WK.muted }}>商品</span>
+            </div>
+            <span className="h-3 w-px" style={{ background: WK.line }} />
+            <div className="flex items-baseline gap-1">
+              <span className="text-[16px] font-bold leading-none" style={{ color: WK.primary }}>{products.isLoading ? "—" : skuCount}</span>
+              <span className="text-[9px]" style={{ color: WK.muted }}>规格</span>
             </div>
           </div>
-          <div className="border-t px-3.5 pb-3.5" style={{ borderColor: WK.line }}>
-            {product.skus.map((sku: any) => {
-              const draftKey = `${product.key}:${sku.id}`;
-              const draft = drafts[draftKey] ?? String(sku.stockQty);
-              const dirty = draft !== String(sku.stockQty);
-              return (
-                <div key={sku.id} className="border-b py-3 last:border-b-0" style={{ borderColor: WK.line }}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="truncate text-[12px] font-semibold" style={{ color: WK.text }}>{sku.name}</div>
-                      <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>{money(sku.priceCny)} · 每单限购 {sku.maxPurchaseQty}</div>
-                    </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setCreateMenuOpen((open) => !open)}
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[11px] font-semibold text-white active:scale-[0.98]"
+                style={{ background: WK.primary }}
+                aria-haspopup="menu"
+                aria-expanded={createMenuOpen}
+              >
+                <Plus size={12} />新建商品<ChevronDown size={12} />
+              </button>
+              {createMenuOpen ? (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setCreateMenuOpen(false)} />
+                  <div className="absolute right-0 top-full z-40 mt-1 w-[150px] overflow-hidden rounded-xl bg-white" style={{ border: `1px solid ${WK.line}`, boxShadow: "0 12px 30px rgba(74,43,56,0.14)" }}>
+                    <button type="button" onClick={() => { setCreateMenuOpen(false); navigate(wkPath("/admin/barcodes")); }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[11px] font-semibold" style={{ color: WK.text }}><Barcode size={14} style={{ color: WK.primary }} />绑定条形码</button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+            {isSuperAdmin ? (
+              <button
+                type="button"
+                onClick={() => setAgentOpen(true)}
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[11px] font-semibold active:scale-[0.98]"
+                style={{ background: WK.primarySoft, color: WK.primaryDark }}
+              >
+                <ShieldCheck size={12} />代理上架
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      {pending.length ? (
+        <section className="rounded-[22px] p-3.5" style={{ background: WK.warningSoft }}>
+          <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: WK.warning }}><ShieldCheck size={14} />待确认 {pending.length} 个</div>
+          <div className="mt-2 space-y-2">
+            {pending.map((product: any) => (
+              <div key={product.key} className="flex items-center gap-2 rounded-xl bg-white p-2">
+                <img src={product.image} alt={product.title} className="h-10 w-10 rounded-lg object-cover" />
+                <div className="min-w-0 flex-1"><div className="truncate text-[11px] font-semibold" style={{ color: WK.text }}>{product.title}</div><div className="text-[9px]" style={{ color: WK.muted }}>旺咔提交 · v{product.master?.version}</div></div>
+                {isSuperAdmin ? <><button type="button" onClick={() => review.mutate({ productKey: product.key, approve: true })} className="rounded-full px-2.5 py-1 text-[10px] font-semibold text-white" style={{ background: WK.success }}>通过</button><button type="button" onClick={() => review.mutate({ productKey: product.key, approve: false })} className="rounded-full px-2.5 py-1 text-[10px] font-semibold" style={{ background: WK.dangerSoft, color: WK.danger }}>驳回</button></> : <span className="text-[9px]" style={{ color: WK.muted }}>等待总店审核</span>}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {products.isLoading ? <Loading /> : null}
+      {!products.isLoading && !productList.length ? <EmptyState title="还没有商品" description="点击新建商品，添加第一个商品。" /> : null}
+      {productList.map((product: any) => {
+        const isPending = product.master?.status === "pending_review";
+        const statusLabel = isPending ? "待总店确认" : product.master?.status === "on_sale" ? "在售" : "已下架";
+        return (
+          <section key={product.key} className="rounded-[22px]" style={{ background: WK.paper, boxShadow: quickEditKey === product.key ? `0 0 0 1.5px ${WK.primarySoft}` : undefined }}>
+            <div className="flex gap-2.5 p-3">
+              <img src={product.image} alt={product.title} className="h-14 w-14 rounded-xl object-cover" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-semibold" style={{ color: WK.primary }}>{product.brand} · {product.badge || "商品"}</span>
+                  <span className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold" style={{ background: isPending ? WK.warningSoft : product.master?.status === "on_sale" ? WK.successSoft : WK.canvas, color: isPending ? WK.warning : product.master?.status === "on_sale" ? WK.success : WK.muted }}>{statusLabel}</span>
+                </div>
+                <div className="mt-0.5 line-clamp-2 text-[12px] font-bold leading-5" style={{ color: WK.ink }}>{product.title}</div>
+              </div>
+              <div className="flex shrink-0 flex-col items-center gap-1.5">
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (quickSavingKey === product.key) return;
+                      if (quickEditKey === product.key) {
+                        void saveQuickEdit(product);
+                        return;
+                      }
+                      setEditMenuKey(editMenuKey === product.key ? null : product.key);
+                    }}
+                    disabled={quickSavingKey === product.key}
+                    className="grid h-8 w-8 place-items-center rounded-full disabled:opacity-60"
+                    style={{ background: WK.primarySoft, color: WK.primary }}
+                    aria-label={quickEditKey === product.key ? "保存快捷编辑" : "编辑商品"}
+                    aria-haspopup="menu"
+                    aria-expanded={editMenuKey === product.key}
+                    title={quickEditKey === product.key ? "保存快捷编辑" : "编辑商品"}
+                  >
+                    {quickSavingKey === product.key ? <RefreshCw size={14} className="animate-spin" /> : quickEditKey === product.key ? <Save size={14} /> : <Pencil size={13} />}
+                  </button>
+                  {quickEditKey !== product.key && editMenuKey === product.key ? (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setEditMenuKey(null)} />
+                      <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-[148px] overflow-hidden rounded-xl bg-white p-1" style={{ border: `1px solid ${WK.line}`, boxShadow: "0 12px 30px rgba(74,43,56,0.14)" }}>
+                        <button type="button" role="menuitem" onClick={() => { setEditMenuKey(null); beginQuickEdit(product); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold active:bg-[#FBF6F8]" style={{ color: WK.text }}>
+                          <Pencil size={13} style={{ color: WK.primary }} />快速编辑
+                        </button>
+                        <button type="button" role="menuitem" onClick={() => { setEditMenuKey(null); setEditor({ product }); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold active:bg-[#FBF6F8]" style={{ color: WK.text }}>
+                          <Settings2 size={13} style={{ color: WK.primary }} />详细编辑
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQr({ title: product.title, items: (product.skus || []).map((sku: any) => ({ label: sku.name, code: `WANGKA|${product.key}|${sku.id}` })) })}
+                  className="grid h-7 w-7 place-items-center rounded-full"
+                  style={{ background: WK.primarySoft, color: WK.primary }}
+                  aria-label="查看商品二维码"
+                  title="查看商品二维码"
+                >
+                  <QrCode size={13} />
+                </button>
+              </div>
+            </div>
+            <div className="rounded-b-[22px] border-t px-3 pb-2 pt-1" style={{ borderColor: quickEditKey === product.key ? "#EAB7CB" : "#F3D7E1", background: quickEditKey === product.key ? "#F9DCE8" : "#FDF0F5" }}>
+              {product.skus.map((sku: any) => {
+                const draftKey = `${product.key}:${sku.id}`;
+                const draft = drafts[draftKey] ?? String(sku.stockQty);
+                const priceDraft = priceDrafts[draftKey] ?? String(sku.priceCny);
+                const editing = quickEditKey === product.key;
+                return (
+                  <div key={sku.id} className="flex items-center gap-1.5 border-b py-1.5 first:pt-0 last:border-b-0 last:pb-0" style={{ borderColor: WK.line }}>
+                    <div className="min-w-0 flex-1 truncate text-[10px] font-semibold" style={{ color: WK.text }} title={sku.name}>{sku.name}</div>
                     <button
                       type="button"
+                      disabled={!editing}
                       onClick={() => toggle.mutate({ productKey: product.key, skuId: sku.id, isActive: !sku.isActive })}
-                      className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                      className="inline-flex h-6 shrink-0 items-center justify-center rounded-full px-1.5 text-[9px] font-semibold active:scale-[0.98] disabled:cursor-default"
                       style={{ background: sku.isActive ? WK.successSoft : WK.dangerSoft, color: sku.isActive ? WK.success : WK.danger }}
+                      aria-label={`${sku.isActive ? "下架" : "上架"} ${sku.name}`}
                     >
                       {sku.isActive ? "已上架" : "已下架"}
                     </button>
+                    {editing ? (
+                      <div className="flex h-6 w-[64px] shrink-0 items-center rounded-md px-1" style={{ background: WK.paper, boxShadow: `inset 0 0 0 1px ${WK.line}` }}>
+                        <input type="number" inputMode="numeric" min={0} value={draft} onChange={(event) => setDrafts((current) => ({ ...current, [draftKey]: event.target.value }))} className="min-w-0 flex-1 bg-transparent text-right text-[10px] font-bold outline-none" style={{ color: WK.ink }} aria-label={`库存 ${sku.name}`} />
+                        <span className="ml-0.5 text-[8px]" style={{ color: WK.subtle }}>件</span>
+                      </div>
+                    ) : (
+                      <div className="w-[64px] shrink-0 text-right text-[10px] font-bold" style={{ color: WK.ink }}>{sku.stockQty}<span className="ml-0.5 text-[8px] font-normal" style={{ color: WK.subtle }}>件</span></div>
+                    )}
+                    {editing ? (
+                      <div className="flex h-6 w-[56px] shrink-0 items-center rounded-md px-1" style={{ background: WK.paper, boxShadow: `inset 0 0 0 1px ${WK.line}` }}>
+                        <span className="text-[8px]" style={{ color: WK.subtle }}>¥</span>
+                        <input type="number" inputMode="decimal" min={0} step="0.01" value={priceDraft} onChange={(event) => setPriceDrafts((current) => ({ ...current, [draftKey]: event.target.value }))} className="min-w-0 flex-1 bg-transparent text-right text-[10px] font-bold outline-none" style={{ color: WK.ink }} aria-label={`价格 ${sku.name}`} />
+                      </div>
+                    ) : (
+                      <div className="w-[56px] shrink-0 text-right text-[10px] font-bold" style={{ color: WK.primary }}>{money(sku.priceCny)}</div>
+                    )}
                   </div>
-                  <div className="mt-2 flex items-center gap-2">
-                    <div className="flex h-10 flex-1 items-center rounded-xl border px-2" style={{ borderColor: WK.line }}>
-                      <span className="text-[10px]" style={{ color: WK.subtle }}>库存</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        value={draft}
-                        onChange={(event) => setDrafts((current) => ({ ...current, [draftKey]: event.target.value }))}
-                        className="min-w-0 flex-1 bg-transparent px-2 text-right text-[14px] font-bold outline-none"
-                        style={{ color: WK.ink }}
-                      />
-                      <span className="text-[10px]" style={{ color: WK.subtle }}>件</span>
-                    </div>
-                    <Button
-                      kind={dirty ? "primary" : "quiet"}
-                      disabled={!dirty}
-                      loading={setStock.isPending && setStock.variables?.skuId === sku.id}
-                      onClick={() => {
-                        const value = Number(draft);
-                        if (!Number.isInteger(value) || value < 0) return toast.error("请输入正确的库存数量");
-                        setStock.mutate({ productKey: product.key, skuId: sku.id, stockQty: value, note: "旺咔后台手动设置库存" });
-                      }}
-                      className="!h-10 shrink-0 !px-3 !text-[11px]"
-                    >
-                      保存
-                    </Button>
-                    <button
-                      type="button"
-                      onClick={() => setQr({ code: `WANGKA|${product.key}|${sku.id}`, title: `${product.title} · ${sku.name}` })}
-                      className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
-                      style={{ background: WK.primarySoft, color: WK.primary }}
-                      aria-label="查看商品二维码"
-                    >
-                      <QrCode size={17} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+      {editor ? <ProductEditor product={editor.product} isSuperAdmin={isSuperAdmin} onClose={() => setEditor(null)} onSaved={() => utils.wangka.admin.products.invalidate()} /> : null}
+      {agentOpen ? <AgentListings onClose={() => setAgentOpen(false)} /> : null}
       {qr ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-6" onClick={() => setQr(null)}>
-          <div className="w-full max-w-xs rounded-[26px] bg-white p-5 text-center" onClick={(event) => event.stopPropagation()}>
-            <div className="mx-auto w-fit rounded-2xl border p-3" style={{ borderColor: WK.line }}>
-              <QRCodeSVG value={qr.code} size={190} fgColor={WK.ink} />
-            </div>
-            <div className="mt-3 line-clamp-2 text-[12px] font-semibold" style={{ color: WK.text }}>{qr.title}</div>
-            <div className="mt-1 break-all rounded-lg px-2 py-1.5 text-[10px]" style={{ background: WK.canvas, color: WK.muted }}>{qr.code}</div>
+          <div className="max-h-[82vh] w-full max-w-xs overflow-y-auto rounded-[26px] bg-white p-5 text-center" onClick={(event) => event.stopPropagation()}>
+            <div className="line-clamp-2 text-[12px] font-semibold" style={{ color: WK.text }}>{qr.title}</div>
+            {qr.items.map((item, index) => (
+              <div key={item.code} className={index ? "mt-3 border-t pt-3" : "mt-3"} style={{ borderColor: WK.line }}>
+                <div className="mx-auto w-fit rounded-2xl border p-3" style={{ borderColor: WK.line }}><QRCodeSVG value={item.code} size={qr.items.length > 1 ? 140 : 190} fgColor={WK.ink} /></div>
+                <div className="mt-2 text-[11px] font-semibold" style={{ color: WK.text }}>{item.label}</div>
+                <div className="mt-1 break-all rounded-lg px-2 py-1.5 text-[10px]" style={{ background: WK.canvas, color: WK.muted }}>{item.code}</div>
+              </div>
+            ))}
             <p className="mt-2 text-[10px]" style={{ color: WK.subtle }}>打印或保存此二维码，贴在商品外箱上，管理员扫码即可入库。</p>
             <Button className="mt-3 w-full" onClick={() => setQr(null)}>关闭</Button>
           </div>
@@ -337,56 +776,128 @@ function ProductsTab() {
   );
 }
 
-function OrdersTab() {
+function ChannelOrdersSheet({ onClose }: { onClose: () => void }) {
+  const orders = trpc.wangka.admin.channelOrders.useQuery(undefined, { retry: 1 });
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={onClose}>
+      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-4 pb-8" onClick={(event) => event.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between">
+          <div><div className="text-[15px] font-bold" style={{ color: WK.ink }}>米伴渠道订单</div><div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>米伴卖出的旺咔商品订单，只读同步；发货仍由旺咔处理</div></div>
+          <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full" style={{ background: WK.canvas }} aria-label="关闭"><X size={16} style={{ color: WK.muted }} /></button>
+        </div>
+        {orders.isLoading ? <Loading /> : null}
+        {!orders.isLoading && !(orders.data || []).length ? <EmptyState title="米伴渠道还没有旺咔商品订单" description="米伴卖出旺咔商品后，会自动归到旺咔门店，并在这里显示。" /> : null}
+        <div className="space-y-2">
+          {(orders.data || []).map((order: any) => (
+            <div key={order.id} className="rounded-2xl border p-3" style={{ borderColor: WK.line }}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[11px] font-semibold" style={{ color: WK.text }}>{order.globalOrderNo}</span>
+                <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: WK.blueSoft, color: WK.blue }}>{order.statusLabel}</span>
+              </div>
+              <div className="mt-2 space-y-1.5">
+                {(order.items || []).map((item: any) => (
+                  <div key={item.id} className="flex items-center gap-2">
+                    {item.imageUrl ? <img src={item.imageUrl} alt={item.name} className="h-9 w-9 rounded-lg object-cover" /> : null}
+                    <div className="min-w-0 flex-1"><div className="truncate text-[10px] font-semibold" style={{ color: WK.text }}>{item.name}</div><div className="text-[9px]" style={{ color: WK.muted }}>{money(item.priceCny)} × {item.qty}</div></div>
+                    <span className="text-[10px] font-semibold" style={{ color: WK.text }}>{money(item.subtotalCny)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2 text-[9px]" style={{ borderColor: WK.line, color: WK.subtle }}>
+                <span className="min-w-0 truncate">{order.receiverName} · {order.receiverPhone} · {formatDate(order.createdAt, true)}</span>
+                <button type="button" onClick={() => window.open(order.legacyUrl, "_blank", "noopener,noreferrer")} className="shrink-0 rounded-full px-2 py-1 font-semibold" style={{ background: WK.primarySoft, color: WK.primary }}>打开米伴原单</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OrdersTab({ initialOrderId }: { initialOrderId?: number | null }) {
   const utils = trpc.useUtils();
   const [status, setStatus] = useState("all");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(initialOrderId ?? null);
+  const [channelOpen, setChannelOpen] = useState(false);
+
+  useEffect(() => {
+    if (!initialOrderId) return;
+    setSelectedId(initialOrderId);
+  }, [initialOrderId]);
+
   const orders = trpc.wangka.admin.orders.useQuery({ status }, { retry: 1 });
+  const summary = trpc.wangka.admin.summary.useQuery(undefined, { retry: 1 });
+  const orderCount = (orders.data || []).length;
 
   return (
     <div className="space-y-3">
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-        {ORDER_FILTERS.map((item) => {
-          const active = item.key === status;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => setStatus(item.key)}
-              className="shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold"
-              style={{ background: active ? WK.ink : "#FFFFFF", color: active ? "#FFFFFF" : WK.muted, border: `1px solid ${active ? WK.ink : WK.line}` }}
-            >
-              {item.label}
-            </button>
-          );
-        })}
+      <StatStrip loading={summary.isLoading} items={[
+        { label: "待确认收款", value: summary.data?.proofSubmitted ?? 0, color: WK.blue },
+        { label: "待发货", value: summary.data?.paid ?? 0, color: WK.primary },
+        { label: "已发货", value: summary.data?.shipped ?? 0, color: WK.accent },
+      ]} />
+      <div className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ background: WK.paper }}>
+        <span className="shrink-0 text-[10px]" style={{ color: WK.muted }}>订单状态</span>
+        <select
+          value={status}
+          onChange={(event) => setStatus(event.target.value)}
+          className="h-8 min-w-0 flex-1 rounded-lg border bg-white px-2 text-[11px] font-semibold outline-none"
+          style={{ borderColor: WK.line, color: WK.text }}
+        >
+          {ORDER_FILTERS.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+        </select>
+        <span className="shrink-0 text-[10px]" style={{ color: WK.subtle }}>{orders.isLoading ? "读取中" : `${orderCount} 笔`}</span>
       </div>
+      <button type="button" onClick={() => setChannelOpen(true)} className="flex w-full items-center justify-between rounded-2xl px-3 py-2.5 text-left" style={{ background: WK.blueSoft, color: WK.blue }}>
+        <span className="flex items-center gap-1.5 text-[11px] font-semibold"><Truck size={14} />米伴渠道订单</span>
+        <span className="text-[9px]">米伴卖出旺咔商品 · 只读查看</span>
+      </button>
       {orders.isLoading ? <Loading /> : null}
-      {!orders.isLoading && (orders.data || []).length === 0 ? <EmptyState title="没有符合条件的订单" description="新订单会实时出现在这里。" /> : null}
+      {!orders.isLoading && orderCount === 0 ? (
+        <EmptyState title="还没有旺咔商城订单" description="顾客在旺咔商城下单后，会实时出现在这里。" />
+      ) : null}
       {(orders.data || []).map((order: any) => {
         const meta = ORDER_STATUS_META[order.status] || { label: order.status, color: WK.muted, bg: "#F6EFF2" };
+        const items = order.items || [];
+        const itemCount = items.reduce((sum: number, item: any) => sum + item.qty, 0);
+        const itemNames = items.map((item: any) => item.name).join("、");
+        const walletSummary = getMibanOrderWalletPaymentSummary(order);
         return (
           <button key={order.id} type="button" onClick={() => setSelectedId(order.id)} className="w-full rounded-[20px] p-3.5 text-left" style={{ background: WK.paper }}>
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-[11px] font-semibold" style={{ color: WK.text }}>{order.orderNo}</span>
               <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ color: meta.color, background: meta.bg }}>{meta.label}</span>
             </div>
-            <div className="mt-2 flex items-center gap-2">
-              <div className="flex -space-x-2">
-                {(order.items || []).slice(0, 3).map((item: any) => (
-                  <img key={item.id} src={item.imageUrl} alt={item.name} className="h-9 w-9 rounded-lg border-2 border-white object-cover" />
+            <div className="mt-2 flex items-start gap-2.5">
+              <div className="flex shrink-0 -space-x-2">
+                {items.slice(0, 2).map((item: any) => (
+                  <img key={item.id} src={item.imageUrl} alt={item.name} className="h-10 w-10 rounded-lg border-2 border-white object-cover" />
                 ))}
+                {items.length > 2 ? <span className="grid h-10 w-10 place-items-center rounded-lg border-2 border-white text-[9px] font-bold" style={{ background: WK.canvas, color: WK.muted }}>+{items.length - 2}</span> : null}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[11px]" style={{ color: WK.muted }}>{order.userName || order.receiverName} · {(order.items || []).reduce((sum: number, item: any) => sum + item.qty, 0)} 件</div>
-                <div className="mt-0.5 text-[10px]" style={{ color: WK.subtle }}>{formatDate(order.createdAt, true)}</div>
+                <div className="line-clamp-2 text-[11px] font-semibold leading-4" style={{ color: WK.text }}>{itemNames || "商品"}</div>
+                <div className="mt-1 truncate text-[10px]" style={{ color: WK.muted }}>{order.receiverName || order.userName} · {order.receiverPhone}</div>
+                <div className="mt-0.5 line-clamp-1 text-[9px]" style={{ color: WK.subtle }}>{order.receiverAddress}</div>
               </div>
-              <span className="text-[14px] font-bold" style={{ color: WK.primary }}>{order.totalCny}</span>
+              <div className="shrink-0 text-right">
+                <div className="text-[14px] font-bold" style={{ color: WK.primary }}>{order.totalCny}</div>
+                <div className="mt-1 text-[9px]" style={{ color: WK.subtle }}>{itemCount} 件</div>
+              </div>
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2 text-[9px]" style={{ borderColor: WK.line, color: WK.subtle }}>
+              <span>{formatDate(order.createdAt, true)}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                {walletSummary ? <span className="shrink-0 rounded-full px-1.5 py-0.5 font-semibold" style={{ background: WK.successSoft, color: WK.success }}>钱包支付</span> : null}
+                {order.trackingNo ? <span className="truncate">物流 {order.trackingNo}</span> : null}
+              </span>
             </div>
           </button>
         );
       })}
       {selectedId ? <OrderDetailSheet id={selectedId} onClose={() => setSelectedId(null)} onChanged={() => { utils.wangka.admin.orders.invalidate(); utils.wangka.admin.summary.invalidate(); }} /> : null}
+      {channelOpen ? <ChannelOrdersSheet onClose={() => setChannelOpen(false)} /> : null}
     </div>
   );
 }
@@ -529,27 +1040,40 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
   );
 }
 
-function ScanTab() {
+type InventoryScanLine = {
+  key: string;
+  productKey: string;
+  skuId: string;
+  title: string;
+  skuName: string;
+  image: string;
+  stockQty: number;
+  qty: number;
+};
+
+function InventoryTab() {
   const utils = trpc.useUtils();
-  const [codeInput, setCodeInput] = useState("");
-  const [resolved, setResolved] = useState<any | null>(null);
-  const [looking, setLooking] = useState(false);
+  const [view, setView] = useState<"scan" | "movements" | "codes">("scan");
   const [direction, setDirection] = useState<"in" | "out">("in");
-  const [qty, setQty] = useState("1");
+  const [scanning, setScanning] = useState(true);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [lines, setLines] = useState<InventoryScanLine[]>([]);
   const [note, setNote] = useState("");
-  const [paused, setPaused] = useState(false);
+  const [manualCode, setManualCode] = useState("");
+  const [manualQty, setManualQty] = useState("1");
+  const [looking, setLooking] = useState(false);
+  const queueRef = useRef<string[]>([]);
+  const processingRef = useRef(false);
   const movements = trpc.wangka.admin.movements.useQuery(undefined, { retry: 1 });
   const barcodes = trpc.wangka.admin.barcodes.useQuery(undefined, { retry: 1 });
   const products = trpc.wangka.admin.products.useQuery(undefined, { retry: 1 });
+  const summary = trpc.wangka.admin.summary.useQuery(undefined, { retry: 1 });
   const [binding, setBinding] = useState({ productKey: "", skuId: "", code: "", note: "" });
 
-  const scanAdjust = trpc.wangka.admin.scanAdjust.useMutation({
-    onSuccess: (result: any) => {
-      toast.success(`${result.title} ${direction === "in" ? "入库" : "出库"} ${qty} 件，库存 ${result.before} → ${result.after}`);
-      setPaused(false);
-      setResolved(null);
-      setCodeInput("");
-      setQty("1");
+  const scanAdjustBatch = trpc.wangka.admin.scanAdjustBatch.useMutation({
+    onSuccess: (result: any, variables) => {
+      toast.success(`${variables.direction === "in" ? "入库" : "出库"}成功，共 ${result.totalQty} 件`);
+      setLines([]);
       setNote("");
       utils.wangka.admin.movements.invalidate();
       utils.wangka.admin.products.invalidate();
@@ -575,22 +1099,115 @@ function ScanTab() {
     onError: (error) => toast.error(error.message || "删除失败"),
   });
 
-  const lookup = async (raw: string) => {
-    const code = raw.trim();
+  const addResolved = (result: any, addQty: number) => {
+    const qty = Math.max(1, Math.min(9999, Math.floor(addQty) || 1));
+    const key = `${result.productKey}:${result.skuId}`;
+    setLines((current) => {
+      const index = current.findIndex((line) => line.key === key);
+      if (index >= 0) {
+        const next = [...current];
+        next[index] = {
+          ...next[index],
+          qty: Math.min(9999, next[index].qty + qty),
+          stockQty: Number(result.stockQty) || 0,
+        };
+        return next;
+      }
+      return [
+        ...current,
+        {
+          key,
+          productKey: String(result.productKey || ""),
+          skuId: String(result.skuId || ""),
+          title: String(result.title || ""),
+          skuName: String(result.skuName || ""),
+          image: String(result.image || ""),
+          stockQty: Number(result.stockQty) || 0,
+          qty,
+        },
+      ];
+    });
+  };
+
+  const drainQueue = async () => {
+    if (processingRef.current) return;
+    processingRef.current = true;
+    try {
+      while (queueRef.current.length) {
+        const code = queueRef.current.shift()!;
+        try {
+          const result = await utils.wangka.scan.resolve.fetch({ code });
+          addResolved(result, 1);
+        } catch (error: any) {
+          toast.error(error?.message || "没有找到这个商品码");
+        }
+      }
+    } finally {
+      processingRef.current = false;
+    }
+  };
+
+  const enqueueScan = (raw: string) => {
+    const code = String(raw || "").trim();
     if (!code) return;
+    queueRef.current.push(code);
+    void drainQueue();
+  };
+
+  const lookupManual = async () => {
+    const code = manualCode.trim();
+    if (!code) return toast.error("请输入商品条形码");
+    const qtyValue = Number(manualQty);
+    if (!Number.isInteger(qtyValue) || qtyValue < 1 || qtyValue > 9999) return toast.error("请输入正确的数量");
     setLooking(true);
-    setPaused(true);
-    setCodeInput(code);
     try {
       const result = await utils.wangka.scan.resolve.fetch({ code });
-      setResolved(result);
+      addResolved(result, qtyValue);
+      setManualCode("");
+      setManualQty("1");
     } catch (error: any) {
-      setResolved(null);
-      toast.error(error?.message || "没有找到这个商品码，请先在下方绑定");
-      setPaused(false);
+      toast.error(error?.message || "没有找到这个商品码");
     } finally {
       setLooking(false);
     }
+  };
+
+  const changeDirection = (next: "in" | "out") => {
+    if (next === direction) return;
+    if (lines.length && !window.confirm("切换入库/出库会清空本次扫码清单，继续？")) return;
+    setDirection(next);
+    setLines([]);
+    setNote("");
+    setScanning(true);
+  };
+
+  const updateLineQty = (key: string, value: number) => {
+    const qty = Math.max(1, Math.min(9999, Math.floor(value) || 1));
+    setLines((current) => current.map((line) => (line.key === key ? { ...line, qty } : line)));
+  };
+
+  const stepLineQty = (key: string, delta: number) => {
+    setLines((current) =>
+      current.map((line) => (line.key === key ? { ...line, qty: Math.max(1, Math.min(9999, line.qty + delta)) } : line))
+    );
+  };
+
+  const removeLine = (key: string) => setLines((current) => current.filter((line) => line.key !== key));
+
+  const totalQty = lines.reduce((sum, line) => sum + line.qty, 0);
+  const manualQtyValue = Math.max(1, Math.min(9999, Math.floor(Number(manualQty)) || 1));
+
+  const confirmAdjust = () => {
+    if (!lines.length) return toast.error("请先扫描或添加商品");
+    if (direction === "out") {
+      const over = lines.find((line) => line.qty > line.stockQty);
+      if (over) return toast.error(`${over.title} 出库数量不能超过当前库存`);
+    }
+    scanAdjustBatch.mutate({
+      direction,
+      items: lines.map((line) => ({ productKey: line.productKey, skuId: line.skuId, qty: line.qty })),
+      note: note.trim(),
+    });
   };
 
   const selectedProduct = (products.data || []).find((product: any) => product.key === binding.productKey);
@@ -598,73 +1215,224 @@ function ScanTab() {
 
   return (
     <div className="space-y-3">
-      <WangkaScanner onDetected={lookup} paused={paused} />
-      <div className="rounded-[20px] p-3" style={{ background: WK.paper }}>
-        <Field label="手动输入或粘贴商品码">
-          <div className="flex gap-2">
-            <input style={{ ...inputStyle, flex: 1 }} value={codeInput} onChange={(event) => setCodeInput(event.target.value)} placeholder="WANGKA|商品key|规格id" />
-            <Button loading={looking} onClick={() => lookup(codeInput)}>查询</Button>
-          </div>
-        </Field>
+      <StatStrip columns={2} loading={summary.isLoading} items={[
+        { label: "共享库存（件）", value: summary.data?.stock ?? 0, color: WK.primary },
+        { label: "已绑定商品码", value: (barcodes.data || []).length, color: WK.ink },
+      ]} />
+      <div className="grid grid-cols-3 gap-1.5">
+        {[
+          { key: "scan" as const, label: "扫码出入库" },
+          { key: "movements" as const, label: "库存流水" },
+          { key: "codes" as const, label: "商品码" },
+        ].map((item) => {
+          const active = view === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => {
+                setView(item.key);
+                setScanning(item.key === "scan");
+              }}
+              className="rounded-xl py-2 text-[10px] font-semibold"
+              style={{ background: active ? WK.primarySoft : WK.paper, color: active ? WK.primaryDark : WK.muted, border: `1px solid ${active ? WK.primary : WK.line}` }}
+            >
+              {item.label}
+            </button>
+          );
+        })}
       </div>
+      {view === "scan" ? (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => changeDirection("in")}
+              className="flex h-9 items-center justify-center gap-1.5 rounded-xl text-[11px] font-bold"
+              style={{
+                background: direction === "in" ? WK.success : WK.paper,
+                color: direction === "in" ? "#FFFFFF" : WK.muted,
+                border: `1px solid ${direction === "in" ? WK.success : WK.line}`,
+              }}
+            >
+              <ArrowDownToLine size={14} /> 入库
+            </button>
+            <button
+              type="button"
+              onClick={() => changeDirection("out")}
+              className="flex h-9 items-center justify-center gap-1.5 rounded-xl text-[11px] font-bold"
+              style={{
+                background: direction === "out" ? WK.danger : WK.paper,
+                color: direction === "out" ? "#FFFFFF" : WK.muted,
+                border: `1px solid ${direction === "out" ? WK.danger : WK.line}`,
+              }}
+            >
+              <ArrowUpFromLine size={14} /> 出库
+            </button>
+          </div>
 
-      {resolved ? (
-        <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
-          <div className="flex gap-3">
-            <img src={resolved.image} alt={resolved.title} className="h-16 w-16 rounded-xl object-cover" />
-            <div className="min-w-0 flex-1">
-              <div className="line-clamp-2 text-[12px] font-bold leading-5" style={{ color: WK.ink }}>{resolved.title}</div>
-              <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>{resolved.skuName}</div>
-              <div className="mt-1 text-[11px] font-semibold" style={{ color: WK.primary }}>当前库存 {resolved.stockQty} 件</div>
+          <WangkaScanner
+            active={scanning}
+            onStart={() => setScanning(true)}
+            onStop={() => setScanning(false)}
+            onDetected={enqueueScan}
+            startLabel={direction === "in" ? "打开手机相机入库" : "打开手机相机出库"}
+            brandLogo={WK_BRAND_LOGO}
+            brandTitle="旺卡扫描"
+            brandSubtitle={direction === "in" ? (scanning ? "旺卡宠物扫描中" : "旺卡宠物扫描已暂停") : (scanning ? "旺卡宠物出库中" : "旺卡宠物出库已暂停")}
+          />
+
+          <div className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2" style={{ background: WK.paper }}>
+            <div className="flex items-center gap-1">
+              <span className="mr-0.5 text-[10px] font-semibold" style={{ color: WK.muted }}>每扫一次</span>
+              <button type="button" onClick={() => setManualQty(String(Math.max(1, manualQtyValue - 1)))} className="grid h-7 w-7 place-items-center rounded-md bg-white" style={{ color: WK.text, boxShadow: `inset 0 0 0 1px ${WK.line}` }} aria-label="减少数量"><Minus size={12} /></button>
+              <input type="number" inputMode="numeric" min={1} max={9999} value={manualQty} onChange={(event) => setManualQty(event.target.value)} onFocus={(event) => event.currentTarget.select()} onBlur={() => setManualQty(String(manualQtyValue))} className="h-7 w-10 rounded-md border bg-white text-center text-[12px] font-bold outline-none" style={{ borderColor: WK.line, color: WK.ink }} aria-label="入库数量" />
+              <button type="button" onClick={() => setManualQty(String(Math.min(9999, manualQtyValue + 1)))} className="grid h-7 w-7 place-items-center rounded-md bg-white" style={{ color: WK.text, boxShadow: `inset 0 0 0 1px ${WK.line}` }} aria-label="增加数量"><Plus size={12} /></button>
+              <span className="ml-0.5 text-[10px]" style={{ color: WK.muted }}>件</span>
             </div>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setDirection("in")} className="flex h-10 items-center justify-center gap-1 rounded-xl text-[12px] font-semibold" style={{ background: direction === "in" ? WK.success : "#F6F3F4", color: direction === "in" ? "#FFFFFF" : WK.muted }}>
-              <ArrowDownToLine size={15} /> 入库
-            </button>
-            <button type="button" onClick={() => setDirection("out")} className="flex h-10 items-center justify-center gap-1 rounded-xl text-[12px] font-semibold" style={{ background: direction === "out" ? WK.danger : "#F6F3F4", color: direction === "out" ? "#FFFFFF" : WK.muted }}>
-              <ArrowUpFromLine size={15} /> 出库
+            <button type="button" onClick={() => setManualOpen((value) => !value)} className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[10px] font-semibold" style={{ background: manualOpen ? WK.primarySoft : WK.canvas, color: WK.primary }} aria-expanded={manualOpen}>
+              <Barcode size={12} />手动输入
             </button>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <Field label="数量">
-              <input style={{ ...inputStyle, textAlign: "center" }} type="number" inputMode="numeric" min={1} value={qty} onChange={(event) => setQty(event.target.value)} />
-            </Field>
-            <div className="col-span-2">
-              <Field label="备注（可选）">
-                <input style={inputStyle} value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：新到货 12 箱" maxLength={200} />
-              </Field>
+
+          {manualOpen ? (
+            <div className="rounded-xl p-2.5" style={{ background: WK.paper }}>
+              <div className="flex gap-2">
+                <input
+                  style={{ ...inputStyle, flex: 1, height: 38 }}
+                  value={manualCode}
+                  onChange={(event) => setManualCode(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void lookupManual();
+                  }}
+                  placeholder="输入商品条码，按回车加入"
+                  aria-label="商品条形码"
+                />
+                <button type="button" disabled={looking} onClick={() => void lookupManual()} className="inline-flex h-[38px] min-w-[62px] items-center justify-center gap-1 rounded-full px-3 text-[11px] font-semibold text-white disabled:opacity-50" style={{ background: WK.primary }}>
+                  {looking ? <RefreshCw size={13} className="animate-spin" /> : null}加入
+                </button>
+              </div>
+              <p className="mt-1.5 text-[9px]" style={{ color: WK.subtle }}>输入后按回车，或点加入；同一商品会自动累加。</p>
             </div>
+          ) : null}
+
+          {lines.length ? (
+            <section className="rounded-[22px] p-3" style={{ background: WK.paper }}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[12px] font-bold" style={{ color: WK.ink }}>本次{direction === "in" ? "入库" : "出库"}清单</span>
+                  <span className="rounded-full px-2 py-0.5 text-[9px]" style={{ background: direction === "in" ? WK.successSoft : WK.dangerSoft, color: direction === "in" ? WK.success : WK.danger }}>{lines.length} 个商品</span>
+                </div>
+                <button type="button" onClick={() => setLines([])} className="text-[10px]" style={{ color: WK.subtle }}>清空</button>
+              </div>
+              <div className="mt-2 space-y-2">
+                {lines.map((line) => (
+                  <div key={line.key} className="rounded-2xl p-2.5" style={{ background: WK.canvas }}>
+                    <div className="flex items-start gap-2">
+                      <img src={line.image} alt={line.title} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                      <div className="min-w-0 flex-1">
+                        <div className="line-clamp-2 text-[11px] font-bold leading-4" style={{ color: WK.ink }}>{line.title}</div>
+                        <div className="mt-0.5 truncate text-[9px]" style={{ color: WK.muted }}>{line.skuName} · 当前库存 {line.stockQty} 件</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeLine(line.key)}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full"
+                        style={{ background: WK.paper, color: WK.subtle }}
+                        aria-label={`移除 ${line.title}`}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-[10px]" style={{ color: WK.muted }}>本次数量</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => stepLineQty(line.key, -1)}
+                          className="grid h-11 w-10 place-items-center rounded-xl border"
+                          style={{ borderColor: WK.line, background: WK.paper, color: WK.text }}
+                          aria-label="减少数量"
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={9999}
+                          value={line.qty}
+                          onChange={(event) => updateLineQty(line.key, Number(event.target.value))}
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="h-11 w-16 rounded-xl border bg-white text-center text-[17px] font-bold outline-none"
+                          style={{ borderColor: WK.line, color: WK.ink }}
+                          aria-label={`${line.title} 数量`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => stepLineQty(line.key, 1)}
+                          className="grid h-11 w-10 place-items-center rounded-xl border"
+                          style={{ borderColor: WK.line, background: WK.paper, color: WK.text }}
+                          aria-label="增加数量"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3">
+                <Field label="备注（可选）">
+                  <input style={inputStyle} value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：新到货 12 箱" maxLength={200} />
+                </Field>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-3">
+                <div>
+                  <div className="text-[9px]" style={{ color: WK.subtle }}>合计</div>
+                  <div className="text-[22px] font-bold leading-none" style={{ color: direction === "in" ? WK.success : WK.danger }}>
+                    {totalQty}<span className="ml-1 text-[10px] font-normal" style={{ color: WK.muted }}>件</span>
+                  </div>
+                </div>
+                <Button className="min-w-[150px] flex-1" loading={scanAdjustBatch.isPending} onClick={confirmAdjust}>
+                  {direction === "in" ? "确认入库" : "确认出库"} {totalQty} 件
+                </Button>
+              </div>
+            </section>
+          ) : (
+            <div className="rounded-[20px] px-4 py-5 text-center" style={{ background: WK.paper }}>
+              <div className="mx-auto grid h-11 w-11 place-items-center rounded-2xl" style={{ background: WK.successSoft, color: WK.success }}>
+                <ScanLine size={20} />
+              </div>
+              <div className="mt-2 text-[12px] font-bold" style={{ color: WK.ink }}>等待扫描商品</div>
+              <p className="mt-1 text-[10px] leading-5" style={{ color: WK.muted }}>把商品条码对准上方摄像头，识别后会自动加入清单；每扫一次按上方数量累加。</p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => { setScanning(false); setView("movements"); }} className="flex items-center justify-between rounded-2xl px-3 py-2.5 text-left" style={{ background: WK.paper }}>
+              <span className="text-[11px] font-semibold" style={{ color: WK.text }}>库存流水</span>
+              <span className="text-[10px]" style={{ color: WK.muted }}>{(movements.data || []).length} 条</span>
+            </button>
+            <button type="button" onClick={() => { setScanning(false); setView("codes"); }} className="flex items-center justify-between rounded-2xl px-3 py-2.5 text-left" style={{ background: WK.paper }}>
+              <span className="text-[11px] font-semibold" style={{ color: WK.text }}>商品码</span>
+              <span className="text-[10px]" style={{ color: WK.muted }}>{(barcodes.data || []).length} 个</span>
+            </button>
           </div>
-          <Button
-            className="mt-3 w-full"
-            loading={scanAdjust.isPending}
-            onClick={() => {
-              const value = Number(qty);
-              if (!Number.isInteger(value) || value < 1) return toast.error("请输入正确的数量");
-              if (direction === "out" && value > resolved.stockQty) return toast.error("出库数量不能超过当前库存");
-              scanAdjust.mutate({ code: resolved.code, direction, qty: value, note: note.trim() });
-            }}
-          >
-            {direction === "in" ? "确认入库" : "确认出库"} {qty || 0} 件
-          </Button>
-          <button type="button" onClick={() => { setResolved(null); setPaused(false); }} className="mt-2 w-full text-center text-[10px]" style={{ color: WK.subtle }}>
-            取消本次扫码
-          </button>
-        </section>
+        </>
       ) : null}
-
+      {view === "codes" ? (
       <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
         <div className="mb-2 flex items-center gap-1.5">
           <Barcode size={15} style={{ color: WK.primary }} />
           <span className="text-[13px] font-bold" style={{ color: WK.ink }}>已绑定的商品码</span>
         </div>
-        <p className="mb-2 text-[10px] leading-4" style={{ color: WK.muted }}>扫码默认按商品码识别。新商品可在这里把二维码内容绑定到某个规格。</p>
+        <p className="mb-2 text-[10px] leading-4" style={{ color: WK.muted }}>扫码默认按商品条码识别。新商品可在这里把条形码内容绑定到某个规格。</p>
         <div className="space-y-2">
           {(barcodes.data || []).map((barcode: any) => (
             <div key={barcode.id} className="flex items-center gap-2 rounded-xl border p-2" style={{ borderColor: WK.line }}>
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ background: WK.canvas }}>
-                <QrCode size={16} style={{ color: WK.ink }} />
+                <Barcode size={16} style={{ color: WK.ink }} />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="break-all text-[10px] font-semibold" style={{ color: WK.text }}>{barcode.code}</div>
@@ -696,14 +1464,14 @@ function ScanTab() {
               <option value="">选择规格</option>
               {(selectedProduct?.skus || []).map((sku: any) => <option key={sku.id} value={sku.id}>{sku.name}</option>)}
             </select>
-            <input style={inputStyle} value={binding.code} onChange={(event) => setBinding({ ...binding, code: event.target.value })} placeholder="二维码内容，例如 WANGKA|..." />
+            <input style={inputStyle} value={binding.code} onChange={(event) => setBinding({ ...binding, code: event.target.value })} placeholder="条形码内容，例如 WANGKA|..." />
             <input style={inputStyle} value={binding.note} onChange={(event) => setBinding({ ...binding, note: event.target.value })} placeholder="备注（可选）" />
             <Button
               className="w-full"
               loading={saveBarcode.isPending}
               onClick={() => {
                 if (!binding.productKey || !binding.skuId) return toast.error("请选择商品和规格");
-                if (binding.code.trim().length < 3) return toast.error("请填写二维码内容");
+                if (binding.code.trim().length < 3) return toast.error("请填写条形码内容");
                 saveBarcode.mutate({ productKey: binding.productKey, skuId: binding.skuId, code: binding.code.trim(), note: binding.note.trim() });
               }}
             >
@@ -712,7 +1480,9 @@ function ScanTab() {
           </div>
         </div>
       </section>
+      ) : null}
 
+      {view === "movements" ? (
       <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[13px] font-bold" style={{ color: WK.ink }}>库存流水</span>
@@ -738,54 +1508,98 @@ function ScanTab() {
           </div>
         )}
       </section>
+      ) : null}
     </div>
   );
 }
 
-function MembersTab() {
+function MembersTab({ canManageRoles }: { canManageRoles: boolean }) {
   const utils = trpc.useUtils();
   const members = trpc.wangka.admin.members.useQuery(undefined, { retry: 1 });
+  const summary = trpc.wangka.admin.summary.useQuery(undefined, { retry: 1 });
   const setRole = trpc.wangka.admin.setMemberRole.useMutation({
     onSuccess: () => {
       toast.success("会员身份已更新");
       utils.wangka.admin.members.invalidate();
+      utils.wangka.admin.summary.invalidate();
     },
     onError: (error) => toast.error(error.message || "操作失败"),
   });
 
   return (
     <div className="space-y-3">
+      <StatStrip columns={2} loading={summary.isLoading} items={[
+        { label: "会员", value: summary.data?.members ?? 0, color: WK.ink },
+        { label: "宠物档案", value: summary.data?.pets ?? 0, color: WK.primary },
+      ]} />
       <div className="rounded-2xl px-4 py-3 text-[11px] leading-5" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
-        会员首次进入商城会自动建档。设为管理员后，对方也能管理商品、库存和订单；超级管理员始终拥有全部权限。
+        {canManageRoles
+          ? "版本继承为旺咔的注册用户会自动出现在这里，不需要先进商城。只有系统超级管理员可以设置或取消管理员。"
+          : "版本继承为旺咔的注册用户会自动出现在这里，不需要先进商城。管理员设置仅系统超级管理员可操作。"}
       </div>
       {members.isLoading ? <Loading /> : null}
       {(members.data || []).map((member: any) => (
-        <div key={member.id} className="flex items-center gap-3 rounded-[20px] p-3.5" style={{ background: WK.paper }}>
-          {member.avatar ? (
-            <img src={member.avatar} alt={member.name} className="h-10 w-10 rounded-full object-cover" />
-          ) : (
-            <div className="grid h-10 w-10 place-items-center rounded-full" style={{ background: WK.primarySoft, color: WK.primary }}><Users size={17} /></div>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-[12px] font-semibold" style={{ color: WK.ink }}>{member.name || `会员 ${member.userId}`}</span>
-              {member.role === "admin" ? <ShieldCheck size={12} style={{ color: WK.primary }} /> : null}
+        <div key={member.id} className="rounded-[20px] p-3.5" style={{ background: WK.paper }}>
+          <div className="flex items-start gap-3">
+            {member.avatar ? (
+              <img src={member.avatar} alt={member.name || "会员头像"} loading="lazy" className="h-11 w-11 shrink-0 rounded-full object-cover" />
+            ) : (
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full" style={{ background: WK.primarySoft, color: WK.primary }}><Users size={18} /></div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-[12px] font-semibold" style={{ color: WK.ink }}>{member.name || `会员 ${member.userId}`}</span>
+                {member.isVirtual ? (
+                  <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-semibold" style={{ background: WK.blueSoft, color: WK.blue }}>
+                    版本会员
+                  </span>
+                ) : null}
+                {member.isSuperAdmin || member.isMerchant || member.role === "admin" ? <ShieldCheck size={12} style={{ color: WK.primary }} /> : null}
+              </div>
+              <div className="mt-0.5 truncate text-[10px]" style={{ color: WK.muted }}>昵称：{member.nickname || member.name || "未设置"}</div>
+              <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>
+                {member.phone || "未绑定手机"} · {member.isVirtual ? `${formatDate(member.createdAt)} 注册` : `${formatDate(member.createdAt)} 加入`}
+              </div>
             </div>
-            <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>{member.phone || "未绑定手机"} · {formatDate(member.createdAt)} 加入</div>
+            {member.isSuperAdmin || member.isMerchant ? (
+              <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
+                {member.isSuperAdmin ? "超级管理员" : "商家管理员"}
+              </span>
+            ) : canManageRoles ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = member.role === "admin" ? "member" : "admin";
+                  if (window.confirm(`确定把 ${member.name || "该会员"} 设为${next === "admin" ? "管理员" : "普通会员"}吗？`)) {
+                    setRole.mutate({ userId: member.userId, role: next });
+                  }
+                }}
+                disabled={setRole.isPending}
+                className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                style={{ background: member.role === "admin" ? WK.successSoft : WK.canvas, color: member.role === "admin" ? WK.success : WK.muted }}
+              >
+                {member.role === "admin" ? "管理员" : "设为管理员"}
+              </button>
+            ) : (
+              <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold" style={{ background: member.role === "admin" ? WK.successSoft : WK.canvas, color: member.role === "admin" ? WK.success : WK.muted }}>
+                {member.role === "admin" ? "管理员" : "普通会员"}
+              </span>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const next = member.role === "admin" ? "member" : "admin";
-              if (window.confirm(`确定把 ${member.name || "该会员"} 设为${next === "admin" ? "管理员" : "普通会员"}吗？`)) {
-                setRole.mutate({ userId: member.userId, role: next });
-              }
-            }}
-            className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold"
-            style={{ background: member.role === "admin" ? WK.successSoft : WK.canvas, color: member.role === "admin" ? WK.success : WK.muted }}
-          >
-            {member.role === "admin" ? "管理员" : "设为管理员"}
-          </button>
+          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl px-2.5 py-2" style={{ background: WK.canvas }}>
+            <div className="flex min-w-0 items-center gap-1.5 text-[10px]">
+              <ClipboardList size={12} style={{ color: WK.primary }} />
+              <span style={{ color: WK.text }}>下过 <b>{member.orderCount || 0}</b> 单</span>
+              <span style={{ color: WK.subtle }}>·</span>
+              <span style={{ color: WK.muted }}>订单金额</span>
+              <b className="truncate" style={{ color: WK.primary }}>{money(member.orderAmount || 0)}</b>
+            </div>
+            {member.lastOrderAt ? (
+              <span className="shrink-0 text-[9px]" style={{ color: WK.subtle }}>最近 {formatDate(member.lastOrderAt)}</span>
+            ) : (
+              <span className="shrink-0 text-[9px]" style={{ color: WK.subtle }}>暂无订单</span>
+            )}
+          </div>
         </div>
       ))}
     </div>

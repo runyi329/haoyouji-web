@@ -11,7 +11,7 @@ import { createMibanD32CommunicationRouter, ensureMibanD32CommunicationInfrastru
 import { syncMibanOrderOperationsInTransaction } from "./miban-platform-phase2-hooks";
 import { createMibanD38DiscoveryRouter } from "./miban-architecture-d38-router";
 import { mibanD39ReorderRouter } from "./miban-architecture-d39-router";
-import { d07SessionService, d07RequireRequestSession } from "./miban-architecture-d07-sessions";
+import { d07SessionService, d07RequireRequestSession, D07_ADMIN_SWITCH_TTL_MS } from "./miban-architecture-d07-sessions";
 import { mibanD10Router } from "./miban-architecture-d10-router";
 import { mibanD11CapabilitiesRouter } from "./miban-architecture-d11-router";
 import { mibanD40PrivacyRouter } from "./miban-architecture-d40-router";
@@ -44,6 +44,7 @@ import { getBeijingLedgerRecordToday, getLedgerRecordDateError } from "@shared/l
 import { validateStockLotDownsideAutoDropPercent } from "@shared/stock-lot-downside";
 import { mibanD41CartRouter } from "./miban-architecture-d41-router";
 import { mibanSupplierRouter, mibanRiceRouter, mibanPresetRouter, mibanHealthRouter, mibanDiyRouter, mibanRecipeRouter, mibanOrderRouter, mibanLimitedProductRouter, mibanInviteRouter, mibanAgentRouter, mibanAdminUserRouter, mibanAdminCommissionRouter, mibanCartRouter, savedRecipesRouter, mibanImpersonateRouter, mibanInventoryRouter, mibanAddressRouter, mibanReviewRouter, mibanFavoriteRouter, mibanPearRouter, mibanAftersaleRouter } from "./miban";
+import { commerceRouter } from "./commerce-router";
 import { attachMibanSourceToAfOrders, refundMibanGiftOrderAsAdmin } from "./miban-af-gift";
 import { mibanTeamRouter } from "./miban-teams";
 import { mibanBenefitsRouter } from "./miban-benefits-router";
@@ -5595,8 +5596,6 @@ ${klinesSummary}
       const safeUser = opts.ctx.user ? { ...opts.ctx.user, passwordHash: null } : null;
       if (opts.ctx.supportSession) return safeUser; // reviewed support read: no skin lookup side effects
       if (!opts.ctx.user) return opts.ctx.user;
-      // 临时快速预览不等待皮肤版本解析；真实身份与业务数据不变，发布前撤销此分支。
-      if (process.env.FAST_PREVIEW === 'true') return safeUser;
       // 附带用户生效版本（皮肤）信息，供前端登录后分发与切换器使用
       try {
         const { resolveUserVersion } = await import('./version-resolver');
@@ -5636,16 +5635,25 @@ ${klinesSummary}
       }),
     
     logout: publicProcedure.mutation(async ({ ctx }) => {
-      if (ctx.realUser || ctx.user) await d07SessionService.revokeDevice(d07RequireRequestSession(ctx.req));
-      ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
-      ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+      try {
+        if (ctx.realUser || ctx.user) await d07SessionService.revokeDevice(d07RequireRequestSession(ctx.req));
+      } catch (error) {
+        // 角色或会话版本变化后旧会话可能已失效；仍必须清除浏览器 Cookie，
+        // 否则登录页会按残留 Cookie 自动跳回，表现为“退出后又登录”。
+        console.warn("[auth.logout] 会话吊销失败，继续清理 Cookie:", error instanceof Error ? error.message : error);
+      } finally {
+        ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
+        ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+      }
       return { success: true } as const;
     }),
     logoutAllDevices: protectedProcedure.mutation(async ({ ctx }) => {
-      const result = await d07SessionService.logoutAll(d07RequireRequestSession(ctx.req));
-      ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
-      ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
-      return result;
+      try {
+        return await d07SessionService.logoutAll(d07RequireRequestSession(ctx.req));
+      } finally {
+        ctx.res.clearCookie(COOKIE_NAME, getSessionCookieOptions(ctx.req));
+        ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
+      }
     }),
     listDevices: protectedProcedure.query(({ ctx }) => d07SessionService.listDevices(d07RequireRequestSession(ctx.req))),
     revokeDevice: protectedProcedure.input(z.object({ sessionId: z.string().uuid() })).mutation(({ ctx, input }) => d07SessionService.revokeDevice(d07RequireRequestSession(ctx.req), input.sessionId)),
@@ -5655,6 +5663,7 @@ ${klinesSummary}
       .input(z.object({
         username: z.string().min(1).max(20),
         password: z.string().min(6),
+        rememberMe: z.boolean().optional().default(true),
       }))
       .mutation(async ({ ctx, input }) => {
         const ipAddress = ctx.req.ip || ctx.req.headers["x-forwarded-for"] as string || "unknown";
@@ -5673,18 +5682,21 @@ ${klinesSummary}
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "用户不存在" });
         }
         
+        // 勾选“安全Cookie保持登录”时与旧版一致，签发一年会话；未勾选则只保留一天。
+        const sessionTtlMs = input.rememberMe ? ONE_YEAR_MS : 24 * 60 * 60 * 1000;
+
         // 创建session token
         const sessionToken = await sdk.createSessionToken(user.id.toString(), {
           password: input.password,
-          expiresInMs: ONE_YEAR_MS,
+          expiresInMs: sessionTtlMs,
           name: user.name || user.username || "",
         });
         
         // 设置cookie
         const cookieOptions = getSessionCookieOptions(ctx.req);
-                ctx.res.cookie(COOKIE_NAME, sessionToken, {
+        ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: 86400000,
+          maxAge: sessionTtlMs,
         });
         // 解析该用户的生效版本，用于前端记住登录页皮肤（失败不影响登录）
         let loginUi = "maidong";
@@ -5825,7 +5837,7 @@ ${klinesSummary}
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: 86400000,
+          maxAge: ONE_YEAR_MS,
         });
         
         return {
@@ -5917,12 +5929,12 @@ ${klinesSummary}
           expiresInMs: ONE_YEAR_MS,
           name: user.name || user.username || "游客",
         });
-        
+
         // 设置cookie
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: 86400000,
+          maxAge: ONE_YEAR_MS,
         });
         
         return {
@@ -5952,7 +5964,8 @@ ${klinesSummary}
         return result;
       }),
     
-    // 一键登录（管理员和家长功能）
+    // 一键切换为只读支持会话（超级视角、家长查看孩子）
+    // 需要真正以目标用户身份登录时，只能走下方仅超级管理员可用的 adminLoginAsUser。
     quickLogin: protectedProcedure
       .input(z.object({
         targetUserId: z.number(),
@@ -5974,10 +5987,58 @@ ${klinesSummary}
           sessionToken = await sdk.createSupportSessionToken(ctx.req, targetUser.id.toString());
           await sdk.preserveNativeReturn(ctx.req, ctx.res);
         }
-        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: ctx.user.role === "baby" ? 86400000 : 1800000 });
+        ctx.res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(ctx.req), maxAge: ctx.user.role === "baby" ? ONE_YEAR_MS : 1800000 });
         return { success: true, sessionToken: "", supportReadonly: ctx.user.role !== "baby", user: { id: targetUser.id, username: targetUser.username, name: targetUser.name, role: targetUser.role } };
       }),
-    
+
+    // 超级管理员以目标用户的真实 native 身份登录（账户关系页、超级视角共用）。
+    // 目标账户拥有完整的本人权限；同时签发绑定管理员原会话的 HttpOnly 返回凭证。
+    // 严格限制为超级管理员、目标非超级管理员，且只能从 native 会话发起。
+    adminLoginAsUser: adminProcedure
+      .input(z.object({ targetUserId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const actorSession = d07RequireRequestSession(ctx.req);
+        if (actorSession.mode !== "native" || String(ctx.user.id) !== actorSession.userId) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "请先以超级管理员本人身份登录" });
+        }
+        const targetUser = await db.getUserById(input.targetUserId);
+        if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
+        if (targetUser.role === "super_admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "超级管理员账户请本人登录" });
+        }
+        const { targetToken, returnProofToken } = await sdk.createAdminSwitchSessionToken(ctx.req, targetUser.id.toString());
+        const cookieOptions = getSessionCookieOptions(ctx.req);
+        // 返回凭证先写入；即使主 Cookie 写入异常，也不会留下无法退回的孤立目标会话。
+        ctx.res.cookie("d07_native_return", returnProofToken, { ...cookieOptions, maxAge: D07_ADMIN_SWITCH_TTL_MS });
+        ctx.res.cookie(COOKIE_NAME, targetToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
+        console.info("[Auth] admin native login", { actorId: ctx.user.id, targetUserId: targetUser.id });
+        return {
+          success: true,
+          sessionToken: "",
+          supportReadonly: false,
+          user: { id: targetUser.id, username: targetUser.username, name: targetUser.name, role: targetUser.role },
+        };
+      }),
+
+    // 当前目标账户是否由超级管理员真实登录而来；只有持有 HttpOnly 返回凭证才返回 active。
+    adminSwitchStatus: publicProcedure.query(async ({ ctx }) => {
+      const status = await sdk.adminSwitchStatus(ctx.req);
+      return status ?? { active: false as const };
+    }),
+
+    // 结束超级视角真实登录，恢复管理员原 native 会话，并撤销本次目标会话。
+    adminReturnToAdmin: publicProcedure
+      .input(z.object({ originalUserId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const nativeToken = await sdk.returnFromAdminSwitch(ctx.req, input.originalUserId.toString());
+        const actual = await db.getUserById(input.originalUserId);
+        if (!actual || actual.role !== "super_admin") throw new TRPCError({ code: "NOT_FOUND", message: "管理账户不存在" });
+        const cookieOptions = getSessionCookieOptions(ctx.req);
+        ctx.res.clearCookie("d07_native_return", cookieOptions);
+        ctx.res.cookie(COOKIE_NAME, nativeToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
+        return { success: true, sessionToken: "", user: { id: actual.id, username: actual.username, name: actual.name, role: actual.role } };
+      }),
+
     // 超级视角返回：允许当前用户切换回指定的超管账户
     // 通过 originalUserId + 验证目标用户是 super_admin 来保证安全
     superViewReturn: publicProcedure
@@ -5989,7 +6050,7 @@ ${klinesSummary}
         ctx.res.clearCookie("d07_native_return", getSessionCookieOptions(ctx.req));
         const actual = await db.getUserById(input.originalUserId);
         if (!actual) throw new TRPCError({ code: "NOT_FOUND", message: "真实操作者不存在" });
-        ctx.res.cookie(COOKIE_NAME, nativeToken, { ...getSessionCookieOptions(ctx.req), maxAge: 86400000 });
+        ctx.res.cookie(COOKIE_NAME, nativeToken, { ...getSessionCookieOptions(ctx.req), maxAge: ONE_YEAR_MS });
         return { success: true, sessionToken: "", user: { id: actual.id, username: actual.username, name: actual.name, role: actual.role } };
       }),
 
@@ -6098,6 +6159,14 @@ ${klinesSummary}
         throw new TRPCError({ code: "FORBIDDEN", message: "只有管理员可以访问" });
       }
       return db.getAllUsers();
+    }),
+
+    // 超级视角用户列表：按当前管理员历史代登次数排序，常登用户优先。
+    getSuperViewUsers: protectedProcedure.query(async ({ ctx }) => {
+      if (ctx.user.role !== "super_admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "只有管理员可以访问" });
+      }
+      return db.getSuperViewUsers(ctx.user.id);
     }),
     
     // 解锁用户
@@ -8100,7 +8169,7 @@ ${klinesSummary}
         const cookieOptions = getSessionCookieOptions(ctx.req);
         ctx.res.cookie(COOKIE_NAME, sessionToken, {
           ...cookieOptions,
-          maxAge: 86400000,
+          maxAge: ONE_YEAR_MS,
         });
         
         return {
@@ -14491,6 +14560,39 @@ ${klinesSummary}
         await assertLedger37Owner(ctx, input.ledgerId);
         const { setStockLotDownsideRule } = await import('./ledger-stock-portfolio');
         return setStockLotDownsideRule({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+      }),
+    getStockLotUpsideRule: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(37),
+        categoryId: z.number().int().positive(),
+        lotId: z.number().int().positive(),
+      }).strict())
+      .query(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { getStockLotUpsideRule } = await import('./ledger-stock-portfolio');
+        return getStockLotUpsideRule({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+      }),
+    setStockLotUpsideRule: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(37),
+        categoryId: z.number().int().positive(),
+        lotId: z.number().int().positive(),
+        enabled: z.boolean(),
+        profitPercent: z.number().finite().gt(0).max(10_000),
+        startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '请填写启用日期').refine(value => {
+          const date = new Date(value + 'T00:00:00Z');
+          return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+        }, '请填写有效的启用日期'),
+        expectedVersion: z.number().int().min(0),
+      }).strict().superRefine((input, ctx) => {
+        if (Number(input.profitPercent.toFixed(8)) !== input.profitPercent) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['profitPercent'], message: '止盈盈利比例最多支持8位小数' });
+        }
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { setStockLotUpsideRule } = await import('./ledger-stock-portfolio');
+        return setStockLotUpsideRule({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
       }),
     cancelStockTagBuy: protectedProcedure
       .input(z.object({
@@ -25405,7 +25507,11 @@ ${klinesSummary}
           // 获取实时价格及其健康状态；前端可据此标识长期未更新的报价。
           // 共享池中的人民币担保物必须按同一 USDT/CNY 汇率折算，不能将 1 元误当成 1 U。
           const { getLatestPrice, getMarketPriceHealth, refreshUsdtCnyRate, ensureCryptoSpotPrices } = await import('./price-scanner');
-          await ensureCryptoSpotPrices(getOrderCryptoQuoteSymbols(allOwnerOrders));
+          // 共享池会汇总本人全部共享订单，常包含十几种手工担保币；行情刷新只服务展示，
+          // 不能阻塞弹窗。与订单列表一致最多等 3 秒，慢行情继续在后台填充缓存，
+          // 本次先用已有缓存价格返回，缺失项保持未知而不是编造价。
+          const sharedSpotPriceRead = ensureCryptoSpotPrices(getOrderCryptoQuoteSymbols(allOwnerOrders));
+          await readWithinDisplayBudget(sharedSpotPriceRead, undefined, 3_000);
           const marketPriceHealth = getMarketPriceHealth();
           const usdtCnyRate = await refreshUsdtCnyRate();
           if (!Number.isFinite(usdtCnyRate) || usdtCnyRate <= 0) {
@@ -28467,7 +28573,13 @@ ${klinesSummary}
         counterparty: z.string().optional(),
         collateralCoin: z.string().optional(),
         collateralQty: z.string().optional(),
-        collateralAssets: z.array(z.object({ coin: z.string(), qty: z.string(), note: z.string().optional() })).optional(),
+        collateralAssets: z.array(z.object({
+          coin: z.string(),
+          qty: z.string(),
+          note: z.string().optional(),
+          // 保留钱包冻结来源，避免后台普通编辑保存后只剩 note 标记。
+          source: z.string().optional(),
+        })).optional(),
         lentOutAssets: z.array(z.object({ coin: z.string(), qty: z.string() })).optional(),
         financeType: z.enum(['保本分成', '自负盈亏']).optional(),
         showProfitShare: z.boolean().optional(),
@@ -28517,9 +28629,12 @@ ${klinesSummary}
         await db.execute(`ALTER TABLE ledger_orders ADD COLUMN IF NOT EXISTS frontend_placement VARCHAR(16) DEFAULT NULL`).catch(() => {});
         await db.execute(`ALTER TABLE ledger_orders ADD COLUMN IF NOT EXISTS contract_interest_end_date DATE DEFAULT NULL`).catch(() => {});
         const existingOrderRows = await db.execute(
-          sql`SELECT display_config, principal_lent_out, asset_type, interest_start_date FROM ledger_orders WHERE id = ${input.id} AND ledger_id = ${input.ledgerId} LIMIT 1`
+          sql`SELECT display_config, principal_lent_out, asset_type, interest_start_date, user_id, status, collateral_assets FROM ledger_orders WHERE id = ${input.id} AND ledger_id = ${input.ledgerId} LIMIT 1`
         ) as any;
-        const existingOrder = (existingOrderRows[0]?.[0] ?? existingOrderRows[0]) as any;
+        const existingOrder = (Array.isArray(existingOrderRows?.[0]) ? existingOrderRows[0][0] : existingOrderRows?.[0]) as any;
+        if (!existingOrder) {
+          throw new TRPCError({ code: 'NOT_FOUND', message: '订单不存在或已删除，未执行钱包担保同步' });
+        }
         const effectiveAssetType = input.assetType !== undefined ? input.assetType : existingOrder?.asset_type;
         const effectiveDisplayConfig = input.displayConfig !== undefined ? input.displayConfig : existingOrder?.display_config;
         const normalizedEffectiveDisplayConfig = normalizeFunderCollateralRiskFormulaDisplayConfig(effectiveDisplayConfig, input.ledgerId, effectiveAssetType, { rejectInvalid: input.displayConfig !== undefined });
@@ -28580,6 +28695,58 @@ ${klinesSummary}
         // 特殊处理 collateralAssets（JSON 序列化）
         // 判断是否正在清空担保物（collateralAssets 为空数组）
         const isClearingCollateral = input.collateralAssets !== undefined && input.collateralAssets.length === 0;
+        // 钱包担保冻结行的真实台账不在 collateral_assets，而在 ai_wallet_asset_collateral_locks /
+        // ai_wallet_project_holds。后台普通编辑表单过去只改登记 JSON，导致列表仍按旧冻结台账
+        // 显示（例如登记 97、实际冻结 58）。这里按币种识别钱包冻结行，与真实冻结台账
+        // 不一致时在同一事务内同步；手工担保行不受影响。
+        const isWalletCollateralAsset = (asset: any) =>
+          asset?.source === 'wallet' || String(asset?.note || '').trim().startsWith('钱包担保冻结');
+        const normalizeWalletCollateralQty = (value: unknown) => {
+          const text = String(value ?? '').trim();
+          if (!/^\d+(?:\.\d+)?$/.test(text)) return text;
+          const [integerPart, fractionalPart = ''] = text.split('.');
+          const normalizedInteger = integerPart.replace(/^0+(?=\d)/, '') || '0';
+          const normalizedFraction = fractionalPart.replace(/0+$/, '');
+          return normalizedFraction ? `${normalizedInteger}.${normalizedFraction}` : normalizedInteger;
+        };
+        const parseCollateralAssets = (raw: any): any[] => {
+          try {
+            if (Array.isArray(raw)) return raw;
+            if (Buffer.isBuffer(raw)) return JSON.parse(raw.toString('utf8'));
+            if (typeof raw === 'string') return JSON.parse(raw || '[]');
+          } catch {}
+          return [];
+        };
+        const walletCollateralSignature = (assets: any[]) => assets
+          .filter(isWalletCollateralAsset)
+          .map((asset: any) => ({
+            coin: String(asset?.coin || '').trim().toUpperCase(),
+            qty: normalizeWalletCollateralQty(asset?.qty),
+          }))
+          .filter((asset) => asset.coin && asset.qty !== '' && asset.qty !== '0')
+          .sort((left, right) => left.coin.localeCompare(right.coin));
+        const previousCollateralAssets = parseCollateralAssets(existingOrder?.collateral_assets);
+        const nextCollateralAssets = input.collateralAssets !== undefined ? input.collateralAssets : previousCollateralAssets;
+        const previousWalletCollateral = walletCollateralSignature(previousCollateralAssets);
+        const nextWalletCollateral = walletCollateralSignature(nextCollateralAssets);
+        // 只有本次明确提交 collateralAssets 时才校验；普通字段编辑不应被历史脏数据误拦。
+        if (input.collateralAssets !== undefined) {
+          const invalidWalletCollateral = nextCollateralAssets
+            .filter(isWalletCollateralAsset)
+            .filter((asset: any) => {
+              const qty = String(asset?.qty ?? '').trim();
+              return !/^\d+(?:\.\d+)?$/.test(qty) || Number(qty) <= 0;
+            });
+          if (invalidWalletCollateral.length > 0) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: '钱包担保数量必须大于 0；如需解除冻结，请直接删除该钱包担保行' });
+          }
+          const duplicateWalletCoins = nextWalletCollateral
+            .filter((asset, index, list) => list.findIndex((other) => other.coin === asset.coin) !== index)
+            .map((asset) => asset.coin);
+          if (duplicateWalletCoins.length > 0) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: `钱包担保同一币种只能保留一条：${Array.from(new Set(duplicateWalletCoins)).join('、')}` });
+          }
+        }
         if (input.collateralAssets !== undefined) {
           updateCols.push('collateral_assets = ?');
           updateVals.push(input.collateralAssets && input.collateralAssets.length > 0 ? JSON.stringify(input.collateralAssets) : null);
@@ -28823,6 +28990,157 @@ ${klinesSummary}
           // 最后再追加，确保 JSON 快照永远不会错位绑定到 WHERE 中的数值列。
           updateVals.push(input.id, input.ledgerId);
           await conn.execute(`UPDATE ledger_orders SET ${updateCols.join(', ')} WHERE id = ? AND ledger_id = ?`, updateVals);
+          if (input.ledgerId === 52 && input.collateralAssets !== undefined) {
+            const effectiveOrderStatus = String(input.status ?? existingOrder?.status ?? '');
+            const previousOwnerId = Number(existingOrder?.user_id);
+            const effectiveOwnerId = Number(input.userId ?? existingOrder?.user_id);
+            if (effectiveOrderStatus === 'active') {
+              if (!Number.isInteger(effectiveOwnerId) || effectiveOwnerId <= 0) {
+                throw new TRPCError({ code: 'BAD_REQUEST', message: '钱包担保用户无效，无法同步冻结' });
+              }
+              // 以真实冻结台账为准判断是否需要同步，而不是只比较表单前后值。
+              // 这样即使登记 JSON 已经是 97、实际冻结仍是 58，管理员原值再保存一次
+              // 也会把冻结补到 97，避免“保存成功但卡片一直不变”。
+              const desiredMarketCollateral = nextWalletCollateral.filter((asset) => asset.coin !== 'CNY' && asset.coin !== 'USDT');
+              const desiredFundingCollateral = nextWalletCollateral.filter((asset) => asset.coin === 'CNY' || asset.coin === 'USDT');
+              const [actualMarketRows] = await conn.execute(
+                `SELECT asset_code, amount FROM ai_wallet_asset_collateral_locks
+                  WHERE ledger_id = 52 AND order_id = ? AND joint_segment_id = '__primary__'
+                    AND user_id = ? AND status = 'active'`,
+                [input.id, effectiveOwnerId],
+              ) as any;
+              const actualMarketCollateral = (Array.isArray(actualMarketRows) ? actualMarketRows : [])
+                .map((row: any) => ({
+                  coin: String(row.asset_code || '').trim().toUpperCase(),
+                  qty: normalizeWalletCollateralQty(row.amount),
+                }))
+                .filter((asset) => asset.coin && Number(asset.qty) > 0)
+                .sort((left, right) => left.coin.localeCompare(right.coin));
+              // 普通订单表单里的钱包行如果本次没有改动，不能拿旧快照去“覆盖”真实冻结；
+              // 只有真实冻结少于登记值时才自动补齐。否则管理员刚在“钱包担保”入口把
+              // 58 补到 97 后，随便保存一个备注就会被旧的 96 表单值反向释放。
+              const walletCollateralFormChanged = JSON.stringify(previousWalletCollateral) !== JSON.stringify(nextWalletCollateral);
+              const hasWalletTopUp = (desired: Array<{ coin: string; qty: string }>, actual: Array<{ coin: string; qty: string }>) => {
+                const actualByCoin = new Map(actual.map((asset) => [asset.coin, Number(asset.qty) || 0]));
+                return desired.some((asset) => Number(asset.qty) > (actualByCoin.get(asset.coin) || 0) + 1e-8);
+              };
+              const marketNeedsSync = walletCollateralFormChanged
+                ? JSON.stringify(desiredMarketCollateral) !== JSON.stringify(actualMarketCollateral)
+                : hasWalletTopUp(desiredMarketCollateral, actualMarketCollateral);
+              const [actualFundingRows] = await conn.execute(
+                `SELECT asset_code, SUM(amount - COALESCE(released_amount, 0)) AS amount
+                   FROM ai_wallet_project_holds
+                  WHERE ledger_id = 52 AND tag_name = ? AND user_id = ? AND status = 'active'
+                  GROUP BY asset_code`,
+                [`52号融资订单 #${input.id} 钱包担保`, effectiveOwnerId],
+              ) as any;
+              const actualFundingCollateral = (Array.isArray(actualFundingRows) ? actualFundingRows : [])
+                .map((row: any) => ({
+                  coin: String(row.asset_code || '').trim().toUpperCase(),
+                  qty: normalizeWalletCollateralQty(row.amount),
+                }))
+                .filter((asset) => asset.coin && Number(asset.qty) > 0)
+                .sort((left, right) => left.coin.localeCompare(right.coin));
+              const fundingNeedsSync = walletCollateralFormChanged
+                ? JSON.stringify(desiredFundingCollateral) !== JSON.stringify(actualFundingCollateral)
+                : hasWalletTopUp(desiredFundingCollateral, actualFundingCollateral);
+              const needsWalletSync = marketNeedsSync || fundingNeedsSync;
+              // 反向保护：真实台账里存在既不在本次登记、也不在历史登记中的钱包冻结。
+              // 这类“孤儿冻结”不能被普通表单顺手释放，必须让管理员从“钱包担保”入口
+              // 明确处理。按币种逐项判断，避免只因为登记了部分钱包行就漏掉其他冻结。
+              const nextWalletCoins = new Set(nextWalletCollateral.map((asset) => asset.coin));
+              const previousWalletCoins = new Set(previousWalletCollateral.map((asset) => asset.coin));
+              const orphanWalletCollateral = [...actualMarketCollateral, ...actualFundingCollateral]
+                .filter((asset) => Number(asset.qty) > 0 && !nextWalletCoins.has(asset.coin) && !previousWalletCoins.has(asset.coin));
+              if (needsWalletSync && orphanWalletCollateral.length > 0) {
+                throw new TRPCError({
+                  code: 'BAD_REQUEST',
+                  message: `该订单存在未登记的钱包冻结（${orphanWalletCollateral.map((asset) => `${asset.coin} ${asset.qty}`).join('、')}），请在“钱包担保”入口处理`,
+                });
+              }
+              // 只有确实需要动钱包冻结时，才禁止在同一次保存里更换拥有者；否则手工担保
+              // 订单或没有钱包冻结的订单也会被误拦。
+              if (needsWalletSync && input.userId !== undefined && Number(input.userId) !== previousOwnerId) {
+                throw new TRPCError({ code: 'BAD_REQUEST', message: '变更订单拥有者时不能同时修改钱包担保物，请先保存拥有者再单独调整钱包担保' });
+              }
+              if (needsWalletSync) {
+                const [ownerParticipantRows] = await conn.execute(
+                  `SELECT order_snapshot FROM ledger_order_participants
+                    WHERE order_id = ? AND ledger_id = 52 AND user_id = ? AND role <> 'inactive'
+                    LIMIT 1`,
+                  [input.id, effectiveOwnerId],
+                ) as any;
+                const ownerSnapshot = parseFunderParticipantSnapshot(
+                  (Array.isArray(ownerParticipantRows) ? ownerParticipantRows[0] : null)?.order_snapshot,
+                ) || {};
+                const ownerPersonalStatuses = [
+                  ownerSnapshot?.joint_order_primary_settlement?.status,
+                  ownerSnapshot?.status,
+                ].map((status) => String(status || '').toLowerCase());
+                if (ownerPersonalStatuses.some((status) => status === 'settled' || status === 'completed')) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: '该拥有者的个人订单已结清，不能通过主订单编辑重新冻结钱包担保' });
+                }
+              }
+              // 钱包冻结按拥有者分账。若该订单已有其他拥有者/参与者的冻结，普通表单无法判断
+              // 每一行属于谁，必须拒绝而不是把别人的担保挪到当前用户名下。
+              if (marketNeedsSync) {
+                const [lockOwnerRows] = await conn.execute(
+                  `SELECT DISTINCT user_id FROM ai_wallet_asset_collateral_locks
+                    WHERE ledger_id = 52 AND order_id = ? AND status = 'active'`,
+                  [input.id],
+                ) as any;
+                const otherLockOwnerIds = (Array.isArray(lockOwnerRows) ? lockOwnerRows : [])
+                  .map((row: any) => Number(row.user_id))
+                  .filter((userId: number) => Number.isInteger(userId) && userId > 0 && userId !== effectiveOwnerId);
+                if (otherLockOwnerIds.length > 0) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: '该订单存在其他用户的钱包担保，请在“钱包担保”入口按用户分别调整' });
+                }
+                await lockLedgerWalletUsersForUpdate(conn, [effectiveOwnerId]);
+                try {
+                  await dbMultiAssetWallet.syncWalletCollateralLocks({
+                    ledgerId: 52,
+                    orderId: input.id,
+                    userId: effectiveOwnerId,
+                    assets: desiredMarketCollateral.map((asset) => ({ coin: asset.coin, qty: asset.qty })),
+                    actorUserId: ctx.user.id,
+                    transaction: conn,
+                  });
+                } catch (error: any) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: error?.message || '钱包担保同步失败' });
+                }
+              }
+              if (fundingNeedsSync) {
+                const [holdOwnerRows] = await conn.execute(
+                  `SELECT DISTINCT user_id FROM ai_wallet_project_holds
+                    WHERE ledger_id = 52 AND status = 'active'
+                      AND amount > COALESCE(released_amount, 0)
+                      AND (tag_name = ? OR tag_name LIKE ?)`,
+                  [
+                    `52号融资订单 #${input.id} 钱包担保`,
+                    `52号融资订单 #${input.id} · 联合段 % 钱包担保`,
+                  ],
+                ) as any;
+                const otherHoldOwnerIds = (Array.isArray(holdOwnerRows) ? holdOwnerRows : [])
+                  .map((row: any) => Number(row.user_id))
+                  .filter((userId: number) => Number.isInteger(userId) && userId > 0 && userId !== effectiveOwnerId);
+                if (otherHoldOwnerIds.length > 0) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: '该订单存在其他用户的资金钱包担保，请在“钱包担保”入口按用户分别调整' });
+                }
+                await lockLedgerWalletUsersForUpdate(conn, [effectiveOwnerId]);
+                try {
+                  await syncLedger52FundingCollateralHolds({
+                    orderId: input.id,
+                    userId: effectiveOwnerId,
+                    assets: desiredFundingCollateral.map((asset) => ({ coin: asset.coin as 'CNY' | 'USDT', qty: asset.qty })),
+                    actorUserId: ctx.user.id,
+                    transaction: conn,
+                  });
+                } catch (error: any) {
+                  throw new TRPCError({ code: 'BAD_REQUEST', message: error?.message || '资金钱包担保同步失败' });
+                }
+              }
+            }
+          }
           if (input.ledgerId === 52 && input.status === 'settled') {
             const prelockedUserIds = await lockLedger52FundingCollateralUsersForOrder(conn, input.id);
             await dbMultiAssetWallet.releaseWalletCollateralLocksForOrder({
@@ -28951,6 +29269,11 @@ ${klinesSummary}
                 );
               }
             }
+            await conn.commit();
+          }
+          // 没有参与者快照的订单也必须提交本次订单与钱包冻结变更；
+          // 否则 conn.end() 会回滚整个事务，出现“提示保存成功但数据没变”。
+          if (shouldSyncParticipantSnapshot && participantCount === 0) {
             await conn.commit();
           }
         } catch (e: any) {
@@ -29596,7 +29919,7 @@ ${klinesSummary}
               });
             }
             const [participantRows] = (await transaction.execute(
-              `SELECT p.id, p.note, p.order_snapshot, o.status AS order_status
+              `SELECT p.id, p.note, p.order_snapshot, o.status AS order_status, o.public_note AS order_public_note
                  FROM ledger_order_participants p
                  INNER JOIN ledger_orders o ON o.id = p.order_id AND o.ledger_id = p.ledger_id
                 WHERE p.order_id = ? AND p.ledger_id = ? AND p.user_id = ?
@@ -29614,9 +29937,13 @@ ${klinesSummary}
               });
             const snapshot =
               parseFunderParticipantSnapshot(participant.order_snapshot) || {};
-            const existingNote = String(
-              snapshot.public_note ?? participant.note ?? ""
-            );
+            // 参与者视图在没有个人备注时会展示主订单的共享备注。首次保存必须把
+            // 同一份历史内容迁移到参与者作用域，否则旧备注 ID 会被误判为冲突。
+            const existingNote = hasFunderPublicNoteContent(snapshot.public_note)
+              ? String(snapshot.public_note)
+              : hasFunderPublicNoteContent(participant.note)
+                ? String(participant.note)
+                : String(participant.order_public_note || "");
             result = await synchronizeFunderSharedNotes({
               conn: transaction,
               ctx,
@@ -41319,6 +41646,7 @@ ${input.recentTrend ? `- 近期走势：${input.recentTrend}` : ''}
   diy: mibanDiyRouter,
   recipe: mibanRecipeRouter,
   order: mibanOrderRouter,
+  commerce: commerceRouter,
   limitedProduct: mibanLimitedProductRouter,
   mibanInvite: mibanInviteRouter,
   agent: mibanAgentRouter,

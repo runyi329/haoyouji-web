@@ -15,7 +15,7 @@ interface BottomNavProps {
 }
 
 // 奢贝设备网站入口图标（liulifan 专属，非正式版本体系）
-const SHEBEI_ICON = "/shebei-icon.webp";
+const SHEBEI_ICON = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/867672399336890c69eff445cb534db98933c99c-160w-q94.webp";
 
 // 定制入口表（非正式版本体系：某些用户的中间按钮原本是“跳转专属页”）。
 // 统一登记为结构化数据：只要用户被授予“允许切换版本”且总可进入项≥ 2，
@@ -34,7 +34,7 @@ type CustomEntryDef = {
 };
 const CUSTOM_ENTRIES: CustomEntryDef[] = [
   { key: "wine", name: "红酒商会", icon: undefined, path: "/wine", matchUsername: "cx8618", pageMatch: (l) => l.startsWith("/wine") },
-  { key: "jiang", name: "润仪算力研发中心", icon: "/icons/versions/runyi-center-96.webp", path: "/jiang", matchUsername: "jiang", pageMatch: (l) => l.startsWith("/jiang") },
+  { key: "jiang", name: "润仪算力研发中心", icon: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/293d3cd0db7a387005caa0207242d911a264d4fd-96w-q94.webp", path: "/jiang", matchUsername: "jiang", pageMatch: (l) => l.startsWith("/jiang") },
   { key: "idealight", name: "IDEALIGHT 红颜派", icon: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/idealight-icon-white.png", path: "/idealight", matchUsername: "STEVEN_HUANG", pageMatch: (l) => l.startsWith("/idealight") },
   { key: "hanming", name: "汉明专属", icon: undefined, path: "/hanming", matchId: 4957321, pageMatch: (l) => l.startsWith("/hanming") },
   { key: "yunting", name: "算力中心商城", icon: undefined, path: "/jiang/shop", matchId: 540801, pageMatch: (l) => l.startsWith("/jiang/shop") },
@@ -402,13 +402,13 @@ export default function BottomNav({ onJoinLedger, onCreateLedger }: BottomNavPro
                 ) : isCx8618 ? (
                   <Wine className="w-7 h-7 text-[#C9A84C]" />
                 ) : isJiang ? (
-                  <img src="/icons/versions/runyi-center-96.webp" className="w-10 h-10 object-cover rounded-full" alt="R1" />
+                  <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/293d3cd0db7a387005caa0207242d911a264d4fd-96w-q94.webp" className="w-10 h-10 object-cover rounded-full" alt="R1" />
                 ) : isStevenHuang ? (
                   <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/idealight-icon-white.png" className="w-full h-full object-cover" alt="IDEALIGHT" />
                 ) : isHanming ? (
                   <span className="text-white text-xs font-bold leading-tight text-center">汉明</span>
                 ) : isYaban ? (
-                  <img src="/icons/versions/yaban-96.webp" className="w-full h-full object-cover" alt="牙伴" />
+                  <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/cd6a0329d94283aed22bb26a9adf6fe6a23fda7a-96w-q94.webp" className="w-full h-full object-cover" alt="牙伴" />
                 ) : isYunting ? (
                   <Cpu className="w-7 h-7 text-white" />
                 ) : (

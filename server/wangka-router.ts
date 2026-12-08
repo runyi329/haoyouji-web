@@ -25,6 +25,7 @@ import type { LimitedProduct, LimitedProductSku } from "../shared/miban-limited-
 import { mibanInvoiceRequestSchema } from "../shared/miban-invoice";
 import { uploadImageToCOS, uploadPrivateWangkaPaymentProof, createWangkaPaymentProofViewUrl, deleteImageFromCOS } from "./cos-upload";
 import { prepareMibanWalletPayment } from "./miban-wallet-payment-service";
+import { mergePetIds, recognizePetPhotos, type PetPhotoTag } from "./wangka-pet-vision";
 import {
   debitWangkaWalletPayment,
   ensureWangkaWalletCryptoInfrastructure,
@@ -32,6 +33,19 @@ import {
   readWangkaOrderWalletPayments,
   refundWangkaWalletPayment,
 } from "./wangka-wallet-payment";
+import { isWangkaEligibleUser, listMergedWangkaMembers } from "./wangka-membership";
+import { commerceLegacyUrl } from "./commerce-orders";
+import {
+  WANGKA_PRODUCT_BRAND_KEY,
+  createWangkaProduct,
+  ensureWangkaProductSchema,
+  listAgentProducts,
+  listWangkaAdminProducts,
+  listWangkaCatalog,
+  reviewWangkaProduct,
+  setAgentListing,
+  updateWangkaProduct,
+} from "./wangka-products";
 
 export const WANGKA_PROJECT_KEY = "proj_cg22u3";
 export const WANGKA_BRAND = "旺咔";
@@ -50,6 +64,15 @@ const ORDER_STATUS = {
 } as const;
 type WangkaOrderStatus = keyof typeof ORDER_STATUS;
 
+const MIBAN_ORDER_STATUS_LABEL: Record<string, string> = {
+  pending: "待处理",
+  confirmed: "已确认",
+  packing: "打包中",
+  shipped: "已发货",
+  delivered: "已确认收货",
+  cancelled: "已取消",
+};
+
 const money = (value: unknown) => Number(Number(value || 0).toFixed(2));
 const toInt = (value: unknown) => Number.parseInt(String(value ?? 0), 10) || 0;
 const dateOnly = (value: unknown) => {
@@ -65,6 +88,51 @@ const dateOnly = (value: unknown) => {
   const matched = String(value).match(/^\d{4}-\d{2}-\d{2}/);
   return matched ? matched[0] : "";
 };
+
+function parseJsonValue(raw: unknown): unknown {
+  if (raw == null) return null;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (Buffer.isBuffer(raw)) {
+    try {
+      return JSON.parse(raw.toString("utf8"));
+    } catch {
+      return null;
+    }
+  }
+  return raw;
+}
+
+function parsePetIds(raw: unknown, fallbackPetId?: unknown): number[] {
+  const value = parseJsonValue(raw);
+  const ids = Array.isArray(value)
+    ? value.map((item) => toInt(item)).filter((id) => id > 0)
+    : [];
+  const fallback = toInt(fallbackPetId);
+  if (!ids.length && fallback > 0) return [fallback];
+  return [...new Set(ids)];
+}
+
+function parsePhotoPetTags(raw: unknown): PetPhotoTag[] {
+  const value = parseJsonValue(raw);
+  if (!Array.isArray(value)) return [];
+  return value.map((item: any) => {
+    const ids = Array.isArray(item?.petIds)
+      ? item.petIds.map((id: unknown) => toInt(id)).filter((id: number) => id > 0)
+      : [];
+    return {
+      petIds: [...new Set(ids)],
+      scores: item?.scores && typeof item.scores === "object" ? item.scores : {},
+      confidence: Number(item?.confidence || 0),
+      auto: item?.auto !== false,
+    };
+  });
+}
 
 function beijingNowText() {
   const parts = new Intl.DateTimeFormat("zh-CN", {
@@ -126,10 +194,13 @@ async function ensureWangkaSchema(): Promise<void> {
         weight_kg DECIMAL(6,2) NULL,
         weight_range VARCHAR(30) NULL,
         coat_color VARCHAR(60) NULL,
+        personality VARCHAR(500) NULL,
         sterilized TINYINT(1) NOT NULL DEFAULT 0,
         sterilized_date DATE NULL,
         had_offspring TINYINT(1) NOT NULL DEFAULT 0,
         offspring_date DATE NULL,
+        offspring_years VARCHAR(60) NULL,
+        offspring_count INT NULL,
         medical_history VARCHAR(1000) NULL,
         vaccine_date DATE NULL,
         deworm_date DATE NULL,
@@ -161,21 +232,76 @@ async function ensureWangkaSchema(): Promise<void> {
         await ensurePetColumn("sterilized_date", "sterilized_date DATE NULL AFTER sterilized");
         await ensurePetColumn("had_offspring", "had_offspring TINYINT(1) NOT NULL DEFAULT 0 AFTER sterilized_date");
         await ensurePetColumn("offspring_date", "offspring_date DATE NULL AFTER had_offspring");
+        await ensurePetColumn("offspring_years", "offspring_years VARCHAR(60) NULL AFTER offspring_date");
+        await ensurePetColumn("offspring_count", "offspring_count INT NULL AFTER offspring_years");
         await ensurePetColumn("weight_range", "weight_range VARCHAR(30) NULL AFTER weight_kg");
         await ensurePetColumn("coat_color", "coat_color VARCHAR(60) NULL AFTER weight_range");
-        await ensurePetColumn("medical_history", "medical_history VARCHAR(1000) NULL AFTER offspring_date");
+        await ensurePetColumn("personality", "personality VARCHAR(500) NULL AFTER coat_color");
+        await ensurePetColumn("medical_history", "medical_history VARCHAR(1000) NULL AFTER offspring_count");
       }
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_pet_moments (
         id INT NOT NULL AUTO_INCREMENT,
-        pet_id INT NOT NULL,
+        pet_id INT NULL,
         user_id INT NOT NULL,
         content VARCHAR(1000) NULL,
         photos_json JSON NULL,
+        video_url VARCHAR(1024) NULL,
+        video_duration_seconds INT NULL,
         happened_at DATE NULL,
+        location VARCHAR(120) NULL,
+        pet_ids_json JSON NULL,
+        photo_pet_tags_json JSON NULL,
+        recognition_status VARCHAR(16) NOT NULL DEFAULT 'done',
+        recognition_error VARCHAR(255) NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         KEY idx_wangka_pet_moments (pet_id, happened_at, id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_user_preferences (
+        user_id INT NOT NULL,
+        album_view VARCHAR(16) NOT NULL DEFAULT 'date',
+        album_columns TINYINT NOT NULL DEFAULT 3,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      {
+        const [cols] = await conn.execute(
+          `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='wangka_user_preferences' AND COLUMN_NAME='album_columns' LIMIT 1`
+        );
+        if (!(cols as any[]).length) {
+          await conn.execute(`ALTER TABLE wangka_user_preferences ADD COLUMN album_columns TINYINT NOT NULL DEFAULT 3 AFTER album_view`);
+        }
+      }
+      {
+        const ensureMomentColumn = async (column: string, ddl: string) => {
+          const [cols] = await conn.execute(
+            `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='wangka_pet_moments' AND COLUMN_NAME=? LIMIT 1`,
+            [column]
+          );
+          if (!(cols as any[]).length) await conn.execute(`ALTER TABLE wangka_pet_moments ADD COLUMN ${ddl}`);
+        };
+        await ensureMomentColumn("location", "location VARCHAR(120) NULL AFTER happened_at");
+        await ensureMomentColumn("video_url", "video_url VARCHAR(1024) NULL AFTER photos_json");
+        await ensureMomentColumn("video_duration_seconds", "video_duration_seconds INT NULL AFTER video_url");
+        await ensureMomentColumn("pet_ids_json", "pet_ids_json JSON NULL AFTER location");
+        await ensureMomentColumn("photo_pet_tags_json", "photo_pet_tags_json JSON NULL AFTER pet_ids_json");
+        await ensureMomentColumn("recognition_status", "recognition_status VARCHAR(16) NOT NULL DEFAULT 'done' AFTER photo_pet_tags_json");
+        await ensureMomentColumn("recognition_error", "recognition_error VARCHAR(255) NULL AFTER recognition_status");
+        const [nullable] = await conn.execute(
+          `SELECT IS_NULLABLE FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='wangka_pet_moments' AND COLUMN_NAME='pet_id' LIMIT 1`
+        );
+        if ((nullable as any[])[0]?.IS_NULLABLE === "NO") {
+          await conn.execute(`ALTER TABLE wangka_pet_moments MODIFY COLUMN pet_id INT NULL`);
+        }
+        await conn.execute(
+          `UPDATE wangka_pet_moments
+           SET pet_ids_json=JSON_ARRAY(pet_id), recognition_status='done'
+           WHERE pet_id IS NOT NULL AND pet_ids_json IS NULL`
+        );
+      }
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_home_album (
         id INT NOT NULL AUTO_INCREMENT,
         user_id INT NOT NULL,
@@ -283,6 +409,7 @@ async function ensureWangkaSchema(): Promise<void> {
           "旺咔商品码（系统默认）",
         ]
       );
+      await ensureWangkaProductSchema(conn);
     })().catch((error) => {
       schemaPromise = null;
       throw error;
@@ -323,6 +450,117 @@ async function withWangkaTx<T>(fn: (conn: DbConn) => Promise<T>): Promise<T> {
   }
 }
 
+// 照片识别在后台串行执行，避免一次发布多张照片时抢占 CPU。
+const recognitionQueue: number[] = [];
+let recognitionRunning = false;
+
+function enqueueMomentRecognition(id: number) {
+  if (!Number.isInteger(id) || id <= 0) return;
+  if (!recognitionQueue.includes(id)) recognitionQueue.push(id);
+  void runRecognitionQueue();
+}
+
+async function runRecognitionQueue() {
+  if (recognitionRunning) return;
+  recognitionRunning = true;
+  try {
+    while (recognitionQueue.length) {
+      const id = recognitionQueue.shift()!;
+      try {
+        await recognizeMomentById(id);
+      } catch (error) {
+        console.error("[wangka-pet-vision] 识别失败", id, error instanceof Error ? error.message : error);
+      }
+    }
+  } finally {
+    recognitionRunning = false;
+  }
+}
+
+async function recognizeMomentById(id: number) {
+  const context = await withWangkaConn(async (conn) => {
+    const [rows] = await conn.execute(
+      `SELECT id, user_id, photos_json, recognition_status FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+      [id]
+    );
+    const moment = (rows as any[])[0];
+    if (!moment || moment.recognition_status === "manual") return null;
+    const photos = parsePhotos(moment.photos_json);
+    const [petRows] = await conn.execute(
+      `SELECT id, name, species, avatar_url, photos_json FROM wangka_pets WHERE user_id=? ORDER BY id ASC`,
+      [toInt(moment.user_id)]
+    );
+    const pets = (petRows as any[]).map((pet) => ({
+      id: toInt(pet.id),
+      name: String(pet.name || ""),
+      species: String(pet.species || ""),
+      avatarUrl: pet.avatar_url || "",
+      photos: parsePhotos(pet.photos_json),
+    }));
+    await conn.execute(
+      `UPDATE wangka_pet_moments SET recognition_status='processing', recognition_error=NULL WHERE id=?`,
+      [id]
+    );
+    return { photos, pets };
+  });
+  if (!context) return;
+
+  if (!context.photos.length) {
+    await withWangkaConn(async (conn) => {
+      await conn.execute(
+        `UPDATE wangka_pet_moments SET recognition_status='done', pet_ids_json=JSON_ARRAY(), photo_pet_tags_json=JSON_ARRAY() WHERE id=?`,
+        [id]
+      );
+    });
+    return;
+  }
+
+  try {
+    const tags = await recognizePetPhotos(context.photos, context.pets);
+    await withWangkaConn(async (conn) => {
+      const [currentRows] = await conn.execute(
+        `SELECT recognition_status, user_id FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+        [id]
+      );
+      const current = (currentRows as any[])[0];
+      if (current?.recognition_status === "manual") return;
+      const [validRows] = await conn.execute(
+        `SELECT id FROM wangka_pets WHERE user_id=?`,
+        [toInt(current?.user_id)]
+      );
+      const validIds = new Set((validRows as any[]).map((pet) => toInt(pet.id)));
+      const safeTags = tags.map((tag) => ({
+        ...tag,
+        petIds: tag.petIds.filter((petId) => validIds.has(petId)),
+      }));
+      const petIds = mergePetIds(safeTags);
+      await conn.execute(
+        `UPDATE wangka_pet_moments
+         SET pet_id=?, pet_ids_json=?, photo_pet_tags_json=?, recognition_status='done', recognition_error=NULL
+         WHERE id=?`,
+        [petIds[0] ?? null, JSON.stringify(petIds), JSON.stringify(safeTags), id]
+      );
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "识别失败";
+    await withWangkaConn(async (conn) => {
+      await conn.execute(
+        `UPDATE wangka_pet_moments SET recognition_status='failed', recognition_error=? WHERE id=? AND recognition_status<>'manual'`,
+        [message.slice(0, 240), id]
+      );
+    });
+    throw error;
+  }
+}
+
+function resumePendingRecognitions(rows: { id: number; recognitionStatus?: string }[]) {
+  for (const row of rows.slice(0, 12)) {
+    if (row.recognitionStatus === "pending" || row.recognitionStatus === "processing") {
+      enqueueMomentRecognition(row.id);
+    }
+  }
+}
+
 // ─── 会员 ─────────────────────────────────────────────────────────
 async function ensureMember(conn: DbConn, user: any) {
   const userId = toInt(user?.id);
@@ -348,21 +586,53 @@ async function isWangkaAdmin(userId: number): Promise<boolean> {
   return String(member?.role || "") === "admin";
 }
 
+/** 米伴里被授权「旺咔」精选系列的商家，同时拥有旺咔后台的商品、库存与订单管理权。 */
+async function isWangkaMerchant(userId: number, existingConn?: DbConn): Promise<boolean> {
+  if (!userId) return false;
+  try {
+    const check = async (conn: DbConn) => {
+      const [rows] = await conn.execute(
+        `SELECT 1
+           FROM miban_supplier_members m
+           JOIN miban_suppliers s ON s.id=m.supplier_id
+           JOIN miban_supplier_series ss ON ss.supplier_id=m.supplier_id
+          WHERE m.user_id=? AND m.active=1 AND s.active=1 AND ss.series_key='wangka'
+          LIMIT 1`,
+        [userId]
+      );
+      return Boolean((rows as any[])[0]);
+    };
+    return existingConn ? await check(existingConn) : await withWangkaConn(check);
+  } catch {
+    // 商家体系尚未初始化时，不影响原有超级管理员与旺咔管理员。
+    return false;
+  }
+}
+
 const wangkaAdminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
-  const ok = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx)));
+  const ok = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx))) || (await isWangkaMerchant(actorId(ctx)));
   if (!ok) throw new TRPCError({ code: "FORBIDDEN", message: "仅旺咔管理员可操作" });
   return next({ ctx });
 });
 
 async function requireWangkaAdmin(ctx: any): Promise<void> {
-  const ok = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx)));
+  const ok = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx))) || (await isWangkaMerchant(actorId(ctx)));
   if (!ok) throw new TRPCError({ code: "FORBIDDEN", message: "仅旺咔管理员可操作" });
 }
 
 // ─── 商品与库存 ───────────────────────────────────────────────────
-async function readCatalog(): Promise<LimitedProduct[]> {
-  const catalog = await getMibanProductBasicsCatalog(WANGKA_STORE);
-  return catalog.products.filter((product) => product.brand === WANGKA_BRAND);
+async function readCatalog(conn?: DbConn): Promise<LimitedProduct[]> {
+  const catalog = await getMibanProductBasicsCatalog(WANGKA_STORE, conn);
+  const staticProducts = catalog.products.filter((product) => product.brand === WANGKA_BRAND);
+  if (!conn) return staticProducts;
+  const dynamicProducts = await listWangkaCatalog(conn);
+  // 主档里已存在的商品（含待审核、已下架）一律以主档状态为准，不能回退到静态目录。
+  const [masterRows] = await conn.execute(
+    `SELECT product_key FROM commerce_product_master WHERE brand_store_key=?`,
+    [WANGKA_PRODUCT_BRAND_KEY]
+  );
+  const masterKeys = new Set((masterRows as any[]).map((row) => String(row.product_key)));
+  return [...dynamicProducts, ...staticProducts.filter((product) => !masterKeys.has(product.key))];
 }
 
 function findProduct(products: LimitedProduct[], key: string) {
@@ -416,6 +686,7 @@ type PublicProduct = {
   skus: PublicSku[];
   totalStock: number;
   minPrice: number;
+  shippingText: string;
 };
 
 function mapPublicProduct(product: LimitedProduct, states: Map<string, { stockQty: number; isActive: boolean }>): PublicProduct {
@@ -450,6 +721,7 @@ function mapPublicProduct(product: LimitedProduct, states: Map<string, { stockQt
     skus,
     totalStock: skus.reduce((sum, sku) => sum + sku.stockQty, 0),
     minPrice: skus.length ? Math.min(...skus.map((sku) => sku.priceCny)) : 0,
+    shippingText: product.productBasics?.shippingText || "",
   };
 }
 
@@ -507,7 +779,7 @@ async function resolveScanCode(conn: DbConn, code: string) {
     if (productKey && skuId) mapping = { product_key: productKey, sku_id: skuId };
   }
   if (!mapping) throw new TRPCError({ code: "NOT_FOUND", message: "未识别这个商品码，请先在商品管理里绑定条码" });
-  const products = await readCatalog();
+  const products = await readCatalog(conn);
   const product = findProduct(products, String(mapping.product_key));
   const sku = product ? findSku(product, String(mapping.sku_id)) : undefined;
   if (!product || !sku) throw new TRPCError({ code: "NOT_FOUND", message: "商品码对应的商品不存在" });
@@ -610,7 +882,7 @@ export const wangkaRouter = router({
         member: {
           role: String(member?.role || "member"),
           tier: String(member?.tier || "member"),
-          isAdmin: isSystemSuperAdmin(ctx) || String(member?.role || "") === "admin",
+          isAdmin: isSystemSuperAdmin(ctx) || String(member?.role || "") === "admin" || (await isWangkaMerchant(userId, conn)),
           isSuperAdmin: isSystemSuperAdmin(ctx),
           since: member?.created_at || null,
         },
@@ -623,13 +895,13 @@ export const wangkaRouter = router({
   products: router({
     list: publicProcedure.query(async () => {
       return withWangkaConn(async (conn) => {
-        const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
+        const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
         return products.map((product) => mapPublicProduct(product, states));
       });
     }),
     get: publicProcedure.input(z.object({ key: z.string().min(1).max(80) })).query(async ({ input }) => {
       return withWangkaConn(async (conn) => {
-        const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
+        const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
         const product = findProduct(products, input.key);
         if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "商品不存在或已下架" });
         return mapPublicProduct(product, states);
@@ -686,7 +958,7 @@ export const wangkaRouter = router({
         }
         return withWangkaTx(async (conn) => {
           await ensureMember(conn, ctx.user);
-          const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
+          const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
           const lines: Array<{
             productKey: string;
             skuId: string;
@@ -907,10 +1179,13 @@ export const wangkaRouter = router({
           weightKg: row.weight_kg == null ? null : Number(row.weight_kg),
           weightRange: row.weight_range || "",
           coatColor: row.coat_color || "",
+          personality: row.personality || "",
           sterilized: toInt(row.sterilized) === 1,
           sterilizedDate: dateOnly(row.sterilized_date),
           hadOffspring: toInt(row.had_offspring) === 1,
           offspringDate: dateOnly(row.offspring_date),
+          offspringYears: row.offspring_years || "",
+          offspringCount: row.offspring_count == null ? "" : String(row.offspring_count),
           medicalHistory: row.medical_history || "",
           vaccineDate: dateOnly(row.vaccine_date),
           dewormDate: dateOnly(row.deworm_date),
@@ -920,6 +1195,53 @@ export const wangkaRouter = router({
           createdAt: row.created_at,
         }));
       });
+    }),
+
+    preferences: router({
+      get: protectedProcedure.query(async ({ ctx }) => {
+        const userId = actorId(ctx);
+        return withWangkaConn(async (conn) => {
+          const [rows] = await conn.execute(
+            `SELECT album_view, album_columns FROM wangka_user_preferences WHERE user_id=? LIMIT 1`,
+            [userId]
+          );
+          const row = (rows as any[])[0];
+          const saved = String(row?.album_view || "");
+          const columns = toInt(row?.album_columns);
+          return {
+            albumView: saved === "album" || saved === "date" ? saved : null,
+            albumColumns: [1, 2, 3, 4].includes(columns) ? columns : 3,
+          };
+        });
+      }),
+
+      setAlbumView: protectedProcedure
+        .input(z.object({ view: z.enum(["date", "album"]) }))
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          return withWangkaConn(async (conn) => {
+            await conn.execute(
+              `INSERT INTO wangka_user_preferences (user_id, album_view) VALUES (?, ?)
+               ON DUPLICATE KEY UPDATE album_view=?, updated_at=CURRENT_TIMESTAMP`,
+              [userId, input.view, input.view]
+            );
+            return { albumView: input.view };
+          });
+        }),
+
+      setAlbumColumns: protectedProcedure
+        .input(z.object({ columns: z.number().int().min(1).max(4) }))
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          return withWangkaConn(async (conn) => {
+            await conn.execute(
+              `INSERT INTO wangka_user_preferences (user_id, album_view, album_columns) VALUES (?, 'album', ?)
+               ON DUPLICATE KEY UPDATE album_columns=?, updated_at=CURRENT_TIMESTAMP`,
+              [userId, input.columns, input.columns]
+            );
+            return { albumColumns: input.columns };
+          });
+        }),
     }),
 
     save: protectedProcedure
@@ -935,10 +1257,13 @@ export const wangkaRouter = router({
           weightKg: z.number().min(0).max(200).nullable().optional(),
           weightRange: z.string().trim().max(30).optional().default(""),
           coatColor: z.string().trim().max(60).optional().default(""),
+          personality: z.string().trim().max(500).optional().default(""),
           sterilized: z.boolean().default(false),
           sterilizedDate: z.string().trim().max(10).optional().default(""),
           hadOffspring: z.boolean().default(false),
           offspringDate: z.string().trim().max(10).optional().default(""),
+          offspringYears: z.string().trim().max(60).optional().default(""),
+          offspringCount: z.string().trim().max(3).regex(/^\d*$/, "请输入数字").optional().default(""),
           medicalHistory: z.string().trim().max(1000).optional().default(""),
           vaccineDate: z.string().trim().max(10).optional().default(""),
           dewormDate: z.string().trim().max(10).optional().default(""),
@@ -951,6 +1276,7 @@ export const wangkaRouter = router({
         const userId = actorId(ctx);
         const displayName = input.name || "未命名";
         const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+        const hadOffspring = input.gender === "female" && input.hadOffspring;
         return withWangkaTx(async (conn) => {
           if (input.id) {
             const [rows] = await conn.execute(`SELECT user_id FROM wangka_pets WHERE id=? LIMIT 1`, [input.id]);
@@ -959,7 +1285,7 @@ export const wangkaRouter = router({
             if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该档案" });
             await conn.execute(
               `UPDATE wangka_pets SET name=?, species=?, breed=?, gender=?, birthday=?, weight_kg=?,
-                 weight_range=?, coat_color=?, birthplace=?, sterilized=?, sterilized_date=?, had_offspring=?, offspring_date=?,
+                 weight_range=?, coat_color=?, personality=?, birthplace=?, sterilized=?, sterilized_date=?, had_offspring=?, offspring_date=?, offspring_years=?, offspring_count=?,
                  medical_history=?, vaccine_date=?, deworm_date=?, avatar_url=?, photos_json=?, notes=?
                WHERE id=?`,
               [
@@ -971,11 +1297,14 @@ export const wangkaRouter = router({
                 input.weightKg ?? null,
                 input.weightRange || null,
                 input.coatColor || null,
+                input.personality || null,
                 input.birthplace || null,
                 input.sterilized ? 1 : 0,
                 input.sterilized ? dateOrNull(input.sterilizedDate) : null,
-                input.hadOffspring ? 1 : 0,
-                input.hadOffspring ? dateOrNull(input.offspringDate) : null,
+                hadOffspring ? 1 : 0,
+                hadOffspring ? dateOrNull(input.offspringDate) : null,
+                hadOffspring ? input.offspringYears || null : null,
+                hadOffspring && input.offspringCount ? Number(input.offspringCount) : null,
                 input.medicalHistory || null,
                 dateOrNull(input.vaccineDate),
                 dateOrNull(input.dewormDate),
@@ -989,9 +1318,9 @@ export const wangkaRouter = router({
           }
           const [result] = await conn.execute(
             `INSERT INTO wangka_pets
-               (user_id, name, species, breed, gender, birthday, birthplace, weight_kg, weight_range, coat_color, sterilized, sterilized_date,
-                had_offspring, offspring_date, medical_history, vaccine_date, deworm_date, avatar_url, photos_json, notes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               (user_id, name, species, breed, gender, birthday, birthplace, weight_kg, weight_range, coat_color, personality, sterilized, sterilized_date,
+                had_offspring, offspring_date, offspring_years, offspring_count, medical_history, vaccine_date, deworm_date, avatar_url, photos_json, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               userId,
               displayName,
@@ -1003,10 +1332,13 @@ export const wangkaRouter = router({
               input.weightKg ?? null,
               input.weightRange || null,
               input.coatColor || null,
+              input.personality || null,
               input.sterilized ? 1 : 0,
               input.sterilized ? dateOrNull(input.sterilizedDate) : null,
-              input.hadOffspring ? 1 : 0,
-              input.hadOffspring ? dateOrNull(input.offspringDate) : null,
+              hadOffspring ? 1 : 0,
+              hadOffspring ? dateOrNull(input.offspringDate) : null,
+              hadOffspring ? input.offspringYears || null : null,
+              hadOffspring && input.offspringCount ? Number(input.offspringCount) : null,
               input.medicalHistory || null,
               dateOrNull(input.vaccineDate),
               dateOrNull(input.dewormDate),
@@ -1028,11 +1360,34 @@ export const wangkaRouter = router({
         if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权删除该档案" });
         const photos = new Set<string>(parsePhotos(row.photos_json));
         if (row.avatar_url) photos.add(String(row.avatar_url));
-        const [momentRows] = await conn.execute(`SELECT photos_json FROM wangka_pet_moments WHERE pet_id=?`, [input.id]);
+        const [momentRows] = await conn.execute(
+          `SELECT id, pet_id, photos_json, video_url, pet_ids_json, photo_pet_tags_json
+           FROM wangka_pet_moments WHERE user_id=?`,
+          [userId]
+        );
         for (const moment of momentRows as any[]) {
-          for (const photo of parsePhotos(moment.photos_json)) photos.add(photo);
+          const petIds = parsePetIds(moment.pet_ids_json, moment.pet_id);
+          if (!petIds.includes(input.id)) continue;
+          const remaining = petIds.filter((id) => id !== input.id);
+          if (!remaining.length) {
+            // 只属于这只宠物的记录随档案一起删除；共享记录只摘掉这只宠物。
+            for (const photo of parsePhotos(moment.photos_json)) photos.add(photo);
+            if (moment.video_url) photos.add(String(moment.video_url));
+            await conn.execute(`DELETE FROM wangka_pet_moments WHERE id=?`, [toInt(moment.id)]);
+            continue;
+          }
+          const tags = parsePhotoPetTags(moment.photo_pet_tags_json).map((tag) => {
+            const scores = { ...tag.scores };
+            delete scores[String(input.id)];
+            return { ...tag, petIds: tag.petIds.filter((id) => id !== input.id), scores };
+          });
+          await conn.execute(
+            `UPDATE wangka_pet_moments
+             SET pet_id=?, pet_ids_json=?, photo_pet_tags_json=?, recognition_status='manual'
+             WHERE id=?`,
+            [remaining[0] ?? null, JSON.stringify(remaining), JSON.stringify(tags), toInt(moment.id)]
+          );
         }
-        await conn.execute(`DELETE FROM wangka_pet_moments WHERE pet_id=?`, [input.id]);
         await conn.execute(`DELETE FROM wangka_pets WHERE id=?`, [input.id]);
         return { photos: [...photos] };
       });
@@ -1040,7 +1395,69 @@ export const wangkaRouter = router({
       return { ok: true };
     }),
 
+    setCover: protectedProcedure
+      .input(z.object({
+        id: z.number().int().positive(),
+        avatarUrl: z.string().trim().min(1).max(1024),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const userId = actorId(ctx);
+        return withWangkaTx(async (conn) => {
+          const [rows] = await conn.execute(`SELECT user_id FROM wangka_pets WHERE id=? LIMIT 1`, [input.id]);
+          const row = (rows as any[])[0];
+          if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "档案不存在" });
+          if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该档案" });
+          await conn.execute(`UPDATE wangka_pets SET avatar_url=? WHERE id=?`, [input.avatarUrl, input.id]);
+          return { id: input.id, avatarUrl: input.avatarUrl };
+        });
+      }),
+
     moments: router({
+      all: protectedProcedure.query(async ({ ctx }) => {
+        const userId = actorId(ctx);
+        const result = await withWangkaConn(async (conn) => {
+          const [petRows] = await conn.execute(
+            `SELECT id, name, avatar_url, species FROM wangka_pets WHERE user_id=? ORDER BY id ASC`,
+            [userId]
+          );
+          const pets = new Map<number, any>(
+            (petRows as any[]).map((pet) => [toInt(pet.id), pet])
+          );
+          const [rows] = await conn.execute(
+            `SELECT id, pet_id, content, photos_json, video_url, video_duration_seconds, happened_at, location, created_at,
+                    pet_ids_json, photo_pet_tags_json, recognition_status, recognition_error
+             FROM wangka_pet_moments
+             WHERE user_id=?
+             ORDER BY happened_at DESC, id DESC LIMIT 300`,
+            [userId]
+          );
+          return (rows as any[]).map((row) => {
+            const petIds = parsePetIds(row.pet_ids_json, row.pet_id);
+            const firstPet = petIds.length ? pets.get(petIds[0]) : null;
+            return {
+              id: toInt(row.id),
+              petId: petIds[0] || 0,
+              petIds,
+              petName: firstPet?.name || "",
+              petAvatarUrl: firstPet?.avatar_url || "",
+              petSpecies: firstPet?.species || "",
+              content: row.content || "",
+              photos: parsePhotos(row.photos_json),
+              videoUrl: row.video_url || "",
+              videoDurationSeconds: row.video_duration_seconds == null ? 0 : Number(row.video_duration_seconds),
+              photoPetTags: parsePhotoPetTags(row.photo_pet_tags_json),
+              happenedAt: dateOnly(row.happened_at),
+              location: row.location || "",
+              recognitionStatus: row.recognition_status || "done",
+              recognitionError: row.recognition_error || "",
+              createdAt: row.created_at,
+            };
+          });
+        });
+        resumePendingRecognitions(result);
+        return result;
+      }),
+
       list: protectedProcedure
         .input(z.object({ petId: z.number().int().positive() }))
         .query(async ({ ctx, input }) => {
@@ -1051,45 +1468,256 @@ export const wangkaRouter = router({
             if (!pet) throw new TRPCError({ code: "NOT_FOUND", message: "档案不存在" });
             if (toInt(pet.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权查看该档案" });
             const [rows] = await conn.execute(
-              `SELECT * FROM wangka_pet_moments WHERE pet_id=? ORDER BY happened_at DESC, id DESC LIMIT 200`,
-              [input.petId]
+              `SELECT * FROM wangka_pet_moments WHERE user_id=? ORDER BY happened_at DESC, id DESC LIMIT 200`,
+              [userId]
             );
-            return (rows as any[]).map((row) => ({
-              id: toInt(row.id),
-              content: row.content || "",
-              photos: parsePhotos(row.photos_json),
-              happenedAt: dateOnly(row.happened_at),
-              createdAt: row.created_at,
-            }));
+            return (rows as any[])
+              .filter((row) => parsePetIds(row.pet_ids_json, row.pet_id).includes(input.petId))
+              .map((row) => ({
+                id: toInt(row.id),
+                petId: input.petId,
+                petIds: parsePetIds(row.pet_ids_json, row.pet_id),
+                content: row.content || "",
+                photos: parsePhotos(row.photos_json),
+                videoUrl: row.video_url || "",
+                videoDurationSeconds: row.video_duration_seconds == null ? 0 : Number(row.video_duration_seconds),
+                photoPetTags: parsePhotoPetTags(row.photo_pet_tags_json),
+                happenedAt: dateOnly(row.happened_at),
+                location: row.location || "",
+                recognitionStatus: row.recognition_status || "done",
+                recognitionError: row.recognition_error || "",
+                createdAt: row.created_at,
+              }));
           });
         }),
 
       add: protectedProcedure
         .input(
           z.object({
-            petId: z.number().int().positive(),
+            petId: z.number().int().positive().optional(),
+            petIds: z.array(z.number().int().positive()).max(8).optional().default([]),
             content: z.string().trim().max(1000).optional().default(""),
-            photos: z.array(z.string().trim().max(1024)).max(6).default([]),
+            photos: z.array(z.string().trim().max(1024)).max(9).default([]),
+            videoUrl: z.string().trim().max(1024).optional().default(""),
+            videoDurationSeconds: z.number().int().min(0).max(300).optional().default(0),
             happenedAt: z.string().trim().max(10).optional().default(""),
+            location: z.string().trim().max(120).optional().default(""),
           })
         )
         .mutation(async ({ ctx, input }) => {
           const userId = actorId(ctx);
-          if (!input.content && input.photos.length === 0) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "写点什么或放张照片吧" });
+          if (!input.content && input.photos.length === 0 && !input.videoUrl) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "写点什么或放张照片、视频吧" });
+          }
+          if (input.videoUrl && !input.videoUrl.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/wangka-pet-moments/")) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "视频地址无效" });
           }
           const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
-          return withWangkaTx(async (conn) => {
-            const [petRows] = await conn.execute(`SELECT user_id FROM wangka_pets WHERE id=? LIMIT 1`, [input.petId]);
-            const pet = (petRows as any[])[0];
-            if (!pet) throw new TRPCError({ code: "NOT_FOUND", message: "档案不存在" });
-            if (toInt(pet.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权记录该档案" });
+          const requestedIds = [...new Set([
+            ...(input.petIds || []),
+            ...(input.petId ? [input.petId] : []),
+          ])];
+          const result = await withWangkaTx(async (conn) => {
+            if (requestedIds.length) {
+              const [petRows] = await conn.execute(
+                `SELECT id FROM wangka_pets WHERE user_id=? AND id IN (${requestedIds.map(() => "?").join(",")})`,
+                [userId, ...requestedIds]
+              );
+              if ((petRows as any[]).length !== requestedIds.length) {
+                throw new TRPCError({ code: "FORBIDDEN", message: "宠物档案不属于当前用户" });
+              }
+            }
+            const photos = input.photos || [];
+            const manualTags = requestedIds.length
+              ? photos.map(() => ({ petIds: requestedIds, scores: {}, confidence: 1, auto: false }))
+              : null;
+            const recognitionStatus = requestedIds.length
+              ? "manual"
+              : photos.length
+                ? "pending"
+                : "done";
             const [result] = await conn.execute(
-              `INSERT INTO wangka_pet_moments (pet_id, user_id, content, photos_json, happened_at) VALUES (?, ?, ?, ?, ?)`,
-              [input.petId, userId, input.content || null, JSON.stringify(input.photos || []), dateOrNull(input.happenedAt)]
+              `INSERT INTO wangka_pet_moments
+               (pet_id, user_id, content, photos_json, video_url, video_duration_seconds, happened_at, location, pet_ids_json, photo_pet_tags_json, recognition_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                requestedIds[0] ?? null,
+                userId,
+                input.content || null,
+                JSON.stringify(photos),
+                input.videoUrl || null,
+                input.videoUrl ? input.videoDurationSeconds || null : null,
+                dateOrNull(input.happenedAt),
+                input.location || null,
+                JSON.stringify(requestedIds),
+                manualTags ? JSON.stringify(manualTags) : null,
+                recognitionStatus,
+              ]
             );
-            return { id: toInt((result as any).insertId) };
+            return { id: toInt((result as any).insertId), recognitionStatus };
           });
+          if (result.recognitionStatus === "pending") enqueueMomentRecognition(result.id);
+          return result;
+        }),
+
+      update: protectedProcedure
+        .input(
+          z.object({
+            id: z.number().int().positive(),
+            content: z.string().trim().max(1000).optional().default(""),
+            photos: z.array(z.string().trim().max(1024)).max(9).default([]),
+            videoUrl: z.string().trim().max(1024).optional().default(""),
+            videoDurationSeconds: z.number().int().min(0).max(300).optional().default(0),
+            happenedAt: z.string().trim().max(10).optional().default(""),
+            location: z.string().trim().max(120).optional().default(""),
+          })
+        )
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          if (!input.content && input.photos.length === 0 && !input.videoUrl) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "写点什么或放张照片、视频吧" });
+          }
+          if (input.videoUrl && !input.videoUrl.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/wangka-pet-moments/")) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "视频地址无效" });
+          }
+          const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+          const result = await withWangkaTx(async (conn) => {
+            const [rows] = await conn.execute(
+              `SELECT user_id, photos_json, video_url, pet_id, pet_ids_json, photo_pet_tags_json, recognition_status
+               FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              [input.id]
+            );
+            const row = (rows as any[])[0];
+            if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
+            if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该记录" });
+
+            const oldPhotos = parsePhotos(row.photos_json);
+            const oldVideo = String(row.video_url || "");
+            const petIds = parsePetIds(row.pet_ids_json, row.pet_id);
+            const photosChanged = oldPhotos.length !== input.photos.length
+              || oldPhotos.some((photo, index) => photo !== input.photos[index]);
+            let photoPetTags = parsePhotoPetTags(row.photo_pet_tags_json);
+            let recognitionStatus = row.recognition_status || "done";
+
+            // 只改文字/日期/地点时保留原识别结果；照片有增删或换序时，
+            // 已有宠物标记就整组标为手动，没有标记就重新自动识别。
+            if (photosChanged) {
+              if (petIds.length) {
+                photoPetTags = input.photos.map(() => ({
+                  petIds,
+                  scores: {},
+                  confidence: 1,
+                  auto: false,
+                }));
+                recognitionStatus = "manual";
+              } else {
+                photoPetTags = [];
+                recognitionStatus = input.photos.length ? "pending" : "done";
+              }
+            }
+
+            await conn.execute(
+              `UPDATE wangka_pet_moments
+               SET content=?, photos_json=?, video_url=?, video_duration_seconds=?, happened_at=?, location=?,
+                   photo_pet_tags_json=?, recognition_status=?, recognition_error=NULL
+               WHERE id=?`,
+              [
+                input.content || null,
+                JSON.stringify(input.photos),
+                input.videoUrl || null,
+                input.videoUrl ? input.videoDurationSeconds || null : null,
+                dateOrNull(input.happenedAt),
+                input.location || null,
+                photoPetTags.length ? JSON.stringify(photoPetTags) : null,
+                recognitionStatus,
+                input.id,
+              ]
+            );
+
+            return {
+              removedPhotos: oldPhotos.filter((photo) => !input.photos.includes(photo)),
+              removedVideo: oldVideo && oldVideo !== input.videoUrl ? oldVideo : "",
+              recognitionStatus,
+            };
+          });
+
+          const removed = [
+            ...result.removedPhotos,
+            ...(result.removedVideo ? [result.removedVideo] : []),
+          ];
+          await Promise.allSettled(removed.map((photo) => deleteImageFromCOS(photo)));
+          if (result.recognitionStatus === "pending") enqueueMomentRecognition(input.id);
+          return { ok: true, recognitionStatus: result.recognitionStatus };
+        }),
+
+      setPets: protectedProcedure
+        .input(
+          z.object({
+            id: z.number().int().positive(),
+            petIds: z.array(z.number().int().positive()).max(8).default([]),
+          })
+        )
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          const petIds = [...new Set(input.petIds)];
+          return withWangkaTx(async (conn) => {
+            const [rows] = await conn.execute(
+              `SELECT user_id, photos_json FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              [input.id]
+            );
+            const moment = (rows as any[])[0];
+            if (!moment) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
+            if (toInt(moment.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该记录" });
+            if (petIds.length) {
+              const [petRows] = await conn.execute(
+                `SELECT id FROM wangka_pets WHERE user_id=? AND id IN (${petIds.map(() => "?").join(",")})`,
+                [userId, ...petIds]
+              );
+              if ((petRows as any[]).length !== petIds.length) {
+                throw new TRPCError({ code: "FORBIDDEN", message: "宠物档案不属于当前用户" });
+              }
+            }
+            const photos = parsePhotos(moment.photos_json);
+            const tags = photos.map(() => ({
+              petIds,
+              scores: {},
+              confidence: petIds.length ? 1 : 0,
+              auto: false,
+            }));
+            await conn.execute(
+              `UPDATE wangka_pet_moments
+               SET pet_id=?, pet_ids_json=?, photo_pet_tags_json=?, recognition_status='manual', recognition_error=NULL
+               WHERE id=?`,
+              [petIds[0] ?? null, JSON.stringify(petIds), JSON.stringify(tags), input.id]
+            );
+            return { ok: true };
+          });
+        }),
+
+      recognize: protectedProcedure
+        .input(z.object({ id: z.number().int().positive() }))
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          await withWangkaTx(async (conn) => {
+            const [rows] = await conn.execute(
+              `SELECT user_id, photos_json FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              [input.id]
+            );
+            const moment = (rows as any[])[0];
+            if (!moment) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
+            if (toInt(moment.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权识别该记录" });
+            if (!parsePhotos(moment.photos_json).length) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "这条记录还没有照片" });
+            }
+            await conn.execute(
+              `UPDATE wangka_pet_moments
+               SET recognition_status='pending', recognition_error=NULL
+               WHERE id=?`,
+              [input.id]
+            );
+          });
+          enqueueMomentRecognition(input.id);
+          return { ok: true };
         }),
 
       remove: protectedProcedure
@@ -1097,12 +1725,12 @@ export const wangkaRouter = router({
         .mutation(async ({ ctx, input }) => {
           const userId = actorId(ctx);
           const result = await withWangkaTx(async (conn) => {
-            const [rows] = await conn.execute(`SELECT user_id, photos_json FROM wangka_pet_moments WHERE id=? LIMIT 1`, [input.id]);
+            const [rows] = await conn.execute(`SELECT user_id, photos_json, video_url FROM wangka_pet_moments WHERE id=? LIMIT 1`, [input.id]);
             const row = (rows as any[])[0];
             if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
             if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权删除该记录" });
             await conn.execute(`DELETE FROM wangka_pet_moments WHERE id=?`, [input.id]);
-            return { photos: parsePhotos(row.photos_json) };
+            return { photos: [...parsePhotos(row.photos_json), ...(row.video_url ? [String(row.video_url)] : [])] };
           });
           await Promise.allSettled(result.photos.map((photo) => deleteImageFromCOS(photo)));
           return { ok: true };
@@ -1294,9 +1922,9 @@ export const wangkaRouter = router({
         );
         const counts: Record<string, number> = {};
         for (const row of orderRows as any[]) counts[String(row.status)] = toInt(row.total);
-        const [memberRows] = await conn.execute(`SELECT COUNT(*) AS total FROM wangka_members`);
+        const members = await listMergedWangkaMembers(conn);
         const [petRows] = await conn.execute(`SELECT COUNT(*) AS total FROM wangka_pets`);
-        const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
+        const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
         const stock = products.reduce(
           (sum, product) =>
             sum + product.skus.reduce((sub, sku) => sub + (states.get(`${product.key}:${sku.id}`)?.stockQty || 0), 0),
@@ -1309,7 +1937,7 @@ export const wangkaRouter = router({
           shipped: counts.shipped || 0,
           completed: counts.completed || 0,
           cancelled: counts.cancelled || 0,
-          members: toInt((memberRows as any[])[0]?.total),
+          members: members.length,
           pets: toInt((petRows as any[])[0]?.total),
           stock,
         };
@@ -1317,20 +1945,113 @@ export const wangkaRouter = router({
     }),
 
     products: wangkaAdminProcedure.query(async () => {
-      return withWangkaConn(async (conn) => {
-        const [products, states] = await Promise.all([readCatalog(), readStockStates(conn)]);
-        return products.map((product) => {
-          const mapped = mapPublicProduct(product, states);
-          return {
-            ...mapped,
-            skus: mapped.skus.map((sku) => {
-              const state = states.get(`${product.key}:${sku.id}`);
-              return { ...sku, isActive: Boolean(state?.isActive) };
-            }),
-          };
+      return withWangkaConn(async (conn) => listWangkaAdminProducts(conn));
+    }),
+
+    saveProduct: wangkaAdminProcedure
+      .input(
+        z.object({
+          productKey: z.string().regex(/^[a-z0-9-]{3,80}$/).optional(),
+          version: z.number().int().min(1).max(2147483646).optional(),
+          title: z.string().trim().min(1).max(120),
+          subtitle: z.string().trim().max(300).optional().default(""),
+          category: z.string().trim().max(80).optional().default("宠物用品"),
+          badge: z.string().trim().max(60).optional().default(""),
+          highlights: z.array(z.string().trim().max(40)).max(8).optional().default([]),
+          imageUrl: z.string().trim().min(1).max(1024),
+          detailImages: z.array(z.string().trim().max(1024)).max(12).optional().default([]),
+          description: z.string().trim().max(2000).optional().default(""),
+          shippingMode: z.enum(["inherit", "free", "collect"]).optional().default("free"),
+          agentScope: z.enum(["brand_only", "all_agents"]).optional().default("brand_only"),
+          skus: z
+            .array(
+              z.object({
+                skuId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/).optional(),
+                name: z.string().trim().min(1).max(100),
+                spec: z.string().trim().max(200).optional().default(""),
+                priceCny: z.number().positive().max(10_000_000),
+                stockQty: z.number().int().min(0).max(1_000_000).optional(),
+                preserveStock: z.boolean().optional(),
+                maxPurchaseQty: z.number().int().min(1).max(20).optional().default(10),
+                unitLabel: z.string().trim().max(16).optional().default("件"),
+                netContentText: z.string().trim().max(200).optional().default(""),
+                imageUrl: z.string().trim().max(1024).optional().default(""),
+                isActive: z.boolean().optional().default(true),
+              })
+            )
+            .min(1)
+            .max(20),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (!input.productKey && !isSystemSuperAdmin(ctx)) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "需要更高权限" });
+        }
+        const actor = {
+          id: actorId(ctx),
+          isSuperAdmin: isSystemSuperAdmin(ctx),
+          canManageWangka: true,
+        };
+        return withWangkaTx(async (conn) => {
+          if (input.productKey) {
+            if (!input.version) throw new TRPCError({ code: "BAD_REQUEST", message: "编辑商品需要版本号" });
+            return updateWangkaProduct(conn, actor, {
+              ...input,
+              productKey: input.productKey,
+              version: input.version,
+            });
+          }
+          return createWangkaProduct(conn, actor, input);
         });
+      }),
+
+    reviewProduct: wangkaAdminProcedure
+      .input(z.object({ productKey: z.string().min(1).max(80), approve: z.boolean(), note: z.string().trim().max(300).optional().default("") }))
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可审核商品" });
+        return withWangkaTx(async (conn) =>
+          reviewWangkaProduct(
+            conn,
+            { id: actorId(ctx), isSuperAdmin: true, canManageWangka: true },
+            input
+          )
+        );
+      }),
+
+    uploadProductImage: wangkaAdminProcedure
+      .input(z.object({ imageData: z.string().min(20).max(15_000_000) }))
+      .mutation(async ({ input }) => {
+        const url = await uploadImageToCOS(input.imageData, "wangka-products");
+        return { url };
+      }),
+
+    agentStores: wangkaAdminProcedure.query(async ({ ctx }) => {
+      if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+      return withWangkaConn(async (conn) => {
+        const [rows] = await conn.execute(
+          `SELECT id, store_key, name AS store_name FROM commerce_stores
+           WHERE store_key NOT IN ('miban','wangka')
+           ORDER BY id`
+        );
+        return (rows as any[]).map((row) => ({ id: toInt(row.id), storeKey: String(row.store_key), storeName: String(row.store_name) }));
       });
     }),
+
+    agentProducts: wangkaAdminProcedure
+      .input(z.object({ storeId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+        return withWangkaConn(async (conn) => listAgentProducts(conn, input.storeId));
+      }),
+
+    setAgentListing: wangkaAdminProcedure
+      .input(z.object({ storeId: z.number().int().positive(), productKey: z.string().min(1).max(80), active: z.boolean() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+        return withWangkaTx(async (conn) =>
+          setAgentListing(conn, { id: actorId(ctx), isSuperAdmin: true, canManageWangka: true }, input)
+        );
+      }),
 
     setStock: wangkaAdminProcedure
       .input(
@@ -1338,6 +2059,7 @@ export const wangkaRouter = router({
           productKey: z.string().min(1).max(80),
           skuId: z.string().min(1).max(80),
           stockQty: z.number().int().min(0).max(1_000_000),
+          expectedStock: z.number().int().min(0).max(1_000_000).optional(),
           note: z.string().trim().max(200).optional().default(""),
         })
       )
@@ -1350,6 +2072,9 @@ export const wangkaRouter = router({
           const existing = (rows as any[])[0];
           if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "库存记录不存在" });
           const before = toInt(existing.stock_qty);
+          if (input.expectedStock !== undefined && before !== input.expectedStock) {
+            throw new TRPCError({ code: "CONFLICT", message: `库存已被扫码更新为 ${before} 件，请刷新后重试` });
+          }
           const delta = input.stockQty - before;
           if (delta === 0) return { before, after: before };
           await conn.execute(
@@ -1400,6 +2125,180 @@ export const wangkaRouter = router({
           const items = await readOrderItems(conn, orders.map((order) => order.id));
           const withWallet = await attachWalletPayments(conn, orders);
           return withWallet.map((order) => ({ ...order, items: items.get(order.id) || [] }));
+        });
+      }),
+
+    channelOrders: wangkaAdminProcedure.query(async () => {
+      return withWangkaConn(async (conn) => {
+        try {
+          const [rows] = await conn.execute(
+            `SELECT o.*, s.store_key, s.name AS store_name, u.name AS user_name, u.phone AS user_phone
+             FROM commerce_orders o
+             JOIN commerce_stores s ON s.id=o.store_id
+             LEFT JOIN users u ON u.id=o.user_id
+             WHERE s.store_key='wangka' AND o.source='miban'
+             ORDER BY o.created_at DESC LIMIT 100`
+          );
+          return (rows as any[]).map((row) => {
+            let items: any[] = [];
+            try {
+              const parsed = typeof row.items_json === "string" ? JSON.parse(row.items_json) : row.items_json;
+              items = Array.isArray(parsed) ? parsed : [];
+            } catch {
+              items = [];
+            }
+            return {
+              id: toInt(row.id),
+              globalOrderNo: String(row.global_order_no || ""),
+              sourceOrderId: toInt(row.source_order_id),
+              legacyOrderNo: String(row.legacy_order_no || ""),
+              status: String(row.status || ""),
+              sourceStatus: String(row.source_status || ""),
+              statusLabel: MIBAN_ORDER_STATUS_LABEL[String(row.source_status || "")] || String(row.status || ""),
+              totalCny: money(row.total_cny),
+              itemCount: toInt(row.item_count),
+              receiverName: String(row.receiver_name || ""),
+              receiverPhone: String(row.receiver_phone || ""),
+              receiverAddress: String(row.receiver_address || ""),
+              buyerNote: String(row.buyer_note || ""),
+              trackingNo: String(row.tracking_no || ""),
+              createdAt: row.created_at,
+              items: items.map((item: any) => ({
+                id: String(item.id || ""),
+                productKey: String(item.productKey || ""),
+                skuId: String(item.skuId || ""),
+                name: String(item.name || "商品"),
+                imageUrl: String(item.imageUrl || ""),
+                priceCny: money(item.priceCny),
+                qty: toInt(item.qty),
+                subtotalCny: money(item.subtotalCny),
+              })),
+              legacyUrl: commerceLegacyUrl("miban", toInt(row.source_order_id)),
+            };
+          });
+        } catch {
+          // 统一订单表尚未初始化时不阻塞旺咔自己的订单页。
+          return [];
+        }
+      });
+    }),
+
+    mibanOrders: wangkaAdminProcedure
+      .input(
+        z.object({
+          status: z.string().trim().max(24).optional().default("all"),
+          page: z.number().int().min(1).max(1000).optional().default(1),
+          pageSize: z.number().int().min(5).max(50).optional().default(20),
+        })
+      )
+      .query(async ({ input }) => {
+        return withWangkaConn(async (conn) => {
+          const scopeWhere = `(EXISTS (SELECT 1 FROM miban_supplier_order_scope sc WHERE sc.order_id=o.id AND sc.series_key='wangka') OR JSON_SEARCH(o.ingredients, 'one', 'wangka-%') IS NOT NULL)`;
+          const status = input.status && input.status !== "all" ? input.status : "";
+          const where = status ? `${scopeWhere} AND o.status=?` : scopeWhere;
+          const params = status ? [status] : [];
+
+          const [statusRows] = await conn.execute(
+            `SELECT o.status, COUNT(*) AS count FROM miban_orders o WHERE ${scopeWhere} GROUP BY o.status`
+          );
+          const statusCounts: Record<string, number> = {
+            all: 0,
+            pending: 0,
+            confirmed: 0,
+            packing: 0,
+            shipped: 0,
+            delivered: 0,
+            cancelled: 0,
+          };
+          for (const row of statusRows as any[]) {
+            const key = String(row.status || "");
+            const count = toInt(row.count);
+            statusCounts[key] = count;
+            statusCounts.all += count;
+          }
+
+          const [countRows] = await conn.execute(
+            `SELECT COUNT(*) AS total FROM miban_orders o WHERE ${where}`,
+            params
+          );
+          const total = toInt((countRows as any[])[0]?.total);
+          const pageSize = input.pageSize;
+          const maxPage = Math.max(1, Math.ceil(total / pageSize));
+          const page = Math.min(input.page, maxPage);
+          const offset = (page - 1) * pageSize;
+
+          const [rows] = await conn.execute(
+            `SELECT o.id, o.userId, o.orderNo, o.status, o.totalPrice, o.totalWeightJin, o.ingredients,
+                    o.receiverName, o.receiverPhone, o.receiverAddress, o.trackingNo, o.trackingCompany,
+                    o.userNote, o.adminNote, o.productImg, o.walletDeductCny, o.walletDeductUsdt,
+                    o.usdtCnyRateAtOrder,
+                    DATE_FORMAT(o.createdAt,'%Y-%m-%d %H:%i:%s') AS created_at,
+                    DATE_FORMAT(o.shippedAt,'%Y-%m-%d %H:%i:%s') AS shipped_at,
+                    u.name AS user_name, u.phone AS user_phone
+             FROM miban_orders o LEFT JOIN users u ON u.id=o.userId
+             WHERE ${where}
+             ORDER BY o.id DESC
+             LIMIT ${pageSize} OFFSET ${offset}`,
+            params
+          );
+
+          const orders = (rows as any[]).map((row) => {
+            let parsed: any[] = [];
+            try {
+              const raw = typeof row.ingredients === "string" ? JSON.parse(row.ingredients) : row.ingredients;
+              if (Array.isArray(raw)) parsed = raw;
+            } catch {
+              parsed = [];
+            }
+            const wangkaItems = parsed.filter((item) =>
+              String(item?.productKey || "").toLowerCase().startsWith("wangka-")
+            );
+            const visibleItems = wangkaItems.length ? wangkaItems : parsed;
+            const items = visibleItems.map((item: any) => {
+              const qty = toInt(item?.quantity ?? item?.quantityPerOrder ?? 1);
+              return {
+                productKey: String(item?.productKey || ""),
+                skuId: String(item?.skuId || ""),
+                name: String(item?.name || item?.recipeName || "商品"),
+                skuName: String(item?.skuName || ""),
+                quantity: qty,
+                unitPriceCny: money(item?.unitPriceCny),
+                lineTotalCny: money(item?.lineTotalCny ?? item?.unitPriceCny),
+              };
+            });
+            const statusKey = String(row.status || "");
+            return {
+              id: toInt(row.id),
+              orderNo: String(row.orderNo || ""),
+              status: statusKey,
+              statusLabel: MIBAN_ORDER_STATUS_LABEL[statusKey] || statusKey,
+              totalPrice: money(row.totalPrice),
+              totalWeightJin: row.totalWeightJin == null ? null : Number(row.totalWeightJin),
+              items,
+              itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
+              receiverName: String(row.receiverName || ""),
+              receiverPhone: String(row.receiverPhone || ""),
+              receiverAddress: String(row.receiverAddress || ""),
+              trackingNo: String(row.trackingNo || ""),
+              trackingCompany: String(row.trackingCompany || ""),
+              userNote: String(row.userNote || ""),
+              adminNote: String(row.adminNote || ""),
+              productImg: row.productImg ? String(row.productImg) : null,
+              walletDeductCny: money(row.walletDeductCny),
+              walletDeductUsdt: Number(Number(row.walletDeductUsdt || 0).toFixed(4)),
+              usdtCnyRateAtOrder: row.usdtCnyRateAtOrder == null ? null : Number(row.usdtCnyRateAtOrder),
+              createdAt: String(row.created_at || ""),
+              shippedAt: String(row.shipped_at || ""),
+              userId: toInt(row.userId),
+              userName: String(row.user_name || ""),
+              userPhone: String(row.user_phone || ""),
+              source: "miban" as const,
+              storeName: "米伴精选",
+              mibanUrl: `/p/proj_hzxm2t/admin?tab=orders&orderId=${toInt(row.id)}`,
+            };
+          });
+
+          return { orders, total, page, pageSize, statusCounts };
         });
       }),
 
@@ -1534,33 +2433,92 @@ export const wangkaRouter = router({
         });
       }),
 
+    scanAdjustBatch: wangkaAdminProcedure
+      .input(
+        z.object({
+          direction: z.enum(["in", "out"]),
+          items: z
+            .array(
+              z.object({
+                productKey: z.string().trim().min(1).max(80),
+                skuId: z.string().trim().min(1).max(80),
+                qty: z.number().int().min(1).max(10000),
+              })
+            )
+            .min(1)
+            .max(50),
+          note: z.string().trim().max(200).optional().default(""),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return withWangkaTx(async (conn) => {
+          const merged = new Map<string, { productKey: string; skuId: string; qty: number }>();
+          for (const item of input.items) {
+            const key = `${item.productKey}:${item.skuId}`;
+            const existing = merged.get(key);
+            if (existing) existing.qty += item.qty;
+            else merged.set(key, { ...item });
+          }
+          const results: Array<{ productKey: string; skuId: string; qty: number; before: number; after: number }> = [];
+          let totalQty = 0;
+          for (const item of merged.values()) {
+            const result = await adjustStock(conn, {
+              productKey: item.productKey,
+              skuId: item.skuId,
+              delta: input.direction === "in" ? item.qty : -item.qty,
+              eventType: input.direction === "in" ? "wangka_scan_in" : "wangka_scan_out",
+              operatorUserId: actorId(ctx),
+              note: input.note || `扫码${input.direction === "in" ? "入库" : "出库"} ${item.qty} 件`,
+            });
+            results.push({ ...item, ...result });
+            totalQty += item.qty;
+          }
+          return { direction: input.direction, totalQty, items: results };
+        });
+      }),
+
     members: wangkaAdminProcedure.query(async () => {
-      return withWangkaConn(async (conn) => {
-        const [rows] = await conn.execute(
-          `SELECT m.*, u.name AS user_name, u.phone AS user_phone, u.avatar AS user_avatar
-           FROM wangka_members m LEFT JOIN users u ON u.id=m.user_id
-           ORDER BY m.id DESC LIMIT 500`
-        );
-        return (rows as any[]).map((row) => ({
-          id: toInt(row.id),
-          userId: toInt(row.user_id),
-          role: String(row.role || "member"),
-          tier: String(row.tier || "member"),
-          name: row.user_name || row.nickname || "",
-          phone: row.user_phone || row.phone || "",
-          avatar: row.user_avatar || "",
-          createdAt: row.created_at,
-        }));
-      });
+      return withWangkaConn(async (conn) => listMergedWangkaMembers(conn));
     }),
 
-    setMemberRole: wangkaAdminProcedure
+    setMemberRole: protectedProcedure
       .input(z.object({ userId: z.number().int().positive(), role: z.enum(["member", "admin"]) }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "仅系统超级管理员可设置或取消管理员" });
+        }
         return withWangkaTx(async (conn) => {
-          const [rows] = await conn.execute(`SELECT user_id FROM wangka_members WHERE user_id=? LIMIT 1`, [input.userId]);
-          if (!(rows as any[])[0]) throw new TRPCError({ code: "NOT_FOUND", message: "会员不存在" });
-          await conn.execute(`UPDATE wangka_members SET role=? WHERE user_id=?`, [input.role, input.userId]);
+          const [userRows] = await conn.execute(
+            `SELECT id, name, phone, role FROM users WHERE id=? LIMIT 1`,
+            [input.userId]
+          );
+          const user = (userRows as any[])[0];
+          if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用户不存在" });
+
+          const [memberRows] = await conn.execute(
+            `SELECT user_id, role FROM wangka_members WHERE user_id=? LIMIT 1`,
+            [input.userId]
+          );
+          const existing = (memberRows as any[])[0];
+          const eligible = await isWangkaEligibleUser(conn, input.userId);
+          if (!eligible && !existing) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "该用户当前不在旺咔版本范围内" });
+          }
+          if (String(user.role || "") === "super_admin" || (await isWangkaMerchant(input.userId, conn))) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "超级管理员或商家管理员身份不能在这里取消" });
+          }
+
+          await conn.execute(
+            `INSERT INTO wangka_members (user_id, role, tier, nickname, phone)
+             VALUES (?, ?, 'member', ?, ?)
+             ON DUPLICATE KEY UPDATE role=VALUES(role), nickname=VALUES(nickname), phone=VALUES(phone)`,
+            [
+              input.userId,
+              input.role,
+              String(user.name || "").slice(0, 80),
+              String(user.phone || "").slice(0, 30),
+            ]
+          );
           return { ok: true };
         });
       }),
@@ -1589,7 +2547,7 @@ export const wangkaRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        const products = await readCatalog();
+        const products = await readCatalog(conn);
         const product = findProduct(products, input.productKey);
         const sku = product ? findSku(product, input.skuId) : undefined;
         if (!product || !sku) throw new TRPCError({ code: "BAD_REQUEST", message: "商品或规格不存在" });
@@ -1646,7 +2604,7 @@ function parsePhotos(raw: unknown): string[] {
   if (!raw) return [];
   try {
     const value = typeof raw === "string" ? JSON.parse(raw) : raw;
-    return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 6) : [];
+    return Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 9) : [];
   } catch {
     return [];
   }

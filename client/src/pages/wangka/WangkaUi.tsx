@@ -135,6 +135,7 @@ export const inputStyle: React.CSSProperties = {
   width: "100%",
   minWidth: 0,
   maxWidth: "100%",
+  boxSizing: "border-box",
   height: 44,
   borderRadius: 14,
   border: `1px solid ${WK.line}`,

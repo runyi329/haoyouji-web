@@ -34,7 +34,6 @@ const MyOrders = lazy(() => import("./MyOrders"));
 const UnifiedAdmin = lazy(() => import("./UnifiedAdmin"));
 const ProductClassificationPreviewPage = lazy(() => import("./ProductClassificationPreviewPage"));
 const BenefitsAdmin = lazy(() => import("../../benefits/BenefitsAdmin"));
-const SupplierCenter = lazy(() => import("./SupplierCenter"));
 const MibanD13Workspace = lazy(() => import("./miban-architecture-d13-workspace"));
 const MibanD13PublicNotices = lazy(() => import("./miban-architecture-d13-public-notices"));
 const LogisticsSetup = lazy(() => import("./LogisticsSetup"));
@@ -58,6 +57,15 @@ const WangkaProductDetail = lazy(() => import("./WangkaSelection").then(module =
 const NutritionHub = lazy(() => import("./NutritionSelection").then(module => ({ default: module.NutritionHub })));
 const NutritionDetail = lazy(() => import("./NutritionSelection").then(module => ({ default: module.NutritionDetail })));
 const WangkaBatchOverview = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaBatchOverview })));
+
+/** 已上线省份精选频道：进入后是商品列表，不再落到省份调研或首批详情页。 */
+const MIBAN_PROVINCE_CHANNEL_SLUGS: readonly string[] = [
+  "xinjiang", "tibet", "heilongjiang", "beijing", "zhejiang", "yunnan", "hainan",
+  "fujian", "shaanxi", "guangdong", "tianjin", "hebei", "shanxi", "inner-mongolia",
+  "liaoning", "jilin", "shanghai", "jiangsu", "anhui", "jiangxi", "shandong", "henan",
+  "hubei", "hunan", "chongqing", "sichuan", "gansu", "qinghai", "ningxia", "taiwan",
+  "hong-kong", "macau",
+];
 
 const MibanD06RulesPage = lazy(() => import("./miban-architecture-d06-rules-page"));
 const BASE = "/p/proj_hzxm2t";
@@ -220,14 +228,14 @@ function MibanAppContent() {
             />
             <Route path={`${BASE}/limited/jianghai`} component={LimitedBrandProducts} />
             <Route path={`${BASE}/limited/provinces`} component={ProvinceSelection} />
-            <Route path={`${BASE}/limited/xinjiang`} component={LimitedBrandProducts} />
-            <Route path={`${BASE}/limited/tibet`} component={LimitedBrandProducts} />
-            <Route path={`${BASE}/limited/heilongjiang`} component={LimitedBrandProducts} />
+            {MIBAN_PROVINCE_CHANNEL_SLUGS.map(slug => (
+              <Route key={`channel-${slug}`} path={`${BASE}/limited/${slug}`} component={LimitedBrandProducts} />
+            ))}
             <Route path={`${BASE}/limited/:slug/feature`} component={ProvinceFeatureDetailPage} />
-            {MIBAN_PROVINCE_FIRST_BATCH_SLUGS.filter(slug => slug !== "xinjiang" && slug !== "heilongjiang").map(slug => (
+            {MIBAN_PROVINCE_FIRST_BATCH_SLUGS.filter(slug => !MIBAN_PROVINCE_CHANNEL_SLUGS.includes(slug)).map(slug => (
               <Route key={`batch-${slug}`} path={`${BASE}/limited/${slug}`} component={ProvinceFeaturePage} />
             ))}
-            {MIBAN_PROVINCE_ROUTE_SLUGS.filter(slug => slug !== "guizhou" && !MIBAN_PROVINCE_FIRST_BATCH_SLUGS.includes(slug)).map(slug => (
+            {MIBAN_PROVINCE_ROUTE_SLUGS.filter(slug => slug !== "guizhou" && !MIBAN_PROVINCE_FIRST_BATCH_SLUGS.includes(slug) && !MIBAN_PROVINCE_CHANNEL_SLUGS.includes(slug)).map(slug => (
               <Route key={slug} path={`${BASE}/limited/${slug}`} component={ProvinceSourcingPage} />
             ))}
             {mibanCountryCollections.map(collection => (
@@ -249,7 +257,6 @@ function MibanAppContent() {
             <Route path={`${BASE}/my-recipes`} component={MyRecipes} />
             <Route path={`${BASE}/my-orders`} component={MyOrders} />
             <Route path={`${BASE}/wallet`} component={MibanWallet} />
-            <Route path={`${BASE}/supplier`} component={SupplierCenter} />
             <Route path={`${BASE}/admin/logistics`} component={LogisticsSetup} />
             <Route path={`${BASE}/admin/panel`} component={UnifiedAdmin} />
             <Route path={`${BASE}/admin`} component={UnifiedAdmin} />

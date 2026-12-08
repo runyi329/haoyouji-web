@@ -46,6 +46,19 @@ describe("D07 isolated staged SDK/context/cookies/tRPC integration", () => {
     const native = await sdk.createSessionToken("1"); const source = req(native); await sdk.authenticateRequest(source); const support = await sdk.createSupportSessionToken(source, "2"); const claims = await sdk.verifySession(support); expect(claims).toMatchObject({ userId: "1", targetUserId: "2", mode: "support_readonly" });
     const ctx = await createContext({ req: req(support), res: {} as any }); expect(ctx.realUser?.id).toBe(1); expect(ctx.user?.id).toBe(2); expect(ctx.isViewingAs).toBe(true); expect(ctx.supportSession).toBe(true); expect(() => assertMibanExecutionIdentity(ctx)).toThrow();
   });
+  it("admin native login creates a true target identity instead of a read-only view-as session", async () => {
+    const targetNative = await sdk.createSessionToken("2");
+    const claims = await sdk.verifySession(targetNative);
+    expect(claims).toMatchObject({ userId: "2", mode: "native" });
+    const ctx = await createContext({ req: req(targetNative), res: {} as any });
+    expect(ctx.user?.id).toBe(2);
+    expect(ctx.realUser?.id).toBe(2);
+    expect(ctx.isViewingAs).toBe(false);
+    expect(ctx.supportSession).toBe(false);
+    expect(() => assertMibanExecutionIdentity(ctx)).not.toThrow();
+    const calls = router({ lookup: publicProcedure.query(() => true) }).createCaller(ctx);
+    await expect(calls.lookup()).resolves.toBe(true);
+  });
   it("real tRPC middleware blocks public mutations and unreviewed support queries", async () => {
     const native = await sdk.createSessionToken("1"); const source = req(native); await sdk.authenticateRequest(source); const support = await sdk.createSupportSessionToken(source, "2"); const ctx = await createContext({ req: req(support), res: {} as any });
     let writes = 0; const calls = router({ change: publicProcedure.mutation(() => { writes++; return true; }), lookup: publicProcedure.query(() => true), auth: router({ me: publicProcedure.query(({ ctx }) => ctx.user), logout: publicProcedure.mutation(() => true) }) }).createCaller(ctx);
