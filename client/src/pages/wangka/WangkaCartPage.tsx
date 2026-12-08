@@ -307,7 +307,28 @@ export function WangkaCheckoutPage() {
         <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[13px] font-bold" style={{ color: WK.ink }}>收货地址</span>
-            <span className="text-[10px]" style={{ color: WK.subtle }}>与米伴共用地址簿</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (addresses.isError) {
+                  void addresses.refetch();
+                  return;
+                }
+                setShowAddressBook(true);
+              }}
+              className="inline-flex items-center gap-0.5 text-[11px] font-semibold"
+              style={{ color: WK.primary }}
+              aria-label="更换收货地址"
+            >
+              {addresses.isLoading
+                ? "读取地址…"
+                : addresses.isError
+                  ? "重新读取"
+                  : addressList.length > 0
+                    ? `更换地址 · ${addressList.length} 个`
+                    : "添加地址"}
+              <ChevronRight size={13} />
+            </button>
           </div>
           <button
             type="button"
@@ -334,7 +355,10 @@ export function WangkaCheckoutPage() {
             ) : (
               <span className="flex-1 text-[12px]" style={{ color: WK.muted }}>还没有收货地址，点击添加</span>
             )}
-            <ChevronRight size={16} style={{ color: WK.subtle }} />
+            <span className="flex shrink-0 items-center gap-0.5 text-[10px] font-semibold" style={{ color: WK.primary }}>
+              {selectedAddress ? "更换" : "选择"}
+              <ChevronRight size={14} style={{ color: WK.subtle }} />
+            </span>
           </button>
           <div className="mt-3">
             <Field label="订单备注" hint="选填，例如希望的发货时间">
@@ -476,14 +500,28 @@ export function WangkaCheckoutPage() {
       {showAddressBook ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={() => setShowAddressBook(false)}>
           <div className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-4 pb-6" onClick={(event) => event.stopPropagation()}>
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-[15px] font-bold" style={{ color: WK.ink }}>选择收货地址</span>
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-[15px] font-bold" style={{ color: WK.ink }}>选择收货地址</span>
+                <p className="mt-0.5 text-[11px]" style={{ color: WK.muted }}>
+                  {addresses.isLoading
+                    ? "正在读取已保存地址…"
+                    : addresses.isError
+                      ? "地址读取失败，请点击下方重新加载"
+                      : addressList.length > 0
+                        ? `已保存 ${addressList.length} 个地址，点击即可用于本单`
+                        : "还没有保存的地址，请先新增"}
+                </p>
+              </div>
               <button type="button" onClick={() => setShowAddressBook(false)} className="grid h-8 w-8 place-items-center rounded-full" style={{ background: WK.canvas }} aria-label="关闭">
                 <X size={16} style={{ color: WK.muted }} />
               </button>
             </div>
             <AddressBook
               mode="select"
+              selectedId={selectedAddress?.id}
+              showSelectHeading={false}
+              showSelectHint={false}
               onSelect={(address: any) => {
                 setSelectedAddressId(String(address.id));
                 setShowAddressBook(false);

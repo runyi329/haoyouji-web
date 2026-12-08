@@ -10,6 +10,7 @@ import { provinces, getCities, getDistricts, withCurrentRegionOption } from "./r
 import { normalizeMibanReceiverPhone, getMibanReceiverPhoneError, formatMibanCheckoutError } from "../../../../shared/miban-shipping";
 
 import { validateD36Address } from "../../../../shared/miban-architecture-d36-address";
+import { canUseAddressForSelection } from "../../../../shared/miban-address-selection";
 
 const QUICK_LABELS = ["家", "公司", "父母家"];
 const LABEL_ICON: Record<string, string | null> = { "家": null, "公司": null, "父母家": null };
@@ -233,20 +234,22 @@ function AddressForm({ initial, onSave, onCancel, saving }: AddressFormProps) {
 }
 
 // ─── 地址卡片 ─────────────────────────────────────────────────────────────────
-function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, onSelect }: {
+function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, selected, onSelect }: {
   addr: any;
   onEdit?: () => void;
   onDelete?: () => void;
   onSetDefault?: () => void;
   selectable?: boolean;
+  selected?: boolean;
   onSelect?: (addr: any) => void;
 }) {
   const ContentTag = selectable ? "button" : "div";
   return (
-    <div className={`miban-architecture-d37 bg-white rounded-2xl p-4 shadow-sm border transition-all ${addr.is_default ? "border-orange-200" : "border-gray-100"}`}>
+    <div className={`miban-architecture-d37 bg-white rounded-2xl p-4 shadow-sm border transition-all ${selected ? "border-orange-400 ring-2 ring-orange-100" : addr.is_default ? "border-orange-200" : "border-gray-100"}`}>
       <ContentTag
         type={selectable ? "button" : undefined}
         onClick={selectable ? () => onSelect?.(addr) : undefined}
+        aria-pressed={selectable ? Boolean(selected) : undefined}
         className={`flex w-full items-start justify-between gap-3 text-left ${selectable ? "cursor-pointer active:scale-[0.99]" : ""}`}
       >
         <div className="flex-1 min-w-0">
@@ -268,7 +271,13 @@ function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, onSelec
             {addr.province}{addr.city !== addr.province ? addr.city : ""}{addr.district} {addr.detail}
           </p>
         </div>
-        {selectable && <ChevronRight aria-hidden="true" className="w-4 h-4 text-gray-300 flex-shrink-0 mt-1" />}
+        {selectable && (selected ? (
+          <span className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full bg-orange-500 px-2 py-1 text-[10px] font-semibold text-white">
+            <Check className="w-3 h-3" strokeWidth={3} /> 当前使用
+          </span>
+        ) : (
+          <ChevronRight aria-hidden="true" className="w-4 h-4 text-gray-300 flex-shrink-0 mt-1" />
+        ))}
       </ContentTag>
 
       {selectable && (
@@ -312,9 +321,15 @@ function AddressCard({ addr, onEdit, onDelete, onSetDefault, selectable, onSelec
 // mode: "manage" = 我的页面管理模式; "select" = 下单时选择模式
 export default function AddressBook({
   mode = "manage",
+  selectedId,
+  showSelectHeading = true,
+  showSelectHint = true,
   onSelect,
 }: {
   mode?: "manage" | "select";
+  selectedId?: string | number;
+  showSelectHeading?: boolean;
+  showSelectHint?: boolean;
   onSelect?: (addr: any) => void;
 }) {
   const utils = mtrpc.useUtils();
@@ -351,14 +366,19 @@ export default function AddressBook({
   );
 
   const list = addresses ?? [];
+  const canSelect = canUseAddressForSelection(addressState);
+  const canRenderList = mode === "select" ? canSelect : addressState.canUseForAction;
 
   return (
     <div className="miban-architecture-d37 space-y-3">
       <D37LiveStatus>{announcement}</D37LiveStatus>
       <D35ReadStatus query={addressQuery} label="地址列表" empty={addresses?.length === 0} />
       {/* 选择模式标题 */}
-      {mode === "select" && (
-        <p className="text-[13px] font-semibold text-black mb-1">选择收货地址</p>
+      {mode === "select" && (showSelectHeading || showSelectHint) && (
+        <div className="mb-1">
+          {showSelectHeading && <p className="text-[13px] font-semibold text-black">选择收货地址</p>}
+          {showSelectHint && <p className="mt-0.5 text-[11px] text-gray-400">点击地址即可用于本单</p>}
+        </div>
       )}
 
       {/* 地址列表 */}
@@ -369,7 +389,7 @@ export default function AddressBook({
         </div>
       )}
 
-      {addressState.canUseForAction && list.map((addr: any) => (
+      {canRenderList && list.map((addr: any) => (
         <div key={addr.id}>
           {editAddr?.id === addr.id ? (
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-orange-200">
@@ -384,8 +404,9 @@ export default function AddressBook({
           ) : (
             <AddressCard
               addr={addr}
-              selectable={mode === "select" && addressState.canUseForAction}
-              onSelect={addressState.canUseForAction ? onSelect : undefined}
+              selectable={mode === "select" && canSelect}
+              selected={String(addr.id) === String(selectedId ?? "")}
+              onSelect={canSelect ? onSelect : undefined}
               onEdit={() => setEditAddr(addr)}
               onDelete={() => {
                 if (confirm(addr.is_default === 1 ? "确认删除默认地址？删除后不会自动替换，请在下次付款前重新选择并确认收货地址。" : "确认删除这个地址？")) deleteMut.mutate({ id: String(addr.id) });

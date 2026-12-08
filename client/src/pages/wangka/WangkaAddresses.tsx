@@ -14,7 +14,7 @@ export function WangkaAddressesPage() {
       <TopBar title="收货地址" back={() => navigate(wkPath("/me"))} />
       <main className="px-4 pt-3">
         <div className="mb-3 rounded-2xl px-4 py-3 text-[11px] leading-5" style={{ background: WK.accentSoft, color: "#2F776B" }}>
-          地址簿与米伴商城共用，在这里新增、编辑或设为默认地址后，下单时会自动带入。
+          在这里新增、编辑或设为默认地址后，下单时会自动带入。
         </div>
         <AddressBook mode="manage" />
       </main>
