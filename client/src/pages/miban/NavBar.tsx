@@ -124,7 +124,12 @@ function LogoWithVersionSwitch() {
     | { versionKey?: string; switchableVersionKeys?: string[] }
     | undefined;
 
-  const openSet = new Set<string>(version?.switchableVersionKeys || []);
+  const isSuperAdmin = (user as any)?.role === "super_admin";
+  const openSet = new Set<string>(
+    isSuperAdmin && versions?.length
+      ? versions.map((v: any) => v.versionKey as string)
+      : version?.switchableVersionKeys || []
+  );
   if (version?.versionKey) openSet.add(version.versionKey);
   openSet.add("proj_hzxm2t");
 
@@ -174,7 +179,7 @@ function LogoWithVersionSwitch() {
       {open && options.length > 0 && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-full z-50 mt-2 w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_16px_40px_rgba(0,0,0,0.12)]">
+          <div className="absolute left-0 top-full z-50 mt-2 max-h-[70vh] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-gray-100 bg-white shadow-[0_16px_40px_rgba(0,0,0,0.12)]">
             <div className="flex items-center gap-1 border-b border-gray-50 px-3.5 py-2.5 text-[10px] font-medium text-gray-400">
               <ChevronsUpDown size={11} />
               切换版本

@@ -7,9 +7,10 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useState, useRef, useEffect } from "react";
 import SplashScreen from "@/components/SplashScreen";
+import { VersionIcon } from "@/components/VersionIcon";
 import { useMerchantOG } from "@/hooks/useMerchantOG";
 import {
-  Sparkles, MapPin, Clock, Train, Car, ChevronRight, Brain, ExternalLink, Loader2, Heart, Gift, User, LogOut, Share2, BarChart3, WashingMachine
+  Sparkles, MapPin, Clock, Train, Car, ChevronRight, Brain, ExternalLink, Loader2, Heart, Gift, User, LogOut, Share2, BarChart3, WashingMachine, Check, ChevronsUpDown
 } from "lucide-react";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
 
@@ -67,12 +68,20 @@ export default function BeautyHome() {
     refetchOnWindowFocus: false,
   });
   const versionInfo = (user as any)?.version as { versionKey?: string; switchableVersionKeys?: string[] } | undefined;
-  const switchableKeys = new Set<string>(versionInfo?.switchableVersionKeys || []);
+  const isSuperAdmin = (user as any)?.role === 'super_admin';
+  const switchableKeys = new Set<string>(
+    isSuperAdmin && versions?.length
+      ? versions.map((v: any) => v.versionKey)
+      : versionInfo?.switchableVersionKeys || []
+  );
   if (versionInfo?.versionKey) switchableKeys.add(versionInfo.versionKey);
+  switchableKeys.add('shebei');
   // 可切换到的其他版本（排除当前 shebei）
   const switchableVersions = (versions || []).filter(
     (v: any) => switchableKeys.has(v.versionKey) && v.versionKey !== 'shebei'
   );
+  const currentVersionName =
+    (versions || []).find((v: any) => v.versionKey === 'shebei')?.name || '奢贝版';
 
   // 点击外部关闭版本切换菜单
   useEffect(() => {
@@ -177,8 +186,8 @@ export default function BeautyHome() {
         />
       )}
       {/* 顶部 Banner */}
-      <div className="relative bg-gradient-to-br from-rose-400 via-pink-400 to-rose-300 text-white overflow-hidden">
-        <div className="absolute inset-0 opacity-10">
+      <div className="relative bg-gradient-to-br from-rose-400 via-pink-400 to-rose-300 text-white">
+        <div className="absolute inset-0 overflow-hidden opacity-10">
           <div className="absolute top-4 right-8 w-24 h-24 rounded-full bg-white" />
           <div className="absolute bottom-2 left-4 w-16 h-16 rounded-full bg-white" />
         </div>
@@ -189,29 +198,33 @@ export default function BeautyHome() {
               <div className="relative" ref={switchMenuRef}>
                 <button
                   onClick={() => switchableVersions.length > 0 && setSwitchMenuOpen(o => !o)}
-                  className="flex items-center gap-1 active:opacity-70 transition-opacity"
+                  className="flex items-center gap-2 active:opacity-70 transition-opacity"
                 >
-                  <h1 className="text-2xl font-bold tracking-wide">{STORE_INFO.name}</h1>
+                  <VersionIcon versionKey="shebei" name={currentVersionName} size={28} />
+                  <h1 className="text-xl font-bold tracking-wide">{STORE_INFO.name}</h1>
 
                 </button>
                 <p className="text-white/70 text-xs mt-1 tracking-widest">{STORE_INFO.subtitle}</p>
                 {/* 版本切换下拉菜单 */}
                 {switchMenuOpen && switchableVersions.length > 0 && (
-                  <div className="absolute top-full left-0 mt-2 z-50 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden min-w-[180px]">
-                    <div className="px-4 py-2 text-xs text-gray-400 border-b border-gray-50 flex items-center gap-1.5">
-                      <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/icons/doraemon-icon.png" alt="" className="w-4 h-4 rounded-full object-cover" />
-                      任意门
+                  <div className="absolute left-0 top-full z-50 mt-2 max-h-[70vh] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-gray-100 bg-white shadow-[0_16px_40px_rgba(0,0,0,0.12)]">
+                    <div className="flex items-center gap-1 border-b border-gray-50 px-3.5 py-2.5 text-[10px] font-medium text-gray-400">
+                      <ChevronsUpDown size={11} />
+                      切换版本
+                    </div>
+                    <div className="flex w-full items-center gap-2.5 bg-rose-50/60 px-3.5 py-2.5 text-left text-[12px] font-semibold text-rose-600">
+                      <VersionIcon versionKey="shebei" name={currentVersionName} size={24} />
+                      <span className="min-w-0 flex-1 truncate">{currentVersionName}</span>
+                      <Check size={14} className="shrink-0" />
                     </div>
                     {switchableVersions.map((v: any) => (
                       <button
                         key={v.versionKey}
                         onClick={() => handleSwitchVersion(v)}
-                        className="w-full flex items-center gap-3 px-4 py-3 hover:bg-rose-50 transition-colors text-gray-800 text-sm"
+                        className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[12px] font-medium text-gray-700 transition-colors hover:bg-rose-50"
                       >
-                        <span className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center text-xs font-bold text-gray-500">
-                          {v.name?.charAt(0) || '?'}
-                        </span>
-                        <span>{v.name}</span>
+                        <VersionIcon versionKey={v.versionKey} name={v.name} size={24} />
+                        <span className="min-w-0 flex-1 truncate">{v.name}</span>
                       </button>
                     ))}
                   </div>

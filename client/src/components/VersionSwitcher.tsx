@@ -58,11 +58,14 @@ export default function VersionSwitcher({
   // 而非归属版本 versionKey，以免在牙伴页面却把当前判成脉动、图标与可切项相反。
   const currentKey = currentVersionKey || (location.startsWith("/yaban") ? "yaban" : "maidong");
 
-  // 可切换范围：开放版本集合（switchableVersionKeys）；再并入归属版本与当前所在版本。
-  // 新模型下后端仅在开放集合非空时下发具体列表，不再有“为空=全部”的隐含语义。
-  const scopeKeys = version.switchableVersionKeys || [];
-  // 开放集合本身（并入归属版本），这才是“到底给了几个版本”；是否出现切换器仅看它
-  const openSet = new Set<string>(scopeKeys);
+  // 超级管理员与旺咔切换器口径一致：始终可见全部版本；
+  // 普通用户仍按所属版本配置的开放范围展示。
+  const isSuperAdmin = (user as any)?.role === "super_admin";
+  const openSet = new Set<string>(
+    isSuperAdmin && versions?.length
+      ? versions.map((v: any) => v.versionKey as string)
+      : version.switchableVersionKeys || []
+  );
   if (version.versionKey) openSet.add(version.versionKey);
   // 开放不足 2 个：固定在单一版本，不展示切换器
   if (openSet.size < 2) return null;
@@ -93,7 +96,7 @@ export default function VersionSwitcher({
 
   // 下拉菜单（两种模式共用）
   const Dropdown = (
-    <div className={`absolute ${menuAlign === "left" ? "left-0" : "right-0"} z-50 mt-2 w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xl`}>
+    <div className={`absolute ${menuAlign === "left" ? "left-0" : "right-0"} z-50 mt-2 max-h-[70vh] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-gray-100 bg-white shadow-xl`}>
       <div className="flex items-center gap-1 border-b border-gray-50 px-3.5 py-2.5 text-[10px] font-medium text-gray-400">
         <ChevronsUpDown size={11} />
         切换版本
