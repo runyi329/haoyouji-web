@@ -58,6 +58,7 @@ const ORDER_STATUS = {
   pending_payment: "待付款",
   proof_submitted: "待确认收款",
   paid: "待发货",
+  refund_requested: "退款申请中",
   shipped: "已发货",
   completed: "已完成",
   cancelled: "已取消",
@@ -359,6 +360,12 @@ async function ensureWangkaSchema(): Promise<void> {
       await ensureOrderColumn("invoice_type", "invoice_type VARCHAR(16) NULL AFTER buyer_note");
       await ensureOrderColumn("invoice_title", "invoice_title VARCHAR(200) NULL AFTER invoice_type");
       await ensureOrderColumn("invoice_tax_no", "invoice_tax_no VARCHAR(100) NULL AFTER invoice_title");
+      await ensureOrderColumn("refund_reason", "refund_reason VARCHAR(500) NULL AFTER payment_note");
+      await ensureOrderColumn("refund_requested_at", "refund_requested_at DATETIME NULL AFTER refund_reason");
+      await ensureOrderColumn("refund_previous_status", "refund_previous_status VARCHAR(24) NULL AFTER refund_requested_at");
+      await ensureOrderColumn("refund_handled_at", "refund_handled_at DATETIME NULL AFTER refund_previous_status");
+      await ensureOrderColumn("refund_handled_by", "refund_handled_by INT NULL AFTER refund_handled_at");
+      await ensureOrderColumn("refund_admin_note", "refund_admin_note VARCHAR(500) NULL AFTER refund_handled_by");
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_order_items (
         id INT NOT NULL AUTO_INCREMENT,
         order_id INT NOT NULL,
@@ -810,6 +817,11 @@ function mapOrderRow(row: any) {
     paymentNote: row.payment_note || "",
     hasPaymentProof: Boolean(row.payment_proof_key),
     trackingNo: row.tracking_no || "",
+    refundReason: row.refund_reason || "",
+    refundRequestedAt: row.refund_requested_at || null,
+    refundPreviousStatus: row.refund_previous_status || "",
+    refundHandledAt: row.refund_handled_at || null,
+    refundAdminNote: row.refund_admin_note || "",
     createdAt: row.created_at,
     paidAt: row.paid_at,
     shippedAt: row.shipped_at,
@@ -858,6 +870,36 @@ async function readOrderDetail(conn: DbConn, orderId: number) {
 async function attachWalletPayments(conn: DbConn, orders: any[]) {
   const walletPayments = await readWangkaOrderWalletPayments(orders.map((order) => order.id), conn);
   return orders.map((order) => ({ ...order, walletPayments: walletPayments.get(order.id) || [] }));
+}
+
+async function refundWangkaPaidOrder(conn: DbConn, order: any, actorUserId: number, note: string) {
+  const orderId = toInt(order.id);
+  const walletPayments = await readWangkaOrderWalletPayments([orderId], conn);
+  let refunded = false;
+  if (walletPayments.get(orderId)?.length) {
+    await refundWangkaWalletPayment({
+      transaction: conn,
+      order: { id: orderId, userId: toInt(order.user_id), orderNo: String(order.order_no) },
+      actorUserId,
+    });
+    refunded = true;
+  }
+  if (toInt(order.stock_deducted) === 1) {
+    const items = await readOrderItems(conn, [orderId]);
+    for (const item of items.get(orderId) || []) {
+      await adjustStock(conn, {
+        productKey: item.productKey,
+        skuId: item.skuId,
+        delta: item.qty,
+        eventType: "wangka_refund",
+        operatorUserId: actorUserId,
+        note,
+        orderId,
+      });
+    }
+  }
+  await conn.execute(`UPDATE wangka_orders SET status='cancelled', stock_deducted=0 WHERE id=?`, [orderId]);
+  return { refunded };
 }
 
 // ─── 路由 ─────────────────────────────────────────────────────────
@@ -1097,34 +1139,35 @@ export const wangkaRouter = router({
           await conn.execute(`UPDATE wangka_orders SET status='cancelled' WHERE id=?`, [input.id]);
           return { ok: true, refunded: false };
         }
-        if (status !== "paid") {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "只有待付款或待发货订单可以取消" });
+        if (status === "paid" || status === "refund_requested") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "请在「我的订单」中申请退款，由商家审核处理" });
         }
-        const walletPayments = await readWangkaOrderWalletPayments([input.id], conn);
-        if (!walletPayments.get(input.id)?.length) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "该订单不是余额支付，请联系客服处理退款" });
-        }
-        const items = await readOrderItems(conn, [input.id]);
-        await refundWangkaWalletPayment({
-          transaction: conn,
-          order: { id: input.id, userId, orderNo: String(order.order_no) },
-          actorUserId: userId,
-        });
-        for (const item of items.get(input.id) || []) {
-          await adjustStock(conn, {
-            productKey: item.productKey,
-            skuId: item.skuId,
-            delta: item.qty,
-            eventType: "wangka_refund",
-            operatorUserId: userId,
-            note: `旺咔订单 ${order.order_no} 取消退款回补库存`,
-            orderId: input.id,
-          });
-        }
-        await conn.execute(`UPDATE wangka_orders SET status='cancelled', stock_deducted=0 WHERE id=?`, [input.id]);
-        return { ok: true, refunded: true };
+        throw new TRPCError({ code: "BAD_REQUEST", message: "当前订单状态不能取消" });
       });
     }),
+
+    requestRefund: protectedProcedure
+      .input(z.object({ id: z.number().int().positive(), reason: z.string().trim().min(2).max(300) }))
+      .mutation(async ({ ctx, input }) => {
+        const userId = actorId(ctx);
+        return withWangkaTx(async (conn) => {
+          const [rows] = await conn.execute(`SELECT * FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
+          const order = (rows as any[])[0];
+          if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+          if (toInt(order.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权操作该订单" });
+          if (String(order.status) !== "paid") {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "只有待发货订单可以申请退款" });
+          }
+          await conn.execute(
+            `UPDATE wangka_orders
+             SET status='refund_requested', refund_reason=?, refund_requested_at=NOW(),
+                 refund_previous_status='paid', refund_handled_at=NULL, refund_handled_by=NULL, refund_admin_note=NULL
+             WHERE id=?`,
+            [input.reason, input.id]
+          );
+          return { ok: true, status: "refund_requested" };
+        });
+      }),
 
     submitProof: protectedProcedure
       .input(
@@ -1934,6 +1977,7 @@ export const wangkaRouter = router({
           pendingPayment: counts.pending_payment || 0,
           proofSubmitted: counts.proof_submitted || 0,
           paid: counts.paid || 0,
+          refundRequested: counts.refund_requested || 0,
           shipped: counts.shipped || 0,
           completed: counts.completed || 0,
           cancelled: counts.cancelled || 0,
@@ -2376,6 +2420,49 @@ export const wangkaRouter = router({
         return { ok: true };
       });
     }),
+
+    resolveRefund: wangkaAdminProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          approve: z.boolean(),
+          note: z.string().trim().max(500).optional().default(""),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return withWangkaTx(async (conn) => {
+          const [rows] = await conn.execute(`SELECT * FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
+          const order = (rows as any[])[0];
+          if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+          if (String(order.status) !== "refund_requested") {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "该订单没有待处理的退款申请" });
+          }
+          const actorUserId = actorId(ctx);
+          if (!input.approve) {
+            const restoreStatus = String(order.refund_previous_status || "paid");
+            await conn.execute(
+              `UPDATE wangka_orders
+               SET status=?, refund_handled_at=NOW(), refund_handled_by=?, refund_admin_note=?
+               WHERE id=?`,
+              [restoreStatus, actorUserId, input.note || null, input.id]
+            );
+            return { ok: true, rejected: true, refunded: false };
+          }
+          const result = await refundWangkaPaidOrder(
+            conn,
+            order,
+            actorUserId,
+            `旺咔订单 ${order.order_no} 退款申请通过，回补库存`
+          );
+          await conn.execute(
+            `UPDATE wangka_orders
+             SET refund_handled_at=NOW(), refund_handled_by=?, refund_admin_note=?
+             WHERE id=?`,
+            [actorUserId, input.note || null, input.id]
+          );
+          return { ok: true, rejected: false, refunded: result.refunded };
+        });
+      }),
 
     movements: wangkaAdminProcedure.query(async () => {
       return withWangkaConn(async (conn) => {

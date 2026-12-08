@@ -30,6 +30,7 @@ const WANGKA_NORMALIZED_STATUS: Record<string, string> = {
   pending_payment: "pending",
   proof_submitted: "confirmed",
   paid: "confirmed",
+  refund_requested: "confirmed",
   shipped: "shipped",
   completed: "delivered",
   cancelled: "cancelled",
@@ -357,6 +358,7 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
       s.id, 'wangka', NEW.id, NEW.user_id,
       CASE NEW.status
         WHEN 'pending_payment' THEN 'pending' WHEN 'proof_submitted' THEN 'confirmed' WHEN 'paid' THEN 'confirmed'
+        WHEN 'refund_requested' THEN 'confirmed'
         WHEN 'shipped' THEN 'shipped' WHEN 'completed' THEN 'delivered' WHEN 'cancelled' THEN 'cancelled'
         ELSE 'pending' END,
       NEW.status, NEW.total_cny, 0, JSON_ARRAY(), JSON_ARRAY(),
@@ -515,6 +517,7 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
     UPDATE commerce_orders SET
       status = CASE NEW.status
         WHEN 'pending_payment' THEN 'pending' WHEN 'proof_submitted' THEN 'confirmed' WHEN 'paid' THEN 'confirmed'
+        WHEN 'refund_requested' THEN 'confirmed'
         WHEN 'shipped' THEN 'shipped' WHEN 'completed' THEN 'delivered' WHEN 'cancelled' THEN 'cancelled'
         ELSE status END,
       source_status = NEW.status,

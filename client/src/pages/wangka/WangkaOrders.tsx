@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { Check, Copy, ImagePlus, Loader2, MapPin, Phone, Truck, User } from "lucide-react";
+import { Check, Copy, ImagePlus, Loader2, MapPin, Phone, RotateCcw, Truck, User } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { BottomNav, Button, EmptyState, Loading, PageShell, TopBar } from "./WangkaUi";
 import { compressPetImage, formatDate, money, ORDER_STATUS_META, WK, wkPath } from "./wangka-theme";
 import { WangkaOrderSuccessNotice } from "./WangkaOrderSuccessNotice";
+import { WangkaRefundSheet } from "./WangkaRefundSheet";
 import { getMibanOrderWalletPaymentSummary } from "../../../../shared/miban-wallet-payment";
 
 const STATUS_TABS = [
@@ -13,6 +14,7 @@ const STATUS_TABS = [
   { key: "pending_payment", label: "待付款" },
   { key: "proof_submitted", label: "待确认" },
   { key: "paid", label: "待发货" },
+  { key: "refund_requested", label: "退款" },
   { key: "shipped", label: "已发货" },
   { key: "completed", label: "已完成" },
 ];
@@ -28,9 +30,26 @@ function StatusPill({ status }: { status: string }) {
 
 export function WangkaOrdersPage() {
   const [, navigate] = useLocation();
+  const utils = trpc.useUtils();
   const [status, setStatus] = useState("all");
+  const [refundOrder, setRefundOrder] = useState<any | null>(null);
   const orders = trpc.wangka.orders.my.useQuery(undefined, { retry: 1, refetchOnWindowFocus: true });
   const list = (orders.data || []).filter((order) => status === "all" || order.status === status);
+  const cancel = trpc.wangka.orders.cancel.useMutation({
+    onSuccess: () => {
+      toast.success("订单已取消");
+      utils.wangka.orders.my.invalidate();
+    },
+    onError: (error) => toast.error(error.message || "取消失败"),
+  });
+  const requestRefund = trpc.wangka.orders.requestRefund.useMutation({
+    onSuccess: () => {
+      toast.success("退款申请已提交，等待商家处理");
+      setRefundOrder(null);
+      utils.wangka.orders.my.invalidate();
+    },
+    onError: (error) => toast.error(error.message || "退款申请提交失败"),
+  });
 
   return (
     <PageShell className="pb-[86px]">
@@ -59,11 +78,19 @@ export function WangkaOrdersPage() {
           <EmptyState title="还没有订单" description="去商城挑一罐旺咔主食罐，给毛孩子准备一餐。" action={<Button onClick={() => navigate(wkPath())}>去逛逛</Button>} />
         ) : (
           list.map((order) => (
-            <button
+            <div
               key={order.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => navigate(wkPath(`/orders/${order.id}`))}
-              className="w-full rounded-[22px] p-4 text-left active:scale-[0.99]"
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  navigate(wkPath(`/orders/${order.id}`));
+                }
+              }}
+              className="w-full cursor-pointer rounded-[22px] p-4 text-left active:scale-[0.99]"
               style={{ background: WK.paper }}
             >
               <div className="flex items-center justify-between">
@@ -82,10 +109,53 @@ export function WangkaOrdersPage() {
                   <div className="text-[16px] font-black" style={{ color: WK.primary }}>{money(order.totalCny)}</div>
                 </div>
               </div>
-            </button>
+              {order.status === "paid" ? (
+                <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3" style={{ borderColor: WK.line }}>
+                  <span className="text-[10px]" style={{ color: WK.subtle }}>发货前可申请退款，由商家审核</span>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setRefundOrder(order);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold"
+                    style={{ background: WK.warningSoft, color: WK.warning }}
+                  >
+                    <RotateCcw size={12} /> 申请退款
+                  </button>
+                </div>
+              ) : order.status === "pending_payment" ? (
+                <div className="mt-3 flex justify-end border-t pt-3" style={{ borderColor: WK.line }}>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (window.confirm("确定取消这笔未付款订单吗？")) cancel.mutate({ id: order.id });
+                    }}
+                    className="rounded-full px-3 py-1.5 text-[11px] font-semibold"
+                    style={{ background: WK.canvas, color: WK.muted }}
+                  >
+                    取消订单
+                  </button>
+                </div>
+              ) : order.status === "refund_requested" ? (
+                <div className="mt-3 border-t pt-3 text-[10px]" style={{ borderColor: WK.line, color: WK.warning }}>
+                  退款申请处理中，请耐心等待商家审核
+                </div>
+              ) : null}
+            </div>
           ))
         )}
       </main>
+      {refundOrder ? (
+        <WangkaRefundSheet
+          orderNo={refundOrder.orderNo}
+          totalCny={refundOrder.totalCny}
+          submitting={requestRefund.isPending}
+          onClose={() => setRefundOrder(null)}
+          onSubmit={(reason) => requestRefund.mutate({ id: refundOrder.id, reason })}
+        />
+      ) : null}
       <BottomNav active="orders" />
     </PageShell>
   );
@@ -111,15 +181,6 @@ export function WangkaOrderDetailPage({ orderId, justSubmitted = false }: { orde
       toast.error(error.message || "上传失败");
       setUploading(false);
     },
-  });
-
-  const cancel = trpc.wangka.orders.cancel.useMutation({
-    onSuccess: (data: any) => {
-      toast.success(data?.refunded ? "订单已取消，款项已退回旺咔钱包" : "订单已取消");
-      utils.wangka.orders.detail.invalidate({ id: orderId });
-      utils.wangka.orders.my.invalidate();
-    },
-    onError: (error) => toast.error(error.message || "取消失败"),
   });
 
   const chooseProof = async (file: File | undefined) => {
@@ -156,6 +217,21 @@ export function WangkaOrderDetailPage({ orderId, justSubmitted = false }: { orde
               paid={Boolean(order.paidAt)}
               walletSummary={walletSummary}
             />
+          ) : null}
+          {order.status === "refund_requested" ? (
+            <div className="rounded-[22px] p-4" style={{ background: WK.warningSoft, border: `1px solid ${WK.warning}33` }}>
+              <div className="flex items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white" style={{ background: WK.warning }}>
+                  <RotateCcw size={20} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[15px] font-black" style={{ color: WK.ink }}>退款申请已提交</h2>
+                  <p className="mt-1 text-[11px] leading-5" style={{ color: WK.text }}>商家正在审核，处理前订单不会发货，请耐心等待。</p>
+                  {order.refundReason ? <p className="mt-1 text-[10px] leading-5" style={{ color: WK.muted }}>申请原因：{order.refundReason}</p> : null}
+                  {order.refundRequestedAt ? <p className="mt-0.5 text-[10px]" style={{ color: WK.subtle }}>申请时间：{formatDate(order.refundRequestedAt, true)}</p> : null}
+                </div>
+              </div>
+            </div>
           ) : null}
           <div className="rounded-[22px] p-4" style={{ background: WK.ink }}>
             <div className="flex items-center justify-between">
@@ -283,23 +359,6 @@ export function WangkaOrderDetailPage({ orderId, justSubmitted = false }: { orde
               {order.completedAt ? <div>已完成 · {formatDate(order.completedAt, true)}</div> : null}
             </div>
           </div>
-
-          {order.status === "pending_payment" ? (
-            <Button kind="danger" onClick={() => cancel.mutate({ id: orderId })} loading={cancel.isPending} className="w-full">
-              取消订单
-            </Button>
-          ) : order.status === "paid" && walletSummary ? (
-            <Button
-              kind="danger"
-              onClick={() => {
-                if (window.confirm("取消后订单金额将原路退回旺咔钱包，确定取消吗？")) cancel.mutate({ id: orderId });
-              }}
-              loading={cancel.isPending}
-              className="w-full"
-            >
-              取消订单并退款
-            </Button>
-          ) : null}
 
           <button type="button" onClick={() => navigate(wkPath())} className="w-full py-2 text-center text-[12px]" style={{ color: WK.muted }}>
             继续逛逛

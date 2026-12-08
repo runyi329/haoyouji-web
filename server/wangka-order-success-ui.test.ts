@@ -39,6 +39,7 @@ describe("Wangka order submission feedback", () => {
   it("wires the submitted marker from checkout to the top of order detail", () => {
     const checkout = source("../client/src/pages/wangka/WangkaCartPage.tsx");
     expect(checkout).toContain("?submitted=1");
+    expect(checkout).not.toContain("toast.success");
 
     const app = source("../client/src/pages/wangka/WangkaApp.tsx");
     expect(app).toContain('import { useLocation, useSearch } from "wouter"');

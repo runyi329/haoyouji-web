@@ -16,6 +16,7 @@ import {
   Plus,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Save,
   ScanLine,
   Settings2,
@@ -49,6 +50,7 @@ const ORDER_FILTERS = [
   { key: "pending_payment", label: "待付款" },
   { key: "proof_submitted", label: "待确认收款" },
   { key: "paid", label: "待发货" },
+  { key: "refund_requested", label: "退款申请" },
   { key: "shipped", label: "已发货" },
   { key: "completed", label: "已完成" },
   { key: "cancelled", label: "已取消" },
@@ -832,9 +834,10 @@ function OrdersTab({ initialOrderId }: { initialOrderId?: number | null }) {
 
   return (
     <div className="space-y-3">
-      <StatStrip loading={summary.isLoading} items={[
+      <StatStrip loading={summary.isLoading} columns={4} items={[
         { label: "待确认收款", value: summary.data?.proofSubmitted ?? 0, color: WK.blue },
         { label: "待发货", value: summary.data?.paid ?? 0, color: WK.primary },
+        { label: "退款申请", value: summary.data?.refundRequested ?? 0, color: WK.warning },
         { label: "已发货", value: summary.data?.shipped ?? 0, color: WK.accent },
       ]} />
       <div className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ background: WK.paper }}>
@@ -906,6 +909,7 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
   const utils = trpc.useUtils();
   const detail = trpc.wangka.admin.orderDetail.useQuery({ id }, { retry: 1 });
   const [trackingNo, setTrackingNo] = useState("");
+  const [refundNote, setRefundNote] = useState("");
   const order: any = detail.data;
   const meta = order ? ORDER_STATUS_META[order.status] : null;
   const walletSummary = order ? getMibanOrderWalletPaymentSummary(order) : null;
@@ -925,6 +929,14 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
   const complete = trpc.wangka.admin.complete.useMutation({
     onSuccess: () => { toast.success("订单已完成"); refresh(); },
     onError: (error) => toast.error(error.message || "操作失败"),
+  });
+  const resolveRefund = trpc.wangka.admin.resolveRefund.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(data?.rejected ? "已驳回退款申请" : data?.refunded ? "已同意退款，款项已退回旺咔钱包" : "订单已取消，请线下完成退款");
+      setRefundNote("");
+      refresh();
+    },
+    onError: (error) => toast.error(error.message || "退款审核失败"),
   });
 
   return (
@@ -1008,6 +1020,46 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
             {order.trackingNo ? (
               <div className="rounded-2xl border p-3 text-[11px]" style={{ borderColor: WK.line, color: WK.text }}>
                 <Truck size={13} className="mr-1 inline" /> 物流单号：{order.trackingNo}
+              </div>
+            ) : null}
+            {order.status === "refund_requested" ? (
+              <div className="rounded-2xl p-3" style={{ background: WK.warningSoft, border: `1px solid ${WK.warning}33` }}>
+                <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: WK.warning }}>
+                  <RotateCcw size={14} /> 退款申请
+                </div>
+                <div className="mt-1.5 text-[11px] leading-5" style={{ color: WK.text }}>原因：{order.refundReason || "未填写"}</div>
+                <div className="text-[10px]" style={{ color: WK.muted }}>申请时间：{formatDate(order.refundRequestedAt, true)}</div>
+                <textarea
+                  value={refundNote}
+                  onChange={(event) => setRefundNote(event.target.value)}
+                  placeholder="处理备注（选填）"
+                  maxLength={200}
+                  rows={2}
+                  className="mt-2 w-full resize-none rounded-xl px-3 py-2 text-[11px] outline-none"
+                  style={{ border: `1px solid ${WK.line}`, color: WK.ink, background: "#FFFFFF" }}
+                />
+                <div className="mt-2 flex gap-2">
+                  <Button
+                    kind="quiet"
+                    className="flex-1"
+                    loading={resolveRefund.isPending}
+                    onClick={() => resolveRefund.mutate({ id, approve: false, note: refundNote.trim() })}
+                  >
+                    驳回申请
+                  </Button>
+                  <Button
+                    className="flex-1"
+                    loading={resolveRefund.isPending}
+                    onClick={() => {
+                      if (window.confirm("同意退款后订单将取消，旺咔钱包支付的款项会原路退回。确定同意吗？")) {
+                        resolveRefund.mutate({ id, approve: true, note: refundNote.trim() });
+                      }
+                    }}
+                  >
+                    同意退款
+                  </Button>
+                </div>
+                <p className="mt-1.5 text-[9px] leading-4" style={{ color: WK.subtle }}>非旺咔钱包支付的订单，同意后需线下完成退款。</p>
               </div>
             ) : null}
             <div className="space-y-2 pt-1">

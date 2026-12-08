@@ -198,7 +198,6 @@ export function WangkaCheckoutPage() {
         rememberInvoice.mutate(request);
       }
       cart.clear();
-      toast.success(data.paid ? "支付成功，已从旺咔钱包扣款" : "订单已提交");
       navigate(wkPath(`/orders/${data.id}?submitted=1`));
     },
     onError: (error) => toast.error(error.message || "下单失败"),
