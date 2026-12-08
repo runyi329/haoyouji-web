@@ -5,6 +5,8 @@
  * 没有品牌图的版本使用统一尺寸、统一粉色底的名称首字圆形徽标，
  * 避免出现灰色通用箭头或大小不一的占位图。
  */
+import { useState } from "react";
+
 export const VERSION_ICONS: Record<string, string> = {
   maidong: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/48b686536518f73d21fc9487ac21b9fc730c2b3f-160w-q94.webp",
   yaban: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/cd6a0329d94283aed22bb26a9adf6fe6a23fda7a-96w-q94.webp",
@@ -35,9 +37,10 @@ export function VersionIcon({
   src?: string;
   className?: string;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const image = src || VERSION_ICONS[versionKey];
 
-  if (image) {
+  if (image && failedSrc !== image) {
     return (
       <img
         src={image}
@@ -48,6 +51,7 @@ export function VersionIcon({
         loading="eager"
         className={`shrink-0 rounded-full object-cover ${className}`}
         style={{ width: size, height: size }}
+        onError={() => setFailedSrc(image)}
       />
     );
   }

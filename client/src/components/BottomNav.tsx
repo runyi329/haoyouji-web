@@ -79,7 +79,13 @@ export default function BottomNav({ onJoinLedger, onCreateLedger }: BottomNavPro
     | undefined;
 
   // 新模型：是否可切换由「开放版本集合」决定（>=2 个才能切），不再看 switchEnabled
-  const openVersionSet = new Set<string>(version?.switchableVersionKeys || []);
+  // 超级管理员与旺咔切换器口径一致：始终可见全部版本。
+  const isSuperAdmin = (user as any)?.role === "super_admin";
+  const openVersionSet = new Set<string>(
+    isSuperAdmin && versions?.length
+      ? versions.map((v: any) => v.versionKey as string)
+      : version?.switchableVersionKeys || []
+  );
   if (version?.versionKey) openVersionSet.add(version.versionKey);
   const canSwitchVersions = openVersionSet.size >= 2;
 
@@ -95,9 +101,26 @@ export default function BottomNav({ onJoinLedger, onCreateLedger }: BottomNavPro
 
   const switchItems: SwitchItem[] = [];
 
-  // 「当前所在版本」：直接按当前路径实时判定（同 liulifan 的 isBeautyPage 做法），
-  // 以实际所在页面为准，不被 sessionStorage 残留值盖住。/yaban/* 为牙伴，其余为脉动。
-  const activeVersionKey = location.startsWith("/yaban") ? "yaban" : "maidong";
+  // 「当前所在版本」：按各版本 landingPath 的实际路径实时判定，长路径优先，
+  // 避免 /p/proj_hzxm2t、/p/proj_cg22u3 等定制版本被误判成脉动。
+  const activeVersionKey = (() => {
+    const matched = (versions || [])
+      .filter((v: any) => typeof v.landingPath === "string" && v.landingPath)
+      .map((v: any) => ({
+        key: String(v.versionKey),
+        path: String(v.landingPath).replace(/\/+$/, "") || "/",
+      }))
+      .filter((v) =>
+        v.path === "/"
+          ? location === "/" || location === ""
+          : location === v.path || location.startsWith(`${v.path}/`)
+      )
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    if (matched) return matched.key;
+    if (location.startsWith("/yaban")) return "yaban";
+    if (location.startsWith("/beauty")) return "shebei";
+    return "maidong";
+  })();
 
   // 命中当前用户的定制入口（按 username 或 id）
   const myCustomEntries = CUSTOM_ENTRIES.filter(
@@ -265,7 +288,7 @@ export default function BottomNav({ onJoinLedger, onCreateLedger }: BottomNavPro
       {/* 版本/入口切换弹出菜单 */}
       {showSwitchMenu && (
         <div className="fixed left-0 right-0 z-50 flex justify-center" style={{ bottom: '80px' }}>
-          <div className="w-52 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xl">
+          <div className="max-h-[60vh] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-gray-100 bg-white shadow-xl">
             <div className="flex items-center gap-1 border-b border-gray-50 px-3.5 py-2.5 text-[10px] font-medium text-gray-400">
               <ChevronsUpDown size={11} />
               切换版本 / 入口
