@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-07
+// 生成时间：2026-12-08
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10238,5 +10238,20 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
   "2026-12-07": [
     { date: "2026-12-06T17:11:51Z", type: "feat", cleanMessage: "新增独立止盈规则与强平止盈双开关" },
     { date: "2026-12-06T17:36:43Z", type: "fix", cleanMessage: "阻止旧 token 覆盖会话 Cookie 并在登录页恢复已有登录" },
+    { date: "2026-12-06T23:39:50Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-07T00:35:22Z", type: "fix", cleanMessage: "修复R1数字币行情缓存卡住导致暂未估值" },
+    { date: "2026-12-07T01:42:12Z", type: "fix", cleanMessage: "账户关系页改为目标用户真实登录并补充智能会计入口提示" },
+    { date: "2026-12-07T01:42:14Z", type: "fix", cleanMessage: "修复现货行情来源优先级导致担保价与账户盈亏断档" },
+    { date: "2026-12-07T01:57:51Z", type: "ci", cleanMessage: "健康检查等待A股监控检查点就绪后再切换" },
+    { date: "2026-12-07T02:28:29Z", type: "fix", cleanMessage: "避免检查点瞬时读取失败永久污染后续请求" },
+    { date: "2026-12-07T02:38:07Z", type: "fix", cleanMessage: "不依赖部署环境 HOME 选择检查点目录" },
+    { date: "2026-12-07T03:04:24Z", type: "fix", cleanMessage: "退出登录后回到登录页" },
+    { date: "2026-12-07T06:48:35Z", type: "feat", cleanMessage: "管理中心门店与订单入口整合" },
+    { date: "2026-12-07T11:19:08Z", type: "feat", cleanMessage: "完善商品编辑、扫码入库与会员订单统计" },
+  ],
+  "2026-12-08": [
+    { date: "2026-12-08T02:10:20Z", type: "feat", cleanMessage: "精简管理后台标签与用户卡片并修复订单名超长回滚" },
+    { date: "2026-12-08T04:14:47Z", type: "fix", cleanMessage: "退出登录必清 Cookie 并阻止登录页自动跳回" },
+    { date: "2026-12-08T05:02:05Z", type: "feat", cleanMessage: "超级视角改为真实账户登录并支持一键返回管理账户" },
   ],
 };
