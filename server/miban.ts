@@ -915,6 +915,140 @@ async function getUserOrders(userId: number) {
   return rows.map(row => ({ ...serializeOrder(row), walletPayments: payments.get(row.id) ?? [], invoiceRequest: invoiceRequests.get(row.id) ?? null, seller: sellers.get(row.id) ?? unknownMibanSeller(), afGiftOrderId: afGiftByOrder.get(row.id) ?? null }));
 }
 
+const WANGKA_GLOBAL_ORDER_STATUS: Record<string, string> = {
+  pending_payment: "pending",
+  proof_submitted: "confirmed",
+  paid: "confirmed",
+  refund_requested: "confirmed",
+  shipped: "shipped",
+  completed: "delivered",
+  cancelled: "cancelled",
+};
+
+const WANGKA_GLOBAL_ORDER_STATUS_LABEL: Record<string, string> = {
+  pending_payment: "待付款",
+  proof_submitted: "待确认收款",
+  paid: "待发货",
+  refund_requested: "退款申请中",
+  shipped: "已发货",
+  completed: "已完成",
+  cancelled: "已取消",
+};
+
+/** 米伴平台整体订单管理需要同时看到旺咔商城的订单，操作仍回到旺咔后台。 */
+async function getWangkaOrdersForGlobalAdmin(conn: any): Promise<any[]> {
+  let rows: any[];
+  try {
+    const [result]: any = await conn.execute(
+      `SELECT o.*, u.name AS user_name, u.username AS user_username, u.avatar AS user_avatar
+       FROM wangka_orders o
+       LEFT JOIN users u ON u.id=o.user_id
+       ORDER BY o.created_at DESC LIMIT 1000`
+    );
+    rows = Array.isArray(result) ? result : [];
+  } catch (error: any) {
+    if (/doesn't exist|does not exist/i.test(String(error?.message || ""))) return [];
+    throw error;
+  }
+  if (!rows.length) return [];
+
+  const ids = rows.map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0);
+  if (!ids.length) return [];
+  const placeholders = ids.map(() => "?").join(",");
+  const [itemRows]: any = await conn.execute(
+    `SELECT * FROM wangka_order_items WHERE order_id IN (${placeholders}) ORDER BY id ASC`,
+    ids
+  );
+  let walletRows: any[] = [];
+  try {
+    const [result]: any = await conn.execute(
+      `SELECT order_id, asset_code, amount, cny_value
+       FROM wangka_order_wallet_payments WHERE order_id IN (${placeholders}) ORDER BY order_id, asset_code`,
+      ids
+    );
+    walletRows = Array.isArray(result) ? result : [];
+  } catch {
+    // 老环境可能还没有旺咔钱包支付表，订单仍然应该出现在全局列表里。
+  }
+
+  const itemsByOrder = new Map<number, any[]>();
+  for (const item of Array.isArray(itemRows) ? itemRows : []) {
+    const orderId = Number(item.order_id);
+    const list = itemsByOrder.get(orderId) || [];
+    list.push(item);
+    itemsByOrder.set(orderId, list);
+  }
+  const walletByOrder = new Map<number, any[]>();
+  for (const payment of walletRows) {
+    const orderId = Number(payment.order_id);
+    const list = walletByOrder.get(orderId) || [];
+    list.push(payment);
+    walletByOrder.set(orderId, list);
+  }
+
+  return rows.map((row) => {
+    const orderId = Number(row.id);
+    const items = itemsByOrder.get(orderId) || [];
+    const walletPayments = (walletByOrder.get(orderId) || []).map((payment) => ({
+      assetCode: String(payment.asset_code || ""),
+      amount: String(payment.amount || "0"),
+      cnyValue: String(payment.cny_value || "0"),
+    }));
+    const walletDeductUsdt = walletPayments
+      .filter((payment) => payment.assetCode === "USDT")
+      .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    const walletDeductCny = walletPayments.reduce(
+      (sum, payment) => sum + Number(payment.cnyValue || 0),
+      0
+    );
+    const sourceStatus = String(row.status || "");
+    const ingredients = items.map((item) => ({
+      kind: "limited_product",
+      name: String(item.name || ""),
+      productKey: String(item.product_key || ""),
+      skuId: String(item.sku_id || ""),
+      quantity: Number(item.qty || 0),
+      unitLabel: "件",
+      netContentText: String(item.name || ""),
+      imageUrl: String(item.image_url || ""),
+    }));
+    return {
+      id: orderId,
+      source: "wangka",
+      sourceStatus,
+      sourceStatusLabel: WANGKA_GLOBAL_ORDER_STATUS_LABEL[sourceStatus] || sourceStatus,
+      orderNo: String(row.order_no || ""),
+      status: WANGKA_GLOBAL_ORDER_STATUS[sourceStatus] || "pending",
+      totalPrice: Number(row.total_cny || 0),
+      recipeName: String(items[0]?.name || "旺咔商品"),
+      productImg: String(items[0]?.image_url || ""),
+      ingredients: JSON.stringify(ingredients),
+      receiverName: String(row.receiver_name || ""),
+      receiverPhone: String(row.receiver_phone || ""),
+      receiverAddress: String(row.receiver_address || ""),
+      trackingNo: String(row.tracking_no || ""),
+      trackingCompany: "",
+      userNote: String(row.buyer_note || ""),
+      adminNote: row.refund_reason ? `退款申请：${String(row.refund_reason)}` : "",
+      userId: Number(row.user_id || 0),
+      userName: String(row.user_name || ""),
+      userUsername: String(row.user_username || ""),
+      userAvatar: String(row.user_avatar || ""),
+      createdAt: row.created_at,
+      paidAt: row.paid_at,
+      shippedAt: row.shipped_at,
+      completedAt: row.completed_at,
+      walletPayments,
+      walletDeductCny,
+      walletDeductUsdt,
+      invoiceRequest: null,
+      commissionPreviewVisible: false,
+      commissionTrigger: "not_eligible",
+      wangkaAdminUrl: `/p/proj_cg22u3/admin?tab=orders&orderId=${orderId}`,
+    };
+  });
+}
+
 async function getAllOrders() {
   const conn = await getDbConnection();
   if (!conn) return [];
@@ -962,7 +1096,7 @@ async function getAllOrders() {
     const walletPayments = await readMibanOrderWalletPayments((Array.isArray(rows) ? rows : []).map((row: any) => Number(row.id)), conn);
     const invoiceRequests = await readMibanOrderInvoiceRequests((Array.isArray(rows) ? rows : []).map((row: any) => Number(row.id)), conn);
     const sellers = await readAuthorizedMibanOrderSellers((Array.isArray(rows) ? rows : []).map((row: any) => Number(row.id)), conn);
-    return (Array.isArray(rows) ? rows : []).map((o: any) => {
+    const mibanOrders = (Array.isArray(rows) ? rows : []).map((o: any) => {
       const limitedLines = readLimitedProductLines(o);
       let commissionPreviewVisible = true;
       if (limitedLines.length > 0) {
@@ -996,6 +1130,12 @@ async function getAllOrders() {
         userUsername: null,
         commissionPreviewVisible,
       };
+    });
+    const wangkaOrders = await getWangkaOrdersForGlobalAdmin(conn);
+    return [...mibanOrders, ...wangkaOrders].sort((a: any, b: any) => {
+      const aTime = new Date(a.createdAt || 0).getTime();
+      const bTime = new Date(b.createdAt || 0).getTime();
+      return bTime - aTime;
     });
   } finally {
     try {
@@ -4025,6 +4165,20 @@ export const mibanOrderRouter = router({
         );
         if (!Array.isArray(rows)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "订单导出读取异常，不是空清单" });
         let orders: any[] = rows;
+        // 整体订单导出与列表保持一致：旺咔订单也进入当前筛选和 CSV，
+        // 订单 ID 加来源前缀，避免与米伴订单编号混淆。
+        const wangkaOrders = await getWangkaOrdersForGlobalAdmin(conn as any);
+        orders = [
+          ...orders,
+          ...wangkaOrders.map((order) => ({
+            ...order,
+            export_id: `wangka-${order.id}`,
+            totalWeightJin: null,
+            created_at_ms: order.createdAt
+              ? new Date(order.createdAt).getTime()
+              : null,
+          })),
+        ];
         if (input.status)
           orders = orders.filter((o: any) => o.status === input.status);
         if (input.startDate)

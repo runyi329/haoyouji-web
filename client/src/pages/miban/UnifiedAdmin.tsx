@@ -296,13 +296,13 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     total: number;
   } | null>(null);
   const orderCardRefs = useRef<
-    Record<number, { current: HTMLDivElement | null }>
+    Record<string, { current: HTMLDivElement | null }>
   >({});
-  const getOrderCardRef = (orderId: number) => {
-    if (!orderCardRefs.current[orderId]) {
-      orderCardRefs.current[orderId] = { current: null };
+  const getOrderCardRef = (orderKey: string) => {
+    if (!orderCardRefs.current[orderKey]) {
+      orderCardRefs.current[orderKey] = { current: null };
     }
-    return orderCardRefs.current[orderId];
+    return orderCardRefs.current[orderKey];
   };
 
 
@@ -358,10 +358,11 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     });
   }
   function toggleSelectAll() {
-    if (selectedIds.size === filteredOrders.length) {
+    const selectable = filteredOrders.filter((order: any) => order.source !== "wangka");
+    if (selectable.length > 0 && selectedIds.size === selectable.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(filteredOrders.map((o: any) => o.id)));
+      setSelectedIds(new Set(selectable.map((o: any) => o.id)));
     }
   }
   async function executeBatch(type: "cancel" | "delete") {
@@ -393,7 +394,11 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     );
   }
 
-  useEffect(() => { setShippingOrderId(null); }, [filterStatus, searchText, filterStartDate, filterEndDate, filterRice, filterMinPrice, filterMaxPrice, filterUser]);
+  useEffect(() => {
+    setShippingOrderId(null);
+    // 筛选条件变化后，之前选中的米伴订单可能已不在当前列表中；清空选择，避免批量操作误伤隐藏订单。
+    setSelectedIds(new Set());
+  }, [filterStatus, searchText, filterStartDate, filterEndDate, filterRice, filterMinPrice, filterMaxPrice, filterUser, focusedOrderId]);
   if (isLoading)
     return (
       <div className="space-y-3">
@@ -404,7 +409,11 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     );
 
   // 先应用搜索和高级筛选，顶部各状态统计与列表共用同一筛选口径。
-  const safeOrders = (orders ?? []).filter((order: { id: number }) => focusedOrderId === undefined || order.id === focusedOrderId);
+  const safeOrders = (orders ?? []).filter(
+    (order: { id: number; source?: string }) =>
+      focusedOrderId === undefined ||
+      (order.source !== "wangka" && order.id === focusedOrderId)
+  );
 
   // 日期筛选与卡片上的北京时间一致，起止日期均包含当天完整时间。
   let dateFilteredOrders = safeOrders;
@@ -529,6 +538,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
     filterStatus === "all"
       ? matchingOrders
       : matchingOrders.filter((o: any) => o.status === filterStatus);
+  const selectableOrders = filteredOrders.filter((order: any) => order.source !== "wangka");
 
   const hasAdvFilter = !!(
     filterStartDate ||
@@ -794,16 +804,16 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
             onClick={toggleSelectAll}
             className="flex items-center gap-1.5 text-[12px] text-orange-600 font-medium"
           >
-            {selectedIds.size === filteredOrders.length &&
-            filteredOrders.length > 0 ? (
+            {selectedIds.size === selectableOrders.length &&
+            selectableOrders.length > 0 ? (
               <CheckSquare className="w-4 h-4" />
             ) : (
               <Square className="w-4 h-4" />
             )}
-            {selectedIds.size === filteredOrders.length &&
-            filteredOrders.length > 0
+            {selectedIds.size === selectableOrders.length &&
+            selectableOrders.length > 0
               ? "取消全选"
-              : `全选（${filteredOrders.length}）`}
+              : `全选（${selectableOrders.length}）`}
           </button>
           <span className="text-[11px] text-orange-400">
             已选 {selectedIds.size} 笔
@@ -818,6 +828,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
         </div>
       )}
       {filteredOrders.map((order: any) => {
+        const orderKey = `${order.source || "miban"}-${order.id}`;
         const ingredients: any[] = (() => {
           try {
             return JSON.parse(order.ingredients ?? "[]");
@@ -836,7 +847,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
             : null;
         const singleLimitedQuantity = Number(singleLimitedLine?.quantity ?? 0);
         const singleLimitedUnit = singleLimitedLine?.unitLabel || "件";
-        const isSelected = selectedIds.has(order.id);
+        const isSelected = order.source !== "wangka" && selectedIds.has(order.id);
         const paidCny = Math.max(0, Number(order.walletDeductCny ?? 0));
         const paidUsdt = Math.max(0, Number(order.walletDeductUsdt ?? 0));
         const orderRateSnapshot = Math.max(
@@ -851,13 +862,18 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
         const orderTotalUsdt =
           displayOrderRate > 0 ? orderTotalCny / displayOrderRate : null;
         const orderAmountSummary =
-          orderTotalUsdt !== null
-            ? singleLimitedLine && singleLimitedQuantity > 0
-              ? `${(orderTotalUsdt / singleLimitedQuantity).toFixed(2)}U/${singleLimitedUnit} × ${singleLimitedQuantity}${singleLimitedUnit} = ${orderTotalUsdt.toFixed(2)}U`
-              : `= ${orderTotalUsdt.toFixed(2)}U`
-            : "待核实";
+          order.source === "wangka"
+            ? `¥${orderTotalCny.toFixed(2)}`
+            : orderTotalUsdt !== null
+              ? singleLimitedLine && singleLimitedQuantity > 0
+                ? `${(orderTotalUsdt / singleLimitedQuantity).toFixed(2)}U/${singleLimitedUnit} × ${singleLimitedQuantity}${singleLimitedUnit} = ${orderTotalUsdt.toFixed(2)}U`
+                : `= ${orderTotalUsdt.toFixed(2)}U`
+              : "待核实";
         const originalAssetPayment = getMibanOrderWalletPaymentSummary(order);
         const hasWalletPaymentRecord = Boolean(originalAssetPayment) || paidCny > 0.001 || paidUsdt > 0.000001;
+        const paymentWasRefunded =
+          order.status === "cancelled" &&
+          (order.source !== "wangka" || hasWalletPaymentRecord);
         const walletDeductUsdtEquivalent =
           displayOrderRate > 0
             ? paidUsdt + paidCny / displayOrderRate
@@ -878,7 +894,6 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
           ordererName || ordererUsername || "未找到关联用户";
         const showOrdererUsername =
           Boolean(ordererUsername) && ordererUsername !== ordererDisplayName;
-        const paymentWasRefunded = order.status === "cancelled";
         const isShippingConfirmed = order.status === "confirmed";
         const isShipped = ["shipped", "delivered"].includes(order.status);
         const statusMenuLabel =
@@ -910,17 +925,17 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
           : "--";
         return (
           <div
-            key={order.id}
-            ref={getOrderCardRef(order.id)}
+            key={orderKey}
+            ref={getOrderCardRef(orderKey)}
             className="relative bg-white border rounded-2xl p-4 shadow-sm overflow-hidden transition-all"
             style={{
               borderColor: batchMode && isSelected ? "#FF6900" : "#f3f4f6",
               borderWidth: batchMode && isSelected ? 1.5 : 1,
             }}
-            onClick={batchMode ? () => toggleSelect(order.id) : undefined}
+            onClick={batchMode && order.source !== "wangka" ? () => toggleSelect(order.id) : undefined}
           >
             {/* 批量模式复选框行 */}
-            {batchMode && (
+            {batchMode && order.source !== "wangka" && (
               <div
                 data-card-export-hide="true"
                 className="flex items-center gap-2 mb-2 pb-2 border-b border-gray-50"
@@ -939,7 +954,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
               </div>
             )}
             <OrderCardImageDownload
-              targetRef={getOrderCardRef(order.id)}
+              targetRef={getOrderCardRef(orderKey)}
               orderNo={order.orderNo || order.id}
               triggerMode="long-press"
               outerPadding={12}
@@ -948,10 +963,28 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
               fullContentBottomPadding={12}
               exportBackground="#FFFFFF"
               watermarkMode="time-only"
-              filenamePrefix="米伴精选订单"
+              filenamePrefix={order.source === "wangka" ? "旺咔宠物订单" : "米伴精选订单"}
               previewTitle="管理员订单图片"
               previewHint="长按订单卡后生成的订单图片"
             />
+
+            {order.source === "wangka" ? (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-pink-100 bg-pink-50 px-3 py-2">
+                <span className="min-w-0 truncate text-[11px] font-bold text-pink-700">
+                  旺咔宠物 · {order.sourceStatusLabel || "旺咔订单"}
+                </span>
+                <a
+                  href={order.wangkaAdminUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-card-export-hide="true"
+                  onClick={(event) => event.stopPropagation()}
+                  className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-pink-700"
+                >
+                  打开旺咔管理
+                </a>
+              </div>
+            ) : null}
 
             <div className="overflow-hidden rounded-xl border border-gray-100 bg-[#fcfcfc]">
               <div className="flex min-h-[64px]">
@@ -1070,7 +1103,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
               </div>
             </div>
 
-            {afGiftByOrder.has(order.id) && (() => {
+            {order.source !== "wangka" && afGiftByOrder.has(order.id) && (() => {
               const link = afGiftByOrder.get(order.id);
               const giftStatus = String(link.afSellStatus || "") === "sold"
                 ? "已卖出"
@@ -1088,8 +1121,12 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
                 </div>
               );
             })()}
-            <MibanOrderInvoiceDetails invoiceRequest={order.invoiceRequest} />
-            <MibanOrderBenefitsDetails order={order} />
+            {order.source !== "wangka" ? (
+              <>
+                <MibanOrderInvoiceDetails invoiceRequest={order.invoiceRequest} />
+                <MibanOrderBenefitsDetails order={order} />
+              </>
+            ) : null}
 
             <div className="mt-2 flex items-stretch justify-between gap-2 border-t border-gray-100 pt-2.5">
               <div className="min-w-0 flex-1 space-y-1 text-[11px] leading-4">
@@ -1153,7 +1190,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
               </p>
             )}
             {/* 管理员备注 */}
-            {editingNoteId === order.id ? (
+            {order.source !== "wangka" && editingNoteId === order.id ? (
               <div data-card-export-hide="true" className="mt-2 flex min-w-0 items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50/50 p-2">
                 <MessageSquare className="w-3.5 h-3.5 flex-shrink-0 text-orange-400" />
                 <input
@@ -1194,7 +1231,7 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
                 </div>
               )}
             {/* 底部操作栏：与用户订单页一致的一排等高等宽按钮 */}
-            {!batchMode && (
+            {!batchMode && order.source !== "wangka" && (
               <div
                 data-card-export-hide="true"
                 className={`mt-2 grid gap-1.5 border-t border-gray-100 pt-2 ${
@@ -1345,7 +1382,19 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
                 ) : null}
               </div>
             )}
-            {shippingOrderId === order.id && <FulfillmentPanel
+            {!batchMode && order.source === "wangka" ? (
+              <div className="mt-2 grid grid-cols-1 gap-1.5 border-t border-gray-100 pt-2">
+                <a
+                  href={order.wangkaAdminUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex h-11 w-full items-center justify-center rounded-[4px] bg-pink-600 text-[11px] font-semibold text-white active:opacity-80"
+                >
+                  打开旺咔管理处理订单
+                </a>
+              </div>
+            ) : null}
+            {order.source !== "wangka" && shippingOrderId === order.id && <FulfillmentPanel
               orders={[fulfillmentCandidateFromOrder(order)!]}
               scopeKey={`admin-single:${order.id}`}
               initialMode={order.status === "shipped" ? "correct" : "ship"}
