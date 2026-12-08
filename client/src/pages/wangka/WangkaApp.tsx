@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { Loader2, LogIn } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import WangkaHome from "./WangkaHome";
@@ -22,9 +22,11 @@ const WangkaWallet = lazy(() => import("./WangkaWallet"));
  */
 export default function WangkaApp() {
   const [location, navigate] = useLocation();
+  const search = useSearch();
   const { user, loading } = useAuth({ redirectOnUnauthenticated: false });
 
-  const path = location.startsWith(WK_BASE) ? location.slice(WK_BASE.length) || "/" : "/";
+  const path = (location.startsWith(WK_BASE) ? location.slice(WK_BASE.length) || "/" : "/").split("?")[0] || "/";
+  const justSubmitted = new URLSearchParams(search).get("submitted") === "1";
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -75,7 +77,7 @@ export default function WangkaApp() {
   if (segments[0] === "product" && segments[1]) return <WangkaProductDetail productKey={decodeURIComponent(segments[1])} />;
   if (segments[0] === "cart") return <WangkaCartPage />;
   if (segments[0] === "checkout") return <WangkaCheckoutPage />;
-  if (segments[0] === "orders" && segments[1]) return <WangkaOrderDetailPage orderId={Number(segments[1])} />;
+  if (segments[0] === "orders" && segments[1]) return <WangkaOrderDetailPage orderId={Number(segments[1])} justSubmitted={justSubmitted} />;
   if (segments[0] === "orders") return <WangkaOrdersPage />;
   if (segments[0] === "pets" && segments[1] === "new") return <WangkaPetEditorPage />;
   if (segments[0] === "pets" && segments[1] && segments[2] === "edit") return <WangkaPetEditorPage petId={Number(segments[1]) || null} />;

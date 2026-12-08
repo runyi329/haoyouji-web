@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { BottomNav, Button, EmptyState, Loading, PageShell, TopBar } from "./WangkaUi";
 import { compressPetImage, formatDate, money, ORDER_STATUS_META, WK, wkPath } from "./wangka-theme";
+import { WangkaOrderSuccessNotice } from "./WangkaOrderSuccessNotice";
 import { getMibanOrderWalletPaymentSummary } from "../../../../shared/miban-wallet-payment";
 
 const STATUS_TABS = [
@@ -90,7 +91,7 @@ export function WangkaOrdersPage() {
   );
 }
 
-export function WangkaOrderDetailPage({ orderId }: { orderId: number }) {
+export function WangkaOrderDetailPage({ orderId, justSubmitted = false }: { orderId: number; justSubmitted?: boolean }) {
   const [, navigate] = useLocation();
   const fileRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
@@ -148,6 +149,14 @@ export function WangkaOrderDetailPage({ orderId }: { orderId: number }) {
         <EmptyState title="订单不存在" />
       ) : (
         <main className="space-y-3 px-4 pt-3">
+          {justSubmitted ? (
+            <WangkaOrderSuccessNotice
+              orderNo={order.orderNo}
+              totalCny={order.totalCny}
+              paid={Boolean(order.paidAt)}
+              walletSummary={walletSummary}
+            />
+          ) : null}
           <div className="rounded-[22px] p-4" style={{ background: WK.ink }}>
             <div className="flex items-center justify-between">
               <span className="text-[12px] font-semibold" style={{ color: "rgba(255,255,255,0.7)" }}>{order.orderNo}</span>
