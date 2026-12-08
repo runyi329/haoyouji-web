@@ -395,6 +395,12 @@ async function hasCanonicalMibanSellerSnapshot(transaction: any, orderId: number
   }
 }
 
+function mibanOrderRecipeName(title: string, skuName?: string) {
+  const parts = [title, skuName].map(part => String(part ?? "").trim()).filter(Boolean);
+  const chars = Array.from(parts.join(" · "));
+  return chars.length > 64 ? `${chars.slice(0, 63).join("")}…` : chars.join("");
+}
+
 async function createOrder(
   data: typeof mibanOrders.$inferInsert,
   transaction?: any
@@ -1617,7 +1623,7 @@ async function getAllUsers(targetUserId?: number) {
     // 单用户快照只缩小查询范围，后续余额和冻结口径与全局列表完全共用。
     const [userRows] = (await (conn as any).execute(
       `SELECT
-        u.id, u.name, u.username, u.openId, u.role,
+        u.id, u.name, u.username, u.openId, u.role, u.avatar,
         u.miban_role AS mibanRole,
         COALESCE(u.miban_rank_index, 1) AS mibanRankIndex,
         u.invite_code AS inviteCode,
@@ -1636,14 +1642,25 @@ async function getAllUsers(targetUserId?: number) {
     const placeholders = ids.map(() => "?").join(",");
 
     // 步骤2: 订单数量
-    let orderCountMap = new Map<number, number>();
+    const orderCountMap = new Map<number, number>();
+    const orderAmountMap = new Map<number, number>();
+    const lastOrderAtMap = new Map<number, string | null>();
     try {
       const [orderRows] = (await (conn as any).execute(
-        `SELECT userId, COUNT(*) AS orderCount FROM miban_orders WHERE userId IN (${placeholders}) GROUP BY userId`,
+        `SELECT userId,
+                COUNT(*) AS orderCount,
+                COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN totalPrice ELSE 0 END), 0) AS orderAmount,
+                MAX(createdAt) AS lastOrderAt
+           FROM miban_orders
+          WHERE userId IN (${placeholders})
+          GROUP BY userId`,
         ids
       )) as any[];
       for (const r of Array.isArray(orderRows) ? orderRows : []) {
-        orderCountMap.set(Number(r.userId), Number(r.orderCount));
+        const userId = Number(r.userId);
+        orderCountMap.set(userId, Number(r.orderCount));
+        orderAmountMap.set(userId, Number(r.orderAmount ?? 0));
+        lastOrderAtMap.set(userId, r.lastOrderAt ?? null);
       }
     } catch (e) {
       if (targetUserId !== undefined) throw e;
@@ -1773,6 +1790,7 @@ async function getAllUsers(targetUserId?: number) {
       id: u.id,
       name: u.name,
       username: u.username,
+      avatar: u.avatar ?? null,
       openId: u.openId,
       role: u.role,
       mibanRole: u.mibanRole ?? "baby",
@@ -1785,6 +1803,8 @@ async function getAllUsers(targetUserId?: number) {
       balance: u.balance,
       points: u.points ?? 0,
       orderCount: orderCountMap.get(u.id) ?? 0,
+      orderAmount: orderAmountMap.get(u.id) ?? 0,
+      lastOrderAt: lastOrderAtMap.get(u.id) ?? null,
       usdtBalance: usdtMap.get(u.id) ?? parseFloat(String(u.balance ?? "0")),
       cnyBalance: cnyMap.get(u.id) ?? 0,
       usdtFrozen: fundingFrozenMap.get(Number(u.id))?.usdtFrozen ?? 0,
@@ -4968,7 +4988,7 @@ export const mibanLimitedProductRouter = router({
           const amounts = mibanFundingDeductionAmounts(deductions);
           const orderId = await createOrder({
             orderNo, userId,
-            recipeName: `${product.detail.title} · ${sku.name}`,
+            recipeName: mibanOrderRecipeName(product.detail.title, sku.name),
             ingredients: JSON.stringify([{ ...productLine,
               lineTotalCny: periodTotals[index] / 100,
               originalLineTotalCny: monthlyCny,
@@ -5196,7 +5216,7 @@ export const mibanLimitedProductRouter = router({
         const createdOrderId = await createOrder({
           orderNo,
           userId,
-          recipeName: `${product.detail.title} · ${sku.name}`,
+          recipeName: mibanOrderRecipeName(product.detail.title, sku.name),
           ingredients: JSON.stringify([productLine]) as any,
           // 旧表字段必须非空；限时商品的数量以 ingredients 中 quantity + unitLabel 为准。
           totalWeightJin: String(input.quantity) as any,
@@ -5540,8 +5560,8 @@ export const mibanLimitedProductRouter = router({
           const orderId = await createOrder({
             orderNo: group.orderNo, userId,
             recipeName: group.lines.length === 1
-              ? `${firstLine.product.detail.title} · ${firstLine.sku.name}`
-              : `${firstLine.product.brand}精选 · ${firstLine.product.detail.title}等${group.lines.length}款`,
+              ? mibanOrderRecipeName(firstLine.product.detail.title, firstLine.sku.name)
+              : mibanOrderRecipeName(`${firstLine.product.brand}精选`, `${firstLine.product.detail.title}等${group.lines.length}款`),
             ingredients: JSON.stringify(group.productLines) as any,
             // 每单只包含本组数量、商品金额和奖金资格；取消沿用现有订单级链路。
             totalWeightJin: String(group.totalQuantity) as any,

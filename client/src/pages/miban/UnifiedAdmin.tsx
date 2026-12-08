@@ -2462,42 +2462,47 @@ function WarehousePanel() {
 }
 
 // ─── 用户管理 ─────────────────────────────────────────────────────────────────
-const ROLE_LABELS: Record<string, string> = {
-  baby: "顾客",
-  parent: "米商/经销商",
-};
-const ROLE_COLORS: Record<string, string> = {
-  baby: "bg-gray-100 text-gray-500",
-  parent: "bg-blue-50 text-blue-600",
-};
+function formatUserAmount(value: unknown) {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount)
+    ? amount.toLocaleString("zh-CN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    : "0.00";
+}
 
-// 米伴职级体系
-const RANK_LEVELS = [
-  { index: 1, name: "米农", color: "bg-gray-100 text-gray-500" },
-  { index: 2, name: "米商", color: "bg-blue-50 text-blue-600" },
-  { index: 3, name: "米行", color: "bg-purple-50 text-purple-600" },
-  { index: 4, name: "米庄", color: "bg-orange-50 text-orange-600" },
-  { index: 5, name: "米王", color: "bg-yellow-50 text-yellow-600" },
-];
-function getRankInfo(rankIndex: number) {
-  return RANK_LEVELS.find(r => r.index === rankIndex) ?? RANK_LEVELS[0];
+function UserAvatar({ user }: { user: any }) {
+  const [failed, setFailed] = useState(false);
+  const src = String(user.avatar ?? "").trim();
+  const displayName = String(user.name ?? user.username ?? "用").trim() || "用";
+  const initial = displayName.slice(0, 1) || "用";
+  return (
+    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full bg-[#FFF1E5] text-[#B54708]">
+      {src && !failed ? (
+        <MibanImage
+          variant="thumbnail"
+          src={src}
+          alt={`${displayName}头像`}
+          className="h-full w-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="flex h-full w-full items-center justify-center text-[17px] font-bold">
+          {initial}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function UsersPanel() {
-  const utils = mtrpc.useUtils();
   const [, setLocation] = useLocation();
   const { data: users, isLoading } = mtrpc.adminUser.list.useQuery();
-  const setRankMutation = mtrpc.adminUser.setRank.useMutation({
-    onSuccess: () => {
-      utils.adminUser.list.invalidate();
-      toast.success("职级已更新");
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<
-    "createdAt" | "usdtBalance" | "cnyBalance" | "orderCount" | "inviteCount"
-  >("createdAt");
+    "createdAt" | "usdtBalance" | "orderCount" | "orderAmount"
+  >("orderCount");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
 
   const handleSort = (key: typeof sortBy) => {
@@ -2516,25 +2521,33 @@ function UsersPanel() {
         (u.username ?? "").includes(search)
     )
     .sort((a: any, b: any) => {
-      let av = 0,
-        bv = 0;
-      if (sortBy === "usdtBalance") {
-        av = a.usdtBalance ?? parseFloat(a.balance ?? "0");
-        bv = b.usdtBalance ?? parseFloat(b.balance ?? "0");
-      } else if (sortBy === "cnyBalance") {
-        av = a.cnyBalance ?? 0;
-        bv = b.cnyBalance ?? 0;
-      } else if (sortBy === "orderCount") {
-        av = a.orderCount ?? 0;
-        bv = b.orderCount ?? 0;
-      } else if (sortBy === "inviteCount") {
-        av = a.inviteCount ?? 0;
-        bv = b.inviteCount ?? 0;
-      } else {
-        av = new Date(a.createdAt ?? 0).getTime();
-        bv = new Date(b.createdAt ?? 0).getTime();
+      const direction = sortDir === "desc" ? 1 : -1;
+      const createdAt = (user: any) => new Date(user.createdAt ?? 0).getTime();
+      const lastOrderAt = (user: any) => {
+        const value = new Date(user.lastOrderAt ?? 0).getTime();
+        return Number.isFinite(value) ? value : 0;
+      };
+      if (sortBy === "orderCount") {
+        const countDiff =
+          Number(b.orderCount ?? 0) - Number(a.orderCount ?? 0);
+        if (countDiff !== 0) return countDiff * direction;
+        const recencyDiff = lastOrderAt(b) - lastOrderAt(a);
+        if (recencyDiff !== 0) return recencyDiff * direction;
+        return (createdAt(b) - createdAt(a)) * direction;
       }
-      return sortDir === "desc" ? bv - av : av - bv;
+      let av = 0;
+      let bv = 0;
+      if (sortBy === "usdtBalance") {
+        av = Number(a.usdtBalance ?? a.balance ?? 0);
+        bv = Number(b.usdtBalance ?? b.balance ?? 0);
+      } else if (sortBy === "orderAmount") {
+        av = Number(a.orderAmount ?? 0);
+        bv = Number(b.orderAmount ?? 0);
+      } else {
+        av = createdAt(a);
+        bv = createdAt(b);
+      }
+      return (bv - av) * direction;
     });
 
   return (
@@ -2544,32 +2557,33 @@ function UsersPanel() {
           placeholder="搜索昵称或用户名…"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          className="flex-1 text-[13px] border border-gray-200 rounded-xl px-4 py-2.5 bg-white focus:outline-none focus:border-orange-300"
+          className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-[13px] focus:border-orange-300 focus:outline-none"
         />
         <button
+          type="button"
           onClick={() => setLocation("/admin/wallet-adjust?from=miban")}
-          className="flex-shrink-0 text-[12px] font-medium px-3 py-2.5 rounded-xl bg-orange-50 text-orange-500 border border-orange-200 hover:bg-orange-100 transition-colors"
+          className="flex-shrink-0 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2.5 text-[12px] font-medium text-orange-500 transition-colors hover:bg-orange-100"
         >
           调账
         </button>
       </div>
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-[11px] text-gray-400">排序：</span>
         {(
           [
             { key: "createdAt", label: "注册时间" },
-            { key: "usdtBalance", label: "USDT" },
-            { key: "cnyBalance", label: "人民币" },
+            { key: "usdtBalance", label: "钱包" },
             { key: "orderCount", label: "订单数" },
-            { key: "inviteCount", label: "推荐数" },
+            { key: "orderAmount", label: "订单金额" },
           ] as const
         ).map(({ key, label }) => (
           <button
+            type="button"
             key={key}
             onClick={() => handleSort(key)}
-            className={`text-[11px] px-2.5 py-1 rounded-lg border transition-colors ${
+            className={`rounded-lg border px-2.5 py-1 text-[11px] transition-colors ${
               sortBy === key
-                ? "border-orange-400 text-orange-500 bg-orange-50 font-medium"
+                ? "border-orange-400 bg-orange-50 font-medium text-orange-500"
                 : "border-gray-200 text-gray-400 hover:border-orange-300 hover:text-orange-400"
             }`}
           >
@@ -2582,91 +2596,76 @@ function UsersPanel() {
         </span>
       </div>
       {isLoading ? (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-16 rounded-xl" />
+            <Skeleton key={i} className="h-[132px] rounded-2xl" />
           ))}
         </div>
       ) : !filtered.length ? (
-        <div className="text-center py-12 text-gray-300 text-[13px]">
+        <div className="py-12 text-center text-[13px] text-gray-300">
           暂无用户
         </div>
       ) : (
-        <div className="space-y-2">
-          {filtered.map((u: any) => (
-            <div
-              key={u.id}
-              className="bg-white border border-gray-100 rounded-2xl px-4 py-3 shadow-sm"
-            >
-              <div className="flex items-center gap-3 mb-2">
-                <div
-                  className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 text-white text-sm font-bold"
-                  style={{ background: "#FF6900" }}
-                >
-                  {(u.name ?? "用").slice(0, 1)}
+        <div className="space-y-3">
+          {filtered.map((u: any) => {
+            const displayName = String(u.name ?? "匿名用户");
+            const username = String(u.username ?? "").trim();
+            const usdtBalance = Number(u.usdtBalance ?? u.balance ?? 0);
+            const cnyBalance = Number(u.cnyBalance ?? 0);
+            return (
+              <div
+                key={u.id}
+                className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+              >
+                <div className="flex items-start gap-3 px-4 pt-4">
+                  <UserAvatar user={u} />
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <p className="truncate text-[15px] font-bold text-gray-900">
+                      {displayName}
+                    </p>
+                    <p className="mt-1 truncate text-[11px] text-gray-400">
+                      {username ? `@${username}` : "未设置账号"}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-[10px] text-gray-400">钱包余额</p>
+                    <p className="mt-1 whitespace-nowrap text-[13px] font-bold text-orange-500">
+                      {formatUserAmount(usdtBalance)}
+                      <span className="ml-1 text-[9px] font-medium text-gray-400">
+                        USDT
+                      </span>
+                    </p>
+                    <p className="mt-0.5 whitespace-nowrap text-[12px] font-semibold text-gray-800">
+                      ¥{formatUserAmount(cnyBalance)}
+                      <span className="ml-1 text-[9px] font-medium text-gray-400">
+                        CNY
+                      </span>
+                    </p>
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-bold text-black truncate">
-                    {u.name ?? "匿名用户"}
-                  </p>
-                  <p className="text-[11px] text-gray-400 truncate">
-                    @{u.username}
-                  </p>
+                <div className="mt-3 grid grid-cols-2 divide-x divide-gray-100 border-t border-gray-50 px-4 py-3">
+                  <div className="pr-3">
+                    <p className="text-[10px] text-gray-400">订单数量</p>
+                    <p className="mt-1 text-[16px] font-bold text-gray-900">
+                      {Number(u.orderCount ?? 0)}
+                      <span className="ml-1 text-[10px] font-normal text-gray-400">
+                        笔
+                      </span>
+                    </p>
+                  </div>
+                  <div className="pl-3">
+                    <p className="text-[10px] text-gray-400">订单金额</p>
+                    <p className="mt-1 truncate text-[16px] font-bold text-gray-900">
+                      <span className="mr-0.5 text-[11px] font-semibold text-gray-400">
+                        ¥
+                      </span>
+                      {formatUserAmount(u.orderAmount)}
+                    </p>
+                  </div>
                 </div>
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${getRankInfo(u.mibanRankIndex ?? 1).color}`}
-                >
-                  {getRankInfo(u.mibanRankIndex ?? 1).name}
-                </span>
               </div>
-              <div className="flex items-center gap-3 mb-2 flex-wrap">
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-gray-400">USDT</span>
-                  <span className="text-[12px] font-bold text-orange-500">
-                    {(u.usdtBalance ?? parseFloat(u.balance ?? "0")).toFixed(2)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-gray-400">人民币</span>
-                  <span className="text-[12px] font-bold text-green-600">
-                    ¥{(u.cnyBalance ?? 0).toFixed(2)}
-                  </span>
-                </div>
-                <span className="text-[11px] text-gray-300 ml-auto">
-                  积分 {u.points ?? 0}
-                </span>
-              </div>
-              {/* 职级设置（点击同步更新权限：米农=顾客，米商及以上=经销商） */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] text-gray-400">职级：</span>
-                {RANK_LEVELS.map(rank => (
-                  <button
-                    key={rank.index}
-                    disabled={
-                      (u.mibanRankIndex ?? 1) === rank.index ||
-                      setRankMutation.isPending
-                    }
-                    onClick={() =>
-                      setRankMutation.mutate({
-                        userId: u.id,
-                        rankIndex: rank.index,
-                      })
-                    }
-                    className={`text-[11px] px-2 py-0.5 rounded-lg border transition-colors ${
-                      (u.mibanRankIndex ?? 1) === rank.index
-                        ? `${rank.color} border-transparent font-medium`
-                        : "border-gray-200 text-gray-400 hover:border-orange-300 hover:text-orange-500 cursor-pointer"
-                    }`}
-                  >
-                    {rank.name}
-                  </button>
-                ))}
-                <span className="ml-auto text-[11px] text-gray-300">
-                  订单 {u.orderCount ?? 0} | 推荐 {u.inviteCount} 人
-                </span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -5388,27 +5387,22 @@ export default function UnifiedAdmin() {
   const [operationFocus, setOperationFocus] = useState<(MibanOperationFocus & { actorId: number }) | null>(null);
   const focusedOperation = validIdentity && operationFocus?.actorId === identity.data?.id ? operationFocus : null;
   // 门店资料只由平台超级管理员维护，米伴内不再保留供货商登录身份。
+  // 待结算、售后、商家应结、统一待办、站内通知、历史证据核对、运营健康、
+  // 迁移与发布闸门、账户逐币核对暂不展示；代码保留，需要时恢复对应标签即可。
   const adminTabs: Array<{ key: AdminTabKey; label: string }> = isMibanAdmin
     ? [
         { key: "orders", label: "订单管理" },
         ...(isSupplierAdmin ? [{ key: "suppliers" as const, label: "门店管理" }] : []),
-        { key: "pending", label: "待结算" },
-        ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
         { key: "products", label: "商品管理" },
         { key: "users", label: "用户管理" },
-        ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "优惠设置" }] : []),
+        ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "活动管理" }] : []),
         { key: "teamManage", label: "团队管理" },
         ...(isSupplierAdmin ? [{ key: "fulfillment" as const, label: "全订单物流" }] : []),
       ]
     : [
         ...(isAftersaleAdmin ? [{ key: "orders" as const, label: "订单管理" }] : []),
         ...(isSupplierAdmin ? [{ key: "suppliers" as const, label: "门店管理" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "aftersale" as const, label: "售后" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "settlement" as const, label: "商家应结" }, { key: "tasks" as const, label: "统一待办" }, { key: "notifications" as const, label: "站内通知" }] : []),
-        ...(isAftersaleAdmin ? [{ key: "legacyEvidence" as const, label: "历史证据核对" }, { key: "operationsHealth" as const, label: "运营健康" }, { key: "architectureD08Release" as const, label: "迁移与发布闸门" }, { key: "accountD22" as const, label: "账户逐币核对" }] : []),
-        ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "优惠设置" }] : []),
+        ...(isBenefitsAdmin ? [{ key: "benefits" as const, label: "活动管理" }] : []),
         ...(isMibanAgent ? [
           { key: "team" as const, label: "团队业绩" },
           { key: "teamOrders" as const, label: "团队订单" },
@@ -5500,7 +5494,7 @@ export default function UnifiedAdmin() {
           {adminTabs.map(tab => (
             <Fragment key={tab.key}>
               <button onClick={() => changeTab(tab.key)} className="flex-shrink-0 px-3 py-2.5 text-[11px] font-semibold transition-all border-b-2" style={{ color: activeTab === tab.key ? "#FF6900" : "#888", borderBottomColor: activeTab === tab.key ? "#FF6900" : "transparent" }}>{tab.label}</button>
-              {tab.key === "orders" && isSupplierAdmin && (
+              {tab.key === "benefits" && isSupplierAdmin && (
                 <Link href="/p/proj_hzxm2t/admin/logistics" className="flex-shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-[11px] font-semibold text-gray-500 transition-colors active:text-orange-600">物流服务状态</Link>
               )}
             </Fragment>
@@ -5527,7 +5521,7 @@ export default function UnifiedAdmin() {
         {activeTab === "products" && isMibanAdmin && <ProductManagementPanel key={`products:${identity.data?.id ?? "loading"}`} legacyTab={requestedTab} grainProducts={<RicePanel />} grainInventory={<InventoryPanel />} />}
         {activeTab === "warehouse" && <WarehousePanel />}
         {activeTab === "users" && <UsersPanel />}
-        {activeTab === "benefits" && isBenefitsAdmin && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载优惠设置…</p>}><BenefitsAdmin embedded onLockChange={setBenefitsLocked} /></Suspense>}
+        {activeTab === "benefits" && isBenefitsAdmin && <Suspense fallback={<p role="status" className="py-6 text-xs text-gray-400">加载活动管理…</p>}><BenefitsAdmin embedded onLockChange={setBenefitsLocked} /></Suspense>}
         {activeTab === "teamManage" && <SalesPanel />}
         {activeTab === "suppliers" && isSupplierAdmin && <StoreManagementWorkspace />}
         {(activeTab === "team" || activeTab === "commission" || activeTab === "referrals") && <AgentTeamPanel />}

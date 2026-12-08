@@ -31,7 +31,7 @@ export default function BenefitsAdmin({ embedded = false, onLockChange }: { embe
   const auth = useAuth();
   if (auth.loading) return <div className="miban-benefits directory-status" role="status">正在验证管理员权限…</div>;
   if (auth.error) return <div className="miban-benefits error" role="alert">账户验证失败。<Button onClick={() => void auth.refresh()}>重新验证</Button></div>;
-  if (!auth.user || auth.user.role !== "super_admin") return <div className="miban-benefits empty"><ShieldCheck size={30} /><h2>优惠设置仅限超级管理员</h2><p>请使用本人已授权的管理员账户；后台仍会复验权限。</p><Link href={`${BASE}/admin/panel`}>返回管理中心</Link></div>;
+  if (!auth.user || auth.user.role !== "super_admin") return <div className="miban-benefits empty"><ShieldCheck size={30} /><h2>活动管理仅限超级管理员</h2><p>请使用本人已授权的管理员账户；后台仍会复验权限。</p><Link href={`${BASE}/admin/panel`}>返回管理中心</Link></div>;
   return <BenefitCatalogProvider key={auth.user.id}><BenefitsWorkspace embedded={embedded} onLockChange={onLockChange} /></BenefitCatalogProvider>;
 }
 
@@ -187,7 +187,7 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
   return <div className={`miban-benefits ${detail ? "is-user-detail" : ""} ${editor ? "is-editing" : ""} ${embedded ? "is-embedded" : ""}`}>
     {!embedded && <header className="benefits-header"><Link href={`${BASE}/admin/panel`}><ArrowLeft size={18} />管理中心</Link><span className="store-badge">米伴 · 限时商城</span></header>}
     <main className="benefits-main">
-      <div className="page-heading"><div><h1>优惠设置</h1><p>管理定制活动与常规优惠；一个商品同一时间只参加一个活动。</p></div><BadgePercent size={24} /></div>
+      <div className="page-heading"><div><h1>活动管理</h1><p>管理定制活动与常规优惠；一个商品同一时间只参加一个活动。</p></div><BadgePercent size={24} /></div>
       {!editor && <div className="activity-mode-tabs" role="tablist" aria-label="活动类型">
         <button
           type="button"
@@ -256,7 +256,7 @@ function BenefitsWorkspace({ embedded, onLockChange }: { embedded: boolean; onLo
       </div>
       </>}
     </main>
-    {!editor && <nav className="benefits-bottom" aria-label="优惠页面导航"><Link href={`${BASE}/admin/panel`}><ShieldCheck size={17} />管理中心</Link><button disabled={pending} onClick={goList}><Users size={17} />用户列表</button><span><BadgePercent size={17} />优惠设置</span></nav>}
+    {!editor && <nav className="benefits-bottom" aria-label="优惠页面导航"><Link href={`${BASE}/admin/panel`}><ShieldCheck size={17} />管理中心</Link><button disabled={pending} onClick={goList}><Users size={17} />用户列表</button><span><BadgePercent size={17} />活动管理</span></nav>}
     <ActivityConflictDialog
       open={!!conflictDialog}
       title={conflictDialog?.title}

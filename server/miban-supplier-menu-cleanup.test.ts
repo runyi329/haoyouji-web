@@ -119,4 +119,32 @@ describe("miban store administration without supplier identities", () => {
     expect(ordersPanel).not.toContain('label: "已取消"');
     expect(ordersPanel).not.toContain("grid-cols-7");
   });
+
+  it("hides unused advanced tabs while keeping daily administration entries", () => {
+    const admin = page("UnifiedAdmin");
+    for (const label of [
+      "待结算",
+      "售后",
+      "商家应结",
+      "统一待办",
+      "站内通知",
+      "历史证据核对",
+      "运营健康",
+      "迁移与发布闸门",
+      "账户逐币核对",
+    ]) {
+      expect(admin).not.toContain(`label: "${label}"`);
+    }
+    for (const label of [
+      "订单管理",
+      "门店管理",
+      "商品管理",
+      "用户管理",
+      "活动管理",
+      "团队管理",
+      "全订单物流",
+    ]) {
+      expect(admin).toContain(`label: "${label}"`);
+    }
+  });
 });
