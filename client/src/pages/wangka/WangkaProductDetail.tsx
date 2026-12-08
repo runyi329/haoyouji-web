@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ChevronDown, Minus, Plus, ShoppingBag, Truck } from "lucide-react";
+import { ChevronDown, Minus, Plus, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { BottomNav, Button, Loading, PageShell, TopBar } from "./WangkaUi";
@@ -50,11 +50,11 @@ export function WangkaProductDetail({ productKey }: { productKey: string }) {
   const canBuy = Boolean(product && activeSku && activeSku.isActive && activeSku.stockQty > 0 && product.status === "on_sale");
   const rich = productKey === RICH_KEY;
 
-  const addToCart = (goCart = false) => {
+  const addToCart = (goCheckout = false) => {
     if (!product || !activeSku || !canBuy) return;
     cart.add(product.key, activeSku.id, Math.min(qty, maxQty));
-    if (goCart) {
-      navigate(wkPath("/cart"));
+    if (goCheckout) {
+      navigate(wkPath("/checkout"));
     } else {
       toast.success("已加入购物车");
     }
@@ -155,10 +155,6 @@ export function WangkaProductDetail({ productKey }: { productKey: string }) {
               </div>
             </div>
 
-            <div className="mt-3 flex items-center gap-2 rounded-2xl px-4 py-3 text-[11px]" style={{ background: WK.accentSoft, color: WK.accent }}>
-              <Truck size={16} />
-              <span>{product.shippingText || "下单后客服确认付款，付款凭证审核通过即安排发货"}</span>
-            </div>
           </section>
 
           <section className="mt-5 px-4">

@@ -191,7 +191,6 @@ function ProductEditor({
     imageUrl: product?.master?.imageUrl || product?.image || "",
     detailImages: (product?.master?.detailImages || product?.detail?.detailImages || []).join("\n"),
     description: product?.master?.description || product?.detail?.description || "",
-    shippingMode: product?.master?.shippingMode || "free",
     agentScope: product?.master?.agentScope || "brand_only",
   });
   const [skus, setSkus] = useState<Array<{ skuId?: string; name: string; spec: string; priceCny: string; stockQty: string; maxPurchaseQty: string; isActive: boolean }>>(
@@ -246,7 +245,7 @@ function ProductEditor({
       imageUrl: form.imageUrl,
       detailImages: form.detailImages.split(/\n/).map((item) => item.trim()).filter(Boolean).slice(0, 12),
       description: form.description,
-      shippingMode: form.shippingMode,
+      shippingMode: "free",
       agentScope: isSuperAdmin ? form.agentScope : product?.master?.agentScope || "brand_only",
       skus: skus.map((sku) => ({
         skuId: sku.skuId,
@@ -305,7 +304,7 @@ function ProductEditor({
                 </div>
               ) : (
                 <div className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-[10px] leading-5" style={{ background: WK.canvas, color: WK.muted }}>
-                  图片、详情、分类与卖点由更高权限维护；可修改名称、售价和包邮。
+                  图片、详情、分类与卖点由更高权限维护；可修改名称和售价。
                 </div>
               )}
             </div>
@@ -344,15 +343,7 @@ function ProductEditor({
               </label>
             </>
           ) : null}
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block">
-              <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>包邮设置</span>
-              <select value={form.shippingMode} onChange={(event) => setForm((current) => ({ ...current, shippingMode: event.target.value }))} className={input}>
-                <option value="free">包邮</option>
-                <option value="collect">不包邮，运费到付</option>
-                <option value="inherit">沿用商品原说明</option>
-              </select>
-            </label>
+          <div className="grid grid-cols-1 gap-2">
             {isSuperAdmin ? (
               <label className="block">
                 <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>代理范围</span>
@@ -554,7 +545,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           imageUrl: product.master?.imageUrl || product.image,
           detailImages: product.master?.detailImages || [],
           description: product.master?.description || "",
-          shippingMode: product.master?.shippingMode || "free",
+          shippingMode: "free",
           agentScope: product.master?.agentScope || "brand_only",
           skus: changes.map((item: any) => ({
             skuId: item.sku.id,

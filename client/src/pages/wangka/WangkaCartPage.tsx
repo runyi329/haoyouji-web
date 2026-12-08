@@ -188,6 +188,7 @@ export function WangkaCheckoutPage() {
     addressList[0] ||
     null;
   const receiverAddress = formatWangkaAddress(selectedAddress);
+  const activeLines = lines.filter((line) => line.isActive);
 
   const createOrder = trpc.wangka.orders.create.useMutation({
     onSuccess: (data) => {
@@ -216,7 +217,6 @@ export function WangkaCheckoutPage() {
         ? { type: "company", title: invoiceTitle.trim(), taxNo: invoiceTaxNo.trim() }
         : { type: "personal", title: invoiceTitle.trim() };
     }
-    const activeLines = lines.filter((line) => line.isActive);
     if (!activeLines.length) return toast.error("没有可结算的商品");
     let walletPayload: { paymentAssets: { assetCode: string; amount: string }[]; paymentQuoteToken: string } | undefined;
     if (paymentMethod === "wallet") {
@@ -245,6 +245,64 @@ export function WangkaCheckoutPage() {
       <TopBar title="确认订单" />
       <main className="space-y-3 px-4 pt-3">
         {products.isLoading ? <Loading /> : null}
+
+        {activeLines.length > 0 ? (
+          <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[13px] font-bold" style={{ color: WK.ink }}>商品清单</span>
+              <span className="text-[10px]" style={{ color: WK.subtle }}>
+                共 {activeLines.reduce((sum, line) => sum + line.qty, 0)} 件
+              </span>
+            </div>
+            <div className="divide-y" style={{ borderColor: WK.line }}>
+              {activeLines.map((line) => (
+                <div key={`${line.productKey}-${line.skuId}`} className="flex items-center gap-3 py-2.5">
+                  <img src={line.image} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" style={{ background: WK.primarySoft }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12px] font-semibold" style={{ color: WK.ink }}>{line.title}</div>
+                    <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>{line.skuName}</div>
+                    <div className="mt-1 text-[13px] font-bold" style={{ color: WK.text }}>{money(line.priceCny)}</div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => cart.update(line.productKey, line.skuId, line.qty - 1)}
+                        className="grid h-7 w-7 place-items-center rounded-full"
+                        style={{ background: "#F6EFF2", color: WK.text }}
+                        aria-label="减少数量"
+                      >
+                        <Minus size={12} />
+                      </button>
+                      <span className="w-5 text-center text-[12px] font-bold" style={{ color: WK.ink }}>{line.qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => cart.update(line.productKey, line.skuId, Math.min(line.qty + 1, line.maxPurchaseQty, Math.max(1, line.stockQty)))}
+                        className="grid h-7 w-7 place-items-center rounded-full"
+                        style={{ background: WK.primarySoft, color: WK.primary }}
+                        aria-label="增加数量"
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => cart.remove(line.productKey, line.skuId)}
+                      className="inline-flex items-center gap-0.5 text-[10px]"
+                      style={{ color: WK.muted }}
+                    >
+                      <Trash2 size={10} /> 移除
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex items-center justify-between border-t pt-3" style={{ borderColor: WK.line }}>
+              <span className="text-[12px]" style={{ color: WK.muted }}>应付合计</span>
+              <span className="text-[22px] font-black" style={{ color: WK.primary }}>{money(total)}</span>
+            </div>
+          </div>
+        ) : null}
 
         <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
           <div className="mb-2 flex items-center justify-between">
@@ -398,43 +456,20 @@ export function WangkaCheckoutPage() {
           ) : null}
         </div>
 
-        <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
-          <div className="mb-2 text-[13px] font-bold" style={{ color: WK.ink }}>商品清单</div>
-          <div className="divide-y" style={{ borderColor: WK.line }}>
-            {lines.filter((line) => line.isActive).map((line) => (
-              <div key={`${line.productKey}-${line.skuId}`} className="flex items-center gap-3 py-2.5">
-                <img src={line.image} alt="" className="h-12 w-12 rounded-xl object-cover" style={{ background: WK.primarySoft }} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] font-semibold" style={{ color: WK.ink }}>{line.title}</div>
-                  <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>{line.skuName} × {line.qty}</div>
-                </div>
-                <div className="text-[13px] font-bold" style={{ color: WK.text }}>{money(line.priceCny * line.qty)}</div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex items-center justify-between border-t pt-3" style={{ borderColor: WK.line }}>
-            <span className="text-[12px]" style={{ color: WK.muted }}>应付合计</span>
-            <span className="text-[22px] font-black" style={{ color: WK.primary }}>{money(total)}</span>
-          </div>
-        </div>
-
         <div className="rounded-[22px] px-4 py-3 text-[11px] leading-5" style={{ background: WK.warningSoft, color: WK.warning }}>
           {paymentMethod === "wallet"
-            ? "余额支付成功后立即扣减共享库存；待发货前可在订单详情取消，款项原路退回旺咔钱包。"
+            ? "余额支付成功后立即扣减共享库存；待发货前可在「我的订单」申请退款，款项原路退回旺咔钱包。"
             : "提交订单后，请按订单详情里的说明完成付款并上传凭证。管理员确认收款后安排发货。"}
         </div>
 
         <Button
           onClick={() => { void submit(); }}
           loading={createOrder.isPending || walletPayment.refreshing}
-          disabled={lines.filter((line) => line.isActive).length === 0 || (paymentMethod === "wallet" && !walletPayment.canPay)}
+          disabled={activeLines.length === 0 || (paymentMethod === "wallet" && !walletPayment.canPay)}
           className="w-full"
         >
           {paymentMethod === "wallet" ? `余额支付 ${money(total)}` : "提交订单"}
         </Button>
-        <button type="button" onClick={() => navigate(wkPath("/cart"))} className="w-full py-2 text-center text-[12px]" style={{ color: WK.muted }}>
-          返回购物车
-        </button>
         {context.data ? <div className="pb-4 text-center text-[10px]" style={{ color: WK.subtle }}>下单账号：{context.data.user.name}</div> : null}
       </main>
 

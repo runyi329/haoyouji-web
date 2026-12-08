@@ -117,8 +117,9 @@ const jsonArray = (value: unknown): any[] => {
 };
 const jsonText = (value: unknown) => JSON.stringify(value ?? []);
 
-function normalizeShipping(value: unknown): ProductShippingMode {
-  return SHIPPING_MODES.includes(value as ProductShippingMode) ? (value as ProductShippingMode) : "inherit";
+function normalizeShipping(_value: unknown): ProductShippingMode {
+  // 旺咔商城全部商品统一包邮，历史 inherit/collect 数据不再对外生效。
+  return "free";
 }
 function normalizeAgentScope(value: unknown): ProductAgentScope {
   return AGENT_SCOPES.includes(value as ProductAgentScope) ? (value as ProductAgentScope) : "brand_only";
