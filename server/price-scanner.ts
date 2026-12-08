@@ -1457,7 +1457,11 @@ async function scanPricesInternal() {
   if (!slowMarketScanInProgress && now - lastSlowMarketScanAt >= SLOW_MARKET_SCAN_INTERVAL_MS) {
     lastSlowMarketScanAt = now;
     slowMarketScanInProgress = true;
-    void Promise.all([updateSecuritiesAndCommodities(), ...(getActiveCryptoQuoteSymbols().includes('BTY') ? [updateCryptoFast('BTY')] : [])])
+    // VBT 没有 Gate/HTX 市场，且生产上可能暂时没有持仓/钱包余额来续租需求；
+    // 常驻慢扫描保证 37/52/钱包第一次打开时就能读到链上最近价。
+    void Promise.all([updateSecuritiesAndCommodities(),
+      ...(getActiveCryptoQuoteSymbols().includes('BTY') ? [updateCryptoFast('BTY')] : []),
+      updateCryptoFast(VBT_ASSET_CODE)])
       .catch((error) => console.warn('[行情] 慢速市场刷新失败:', error))
       .finally(() => {
         slowMarketScanInProgress = false;
