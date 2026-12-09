@@ -2383,8 +2383,18 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   // 编辑面板专用：查询当前编辑订单的结息记录列表
   // enabled 只依赖 editingOrderId，不加 participantInfo 限制，确保管理员编辑任何订单都能查到
   const editingParticipantUserId = getParticipantUserIdForOrder(editingOrder);
+  // 联合分段必须按段查询结息，否则第二段的记录会被主段的 joint_segment_id IS NULL 过滤掉。
+  const editingInterestSegmentId = activeJointEditorSegmentId !== '__primary__' ? activeJointEditorSegmentId : undefined;
+  const editingInterestParticipantUserId = editingInterestSegmentId
+    ? Number(activeJointOrderTarget?.userId || activeJointEditorSegment?.owner_user_id || editingOrder?.user_id || 0) || undefined
+    : editingParticipantUserId;
   const { data: editingOrderPayments, refetch: refetchEditingPayments } = trpc.ledger.funderGetInterestPayments.useQuery(
-    { ledgerId, orderId: editingOrderId!, participantUserId: editingParticipantUserId },
+    {
+      ledgerId,
+      orderId: editingOrderId!,
+      participantUserId: editingInterestParticipantUserId,
+      jointSegmentId: editingInterestSegmentId,
+    },
     { enabled: !!editingOrderId && ledgerId > 0, staleTime: 0 }
   );
   // 钱包担保首版曾覆盖手工担保字段。管理员打开钱包担保时，读取审计记录中的最近一份非钱包担保，供一键恢复。
@@ -4390,6 +4400,8 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                   paidTotal: editingOrderPayments && (editingOrderPayments as any[]).length > 0
                     ? { amount: String((editingOrderPayments as any[]).reduce((s: number, p: any) => s + parseFloat(p.amount || '0'), 0)), currency: (editingOrderPayments as any[])[0]?.currency || 'U' }
                     : null,
+                  // 分段卡片各自显示本段已结利息；主段 paidTotal 仍只取主段流水。
+                  joint_segment_paid_totals: (editingOrder as any)?.joint_segment_paid_totals,
                   // 实时预览只显示固定区当前选择用户的联合子段；其他参与者的数据始终隔离。
                   joint_order_segments: previewJointOrderSegments,
                 };
