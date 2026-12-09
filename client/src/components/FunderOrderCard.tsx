@@ -3199,10 +3199,14 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
     paidInterestForRisk,
   ]);
   useEffect(() => {
-    if (!onCollateralFormulaPreviewChange) return;
+    // 多段预览里所有段卡片都会挂载并计算结果；只有当前选中的段可以回传试算，
+    // 否则隐藏的主段会在子段之后覆盖，出现“卡片是第2段、试算却是主段”的串段。
+    const previewSegmentId = String((order as any).joint_segment_id || '__primary__');
+    const isActiveFormulaPreviewSegment = !isPreviewSegmentAccordion || previewFocusedSegmentId === previewSegmentId;
+    if (!onCollateralFormulaPreviewChange || !isActiveFormulaPreviewSegment) return;
     const canonicalOrderId = Number(order.id);
     if (Number.isFinite(canonicalOrderId)) onCollateralFormulaPreviewChange(canonicalOrderId, collateralFormulaPreview);
-  }, [onCollateralFormulaPreviewChange, order.id, collateralFormulaPreview]);
+  }, [onCollateralFormulaPreviewChange, order.id, collateralFormulaPreview, isPreviewSegmentAccordion, previewFocusedSegmentId, (order as any).joint_segment_id]);
   // 每张订单卡都上报最终担保缺口。共享弹窗直接读取此结果，避免手工组合、37号标签
   // 或人民币利息在服务端摘要中被再次简化或重复计算。
   useEffect(() => {

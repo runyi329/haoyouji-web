@@ -2101,6 +2101,8 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       setJointOrderSegments(current => current.map(segment => String(segment.id) === activeJointEditorSegmentId ? nextSegment : segment));
       setJointOrderSegmentsDirty(true);
     }
+    // 切换段后先撤掉上一段的卡片试算，等当前段卡片回传，避免短暂显示串段数值。
+    setCardFormulaPreview(null);
     setActiveJointEditorSegmentId(segmentId);
     setFloatingPreviewSegmentId(segmentId);
     if (segmentId === '__primary__') {
@@ -2411,11 +2413,18 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   // refetchAllPaidSummary 兼容旧引用（mutation onSuccess 中调用）
   const refetchAllPaidSummary = refetchEditingPayments;
 
+  // 编辑页试算必须和预览卡使用同一份担保资产：手工担保全部计入，
+  // 钱包担保只认当前有效的冻结台账，不能把历史 collateral_assets 镜像算进去。
+  const previewCollateralAssets = useMemo(() => [
+    ...collateralAssets.filter(asset => !isWalletCollateralAsset(asset)),
+    ...confirmedWalletCollateralAssets.map(asset => ({ ...asset, source: 'wallet' as const })),
+  ], [collateralAssets, confirmedWalletCollateralAssets]);
+
   // 担保价值（所有担保货币折算为 USDT 的总值）
   // 担保物为空时返回 0（而非 null），预览显示完全依据开关控制，不依赖是否有输入
   const computedCollateralValue = useMemo(() => {
     let total = 0;
-    for (const item of collateralAssets) {
+    for (const item of previewCollateralAssets) {
       if (!item.coin) continue;
       const qty = parseFloat(item.qty);
       // qty 为空字符串时跳过，其他情况（包括 0）都算有效
@@ -2430,7 +2439,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       }
     }
     return total; // 无担保物时返回 0，不返回 null
-  }, [collateralAssets, formLivePrices, cnyRate]);
+  }, [previewCollateralAssets, formLivePrices, cnyRate]);
 
   // 前三种担保口径均先统一折成 U：担保差值、担保物+浮盈、持仓全额。
   // 第四种初始本金单独读取订单原始融资金额，绝不与买入价值或实时市值混用。
@@ -2482,7 +2491,8 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   useEffect(() => {
     const compute = () => {
       const base = parseFloat(formData.interestBase || '0');
-      const rate = parseFloat(formData.interestRateAnnual || '0');
+      // 负年化只表示“应付利息”，待结金额本身仍按绝对值扣减；与订单卡 hook 保持一致。
+      const rate = Math.abs(parseFloat(formData.interestRateAnnual || '0'));
       if (!base || !rate || !formData.interestStartDate) { setPreviewAccrued(0); return; }
       const days = calculateFunderInterestDays(formData.interestStartDate, formData.interestEndDate || undefined);
       setPreviewAccrued((base * rate / 100) * days / 365);
@@ -2588,11 +2598,11 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     contractInterestEndDate: formData.interestEndDate,
     paidInterest: previewPaidInterest,
     paidInterestCurrency: previewPaidInterestCurrency,
-    collateralAssets,
+    collateralAssets: previewCollateralAssets,
     collateralShareMode,
     collateralSource: orderCollateralSourceDraft,
     option: optionFormData,
-  }), [formData.assetType, formData.coin, formData.buyPrice, formData.buyQuantity, formData.tradeDirection, financingAmountUsdt, collateralRiskFormula, initialFinancingPrincipalU, formData.interestBase, formData.interestBaseCurrency, formData.interestRateAnnual, formData.interestRateCurrency, formData.interestStartDate, formData.interestEndDate, previewPaidInterest, previewPaidInterestCurrency, collateralAssets, collateralShareMode, orderCollateralSourceDraft, optionFormData]);
+  }), [formData.assetType, formData.coin, formData.buyPrice, formData.buyQuantity, formData.tradeDirection, financingAmountUsdt, collateralRiskFormula, initialFinancingPrincipalU, formData.interestBase, formData.interestBaseCurrency, formData.interestRateAnnual, formData.interestRateCurrency, formData.interestStartDate, formData.interestEndDate, previewPaidInterest, previewPaidInterestCurrency, previewCollateralAssets, collateralShareMode, orderCollateralSourceDraft, optionFormData]);
   const handleCollateralFormulaPreviewChange = useCallback((_orderId: number, values: FunderCollateralFormulaPreview) => {
     setCardFormulaPreview(current => {
       const next: FormulaPreviewState = { inputKey: formulaPreviewInputKey, values };
@@ -4327,7 +4337,8 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                   profit_share_ratio: formData.profitShareRatio || null,
                   profit_share_type: formData.profitShareType || 'interest',
                   principal_lent_out: effectivePrincipalLentOut ? 1 : 0,
-                  collateral_assets: collateralAssets.length > 0 ? JSON.stringify(collateralAssets) : null,
+                  // 预览卡与编辑页试算共用同一份担保资产，不能再把主段的历史钱包镜像带进当前段。
+                  collateral_assets: previewCollateralAssets.length > 0 ? JSON.stringify(previewCollateralAssets) : null,
                   // 编辑任一拥有者时，预览统一读取该订单所有已冻结的钱包担保；手工草稿仍只展示当前编辑内容。
                   // 新建订单尚无订单号，不可能存在已冻结的钱包担保，必须按“已确认无冻结”处理；
                   // 否则预览卡会一直停在“钱包冻结尚未确认”，担保缺口和五种口径全部显示加载中。
