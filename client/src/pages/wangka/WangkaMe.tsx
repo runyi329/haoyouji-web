@@ -27,6 +27,12 @@ export function WangkaMePage() {
   const [, navigate] = useLocation();
   const context = trpc.wangka.myContext.useQuery(undefined, { retry: 1 });
   const cnyBalance = trpc.recharge.getCnyBalance.useQuery(undefined, { retry: 1 });
+  const usdtBalance = trpc.recharge.getUsdtBalanceSummary.useQuery(undefined, { retry: 1 });
+  const multiAssetBalances = trpc.recharge.getMultiAssetBalances.useQuery(undefined, { retry: 1, staleTime: 60_000 });
+  const usdtCnyRateQuery = trpc.exchange.getRate.useQuery(
+    { fromcoin: "USDT", tocoin: "CNY", money: 1 },
+    { enabled: Number(usdtBalance.data?.total || 0) > 0, retry: 1, staleTime: 60_000 },
+  );
   const homeAlbum = trpc.wangka.homeAlbum.list.useQuery(undefined, { retry: 1 });
   const { preview, setPreview } = useWangkaPreviewMode();
   const [logoutLoading, setLogoutLoading] = useState(false);
@@ -56,6 +62,21 @@ export function WangkaMePage() {
 
   const data = context.data;
   const isAdmin = Boolean(data?.member.isAdmin);
+  const cnyAmount = Number(cnyBalance.data || 0);
+  const usdtAmount = Number(usdtBalance.data?.total || 0);
+  const cryptoAssets = multiAssetBalances.data ?? [];
+  const cryptoCny = cryptoAssets.reduce(
+    (total, asset) => total + Number(asset.totalBalance || 0) * Number(asset.priceCny || 0),
+    0,
+  );
+  const cryptoPriced = cryptoAssets.every((asset) => Number(asset.priceCny) > 0 && !asset.priceStale);
+  const usdtCnyRate = Number(usdtCnyRateQuery.data?.rate || 0);
+  const totalCny = cnyAmount + usdtAmount * usdtCnyRate + cryptoCny;
+  const totalKnown = multiAssetBalances.isSuccess && (!usdtAmount || usdtCnyRate > 0) && cryptoPriced;
+  const usdtOnly = !totalKnown && Math.abs(cnyAmount) < 0.005 && usdtAmount > 0;
+  const hasUnpricedAssets = multiAssetBalances.isSuccess
+    && ((usdtAmount > 0 && usdtCnyRate <= 0) || (cryptoAssets.length > 0 && !cryptoPriced));
+  const formatAmount = (value: number) => value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const handleLogout = () => {
     setLogoutLoading(true);
@@ -100,9 +121,12 @@ export function WangkaMePage() {
           <div className="relative mt-4 grid grid-cols-2 divide-x divide-white/15 border-t border-white/15 pt-3.5">
             <button type="button" onClick={() => navigate(wkPath("/wallet"))} className="min-w-0 text-center active:opacity-80">
               <div className="truncate px-1 text-[20px] font-semibold leading-none tracking-tight text-[#F7E3BF]">
-                ¥{Number(cnyBalance.data || 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {totalKnown ? `¥${formatAmount(totalCny)}` : usdtOnly ? formatAmount(usdtAmount) : `¥${formatAmount(cnyAmount)}`}
+                {!totalKnown && usdtOnly ? <span className="ml-1 text-[10px] font-medium text-white/70">USDT</span> : null}
               </div>
-              <div className="mt-1.5 text-[10px] text-white/55">旺咔钱包</div>
+              <div className="mt-1.5 truncate text-[10px] text-white/55">
+                {totalKnown ? "旺咔钱包 · 总资产估值" : `旺咔钱包${hasUnpricedAssets ? " · 数字资产待估值" : ""}`}
+              </div>
             </button>
             <button type="button" onClick={() => navigate(wkPath("/orders"))} className="text-center">
               <div className="text-[20px] font-semibold leading-none text-white/95">{data?.activeOrderCount ?? 0}</div>

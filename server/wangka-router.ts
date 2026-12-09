@@ -1165,6 +1165,7 @@ export const wangkaRouter = router({
           petId: z.number().int().min(0).default(0),
           description: z.string().trim().max(500).optional().default(""),
           date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "请选择正确的记账日期"),
+          images: z.array(z.string().url().max(2048)).max(10).optional().default([]),
         })
       )
       .mutation(async ({ ctx, input }) => {

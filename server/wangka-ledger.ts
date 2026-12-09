@@ -32,6 +32,14 @@ const CATEGORY_ICONS: Record<LedgerDirection, string> = {
   income: "HeartHandshake",
 };
 
+type LedgerSyncState = { ledgerId: number; syncedAt: number };
+const ledgerSyncCache = new Map<number, LedgerSyncState>();
+const LEDGER_SYNC_TTL_MS = 5 * 60_000;
+
+function markLedgerSynced(userId: number, ledgerId: number): void {
+  ledgerSyncCache.set(userId, { ledgerId, syncedAt: Date.now() });
+}
+
 export type WangkaLedgerPet = {
   id: number;
   name: string;
@@ -55,6 +63,7 @@ export type WangkaLedgerRecord = {
   categoryId: number | null;
   categoryName: string;
   description: string;
+  images: string[];
   date: string;
   createdAt: string;
   createdBy: number;
@@ -86,6 +95,28 @@ function dateOnly(value: unknown): string {
   }
   const matched = String(value).match(/^\d{4}-\d{2}-\d{2}/);
   return matched ? matched[0] : "";
+}
+
+function parseRecordImages(images: unknown, imageUrl: unknown): string[] {
+  let list: unknown[] = [];
+  if (Array.isArray(images)) {
+    list = images;
+  } else if (typeof images === "string" && images.trim()) {
+    try {
+      const parsed = JSON.parse(images);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = [];
+    }
+  }
+  const urls = list
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter((item) => /^https?:\/\//i.test(item));
+  const fallback = typeof imageUrl === "string" && /^https?:\/\//i.test(imageUrl.trim())
+    ? imageUrl.trim()
+    : "";
+  if (!urls.length && fallback) urls.push(fallback);
+  return Array.from(new Set(urls)).slice(0, 10);
 }
 
 export function todayInBeijing(): string {
@@ -121,10 +152,6 @@ export function normalizeLedgerDate(value: string): string {
   }
   if (dateOnly(new Date(`${raw}T00:00:00+08:00`)) !== raw) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "请选择真实存在的记账日期" });
-  }
-  const today = todayInBeijing();
-  if (raw > today) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "记账日期不能晚于今天" });
   }
   return raw;
 }
@@ -188,20 +215,33 @@ async function findLedgerLink(conn: DbConn, userId: number) {
 }
 
 async function ensureSharedCategories(conn: DbConn, userId: number, ledgerId: number): Promise<void> {
-  for (const direction of ["expense", "income"] as LedgerDirection[]) {
+  const directions: LedgerDirection[] = ["expense", "income"];
+  const [mappingRows] = await conn.execute(
+    `SELECT m.id, m.category_key, m.category_id, m.status, c.name AS category_name
+     FROM wangka_pet_ledger_categories m
+     LEFT JOIN ledger_categories c ON c.id=m.category_id AND c.ledgerId=?
+     WHERE m.user_id=? AND m.category_key IN (?, ?)`,
+    [ledgerId, userId, ...directions.map((direction) => `shared:${direction}`)]
+  );
+  const mappings = new Map<string, any>(
+    (mappingRows as any[]).map((row) => [String(row.category_key), row])
+  );
+  const categoryNames = new Map<number, string>(
+    (mappingRows as any[]).map((row) => [toInt(row.category_id), String(row.category_name || "")])
+  );
+
+  for (const direction of directions) {
     const key = `shared:${direction}`;
     const name = sharedLedgerCategoryName(direction);
-    const [mappingRows] = await conn.execute(
-      `SELECT id, category_id, status FROM wangka_pet_ledger_categories
-       WHERE user_id=? AND category_key=? LIMIT 1`,
-      [userId, key]
-    );
-    const mapping = (mappingRows as any[])[0];
+    const mapping = mappings.get(key);
     if (mapping?.category_id) {
-      await conn.execute(
-        `UPDATE ledger_categories SET name=? WHERE id=? AND ledgerId=? AND name<>?`,
-        [name, mapping.category_id, ledgerId, name]
-      );
+      const categoryId = toInt(mapping.category_id);
+      if (categoryNames.get(categoryId) !== name) {
+        await conn.execute(
+          `UPDATE ledger_categories SET name=? WHERE id=? AND ledgerId=?`,
+          [name, categoryId, ledgerId]
+        );
+      }
       if (mapping.status !== "active") {
         await conn.execute(
           `UPDATE wangka_pet_ledger_categories SET status='active' WHERE id=?`,
@@ -243,6 +283,14 @@ async function createWangkaLedgerForUser(userId: number): Promise<number> {
  * 使用命名锁避免并发打开时创建两个账本。
  */
 export async function ensureWangkaLedger(userId: number): Promise<number> {
+  const fastConn = await getDbConnection();
+  if (!fastConn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
+  const existing = await findLedgerLink(fastConn, userId);
+  if (existing?.existing_ledger_id && !toInt(existing.isArchived)) {
+    await ensureSharedCategories(fastConn, userId, toInt(existing.ledger_id));
+    return toInt(existing.ledger_id);
+  }
+
   return withDatabaseLock(`wangka-pet-ledger:${userId}`, async () => {
     const conn = await getDbConnection();
     if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
@@ -336,8 +384,8 @@ async function ensureCategoryMapping(
 /**
  * 把旺卡档案里的狗狗同步成账本分类；删除狗狗时只归档映射，历史账目保留。
  */
-export async function syncWangkaLedgerPets(userId: number): Promise<number> {
-  const ledgerId = await ensureWangkaLedger(userId);
+export async function syncWangkaLedgerPets(userId: number, knownLedgerId?: number): Promise<number> {
+  const ledgerId = knownLedgerId ?? await ensureWangkaLedger(userId);
   return withDatabaseLock(`wangka-pet-ledger-pets:${userId}`, async () => {
     const conn = await getDbConnection();
     if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
@@ -348,33 +396,84 @@ export async function syncWangkaLedgerPets(userId: number): Promise<number> {
     const pets = (petRows as any[]).map((row) => ({ id: toInt(row.id), name: String(row.name || "毛孩子") }));
     const petIds = new Set(pets.map((pet) => pet.id));
 
+    const [mappingRows] = await conn.execute(
+      `SELECT id, category_key, category_id, pet_id, status
+       FROM wangka_pet_ledger_categories
+       WHERE user_id=? AND pet_id>0`,
+      [userId]
+    );
+    const mappings = mappingRows as any[];
+    const mappingByKey = new Map<string, any>(
+      mappings.map((row) => [String(row.category_key), row])
+    );
+    const categoryIds = mappings
+      .map((row) => toInt(row.category_id))
+      .filter((id) => id > 0);
+    const categoryNames = new Map<number, string>();
+    if (categoryIds.length) {
+      const [nameRows] = await conn.execute(
+        `SELECT id, name FROM ledger_categories WHERE ledgerId=? AND id IN (${categoryIds.map(() => "?").join(",")})`,
+        [ledgerId, ...categoryIds]
+      );
+      for (const row of nameRows as any[]) categoryNames.set(toInt(row.id), String(row.name || ""));
+    }
+
     for (let index = 0; index < pets.length; index += 1) {
       const pet = pets[index];
       for (const direction of ["expense", "income"] as LedgerDirection[]) {
-        await ensureCategoryMapping(conn, {
-          userId,
-          ledgerId,
-          key: `pet:${pet.id}:${direction}`,
-          petId: pet.id,
-          direction,
-          name: petLedgerCategoryName(pet.name, direction),
-          sortOrder: 100 + index * 2 + (direction === "expense" ? 0 : 1),
-        });
+        const key = `pet:${pet.id}:${direction}`;
+        const name = petLedgerCategoryName(pet.name, direction);
+        const mapping = mappingByKey.get(key);
+        if (mapping?.category_id) {
+          const categoryId = toInt(mapping.category_id);
+          if (categoryNames.get(categoryId) !== name) {
+            await conn.execute(
+              `UPDATE ledger_categories SET name=? WHERE id=? AND ledgerId=?`,
+              [name, categoryId, ledgerId]
+            );
+          }
+          if (mapping.status !== "active") {
+            await conn.execute(
+              `UPDATE wangka_pet_ledger_categories SET status='active' WHERE id=?`,
+              [mapping.id]
+            );
+          }
+          continue;
+        }
+        const [result] = await conn.execute(
+          `INSERT INTO ledger_categories
+             (ledgerId, name, type, parentId, icon, color, sortOrder, isDefault, createdBy)
+           VALUES (?, ?, ?, NULL, ?, ?, ?, 0, ?)`,
+          [
+            ledgerId,
+            name,
+            direction,
+            CATEGORY_ICONS[direction],
+            CATEGORY_COLORS[direction],
+            100 + index * 2 + (direction === "expense" ? 0 : 1),
+            userId,
+          ]
+        );
+        const categoryId = toInt((result as any).insertId);
+        await conn.execute(
+          `INSERT INTO wangka_pet_ledger_categories
+             (user_id, ledger_id, category_key, pet_id, direction, category_id, status)
+           VALUES (?, ?, ?, ?, ?, ?, 'active')`,
+          [userId, ledgerId, key, pet.id, direction, categoryId]
+        );
       }
     }
 
-    const [mappingRows] = await conn.execute(
-      `SELECT id, pet_id FROM wangka_pet_ledger_categories
-       WHERE user_id=? AND pet_id>0 AND status='active'`,
-      [userId]
-    );
-    for (const mapping of mappingRows as any[]) {
-      if (!petIds.has(toInt(mapping.pet_id))) {
-        await conn.execute(
-          `UPDATE wangka_pet_ledger_categories SET status='archived' WHERE id=?`,
-          [mapping.id]
-        );
-      }
+    const archiveIds = mappings
+      .filter((mapping) => toInt(mapping.pet_id) > 0 && !petIds.has(toInt(mapping.pet_id)) && mapping.status === "active")
+      .map((mapping) => toInt(mapping.id))
+      .filter((id) => id > 0);
+    if (archiveIds.length) {
+      await conn.execute(
+        `UPDATE wangka_pet_ledger_categories SET status='archived'
+         WHERE id IN (${archiveIds.map(() => "?").join(",")})`,
+        archiveIds
+      );
     }
     return ledgerId;
   });
@@ -507,8 +606,8 @@ async function ensureOrderRecord(
  * 商城订单自动记账：已付款的订单记一笔“毛孩子共享·支出”；取消/退款后撤销。
  * 每次打开旺卡账本都会再跑一遍，作为网络或部署中断后的补偿。
  */
-export async function syncWangkaLedgerOrders(userId: number): Promise<number> {
-  const ledgerId = await ensureWangkaLedger(userId);
+export async function syncWangkaLedgerOrders(userId: number, knownLedgerId?: number): Promise<number> {
+  const ledgerId = knownLedgerId ?? await ensureWangkaLedger(userId);
   const conn = await getDbConnection();
   if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
 
@@ -524,24 +623,20 @@ export async function syncWangkaLedgerOrders(userId: number): Promise<number> {
   }
 
   const [orderRows] = await conn.execute(
-    `SELECT id, order_no, total_cny, paid_at, created_at
-     FROM wangka_orders
-     WHERE user_id=? AND paid_at IS NOT NULL
-       AND status IN (${ORDER_STATUSES_WITH_RECORD.map(() => "?").join(",")})
-     ORDER BY id ASC`,
+    `SELECT o.id, o.order_no, o.total_cny, o.paid_at, o.created_at
+     FROM wangka_orders o
+     LEFT JOIN wangka_ledger_order_links l
+       ON l.order_id=o.id AND l.status='active'
+     LEFT JOIN ledger_records r
+       ON r.id=l.record_id AND r.deleted_at IS NULL
+     WHERE o.user_id=? AND o.paid_at IS NOT NULL
+       AND o.status IN (${ORDER_STATUSES_WITH_RECORD.map(() => "?").join(",")})
+       AND (l.id IS NULL OR r.id IS NULL)
+     ORDER BY o.id ASC`,
     [userId, ...ORDER_STATUSES_WITH_RECORD]
   );
   const orders = orderRows as any[];
   if (!orders.length) return ledgerId;
-
-  const [activeLinkRows] = await conn.execute(
-    `SELECT l.order_id
-     FROM wangka_ledger_order_links l
-     INNER JOIN ledger_records r ON r.id=l.record_id AND r.deleted_at IS NULL
-     WHERE l.user_id=? AND l.status='active'`,
-    [userId]
-  );
-  const activeOrderIds = new Set((activeLinkRows as any[]).map((row) => toInt(row.order_id)));
 
   const orderIds = orders.map((row) => toInt(row.id));
   const [itemRows] = await conn.execute(
@@ -559,7 +654,6 @@ export async function syncWangkaLedgerOrders(userId: number): Promise<number> {
   }
 
   for (const row of orders) {
-    if (activeOrderIds.has(toInt(row.id))) continue;
     await ensureOrderRecord(
       userId,
       ledgerId,
@@ -587,18 +681,64 @@ function monthRange(): { start: string; end: string } {
 }
 
 export async function getWangkaLedgerOverview(userId: number) {
-  const ledgerId = await ensureWangkaLedger(userId);
-  await syncWangkaLedgerPets(userId);
-  await syncWangkaLedgerOrders(userId);
+  const cached = ledgerSyncCache.get(userId);
+  let ledgerId: number;
+  if (cached && Date.now() - cached.syncedAt < LEDGER_SYNC_TTL_MS) {
+    ledgerId = cached.ledgerId;
+  } else {
+    ledgerId = await ensureWangkaLedger(userId);
+    await syncWangkaLedgerPets(userId, ledgerId);
+    await syncWangkaLedgerOrders(userId, ledgerId);
+    markLedgerSynced(userId, ledgerId);
+  }
 
   const conn = await getDbConnection();
   if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
 
-  const [petRows] = await conn.execute(
-    `SELECT id, name, species, breed, avatar_url FROM wangka_pets
-     WHERE user_id=? ORDER BY id ASC`,
-    [userId]
-  );
+  const range = monthRange();
+  const [
+    [petRows],
+    [mappingRows],
+    [categoryRows],
+    [summaryRows],
+    [recordRows],
+  ] = await Promise.all([
+    conn.execute(
+      `SELECT id, name, species, breed, avatar_url FROM wangka_pets
+       WHERE user_id=? ORDER BY id ASC`,
+      [userId]
+    ),
+    conn.execute(
+      `SELECT pet_id, direction, category_id, status
+       FROM wangka_pet_ledger_categories WHERE user_id=?`,
+      [userId]
+    ),
+    conn.execute(
+      `SELECT id, name FROM ledger_categories WHERE ledgerId=?`,
+      [ledgerId]
+    ),
+    conn.execute(
+      `SELECT categoryId, type,
+              SUM(amount) AS total,
+              SUM(CASE WHEN recordDate BETWEEN ? AND ? THEN amount ELSE 0 END) AS monthTotal
+       FROM ledger_records
+       WHERE ledgerId=? AND deleted_at IS NULL AND type IN ('expense','income')
+       GROUP BY categoryId, type`,
+      [range.start, range.end, ledgerId]
+    ),
+    conn.execute(
+      `SELECT r.id, r.type, r.amount, r.categoryId, r.description, r.recordDate, r.createdAt, r.createdBy,
+              r.images, r.imageUrl, l.order_id, o.order_no
+       FROM ledger_records r
+       LEFT JOIN wangka_ledger_order_links l ON l.record_id=r.id AND l.status='active'
+       LEFT JOIN wangka_orders o ON o.id=l.order_id
+       WHERE r.ledgerId=? AND r.deleted_at IS NULL AND r.type IN ('expense','income')
+       ORDER BY r.recordDate DESC, r.id DESC
+       LIMIT 200`,
+      [ledgerId]
+    ),
+  ]);
+
   const pets: WangkaLedgerPet[] = (petRows as any[]).map((row) => ({
     id: toInt(row.id),
     name: String(row.name || "毛孩子"),
@@ -616,11 +756,6 @@ export async function getWangkaLedgerOverview(userId: number) {
   }));
   const petById = new Map(pets.map((pet) => [pet.id, pet]));
 
-  const [mappingRows] = await conn.execute(
-    `SELECT pet_id, direction, category_id, status
-     FROM wangka_pet_ledger_categories WHERE user_id=?`,
-    [userId]
-  );
   const mappingByCategory = new Map<number, { petId: number; direction: LedgerDirection }>();
   for (const row of mappingRows as any[]) {
     const categoryId = toInt(row.category_id);
@@ -634,104 +769,65 @@ export async function getWangkaLedgerOverview(userId: number) {
     else pet.incomeCategoryId = categoryId;
   }
 
-  const [categoryRows] = await conn.execute(
-    `SELECT id, name FROM ledger_categories WHERE ledgerId=?`,
-    [ledgerId]
-  );
   const categoryNames = new Map<number, string>(
     (categoryRows as any[]).map((row) => [toInt(row.id), String(row.name || "其他")])
   );
 
-  const [totalRows] = await conn.execute(
-    `SELECT type, SUM(amount) AS total FROM ledger_records
-     WHERE ledgerId=? AND deleted_at IS NULL AND type IN ('expense','income')
-     GROUP BY type`,
-    [ledgerId]
-  );
   let totalExpense = 0;
   let totalIncome = 0;
   let sharedExpense = 0;
   let sharedIncome = 0;
   let sharedMonthExpense = 0;
   let sharedMonthIncome = 0;
-  for (const row of totalRows as any[]) {
-    if (String(row.type) === "expense") totalExpense = money(row.total);
-    if (String(row.type) === "income") totalIncome = money(row.total);
-  }
-
-  const range = monthRange();
-  const [monthRows] = await conn.execute(
-    `SELECT type, SUM(amount) AS total FROM ledger_records
-     WHERE ledgerId=? AND deleted_at IS NULL AND type IN ('expense','income')
-       AND recordDate BETWEEN ? AND ?
-     GROUP BY type`,
-    [ledgerId, range.start, range.end]
-  );
   let monthExpense = 0;
   let monthIncome = 0;
-  for (const row of monthRows as any[]) {
-    if (String(row.type) === "expense") monthExpense = money(row.total);
-    if (String(row.type) === "income") monthIncome = money(row.total);
-  }
-
-  const [categoryTotalRows] = await conn.execute(
-    `SELECT categoryId, type, SUM(amount) AS total FROM ledger_records
-     WHERE ledgerId=? AND deleted_at IS NULL AND type IN ('expense','income')
-     GROUP BY categoryId, type`,
-    [ledgerId]
-  );
-  for (const row of categoryTotalRows as any[]) {
+  for (const row of summaryRows as any[]) {
+    const type = String(row.type) === "income" ? "income" : "expense";
+    const total = money(row.total);
+    const monthTotal = money(row.monthTotal);
+    if (type === "expense") {
+      totalExpense += total;
+      monthExpense += monthTotal;
+    } else {
+      totalIncome += total;
+      monthIncome += monthTotal;
+    }
     const mapping = mappingByCategory.get(toInt(row.categoryId));
     if (!mapping) continue;
     if (mapping.petId <= 0) {
-      if (String(row.type) === "expense") sharedExpense = money(row.total);
-      if (String(row.type) === "income") sharedIncome = money(row.total);
+      if (type === "expense") {
+        sharedExpense += total;
+        sharedMonthExpense += monthTotal;
+      } else {
+        sharedIncome += total;
+        sharedMonthIncome += monthTotal;
+      }
       continue;
     }
     const pet = petById.get(mapping.petId);
     if (!pet) continue;
-    if (String(row.type) === "expense") pet.expense = money(row.total);
-    if (String(row.type) === "income") pet.income = money(row.total);
+    if (type === "expense") {
+      pet.expense += total;
+      pet.monthExpense += monthTotal;
+    } else {
+      pet.income += total;
+      pet.monthIncome += monthTotal;
+    }
   }
+  totalExpense = money(totalExpense);
+  totalIncome = money(totalIncome);
+  monthExpense = money(monthExpense);
+  monthIncome = money(monthIncome);
+  sharedExpense = money(sharedExpense);
+  sharedIncome = money(sharedIncome);
+  sharedMonthExpense = money(sharedMonthExpense);
+  sharedMonthIncome = money(sharedMonthIncome);
   for (const pet of pets) {
     pet.balance = money(pet.income - pet.expense);
-  }
-
-  const [monthCategoryRows] = await conn.execute(
-    `SELECT categoryId, type, SUM(amount) AS total FROM ledger_records
-     WHERE ledgerId=? AND deleted_at IS NULL AND type IN ('expense','income')
-       AND recordDate BETWEEN ? AND ?
-     GROUP BY categoryId, type`,
-    [ledgerId, range.start, range.end]
-  );
-  for (const row of monthCategoryRows as any[]) {
-    const mapping = mappingByCategory.get(toInt(row.categoryId));
-    if (!mapping) continue;
-    if (mapping.petId <= 0) {
-      if (String(row.type) === "expense") sharedMonthExpense = money(row.total);
-      if (String(row.type) === "income") sharedMonthIncome = money(row.total);
-      continue;
-    }
-    const pet = petById.get(mapping.petId);
-    if (!pet) continue;
-    if (String(row.type) === "expense") pet.monthExpense = money(row.total);
-    if (String(row.type) === "income") pet.monthIncome = money(row.total);
   }
   for (const pet of pets) {
     pet.monthBalance = money(pet.monthIncome - pet.monthExpense);
   }
-
-  const [recordRows] = await conn.execute(
-    `SELECT r.id, r.type, r.amount, r.categoryId, r.description, r.recordDate, r.createdAt, r.createdBy,
-            l.order_id, o.order_no
-     FROM ledger_records r
-     LEFT JOIN wangka_ledger_order_links l ON l.record_id=r.id AND l.status='active'
-     LEFT JOIN wangka_orders o ON o.id=l.order_id
-     WHERE r.ledgerId=? AND r.deleted_at IS NULL AND r.type IN ('expense','income')
-     ORDER BY r.recordDate DESC, r.id DESC
-     LIMIT 200`,
-    [ledgerId]
-  );
 
   const { decryptFieldsArray } = await import("./encryption");
   const decrypted = await decryptFieldsArray(null, "ledger_records", recordRows as any[], ["description"]);
@@ -801,6 +897,7 @@ export async function getWangkaLedgerOverview(userId: number) {
       categoryId,
       categoryName: categoryId == null ? "其他" : categoryNames.get(categoryId) || "其他",
       description: String(row.description || ""),
+      images: parseRecordImages(row.images, row.imageUrl),
       date: dateOnly(row.recordDate),
       createdAt: String(row.createdAt || ""),
       createdBy: toInt(row.createdBy),
@@ -845,6 +942,7 @@ export async function addWangkaLedgerRecord(
     petId: number;
     description?: string;
     date: string;
+    images?: string[];
   }
 ): Promise<{ id: number; needApproval: boolean }> {
   const amount = money(input.amount);
@@ -854,6 +952,13 @@ export async function addWangkaLedgerRecord(
   const date = normalizeLedgerDate(input.date);
   const petId = toInt(input.petId);
   if (petId < 0) throw new TRPCError({ code: "BAD_REQUEST", message: "请选择毛孩子" });
+  const images = Array.from(
+    new Set(
+      (Array.isArray(input.images) ? input.images : [])
+        .map((item) => String(item || "").trim())
+        .filter((item) => /^https?:\/\//i.test(item))
+    )
+  ).slice(0, 10);
 
   const conn = await getDbConnection();
   if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
@@ -868,6 +973,7 @@ export async function addWangkaLedgerRecord(
   }
 
   const ledgerId = await syncWangkaLedgerPets(userId);
+  markLedgerSynced(userId, ledgerId);
   const key = petId > 0 ? `pet:${petId}:${input.direction}` : `shared:${input.direction}`;
   const [mappingRows] = await conn.execute(
     `SELECT category_id FROM wangka_pet_ledger_categories
@@ -892,6 +998,7 @@ export async function addWangkaLedgerRecord(
     amount,
     categoryId,
     description,
+    images,
     transactionDate: date,
   });
   let recordId = toInt(result.id);
@@ -917,6 +1024,7 @@ export async function deleteWangkaLedgerRecord(
   recordId: number
 ): Promise<{ success: boolean }> {
   const ledgerId = await ensureWangkaLedger(userId);
+  markLedgerSynced(userId, ledgerId);
   const conn = await getDbConnection();
   if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
   const [rows] = await conn.execute(
@@ -956,6 +1064,7 @@ export async function assignWangkaLedgerRecordPet(
     throw new TRPCError({ code: "BAD_REQUEST", message: "请选择毛孩子" });
   }
   const ledgerId = await syncWangkaLedgerPets(userId);
+  markLedgerSynced(userId, ledgerId);
   const conn = await getDbConnection();
   if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
   const [recordRows] = await conn.execute(

@@ -33,12 +33,13 @@ describe("Wangka pet ledger", () => {
     expect(description.length).toBeLessThanOrEqual(500);
   });
 
-  it("only accepts real dates that are not in the future", () => {
+  it("accepts any real date and defaults to today on the client", () => {
     const today = todayInBeijing();
     expect(normalizeLedgerDate(today)).toBe(today);
     expect(() => normalizeLedgerDate("2026/12/09")).toThrow();
     expect(() => normalizeLedgerDate("2026-02-30")).toThrow();
-    expect(() => normalizeLedgerDate("2999-01-01")).toThrow();
+    expect(normalizeLedgerDate("2024-01-15")).toBe("2024-01-15");
+    expect(normalizeLedgerDate("2999-01-01")).toBe("2999-01-01");
   });
 
   it("creates the mapping tables and exposes the ledger router", () => {
@@ -117,9 +118,23 @@ describe("Wangka pet ledger", () => {
     expect(page).not.toContain("钱脉");
     expect(page).toContain("WK_BRAND_LOGO");
     expect(page).not.toContain("邀请家人");
-    expect(page).toContain("商城订单付款后会自动记在");
-    expect(page).toContain("wangka.ledger.addRecord");
     expect(page).toContain("wangka.ledger.deleteRecord");
+    const addPage = source("../client/src/pages/wangka/WangkaLedgerAdd.tsx");
+    expect(app).toContain("WangkaLedgerAddPage");
+    expect(app).toContain('segments[0] === "ledger" && segments[1] === "new"');
+    expect(addPage).toContain("wangka.ledger.addRecord");
+    expect(addPage).toContain("uploadLedgerImage");
+    expect(addPage).toContain('autoCompressImage(file, "receipt")');
+    expect(addPage).toContain('type="date"');
+    expect(addPage).toContain("w-[150px]");
+    expect(addPage).toContain("todayInBeijing");
+    expect(addPage).toContain("Array.from(event.target.files)");
+    expect(addPage).toContain("商城订单付款后会自动记在");
+    expect(addPage).toContain("previewImageUrl");
+    const rootApp = source("../client/src/App.tsx");
+    expect(rootApp).toContain('path="/p/proj_cg22u3/*"');
+    const service = source("./wangka-ledger.ts");
+    expect(service).toContain("ledgerSyncCache");
   });
 
   it("keeps the five-tab bottom navigation on the pet archive home", () => {
@@ -128,6 +143,18 @@ describe("Wangka pet ledger", () => {
     expect(page.match(/<BottomNav active="pets" \/>/g)?.length || 0).toBeGreaterThanOrEqual(5);
     expect(page).toContain("pb-[calc(84px+env(safe-area-inset-bottom))]");
     expect(page).toContain('<TopBar title="档案" hideBack />');
+  });
+
+  it("shows digital assets on the Wangka wallet card when CNY is zero", () => {
+    const page = source("../client/src/pages/wangka/WangkaMe.tsx");
+    expect(page).toContain("recharge.getUsdtBalanceSummary");
+    expect(page).toContain("recharge.getMultiAssetBalances");
+    expect(page).toContain("exchange.getRate");
+    expect(page).toContain("总资产估值");
+    expect(page).toContain("totalKnown");
+    expect(page).toContain("usdtOnly");
+    expect(page).toContain("USDT");
+    expect(page.indexOf("usdtCnyRateQuery")).toBeLessThan(page.indexOf("if (context.isLoading)"));
   });
 
   it("offers a manual address correction when Photon street data is wrong", () => {

@@ -1,7 +1,9 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useLocation } from "wouter";
 import {
   CalendarDays,
   Check,
+  ImageIcon,
   PawPrint,
   Plus,
   ShoppingBag,
@@ -9,6 +11,7 @@ import {
   Users,
   Wallet,
   X,
+  ZoomIn,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -19,9 +22,8 @@ import {
   Loading,
   PageShell,
   SectionTitle,
-  inputStyle,
 } from "./WangkaUi";
-import { WK, WK_BRAND_LOGO, formatDate, moneySuffix } from "./wangka-theme";
+import { WK, WK_BRAND_LOGO, formatDate, moneySuffix, wkPath } from "./wangka-theme";
 
 type Direction = "expense" | "income";
 type Filter = "all" | "shared" | number;
@@ -33,6 +35,7 @@ type LedgerRecord = {
   categoryId: number | null;
   categoryName: string;
   description: string;
+  images: string[];
   date: string;
   createdAt: string;
   createdBy: number;
@@ -59,32 +62,14 @@ function petInitial(name: string) {
 
 export function WangkaLedgerPage() {
   const utils = trpc.useUtils();
+  const [, navigate] = useLocation();
   const overview = trpc.wangka.ledger.overview.useQuery(undefined, { retry: 1 });
 
   const [period, setPeriod] = useState<"month" | "all">("all");
   const [filter, setFilter] = useState<Filter>("all");
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [direction, setDirection] = useState<Direction>("expense");
-  const [petId, setPetId] = useState(0);
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [date, setDate] = useState(todayInBeijing());
   const [selectedRecord, setSelectedRecord] = useState<LedgerRecord | null>(null);
   const [assignRecord, setAssignRecord] = useState<LedgerRecord | null>(null);
-
-  const addRecord = trpc.wangka.ledger.addRecord.useMutation({
-    onSuccess: () => {
-      utils.wangka.ledger.overview.invalidate();
-      setSheetOpen(false);
-      setAmount("");
-      setNote("");
-      setPetId(0);
-      setDirection("expense");
-      setDate(todayInBeijing());
-      toast.success("已记入旺卡账本");
-    },
-    onError: (error) => toast.error(error.message || "记账失败，请稍后再试"),
-  });
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const deleteRecord = trpc.wangka.ledger.deleteRecord.useMutation({
     onSuccess: () => {
@@ -132,8 +117,6 @@ export function WangkaLedgerPage() {
     return Array.from(groups.entries());
   }, [filteredRecords]);
 
-  const selectedPet = pets.find((pet) => pet.id === petId);
-  const selectedPetName = petId > 0 ? selectedPet?.name || "这只毛孩子" : "毛孩子共享";
   const displayLedgerName = (value: string) => value.replace(/^全部毛孩子/, "毛孩子共享");
   const recordPetAvatar = (record: LedgerRecord) =>
     record.petId > 0 ? pets.find((pet) => pet.id === record.petId)?.avatarUrl || "" : "";
@@ -143,35 +126,7 @@ export function WangkaLedgerPage() {
       : data.summary.expense
     : 0;
 
-  const openSheet = () => {
-    setDirection("expense");
-    setPetId(0);
-    setAmount("");
-    setNote("");
-    setDate(todayInBeijing());
-    setSheetOpen(true);
-  };
-
-  const handleAmount = (value: string) => {
-    const cleaned = value.replace(/[^\d.]/g, "");
-    const [integer, decimal] = cleaned.split(".");
-    setAmount(decimal === undefined ? integer : `${integer}.${decimal.slice(0, 2)}`);
-  };
-
-  const handleSubmit = () => {
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0) {
-      toast.error("请输入正确的金额");
-      return;
-    }
-    addRecord.mutate({
-      direction,
-      amount: Math.round(value * 100) / 100,
-      petId,
-      description: note.trim(),
-      date,
-    });
-  };
+  const goToAdd = () => navigate(wkPath("/ledger/new"));
 
   const handleDelete = () => {
     if (!selectedRecord || selectedRecord.source === "order") return;
@@ -228,7 +183,7 @@ export function WangkaLedgerPage() {
               </div>
               <button
                 type="button"
-                onClick={openSheet}
+                onClick={goToAdd}
                 aria-label="记一笔"
                 title="记一笔"
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/15 text-white shadow-[0_4px_12px_rgba(46,10,25,0.2)] backdrop-blur-sm active:scale-95"
@@ -328,7 +283,7 @@ export function WangkaLedgerPage() {
                     ? "这个月还没给毛孩子记账，切到“全部”可以看历史账目。"
                     : "记下第一笔给毛孩子的花费，账本会按狗狗自动归类。"
                 }
-                action={<Button onClick={openSheet}><Plus size={15} /> 记一笔</Button>}
+                action={<Button onClick={goToAdd}><Plus size={15} /> 记一笔</Button>}
               />
             </div>
           ) : (
@@ -414,6 +369,11 @@ export function WangkaLedgerPage() {
                                 自动
                               </span>
                             ) : null}
+                            {record.images?.length ? (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px]" style={{ color: WK.subtle }}>
+                                <ImageIcon size={10} />{record.images.length > 1 ? record.images.length : ""}
+                              </span>
+                            ) : null}
                           </span>
                           <span className="mt-px block truncate text-[10px]" style={{ color: WK.muted }}>
                             {record.source === "order"
@@ -434,113 +394,12 @@ export function WangkaLedgerPage() {
         </section>
       </main>
 
-      {!sheetOpen && !selectedRecord && !assignRecord ? <BottomNav active="ledger" /> : null}
-
-      {sheetOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35" onClick={() => setSheetOpen(false)}>
-          <div
-            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] p-5 pb-[calc(20px+env(safe-area-inset-bottom))]"
-            style={{ background: WK.canvas }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full" style={{ background: WK.line }} />
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-[18px] font-bold" style={{ color: WK.ink }}>记一笔</h2>
-                <p className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>这笔钱，是为谁花的？</p>
-              </div>
-              <button type="button" onClick={() => setSheetOpen(false)} className="grid h-9 w-9 place-items-center rounded-full" style={{ background: WK.paper, color: WK.text }} aria-label="关闭记账弹层">
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl p-1" style={{ background: WK.paper }}>
-              {(["expense", "income"] as const).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setDirection(item)}
-                  className="rounded-xl py-2.5 text-[12px] font-semibold transition-colors"
-                  style={{
-                    background: direction === item ? (item === "expense" ? WK.primarySoft : WK.successSoft) : "transparent",
-                    color: direction === item ? (item === "expense" ? WK.primaryDark : WK.success) : WK.muted,
-                  }}
-                >
-                  {item === "expense" ? "支出" : "收入"}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-3 rounded-[22px] p-4" style={{ background: WK.paper }}>
-              <div className="text-[11px] font-semibold" style={{ color: WK.muted }}>金额</div>
-              <div className="mt-1 flex items-center gap-1">
-                <span className="text-[24px] font-semibold" style={{ color: WK.subtle }}>¥</span>
-                <input
-                  value={amount}
-                  onChange={(event) => handleAmount(event.target.value)}
-                  placeholder="0.00"
-                  inputMode="decimal"
-                  className="min-w-0 flex-1 bg-transparent text-[34px] font-semibold outline-none"
-                  style={{ color: WK.ink }}
-                  aria-label="金额"
-                />
-              </div>
-            </div>
-
-            <div className="mt-3">
-              <div className="mb-1.5 text-[12px] font-semibold" style={{ color: WK.text }}>算在谁身上</div>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                <PetChoice active={petId === 0} onClick={() => setPetId(0)} label="毛孩子共享">
-                  <SharedPetsMark pets={pets} size={20} />
-                </PetChoice>
-                {pets.map((pet) => (
-                  <PetChoice
-                    key={pet.id}
-                    active={petId === pet.id}
-                    onClick={() => setPetId(pet.id)}
-                    label={pet.name}
-                    avatarUrl={pet.avatarUrl}
-                  >
-                    <span className="grid h-5 w-5 place-items-center rounded-full text-[9px] font-bold" style={{ background: WK.primarySoft, color: WK.primary }}>
-                      {petInitial(pet.name)}
-                    </span>
-                  </PetChoice>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-3 rounded-[18px] px-3.5 py-3" style={{ background: WK.primarySoft }}>
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span style={{ color: WK.muted }}>入账分类</span>
-                <span className="truncate font-semibold" style={{ color: WK.primaryDark }}>
-                  {selectedPetName}·{direction === "expense" ? "支出" : "收入"}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="block min-w-0">
-                <span className="mb-1.5 block text-[12px] font-semibold" style={{ color: WK.muted }}>日期</span>
-                <input type="date" max={todayInBeijing()} value={date} onChange={(event) => setDate(event.target.value)} style={inputStyle} />
-              </label>
-              <label className="block min-w-0">
-                <span className="mb-1.5 block text-[12px] font-semibold" style={{ color: WK.muted }}>备注</span>
-                <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：洗护" maxLength={500} style={inputStyle} />
-              </label>
-            </div>
-
-            <Button className="mt-4 w-full" onClick={handleSubmit} loading={addRecord.isPending} disabled={!Number(amount)}>
-              保存这笔
-            </Button>
-            <p className="mt-2 text-center text-[10px]" style={{ color: WK.subtle }}>商城订单付款后会自动记在“毛孩子共享·支出”</p>
-          </div>
-        </div>
-      ) : null}
+      {!selectedRecord && !assignRecord && !previewImageUrl ? <BottomNav active="ledger" /> : null}
 
       {selectedRecord ? (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35" onClick={() => setSelectedRecord(null)}>
           <div
-            className="w-full max-w-md rounded-t-[28px] p-5 pb-[calc(20px+env(safe-area-inset-bottom))]"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[28px] p-5 pb-[calc(20px+env(safe-area-inset-bottom))]"
             style={{ background: WK.canvas }}
             onClick={(event) => event.stopPropagation()}
           >
@@ -564,6 +423,31 @@ export function WangkaLedgerPage() {
               {selectedRecord.source === "order" ? <DetailRow label="订单号" value={selectedRecord.orderNo} /> : null}
               <DetailRow label="备注" value={selectedRecord.description || "无"} />
             </div>
+
+            {selectedRecord.images?.length ? (
+              <div className="mt-3 rounded-[20px] p-3.5" style={{ background: WK.paper }}>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold" style={{ color: WK.muted }}>图片</span>
+                  <span className="text-[10px]" style={{ color: WK.subtle }}>{selectedRecord.images.length} 张</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {selectedRecord.images.map((image, index) => (
+                    <button
+                      key={`${image}-${index}`}
+                      type="button"
+                      onClick={() => setPreviewImageUrl(image)}
+                      className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl active:scale-95"
+                      aria-label={`放大查看第${index + 1}张图片`}
+                    >
+                      <img src={image} alt={`账目图片${index + 1}`} className="h-full w-full object-cover" />
+                      <span className="absolute bottom-1 right-1 grid h-6 w-6 place-items-center rounded-lg bg-black/55 text-white">
+                        <ZoomIn size={13} />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             {selectedRecord.source === "order" ? (
               <div className="mt-3 rounded-[16px] px-3.5 py-3 text-[10px] leading-5" style={{ background: WK.warningSoft, color: WK.warning }}>
@@ -643,11 +527,34 @@ export function WangkaLedgerPage() {
           </div>
         </div>
       ) : null}
+
+      {previewImageUrl ? (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center"
+          style={{ background: "rgba(0,0,0,0.92)" }}
+          onClick={() => setPreviewImageUrl(null)}
+        >
+          <img
+            src={previewImageUrl}
+            alt="账目图片预览"
+            className="max-h-[90vh] max-w-[95vw] rounded-lg object-contain shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          />
+          <button
+            type="button"
+            className="absolute right-4 top-[calc(16px+env(safe-area-inset-top))] grid h-10 w-10 place-items-center rounded-full bg-white/20 text-white active:bg-white/30"
+            onClick={() => setPreviewImageUrl(null)}
+            aria-label="关闭图片预览"
+          >
+            <X size={20} />
+          </button>
+        </div>
+      ) : null}
     </PageShell>
   );
 }
 
-function SharedPetsMark({
+export function SharedPetsMark({
   pets,
   size = 24,
 }: {

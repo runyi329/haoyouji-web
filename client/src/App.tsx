@@ -585,7 +585,8 @@ function Router() {
         <Route path="/p/proj_cg22u3/admin/barcodes/:key" component={WangkaApp} />
         <Route path="/p/proj_cg22u3/admin/barcodes" component={WangkaApp} />
         <Route path="/p/proj_cg22u3/admin" component={WangkaApp} />
-        <Route path="/p/proj_cg22u3/:rest*" component={WangkaApp} />
+        {/* wouter 3 的 :rest* 仅匹配一级路径，使用 * 才能覆盖 /ledger/new 等多级页面 */}
+        <Route path="/p/proj_cg22u3/*" component={WangkaApp} />
         <Route path="/p/proj_cg22u3" component={WangkaApp} />
         <Route path="/p/:slug" component={lazy(() => import("./pages/admin/ProjectLanding"))} />
         <Route path="/payment/result" component={PaymentResult} />
