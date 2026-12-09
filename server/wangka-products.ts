@@ -15,6 +15,11 @@ import { mibanLimitedProducts, type LimitedProduct, type LimitedProductSku } fro
 
 export const WANGKA_PRODUCT_BRAND_KEY = "wangka";
 export const WANGKA_PRODUCT_BRAND_LABEL = "旺咔";
+let commerceCatalogEnabled = false;
+/** 服务启动完成主档初始化后，米伴目录才叠加旺咔主档，避免旧库/测试环境凭空多查表。 */
+export function isWangkaCommerceCatalogEnabled(): boolean {
+  return commerceCatalogEnabled;
+}
 const SHIPPING_MODES = ["inherit", "free", "collect"] as const;
 export type ProductShippingMode = (typeof SHIPPING_MODES)[number];
 const AGENT_SCOPES = ["brand_only", "all_agents"] as const;
@@ -272,12 +277,18 @@ export async function ensureWangkaProductSchema(conn: Db): Promise<void> {
       throw error;
     });
   }
-  return schemaPromise;
+  await schemaPromise;
+  commerceCatalogEnabled = true;
 }
 
 async function seedStaticWangkaProducts(conn: Db) {
   const staticProducts = mibanLimitedProducts.filter((product) => product.brand === WANGKA_PRODUCT_BRAND_LABEL && product.status === "on_sale");
+  const existing = new Set(
+    (await rows(conn, "SELECT product_key FROM commerce_product_master WHERE brand_store_key=?", [WANGKA_PRODUCT_BRAND_KEY]))
+      .map((row) => String(row.product_key))
+  );
   for (const product of staticProducts) {
+    if (existing.has(product.key)) continue;
     const shippingMode = normalizeShipping(product.productBasics?.shipping?.mode || "inherit");
     const detailImages = product.detail.detailImages?.length ? product.detail.detailImages : [product.card.image];
     await execute(
@@ -386,13 +397,13 @@ function shippingText(mode: ProductShippingMode) {
   return formatMibanProductShipping({ mode, coverage: "all", provinces: [] });
 }
 
-function toLimitedProduct(master: MasterRow, skus: SkuRow[], stock: Map<string, { stockQty: number; isActive: boolean }>): LimitedProduct {
+function toLimitedProduct(master: MasterRow, skus: SkuRow[], stock?: Map<string, { stockQty: number; isActive: boolean }>): LimitedProduct {
   const highlights = jsonArray(master.highlights_json).map(String).filter(Boolean);
   const detailImages = jsonArray(master.detail_images_json).map(String).filter(Boolean);
   const images = detailImages.length ? detailImages : [master.image_url];
   const shipping = shippingText(normalizeShipping(master.shipping_mode));
   const mappedSkus: LimitedProductSku[] = skus.map((sku) => {
-    const state = stock.get(`${master.product_key}:${sku.sku_id}`);
+    const state = stock?.get(`${master.product_key}:${sku.sku_id}`);
     return {
       id: String(sku.sku_id),
       name: String(sku.name),
@@ -402,7 +413,7 @@ function toLimitedProduct(master: MasterRow, skus: SkuRow[], stock: Map<string, 
       unitLabel: "件",
       netContentText: String(sku.net_content_text || sku.spec || ""),
       maxPurchaseQty: Math.max(1, int(sku.max_purchase_qty) || 1),
-      active: Boolean(state?.isActive) && int(sku.is_active) === 1,
+      active: int(sku.is_active) === 1 && (state ? state.isActive : true),
       image: String(sku.image_url || master.image_url),
       heroImages: [String(sku.image_url || master.image_url)],
       detailImages: images,
@@ -455,6 +466,15 @@ export async function listWangkaCatalog(conn: Db): Promise<LimitedProduct[]> {
   return masters
     .filter((row) => row.brand_store_key === WANGKA_PRODUCT_BRAND_KEY && row.status === "on_sale")
     .map((row) => toLimitedProduct(row, skus.get(row.product_key) || [], stock))
+    .filter((product) => product.skus.length > 0);
+}
+
+/** 只读主档，不建表、不播种；供米伴统一目录叠加名称、价格、上下架状态。 */
+export async function readWangkaProductCatalogRows(conn: Db, options: { includeAll?: boolean } = { includeAll: true }): Promise<LimitedProduct[]> {
+  const masters = (await readMasterRows(conn, options)).filter((row) => row.brand_store_key === WANGKA_PRODUCT_BRAND_KEY);
+  const skus = await readSkuRows(conn, masters.map((row) => row.product_key));
+  return masters
+    .map((row) => toLimitedProduct(row, skus.get(row.product_key) || [], undefined))
     .filter((product) => product.skus.length > 0);
 }
 

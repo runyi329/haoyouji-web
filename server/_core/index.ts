@@ -811,6 +811,20 @@ async function startServer() {
   await ensureLedgerStockPortfolioTables();
   // 紫鼎商业联盟使用项目独立表；在热预览和生产启动时均确保结构可用。
   await ensureZidingCommerceTables();
+  // 旺咔商品主档是米伴、旺咔与代理店的唯一名称/售价来源；启动时完成建表与静态商品播种。
+  try {
+    const [{ ensureWangkaProductSchema }, { getDbConnection }] = await Promise.all([
+      import("../wangka-products"),
+      import("../db"),
+    ]);
+    const wangkaDb = await getDbConnection();
+    if (wangkaDb) {
+      try { await ensureWangkaProductSchema(wangkaDb as any); }
+      finally { await wangkaDb.end(); }
+    }
+  } catch (error) {
+    console.error("[旺咔商品主档] 初始化失败，米伴目录将回退静态模板:", error instanceof Error ? error.message : error);
+  }
 
   // tRPC API
   app.use(

@@ -9,6 +9,7 @@ import { getDbConnection, getDbTransactionConnection } from "./db";
 import { assertMibanProductActorPermission, readCurrentMibanProductActorInTransaction } from "./miban-supplier-product-permissions";
 import { MIBAN_PRODUCT_BASICS_DDL } from "./miban-product-basics-schema";
 import { mibanLimitedProducts, type LimitedProduct } from "../shared/miban-limited-products";
+import { isWangkaCommerceCatalogEnabled, readWangkaProductCatalogRows } from "./wangka-products";
 import {
   MIBAN_PRODUCT_BASICS_STOREFRONT as STORE, productBasicsSaveSchema, productBasicsPatchSchema,
   resolveMibanProductBasics, toProductBasicsAdminRecord, validateMibanProductBasicsPatch,
@@ -80,11 +81,14 @@ export async function ensureMibanProductBasicsInfrastructure(): Promise<void> {
   await infrastructure;
 }
 /** Locks the entire storefront range, including gaps; always before caller locks SKU stock. */
-async function readOverrideRows(db: ProductBasicsSqlExecutor, locking = false): Promise<any[]> {
+async function readOverrideRows(db: ProductBasicsSqlExecutor, locking = false): Promise<{ rows: any[]; missing: boolean }> {
   try {
-    return await rows(db, `SELECT product_key,version,override_json FROM miban_product_basics WHERE storefront=? ORDER BY product_key${locking ? " FOR UPDATE" : ""}`, [STORE]);
+    return {
+      rows: await rows(db, `SELECT product_key,version,override_json FROM miban_product_basics WHERE storefront=? ORDER BY product_key${locking ? " FOR UPDATE" : ""}`, [STORE]),
+      missing: false,
+    };
   } catch (error) {
-    if (missingTable(error)) return []; // old installations: templates only, no read-side DDL/seed
+    if (missingTable(error)) return { rows: [], missing: true }; // old installations: templates only, no read-side DDL/seed
     throw error;
   }
 }
@@ -101,10 +105,117 @@ function resolveRows(found: any[]): LimitedProduct[] {
     return resolveMibanProductBasics(base, validated, version);
   });
 }
+
+/** 主档只统一名称、售价、上下架和图片；详情文案、分类、配送说明仍沿用米伴模板。 */
+export function mergeWangkaCommerceProducts(products: LimitedProduct[], commerceProducts: LimitedProduct[]): LimitedProduct[] {
+  if (!commerceProducts.length) return products;
+  const sourceByKey = new Map(commerceProducts.map(product => [product.key, product]));
+  const merged = products.map(base => {
+    const source = sourceByKey.get(base.key);
+    if (!source) return base;
+    sourceByKey.delete(base.key);
+    const baseSkuById = new Map(base.skus.map(sku => [sku.id, sku]));
+    return {
+      ...base,
+      status: source.status,
+      hiddenFromStorefront: source.hiddenFromStorefront,
+      category: source.category || base.category,
+      card: {
+        ...base.card,
+        title: source.card.title,
+        subtitle: source.card.subtitle || base.card.subtitle,
+        badge: source.card.badge || base.card.badge,
+        highlights: source.card.highlights.length ? source.card.highlights : base.card.highlights,
+        image: source.card.image || base.card.image,
+      },
+      detail: {
+        ...base.detail,
+        title: source.detail.title,
+        subtitle: source.detail.subtitle || base.detail.subtitle,
+        heroImages: source.detail.heroImages.length ? source.detail.heroImages : base.detail.heroImages,
+        detailImages: source.detail.detailImages?.length ? source.detail.detailImages : base.detail.detailImages,
+        productImage: source.detail.productImage || base.detail.productImage,
+      },
+      skus: source.skus.map(sourceSku => {
+        const baseSku = baseSkuById.get(sourceSku.id);
+        if (!baseSku) return sourceSku;
+        return {
+          ...baseSku,
+          name: sourceSku.name,
+          subtitle: sourceSku.subtitle || baseSku.subtitle,
+          priceCny: sourceSku.priceCny,
+          maxPurchaseQty: sourceSku.maxPurchaseQty || baseSku.maxPurchaseQty,
+          unitLabel: sourceSku.unitLabel || baseSku.unitLabel,
+          netContentText: sourceSku.netContentText || baseSku.netContentText,
+          image: sourceSku.image || baseSku.image,
+          active: sourceSku.active,
+        };
+      }),
+    };
+  });
+  // 旺咔后台新上架、模板尚未收录的商品追加在末尾，至少先在米伴/代理目录可见。
+  return [...merged, ...Array.from(sourceByKey.values())];
+}
+
+async function applyWangkaCommerceOverlay(db: ProductBasicsSqlExecutor, products: LimitedProduct[]): Promise<LimitedProduct[]> {
+  if (!isWangkaCommerceCatalogEnabled()) return products;
+  try {
+    return mergeWangkaCommerceProducts(products, await readWangkaProductCatalogRows(db, { includeAll: true }));
+  } catch (error) {
+    if (missingTable(error)) return products;
+    throw error;
+  }
+}
+
+/** 米伴后台改名称/售价时回写同一份旺咔主档，保证旺咔、代理店和米伴看到同一组值。 */
+async function syncWangkaCommerceFromBasics(db: ProductBasicsSqlExecutor, productKey: string, record: ProductBasicsAdminRecord): Promise<void> {
+  if (!isWangkaCommerceCatalogEnabled()) return;
+  try {
+    const [masterResult] = await db.execute("SELECT brand_store_key,title,image_url FROM commerce_product_master WHERE product_key=? LIMIT 1", [productKey]);
+    const master = (Array.isArray(masterResult) ? masterResult : [])[0] as any;
+    if (!master || master.brand_store_key !== "wangka") return;
+    const [skuResult] = await db.execute("SELECT sku_id,name,price_cny,is_active FROM commerce_product_skus WHERE product_key=? ORDER BY sort_order,id", [productKey]);
+    const currentSkus = new Map((Array.isArray(skuResult) ? skuResult : []).map((row: any) => [String(row.sku_id), row]));
+    let changed = String(master.title ?? "") !== record.name;
+    for (let index = 0; index < record.skus.length; index += 1) {
+      const sku = record.skus[index];
+      const current = currentSkus.get(sku.id) as any;
+      if (!current) {
+        changed = true;
+        await db.execute(
+          `INSERT INTO commerce_product_skus
+            (product_key,sku_id,name,spec,price_cny,max_purchase_qty,unit_label,net_content_text,image_url,is_active,sort_order)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+          [productKey, sku.id, sku.name, sku.subtitle, sku.priceCny, sku.maxPurchaseQty, sku.unitLabel, sku.netContentText, String(master.image_url || ""), sku.active ? 1 : 0, index]
+        );
+        await db.execute(
+          "INSERT IGNORE INTO miban_limited_sku_state (product_key,sku_id,is_active,stock_qty) VALUES (?,?,0,0)",
+          [productKey, sku.id]
+        );
+        continue;
+      }
+      if (String(current.name ?? "") !== sku.name || Number(current.price_cny) !== Number(sku.priceCny) || Number(current.is_active) !== (sku.active ? 1 : 0)) {
+        changed = true;
+        await db.execute(
+          "UPDATE commerce_product_skus SET name=?,price_cny=?,is_active=?,sort_order=? WHERE product_key=? AND sku_id=?",
+          [sku.name, sku.priceCny, sku.active ? 1 : 0, index, productKey, sku.id]
+        );
+      }
+    }
+    if (changed) {
+      await db.execute("UPDATE commerce_product_master SET title=?,version=version+1 WHERE product_key=?", [record.name, productKey]);
+    }
+  } catch (error) {
+    if (missingTable(error)) return;
+    throw error;
+  }
+}
 /** Internal current-authorized review only: same raw canonical rows, not a second catalog.
  * Pending new SKUs must remain visible to the independent reviewer who can approve them. */
 export async function getMibanProductBasicsReviewCatalogInTransaction(db: ProductBasicsSqlExecutor): Promise<LimitedProduct[]> {
-  return resolveRows(await readOverrideRows(db, true));
+  const found = await readOverrideRows(db, true);
+  const products = resolveRows(found.rows);
+  return found.missing ? products : applyWangkaCommerceOverlay(db, products);
 }
 /** No DDL/seed, no stock queries: all consumers share this source, then apply stock operations separately. */
 export async function getResolvedMibanLimitedProducts(executor?: ProductBasicsSqlExecutor, locking = false): Promise<LimitedProduct[]> {
@@ -112,7 +223,10 @@ export async function getResolvedMibanLimitedProducts(executor?: ProductBasicsSq
     if (locking) throw new Error("锁定商品基础资料须传入既有事务执行器");
     return readConnection(db => getResolvedMibanLimitedProducts(db));
   }
-  return applyD15SkuPublicationGate(executor, resolveRows(await readOverrideRows(executor, locking)), locking);
+  const found = await readOverrideRows(executor, locking);
+  const products = resolveRows(found.rows);
+  const resolved = found.missing ? products : await applyWangkaCommerceOverlay(executor, products);
+  return applyD15SkuPublicationGate(executor, resolved, locking);
 }
 export async function getResolvedMibanLimitedProduct(key: string, executor?: ProductBasicsSqlExecutor, locking = false): Promise<LimitedProduct | undefined> {
   return (await getResolvedMibanLimitedProducts(executor, locking)).find(p => p.key === key);
@@ -132,7 +246,8 @@ export async function getMibanProductBasicsAdminCatalog(actor: ProductBasicsActo
   const current = await readCurrentMibanProductActorInTransaction(executor, actor);
   admin(current);
   const products = await getResolvedMibanLimitedProducts(executor);
-  return { products: products.map((p, i) => ({ ...toProductBasicsAdminRecord(mibanLimitedProducts[i], p), canReviewPhysicalQuota: true })) };
+  const baseByKey = new Map(mibanLimitedProducts.map(product => [product.key, product]));
+  return { products: products.map(p => ({ ...toProductBasicsAdminRecord(baseByKey.get(p.key) ?? p, p), canReviewPhysicalQuota: true })) };
 }
 function businessSnapshot(record: ProductBasicsAdminRecord) {
   const { baseProduct: _baseProduct, ...snapshot } = record;
@@ -192,8 +307,6 @@ export async function saveMibanProductBasicsInTransaction(
   options: { approvedCritical?: boolean } = {}, dependencies: ProductBasicsDependencies = {},
 ): Promise<ProductBasicsAdminRecord> {
   const input = productBasicsSaveSchema.parse(raw);
-  const base = mibanLimitedProducts.find(p => p.key === input.productKey);
-  if (!base) throw new TRPCError({ code: "BAD_REQUEST", message: "商品身份不存在" });
   const readCurrentActor = dependencies.readCurrentActor ?? readCurrentMibanProductActorInTransaction;
     const currentActor = await readCurrentActor(db, actor);
     // Current role first, then the entire basics range, then scope/member/grant.
@@ -213,8 +326,11 @@ export async function saveMibanProductBasicsInTransaction(
       const response = json<ProductBasicsAdminRecord>(request.response_json);
       return response;
     }
-    const catalog = resolveRows(found);
-    const current = catalog.find(p => p.key === base.key)!;
+    const staticProducts = resolveRows(found.rows);
+    const catalog = found.missing ? staticProducts : await applyWangkaCommerceOverlay(db, staticProducts);
+    const current = catalog.find(p => p.key === input.productKey);
+    if (!current) throw new TRPCError({ code: "BAD_REQUEST", message: "商品身份不存在" });
+    const base = mibanLimitedProducts.find(p => p.key === input.productKey) ?? current;
     const before = toProductBasicsAdminRecord(base, current);
     try {
       assertD15PhysicalSkuIdentity(before, input.patch);
@@ -238,5 +354,6 @@ export async function saveMibanProductBasicsInTransaction(
     }
     await db.execute("INSERT INTO miban_product_basics_audits (storefront,product_key,operator_id,request_id,before_version,after_version,before_json,after_json) VALUES (?,?,?,?,?,?,?,?)", [STORE, base.key, actor.id, input.requestId, before.version, after.version, JSON.stringify(businessSnapshot(before)), JSON.stringify(businessSnapshot(after))]);
     await db.execute("INSERT INTO miban_product_basics_requests (storefront,operator_id,request_id,product_key,input_hash,response_json) VALUES (?,?,?,?,?,?)", [STORE, actor.id, input.requestId, base.key, requestHash, JSON.stringify(after)]);
+    await syncWangkaCommerceFromBasics(db, base.key, after);
     return after;
 }

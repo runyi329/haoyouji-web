@@ -116,7 +116,7 @@ function useWangkaProduct(productKey: string) {
     (item: { productKey: string; skuId: string; stockQty: number; isOnSale: boolean }) =>
       item.productKey === productKey && item.skuId === sku?.id,
   ) ?? (adminPreview ? { stockQty: 1000, isOnSale: true } : undefined);
-  const priceCny = sku && Number.isFinite(sku.priceCny) && sku.priceCny > 0 ? sku.priceCny : null;
+  const priceCny = catalog.hasCatalog && sku && Number.isFinite(sku.priceCny) && sku.priceCny > 0 ? sku.priceCny : null;
   const canBuy =
     catalog.ready &&
     catalogProduct !== undefined &&
@@ -147,6 +147,7 @@ function useWangkaProduct(productKey: string) {
     product,
     sku,
     priceCny,
+    priceLoading: !catalog.hasCatalog && catalog.isLoading,
     canBuy: canBuy && maxQuantity > 0,
     maxQuantity,
     status,
@@ -220,6 +221,7 @@ export function WangkaProductList() {
   useWangkaPage("旺咔宠物口粮精选 · 米瓣商城");
   const { rate } = useWangkaRate();
   const adminPreview = useWangkaAdminPreview();
+  const catalog = useMibanProductCatalog();
 
   return (
     <div className="wangka-page wangka-list-page">
@@ -276,22 +278,23 @@ export function WangkaProductList() {
           <div className="wangka-product-list">
             {WANGKA_PRODUCT_ORDER.map(productKey => {
               const content = WANGKA_CONTENT[productKey];
-              const product = getMibanLimitedProduct(productKey);
+              const product = catalog.getProduct(productKey) ?? getMibanLimitedProduct(productKey);
               const sku = product?.skus[0];
               if (!content || !product || !sku) return null;
-              const uPrice = rate ? cnyToU(sku.priceCny, rate).toFixed(2) : "…";
+              const priceReady = catalog.hasCatalog;
+              const uPrice = priceReady && rate ? cnyToU(sku.priceCny, rate).toFixed(2) : "…";
               return (
                 <Link
                   key={productKey}
                   href={`${SELECTION_PATH}/${productKey}${adminPreview ? "?preview=1" : ""}`}
                   className="wangka-product-card wangka-standard-card-link"
-                  aria-label={`查看${content.card.title}详情`}
+                  aria-label={`查看${product.card.title}详情`}
                 >
                   <MibanStandardProductCard
-                    title={content.card.title}
+                    title={product.card.title}
                     badge={content.card.eyebrow}
                     subtitle={`${content.card.tags.join(" · ")}｜${content.card.spec}`}
-                    image={content.card.image}
+                    image={product.card.image || content.card.image}
                     imageAlt={content.card.imageAlt}
                     priority
                     theme={{
@@ -302,7 +305,7 @@ export function WangkaProductList() {
                       muted: "#7d666b",
                     }}
                     pricePrimary={uPrice}
-                    priceSecondary={`¥${sku.priceCny.toFixed(2)} / ${content.detail.unitLabel}`}
+                    priceSecondary={priceReady ? `¥${sku.priceCny.toFixed(2)} / ${content.detail.unitLabel}` : "价格加载中"}
                     ctaLabel="查看"
                     activityProductKey={productKey}
                     activitySkuId={sku.id}
@@ -327,12 +330,21 @@ export function WangkaProductList() {
 export function WangkaBatchOverview() {
   useWangkaPage("旺咔整体预览 · 米瓣商城");
   const adminPreview = useWangkaAdminPreview();
+  const catalog = useMibanProductCatalog();
   const items = WANGKA_PRODUCT_ORDER.flatMap(key => {
     const content = WANGKA_CONTENT[key];
-    const product = getMibanLimitedProduct(key);
+    const product = catalog.getProduct(key) ?? getMibanLimitedProduct(key);
     const sku = product?.skus[0];
     return content && product && sku ? [{ key, content, product, sku }] : [];
   });
+  const uniquePrices = Array.from(new Set(items.map(item => item.sku.priceCny))).sort((a, b) => a - b);
+  const priceSummary = !catalog.hasCatalog
+    ? "价格加载中"
+    : uniquePrices.length === 0
+      ? "价格以实时数据为准"
+      : uniquePrices.length === 1
+        ? `统一 ¥${uniquePrices[0].toFixed(2)} / 份`
+        : `¥${uniquePrices[0].toFixed(2)}–¥${uniquePrices[uniquePrices.length - 1].toFixed(2)} / 份`;
   const detailHref = (key: string) =>
     `${SELECTION_PATH}/${key}${adminPreview ? "?preview=1" : ""}`;
 
@@ -360,24 +372,24 @@ export function WangkaBatchOverview() {
           <p className="wangka-overview-eyebrow">WANGKA · BATCH 01–03</p>
           <h1>三批 42 款，整体看一遍</h1>
           <p>
-            全部沿用第一款的原海报版式：奶油色文字带、照片与下方说明。统一 45 元 / 份，每款 1000 件库存，每单上限 10 件。
+            全部沿用第一款的原海报版式：奶油色文字带、照片与下方说明。{catalog.hasCatalog ? `${priceSummary}，` : ""}价格、库存与商品名称实时同步。
           </p>
         </div>
 
         <nav className="wangka-overview-index" aria-label="旺咔商品索引">
-          {items.map(({ key, content }, index) => (
+          {items.map(({ key, product }, index) => (
             <a key={key} href={`#${key}`}>
-              {String(index + 1).padStart(2, "0")} {content.detail.title}
+              {String(index + 1).padStart(2, "0")} {product.detail.title}
             </a>
           ))}
         </nav>
 
-        {items.map(({ key, content, sku }, index) => (
+        {items.map(({ key, content, product, sku }, index) => (
           <section key={key} id={key} className="wangka-overview-item" aria-labelledby={`${key}-title`}>
             <div className="wangka-overview-head">
               <img
-                src={content.card.image}
-                alt={content.card.imageAlt}
+                src={product.card.image || content.card.image}
+                alt={product.card.title}
                 className="wangka-overview-thumb"
                 width={64}
                 height={64}
@@ -388,7 +400,7 @@ export function WangkaBatchOverview() {
                   {String(index + 1).padStart(2, "0")} · {content.detail.brand}
                   {content.detail.brandAccent && ` ${content.detail.brandAccent}`}
                 </p>
-                <h2 id={`${key}-title`}>{content.detail.title}</h2>
+                <h2 id={`${key}-title`}>{product.detail.title}</h2>
                 <p className="wangka-overview-meta">
                   {content.detail.tags.join(" · ")} · {content.detail.specs.join(" / ")}
                 </p>
@@ -423,7 +435,7 @@ export function WangkaBatchOverview() {
 
         <p className="wangka-list-footnote">
           <PawPrint size={14} aria-hidden="true" />
-          三批 42 款 · 统一 45 元
+          三批 42 款 · {priceSummary}
         </p>
       </main>
     </div>
@@ -441,7 +453,7 @@ export function WangkaProductDetail({
   const content = WANGKA_CONTENT[resolvedKey];
   useWangkaPage(content?.detail.documentTitle ?? "旺咔精选");
   const adminPreview = useWangkaAdminPreview();
-  const { product, sku, priceCny, formatU, quoteTitle, canBuy, maxQuantity, status } =
+  const { product, sku, priceCny, priceLoading, formatU, quoteTitle, canBuy, maxQuantity, status } =
     useWangkaProduct(resolvedKey);
   const [, navigate] = useLocation();
   const { addItem } = useLimitedProductCart();
@@ -558,7 +570,7 @@ export function WangkaProductDetail({
             {detail.brand}
             {detail.brandAccent && <span>{detail.brandAccent}</span>}
           </p>
-          <h1 id="wangka-product-title">{detail.title}</h1>
+          <h1 id="wangka-product-title">{product.detail.title}</h1>
           <p className="wangka-product-edition">{detail.edition}</p>
           <ProductTags tags={detail.tags} />
           <div className="wangka-product-specs">
@@ -578,10 +590,14 @@ export function WangkaProductDetail({
           <div className="wangka-purchase-row">
             <div className="wangka-price-copy">
               <p className="wangka-pending-price">
-                {priceCny !== null ? `¥${priceCny.toFixed(2)} / ${detail.unitLabel}` : "价格暂不可用"}
+                {priceLoading
+                  ? "价格加载中"
+                  : priceCny !== null
+                    ? `¥${priceCny.toFixed(2)} / ${detail.unitLabel}`
+                    : "价格暂不可用"}
               </p>
               <p className="wangka-u-price" title={quoteTitle} aria-live="polite">
-                {uLabel}
+                {priceLoading ? "U折算查询中" : uLabel}
               </p>
               <span>
                 单{detail.unitLabel}售价 · {detail.netContent.replace(`/${detail.unitLabel}`, "")}
