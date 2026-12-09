@@ -13,7 +13,7 @@ import { calculateFunderInterestDays, formatFunderPendingInterest as formatOrigi
 import { getFunderSettlementDraftError, readFunderSettlementOptionMarkInput } from '@shared/funder-settlement-input';
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
 import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS, buildFunderProfitShareCommissionShare } from '@shared/funder-joint-segments';
-import { resolveFunderJointSegmentCoin } from '@/lib/funder-joint-segment-coin';
+import { resolveFunderJointSegmentCoin, resolveFunderJointSegmentEditorCoin } from '@/lib/funder-joint-segment-coin';
 function formatFunderPendingInterest(value: number, contract: boolean): string {
   return Number.isFinite(value) ? formatOriginalFunderPendingInterest(value, contract) : '汇率/估值待更新';
 }
@@ -2028,7 +2028,11 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     setFormData(current => ({
       ...current,
       userId: Number(activeJointOrderTarget?.userId || current.userId),
-      coin: (assetType === 'stock' ? 'CNY' : (optionInfo.coin || segment.coin || 'BTC')) as CoinType,
+      coin: resolveFunderJointSegmentEditorCoin({
+        assetType,
+        optionCoin: optionInfo.coin,
+        segmentCoin: segment.coin,
+      }) as CoinType,
       amountCurrency: (assetType === 'stock' ? 'CNY' : savedCurrency) as CoinType,
       buyPrice: assetType === 'crypto_option' ? String(optionInfo.premium || '') : assetType === 'stock' ? '' : String(segment.buy_price || ''),
       buyQuantity: assetType === 'crypto_option' ? String(optionInfo.buyQty || '') : assetType === 'stock' ? '' : String(segment.buy_quantity || ''),
