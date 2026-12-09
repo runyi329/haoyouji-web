@@ -76,7 +76,6 @@ export function CameraScanner({
 
     let stopped = false;
     let timer: number | undefined;
-    let previewTimer: number | undefined;
     let detector: any = null;
     let reader: BrowserMultiFormatReader | null = null;
     const canvas = document.createElement("canvas");
@@ -100,7 +99,6 @@ export function CameraScanner({
     const stop = () => {
       stopped = true;
       if (timer) window.clearTimeout(timer);
-      if (previewTimer) window.clearTimeout(previewTimer);
       video?.removeEventListener("webkitbeginfullscreen", handleBeginFullscreen);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -146,21 +144,26 @@ export function CameraScanner({
           element.setAttribute("webkit-playsinline", "true");
           element.playsInline = true;
           element.muted = true;
+          element.autoplay = true;
           element.controls = false;
           element.disablePictureInPicture = true;
           element.srcObject = stream;
-          // 先布好预览超时检测，再等待元数据；某些内置浏览器里 play() 会一直挂起。
-          previewTimer = window.setTimeout(() => {
-            if (stopped) return;
-            if (videoRef.current && videoRef.current.videoWidth === 0) {
-              stop();
-              setRunning(false);
-              setError("相机没有在页面内显示，请点“拍照识别”用系统相机拍照");
-            }
-          }, 4500);
+          // 必须在设置 playsinline 之后显式 play：iPhone 内置浏览器有时不会
+          // 因为 autoPlay 属性就播放 MediaStream，结果只剩一块黑画面。
+          try {
+            await element.play();
+          } catch {
+            /* 个别内置浏览器会拒绝程序化播放，下面继续检查实际画面 */
+          }
+          if (stopped) return;
           await waitForVideoReady(element);
-          // 不手动调用 play()：iOS 上手动 play() 可能把视频交给系统全屏播放器。
-          // 依赖 autoPlay + muted + playsInline，让浏览器直接在页面内播放相机流。
+          if (stopped) return;
+          if (!element.videoWidth || element.paused) {
+            stop();
+            setRunning(false);
+            setError("相机画面没有在页面内显示，请点“拍照识别”用系统相机拍照");
+            return;
+          }
         }
 
         let nativeReady = false;

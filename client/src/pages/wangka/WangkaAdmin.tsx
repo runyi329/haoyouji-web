@@ -1199,7 +1199,9 @@ function InventoryTab() {
   const utils = trpc.useUtils();
   const [view, setView] = useState<"scan" | "movements" | "codes">("scan");
   const [direction, setDirection] = useState<"in" | "out">("in");
-  const [scanning, setScanning] = useState(true);
+  // 不在进入页面时自动申请相机：iOS 没有用户手势时可能只拿到一条黑画面，
+  // 看起来像“录像界面”。改为点击“打开手机相机入库/出库”后再启动。
+  const [scanning, setScanning] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [lines, setLines] = useState<InventoryScanLine[]>([]);
   const [note, setNote] = useState("");
