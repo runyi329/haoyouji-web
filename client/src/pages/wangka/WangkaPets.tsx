@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
-import { CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, LayoutGrid, Loader2, MapPin, Mars, MoreHorizontal, PawPrint, PencilLine, Play, Plus, RefreshCw, Share2, Trash2, Venus, X } from "lucide-react";
+import { CalendarDays, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, LayoutGrid, Loader2, MapPin, Mars, MoreHorizontal, PawPrint, PencilLine, Play, Plus, Share2, Tags, Trash2, Venus, X } from "lucide-react";
 import {
   DndContext,
   MouseSensor,
@@ -141,20 +141,25 @@ function prefetchSharePhoto(url: string) {
   return entry;
 }
 
-type DraftPhoto = { id: string; url: string };
+type DraftPhoto = { id: string; url: string; petIds: number[] };
 
 function SortableDraftPhoto({
   photo,
   index,
   uploading,
+  pets,
+  onTag,
   onRemove,
 }: {
   photo: DraftPhoto;
   index: number;
   uploading: boolean;
+  pets: PetAlbumPet[];
+  onTag: () => void;
   onRemove: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: photo.id });
+  const names = petNamesForIds(pets, photo.petIds);
   return (
     <div
       ref={setNodeRef}
@@ -177,6 +182,33 @@ function SortableDraftPhoto({
           <Loader2 size={22} className="animate-spin" />
         </span>
       ) : null}
+      <button
+        type="button"
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          onTag();
+        }}
+        className="absolute bottom-1 right-1 flex max-w-[calc(100%-8px)] flex-wrap items-center justify-end gap-1 rounded-[4px] bg-white/40 px-1 py-0.5 backdrop-blur-[3px]"
+        style={{ height: "auto", width: "auto", color: WK.primaryDark }}
+        aria-label="给这张照片打标签"
+      >
+        <Tags size={9} className="shrink-0" />
+        {names.length ? names.map((name, index) => (
+          <span
+            key={`${name}-${index}`}
+            className="rounded-[4px] bg-white/60 px-1 py-0.5 text-[7px] font-semibold leading-[1.2]"
+          >
+            {name}
+          </span>
+        )) : (
+          <span className="rounded-[4px] bg-white/60 px-1 py-0.5 text-[7px] font-semibold leading-[1.2]">
+            标记
+          </span>
+        )}
+      </button>
       <button
         type="button"
         onPointerDown={(event) => event.stopPropagation()}
@@ -1841,7 +1873,17 @@ function collageLayout(count: number): CollageCell[] {
   }));
 }
 
-function MomentPhotoCollage({ photos, altPrefix }: { photos: string[]; altPrefix: string }) {
+function MomentPhotoCollage({
+  photos,
+  photoPetTags,
+  pets,
+  altPrefix,
+}: {
+  photos: string[];
+  photoPetTags: MomentPetTag[];
+  pets: PetAlbumPet[];
+  altPrefix: string;
+}) {
   const visible = photos.slice(0, 9);
   const layout = collageLayout(visible.length);
   return (
@@ -1870,6 +1912,10 @@ function MomentPhotoCollage({ photos, altPrefix }: { photos: string[]; altPrefix
                 className="h-full w-full object-cover"
                 loading="lazy"
               />
+              <PhotoPetBadge
+                names={petNamesForIds(pets, photoPetTags[index]?.petIds || [])}
+                compact
+              />
             </div>
           );
         })}
@@ -1879,6 +1925,45 @@ function MomentPhotoCollage({ photos, altPrefix }: { photos: string[]; altPrefix
 }
 
 type PetAlbumPet = { id: number; name: string; avatarUrl?: string | null };
+
+function petNamesForIds(pets: PetAlbumPet[], ids: number[]) {
+  return ids
+    .map((id) => pets.find((pet) => pet.id === id)?.name?.trim() || "")
+    .filter(Boolean);
+}
+
+function PhotoPetBadge({
+  names,
+  tone = "light",
+  compact = false,
+}: {
+  names: string[];
+  tone?: "light" | "dark";
+  compact?: boolean;
+}) {
+  if (!names.length) return null;
+  return (
+    <span
+      style={{ height: "auto", width: "auto" }}
+      className="pointer-events-none absolute bottom-1 right-1 flex max-w-[calc(100%-8px)] flex-wrap justify-end gap-1"
+    >
+      {names.map((name, index) => (
+        <span
+          key={`${name}-${index}`}
+          className={`rounded-[4px] font-semibold ${
+            compact ? "px-1 py-0.5 text-[7px]" : "px-1.5 py-0.5 text-[9px]"
+          } ${
+            tone === "dark"
+              ? "bg-black/30 text-white/95 backdrop-blur-[3px]"
+              : "bg-white/55 text-[#6A4650] backdrop-blur-[3px]"
+          }`}
+        >
+          {name}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 type PetMoment = {
   id: number;
@@ -1894,8 +1979,6 @@ type PetMoment = {
   photoPetTags: MomentPetTag[];
   happenedAt: string;
   location: string;
-  recognitionStatus: string;
-  recognitionError: string;
   createdAt: unknown;
 };
 
@@ -1905,9 +1988,10 @@ type AlbumItem = {
   url: string;
   moment: PetMoment;
   photoIndex: number;
+  momentPhotoIndex: number;
 };
 
-type MomentFilter = number | "all" | "unrecognized";
+type MomentFilter = number | "all";
 
 function uniquePetIds(ids: number[]) {
   return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))];
@@ -1929,21 +2013,29 @@ function momentPhotoTags(moment: PetMoment) {
   return moment.photos.map(() => ({ petIds: ids }));
 }
 
+function momentVisiblePhotos(moment: PetMoment, filter: MomentFilter) {
+  const tags = momentPhotoTags(moment);
+  return moment.photos
+    .map((url, index) => ({ url, tag: tags[index] || { petIds: [] } }))
+    .filter(({ tag }) => filter === "all" || tag.petIds.includes(filter));
+}
+
 function momentMatches(moment: PetMoment, filter: MomentFilter) {
   if (filter === "all") return true;
-  const ids = momentPetIds(moment);
-  if (filter === "unrecognized") return ids.length === 0;
-  // 识别不出宠物的照片不属于任何一只，点哪只宠物的头像都保留展示。
-  if (ids.length === 0) return true;
-  return ids.includes(filter) || momentPhotoTags(moment).some((tag) => tag.petIds.includes(filter));
+  // 只展示真正打了这只狗狗标签的照片；一张合影可以同时出现在多只狗狗下面。
+  return momentVisiblePhotos(moment, filter).length > 0;
 }
 
 function MomentDetailPhotoGrid({
   photos,
+  photoPetTags,
+  pets,
   altPrefix,
   onOpen,
 }: {
   photos: string[];
+  photoPetTags: MomentPetTag[];
+  pets: PetAlbumPet[];
   altPrefix: string;
   onOpen: (index: number) => void;
 }) {
@@ -1953,7 +2045,7 @@ function MomentDetailPhotoGrid({
       <button
         type="button"
         onClick={() => onOpen(0)}
-        className="mt-4 block w-full overflow-hidden rounded-[4px] bg-black"
+        className="relative mt-4 block w-full overflow-hidden rounded-[4px] bg-black"
         aria-label="查看大图"
       >
         <img
@@ -1961,6 +2053,7 @@ function MomentDetailPhotoGrid({
           alt={`${altPrefix || "它"} 相册照片 1`}
           className="max-h-[68vh] w-full object-contain"
         />
+        <PhotoPetBadge names={petNamesForIds(pets, photoPetTags[0]?.petIds || [])} tone="dark" />
       </button>
     );
   }
@@ -1980,6 +2073,7 @@ function MomentDetailPhotoGrid({
             className="h-full w-full object-cover"
             loading="lazy"
           />
+          <PhotoPetBadge names={petNamesForIds(pets, photoPetTags[index]?.petIds || [])} compact />
         </button>
       ))}
     </div>
@@ -1988,12 +2082,18 @@ function MomentDetailPhotoGrid({
 
 function MomentPhotoViewer({
   photos,
+  photoPetTags,
+  pets,
   index,
   onClose,
+  onEditTags,
 }: {
   photos: string[];
+  photoPetTags: MomentPetTag[];
+  pets: PetAlbumPet[];
   index: number;
   onClose: () => void;
+  onEditTags?: () => void;
 }) {
   const initialIndex = Math.min(Math.max(index, 0), Math.max(0, photos.length - 1));
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -2131,6 +2231,10 @@ function MomentPhotoViewer({
               draggable={false}
               loading={Math.abs(photoIndex - initialIndex) <= 1 ? "eager" : "lazy"}
             />
+            <PhotoPetBadge
+              names={petNamesForIds(pets, photoPetTags[photoIndex]?.petIds || [])}
+              tone="dark"
+            />
           </div>
         ))}
       </div>
@@ -2143,6 +2247,17 @@ function MomentPhotoViewer({
           {safeIndex + 1} / {photos.length}
         </span>
         <div className="pointer-events-auto flex items-center gap-2">
+          {onEditTags ? (
+            <button
+              type="button"
+              onClick={onEditTags}
+              className="flex h-10 items-center gap-1 rounded-full bg-black/35 px-3 text-[12px] font-semibold text-white backdrop-blur-md active:scale-95"
+              aria-label="修改照片标签"
+            >
+              <Tags size={15} />
+              改标签
+            </button>
+          ) : null}
           <a
             href={downloadHref}
             download={downloadName}
@@ -2198,6 +2313,7 @@ function MomentDetailOverlay({
   if (typeof document === "undefined") return null;
   const petIds = momentPetIds(moment);
   const author = pets.find((pet) => pet.id === petIds[0]);
+  const authorNames = petNamesForIds(pets, petIds);
   return createPortal(
     <div className="fixed inset-0 z-[88] overflow-y-auto" style={{ background: WK.paper }}>
       <header
@@ -2289,7 +2405,7 @@ function MomentDetailOverlay({
           </span>
           <div className="min-w-0 flex-1">
             <div className="truncate text-[14px] font-semibold" style={{ color: WK.ink }}>
-              {author?.name || "我的相册"}
+              {authorNames.length ? authorNames.join("、") : "我的相册"}
             </div>
             <div className="mt-0.5 text-[11px]" style={{ color: WK.muted }}>
               {momentFullDate(moment.happenedAt)}
@@ -2313,6 +2429,8 @@ function MomentDetailOverlay({
         ) : (
           <MomentDetailPhotoGrid
             photos={moment.photos}
+            photoPetTags={momentPhotoTags(moment)}
+            pets={pets}
             altPrefix={author?.name || "它"}
             onOpen={onPhotoOpen}
           />
@@ -2354,16 +2472,176 @@ function MomentDetailOverlay({
   );
 }
 
+function PhotoTagSheet({
+  photos,
+  pets,
+  initialPhotoPetIds,
+  activePetId,
+  title = "给照片打标签",
+  saving = false,
+  onClose,
+  onSave,
+}: {
+  photos: string[];
+  pets: PetAlbumPet[];
+  initialPhotoPetIds: number[][];
+  activePetId?: number;
+  title?: string;
+  saving?: boolean;
+  onClose: () => void;
+  onSave: (photoPetIds: number[][]) => void;
+}) {
+  const [draft, setDraft] = useState<number[][]>(() =>
+    photos.map((_, index) => [...(initialPhotoPetIds[index] || [])])
+  );
+  const activePet = pets.find((pet) => pet.id === activePetId);
+
+  if (typeof document === "undefined") return null;
+
+  const toggle = (photoIndex: number, petId: number) => {
+    setDraft((current) =>
+      current.map((ids, index) =>
+        index === photoIndex
+          ? ids.includes(petId)
+            ? ids.filter((id) => id !== petId)
+            : [...ids, petId]
+          : ids
+      )
+    );
+  };
+
+  const addActivePetToAll = () => {
+    if (!activePet) return;
+    setDraft((current) => current.map((ids) => (ids.includes(activePet.id) ? ids : [...ids, activePet.id])));
+  };
+
+  const taggedCount = draft.filter((ids) => ids.length).length;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[96] flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+      onClick={() => {
+        if (!saving) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="flex max-h-[88vh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[24px] bg-white shadow-xl sm:rounded-[24px]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="shrink-0 px-4 pb-3 pt-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[16px] font-bold" style={{ color: WK.ink }}>{title}</div>
+              <p className="mt-1 text-[11px] leading-relaxed" style={{ color: WK.muted }}>
+                一张照片可以选多只狗狗；合影里出现几只，就都选上。保存后，切换上面的狗狗头像就能筛出这些照片。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full disabled:opacity-40"
+              style={{ background: "#FBF6F8", color: WK.muted }}
+              aria-label="关闭标签面板"
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <span className="text-[10px]" style={{ color: WK.subtle }}>
+              已标记 {taggedCount}/{photos.length} 张
+            </span>
+            {activePet && photos.length > 1 ? (
+              <button
+                type="button"
+                onClick={addActivePetToAll}
+                className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                style={{ background: WK.primarySoft, color: WK.primaryDark }}
+              >
+                全部加上{activePet.name || "当前狗狗"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+          {pets.length ? (
+            <div className="space-y-2.5">
+              {photos.map((url, index) => (
+                <div
+                  key={`${url}-${index}`}
+                  className="rounded-[16px] p-2.5"
+                  style={{ background: "#FBF6F8" }}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <div className="relative h-[62px] w-[62px] shrink-0 overflow-hidden rounded-[10px] bg-[#F4F1F2]">
+                      <img src={url} alt={`照片 ${index + 1}`} className="h-full w-full object-cover" />
+                      <span className="absolute left-1 top-1 rounded-[3px] bg-black/45 px-1 py-0.5 text-[8px] font-semibold text-white">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[11px] font-semibold" style={{ color: WK.text }}>照片 {index + 1}</div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {pets.map((pet) => {
+                          const selected = draft[index]?.includes(pet.id);
+                          return (
+                            <button
+                              key={pet.id}
+                              type="button"
+                              onClick={() => toggle(index, pet.id)}
+                              className="flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition-colors"
+                              style={{
+                                background: selected ? WK.primary : "#FFFFFF",
+                                borderColor: selected ? WK.primary : WK.line,
+                                color: selected ? "#FFFFFF" : WK.text,
+                              }}
+                              aria-pressed={selected}
+                            >
+                              {selected ? <Check size={10} /> : null}
+                              <span className="max-w-[88px] truncate">{pet.name || "未命名"}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {!draft[index]?.length ? (
+                        <div className="mt-1 text-[9px]" style={{ color: WK.subtle }}>
+                          未标记的照片不会出现在某只狗狗的筛选里
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-[16px] px-3 py-6 text-center text-[11px] leading-relaxed" style={{ background: "#FBF6F8", color: WK.muted }}>
+              还没有宠物档案。先到「档案」里添加狗狗，再回来给照片打标签。
+            </div>
+          )}
+        </div>
+
+        <div className="grid shrink-0 grid-cols-2 gap-2 border-t px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3" style={{ borderColor: WK.line }}>
+          <Button kind="ghost" onClick={onClose} disabled={saving}>
+            取消
+          </Button>
+          <Button onClick={() => onSave(draft)} loading={saving} disabled={!photos.length}>
+            保存标签
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activePetId: number }) {
   const utils = trpc.useUtils();
   const momentMediaRef = useRef<HTMLInputElement>(null);
-  const moments = trpc.wangka.pets.moments.all.useQuery(undefined, {
-    retry: 1,
-    refetchInterval: (query) => {
-      const rows = query.state.data as PetMoment[] | undefined;
-      return rows?.some((row) => row.recognitionStatus === "pending" || row.recognitionStatus === "processing") ? 2500 : false;
-    },
-  });
+  const moments = trpc.wangka.pets.moments.all.useQuery(undefined, { retry: 1 });
   const albumViewPreference = trpc.wangka.pets.preferences.get.useQuery(undefined, {
     retry: 1,
     staleTime: 5 * 60 * 1000,
@@ -2384,7 +2662,12 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingMomentId, setEditingMomentId] = useState<number | null>(null);
   const [detailMoment, setDetailMoment] = useState<PetMoment | null>(null);
-  const [photoViewer, setPhotoViewer] = useState<{ photos: string[]; index: number } | null>(null);
+  const [photoViewer, setPhotoViewer] = useState<{
+    photos: string[];
+    index: number;
+    photoPetTags: MomentPetTag[];
+    moment: PetMoment;
+  } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PetMoment | null>(null);
   const [viewMode, setViewMode] = useState<"date" | "album">(() => {
     if (typeof window === "undefined") return "date";
@@ -2407,7 +2690,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
   const [tagMoment, setTagMoment] = useState<PetMoment | null>(null);
-  const [draftPetIds, setDraftPetIds] = useState<number[]>([]);
+  const [draftTagSheetOpen, setDraftTagSheetOpen] = useState(false);
 
   const saveAlbumView = trpc.wangka.pets.preferences.setAlbumView.useMutation({
     onError: () => toast.error("显示方式已保存在本机，账号同步失败"),
@@ -2494,6 +2777,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
     setEditingMomentId(null);
     setContent("");
     setPhotos([]);
+    setDraftTagSheetOpen(false);
     setVideoUrl("");
     setVideoPoster("");
     setVideoDurationSeconds(0);
@@ -2502,8 +2786,8 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
   };
 
   const add = trpc.wangka.pets.moments.add.useMutation({
-    onSuccess: (result) => {
-      toast.success(result.recognitionStatus === "pending" ? "已发布，正在自动识别照片里的宠物" : "已记下这一刻");
+    onSuccess: () => {
+      toast.success("已记下这一刻");
       resetComposer();
       setComposerOpen(false);
       utils.wangka.pets.moments.all.invalidate();
@@ -2512,9 +2796,11 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
   });
 
   const update = trpc.wangka.pets.moments.update.useMutation({
-    onSuccess: (result) => {
+    onSuccess: () => {
       const savedContent = content.trim();
       const savedPhotos = photos.map((photo) => photo.url);
+      const savedPhotoPetIds = photos.map((photo) => photo.petIds);
+      const savedPetIds = uniquePetIds(savedPhotoPetIds.flat());
       const savedLocation = location.trim();
       if (detailMoment) {
         setDetailMoment({
@@ -2525,10 +2811,12 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
           videoDurationSeconds,
           happenedAt,
           location: savedLocation,
-          recognitionStatus: result.recognitionStatus,
+          petId: savedPetIds[0] || 0,
+          petIds: savedPetIds,
+          photoPetTags: savedPhotoPetIds.map((ids) => ({ petIds: ids })),
         });
       }
-      toast.success(result.recognitionStatus === "pending" ? "已保存，正在识别新照片" : "已保存");
+      toast.success("已保存");
       resetComposer();
       setComposerOpen(false);
       utils.wangka.pets.moments.all.invalidate();
@@ -2565,21 +2853,24 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
   };
 
   const setPets = trpc.wangka.pets.moments.setPets.useMutation({
-    onSuccess: () => {
-      toast.success("宠物标记已更新");
+    onSuccess: (_data, variables) => {
+      const nextPhotoPetIds = variables.photoPetIds || [];
+      const nextPetIds = uniquePetIds(nextPhotoPetIds.flat());
+      setDetailMoment((current) =>
+        current?.id === variables.id
+          ? {
+              ...current,
+              petId: nextPetIds[0] || 0,
+              petIds: nextPetIds,
+              photoPetTags: nextPhotoPetIds.map((ids) => ({ petIds: ids })),
+            }
+          : current
+      );
+      toast.success("照片标签已更新");
       setTagMoment(null);
       utils.wangka.pets.moments.all.invalidate();
     },
-    onError: (error) => toast.error(error.message || "标记失败"),
-  });
-
-  const recognize = trpc.wangka.pets.moments.recognize.useMutation({
-    onSuccess: () => {
-      toast.success("已开始重新识别");
-      setTagMoment(null);
-      utils.wangka.pets.moments.all.invalidate();
-    },
-    onError: (error) => toast.error(error.message || "识别失败"),
+    onError: (error) => toast.error(error.message || "标签保存失败"),
   });
 
   const uploadMomentPhotos = async (files: File[]) => {
@@ -2594,6 +2885,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
     const drafts: DraftPhoto[] = accepted.map((file, index) => ({
       id: `${stamp}-${index}-${Math.random().toString(36).slice(2, 8)}`,
       url: URL.createObjectURL(file),
+      petIds: activePetId ? [activePetId] : [],
     }));
     const fileById = new Map(drafts.map((draft, index) => [draft.id, accepted[index]]));
     setUploading(true);
@@ -2602,6 +2894,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
     setVideoPoster("");
     setVideoDurationSeconds(0);
     let failed = 0;
+    let uploaded = 0;
     let firstError = "";
     const prepared: { draft: DraftPhoto; imageData: string; file: File }[] = [];
     try {
@@ -2667,6 +2960,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
             }
             if (!url) url = await uploadWithRetry(() => uploadOriginalFile(item.file));
             setPhotos((current) => current.map((photo) => (photo.id === item.draft.id ? { ...photo, url } : photo)));
+            uploaded += 1;
             setTimeout(() => URL.revokeObjectURL(item.draft.url), 1000);
           } catch (error: any) {
             failed += 1;
@@ -2681,6 +2975,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
     } finally {
       setUploading(false);
       if (failed) toast.error(failed === 1 ? firstError : `${failed} 张照片上传失败，请重试`);
+      if (uploaded > 0) setDraftTagSheetOpen(true);
     }
   };
 
@@ -2761,6 +3056,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
     const payload = {
       content: content.trim(),
       photos: photos.map((photo) => photo.url),
+      photoPetIds: photos.map((photo) => photo.petIds),
       videoUrl,
       videoDurationSeconds,
       happenedAt,
@@ -2776,9 +3072,11 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
   const startEdit = (moment: PetMoment) => {
     setEditingMomentId(moment.id);
     setContent(moment.content);
+    const tags = momentPhotoTags(moment);
     setPhotos(moment.photos.map((url, index) => ({
       id: `saved-${moment.id}-${index}`,
       url,
+      petIds: tags[index]?.petIds || [],
     })));
     setVideoUrl(moment.videoUrl);
     setVideoPoster("");
@@ -2798,19 +3096,18 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
 
   const openTagSheet = (moment: PetMoment) => {
     setTagMoment(moment);
-    setDraftPetIds(momentPetIds(moment));
   };
 
-  const toggleDraftPet = (petId: number) => {
-    setDraftPetIds((current) =>
-      current.includes(petId) ? current.filter((id) => id !== petId) : [...current, petId]
-    );
+  const saveMomentTags = (photoPetIds: number[][]) => {
+    if (!tagMoment) return;
+    setPets.mutate({ id: tagMoment.id, photoPetIds });
   };
 
   const filter: MomentFilter = activePetId;
   const allMoments = (moments.data || []) as PetMoment[];
   const list = allMoments.filter((moment) => momentMatches(moment, filter));
-  const albumPhotos = list.flatMap((moment) => moment.photos);
+  const albumPhotos: string[] = [];
+  const albumPhotoTags: MomentPetTag[] = [];
   let albumPhotoIndex = 0;
   const albumItems: AlbumItem[] = [];
   for (const moment of list) {
@@ -2821,15 +3118,21 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
         url: moment.videoUrl,
         moment,
         photoIndex: -1,
+        momentPhotoIndex: -1,
       });
     }
     moment.photos.forEach((url, index) => {
+      const tag = momentPhotoTags(moment)[index] || { petIds: [] };
+      if (filter !== "all" && !tag.petIds.includes(filter)) return;
+      albumPhotos.push(url);
+      albumPhotoTags.push(tag);
       albumItems.push({
         key: `photo-${moment.id}-${index}`,
         kind: "photo",
         url,
         moment,
         photoIndex: albumPhotoIndex++,
+        momentPhotoIndex: index,
       });
     });
   }
@@ -3067,7 +3370,12 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                   <button
                     key={item.key}
                     type="button"
-                    onClick={() => setPhotoViewer({ photos: albumPhotos, index: item.photoIndex })}
+                    onClick={() => setPhotoViewer({
+                      photos: albumPhotos,
+                      index: item.photoIndex,
+                      photoPetTags: albumPhotoTags,
+                      moment: item.moment,
+                    })}
                     className="relative aspect-square overflow-hidden bg-[#F4F1F2]"
                     aria-label="查看照片"
                   >
@@ -3076,6 +3384,13 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                       alt=""
                       className="h-full w-full object-cover"
                       loading="lazy"
+                    />
+                    <PhotoPetBadge
+                      names={petNamesForIds(
+                        pets,
+                        momentPhotoTags(item.moment)[item.momentPhotoIndex]?.petIds || []
+                      )}
+                      compact
                     />
                   </button>
                 )
@@ -3105,6 +3420,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
               </div>
               <div className="mt-2">
                 {group.items.map((moment) => {
+                  const visiblePhotos = momentVisiblePhotos(moment, filter);
                   return (
                     <div
                       key={moment.id}
@@ -3161,8 +3477,13 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                             </span>
                           ) : null}
                         </button>
-                      ) : moment.photos.length ? (
-                        <MomentPhotoCollage photos={moment.photos} altPrefix={moment.petName || "它"} />
+                      ) : visiblePhotos.length ? (
+                        <MomentPhotoCollage
+                          photos={visiblePhotos.map((photo) => photo.url)}
+                          photoPetTags={visiblePhotos.map((photo) => photo.tag)}
+                          pets={pets}
+                          altPrefix={moment.petName || "它"}
+                        />
                       ) : null}
                       <div className="min-w-0 flex-1">
                         {moment.content ? (
@@ -3284,6 +3605,8 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                           photo={photo}
                           index={index}
                           uploading={uploading}
+                          pets={pets}
+                          onTag={() => setDraftTagSheetOpen(true)}
                           onRemove={() => setPhotos((current) => current.filter((item) => item.id !== photo.id))}
                         />
                       ))}
@@ -3306,8 +3629,24 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
               <p className="mt-2 text-[9px] leading-relaxed" style={{ color: WK.subtle }}>
                 {uploading
                   ? `正在上传照片 ${photos.filter((photo) => !photo.url.startsWith("blob:")).length}/${photos.length}…`
-                  : "照片可一次多选，最多 9 张；长按拖动可调整顺序；视频最长 5 分钟。"}
+                  : "点照片右下角的标签，可给这张照片选一只或多只狗狗；照片最多 9 张，长按拖动可调整顺序。"}
               </p>
+              {photos.length ? (
+                <button
+                  type="button"
+                  onClick={() => setDraftTagSheetOpen(true)}
+                  className="mt-2 flex w-full items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-left"
+                  style={{ background: WK.primarySoft, color: WK.primaryDark }}
+                >
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold">
+                    <Tags size={13} />
+                    给照片打标签
+                  </span>
+                  <span className="text-[10px] font-medium" style={{ color: WK.primary }}>
+                    {photos.filter((photo) => photo.petIds.length).length}/{photos.length} 张已标记
+                  </span>
+                </button>
+              ) : null}
 
               <div className="mt-4 border-t" style={{ borderColor: WK.line }}>
                 <div className="flex h-[52px] items-center gap-2.5 border-b" style={{ borderColor: WK.line }}>
@@ -3374,15 +3713,27 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
           onEdit={() => startEdit(detailMoment)}
           onDelete={() => setDeleteTarget(detailMoment)}
           onTag={() => openTagSheet(detailMoment)}
-          onPhotoOpen={(index) => setPhotoViewer({ photos: detailMoment.photos, index })}
+          onPhotoOpen={(index) => setPhotoViewer({
+            photos: detailMoment.photos,
+            index,
+            photoPetTags: momentPhotoTags(detailMoment),
+            moment: detailMoment,
+          })}
         />
       ) : null}
 
       {photoViewer ? (
         <MomentPhotoViewer
           photos={photoViewer.photos}
+          photoPetTags={photoViewer.photoPetTags}
+          pets={pets}
           index={photoViewer.index}
           onClose={() => setPhotoViewer(null)}
+          onEditTags={() => {
+            const moment = photoViewer.moment;
+            setPhotoViewer(null);
+            setTagMoment(moment);
+          }}
         />
       ) : null}
 
@@ -3426,94 +3777,36 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
         document.body
       ) : null}
 
-      {tagMoment && typeof document !== "undefined" ? createPortal(
-        <div
-          className="fixed inset-0 z-[90] flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
-          onClick={() => {
-            if (!setPets.isPending && !recognize.isPending) setTagMoment(null);
+      {draftTagSheetOpen && photos.length ? (
+        <PhotoTagSheet
+          photos={photos.map((photo) => photo.url)}
+          pets={pets}
+          initialPhotoPetIds={photos.map((photo) => photo.petIds)}
+          activePetId={activePetId}
+          title="给照片打标签"
+          onClose={() => setDraftTagSheetOpen(false)}
+          onSave={(photoPetIds) => {
+            setPhotos((current) =>
+              current.map((photo, index) => ({ ...photo, petIds: photoPetIds[index] || [] }))
+            );
+            setDraftTagSheetOpen(false);
           }}
-        >
-          <div
-            className="max-h-[82vh] w-full max-w-[420px] overflow-y-auto rounded-t-[24px] bg-white p-4 shadow-xl sm:rounded-[24px]"
-            style={{ background: "#FFFFFF" }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[15px] font-bold" style={{ color: WK.ink }}>照片里有谁？</div>
-                <p className="mt-1 text-[10px] leading-relaxed" style={{ color: WK.subtle }}>
-                  系统已经自动识别；不准的话，点选照片里出现的宠物，保存后会按新的标记筛选。
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTagMoment(null)}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
-                style={{ background: "#FBF6F8", color: WK.muted }}
-                aria-label="关闭"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="mt-3 grid gap-2">
-              {pets.length ? pets.map((pet) => {
-                const selected = draftPetIds.includes(pet.id);
-                return (
-                  <button
-                    key={pet.id}
-                    type="button"
-                    onClick={() => toggleDraftPet(pet.id)}
-                    className="flex w-full items-center gap-3 rounded-2xl px-2.5 py-2 text-left"
-                    style={{ background: selected ? WK.primarySoft : "#FBF6F8" }}
-                  >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[#FBEAF1]" style={{ color: WK.primary }}>
-                      {pet.avatarUrl ? <img src={pet.avatarUrl} alt="" className="h-full w-full object-cover" /> : <PawPrint size={16} />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-semibold" style={{ color: WK.ink }}>{pet.name || "未命名"}</span>
-                      <span className="mt-0.5 block text-[9px]" style={{ color: WK.muted }}>{selected ? "已选" : "点一下选中"}</span>
-                    </span>
-                    <span
-                      className="grid h-5 w-5 shrink-0 place-items-center rounded-full border"
-                      style={{
-                        background: selected ? WK.primary : "#FFFFFF",
-                        borderColor: selected ? WK.primary : WK.line,
-                        color: "#FFFFFF",
-                      }}
-                    >
-                      {selected ? <Check size={12} /> : null}
-                    </span>
-                  </button>
-                );
-              }) : (
-                <div className="rounded-2xl px-3 py-5 text-center text-[11px]" style={{ background: "#FBF6F8", color: WK.muted }}>
-                  还没有宠物档案，先添加一只宠物吧。
-                </div>
-              )}
-            </div>
-            <p className="mt-2 text-[9px]" style={{ color: WK.subtle }}>
-              不选任何宠物也可以保存，这条记录会留在“未识别”里，之后还能改。
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <Button
-                kind="ghost"
-                onClick={() => recognize.mutate({ id: tagMoment.id })}
-                loading={recognize.isPending}
-                disabled={!tagMoment.photos.length || setPets.isPending}
-              >
-                <RefreshCw size={13} /> 重新识别
-              </Button>
-              <Button
-                onClick={() => setPets.mutate({ id: tagMoment.id, petIds: draftPetIds })}
-                loading={setPets.isPending}
-                disabled={recognize.isPending}
-              >
-                保存标记
-              </Button>
-            </div>
-          </div>
-        </div>,
-        document.body
+        />
+      ) : null}
+
+      {tagMoment ? (
+        <PhotoTagSheet
+          photos={tagMoment.photos}
+          pets={pets}
+          initialPhotoPetIds={momentPhotoTags(tagMoment).map((tag) => tag.petIds)}
+          activePetId={activePetId}
+          title="修改照片标签"
+          saving={setPets.isPending}
+          onClose={() => {
+            if (!setPets.isPending) setTagMoment(null);
+          }}
+          onSave={saveMomentTags}
+        />
       ) : null}
       <WangkaLocationPicker
         open={locationPickerOpen}
