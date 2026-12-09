@@ -12,6 +12,7 @@ import { formatFunderAnnualRate, limitFunderAnnualRateInput, normalizeFunderAnnu
 import { calculateFunderInterestDays, formatFunderPendingInterest as formatOriginalFunderPendingInterest, getFunderJointSegmentDisplayOrder, isValidFunderContractInterestPeriod, resolveFunderInterestPresetEndDate, type FunderJointSegmentDisplayOrderMode } from "@shared/funder-interest-period";
 import { getFunderSettlementDraftError, readFunderSettlementOptionMarkInput } from '@shared/funder-settlement-input';
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
+import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS } from '@shared/funder-joint-segments';
 import { resolveFunderJointSegmentCoin } from '@/lib/funder-joint-segment-coin';
 function formatFunderPendingInterest(value: number, contract: boolean): string {
   return Number.isFinite(value) ? formatOriginalFunderPendingInterest(value, contract) : '汇率/估值待更新';
@@ -176,7 +177,7 @@ function readJointOrderSegments(value: unknown): JointOrderSegmentDraft[] {
   let raw: unknown = value;
   try { if (typeof value === 'string') raw = JSON.parse(value); } catch { return []; }
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 8).flatMap((item: any, index) => {
+  return raw.slice(0, FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS).flatMap((item: any, index) => {
     if (!item || typeof item !== 'object') return [];
     const ownerUserId = Number(item.owner_user_id);
     const assetType = ['stock', 'crypto', 'crypto_option'].includes(String(item.asset_type))

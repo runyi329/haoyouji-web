@@ -38,6 +38,7 @@ import { afManagementFeeStartAtSql, afHasAdvancedFeeSourceSql, getAfManagementFe
 import { getTagMarginCurrencyRecords, getTagMarginStockMarketValue, getTagMarginStockRecords, getTagMarginStockSymbols, parseTagMarginRecords } from "@shared/tag-margin-assets";
 import { validateTagMarginStockSales } from "./tag-margin-stock-sales-validation";
 import { calculateFunderInterestDays, isValidFunderContractInterestPeriod, resolveFunderInterestEndDate } from "@shared/funder-interest-period";
+import { getFunderJointOrderSegmentLimitError } from "@shared/funder-joint-segments";
 import { getWalletFlowCurrency } from "@shared/wallet-flow-currency";
 import { listWalletManualFundingFreezeEvents } from "./db-wallet-manual-freezes";
 import { getBeijingLedgerRecordToday, getLedgerRecordDateError } from "@shared/ledger-record-date";
@@ -30890,7 +30891,11 @@ ${klinesSummary}
             throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '暂时无法分配联合订单编号，请稍后重试' });
           };
           const { getLatestPrice } = await import('./price-scanner');
-          const normalizedJointOrderSegments = await Promise.all(rawSegments.slice(0, 8).map(async (raw: any, index: number) => {
+          const segmentLimitError = getFunderJointOrderSegmentLimitError(rawSegments.length);
+          if (segmentLimitError) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: segmentLimitError });
+          }
+          const normalizedJointOrderSegments = await Promise.all(rawSegments.map(async (raw: any, index: number) => {
             const segmentId = String(raw?.id || `segment-${index + 2}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `segment-${index + 2}`;
             const previousSettlement = persistedSettledSegmentsById.get(segmentId);
             // 已结清段是完整历史快照。普通保存绝不能事后改写其利息、担保、展示开关或

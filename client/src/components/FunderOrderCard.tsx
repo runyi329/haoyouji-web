@@ -6,6 +6,7 @@ import { selectFunderWalletCollateralDisplay } from '@shared/funder-wallet-colla
 import { CRYPTO_ASSET_CODES } from '@shared/crypto-asset-catalog';
 import { AI_WALLET_ASSET_COLORS, AI_WALLET_SECURITIES_AND_COMMODITIES_ASSETS } from '@shared/ai-wallet-assets';
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
+import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS } from '@shared/funder-joint-segments';
 import type { Ledger37OrderReferenceScope } from '@shared/ledger37-order-reference';
 // ===== FunderOrderCard 共享组件 =====
 // @refresh reset
@@ -1184,7 +1185,7 @@ export function FunderOrderCard({
     let raw: unknown = (order as any).joint_order_segments;
     try { if (typeof raw === 'string') raw = JSON.parse(raw); } catch { return []; }
     if (!Array.isArray(raw)) return [];
-    return raw.filter((segment: any) => segment && typeof segment === 'object' && Number(segment.owner_user_id) === Number(_jointSegmentScopeUserId)).slice(0, 8);
+    return raw.filter((segment: any) => segment && typeof segment === 'object' && Number(segment.owner_user_id) === Number(_jointSegmentScopeUserId)).slice(0, FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS);
   }, [jointSegmentMode, _jointSegmentScopeUserId, (order as any).joint_order_segments]);
   // 历史数组偶有缺失 id 的段：回退键只使用物理原序，绝不使用会随展示排序变化的 displayIndex。
   const getJointSegmentStableId = (segment: Record<string, any>, sourceIndex: number) => String(segment.id || `segment-${sourceIndex + 2}`);
