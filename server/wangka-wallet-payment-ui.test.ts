@@ -21,3 +21,5 @@ describe("Wangka wallet-only checkout", () => {
     expect(checkout).not.toContain("paymentMethod");
   });
 });
+
+// deploy retry 2026-12-09
