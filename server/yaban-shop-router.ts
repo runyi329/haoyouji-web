@@ -227,7 +227,10 @@ export const yabanShopRouter = router({
 
       const where: string[] = [`tenant_id = ?`];
       const params: any[] = [tenantId];
-      if (status !== "all") {
+      if (status === "confirmed") {
+        // 实物订单支付后落库为 paid，服务订单为 confirmed；待发货/核销需两者都算
+        where.push(`order_status IN ('paid', 'confirmed')`);
+      } else if (status !== "all") {
         where.push(`order_status = ?`);
         params.push(status);
       }
@@ -256,6 +259,7 @@ export const yabanShopRouter = router({
         counts[r.order_status] = Number(r.cnt);
         counts.all += Number(r.cnt);
       }
+      counts.confirmed = Number(counts.confirmed || 0) + Number(counts.paid || 0);
 
       return { list: rows as any[], counts };
     }),

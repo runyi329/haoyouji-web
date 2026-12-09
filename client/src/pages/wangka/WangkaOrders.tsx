@@ -346,7 +346,11 @@ export function WangkaOrderDetailPage({ orderId, justSubmitted = false }: { orde
           {order.status === "shipped" || order.status === "completed" ? (
             <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
               <div className="mb-2 flex items-center gap-2 text-[13px] font-bold" style={{ color: WK.ink }}><Truck size={15} style={{ color: WK.accent }} />物流信息</div>
-              <div className="text-[12px]" style={{ color: WK.text }}>{order.trackingNo ? `运单号：${order.trackingNo}` : "商家已发货，运单号稍后补充"}</div>
+              <div className="text-[12px]" style={{ color: WK.text }}>
+                {order.trackingNo
+                  ? `${order.trackingCompany ? `${order.trackingCompany} · ` : ""}运单号：${order.trackingNo}`
+                  : "商家已发货，运单号稍后补充"}
+              </div>
             </div>
           ) : null}
 

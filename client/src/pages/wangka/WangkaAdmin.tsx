@@ -31,6 +31,8 @@ import { trpc } from "@/lib/trpc";
 import { Button, EmptyState, Field, inputStyle, Loading, PageShell, TopBar } from "./WangkaUi";
 import { formatDate, money, ORDER_STATUS_META, WK, WK_BRAND_LOGO, wkPath } from "./wangka-theme";
 import { WangkaScanner } from "./WangkaScanner";
+import { WaybillScanField } from "@/components/waybill/WaybillScanField";
+import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
 import { getMibanOrderWalletPaymentSummary } from "../../../../shared/miban-wallet-payment";
 
 type TabKey = "orders" | "members" | "inventory" | "products";
@@ -900,10 +902,17 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
   const utils = trpc.useUtils();
   const detail = trpc.wangka.admin.orderDetail.useQuery({ id }, { retry: 1 });
   const [trackingNo, setTrackingNo] = useState("");
+  const [trackingCompany, setTrackingCompany] = useState("");
   const [refundNote, setRefundNote] = useState("");
   const order: any = detail.data;
   const meta = order ? ORDER_STATUS_META[order.status] : null;
   const walletSummary = order ? getMibanOrderWalletPaymentSummary(order) : null;
+
+  useEffect(() => {
+    if (!order) return;
+    setTrackingNo(String(order.trackingNo || ""));
+    setTrackingCompany(String(order.trackingCompany || ""));
+  }, [order?.id, order?.trackingNo, order?.trackingCompany]);
 
   const refresh = () => {
     utils.wangka.admin.orderDetail.invalidate({ id });
@@ -1011,6 +1020,7 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
             {order.trackingNo ? (
               <div className="rounded-2xl border p-3 text-[11px]" style={{ borderColor: WK.line, color: WK.text }}>
                 <Truck size={13} className="mr-1 inline" /> 物流单号：{order.trackingNo}
+                {order.trackingCompany ? <span style={{ color: WK.muted }}> · {order.trackingCompany}</span> : null}
               </div>
             ) : null}
             {order.status === "refund_requested" ? (
@@ -1062,9 +1072,28 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
                 </Button>
               ) : null}
               {order.status === "paid" ? (
-                <div className="flex gap-2">
-                  <input style={{ ...inputStyle, flex: 1 }} value={trackingNo} onChange={(event) => setTrackingNo(event.target.value)} placeholder="物流单号（可不填）" />
-                  <Button loading={ship.isPending} onClick={() => ship.mutate({ id, trackingNo: trackingNo.trim() })}>发货</Button>
+                <div className="space-y-2">
+                  <WaybillScanField
+                    trackingNo={trackingNo}
+                    onTrackingNoChange={setTrackingNo}
+                    company={trackingCompany}
+                    onCompanyChange={setTrackingCompany}
+                    couriers={WAYBILL_COURIERS}
+                    companyMode="select"
+                    companyPlaceholder="快递公司（可选）"
+                    placeholder="物流单号（可扫码）"
+                    inputStyle={inputStyle}
+                    theme={{ primary: WK.primary, primarySoft: WK.primarySoft, text: WK.text, muted: WK.muted, subtle: WK.subtle, line: WK.line, success: WK.success }}
+                    brandLogo={WK_BRAND_LOGO}
+                    brandTitle="旺卡发货扫描"
+                  />
+                  <Button
+                    className="w-full"
+                    loading={ship.isPending}
+                    onClick={() => ship.mutate({ id, trackingNo: trackingNo.trim(), trackingCompany: trackingCompany.trim() })}
+                  >
+                    发货
+                  </Button>
                 </div>
               ) : null}
               {order.status === "shipped" ? (

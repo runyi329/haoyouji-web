@@ -16,6 +16,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { MIBAN_D31_SINGLE_PACKAGE_NOTICE } from "@shared/miban-architecture-d31";
 import { D27LogisticsCapability } from "./miban-architecture-d27-capability";
+import { WaybillScanField } from "@/components/waybill/WaybillScanField";
 import {
   applyFulfillmentBatches,
   FULFILLMENT_CARRIERS,
@@ -955,7 +956,6 @@ function SingleShipPanel({
   const [busy, setBusy] = useState<"express" | "none" | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
-  const carrierId = useId();
   const queryClient = useQueryClient();
   const previewMutation = trpc.supplier.fulfillmentPreview.useMutation();
   const applyMutation = trpc.supplier.fulfillmentApply.useMutation();
@@ -1059,38 +1059,32 @@ function SingleShipPanel({
         订单 {order.orderNo} · {order.receiverName}
       </p>
       <label className="block min-w-0 text-xs text-gray-600">
-        快递公司
-        <input
-          list={carrierId}
-          value={carrier}
-          maxLength={32}
-          disabled={!!busy}
-          onChange={event => {
-            setCarrier(event.target.value);
-            setError("");
-          }}
-          placeholder="搜索顺丰、中通、圆通等"
-          className={`${inputClass} mt-1`}
-        />
-      </label>
-      <datalist id={carrierId}>
-        {FULFILLMENT_CARRIERS.map(name => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
-      <label className="block min-w-0 text-xs text-gray-600">
         快递单号
-        <input
-          value={trackingNo}
-          maxLength={64}
-          disabled={!!busy}
-          onChange={event => {
-            setTrackingNo(event.target.value);
-            setError("");
-          }}
-          placeholder="填写完整快递单号"
-          className={`${inputClass} mt-1`}
-        />
+        <div className="mt-1">
+          <WaybillScanField
+            trackingNo={trackingNo}
+            onTrackingNoChange={value => {
+              setTrackingNo(value);
+              setError("");
+            }}
+            company={carrier}
+            onCompanyChange={value => {
+              setCarrier(value);
+              setError("");
+            }}
+            couriers={FULFILLMENT_CARRIERS.map(name => ({ code: name, name }))}
+            companyMode="text"
+            companyPlaceholder="快递公司（必填，可输入或选择）"
+            companyAriaLabel="快递公司"
+            placeholder="填写完整快递单号（可扫码）"
+            disabled={!!busy}
+            inputClassName={inputClass}
+            companyInputClassName={`${inputClass} mt-0`}
+            theme={{ primary: "#F97316", primarySoft: "#FFF3EA", text: "#111827", muted: "#6B7280", subtle: "#9CA3AF", line: "#E5E7EB", success: "#059669" }}
+            companyNameMap={{ EMS: "EMS" }}
+            brandTitle="米伴发货扫描"
+          />
+        </div>
       </label>
       <button
         type="button"

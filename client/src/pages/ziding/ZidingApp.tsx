@@ -9,6 +9,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import VersionSwitcher from "@/components/VersionSwitcher";
+import { WaybillScanField } from "@/components/waybill/WaybillScanField";
 import {
   chinaProvinceNames,
   getChinaCities as getZidingCities,
@@ -1873,29 +1874,32 @@ function AdminOrders() {
                     {!shippingForm.noShipment && (
                       <>
                         <div>
-                          <Label>物流公司</Label>
-                          <TextInput
-                            value={shippingForm.shippingCompany}
-                            placeholder="例如：顺丰速运"
-                            onChange={event =>
-                              setShippingForm(old => ({
-                                ...old,
-                                shippingCompany: event.target.value,
-                              }))
-                            }
-                          />
-                        </div>
-                        <div>
                           <Label>物流单号</Label>
-                          <TextInput
-                            value={shippingForm.trackingNo}
-                            placeholder="请输入物流单号"
-                            onChange={event =>
+                          <WaybillScanField
+                            trackingNo={shippingForm.trackingNo}
+                            onTrackingNoChange={value =>
                               setShippingForm(old => ({
                                 ...old,
-                                trackingNo: event.target.value,
+                                trackingNo: value,
                               }))
                             }
+                            company={shippingForm.shippingCompany}
+                            onCompanyChange={value =>
+                              setShippingForm(old => ({
+                                ...old,
+                                shippingCompany: value,
+                              }))
+                            }
+                            companyMode="text"
+                            companyPlaceholder="物流公司（可输入或选择）"
+                            companyAriaLabel="物流公司"
+                            placeholder="请输入物流单号（可扫码）"
+                            inputClassName="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+                            inputStyle={{ borderColor: C.line, background: "#FFFEFC", color: C.ink }}
+                            companyInputClassName="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+                            companyInputStyle={{ borderColor: C.line, background: "#FFFEFC", color: C.ink }}
+                            theme={{ primary: C.ink, primarySoft: "#F3EEE9", text: C.ink, muted: C.muted, subtle: C.muted, line: C.line, success: C.success }}
+                            brandTitle="紫鼎发货扫描"
                           />
                         </div>
                       </>

@@ -5,6 +5,8 @@ import { ChevronLeft, Package, Truck, CheckCircle, XCircle, Clock, Search, Send 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { WaybillScanField } from "@/components/waybill/WaybillScanField";
+import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
 
 type StatusFilter = "all" | "pending" | "shipped" | "completed" | "cancelled";
 
@@ -269,15 +271,21 @@ export default function AdminRedeemOrders() {
               <button onClick={() => setShipOrderId(null)} className="text-gray-400 text-xl">×</button>
             </div>
             <div className="space-y-3">
-              <Input
-                placeholder="快递公司（如：顺丰、圆通）"
-                value={trackingCompany}
-                onChange={e => setTrackingCompany(e.target.value)}
-              />
-              <Input
-                placeholder="快递单号 *"
-                value={trackingNo}
-                onChange={e => setTrackingNo(e.target.value)}
+              <WaybillScanField
+                trackingNo={trackingNo}
+                onTrackingNoChange={setTrackingNo}
+                company={trackingCompany}
+                onCompanyChange={setTrackingCompany}
+                couriers={WAYBILL_COURIERS}
+                companyMode="text"
+                placeholder="快递单号 *（可扫码）"
+                companyPlaceholder="快递公司（如：顺丰、圆通）"
+                companyAriaLabel="快递公司"
+                inputClassName="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none"
+                companyInputClassName="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none"
+                theme={{ primary: "#A80000", primarySoft: "#FDECEC", text: "#1F2937", muted: "#6B7280" }}
+                brandTitle="积分商城发货扫描"
+                brandSubtitle="将快递单条形码放入取景框"
               />
             </div>
             <Button

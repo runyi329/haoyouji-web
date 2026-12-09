@@ -336,6 +336,7 @@ async function ensureWangkaSchema(): Promise<void> {
         payment_proof_key VARCHAR(512) NULL,
         payment_note VARCHAR(500) NULL,
         tracking_no VARCHAR(80) NULL,
+        tracking_company VARCHAR(40) NULL,
         stock_deducted TINYINT(1) NOT NULL DEFAULT 0,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -366,6 +367,7 @@ async function ensureWangkaSchema(): Promise<void> {
       await ensureOrderColumn("refund_handled_at", "refund_handled_at DATETIME NULL AFTER refund_previous_status");
       await ensureOrderColumn("refund_handled_by", "refund_handled_by INT NULL AFTER refund_handled_at");
       await ensureOrderColumn("refund_admin_note", "refund_admin_note VARCHAR(500) NULL AFTER refund_handled_by");
+      await ensureOrderColumn("tracking_company", "tracking_company VARCHAR(40) NULL AFTER tracking_no");
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_order_items (
         id INT NOT NULL AUTO_INCREMENT,
         order_id INT NOT NULL,
@@ -817,6 +819,7 @@ function mapOrderRow(row: any) {
     paymentNote: row.payment_note || "",
     hasPaymentProof: Boolean(row.payment_proof_key),
     trackingNo: row.tracking_no || "",
+    trackingCompany: row.tracking_company || "",
     refundReason: row.refund_reason || "",
     refundRequestedAt: row.refund_requested_at || null,
     refundPreviousStatus: row.refund_previous_status || "",
@@ -2395,7 +2398,11 @@ export const wangkaRouter = router({
     }),
 
     ship: wangkaAdminProcedure
-      .input(z.object({ id: z.number().int().positive(), trackingNo: z.string().trim().max(80).optional().default("") }))
+      .input(z.object({
+        id: z.number().int().positive(),
+        trackingNo: z.string().trim().max(80).optional().default(""),
+        trackingCompany: z.string().trim().max(40).optional().default(""),
+      }))
       .mutation(async ({ input }) => {
         return withWangkaTx(async (conn) => {
           const [rows] = await conn.execute(`SELECT status FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
@@ -2403,8 +2410,8 @@ export const wangkaRouter = router({
           if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
           if (String(order.status) !== "paid") throw new TRPCError({ code: "BAD_REQUEST", message: "只有待发货订单可以发货" });
           await conn.execute(
-            `UPDATE wangka_orders SET status='shipped', shipped_at=NOW(), tracking_no=? WHERE id=?`,
-            [input.trackingNo || null, input.id]
+            `UPDATE wangka_orders SET status='shipped', shipped_at=NOW(), tracking_no=?, tracking_company=? WHERE id=?`,
+            [input.trackingNo || null, input.trackingCompany || null, input.id]
           );
           return { ok: true };
         });

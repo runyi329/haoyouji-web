@@ -10,6 +10,8 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { ChevronLeft, Loader2, X, Phone, ClipboardList, Truck, QrCode, Download } from "lucide-react";
 import { useYabanClinic } from "./useYabanClinic";
+import { WaybillScanField } from "@/components/waybill/WaybillScanField";
+import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
 
 type StatusKey = "all" | "pending" | "confirmed" | "shipped" | "completed" | "refunding" | "cancelled";
 
@@ -18,6 +20,7 @@ const STATUS_META: Record<
   { text: string; color: string; bg: string }
 > = {
   pending: { text: "待付款", color: "#D97706", bg: "#FEF3C7" },
+  paid: { text: "已付款", color: "#2563EB", bg: "#DBEAFE" },
   confirmed: { text: "已付款", color: "#2563EB", bg: "#DBEAFE" },
   shipped: { text: "已发货", color: "#0891B2", bg: "#CFFAFE" },
   completed: { text: "已完成", color: "#059669", bg: "#D1FAE5" },
@@ -402,12 +405,24 @@ function OrderDetail({
                 ) : (
                   <p className="text-xs text-gray-400">客人尚未填写收货地址</p>
                 )}
-                {order.pay_status === "paid" && order.order_status === "confirmed" && order.receiver_name && (
+                {order.pay_status === "paid" && ["paid", "confirmed"].includes(order.order_status) && order.receiver_name && (
                   <div className="mt-3 space-y-2">
-                    <input value={shipCompany} onChange={(e) => setShipCompany(e.target.value)} placeholder="物流公司（如顺丰）"
-                      className="w-full bg-[#F5F7FA] rounded px-3 py-2 text-sm outline-none" />
-                    <input value={shipNo} onChange={(e) => setShipNo(e.target.value)} placeholder="物流单号"
-                      className="w-full bg-[#F5F7FA] rounded px-3 py-2 text-sm outline-none" />
+                    <WaybillScanField
+                      trackingNo={shipNo}
+                      onTrackingNoChange={setShipNo}
+                      company={shipCompany}
+                      onCompanyChange={setShipCompany}
+                      couriers={WAYBILL_COURIERS}
+                      companyMode="text"
+                      placeholder="物流单号（可扫码）"
+                      companyPlaceholder="物流公司（可输入或选择）"
+                      companyAriaLabel="物流公司"
+                      inputClassName="w-full bg-[#F5F7FA] rounded px-3 py-2 text-sm outline-none"
+                      companyInputClassName="w-full bg-[#F5F7FA] rounded px-3 py-2 text-sm outline-none"
+                      theme={{ primary: "#0891B2", primarySoft: "#E0F7FA", text: "#1F2937", muted: "#6B7280" }}
+                      brandTitle="牙办发货扫描"
+                      brandSubtitle="将快递单条形码放入取景框"
+                    />
                     <button
                       onClick={() => ship.mutate({ orderId: order.id, shipCompany: shipCompany || undefined, shipNo: shipNo || undefined })}
                       disabled={ship.isPending}
