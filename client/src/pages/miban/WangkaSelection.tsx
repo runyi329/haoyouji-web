@@ -25,7 +25,6 @@ import {
 } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 import { CHONGBAN_SERVICES_PATH } from "@/lib/chongban-navigation";
-import { WANGKA_ASSETS } from "@shared/wangka-selection-assets";
 import {
   WANGKA_CONTENT,
   WANGKA_PRODUCT_ORDER,
@@ -225,12 +224,10 @@ export function WangkaProductList() {
 
   return (
     <div className="wangka-page wangka-list-page">
-      <header className="wangka-topbar">
+      <header className="wangka-topbar wangka-list-topbar">
         <Link href={SELECTION_PATH} className="wangka-back-link" aria-label="返回米瓣精选商品">
           <ArrowLeft size={18} aria-hidden="true" />
-          <span>米瓣精选</span>
         </Link>
-        <span className="wangka-topbar-title">旺咔精选</span>
         <div className="wangka-topbar-account">
           <MibanWalletAvatarGroup compact />
         </div>
@@ -252,28 +249,6 @@ export function WangkaProductList() {
       </nav>
 
       <main className="wangka-list-content">
-        <div className="wangka-brand-heading">
-          <img src={WANGKA_ASSETS.brandLogo} alt="旺咔" className="wangka-brand-logo" />
-          <div className="wangka-brand-copy">
-            <h1>旺咔宠物口粮精选</h1>
-            <p>甄选海外口粮</p>
-          </div>
-        </div>
-
-        <Link
-          href={`${WANGKA_PATH}-overview${adminPreview ? "?preview=1" : ""}`}
-          className="wangka-overview-entry"
-        >
-          <span className="wangka-overview-entry-icon">
-            <ImageIcon size={16} aria-hidden="true" />
-          </span>
-          <span className="wangka-overview-entry-copy">
-            <strong>三批 42 款 · 整体预览</strong>
-            <span>四张详情海报一次看全</span>
-          </span>
-          <ArrowUpRight size={17} aria-hidden="true" />
-        </Link>
-
         <section className="wangka-category-section" aria-label="旺咔全部商品">
           <div className="wangka-product-list">
             {WANGKA_PRODUCT_ORDER.map(productKey => {

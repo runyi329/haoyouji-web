@@ -114,7 +114,11 @@ export function useMibanLimitedCollections(enabled = true) {
 
 export function LimitedCategoryGate({ slug, children }: { slug?: string; children: ReactNode }) {
   const query = useMibanLimitedCollections(Boolean(slug));
-  const categoryPreview = isMibanCategoryPreview() || (
+  const wangkaAdminPreview = import.meta.env.DEV &&
+    slug === "wangka" &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("preview") === "1";
+  const categoryPreview = isMibanCategoryPreview() || wangkaAdminPreview || (
     import.meta.env.DEV &&
     Boolean(slug) &&
     (slug === "provinces" || MIBAN_PROVINCE_ROUTE_SLUGS.includes(slug!))
