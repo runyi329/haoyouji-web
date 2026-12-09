@@ -1,9 +1,9 @@
 /**
  * 店铺账户：钱属于店铺，不属于某个管理员。
  *
- * 一个店铺一种币种只有一份余额；店铺成员可以查看，只有当前店长（owner_user_id）
- * 能把可用余额提现到自己的个人钱包。提现与店铺扣款、个人钱包入账在同一个事务内，
- * 每笔都有唯一请求号和不可变流水，重复请求不会重复打款。
+ * 一个店铺一种币种只有一份余额；店铺成员可以查看，店长和店铺管理员都能发起提现，
+ * 并选择本店任意一位店长或管理员作为个人钱包收款人。提现与店铺扣款、个人钱包入账
+ * 在同一个事务内，每笔都有唯一请求号和不可变流水，重复请求不会重复打款。
  */
 import { TRPCError } from "@trpc/server";
 import { getDbConnection, getDbTransactionConnection } from "./db";
@@ -27,6 +27,13 @@ export type CommerceStoreAccountEntry = {
   createdAt: string;
 };
 
+export type CommerceStoreAccountAdmin = {
+  userId: number;
+  name: string;
+  role: string;
+  isOwner: boolean;
+};
+
 export type CommerceStoreAccountSummary = {
   store: {
     id: number;
@@ -38,6 +45,7 @@ export type CommerceStoreAccountSummary = {
   assetCode: string;
   availableBalance: string;
   pendingBalance: string;
+  admins: CommerceStoreAccountAdmin[];
   entries: CommerceStoreAccountEntry[];
 };
 
@@ -46,7 +54,9 @@ export type CommerceStoreAccountAccess = {
   storeKey: string;
   storeName: string;
   ownerUserId: number | null;
+  role: string;
   isOwner: boolean;
+  isAdmin: boolean;
   isMember: boolean;
 };
 
@@ -77,10 +87,24 @@ export function normalizeCommerceStoreAccountRequestId(value: unknown): string {
   return `storeacct:${text}`;
 }
 
-export function assertCommerceStoreOwnerCanWithdraw(ownerUserId: number | null, actorUserId: number): void {
-  if (!ownerUserId || ownerUserId !== actorUserId) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "只有当前店长可以提现到自己的钱包" });
+export function canCommerceStoreAdminWithdraw(role: string | null | undefined, isSuperAdmin = false): boolean {
+  return isSuperAdmin || role === "owner" || role === "admin";
+}
+
+export function assertCommerceStoreWithdrawalRecipient(role: string | null | undefined): void {
+  if (role !== "owner" && role !== "admin") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "收款人必须是本店店长或管理员" });
   }
+}
+
+async function ensureWithdrawalColumn(conn: DbConn, column: string, definition: string): Promise<void> {
+  const [rows] = await conn.execute(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='commerce_store_account_withdrawals' AND COLUMN_NAME=? LIMIT 1`,
+    [column]
+  );
+  if ((rows as any[])[0]) return;
+  await conn.execute(`ALTER TABLE commerce_store_account_withdrawals ADD COLUMN ${column} ${definition}`);
 }
 
 export async function ensureCommerceStoreAccountInfrastructure(): Promise<void> {
@@ -123,6 +147,8 @@ export async function ensureCommerceStoreAccountInfrastructure(): Promise<void> 
           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
           store_id INT NOT NULL,
           user_id INT NOT NULL,
+          operator_user_id INT NULL,
+          recipient_user_id INT NULL,
           asset_code VARCHAR(16) NOT NULL DEFAULT 'CNY',
           amount DECIMAL(20,8) NOT NULL,
           status VARCHAR(16) NOT NULL DEFAULT 'completed',
@@ -134,6 +160,14 @@ export async function ensureCommerceStoreAccountInfrastructure(): Promise<void> 
           UNIQUE KEY uq_commerce_store_account_withdrawal_request (request_id),
           KEY idx_commerce_store_account_withdrawal_store (store_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+        await ensureWithdrawalColumn(conn, "operator_user_id", "INT NULL AFTER user_id");
+        await ensureWithdrawalColumn(conn, "recipient_user_id", "INT NULL AFTER operator_user_id");
+        await conn.execute(
+          `UPDATE commerce_store_account_withdrawals
+              SET recipient_user_id=COALESCE(recipient_user_id, user_id),
+                  operator_user_id=COALESCE(operator_user_id, user_id)
+            WHERE recipient_user_id IS NULL OR operator_user_id IS NULL`
+        );
       } finally {
         try { await conn.end(); } catch {}
       }
@@ -187,17 +221,45 @@ export async function getCommerceStoreAccount(storeId: number, limit = 50): Prom
        ORDER BY id DESC LIMIT ${safeLimit}`,
       [storeId, COMMERCE_STORE_ACCOUNT_ASSET]
     );
+    const [adminRows] = await conn.execute(
+      `SELECT m.user_id, m.role, u.name
+       FROM commerce_store_members m
+       JOIN users u ON u.id=m.user_id
+       WHERE m.store_id=? AND m.active=1 AND m.role IN ('owner','admin')
+       ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, m.id`,
+      [storeId]
+    );
+    const ownerUserId = store.owner_user_id == null ? null : toInt(store.owner_user_id);
+    const admins: CommerceStoreAccountAdmin[] = (Array.isArray(adminRows) ? adminRows : []).map((row: any) => {
+      const userId = toInt(row.user_id);
+      const isOwner = ownerUserId !== null && userId === ownerUserId;
+      return {
+        userId,
+        name: String(row.name || ""),
+        role: isOwner ? "owner" : String(row.role || "admin"),
+        isOwner,
+      };
+    });
+    if (ownerUserId && !admins.some((admin) => admin.userId === ownerUserId)) {
+      admins.unshift({
+        userId: ownerUserId,
+        name: String(store.owner_name || ""),
+        role: "owner",
+        isOwner: true,
+      });
+    }
     return {
       store: {
         id: toInt(store.id),
         storeKey: String(store.store_key || ""),
         name: String(store.name || ""),
-        ownerUserId: store.owner_user_id == null ? null : toInt(store.owner_user_id),
+        ownerUserId,
         ownerName: String(store.owner_name || ""),
       },
       assetCode: COMMERCE_STORE_ACCOUNT_ASSET,
       availableBalance: moneyText(account?.available_balance),
       pendingBalance: moneyText(account?.pending_balance),
+      admins,
       entries: (Array.isArray(entryRows) ? entryRows : []).map((row: any) => ({
         id: toInt(row.id),
         amount: moneyText(row.amount),
@@ -218,20 +280,26 @@ export async function getCommerceStoreAccount(storeId: number, limit = 50): Prom
 export async function getCommerceStoreAccountAccess(conn: DbConn, storeId: number, userId: number): Promise<CommerceStoreAccountAccess | null> {
   const [rows] = await conn.execute(
     `SELECT s.id, s.store_key, s.name, s.owner_user_id,
-            EXISTS(SELECT 1 FROM commerce_store_members m WHERE m.store_id=s.id AND m.user_id=? AND m.active=1) AS is_member
-     FROM commerce_stores s WHERE s.id=? LIMIT 1`,
+            m.role AS member_role, m.active AS member_active
+     FROM commerce_stores s
+     LEFT JOIN commerce_store_members m ON m.store_id=s.id AND m.user_id=?
+     WHERE s.id=? LIMIT 1`,
     [userId, storeId]
   );
   const row = (rows as any[])[0];
   if (!row) return null;
   const ownerUserId = row.owner_user_id == null ? null : toInt(row.owner_user_id);
+  const isMember = Number(row.member_active) === 1;
+  const role = isMember ? String(row.member_role || "") : "";
   return {
     storeId: toInt(row.id),
     storeKey: String(row.store_key || ""),
     storeName: String(row.name || ""),
     ownerUserId,
+    role,
     isOwner: ownerUserId !== null && ownerUserId === userId,
-    isMember: Number(row.is_member) === 1,
+    isAdmin: canCommerceStoreAdminWithdraw(role),
+    isMember,
   };
 }
 
@@ -368,6 +436,8 @@ export async function debitCommerceStoreAccountInTransaction(conn: DbConn, input
 export async function withdrawCommerceStoreAccount(input: {
   storeId: number;
   actorUserId: number;
+  recipientUserId?: number;
+  actorIsSuperAdmin?: boolean;
   amount: string | number;
   requestId: string;
 }): Promise<{
@@ -375,10 +445,17 @@ export async function withdrawCommerceStoreAccount(input: {
   amount: string;
   storeBalance: string;
   personalBalance: string;
+  recipientUserId: number;
+  recipientName: string;
+  operatorUserId: number;
   alreadyCompleted: boolean;
 }> {
   const amount = normalizeCommerceStoreAccountAmount(input.amount);
   const requestId = normalizeCommerceStoreAccountRequestId(input.requestId);
+  const recipientUserId = input.recipientUserId ?? input.actorUserId;
+  if (!Number.isSafeInteger(recipientUserId) || recipientUserId <= 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "收款管理员无效" });
+  }
   await ensureCommerceStoreAccountInfrastructure();
   const conn = await getDbTransactionConnection();
   if (!conn) throw new Error("数据库连接失败");
@@ -390,28 +467,67 @@ export async function withdrawCommerceStoreAccount(input: {
     );
     const store = (storeRows as any[])[0];
     if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "店铺不存在" });
-    assertCommerceStoreOwnerCanWithdraw(store.owner_user_id == null ? null : toInt(store.owner_user_id), input.actorUserId);
+
+    const [actorRows] = await conn.execute(
+      `SELECT u.name, m.role
+         FROM users u
+         LEFT JOIN commerce_store_members m ON m.user_id=u.id AND m.store_id=? AND m.active=1
+        WHERE u.id=? LIMIT 1`,
+      [input.storeId, input.actorUserId]
+    );
+    const actor = (actorRows as any[])[0];
+    if (!actor) throw new TRPCError({ code: "NOT_FOUND", message: "操作账号不存在" });
+    if (!canCommerceStoreAdminWithdraw(actor.role == null ? null : String(actor.role), input.actorIsSuperAdmin)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "只有本店店长或管理员可以发起提现" });
+    }
+    const actorName = String(actor.name || "");
 
     const [existingRows] = await conn.execute(
-      `SELECT id, amount, wallet_balance_after FROM commerce_store_account_withdrawals WHERE request_id=? LIMIT 1`,
+      `SELECT id, amount, wallet_balance_after, user_id, recipient_user_id
+         FROM commerce_store_account_withdrawals WHERE request_id=? LIMIT 1`,
       [requestId]
     );
     const existing = (existingRows as any[])[0];
     if (existing) {
+      const existingRecipient = toInt(existing.recipient_user_id) || toInt(existing.user_id);
+      if (existingRecipient !== recipientUserId || moneyText(existing.amount) !== amount) {
+        throw new TRPCError({ code: "CONFLICT", message: "提现请求号已被其他收款人或金额使用" });
+      }
       const [accountRows] = await conn.execute(
         `SELECT available_balance FROM commerce_store_accounts WHERE store_id=? AND asset_code=? LIMIT 1`,
         [input.storeId, COMMERCE_STORE_ACCOUNT_ASSET]
       );
-      const [userRows] = await conn.execute(`SELECT balance FROM users WHERE id=? LIMIT 1`, [input.actorUserId]);
+      const [userRows] = await conn.execute(`SELECT name, balance FROM users WHERE id=? LIMIT 1`, [recipientUserId]);
+      const existingUser = (userRows as any[])[0];
       await conn.commit();
       return {
         withdrawalId: toInt(existing.id),
         amount: moneyText(existing.amount),
         storeBalance: moneyText((accountRows as any[])[0]?.available_balance),
-        personalBalance: moneyText((userRows as any[])[0]?.balance),
+        personalBalance: moneyText(existingUser?.balance),
+        recipientUserId,
+        recipientName: String(existingUser?.name || ""),
+        operatorUserId: input.actorUserId,
         alreadyCompleted: true,
       };
     }
+
+    const [recipientRows] = await conn.execute(
+      `SELECT m.user_id, m.role, u.name
+         FROM commerce_store_members m
+         JOIN users u ON u.id=m.user_id
+        WHERE m.store_id=? AND m.user_id=? AND m.active=1 AND m.role IN ('owner','admin')
+        LIMIT 1`,
+      [input.storeId, recipientUserId]
+    );
+    let recipient = (recipientRows as any[])[0];
+    if (!recipient && toInt(store.owner_user_id) === recipientUserId) {
+      const [ownerRows] = await conn.execute(`SELECT id AS user_id, 'owner' AS role, name FROM users WHERE id=? LIMIT 1`, [recipientUserId]);
+      recipient = (ownerRows as any[])[0];
+    }
+    if (!recipient) throw new TRPCError({ code: "BAD_REQUEST", message: "收款人必须是本店店长或管理员" });
+    assertCommerceStoreWithdrawalRecipient(String(recipient.role || ""));
+    const recipientName = String(recipient.name || "");
 
     await ensureAccountRow(conn, input.storeId);
     const account = await readAccountForUpdate(conn, input.storeId);
@@ -431,22 +547,23 @@ export async function withdrawCommerceStoreAccount(input: {
       `INSERT INTO commerce_store_account_entries
          (store_id, asset_code, amount, balance_after, event_type, request_id, operator_user_id, note)
        VALUES (?, ?, ?, ?, 'withdraw', ?, ?, ?)`,
-      [input.storeId, COMMERCE_STORE_ACCOUNT_ASSET, `-${amount}`, storeBalance, requestId, input.actorUserId, `店长提现到个人钱包：${String(store.name || "")}`]
+      [input.storeId, COMMERCE_STORE_ACCOUNT_ASSET, `-${amount}`, storeBalance, requestId, input.actorUserId,
+        `提现到 ${recipientName} 的个人钱包（操作人 ${actorName}）`]
     );
     const storeEntryId = toInt((entry as any).insertId);
     const [withdrawal] = await conn.execute(
       `INSERT INTO commerce_store_account_withdrawals
-         (store_id, user_id, asset_code, amount, status, request_id, store_entry_id)
-       VALUES (?, ?, ?, ?, 'completed', ?, ?)`,
-      [input.storeId, input.actorUserId, COMMERCE_STORE_ACCOUNT_ASSET, amount, requestId, storeEntryId]
+         (store_id, user_id, operator_user_id, recipient_user_id, asset_code, amount, status, request_id, store_entry_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'completed', ?, ?)`,
+      [input.storeId, recipientUserId, input.actorUserId, recipientUserId, COMMERCE_STORE_ACCOUNT_ASSET, amount, requestId, storeEntryId]
     );
     const withdrawalId = toInt((withdrawal as any).insertId);
     const personalBalance = await addUserBalance(
-      input.actorUserId,
+      recipientUserId,
       Number(amount),
       "commission",
       withdrawalId,
-      `店铺账户提现：${String(store.name || "")} #${withdrawalId}`,
+      `店铺账户提现：${String(store.name || "")} #${withdrawalId}（操作人 ${actorName}）`,
       52,
       conn
     );
@@ -460,6 +577,9 @@ export async function withdrawCommerceStoreAccount(input: {
       amount,
       storeBalance,
       personalBalance: moneyText(personalBalance),
+      recipientUserId,
+      recipientName,
+      operatorUserId: input.actorUserId,
       alreadyCompleted: false,
     };
   } catch (error) {

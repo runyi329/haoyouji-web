@@ -25,6 +25,7 @@ export function WangkaStoreAccountCard({ onChanged }: { onChanged?: () => void }
     { enabled: Boolean(store?.id), retry: 1 }
   );
   const [amount, setAmount] = useState("");
+  const [recipientId, setRecipientId] = useState<number | null>(null);
   const requestId = useRef<string | null>(null);
   const setOwner = trpc.commerce.setStoreOwner.useMutation({
     onSuccess: () => {
@@ -36,7 +37,7 @@ export function WangkaStoreAccountCard({ onChanged }: { onChanged?: () => void }
   });
   const withdraw = trpc.commerce.withdrawStoreAccount.useMutation({
     onSuccess: (result) => {
-      toast.success(`已提现 ¥${result.amount} 到你的个人钱包`);
+      toast.success(`已提现 ¥${result.amount} 到 ${result.recipientName || "所选管理员"} 的个人钱包`);
       setAmount("");
       requestId.current = null;
       void utils.commerce.storeAccount.invalidate();
@@ -61,9 +62,21 @@ export function WangkaStoreAccountCard({ onChanged }: { onChanged?: () => void }
   const data: any = account.data;
   const access = data.access;
   const entries = data.entries || [];
+  const admins: any[] = Array.isArray(data.admins) && data.admins.length
+    ? data.admins
+    : data.store.ownerUserId
+      ? [{ userId: data.store.ownerUserId, name: data.store.ownerName || "店长", role: "owner", isOwner: true }]
+      : [];
+  const recipientUserId = admins.some((admin) => admin.userId === recipientId)
+    ? recipientId
+    : admins.find((admin) => admin.isOwner)?.userId ?? admins[0]?.userId ?? null;
 
   function submitWithdraw() {
     if (!store?.id || withdraw.isPending) return;
+    if (!recipientUserId) {
+      toast.error("请选择收款管理员");
+      return;
+    }
     const value = amount.trim();
     if (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) <= 0) {
       toast.error("请输入正确的提现金额，最多两位小数");
@@ -75,7 +88,7 @@ export function WangkaStoreAccountCard({ onChanged }: { onChanged?: () => void }
     }
     const id = requestId.current ?? crypto.randomUUID();
     requestId.current = id;
-    withdraw.mutate({ storeId: store.id, amount: value, requestId: id });
+    withdraw.mutate({ storeId: store.id, recipientUserId, amount: value, requestId: id });
   }
 
   return (
@@ -89,7 +102,7 @@ export function WangkaStoreAccountCard({ onChanged }: { onChanged?: () => void }
             {money(data.availableBalance)}
           </div>
           <div className="mt-1 text-[9px]" style={{ color: WK.subtle }}>
-            待结算 {money(data.pendingBalance)} · 钱属于店铺，不属于某个管理员
+            待结算 {money(data.pendingBalance)} · 订单发货 15 天后自动结算到店铺账户，钱不属于某个管理员
           </div>
         </div>
         <div className="shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold" style={{ background: WK.primarySoft, color: WK.primary }}>
@@ -111,29 +124,46 @@ export function WangkaStoreAccountCard({ onChanged }: { onChanged?: () => void }
       ) : null}
 
       {access.canWithdraw ? (
-        <div className="mt-3 flex gap-2">
-          <input
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            placeholder="提现金额"
-            className="h-10 min-w-0 flex-1 rounded-xl border bg-white px-3 text-[13px] outline-none"
+        <div className="mt-3 space-y-2">
+          <label className="block text-[10px] font-semibold" style={{ color: WK.muted }}>
+            提现到哪位管理员
+          </label>
+          <select
+            value={recipientUserId ?? ""}
+            onChange={(event) => setRecipientId(Number(event.target.value) || null)}
+            className="h-10 w-full rounded-xl border bg-white px-3 text-[12px] font-semibold outline-none"
             style={{ borderColor: WK.line, color: WK.ink }}
-          />
-          <button
-            type="button"
-            disabled={withdraw.isPending}
-            onClick={submitWithdraw}
-            className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-4 text-[12px] font-semibold disabled:opacity-50"
-            style={{ background: WK.primary, color: "#FFFFFF" }}
           >
-            {withdraw.isPending ? <Loader2 size={14} className="animate-spin" /> : null}
-            提到我的钱包
-          </button>
+            {admins.map((admin) => (
+              <option key={admin.userId} value={admin.userId}>
+                {admin.name || `管理员 ${admin.userId}`}{admin.isOwner ? "（店长）" : "（管理员）"}
+              </option>
+            ))}
+          </select>
+          <div className="flex gap-2">
+            <input
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              placeholder="提现金额"
+              className="h-10 min-w-0 flex-1 rounded-xl border bg-white px-3 text-[13px] outline-none"
+              style={{ borderColor: WK.line, color: WK.ink }}
+            />
+            <button
+              type="button"
+              disabled={withdraw.isPending || !recipientUserId}
+              onClick={submitWithdraw}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-4 text-[12px] font-semibold disabled:opacity-50"
+              style={{ background: WK.primary, color: "#FFFFFF" }}
+            >
+              {withdraw.isPending ? <Loader2 size={14} className="animate-spin" /> : null}
+              确认提现
+            </button>
+          </div>
         </div>
       ) : (
         <p className="mt-3 rounded-xl px-3 py-2 text-[10px] leading-4" style={{ background: WK.canvas, color: WK.muted }}>
-          只有当前店长可以把店铺账户提现到自己的个人钱包；其他管理员可以查看余额和流水。
+          店铺管理员都可以发起提现，并可选择本店任意一位店长或管理员作为收款人；钱仍先归店铺。
         </p>
       )}
 

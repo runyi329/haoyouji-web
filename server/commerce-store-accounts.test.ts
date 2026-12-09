@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  assertCommerceStoreOwnerCanWithdraw,
+  assertCommerceStoreWithdrawalRecipient,
+  canCommerceStoreAdminWithdraw,
   creditCommerceStoreAccountInTransaction,
   debitCommerceStoreAccountInTransaction,
   getCommerceStoreAccountAccess,
@@ -35,11 +36,20 @@ describe("commerce store account amount and request validation", () => {
   });
 });
 
-describe("commerce store account owner withdrawal permission", () => {
-  it("allows only the current owner", () => {
-    expect(() => assertCommerceStoreOwnerCanWithdraw(7, 7)).not.toThrow();
-    expect(() => assertCommerceStoreOwnerCanWithdraw(7, 8)).toThrow();
-    expect(() => assertCommerceStoreOwnerCanWithdraw(null, 8)).toThrow();
+describe("commerce store account admin withdrawal permission", () => {
+  it("allows the owner and store admins, not ordinary members", () => {
+    expect(canCommerceStoreAdminWithdraw("owner")).toBe(true);
+    expect(canCommerceStoreAdminWithdraw("admin")).toBe(true);
+    expect(canCommerceStoreAdminWithdraw("member")).toBe(false);
+    expect(canCommerceStoreAdminWithdraw(null)).toBe(false);
+    expect(canCommerceStoreAdminWithdraw("member", true)).toBe(true);
+  });
+
+  it("requires the recipient to be an owner or admin of the same store", () => {
+    expect(() => assertCommerceStoreWithdrawalRecipient("owner")).not.toThrow();
+    expect(() => assertCommerceStoreWithdrawalRecipient("admin")).not.toThrow();
+    expect(() => assertCommerceStoreWithdrawalRecipient("member")).toThrow();
+    expect(() => assertCommerceStoreWithdrawalRecipient(null)).toThrow();
   });
 });
 
@@ -47,7 +57,7 @@ describe("commerce store account access", () => {
   it("returns owner and member flags from the store row", async () => {
     const conn = fakeConn((sql) => {
       expect(sql).toContain("FROM commerce_stores");
-      return [[{ id: 3, store_key: "wangka", name: "旺咔宠物", owner_user_id: 7, is_member: 1 }]];
+      return [[{ id: 3, store_key: "wangka", name: "旺咔宠物", owner_user_id: 7, member_role: "admin", member_active: 1 }]];
     });
     await expect(getCommerceStoreAccountAccess(conn, 3, 7)).resolves.toMatchObject({
       storeId: 3,
@@ -55,6 +65,8 @@ describe("commerce store account access", () => {
       storeName: "旺咔宠物",
       ownerUserId: 7,
       isOwner: true,
+      role: "admin",
+      isAdmin: true,
       isMember: true,
     });
   });
@@ -62,6 +74,17 @@ describe("commerce store account access", () => {
   it("returns null for an unknown store", async () => {
     const conn = fakeConn(() => [[]]);
     await expect(getCommerceStoreAccountAccess(conn, 999, 7)).resolves.toBeNull();
+  });
+
+  it("marks an active store admin as able to withdraw even when not the owner", async () => {
+    const conn = fakeConn(() => [[{ id: 3, store_key: "wangka", name: "旺咔宠物", owner_user_id: 7, member_role: "admin", member_active: 1 }]]);
+    await expect(getCommerceStoreAccountAccess(conn, 3, 8)).resolves.toMatchObject({
+      ownerUserId: 7,
+      isOwner: false,
+      role: "admin",
+      isAdmin: true,
+      isMember: true,
+    });
   });
 });
 

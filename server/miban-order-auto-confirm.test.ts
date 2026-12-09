@@ -80,12 +80,31 @@ describe("米伴自动收货事务与争议保护", () => {
     const scan = connection({ candidates: [11, 12, 13] });
     const first = connection(); const second = connection(); const stale = connection({ eligible: false });
     const queue = [scan.db, first.db, second.db, stale.db];
-    const result = await runMibanAutoConfirmation({ syncPhase2, now, connectionFactory: async () => queue.shift()!, disputeCheck: async (_db, id) => id === 12 });
-    expect(result).toEqual({ scanned: 3, confirmed: 1, protectedByDispute: 1 });
+    const settleDistribution = vi.fn(async () => ({ orderId: 11, settledLines: 1 }));
+    const result = await runMibanAutoConfirmation({
+      syncPhase2, now, connectionFactory: async () => queue.shift()!, disputeCheck: async (_db, id) => id === 12,
+      settleDistribution,
+    });
+    expect(result).toEqual({ scanned: 3, confirmed: 1, protectedByDispute: 1, settled: 1 });
+    expect(settleDistribution).toHaveBeenCalledTimes(1);
+    expect(settleDistribution).toHaveBeenCalledWith(11);
     expect(scan.db.beginTransaction).not.toHaveBeenCalled();
     expect(scan.db.release).toHaveBeenCalledTimes(1);
     expect(first.db.beginTransaction).toHaveBeenCalledTimes(1);
     expect(second.db.beginTransaction).toHaveBeenCalledTimes(1);
     expect(stale.db.beginTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("结算失败不改变自动收货结果，仍由管理员手动补结算", async () => {
+    const scan = connection({ candidates: [11] });
+    const order = connection();
+    const queue = [scan.db, order.db];
+    const result = await runMibanAutoConfirmation({
+      syncPhase2, now, connectionFactory: async () => queue.shift()!,
+      disputeCheck: async () => false,
+      settleDistribution: async () => { throw new Error("结算库暂时不可用"); },
+    });
+    expect(result).toEqual({ scanned: 1, confirmed: 1, protectedByDispute: 0, settled: 0 });
+    expect(order.db.commit).toHaveBeenCalledTimes(1);
   });
 });

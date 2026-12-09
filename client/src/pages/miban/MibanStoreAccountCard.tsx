@@ -31,6 +31,7 @@ export function MibanStoreAccountCard({
 }) {
   const utils = trpc.useUtils();
   const [amount, setAmount] = useState("");
+  const [recipientId, setRecipientId] = useState<number | null>(null);
   const requestId = useRef<string | null>(null);
   const account = trpc.commerce.storeAccount.useQuery(
     { storeId, limit: 6 },
@@ -46,7 +47,7 @@ export function MibanStoreAccountCard({
   });
   const withdraw = trpc.commerce.withdrawStoreAccount.useMutation({
     onSuccess: (result) => {
-      toast.success(`已提现 ${money(result.amount)} 到你的个人钱包`);
+      toast.success(`已提现 ${money(result.amount)} 到 ${result.recipientName || "所选管理员"} 的个人钱包`);
       setAmount("");
       requestId.current = null;
       void utils.commerce.storeAccount.invalidate();
@@ -66,6 +67,7 @@ export function MibanStoreAccountCard({
   useEffect(() => {
     requestId.current = null;
     setAmount("");
+    setRecipientId(null);
   }, [storeId]);
 
   if (!account.data) {
@@ -77,9 +79,21 @@ export function MibanStoreAccountCard({
   const data: any = account.data;
   const access = data.access;
   const entries: any[] = Array.isArray(data.entries) ? data.entries : [];
+  const admins: any[] = Array.isArray(data.admins) && data.admins.length
+    ? data.admins
+    : data.store?.ownerUserId
+      ? [{ userId: data.store.ownerUserId, name: data.store.ownerName || "店长", role: "owner", isOwner: true }]
+      : [];
+  const recipientUserId = admins.some((admin) => admin.userId === recipientId)
+    ? recipientId
+    : admins.find((admin) => admin.isOwner)?.userId ?? admins[0]?.userId ?? null;
 
   function submitWithdraw() {
     if (withdraw.isPending) return;
+    if (!recipientUserId) {
+      toast.error("请选择收款管理员");
+      return;
+    }
     const value = amount.trim();
     if (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) <= 0) {
       toast.error("请输入正确的提现金额，最多两位小数");
@@ -91,7 +105,7 @@ export function MibanStoreAccountCard({
     }
     const id = requestId.current ?? crypto.randomUUID();
     requestId.current = id;
-    withdraw.mutate({ storeId, amount: value, requestId: id });
+    withdraw.mutate({ storeId, recipientUserId, amount: value, requestId: id });
   }
 
   return (
@@ -106,7 +120,7 @@ export function MibanStoreAccountCard({
             {money(data.availableBalance)}
           </div>
           <div className="mt-1 text-[9px] text-gray-400">
-            {storeName || data.store?.name || "当前店铺"} · 待结算 {money(data.pendingBalance)} · 钱属于店铺，不属于某个管理员
+            {storeName || data.store?.name || "当前店铺"} · 待结算 {money(data.pendingBalance)} · 订单发货 15 天后自动结算到店铺账户，钱不属于某个管理员
           </div>
         </div>
         <span className="shrink-0 rounded-full bg-orange-50 px-2 py-1 text-[9px] font-semibold text-orange-700">
@@ -127,27 +141,41 @@ export function MibanStoreAccountCard({
       ) : null}
 
       {access?.canWithdraw ? (
-        <div className="mt-3 flex gap-2">
-          <input
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            placeholder="提现金额"
-            className="h-10 min-w-0 flex-1 rounded-xl bg-gray-50 px-3 text-[13px] text-gray-800 outline-none placeholder:text-gray-400"
-          />
-          <button
-            type="button"
-            disabled={withdraw.isPending}
-            onClick={submitWithdraw}
-            className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-orange-600 px-4 text-[12px] font-semibold text-white disabled:opacity-50"
+        <div className="mt-3 space-y-2">
+          <label className="block text-[10px] font-semibold text-gray-400">提现到哪位管理员</label>
+          <select
+            value={recipientUserId ?? ""}
+            onChange={(event) => setRecipientId(Number(event.target.value) || null)}
+            className="h-10 w-full rounded-xl bg-gray-50 px-3 text-[12px] font-semibold text-gray-800 outline-none"
           >
-            {withdraw.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            提到我的钱包
-          </button>
+            {admins.map((admin) => (
+              <option key={admin.userId} value={admin.userId}>
+                {admin.name || `管理员 ${admin.userId}`}{admin.isOwner ? "（店长）" : "（管理员）"}
+              </option>
+            ))}
+          </select>
+          <div className="flex gap-2">
+            <input
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              placeholder="提现金额"
+              className="h-10 min-w-0 flex-1 rounded-xl bg-gray-50 px-3 text-[13px] text-gray-800 outline-none placeholder:text-gray-400"
+            />
+            <button
+              type="button"
+              disabled={withdraw.isPending || !recipientUserId}
+              onClick={submitWithdraw}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-orange-600 px-4 text-[12px] font-semibold text-white disabled:opacity-50"
+            >
+              {withdraw.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              确认提现
+            </button>
+          </div>
         </div>
       ) : (
         <p className="mt-3 rounded-xl bg-gray-50 px-3 py-2 text-[10px] leading-4 text-gray-500">
-          只有当前店长可以把店铺账户提现到自己的个人钱包；其他管理员可以查看余额和流水。
+          店铺管理员都可以发起提现，并可选择本店任意一位店长或管理员作为收款人；钱仍先归店铺。
         </p>
       )}
 

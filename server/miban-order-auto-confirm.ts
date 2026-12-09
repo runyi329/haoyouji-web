@@ -12,7 +12,12 @@ export interface AutoConfirmSqlConnection {
 }
 export type AutoConfirmConnectionFactory = () => Promise<AutoConfirmSqlConnection | null>;
 export type AutoConfirmDisputeCheck = (db: AutoConfirmSqlConnection, orderId: number) => Promise<boolean>;
+export type AutoConfirmDistributionSettler = (orderId: number) => Promise<unknown>;
 const defaultFactory: AutoConfirmConnectionFactory = async () => getDbTransactionConnection();
+async function defaultSettleDistribution(orderId: number): Promise<unknown> {
+  const { settleCommerceDistributionForSource } = await import("./commerce-distribution");
+  return settleCommerceDistributionForSource("miban", orderId);
+}
 async function close(connection: AutoConfirmSqlConnection): Promise<void> {
   if (connection.release) connection.release();
   else await connection.end?.();
@@ -77,7 +82,8 @@ export async function runMibanAutoConfirmation(params: {
   connectionFactory?: AutoConfirmConnectionFactory;
   disputeCheck?: AutoConfirmDisputeCheck;
   syncPhase2?: typeof syncMibanOrderOperationsInTransaction;
-} = {}): Promise<{ scanned: number; confirmed: number; protectedByDispute: number }> {
+  settleDistribution?: AutoConfirmDistributionSettler;
+} = {}): Promise<{ scanned: number; confirmed: number; protectedByDispute: number; settled: number }> {
   const now = params.now ?? new Date();
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error("自动收货时间无效");
   const factory = params.connectionFactory ?? defaultFactory;
@@ -96,14 +102,26 @@ export async function runMibanAutoConfirmation(params: {
   }
   let confirmed = 0;
   let protectedByDispute = 0;
+  let settled = 0;
   for (const candidate of candidates) {
     const result = await autoConfirmMibanOrder({
       orderId: Number(candidate.id), now, connectionFactory: factory,
       disputeCheck: params.disputeCheck,
       syncPhase2: params.syncPhase2,
     });
-    if (result.confirmed) confirmed += 1;
+    if (result.confirmed) {
+      confirmed += 1;
+      // 自动收货已经提交，统一订单触发器已把 commerce_orders 同步为 delivered；
+      // 这里再单独开结算事务，把货款和佣金记入各店铺账户。结算失败只记日志，
+      // 不改变自动收货结果，管理员仍可在店铺账户卡片手动补结算。
+      try {
+        const settlement = await (params.settleDistribution ?? defaultSettleDistribution)(Number(candidate.id));
+        if (settlement) settled += 1;
+      } catch (error: any) {
+        console.warn("[米伴自动确认] 店铺账户结算失败:", candidate.id, error?.message || error);
+      }
+    }
     if (result.protectedByDispute) protectedByDispute += 1;
   }
-  return { scanned: candidates.length, confirmed, protectedByDispute };
+  return { scanned: candidates.length, confirmed, protectedByDispute, settled };
 }

@@ -471,9 +471,10 @@ export const commerceRouter = router({
           settlement,
           access: {
             isOwner: access.isOwner,
+            isAdmin: access.isAdmin,
             isMember: access.isMember,
             isSuperAdmin,
-            canWithdraw: access.isOwner,
+            canWithdraw: isSuperAdmin || access.isAdmin,
           },
         };
       } finally {
@@ -502,6 +503,7 @@ export const commerceRouter = router({
   withdrawStoreAccount: commerceAdminProcedure
     .input(z.object({
       storeId: z.number().int().positive(),
+      recipientUserId: z.number().int().positive().optional(),
       amount: z.string().trim().min(1).max(20),
       requestId: z.string().uuid(),
     }))
@@ -509,6 +511,8 @@ export const commerceRouter = router({
       return withdrawCommerceStoreAccount({
         storeId: input.storeId,
         actorUserId: toInt((ctx.user as any)?.id),
+        recipientUserId: input.recipientUserId,
+        actorIsSuperAdmin: String((ctx.user as any)?.role || "") === "super_admin",
         amount: input.amount,
         requestId: input.requestId,
       });

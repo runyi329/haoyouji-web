@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -34,41 +34,79 @@ describe("全商城 15 天自动确认收货", () => {
     expect(autoConfirmRemainingDays(shipped as string, now)).toBe(15);
   });
 
-  it("对旺咔、紫鼎、牙伴、积分兑换执行 15 天已发货订单完成", async () => {
-    const executed: string[] = [];
+  it("旺咔逐单完成并自动结算，紫鼎/牙伴/积分兑换保持批量完成", async () => {
+    const executed: Array<{ sql: string; params?: any[] }> = [];
+    const settleDistribution = vi.fn(async () => ({ orderId: 101, settledLines: 1 }));
     const result = await runMallAutoConfirmation({
       connectionFactory: async () => ({
-        execute: async (query: string) => {
-          executed.push(query);
+        execute: async (query: string, params?: any[]) => {
+          executed.push({ sql: query, params });
+          if (query.startsWith("SELECT id FROM wangka_orders")) return [[{ id: 101 }, { id: 102 }]];
           return [{ affectedRows: 1 }];
         },
       }),
+      settleDistribution,
     });
-    expect(executed).toHaveLength(4);
-    for (const sql of executed.slice(0, 3)) {
+    const candidateSql = executed.find((item) => item.sql.startsWith("SELECT id FROM wangka_orders"))?.sql || "";
+    expect(candidateSql).toContain("INTERVAL 15 DAY");
+    expect(candidateSql).toContain("shipped_at IS NOT NULL");
+    expect(candidateSql).toContain("LIMIT 200");
+    const wangkaUpdates = executed.filter((item) => item.sql.startsWith("UPDATE wangka_orders"));
+    expect(wangkaUpdates.map((item) => item.params)).toEqual([[101], [102]]);
+    expect(settleDistribution).toHaveBeenCalledTimes(2);
+    expect(settleDistribution).toHaveBeenNthCalledWith(1, 101);
+    expect(settleDistribution).toHaveBeenNthCalledWith(2, 102);
+    for (const sql of executed.filter((item) => /UPDATE (ziding_orders|shop_order|points_redeem_orders)/.test(item.sql)).map((item) => item.sql)) {
       expect(sql).toContain("INTERVAL 15 DAY");
-      expect(sql).toContain("shipped_at IS NOT NULL");
+      expect(sql.includes("shipped_at IS NOT NULL") || sql.includes("shippedAt IS NOT NULL")).toBe(true);
     }
-    expect(executed[3]).toContain("INTERVAL 15 DAY");
-    expect(executed[3]).toContain("shippedAt IS NOT NULL");
-    expect(executed[3]).toContain("updatedAt=NOW()");
-    expect(result).toMatchObject({ wangka: 1, ziding: 1, yaban: 1, redeem: 1, skipped: [] });
+    expect(result).toEqual({ wangka: 2, ziding: 1, yaban: 1, redeem: 1, settled: 2, skipped: [] });
+  });
+
+  it("只有本次真正更新成功的旺咔订单才结算", async () => {
+    const settleDistribution = vi.fn(async () => ({ orderId: 101, settledLines: 1 }));
+    const result = await runMallAutoConfirmation({
+      connectionFactory: async () => ({
+        execute: async (query: string) => {
+          if (query.startsWith("SELECT id FROM wangka_orders")) return [[{ id: 101 }, { id: 102 }]];
+          if (query.startsWith("UPDATE wangka_orders")) return [{ affectedRows: 0 }];
+          return [{ affectedRows: 0 }];
+        },
+      }),
+      settleDistribution,
+    });
+    expect(result.wangka).toBe(0);
+    expect(result.settled).toBe(0);
+    expect(settleDistribution).not.toHaveBeenCalled();
+  });
+
+  it("结算失败不回退自动完成，仍可手动补结算", async () => {
+    const result = await runMallAutoConfirmation({
+      connectionFactory: async () => ({
+        execute: async (query: string) => {
+          if (query.startsWith("SELECT id FROM wangka_orders")) return [[{ id: 101 }]];
+          return [{ affectedRows: 1 }];
+        },
+      }),
+      settleDistribution: async () => { throw new Error("结算库暂时不可用"); },
+    });
+    expect(result).toEqual({ wangka: 1, ziding: 1, yaban: 1, redeem: 1, settled: 0, skipped: [] });
   });
 
   it("单个商城表异常时跳过，不影响其他商城", async () => {
-    let index = 0;
     const result = await runMallAutoConfirmation({
       connectionFactory: async () => ({
-        execute: async () => {
-          index += 1;
-          if (index === 2) throw new Error("table missing");
+        execute: async (query: string) => {
+          if (query.startsWith("SELECT id FROM wangka_orders")) return [[]];
+          if (query.startsWith("UPDATE ziding_orders")) throw new Error("table missing");
           return [{ affectedRows: 2 }];
         },
       }),
     });
     expect(result.skipped).toEqual(["紫鼎"]);
-    expect(result.wangka).toBe(2);
+    expect(result.wangka).toBe(0);
     expect(result.yaban).toBe(2);
+    expect(result.redeem).toBe(2);
   });
 
   it("发货组件与各商城后台都展示两种发货方式和倒计时", () => {
