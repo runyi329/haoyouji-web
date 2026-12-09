@@ -4329,9 +4329,14 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                   principal_lent_out: effectivePrincipalLentOut ? 1 : 0,
                   collateral_assets: collateralAssets.length > 0 ? JSON.stringify(collateralAssets) : null,
                   // 编辑任一拥有者时，预览统一读取该订单所有已冻结的钱包担保；手工草稿仍只展示当前编辑内容。
-                  wallet_collateral_contributors: walletCollateralContributorsQuery.isSuccess && !walletCollateralContributorsQuery.isError
-                    ? walletCollateralContributorsQuery.data : undefined,
-                  wallet_collateral_contributors_loaded: walletCollateralContributorsQuery.isSuccess && !walletCollateralContributorsQuery.isError,
+                  // 新建订单尚无订单号，不可能存在已冻结的钱包担保，必须按“已确认无冻结”处理；
+                  // 否则预览卡会一直停在“钱包冻结尚未确认”，担保缺口和五种口径全部显示加载中。
+                  wallet_collateral_contributors: Number(editingOrder?.id || 0) <= 0
+                    ? []
+                    : walletCollateralContributorsQuery.isSuccess && !walletCollateralContributorsQuery.isError
+                      ? walletCollateralContributorsQuery.data : undefined,
+                  wallet_collateral_contributors_loaded: Number(editingOrder?.id || 0) <= 0
+                    || (walletCollateralContributorsQuery.isSuccess && !walletCollateralContributorsQuery.isError),
                   option_info: formData.assetType === 'crypto_option' ? JSON.stringify({
                     coin: optionFormData.optionCurrency,
                     direction: optionFormData.direction,
