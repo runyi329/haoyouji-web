@@ -48,6 +48,16 @@ import {
   setAgentListing,
   updateWangkaProduct,
 } from "./wangka-products";
+import {
+  addWangkaLedgerRecord,
+  assignWangkaLedgerRecordPet,
+  createWangkaLedgerInvite,
+  deleteWangkaLedgerRecord,
+  ensureWangkaLedgerTables,
+  getWangkaLedgerOverview,
+  syncWangkaLedgerOrders,
+  syncWangkaLedgerPets,
+} from "./wangka-ledger";
 
 export const WANGKA_PROJECT_KEY = "proj_cg22u3";
 export const WANGKA_BRAND = "旺咔";
@@ -400,6 +410,7 @@ async function ensureWangkaSchema(): Promise<void> {
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (setting_key)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      await ensureWangkaLedgerTables(conn);
       await conn.execute(
         `INSERT IGNORE INTO wangka_settings (setting_key, setting_value) VALUES (?, ?)`,
         [
@@ -1003,7 +1014,7 @@ export const wangkaRouter = router({
           await ensureWangkaWalletPaymentInfrastructure();
           await ensureWangkaWalletCryptoInfrastructure((input.paymentAssets || []).map((row) => row.assetCode));
         }
-        return withWangkaTx(async (conn) => {
+        const created = await withWangkaTx(async (conn) => {
           await ensureMember(conn, ctx.user);
           const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
           const lines: Array<{
@@ -1035,7 +1046,7 @@ export const wangkaRouter = router({
               productKey: product.key,
               skuId: sku.id,
               name: `${product.card.title} · ${sku.name}`,
-              imageUrl: sku.image || product.card.image,
+              imageUrl: product.card.image || sku.image,
               priceCny,
               qty: item.qty,
               subtotalCny: money(priceCny * item.qty),
@@ -1105,6 +1116,12 @@ export const wangkaRouter = router({
             walletPayments: payment?.deductions || [],
           };
         });
+        if (created.paid) {
+          await syncWangkaLedgerOrders(userId).catch((error) => {
+            console.error("[wangka-ledger] 商城订单自动记账失败:", error);
+          });
+        }
+        return created;
       }),
 
     my: protectedProcedure.query(async ({ ctx }) => {
@@ -1205,7 +1222,48 @@ export const wangkaRouter = router({
           );
         });
         return { ok: true, status: "proof_submitted" };
+    }),
+  }),
+
+  ledger: router({
+    overview: protectedProcedure.query(async ({ ctx }) => {
+      return getWangkaLedgerOverview(actorId(ctx));
+    }),
+
+    addRecord: protectedProcedure
+      .input(
+        z.object({
+          direction: z.enum(["expense", "income"]),
+          amount: z.number().min(0.01).max(99999999.99),
+          petId: z.number().int().min(0).default(0),
+          description: z.string().trim().max(500).optional().default(""),
+          date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "请选择正确的记账日期"),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return addWangkaLedgerRecord(actorId(ctx), input);
       }),
+
+    deleteRecord: protectedProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        return deleteWangkaLedgerRecord(actorId(ctx), input.id);
+      }),
+
+    assignRecordPet: protectedProcedure
+      .input(
+        z.object({
+          recordId: z.number().int().positive(),
+          petId: z.number().int().min(0),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return assignWangkaLedgerRecordPet(actorId(ctx), input.recordId, input.petId);
+      }),
+
+    invite: protectedProcedure.mutation(async ({ ctx }) => {
+      return createWangkaLedgerInvite(actorId(ctx));
+    }),
   }),
 
   pets: router({
@@ -1325,7 +1383,7 @@ export const wangkaRouter = router({
         const displayName = input.name || "未命名";
         const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
         const hadOffspring = input.gender === "female" && input.hadOffspring;
-        return withWangkaTx(async (conn) => {
+        const result = await withWangkaTx(async (conn) => {
           if (input.id) {
             const [rows] = await conn.execute(`SELECT user_id FROM wangka_pets WHERE id=? LIMIT 1`, [input.id]);
             const row = (rows as any[])[0];
@@ -1397,6 +1455,10 @@ export const wangkaRouter = router({
           );
           return { id: toInt((result as any).insertId) };
         });
+        await syncWangkaLedgerPets(userId).catch((error) => {
+          console.error("[wangka-ledger] 同步狗狗分类失败:", error);
+        });
+        return result;
       }),
 
     remove: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
@@ -1440,6 +1502,9 @@ export const wangkaRouter = router({
         return { photos: [...photos] };
       });
       await Promise.allSettled(result.photos.map((photo) => deleteImageFromCOS(photo)));
+      await syncWangkaLedgerPets(userId).catch((error) => {
+        console.error("[wangka-ledger] 归档狗狗分类失败:", error);
+      });
       return { ok: true };
     }),
 
@@ -2371,7 +2436,7 @@ export const wangkaRouter = router({
     }),
 
     confirmPaid: wangkaAdminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
-      return withWangkaTx(async (conn) => {
+      const orderUserId = await withWangkaTx(async (conn) => {
         const [rows] = await conn.execute(`SELECT * FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
         const order = (rows as any[])[0];
         if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
@@ -2394,8 +2459,12 @@ export const wangkaRouter = router({
           `UPDATE wangka_orders SET status='paid', paid_at=NOW(), stock_deducted=1 WHERE id=?`,
           [input.id]
         );
-        return { ok: true };
+        return toInt(order.user_id);
       });
+      await syncWangkaLedgerOrders(orderUserId).catch((error) => {
+        console.error("[wangka-ledger] 确认收款后自动记账失败:", error);
+      });
+      return { ok: true };
     }),
 
     ship: wangkaAdminProcedure
@@ -2440,7 +2509,7 @@ export const wangkaRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        return withWangkaTx(async (conn) => {
+        const outcome = await withWangkaTx(async (conn) => {
           const [rows] = await conn.execute(`SELECT * FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
           const order = (rows as any[])[0];
           if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
@@ -2456,7 +2525,7 @@ export const wangkaRouter = router({
                WHERE id=?`,
               [restoreStatus, actorUserId, input.note || null, input.id]
             );
-            return { ok: true, rejected: true, refunded: false };
+            return { ok: true, rejected: true, refunded: false, orderUserId: toInt(order.user_id) };
           }
           const result = await refundWangkaPaidOrder(
             conn,
@@ -2470,8 +2539,16 @@ export const wangkaRouter = router({
              WHERE id=?`,
             [actorUserId, input.note || null, input.id]
           );
-          return { ok: true, rejected: false, refunded: result.refunded };
+          return { ok: true, rejected: false, refunded: result.refunded, orderUserId: toInt(order.user_id) };
         });
+        await syncWangkaLedgerOrders(outcome.orderUserId).catch((error) => {
+          console.error("[wangka-ledger] 退款后撤销账本支出失败:", error);
+        });
+        return {
+          ok: outcome.ok,
+          rejected: outcome.rejected,
+          refunded: outcome.refunded,
+        };
       }),
 
     movements: wangkaAdminProcedure.query(async () => {

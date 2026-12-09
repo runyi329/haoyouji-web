@@ -174,6 +174,7 @@ import { yabanTreatmentRouter } from "./yaban-treatment-router";
 import { versionRouter } from "./version-router";
 import { zidingCommerceRouter } from "./ziding-commerce-router";
 import { wangkaRouter } from "./wangka-router";
+import { locationRouter } from "./location-router";
 import { aiWalletRouter, assertAiWalletOperationEnabled } from "./ai-wallet-router";
 import { AI_WALLET_ASSETS, AI_WALLET_ASSET_CATALOG, AI_WALLET_FUNDING_ASSETS, AI_WALLET_MARKET_ASSETS, AI_WALLET_SETTLEMENT_ASSETS } from "../shared/ai-wallet-assets";
 import * as dbMultiAssetWallet from "./db-multi-asset-wallet";
@@ -3400,6 +3401,7 @@ export const appRouter = router({
   version: versionRouter,
   zidingCommerce: zidingCommerceRouter,
   wangka: wangkaRouter,
+  location: locationRouter,
   // 全局 AI 智能钱包：项目账户档案、模板与只读逻辑档案。
   aiWallet: aiWalletRouter,
   prediction: predictionRouter,

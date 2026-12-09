@@ -8,6 +8,7 @@ import {
   MapPin,
   ShieldCheck,
   UserRound,
+  Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -111,6 +112,13 @@ export function WangkaMePage() {
         </section>
 
         <section className="mt-3 overflow-hidden rounded-[22px]" style={{ background: WK.paper }}>
+          <MenuRow
+            icon={<Wallet size={17} />}
+            label="旺卡账本"
+            hint="按狗狗记录收支，商城订单自动入账"
+            onClick={() => navigate(wkPath("/ledger"))}
+            highlight
+          />
           <MenuRow icon={<MapPin size={17} />} label="收货地址" hint="新增、编辑或删除常用地址" onClick={() => navigate(wkPath("/addresses"))} />
           <MenuRow
             icon={<Images size={17} />}

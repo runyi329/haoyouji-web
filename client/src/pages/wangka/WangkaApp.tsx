@@ -7,6 +7,7 @@ import { WangkaProductDetail } from "./WangkaProductDetail";
 import { WangkaCartPage, WangkaCheckoutPage } from "./WangkaCartPage";
 import { WangkaOrdersPage, WangkaOrderDetailPage } from "./WangkaOrders";
 import { WangkaPetsPage, WangkaPetDetailPage, WangkaPetEditorPage, WangkaPetProfilePage } from "./WangkaPets";
+import { WangkaLedgerPage } from "./WangkaLedger";
 import { WangkaMePage } from "./WangkaMe";
 import { WangkaHomeAlbumPage } from "./WangkaHomeAlbum";
 import { WangkaAdminPage } from "./WangkaAdmin";
@@ -85,6 +86,7 @@ export default function WangkaApp() {
   if (segments[0] === "pets" && segments[1] && segments[2] === "edit") return <WangkaPetEditorPage petId={Number(segments[1]) || null} />;
   if (segments[0] === "pets" && segments[1]) return <WangkaPetDetailPage petId={Number(segments[1]) || 0} />;
   if (segments[0] === "pets") return <WangkaPetsPage />;
+  if (segments[0] === "ledger") return <WangkaLedgerPage />;
   if (segments[0] === "addresses") return <WangkaAddressesPage />;
   if (segments[0] === "me") return <WangkaMePage />;
   if (segments[0] === "wallet") return (

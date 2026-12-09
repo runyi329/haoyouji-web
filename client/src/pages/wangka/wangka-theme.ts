@@ -45,6 +45,12 @@ export function money(value: unknown): string {
   return `¥${number.toFixed(2)}`;
 }
 
+/** 账本场景：金额数字在前，人民币符号放在最后。 */
+export function moneySuffix(value: unknown): string {
+  const number = Number(value || 0);
+  return `${number.toFixed(2)}¥`;
+}
+
 export function formatDate(value: unknown, withTime = false): string {
   if (!value) return "";
   const date = new Date(String(value));

@@ -91,6 +91,7 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
           MIBAN_LOGISTICS_CONFIG: ${{ secrets.MIBAN_LOGISTICS_CONFIG }}
+          AMAP_WEB_SERVICE_KEY: ${{ secrets.AMAP_WEB_SERVICE_KEY }}
         run: |
           set -euo pipefail
           APP_DIR=/home/ubuntu/haoyouji-web
@@ -178,6 +179,7 @@ jobs:
           rsync -az -e "${SSH_CMD}" server/git-log.json "${REMOTE}:${APP_DIR}/server/git-log.json"
           rsync -az -e "${SSH_CMD}" nginx.conf "${REMOTE}:${APP_DIR}/nginx.conf"
           rsync -az -e "${SSH_CMD}" scripts/configure-tushare-env.py "${REMOTE}:${RELEASE_DIR}/configure-tushare-env.py"
+          rsync -az -e "${SSH_CMD}" scripts/configure-amap-env.py "${REMOTE}:${RELEASE_DIR}/configure-amap-env.py"
           rsync -az -e "${SSH_CMD}" scripts/prepare-miban-supplier-deploy.cjs "${REMOTE}:${RELEASE_DIR}/prepare-miban-supplier-deploy.cjs"
           rsync -az -e "${SSH_CMD}" scripts/configure-miban-logistics-env.py scripts/prepare-miban-logistics-deploy.cjs "${REMOTE}:${RELEASE_DIR}/"
           rsync -az -e "${SSH_CMD}" scripts/prepare-miban-runtime-deploy.cjs scripts/miban-deploy-rollback.sh "${REMOTE}:${RELEASE_DIR}/"
@@ -186,6 +188,8 @@ jobs:
           printf '%s' "${TUSHARE_TOKEN}" | ${SSH_CMD} "${REMOTE}" "python3 '${RELEASE_DIR}/configure-tushare-env.py' '${APP_DIR}/.env'"
           test -n "${MIBAN_LOGISTICS_CONFIG}"
           printf '%s' "${MIBAN_LOGISTICS_CONFIG}" | ${SSH_CMD} "${REMOTE}" "python3 '${RELEASE_DIR}/configure-miban-logistics-env.py' '${APP_DIR}/.env'"
+          test -n "${AMAP_WEB_SERVICE_KEY}"
+          printf '%s' "${AMAP_WEB_SERVICE_KEY}" | ${SSH_CMD} "${REMOTE}" "python3 '${RELEASE_DIR}/configure-amap-env.py' '${APP_DIR}/.env'"
 
           # 只有锁文件变化时才同步 node_modules；本次锁文件未变化，不会引入大文件传输。
           if [ "${LOCAL_LOCK_HASH}" != "${REMOTE_LOCK_HASH}" ]; then

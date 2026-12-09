@@ -1,6 +1,6 @@
 import React from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft, Home, Loader2, PawPrint, ReceiptText, ShoppingBag, UserRound } from "lucide-react";
+import { ArrowLeft, Home, Loader2, PawPrint, ReceiptText, ShoppingBag, UserRound, Wallet } from "lucide-react";
 import { WK, wkPath } from "./wangka-theme";
 
 export function PageShell({ children, className = "" }: { children: React.ReactNode; className?: string }) {
@@ -16,11 +16,13 @@ export function TopBar({
   back,
   right,
   transparent = false,
+  hideBack = false,
 }: {
   title: string;
   back?: () => void;
   right?: React.ReactNode;
   transparent?: boolean;
+  hideBack?: boolean;
 }) {
   const [, navigate] = useLocation();
   const goBack = back || (() => window.history.length > 1 ? window.history.back() : navigate(wkPath()));
@@ -33,7 +35,7 @@ export function TopBar({
         backdropFilter: transparent ? undefined : "blur(14px)",
       }}
     >
-      {back !== undefined || !transparent ? (
+      {!hideBack && (back !== undefined || !transparent) ? (
         <button
           type="button"
           onClick={goBack}
@@ -176,11 +178,12 @@ export function EmptyState({
   );
 }
 
-export function BottomNav({ active }: { active: "home" | "pets" | "orders" | "me" }) {
+export function BottomNav({ active }: { active: "home" | "pets" | "ledger" | "orders" | "me" }) {
   const [, navigate] = useLocation();
   const items = [
     { key: "home", label: "首页", icon: Home, href: wkPath() },
     { key: "pets", label: "档案", icon: PawPrint, href: wkPath("/pets") },
+    { key: "ledger", label: "账本", icon: Wallet, href: wkPath("/ledger") },
     { key: "orders", label: "订单", icon: ReceiptText, href: wkPath("/orders") },
     { key: "me", label: "我的", icon: UserRound, href: wkPath("/me") },
   ] as const;

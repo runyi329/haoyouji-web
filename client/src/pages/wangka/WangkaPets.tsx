@@ -16,7 +16,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { getD07Csrf } from "@/lib/d07-csrf";
-import { Button, EmptyState, Field, Loading, PageShell, TopBar, inputStyle } from "./WangkaUi";
+import { BottomNav, Button, EmptyState, Field, Loading, PageShell, TopBar, inputStyle } from "./WangkaUi";
 import { WangkaPhotoCropper } from "./WangkaPhotoCropper";
 import { WangkaLocationPicker } from "./WangkaLocationPicker";
 import {
@@ -47,6 +47,7 @@ type PetForm = {
   medicalHistory: string;
   vaccineDate: string;
   dewormDate: string;
+  avatarUrl: string;
   photos: string[];
   notes: string;
 };
@@ -71,6 +72,7 @@ const EMPTY_FORM: PetForm = {
   medicalHistory: "",
   vaccineDate: "",
   dewormDate: "",
+  avatarUrl: "",
   photos: [],
   notes: "",
 };
@@ -317,21 +319,23 @@ export function WangkaPetsPage() {
 
   if (pets.isLoading || pets.data?.length) {
     return (
-      <PageShell className="pb-10">
-        <TopBar title="档案" back={() => navigate(wkPath())} />
+      <PageShell className="pb-[calc(84px+env(safe-area-inset-bottom))]">
+        <TopBar title="档案" hideBack />
         <Loading text="正在读取档案…" />
+        <BottomNav active="pets" />
       </PageShell>
     );
   }
 
   return (
-    <PageShell className="pb-10">
-      <TopBar title="档案" back={() => navigate(wkPath())} />
+    <PageShell className="pb-[calc(84px+env(safe-area-inset-bottom))]">
+      <TopBar title="档案" hideBack />
       <EmptyState
         title="还没有档案"
         description="给家里的每只猫咪或狗狗单独建档。名字、品种、出生年份等都可以先空着，之后再慢慢补充。"
         action={<Button onClick={() => navigate(wkPath("/pets/new"))}>添加第一份档案</Button>}
       />
+      <BottomNav active="pets" />
     </PageShell>
   );
 }
@@ -445,9 +449,10 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
 
   if (pets.isLoading) {
     return (
-      <PageShell className="pb-10">
-        <TopBar title="档案" back={() => navigate(wkPath())} />
+      <PageShell className="pb-[calc(84px+env(safe-area-inset-bottom))]">
+        <TopBar title="档案" hideBack />
         <Loading text="正在读取档案…" />
+        <BottomNav active="pets" />
       </PageShell>
     );
   }
@@ -455,13 +460,14 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
   if (!pet) {
     const hasOtherPets = petList.length > 0;
     return (
-      <PageShell className="pb-10">
-        <TopBar title="档案" back={() => navigate(wkPath())} />
+      <PageShell className="pb-[calc(84px+env(safe-area-inset-bottom))]">
+        <TopBar title="档案" hideBack />
         <EmptyState
           title={hasOtherPets ? "正在打开其他档案…" : "还没有档案"}
           description={hasOtherPets ? "这份档案可能已经被删除。" : "先给家里的第一只宠物建个档案吧。"}
           action={hasOtherPets ? undefined : <Button onClick={() => navigate(wkPath("/pets/new"))}>添加第一份档案</Button>}
         />
+        <BottomNav active="pets" />
       </PageShell>
     );
   }
@@ -505,10 +511,10 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
       const uploaded = await uploadCoverPhoto.mutateAsync({ imageData, purpose: "profile" });
       await setCover.mutateAsync({ id: pet.id, avatarUrl: uploaded.url });
       await utils.wangka.pets.list.refetch();
-      toast.success("封面已更新");
+      toast.success("头像已更新");
       setCoverFile(null);
     } catch (error: any) {
-      toast.error(error?.message || "封面更新失败");
+      toast.error(error?.message || "头像更新失败");
     } finally {
       setCoverUploading(false);
     }
@@ -522,11 +528,10 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
   };
 
   return (
-    <PageShell className="pb-10">
+    <PageShell className="pb-[calc(84px+env(safe-area-inset-bottom))]">
       <TopBar
         title=""
         transparent
-        back={() => navigate(wkPath())}
         right={
           <div className="relative" ref={menuRef}>
             <button
@@ -612,7 +617,7 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
                       if (active) switchToNextPet();
                       else navigate(wkPath(`/pets/${item.id}`));
                     }}
-                    className="relative shrink-0 overflow-hidden rounded-[12px] border-[3px] bg-white shadow-[0_3px_10px_rgba(101,58,73,0.22)] transition-all duration-200"
+                    className="relative shrink-0 overflow-hidden rounded-[12px] border-[3px] bg-[#FBEAF1] shadow-[0_3px_10px_rgba(101,58,73,0.22)] transition-all duration-200"
                     style={{
                       width: size,
                       height: size,
@@ -707,9 +712,11 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
         <WangkaPhotoCropper
           file={coverFile}
           uploading={coverUploading}
-          aspect={4 / 3}
-          title="更换封面"
-          note="照片会按 4:3 裁剪并压缩后上传，仅作为当前宠物的封面。服务端再统一压缩存储到腾讯云 COS。"
+          aspect={1}
+          initialFocus="upper"
+          allowFit
+          title="更换头像"
+          note="头像会按 1:1 居中裁剪并压缩后上传，默认偏向宠物头部；点“整张显示”会保留完整照片，并用照片自身的虚化背景填满圆形，不会留白。服务端再统一压缩存储到腾讯云 COS。"
           onCancel={() => {
             if (!coverUploading) setCoverFile(null);
           }}
@@ -746,8 +753,8 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
                   disabled={remove.isPending}
                   className="grid h-9 w-9 place-items-center rounded-full disabled:opacity-50"
                   style={{ background: WK.primarySoft, color: WK.primary }}
-                  aria-label="更换首页封面"
-                  title="更换首页封面"
+                  aria-label="更换头像"
+                  title="更换头像"
                 >
                   <Camera size={17} />
                 </button>
@@ -901,6 +908,7 @@ export function WangkaPetDetailPage({ petId }: { petId: number }) {
         </div>,
         document.body
       ) : null}
+      <BottomNav active="pets" />
     </PageShell>
   );
 }
@@ -1000,10 +1008,10 @@ export function WangkaPetProfilePage({ petId }: { petId: number }) {
       const uploaded = await uploadCoverPhoto.mutateAsync({ imageData, purpose: "profile" });
       await setCover.mutateAsync({ id: pet.id, avatarUrl: uploaded.url });
       await utils.wangka.pets.list.refetch();
-      toast.success("封面已更新");
+      toast.success("头像已更新");
       setCoverFile(null);
     } catch (error: any) {
-      toast.error(error?.message || "封面更新失败");
+      toast.error(error?.message || "头像更新失败");
     } finally {
       setCoverUploading(false);
     }
@@ -1021,8 +1029,8 @@ export function WangkaPetProfilePage({ petId }: { petId: number }) {
             disabled={remove.isPending}
             className="grid h-9 w-9 place-items-center rounded-full disabled:opacity-50"
             style={{ background: WK.primarySoft, color: WK.primary }}
-            aria-label="更换首页封面"
-            title="更换首页封面"
+            aria-label="更换头像"
+            title="更换头像"
           >
             <Camera size={17} />
           </button>
@@ -1220,9 +1228,11 @@ export function WangkaPetProfilePage({ petId }: { petId: number }) {
         <WangkaPhotoCropper
           file={coverFile}
           uploading={coverUploading}
-          aspect={4 / 3}
-          title="更换封面"
-          note="照片会按 4:3 裁剪并压缩后上传，仅作为当前宠物的封面。服务端再统一压缩存储到腾讯云 COS。"
+          aspect={1}
+          initialFocus="upper"
+          allowFit
+          title="更换头像"
+          note="头像会按 1:1 居中裁剪并压缩后上传，默认偏向宠物头部；点“整张显示”会保留完整照片，并用照片自身的虚化背景填满圆形，不会留白。服务端再统一压缩存储到腾讯云 COS。"
           onCancel={() => {
             if (!coverUploading) setCoverFile(null);
           }}
@@ -1242,6 +1252,9 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
   const [loaded, setLoaded] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
+  const avatarFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!petId || loaded || !pets.data) return;
@@ -1267,6 +1280,7 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
         medicalHistory: pet.medicalHistory,
         vaccineDate: pet.vaccineDate,
         dewormDate: pet.dewormDate,
+        avatarUrl: pet.avatarUrl || "",
         photos: pet.photos.length ? pet.photos : pet.avatarUrl ? [pet.avatarUrl] : [],
         notes: pet.notes,
       });
@@ -1330,6 +1344,20 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
     }
   };
 
+  const uploadCroppedAvatar = async (imageData: string) => {
+    if (avatarUploading) return;
+    try {
+      setAvatarUploading(true);
+      const result = await uploadPhoto.mutateAsync({ imageData });
+      setForm((current) => ({ ...current, avatarUrl: result.url }));
+      setPendingAvatar(null);
+      setAvatarUploading(false);
+    } catch (error: any) {
+      toast.error(error?.message || "头像处理失败");
+      setAvatarUploading(false);
+    }
+  };
+
   const submit = () => {
     const birthYear = Number(form.birthYear);
     if (form.birthYear && (!/^\d{4}$/.test(form.birthYear) || birthYear < 1900 || birthYear > new Date().getFullYear())) {
@@ -1363,7 +1391,7 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
       medicalHistory: form.medicalHistory.trim(),
       vaccineDate: form.vaccineDate,
       dewormDate: form.dewormDate,
-      avatarUrl: form.photos[0] || "",
+      avatarUrl: form.avatarUrl || form.photos[0] || "",
       photos: form.photos,
       notes: form.notes.trim(),
     });
@@ -1384,6 +1412,49 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
         </div>
 
         <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
+          <div className="flex items-center gap-4">
+            <div className="relative grid h-[82px] w-[82px] shrink-0 place-items-center overflow-hidden rounded-[24px]" style={{ background: WK.primarySoft, color: WK.primary }}>
+              {form.avatarUrl || form.photos[0] ? (
+                <img src={form.avatarUrl || form.photos[0]} alt="宠物头像预览" className="h-full w-full object-cover" />
+              ) : (
+                <PawPrint size={28} />
+              )}
+              {form.avatarUrl ? (
+                <span className="absolute bottom-1 left-1 rounded-full bg-black/45 px-1.5 py-0.5 text-[8px] text-white">已设置</span>
+              ) : null}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-bold" style={{ color: WK.ink }}>头像</div>
+              <p className="mt-1 text-[10px] leading-4" style={{ color: WK.subtle }}>
+                头像会按 1:1 居中裁剪，默认偏向宠物头部。可以拖动、放大；上下会填满，不会留白，也不会裁偏。
+              </p>
+              <button
+                type="button"
+                onClick={() => avatarFileRef.current?.click()}
+                disabled={avatarUploading}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                style={{ background: WK.primarySoft, color: WK.primary }}
+              >
+                {avatarUploading ? <Loader2 size={13} className="animate-spin" /> : <PencilLine size={13} />}
+                {form.avatarUrl ? "重新选择头像" : "选择头像"}
+              </button>
+            </div>
+          </div>
+          <input
+            ref={avatarFileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file && !file.type.startsWith("image/")) toast.error("请选择图片文件");
+              else if (file) setPendingAvatar(file);
+              event.currentTarget.value = "";
+            }}
+          />
+        </div>
+
+        <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
           <div className="mb-3 text-[13px] font-bold" style={{ color: WK.ink }}>照片</div>
           <div className="flex flex-wrap gap-2">
             {form.photos.map((photo, index) => (
@@ -1398,7 +1469,7 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
                   <X size={11} />
                 </button>
                 {index === 0 ? (
-                  <span className="absolute bottom-1 left-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[8px] text-white">封面</span>
+                  <span className="absolute bottom-1 left-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[8px] text-white">第一张</span>
                 ) : null}
               </div>
             ))}
@@ -1424,7 +1495,7 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
               event.currentTarget.value = "";
             }}
           />
-          <p className="mt-2 text-[10px]" style={{ color: WK.subtle }}>第一张作为封面，最多 6 张。选好照片后可拖动、缩放裁剪，确认后再上传。</p>
+          <p className="mt-2 text-[10px]" style={{ color: WK.subtle }}>最多 6 张。未单独设置头像时，第一张作为头像；选好照片后可拖动、缩放裁剪，确认后再上传。</p>
         </div>
 
         <div className="rounded-[22px] p-4" style={{ background: WK.paper }}>
@@ -1656,13 +1727,30 @@ export function WangkaPetEditorPage({ petId = null }: { petId?: number | null })
         ) : null}
       </main>
 
+      {pendingAvatar ? (
+        <WangkaPhotoCropper
+          file={pendingAvatar}
+          uploading={avatarUploading}
+          aspect={1}
+          outputWidth={900}
+          title="裁剪头像"
+          note="头像会按 1:1 居中裁剪并压缩后上传，默认偏向宠物头部；点“整张显示”会保留完整照片，并用照片自身的虚化背景填满圆形，不会留白，服务端再统一压缩存储到腾讯云 COS。"
+          initialFocus="upper"
+          allowFit
+          onCancel={() => {
+            if (!avatarUploading) setPendingAvatar(null);
+          }}
+          onConfirm={uploadCroppedAvatar}
+        />
+      ) : null}
+
       {pendingPhoto ? (
         <WangkaPhotoCropper
           file={pendingPhoto}
           uploading={uploading}
           aspect={4 / 3}
           title="裁剪档案照片"
-          note="照片会按 4:3 裁剪并压缩后上传，第一张作为封面。服务端再统一压缩存储到腾讯云 COS。"
+          note="照片会按 4:3 裁剪并压缩后上传。服务端再统一压缩存储到腾讯云 COS。"
           onCancel={() => {
             if (!uploading) setPendingPhoto(null);
           }}
@@ -3378,7 +3466,7 @@ function PetMomentsSection({ pets, activePetId }: { pets: PetAlbumPet[]; activeP
                     className="flex w-full items-center gap-3 rounded-2xl px-2.5 py-2 text-left"
                     style={{ background: selected ? WK.primarySoft : "#FBF6F8" }}
                   >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-white" style={{ color: WK.primary }}>
+                    <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[#FBEAF1]" style={{ color: WK.primary }}>
                       {pet.avatarUrl ? <img src={pet.avatarUrl} alt="" className="h-full w-full object-cover" /> : <PawPrint size={16} />}
                     </span>
                     <span className="min-w-0 flex-1">

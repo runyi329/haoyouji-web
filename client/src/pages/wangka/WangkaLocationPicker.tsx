@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Loader2, MapPin, Navigation, Search, X } from "lucide-react";
+import { Check, Loader2, MapPin, Navigation, PencilLine, Search, X } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 import { WK } from "./wangka-theme";
 
 type LocationPlace = {
@@ -9,6 +10,8 @@ type LocationPlace = {
   detail: string;
   value: string;
   source: "current" | "nearby" | "search";
+  lat?: number;
+  lon?: number;
 };
 
 type GeoPoint = { lat: number; lon: number };
@@ -50,6 +53,33 @@ function placeFromPhoton(feature: any, source: LocationPlace["source"]): Locatio
     value: `${name}${detail ? ` · ${detail}` : ""}`.slice(0, 120),
     source,
   };
+}
+
+async function fetchPhotonSearch(keyword: string, point: GeoPoint | null, signal: AbortSignal): Promise<LocationPlace[]> {
+  const url = new URL("https://photon.komoot.io/api/");
+  url.searchParams.set("q", keyword);
+  url.searchParams.set("limit", "12");
+  if (point) {
+    url.searchParams.set("lat", String(point.lat));
+    url.searchParams.set("lon", String(point.lon));
+  }
+  const response = await fetch(url.toString(), { signal });
+  if (!response.ok) throw new Error("地点搜索暂不可用");
+  const data = await response.json();
+  const features = Array.isArray(data?.features) ? [...data.features] : [];
+  features.sort((a, b) => {
+    const aChina = String(a?.properties?.countrycode || "").toUpperCase() === "CN" ? 0 : 1;
+    const bChina = String(b?.properties?.countrycode || "").toUpperCase() === "CN" ? 0 : 1;
+    return aChina - bChina;
+  });
+  const seen = new Set<string>();
+  return features
+    .map((feature) => placeFromPhoton(feature, "search"))
+    .filter((place): place is LocationPlace => {
+      if (!place || seen.has(place.value)) return false;
+      seen.add(place.value);
+      return true;
+    });
 }
 
 async function fetchCurrentPlace(point: GeoPoint): Promise<LocationPlace | null> {
@@ -169,7 +199,10 @@ export function WangkaLocationPicker({
   const [results, setResults] = useState<LocationPlace[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualValue, setManualValue] = useState("");
   const requestIdRef = useRef(0);
+  const utils = trpc.useUtils();
 
   const locate = () => {
     const requestId = ++requestIdRef.current;
@@ -190,10 +223,18 @@ export function WangkaLocationPicker({
         const next = { lat: position.coords.latitude, lon: position.coords.longitude };
         setPoint(next);
         setNearbyLoading(true);
-        const [place, nearbyPlaces] = await Promise.all([
-          fetchCurrentPlace(next),
-          fetchNearbyPlaces(next),
-        ]);
+        let place: LocationPlace | null = null;
+        let nearbyPlaces: LocationPlace[] = [];
+        try {
+          const amap = await utils.location.reverse.fetch(next);
+          place = amap.current ? { ...amap.current, source: "current" as const } : null;
+          nearbyPlaces = amap.nearby.map((item) => ({ ...item, source: "nearby" as const }));
+        } catch {
+          [place, nearbyPlaces] = await Promise.all([
+            fetchCurrentPlace(next),
+            fetchNearbyPlaces(next),
+          ]);
+        }
         if (requestId !== requestIdRef.current) return;
         setCurrent(place);
         setNearby(nearbyPlaces);
@@ -224,6 +265,8 @@ export function WangkaLocationPicker({
     setQuery("");
     setResults([]);
     setSearchError("");
+    setManualOpen(false);
+    setManualValue("");
     setNearby([]);
     setNearbyLoading(false);
     locate();
@@ -245,6 +288,8 @@ export function WangkaLocationPicker({
   useEffect(() => {
     if (!open) return;
     const keyword = query.trim();
+    const rawCity = current?.detail?.split(" · ").filter(Boolean).pop() || "";
+    const city = /(市|自治州|地区|盟)$/.test(rawCity) ? rawCity : "";
     if (!keyword) {
       setResults([]);
       setSearching(false);
@@ -256,34 +301,27 @@ export function WangkaLocationPicker({
     setSearchError("");
     const timer = window.setTimeout(async () => {
       try {
-        const url = new URL("https://photon.komoot.io/api/");
-        url.searchParams.set("q", keyword);
-        url.searchParams.set("limit", "12");
-        if (point) {
-          url.searchParams.set("lat", String(point.lat));
-          url.searchParams.set("lon", String(point.lon));
-        }
-        const response = await fetch(url.toString(), { signal: controller.signal });
-        if (!response.ok) throw new Error("地点搜索暂不可用");
-        const data = await response.json();
-        const features = Array.isArray(data?.features) ? [...data.features] : [];
-        features.sort((a, b) => {
-          const aChina = String(a?.properties?.countrycode || "").toUpperCase() === "CN" ? 0 : 1;
-          const bChina = String(b?.properties?.countrycode || "").toUpperCase() === "CN" ? 0 : 1;
-          return aChina - bChina;
+        const amapPlaces = await utils.location.search.fetch({
+          keyword,
+          ...(city ? { city } : {}),
+          ...(point ? { lat: point.lat, lon: point.lon } : {}),
         });
-        const seen = new Set<string>();
-        const places = features
-          .map((feature) => placeFromPhoton(feature, "search"))
-          .filter((place): place is LocationPlace => {
-            if (!place || seen.has(place.value)) return false;
-            seen.add(place.value);
-            return true;
-          });
+        let places = amapPlaces.map((place) => ({ ...place, source: "search" as const }));
+        if (!places.length) {
+          try {
+            places = await fetchPhotonSearch(keyword, point, controller.signal);
+          } catch {
+            places = [];
+          }
+        }
         if (!controller.signal.aborted) setResults(places);
       } catch (error: any) {
-        if (error?.name !== "AbortError" && !controller.signal.aborted) {
-          setSearchError("地点搜索暂不可用，请稍后再试");
+        if (error?.name === "AbortError" || controller.signal.aborted) return;
+        try {
+          const places = await fetchPhotonSearch(keyword, point, controller.signal);
+          if (!controller.signal.aborted) setResults(places);
+        } catch {
+          if (!controller.signal.aborted) setSearchError("地点搜索暂不可用，请稍后再试");
         }
       } finally {
         if (!controller.signal.aborted) setSearching(false);
@@ -293,12 +331,28 @@ export function WangkaLocationPicker({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, open, point]);
+  }, [query, open, point, current, utils]);
 
   if (!open || typeof document === "undefined") return null;
 
-  const choose = (place: LocationPlace) => {
-    onSelect(place.value);
+  const choose = async (place: LocationPlace) => {
+    let value = place.value;
+    if (place.lat != null && place.lon != null) {
+      try {
+        const enriched = await utils.location.reverse.fetch({ lat: place.lat, lon: place.lon });
+        if (enriched.current?.value) value = enriched.current.value;
+      } catch {
+        // 逆地理失败时保留搜索结果里的地址。
+      }
+    }
+    onSelect(value);
+    onClose();
+  };
+
+  const chooseManual = () => {
+    const next = manualValue.trim().slice(0, 120);
+    if (!next) return;
+    onSelect(next);
     onClose();
   };
 
@@ -329,7 +383,7 @@ export function WangkaLocationPicker({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索地点"
+            placeholder="搜索地点（可加城市）"
             maxLength={60}
             className="min-w-0 flex-1 border-0 bg-transparent text-[14px] outline-none placeholder:text-[#B4969E]"
             style={{ color: WK.text }}
@@ -419,13 +473,64 @@ export function WangkaLocationPicker({
           </>
         )}
 
+        {manualOpen ? (
+          <div className="mt-4 rounded-[14px] bg-white p-3">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: WK.text }}>
+              <PencilLine size={14} style={{ color: WK.primary }} /> 手动填写地址
+            </div>
+            <input
+              value={manualValue}
+              onChange={(event) => setManualValue(event.target.value)}
+              placeholder="例如：坤玉府 · 八里庄街道 · 北京市"
+              maxLength={120}
+              autoFocus
+              className="mt-2 h-10 w-full rounded-[10px] border px-3 text-[13px] outline-none"
+              style={{ borderColor: WK.line, background: "#FBF6F8", color: WK.text }}
+            />
+            <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: WK.subtle }}>
+              搜索结果里的街道不准时，可以直接按“小区 · 街道 · 城市”填写。
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setManualOpen(false)}
+                className="h-9 rounded-[10px] text-[12px] font-medium"
+                style={{ background: "#F4F1F2", color: WK.muted }}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={chooseManual}
+                disabled={!manualValue.trim()}
+                className="h-9 rounded-[10px] text-[12px] font-semibold text-white disabled:opacity-40"
+                style={{ background: WK.primary }}
+              >
+                使用这个地址
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setManualValue(value || query.trim() || current?.value || "");
+              setManualOpen(true);
+            }}
+            className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-[12px] bg-white py-3 text-[12px]"
+            style={{ color: WK.primary }}
+          >
+            <PencilLine size={14} /> 地址不准？手动填写
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => {
             onSelect("");
             onClose();
           }}
-          className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-[12px] bg-white py-3 text-[13px]"
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[12px] bg-white py-3 text-[13px]"
           style={{ color: WK.muted }}
         >
           <MapPin size={14} /> 不显示位置

@@ -46,6 +46,8 @@ export function WangkaPhotoCropper({
   outputWidth = 1200,
   title = "裁剪照片",
   note = "照片会在浏览器内按此比例裁剪并压缩后上传，服务端再统一压缩存储到腾讯云 COS。",
+  initialFocus = "center",
+  allowFit = false,
   onCancel,
   onConfirm,
 }: {
@@ -55,6 +57,8 @@ export function WangkaPhotoCropper({
   outputWidth?: number;
   title?: string;
   note?: string;
+  initialFocus?: "center" | "upper";
+  allowFit?: boolean;
   onCancel: () => void;
   onConfirm: (imageData: string) => void;
 }) {
@@ -124,6 +128,28 @@ export function WangkaPhotoCropper({
       ? Math.max(frame.width / image.naturalWidth, frame.height / image.naturalHeight)
       : 1;
 
+  const fitZoom =
+    image && frame.width > 0
+      ? Math.min(frame.width / (image.naturalWidth * baseScale), frame.height / (image.naturalHeight * baseScale))
+      : 1;
+  const minZoom = allowFit ? Math.max(0.2, Math.min(1, fitZoom)) : 1;
+
+  const focusOffset = useCallback(
+    (nextZoom: number) => {
+      if (!image || frame.width <= 0) return { x: 0, y: 0 };
+      const scale = baseScale * nextZoom;
+      const displayWidth = image.naturalWidth * scale;
+      const displayHeight = image.naturalHeight * scale;
+      const extraX = Math.max(0, displayWidth - frame.width);
+      const extraY = Math.max(0, displayHeight - frame.height);
+      return {
+        x: -extraX / 2,
+        y: -extraY * (initialFocus === "upper" ? 0.22 : 0.5),
+      };
+    },
+    [baseScale, frame.height, frame.width, image, initialFocus]
+  );
+
   const clampOffset = useCallback(
     (nextX: number, nextY: number, nextZoom: number) => {
       if (!image || frame.width <= 0) return { x: nextX, y: nextY };
@@ -131,8 +157,14 @@ export function WangkaPhotoCropper({
       const displayWidth = image.naturalWidth * scale;
       const displayHeight = image.naturalHeight * scale;
       return {
-        x: Math.min(0, Math.max(frame.width - displayWidth, nextX)),
-        y: Math.min(0, Math.max(frame.height - displayHeight, nextY)),
+        x:
+          displayWidth <= frame.width
+            ? (frame.width - displayWidth) / 2
+            : Math.min(0, Math.max(frame.width - displayWidth, nextX)),
+        y:
+          displayHeight <= frame.height
+            ? (frame.height - displayHeight) / 2
+            : Math.min(0, Math.max(frame.height - displayHeight, nextY)),
       };
     },
     [baseScale, frame.height, frame.width, image]
@@ -140,14 +172,8 @@ export function WangkaPhotoCropper({
 
   useEffect(() => {
     if (!image || frame.width <= 0) return;
-    const scale = baseScale;
-    const displayWidth = image.naturalWidth * scale;
-    const displayHeight = image.naturalHeight * scale;
-    applyTransform(1, {
-      x: (frame.width - displayWidth) / 2,
-      y: (frame.height - displayHeight) / 2,
-    });
-  }, [applyTransform, baseScale, frame.height, frame.width, image]);
+    applyTransform(1, focusOffset(1));
+  }, [applyTransform, focusOffset, frame.height, frame.width, image]);
 
   const displayWidth = image ? image.naturalWidth * baseScale * zoom : 0;
   const displayHeight = image ? image.naturalHeight * baseScale * zoom : 0;
@@ -212,7 +238,7 @@ export function WangkaPhotoCropper({
         const [first, second] = [...points.values()];
         const rect = element.getBoundingClientRect();
         const distance = Math.max(1, Math.hypot(first.x - second.x, first.y - second.y));
-        const nextZoom = Math.min(3, Math.max(1, (pinch.startZoom * distance) / pinch.startDistance));
+        const nextZoom = Math.min(3, Math.max(minZoom, (pinch.startZoom * distance) / pinch.startDistance));
         const mid = {
           x: (first.x + second.x) / 2 - rect.left,
           y: (first.y + second.y) / 2 - rect.top,
@@ -259,7 +285,7 @@ export function WangkaPhotoCropper({
       panRef.current = null;
       pinchRef.current = null;
     };
-  }, [applyTransform, baseScale, clampOffset, image, uploading]);
+  }, [applyTransform, baseScale, clampOffset, image, minZoom, uploading]);
 
   useEffect(() => {
     const element = frameRef.current;
@@ -268,7 +294,7 @@ export function WangkaPhotoCropper({
       event.preventDefault();
       const rect = element.getBoundingClientRect();
       const factor = event.deltaY < 0 ? 1.12 : 0.89;
-      const nextZoom = Math.min(3, Math.max(1, zoomRef.current * factor));
+      const nextZoom = Math.min(3, Math.max(minZoom, zoomRef.current * factor));
       const px = event.clientX - rect.left;
       const py = event.clientY - rect.top;
       const oldScale = baseScale * zoomRef.current;
@@ -282,15 +308,10 @@ export function WangkaPhotoCropper({
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [applyTransform, baseScale, clampOffset, image, uploading]);
+  }, [applyTransform, baseScale, clampOffset, image, minZoom, uploading]);
 
   const confirmCrop = () => {
     if (!image || frame.width <= 0 || uploading) return;
-    const scale = baseScale * zoom;
-    const sourceWidth = frame.width / scale;
-    const sourceHeight = frame.height / scale;
-    const sourceX = Math.min(Math.max(0, -offset.x / scale), image.naturalWidth - sourceWidth);
-    const sourceY = Math.min(Math.max(0, -offset.y / scale), image.naturalHeight - sourceHeight);
     const outputHeight = Math.round(outputWidth / aspect);
     const canvas = document.createElement("canvas");
     canvas.width = outputWidth;
@@ -302,18 +323,53 @@ export function WangkaPhotoCropper({
     }
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
+    context.fillStyle = "#2A1B20";
+    context.fillRect(0, 0, outputWidth, outputHeight);
+    const backgroundScale =
+      Math.max(outputWidth / image.naturalWidth, outputHeight / image.naturalHeight) * 1.12;
+    const backgroundWidth = image.naturalWidth * backgroundScale;
+    const backgroundHeight = image.naturalHeight * backgroundScale;
+    context.save();
+    context.filter = "blur(16px)";
     context.drawImage(
       image,
-      sourceX,
-      sourceY,
-      sourceWidth,
-      sourceHeight,
-      0,
-      0,
-      outputWidth,
-      outputHeight
+      (outputWidth - backgroundWidth) / 2,
+      (outputHeight - backgroundHeight) / 2,
+      backgroundWidth,
+      backgroundHeight
+    );
+    context.restore();
+    const outputScale = outputWidth / frame.width;
+    const displayScale = baseScale * zoom * outputScale;
+    context.drawImage(
+      image,
+      offset.x * outputScale,
+      offset.y * outputScale,
+      image.naturalWidth * displayScale,
+      image.naturalHeight * displayScale
     );
     onConfirm(canvasToUploadImage(canvas));
+  };
+
+  const setZoomMode = (nextZoom: number) => {
+    if (!image || frame.width <= 0) return;
+    const targetZoom = Math.min(3, Math.max(minZoom, nextZoom));
+    const currentScale = baseScale * zoomRef.current;
+    const centerX = (frame.width / 2 - offsetRef.current.x) / currentScale;
+    const centerY = (frame.height / 2 - offsetRef.current.y) / currentScale;
+    const nextScale = baseScale * targetZoom;
+    applyTransform(
+      targetZoom,
+      clampOffset(
+        frame.width / 2 - centerX * nextScale,
+        frame.height / 2 - centerY * nextScale,
+        targetZoom
+      )
+    );
+  };
+
+  const resetToFocus = () => {
+    applyTransform(1, focusOffset(1));
   };
 
   return (
@@ -340,22 +396,31 @@ export function WangkaPhotoCropper({
       <div className="flex flex-1 flex-col justify-center px-4 pb-6">
         <div
           ref={frameRef}
-          className="relative w-full touch-none select-none overflow-hidden rounded-[18px] bg-black/30"
-          style={{ aspectRatio: `${aspect}` }}
+          className="relative w-full touch-none select-none overflow-hidden rounded-[18px]"
+          style={{ aspectRatio: `${aspect}`, backgroundColor: "#2A1B20" }}
         >
           {image ? (
-            <img
-              src={image.src}
-              alt="裁剪预览"
-              draggable={false}
-              className="absolute max-w-none select-none"
-              style={{
-                width: displayWidth,
-                height: displayHeight,
-                left: offset.x,
-                top: offset.y,
-              }}
-            />
+            <>
+              <img
+                src={image.src}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl"
+              />
+              <img
+                src={image.src}
+                alt="裁剪预览"
+                draggable={false}
+                className="absolute max-w-none select-none"
+                style={{
+                  width: displayWidth,
+                  height: displayHeight,
+                  left: offset.x,
+                  top: offset.y,
+                }}
+              />
+            </>
           ) : (
             <div className="grid h-full w-full place-items-center text-center text-[11px] text-white/70">
               {loadError ? (
@@ -375,8 +440,36 @@ export function WangkaPhotoCropper({
         </div>
 
         <p className="mt-3 text-center text-[11px] leading-5 text-white/65">
-          单指拖动照片调整上下左右，双指捏合缩放画面，选到最合适的部分
+          单指拖动调整位置，双指捏合放大或缩小，选到最合适的部分
         </p>
+
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={resetToFocus}
+            className="rounded-full bg-white/10 px-3 py-1.5 text-[11px] text-white/85 active:bg-white/20"
+          >
+            回到中心
+          </button>
+          {allowFit ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setZoomMode(1)}
+                className="rounded-full bg-white/10 px-3 py-1.5 text-[11px] text-white/85 active:bg-white/20"
+              >
+                填满画面
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomMode(fitZoom)}
+                className="rounded-full bg-white/10 px-3 py-1.5 text-[11px] text-white/85 active:bg-white/20"
+              >
+                整张显示
+              </button>
+            </>
+          ) : null}
+        </div>
 
         <div className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-[10px] leading-4 text-white/55">
           {note}
