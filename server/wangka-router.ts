@@ -36,6 +36,7 @@ import {
 } from "./wangka-wallet-payment";
 import { isWangkaEligibleUser, listMergedWangkaMembers } from "./wangka-membership";
 import { commerceLegacyUrl } from "./commerce-orders";
+import { settleCommerceDistributionForSource } from "./commerce-distribution";
 import {
   WANGKA_PRODUCT_BRAND_KEY,
   createWangkaProduct,
@@ -2010,7 +2011,6 @@ export const wangkaRouter = router({
           detailImages: z.array(z.string().trim().max(1024)).max(12).optional().default([]),
           description: z.string().trim().max(2000).optional().default(""),
           shippingMode: z.enum(["inherit", "free", "collect"]).optional().default("free"),
-          agentScope: z.enum(["brand_only", "all_agents"]).optional().default("brand_only"),
           skus: z
             .array(
               z.object({
@@ -2419,7 +2419,7 @@ export const wangkaRouter = router({
       }),
 
     complete: wangkaAdminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input }) => {
-      return withWangkaTx(async (conn) => {
+      const result = await withWangkaTx(async (conn) => {
         const [rows] = await conn.execute(`SELECT status FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
         const order = (rows as any[])[0];
         if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
@@ -2427,6 +2427,8 @@ export const wangkaRouter = router({
         await conn.execute(`UPDATE wangka_orders SET status='completed', completed_at=NOW() WHERE id=?`, [input.id]);
         return { ok: true };
       });
+      await settleCommerceDistributionForSource("wangka", input.id);
+      return result;
     }),
 
     resolveRefund: wangkaAdminProcedure

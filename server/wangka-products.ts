@@ -53,7 +53,6 @@ export type WangkaProductInput = {
   detailImages?: string[];
   description?: string;
   shippingMode?: ProductShippingMode;
-  agentScope?: ProductAgentScope;
   skus: WangkaProductSkuInput[];
 };
 
@@ -127,7 +126,7 @@ function normalizeShipping(_value: unknown): ProductShippingMode {
   return "free";
 }
 function normalizeAgentScope(value: unknown): ProductAgentScope {
-  return AGENT_SCOPES.includes(value as ProductAgentScope) ? (value as ProductAgentScope) : "brand_only";
+  return AGENT_SCOPES.includes(value as ProductAgentScope) ? (value as ProductAgentScope) : "all_agents";
 }
 function slug(value: string) {
   const base = value
@@ -148,7 +147,7 @@ function assertActor(actor: WangkaProductActor) {
   if (!actor.isSuperAdmin && !actor.canManageWangka) throw new TRPCError({ code: "FORBIDDEN", message: "没有商品管理权限" });
 }
 function assertSuper(actor: WangkaProductActor) {
-  if (!actor.isSuperAdmin) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可审核或设置代理范围" });
+  if (!actor.isSuperAdmin) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可审核商品" });
 }
 function assertSkuInput(skus: WangkaProductSkuInput[]) {
   if (!Array.isArray(skus) || skus.length < 1 || skus.length > 20) throw new TRPCError({ code: "BAD_REQUEST", message: "至少保留一个商品规格" });
@@ -209,7 +208,7 @@ export async function ensureWangkaProductSchema(conn: Db): Promise<void> {
         detail_images_json JSON NULL,
         description TEXT NULL,
         shipping_mode VARCHAR(16) NOT NULL DEFAULT 'inherit',
-        agent_scope VARCHAR(16) NOT NULL DEFAULT 'brand_only',
+        agent_scope VARCHAR(16) NOT NULL DEFAULT 'all_agents',
         status VARCHAR(20) NOT NULL DEFAULT 'pending_review',
         source VARCHAR(20) NOT NULL DEFAULT 'wangka_submission',
         version INT NOT NULL DEFAULT 1,
@@ -296,7 +295,7 @@ async function seedStaticWangkaProducts(conn: Db) {
       `INSERT IGNORE INTO commerce_product_master
         (product_key, brand_store_key, brand_label, title, subtitle, category, badge, highlights_json,
          image_url, detail_images_json, description, shipping_mode, agent_scope, status, source, created_by, reviewed_by, reviewed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'brand_only', 'on_sale', 'hq', NULL, NULL, NOW())`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'all_agents', 'on_sale', 'hq', NULL, NULL, NOW())`,
       [
         product.key,
         WANGKA_PRODUCT_BRAND_KEY,
@@ -548,7 +547,7 @@ export async function createWangkaProduct(conn: Db, actor: WangkaProductActor, i
   const status = actor.isSuperAdmin ? "on_sale" : "pending_review";
   const source = actor.isSuperAdmin ? "hq" : "wangka_submission";
   const shippingMode = normalizeShipping(input.shippingMode);
-  const agentScope = actor.isSuperAdmin ? normalizeAgentScope(input.agentScope) : "brand_only";
+  const agentScope: ProductAgentScope = "all_agents";
   try {
     await execute(
       conn,
@@ -628,7 +627,6 @@ export async function updateWangkaProduct(conn: Db, actor: WangkaProductActor, i
   if (int(master.version) !== int(input.version)) throw new TRPCError({ code: "CONFLICT", message: "商品已被其他人修改，请刷新后重试" });
   const beforeSkus = await readSkuRows(conn, [input.productKey]);
   const shippingMode = normalizeShipping(input.shippingMode);
-  const agentScope = actor.isSuperAdmin ? normalizeAgentScope(input.agentScope ?? master.agent_scope) : normalizeAgentScope(master.agent_scope);
   // 图片、详情、分类与卖点归米伴总店；分店只维护名称、售价、库存和包邮。
   const nextSubtitle = actor.isSuperAdmin ? text(input.subtitle) : master.subtitle;
   const nextCategory = actor.isSuperAdmin ? text(input.category) || "宠物用品" : master.category;
@@ -641,7 +639,7 @@ export async function updateWangkaProduct(conn: Db, actor: WangkaProductActor, i
     conn,
     `UPDATE commerce_product_master
      SET title=?, subtitle=?, category=?, badge=?, highlights_json=?, image_url=?, detail_images_json=?, description=?,
-         shipping_mode=?, agent_scope=?, version=version+1
+         shipping_mode=?, version=version+1
      WHERE product_key=? AND version=?`,
     [
       text(input.title),
@@ -653,7 +651,6 @@ export async function updateWangkaProduct(conn: Db, actor: WangkaProductActor, i
       nextDetailImages,
       nextDescription,
       shippingMode,
-      agentScope,
       input.productKey,
       int(input.version),
     ]
@@ -727,7 +724,7 @@ export async function reviewWangkaProduct(conn: Db, actor: WangkaProductActor, i
 
 export async function listAgentProducts(conn: Db, storeId: number): Promise<any[]> {
   await ensureWangkaProductSchema(conn);
-  const masters = (await readMasterRows(conn)).filter((row) => row.agent_scope === "all_agents" && row.status === "on_sale");
+  const masters = (await readMasterRows(conn)).filter((row) => row.status === "on_sale");
   const skus = await readSkuRows(conn, masters.map((row) => row.product_key));
   const stock = await readStockMap(conn);
   const listed = await rows(conn, `SELECT product_key, active FROM commerce_store_listings WHERE store_id=? AND listing_type='agent'`, [storeId]);
@@ -743,7 +740,6 @@ export async function setAgentListing(conn: Db, actor: WangkaProductActor, input
   await ensureWangkaProductSchema(conn);
   const master = (await rows(conn, `SELECT * FROM commerce_product_master WHERE product_key=? LIMIT 1`, [input.productKey]))[0] as MasterRow | undefined;
   if (!master || master.status !== "on_sale") throw new TRPCError({ code: "NOT_FOUND", message: "商品不存在或未上架" });
-  if (master.agent_scope !== "all_agents") throw new TRPCError({ code: "FORBIDDEN", message: "该商品未开放代理" });
   const store = (await rows(conn, `SELECT id, store_key FROM commerce_stores WHERE id=? AND store_key NOT IN ('miban','wangka') LIMIT 1`, [input.storeId]))[0];
   if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "代理门店不存在或不是子品牌门店" });
   await execute(

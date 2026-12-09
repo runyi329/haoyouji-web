@@ -25059,6 +25059,15 @@ ${klinesSummary}
         // 并行查询：已结利息汇总 + 参与方数量 + 平级拥有者姓名。
         // 订单本体 user_id 只是存储锚点；卡片名称必须能按每位拥有者的展示规则呈现完整拥有者组。
         let paidTotalMap: Record<number, { amount: number; currency: string }> = {};
+        // 联合分段结息必须单独归属到段，不能混入主订单已结利息。
+        // 先保存原始流水，组装订单时再按各段自己的计息基数币种换算。
+        let jointSegmentPaymentRowsMap: Record<number, Array<{
+          segmentId: string;
+          participantUserId: number | null;
+          amount: number;
+          currency: 'CNY' | 'USDT';
+          exchangeRate: number;
+        }>> = {};
         let participantCountMap: Record<number, number> = {};
         let participantUserIdsMap: Record<number, number[]> = {};
         let ownerNamesMap: Record<number, Array<{ userId: number; name: string }>> = {};
@@ -25094,7 +25103,7 @@ ${klinesSummary}
               const walletHoldCondition = orderIds.map(() => '(h.tag_name = ? OR h.tag_name LIKE ?)').join(' OR ');
           const [ptRowsResult, pcRowsResult, ownerRowsResult, walletLockRowsResult, walletHoldRowsResult] = await Promise.all([
             conn.execute(
-              `SELECT order_id, participant_user_id, amount, IFNULL(currency, 'U') as currency, IFNULL(exchange_rate, 6.75) as exchange_rate
+              `SELECT order_id, participant_user_id, joint_segment_id, amount, IFNULL(currency, 'U') as currency, IFNULL(exchange_rate, 6.75) as exchange_rate
                FROM ledger_order_payments WHERE order_id IN (${placeholders})`,
               orderIds
             ).catch(() => null) as Promise<any>,
@@ -25158,13 +25167,30 @@ ${klinesSummary}
               const oid = Number(row.order_id);
               const viewedOrder: any = orderMap.get(oid);
               if (!viewedOrder) continue;
+              const rowParticipantId = row.participant_user_id == null ? null : Number(row.participant_user_id);
+              const rowJointSegmentId = row.joint_segment_id ? String(row.joint_segment_id) : '';
+              const paymentCurrencyRaw = String(row.currency || 'U').toUpperCase();
+              const paymentCurrency = paymentCurrencyRaw === 'CNY' ? 'CNY' : 'USDT';
+              const amount = parseFloat(row.amount || '0');
+              const exchangeRate = parseFloat(row.exchange_rate || '6.75') || 6.75;
+              // 分段流水只进入该段的已结汇总，不参与主订单 paidTotal。
+              if (rowJointSegmentId) {
+                if (!jointSegmentPaymentRowsMap[oid]) jointSegmentPaymentRowsMap[oid] = [];
+                jointSegmentPaymentRowsMap[oid].push({
+                  segmentId: rowJointSegmentId,
+                  participantUserId: rowParticipantId,
+                  amount,
+                  currency: paymentCurrency,
+                  exchangeRate,
+                });
+                continue;
+              }
               const scopedView = targetUserId !== null || !isManager;
               // 主拥有者被自动补齐为 owner 协作关系时仍使用主订单的 NULL 结息流水；
               // 其他共同拥有者与历史参与者才使用其 participant_user_id 专属流水。
               // 订单快照是否独立与结息流水作用域是两件事，不能仅凭 role='owner' 判为子流水。
               const isParticipantViewForOrder = scopedView && participantOrderSet.has(oid)
                 && Number(viewedOrder.user_id) !== participantQueryUserId;
-              const rowParticipantId = row.participant_user_id == null ? null : Number(row.participant_user_id);
               const currentViewUserId = isParticipantViewForOrder ? participantQueryUserId : Number(viewedOrder.user_id);
               const ownerIds = ownerUserIdsMap[oid] || new Set<number>();
               ownerIds.add(Number(viewedOrder.user_id));
@@ -25178,10 +25204,6 @@ ${klinesSummary}
 
               const baseCurrencyRaw = String(viewedOrder.interest_base_currency || 'USDT').toUpperCase();
               const baseCurrency = baseCurrencyRaw === 'CNY' ? 'CNY' : 'USDT';
-              const paymentCurrencyRaw = String(row.currency || 'U').toUpperCase();
-              const paymentCurrency = paymentCurrencyRaw === 'CNY' ? 'CNY' : 'USDT';
-              const amount = parseFloat(row.amount || '0');
-              const exchangeRate = parseFloat(row.exchange_rate || '6.75') || 6.75;
               let converted = amount;
               if (paymentCurrency === 'CNY' && baseCurrency === 'USDT') converted = amount / exchangeRate;
               if (paymentCurrency === 'USDT' && baseCurrency === 'CNY') converted = amount * exchangeRate;
@@ -25243,6 +25265,38 @@ ${klinesSummary}
           const jointMeta = candidateJointMeta && Number(candidateJointMeta.userId) === Number(o.user_id)
             ? candidateJointMeta
             : null;
+          const jointSegmentPaidTotals: Record<string, { amount: number; currency: string }> = {};
+          // 管理员主订单从 jointMeta 取段；拥有者/参与者的个人视角则直接使用其快照中的段。
+          const orderJointSegments = jointMeta?.segments || parseFunderJsonArray((o as any).joint_order_segments);
+          if (orderJointSegments.length > 0) {
+            const segmentOwnerIds = ownerUserIdsMap[Number(o.id)] || new Set<number>();
+            segmentOwnerIds.add(Number(o.user_id));
+            const unifiedSegmentInterest = segmentOwnerIds.size > 1
+              && getFunderOwnerGroupInterestScopes(o.display_config).paid === 'unified';
+            const rawSegmentPayments = jointSegmentPaymentRowsMap[Number(o.id)] || [];
+            for (const segment of orderJointSegments) {
+              const segmentId = String(segment?.id || '');
+              if (!segmentId) continue;
+              const segmentOwnerId = Number(segment?.owner_user_id || o.user_id);
+              const segmentBaseRaw = String(segment?.interest_base_currency || o.interest_base_currency || 'USDT').toUpperCase();
+              const segmentBaseCurrency = segmentBaseRaw === 'CNY' ? 'CNY' : 'USDT';
+              let segmentPaidAmount = 0;
+              let hasSegmentPayment = false;
+              for (const payment of rawSegmentPayments) {
+                if (payment.segmentId !== segmentId) continue;
+                // 分段记录必须属于该段拥有者；统一已结口径下才汇总同一拥有者组。
+                if (!(payment.participantUserId === null
+                  || payment.participantUserId === segmentOwnerId
+                  || (unifiedSegmentInterest && segmentOwnerIds.has(payment.participantUserId)))) continue;
+                let converted = payment.amount;
+                if (payment.currency === 'CNY' && segmentBaseCurrency === 'USDT') converted = payment.amount / payment.exchangeRate;
+                if (payment.currency === 'USDT' && segmentBaseCurrency === 'CNY') converted = payment.amount * payment.exchangeRate;
+                segmentPaidAmount += converted;
+                hasSegmentPayment = true;
+              }
+              if (hasSegmentPayment) jointSegmentPaidTotals[segmentId] = { amount: segmentPaidAmount, currency: segmentBaseCurrency };
+            }
+          }
           return {
             ...o,
             ...(jointMeta ? {
@@ -25251,6 +25305,7 @@ ${klinesSummary}
               joint_order_primary_settlement: jointMeta.primarySettlement,
               _jointSnapshotUserId: jointMeta.userId,
             } : {}),
+            ...(Object.keys(jointSegmentPaidTotals).length > 0 ? { joint_segment_paid_totals: jointSegmentPaidTotals } : {}),
             paidTotal: paidTotalMap[Number(o.id)] || null,
             participantCount: participantCountMap[Number(o.id)] || 0,
             _participantUserIds: participantUserIdsMap[Number(o.id)] || [],

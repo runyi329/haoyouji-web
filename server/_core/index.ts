@@ -954,7 +954,7 @@ async function startServer() {
         const { runMibanAutoConfirmation } = await import('../miban-order-auto-confirm');
         const result = await runMibanAutoConfirmation();
         if (result.scanned > 0) {
-          console.log(`[米伴自动确认] 已确认 ${result.confirmed} 单，售后争议保护 ${result.protectedByDispute} 单`);
+          console.log(`[米伴自动确认] 已确认 ${result.confirmed} 单，店铺账户结算 ${result.settled} 单，售后争议保护 ${result.protectedByDispute} 单`);
         }
       } catch (e: any) {
         console.error('[米伴自动确认] 扫描失败:', e.message);
@@ -964,7 +964,7 @@ async function startServer() {
         const result = await runMallAutoConfirmation();
         const total = result.wangka + result.ziding + result.yaban + result.redeem;
         if (total > 0) {
-          console.log(`[商城自动确认] 旺咔 ${result.wangka} 单，紫鼎 ${result.ziding} 单，牙伴 ${result.yaban} 单，积分兑换 ${result.redeem} 单`);
+          console.log(`[商城自动确认] 旺咔 ${result.wangka} 单（店铺账户结算 ${result.settled} 单），紫鼎 ${result.ziding} 单，牙伴 ${result.yaban} 单，积分兑换 ${result.redeem} 单`);
         }
       } catch (e: any) {
         console.error('[商城自动确认] 扫描失败:', e.message);

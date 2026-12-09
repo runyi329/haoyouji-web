@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveFunderJointSegmentCoin } from '../client/src/lib/funder-joint-segment-coin';
+import { resolveFunderJointSegmentCoin, resolveFunderJointSegmentEditorCoin } from '../client/src/lib/funder-joint-segment-coin';
 
 describe('resolveFunderJointSegmentCoin', () => {
   it('未触碰币种时保留已保存的 HOOD，不被表单里残留的 BTC 覆盖', () => {
@@ -56,5 +56,30 @@ describe('resolveFunderJointSegmentCoin', () => {
       segmentCoin: 'CRCL',
       coinTouched: true,
     })).toBe('CRCL');
+  });
+});
+
+describe('resolveFunderJointSegmentEditorCoin', () => {
+  it('数字币分段水合时保留 CRCL，不能被期权默认 BTC 覆盖', () => {
+    expect(resolveFunderJointSegmentEditorCoin({
+      assetType: 'crypto',
+      optionCoin: 'BTC',
+      segmentCoin: 'CRCL',
+    })).toBe('CRCL');
+  });
+
+  it('期权分段使用合约币种', () => {
+    expect(resolveFunderJointSegmentEditorCoin({
+      assetType: 'crypto_option',
+      optionCoin: 'ETH',
+      segmentCoin: 'CRCL',
+    })).toBe('ETH');
+  });
+
+  it('股票分段固定为 CNY', () => {
+    expect(resolveFunderJointSegmentEditorCoin({
+      assetType: 'stock',
+      segmentCoin: 'CRCL',
+    })).toBe('CNY');
   });
 });

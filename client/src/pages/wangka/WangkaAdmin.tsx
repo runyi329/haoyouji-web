@@ -34,6 +34,7 @@ import { WangkaScanner } from "./WangkaScanner";
 import { WaybillScanField } from "@/components/waybill/WaybillScanField";
 import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
 import { AutoConfirmCountdown } from "@/components/order/AutoConfirmCountdown";
+import { WangkaStoreAccountCard } from "./WangkaStoreAccountCard";
 import { getMibanOrderWalletPaymentSummary } from "../../../../shared/miban-wallet-payment";
 
 type TabKey = "orders" | "members" | "inventory" | "products";
@@ -194,7 +195,7 @@ function ProductEditor({
     imageUrl: product?.master?.imageUrl || product?.image || "",
     detailImages: (product?.master?.detailImages || product?.detail?.detailImages || []).join("\n"),
     description: product?.master?.description || product?.detail?.description || "",
-    agentScope: product?.master?.agentScope || "brand_only",
+    shippingMode: product?.master?.shippingMode || "free",
   });
   const [skus, setSkus] = useState<Array<{ skuId?: string; name: string; spec: string; priceCny: string; stockQty: string; maxPurchaseQty: string; isActive: boolean }>>(
     product?.skus?.length
@@ -224,6 +225,37 @@ function ProductEditor({
     },
     onError: (error) => toast.error(error.message || "保存失败"),
   });
+  const commission = trpc.commerce.productCommission.useQuery(
+    { productKey: product?.key || "" },
+    { enabled: isEdit && Boolean(product?.key), retry: 1 }
+  );
+  const [commissionPct, setCommissionPct] = useState("");
+  const saveCommission = trpc.commerce.setProductCommission.useMutation({
+    onSuccess: () => {
+      toast.success("分销佣金已保存");
+      void commission.refetch();
+    },
+    onError: (error) => toast.error(error.message || "佣金保存失败"),
+  });
+
+  useEffect(() => {
+    if (!isEdit) return;
+    const productLevel = (commission.data?.rows || []).find((row: any) => !row.skuId);
+    setCommissionPct(productLevel ? String(productLevel.commissionRateBps / 100) : "0");
+  }, [isEdit, commission.data]);
+
+  const submitCommission = () => {
+    if (!product?.key || saveCommission.isPending) return;
+    const value = Number(commissionPct);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      toast.error("佣金比例必须在 0% 到 100% 之间");
+      return;
+    }
+    saveCommission.mutate({
+      productKey: product.key,
+      commissionRateBps: Math.round(value * 100),
+    });
+  };
 
   const updateSku = (index: number, patch: Record<string, any>) => {
     setSkus((current) => current.map((sku, i) => (i === index ? { ...sku, ...patch } : sku)));
@@ -248,8 +280,7 @@ function ProductEditor({
       imageUrl: form.imageUrl,
       detailImages: form.detailImages.split(/\n/).map((item) => item.trim()).filter(Boolean).slice(0, 12),
       description: form.description,
-      shippingMode: "free",
-      agentScope: isSuperAdmin ? form.agentScope : product?.master?.agentScope || "brand_only",
+      shippingMode: form.shippingMode,
       skus: skus.map((sku) => ({
         skuId: sku.skuId,
         name: sku.name,
@@ -346,19 +377,14 @@ function ProductEditor({
               </label>
             </>
           ) : null}
-          <div className="grid grid-cols-1 gap-2">
-            {isSuperAdmin ? (
-              <label className="block">
-                <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>代理范围</span>
-                <select value={form.agentScope} onChange={(event) => setForm((current) => ({ ...current, agentScope: event.target.value }))} className={input}>
-                  <option value="brand_only">仅旺咔可卖</option>
-                  <option value="all_agents">允许所有子品牌代理</option>
-                </select>
-              </label>
-            ) : (
-              <div className="rounded-xl px-3 py-2 text-[10px] leading-4" style={{ background: WK.canvas, color: WK.muted }}>代理范围由米伴总店设置</div>
-            )}
-          </div>
+          <label className="block">
+            <span className="mb-1 block text-[10px] font-semibold" style={{ color: WK.muted }}>包邮设置</span>
+            <select value={form.shippingMode} onChange={(event) => setForm((current) => ({ ...current, shippingMode: event.target.value }))} className={input}>
+              <option value="free">包邮</option>
+              <option value="collect">不包邮，运费到付</option>
+              <option value="inherit">沿用商品原说明</option>
+            </select>
+          </label>
           <div className="rounded-2xl p-3" style={{ background: WK.canvas }}>
             <div className="mb-2 flex items-center justify-between">
               <div className="text-[11px] font-bold" style={{ color: WK.ink }}>规格与售价</div>
@@ -380,8 +406,40 @@ function ProductEditor({
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-[9px] leading-4" style={{ color: WK.subtle }}>库存请在商品列表的快速编辑中修改，避免与库存管理的扫码数量冲突。</p>
+            <p className="mt-2 text-[9px] leading-4" style={{ color: WK.subtle }}>售价保存后同步米伴和代理店；库存请在商品列表的快速编辑中修改，避免与库存管理的扫码数量冲突。</p>
           </div>
+          {isEdit ? (
+            <div className="rounded-2xl p-3" style={{ background: WK.canvas }}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-bold" style={{ color: WK.ink }}>分销佣金</div>
+                  <div className="mt-0.5 text-[9px] leading-4" style={{ color: WK.subtle }}>其他店铺帮你卖出后，按售价拿走的比例。设为 0 即不分销。</div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={commissionPct}
+                    onChange={(event) => setCommissionPct(event.target.value)}
+                    className={`${input} !h-9 !w-20 !text-right !text-[11px]`}
+                    aria-label="分销佣金比例"
+                  />
+                  <span className="text-[11px] font-semibold" style={{ color: WK.muted }}>%</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={saveCommission.isPending || commission.isLoading}
+                onClick={submitCommission}
+                className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-50"
+                style={{ background: WK.primarySoft, color: WK.primary }}
+              >
+                <Save size={13} />保存佣金
+              </button>
+            </div>
+          ) : null}
           <Button className="w-full" loading={save.isPending} disabled={upload.isPending} onClick={submit}>{isEdit ? "保存商品资料" : isSuperAdmin ? "保存并上架" : "提交确认"}</Button>
         </div>
       </div>
@@ -418,7 +476,7 @@ function AgentListings({ onClose }: { onClose: () => void }) {
         <div className="mt-3 space-y-2">
           {!stores.isLoading && !(stores.data || []).length ? <EmptyState title="还没有可代理的子品牌门店" description="新建其他子品牌门店后，可在这里勾选旺咔商品同步上架。" /> : null}
           {products.isLoading ? <Loading /> : null}
-          {Boolean(storeId) && !products.isLoading && !(products.data || []).length ? <EmptyState title="没有可代理商品" description="商品需要先在米伴总店把代理范围设为“允许所有子品牌代理”。" /> : null}
+          {Boolean(storeId) && !products.isLoading && !(products.data || []).length ? <EmptyState title="没有可代理商品" description="商品上架后即可被代理。" /> : null}
           {(products.data || []).map((product: any) => (
             <div key={product.key} className="flex items-center gap-2 rounded-2xl border p-2.5" style={{ borderColor: WK.line }}>
               <img src={product.image} alt={product.title} className="h-12 w-12 rounded-lg object-cover" />
@@ -548,8 +606,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           imageUrl: product.master?.imageUrl || product.image,
           detailImages: product.master?.detailImages || [],
           description: product.master?.description || "",
-          shippingMode: "free",
-          agentScope: product.master?.agentScope || "brand_only",
+          shippingMode: product.master?.shippingMode || "free",
           skus: changes.map((item: any) => ({
             skuId: item.sku.id,
             name: item.sku.name,
@@ -828,7 +885,8 @@ function OrdersTab({ initialOrderId }: { initialOrderId?: number | null }) {
 
   return (
     <div className="space-y-3">
-      <StatStrip loading={summary.isLoading} columns={4} items={[
+      <WangkaStoreAccountCard onChanged={() => { utils.wangka.admin.summary.invalidate(); }} />
+      <StatStrip loading={summary.isLoading} items={[
         { label: "待确认收款", value: summary.data?.proofSubmitted ?? 0, color: WK.blue },
         { label: "待发货", value: summary.data?.paid ?? 0, color: WK.primary },
         { label: "退款申请", value: summary.data?.refundRequested ?? 0, color: WK.warning },

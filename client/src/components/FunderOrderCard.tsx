@@ -1263,9 +1263,18 @@ export function FunderOrderCard({
   // 「他人」只是一张可查看的订单，不属于当前订单拥有者的任何担保池。
   // 即使历史数据仍保存了“本人订单共享”，也不能从该卡片打开本人共享担保弹窗。
   const _isOtherPerspective = String((order as any).order_perspective || 'self') === 'other';
+  const interestHistoryJointSegmentId = String((order as any).joint_segment_id || '');
+  const interestHistoryParticipantUserId = interestHistoryJointSegmentId
+    ? Number((order as any).joint_segment_owner_user_id || 0) || undefined
+    : _participantUserId;
   const interestHistoryQuery = trpc.ledger.funderGetInterestPayments.useQuery(
-    { ledgerId, orderId: order.id as number, participantUserId: _participantUserId },
-    { enabled: showInterestHistory, staleTime: 0 }
+    {
+      ledgerId,
+      orderId: order.id as number,
+      participantUserId: interestHistoryParticipantUserId,
+      jointSegmentId: interestHistoryJointSegmentId || undefined,
+    },
+    { enabled: showInterestHistory && (!interestHistoryJointSegmentId || !!interestHistoryParticipantUserId), staleTime: 0 }
   );
   // 内部 mutations
   const _intUpdateMutation = trpc.ledger.financeUpdateOrder.useMutation({
@@ -3199,10 +3208,14 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
     paidInterestForRisk,
   ]);
   useEffect(() => {
-    if (!onCollateralFormulaPreviewChange) return;
+    // 多段预览里所有段卡片都会挂载并计算结果；只有当前选中的段可以回传试算，
+    // 否则隐藏的主段会在子段之后覆盖，出现“卡片是第2段、试算却是主段”的串段。
+    const previewSegmentId = String((order as any).joint_segment_id || '__primary__');
+    const isActiveFormulaPreviewSegment = !isPreviewSegmentAccordion || previewFocusedSegmentId === previewSegmentId;
+    if (!onCollateralFormulaPreviewChange || !isActiveFormulaPreviewSegment) return;
     const canonicalOrderId = Number(order.id);
     if (Number.isFinite(canonicalOrderId)) onCollateralFormulaPreviewChange(canonicalOrderId, collateralFormulaPreview);
-  }, [onCollateralFormulaPreviewChange, order.id, collateralFormulaPreview]);
+  }, [onCollateralFormulaPreviewChange, order.id, collateralFormulaPreview, isPreviewSegmentAccordion, previewFocusedSegmentId, (order as any).joint_segment_id]);
   // 每张订单卡都上报最终担保缺口。共享弹窗直接读取此结果，避免手工组合、37号标签
   // 或人民币利息在服务端摘要中被再次简化或重复计算。
   useEffect(() => {
@@ -5631,7 +5644,8 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
           : null,
         // 后续段是关联组内的独立订单，优先显示并参与共享池匹配其自身的订单号。
         order_no: String(segment.order_no || '').trim() || order.order_no,
-        paidTotal: null,
+        // 每个联合子段只显示自己的结息记录，不能继承主段或其它段的已结利息。
+        paidTotal: (order as any).joint_segment_paid_totals?.[segmentId] || null,
         joint_order_segments: [],
         // 每段担保物始终独立，参加共享后由跨订单共享池统一汇总，绝不在当前联合订单内合并。
         collateral_assets: (Array.isArray(segment.collateral_assets) ? segment.collateral_assets : []).length > 0

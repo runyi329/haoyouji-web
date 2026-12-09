@@ -18,6 +18,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { MibanStoreAccountCard } from "./MibanStoreAccountCard";
 
 const STATUS_OPTIONS = [
   { key: "all", label: "全部" },
@@ -215,6 +216,7 @@ function OrderDetailSheet({ orderId, onClose }: { orderId: number; onClose: () =
   const events: any[] = Array.isArray(data?.events) ? data.events : [];
   const payments: any[] = Array.isArray(data?.payments) ? data.payments : [];
   const reservations: any[] = Array.isArray(data?.reservations) ? data.reservations : [];
+  const allocations: any[] = Array.isArray(data?.allocations) ? data.allocations : [];
   const store = storeMeta(detail?.storeKey || "");
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/35" onClick={onClose}>
@@ -261,6 +263,8 @@ function OrderDetailSheet({ orderId, onClose }: { orderId: number; onClose: () =
                 <DetailRow label="全局订单号" value={<span className="font-mono">{detail.globalOrderNo}</span>} />
                 <DetailRow label="原订单号" value={<span className="font-mono">{detail.legacyOrderNo || "—"}</span>} />
                 <DetailRow label="来源状态" value={sourceStatusLabel(detail) || "—"} />
+                <DetailRow label="卖方店铺" value={detail.sellerStoreName || detail.storeName || "—"} />
+                <DetailRow label="商品主人" value={detail.merchantStoreName || detail.storeName || "—"} />
                 <DetailRow label="下单时间" value={detail.createdAt} />
                 <DetailRow label="支付时间" value={detail.paidAt} />
                 <DetailRow label="发货时间" value={detail.shippedAt} />
@@ -287,6 +291,35 @@ function OrderDetailSheet({ orderId, onClose }: { orderId: number; onClose: () =
                 ))}
               </div>
             </div>
+
+            {allocations.length ? (
+              <div className="rounded-2xl bg-white p-4">
+                <h4 className="flex items-center gap-1.5 text-[12px] font-bold text-gray-800"><Wallet className="h-3.5 w-3.5 text-gray-400" />分账明细</h4>
+                <div className="mt-2 space-y-2">
+                  {allocations.map((line: any) => (
+                    <div key={line.id} className="rounded-xl bg-gray-50 px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-[10px] font-semibold text-gray-700">{line.productName} · x{line.quantity}</span>
+                        <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+                          line.status === "settled"
+                            ? "bg-emerald-50 text-emerald-600"
+                            : line.status === "reversed"
+                              ? "bg-red-50 text-red-600"
+                              : "bg-amber-50 text-amber-600"
+                        }`}>
+                          {line.status === "settled" ? "已结算" : line.status === "reversed" ? "已冲回" : "待结算"}
+                        </span>
+                      </div>
+                      <div className="mt-1 grid grid-cols-3 gap-1 text-[9px] text-gray-400">
+                        <span>商品主人 {money(line.merchantNetCny)}</span>
+                        <span>佣金 {money(line.commissionCny)}</span>
+                        <span className="text-right">客户实付 {money(line.customerPaidCny)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             <div className="rounded-2xl bg-white p-4">
               <h4 className="flex items-center gap-1.5 text-[12px] font-bold text-gray-800"><Truck className="h-3.5 w-3.5 text-gray-400" />收货与履约</h4>
@@ -430,6 +463,7 @@ export function CommerceOrdersPanel({ initialStoreKey = "all" }: { initialStoreK
   }, [stores, storeCounts]);
 
   const selectedStore = storeTabs.find((tab) => tab.key === storeKey) ?? storeTabs[0];
+  const activeStore = storeKey === "all" ? null : stores.find((store) => store.storeKey === storeKey) ?? null;
   const filteredStoreTabs = useMemo(() => {
     const query = storeQuery.trim().toLowerCase();
     if (!query) return storeTabs;
@@ -569,6 +603,17 @@ export function CommerceOrdersPanel({ initialStoreKey = "all" }: { initialStoreK
           </select>
         </div>
       </div>
+
+      {activeStore ? (
+        <MibanStoreAccountCard
+          storeId={Number(activeStore.id)}
+          storeName={String(activeStore.name || "")}
+          onChanged={() => {
+            void ordersQuery.refetch();
+            void storesQuery.refetch();
+          }}
+        />
+      ) : null}
 
       {ordersQuery.isError || storesQuery.isError ? (
         <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-[11px] leading-5 text-red-600">

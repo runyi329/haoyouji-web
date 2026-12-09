@@ -56,6 +56,7 @@ export default function ProductBasicsEditor({ record, onClose, onSaved, loadLate
   const busy = saveMutation.isPending || finishing || readingLatest;
   const dirty = JSON.stringify(draft) !== initialDraft.current;
   const newSkus = draft.skus.filter(sku => !record.skus.some(existing => existing.id === sku.id));
+  const wangkaProduct = record.baseProduct.brand === "旺咔";
   const shippingValidation = (() => {
     try { return formatMibanProductShipping(draft.shipping, record.baseProduct); }
     catch { return "请选择至少一个省级地区，再保存配送范围。"; }
@@ -165,6 +166,7 @@ export default function ProductBasicsEditor({ record, onClose, onSaved, loadLate
             <section className={sectionClass}>
               <h3 className="text-[14px] font-bold text-gray-800">规格 / 型号 / 套餐与价格</h3>
               <p className="mt-2 text-[11px] leading-5 text-gray-500">若实际包装、内容量或组合发生变化，必须新增套餐并由另一位平台人员人工核对素材和可卖库存，禁止旧SKU改写，避免只改旧套餐名字造成误解。已有 SKU 保留稳定身份，只可停用，不物理删除。历史订单不改。</p>
+              {wangkaProduct && <Notice>旺咔商品的售价会同步写回旺咔商品主表，米伴和代理店都按新价计算；参考价仅米伴展示。新增规格、调整库存请在旺咔后台操作。</Notice>}
               <div className="mt-3 space-y-3">{draft.skus.map((sku, index) => {
                 const isNew = !record.skus.some(existing => existing.id === sku.id);
                 return <div key={sku.id} className="min-w-0 rounded-xl border border-gray-100 bg-gray-50 p-3">
@@ -188,9 +190,11 @@ export default function ProductBasicsEditor({ record, onClose, onSaved, loadLate
                   {isNew && <p className="mt-2 text-[11px] font-semibold leading-5 text-orange-600">保存后须完成独立实物额度来源确认与平台核对、配置有限库存及人工素材与库存核对，最后人工启用并上架才开放购买。新增套餐初始库存为 0、运营下架，不支持共用组成库存或自动不限量。</p>}
                 </div>;
               })}</div>
-              <label className="mt-3 block min-w-0 text-[12px] text-gray-600">新增套餐的素材来源<select aria-label="新增套餐的素材来源" className={inputClass} value={copySource} onChange={event => setCopySource(event.target.value)}>{record.skus.map(sku => <option key={sku.id} value={sku.id}>{sku.name}</option>)}</select></label>
-              <button type="button" disabled={busy || draft.skus.length >= 100} onClick={addPackage} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 text-[13px] font-semibold text-orange-600 disabled:opacity-50"><Plus className="h-4 w-4" />复制现有规格，新增套餐</button>
-              <p className="mt-2 text-[11px] leading-5 text-gray-400">只继承本商品现有图片和样式，不可修改图片 URL。套餐资料启用不等于运营上架；库存、奖金仍在原管理功能中设置。</p>
+              {!wangkaProduct && <>
+                <label className="mt-3 block min-w-0 text-[12px] text-gray-600">新增套餐的素材来源<select aria-label="新增套餐的素材来源" className={inputClass} value={copySource} onChange={event => setCopySource(event.target.value)}>{record.skus.map(sku => <option key={sku.id} value={sku.id}>{sku.name}</option>)}</select></label>
+                <button type="button" disabled={busy || draft.skus.length >= 100} onClick={addPackage} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 text-[13px] font-semibold text-orange-600 disabled:opacity-50"><Plus className="h-4 w-4" />复制现有规格，新增套餐</button>
+                <p className="mt-2 text-[11px] leading-5 text-gray-400">只继承本商品现有图片和样式，不可修改图片 URL。套餐资料启用不等于运营上架；库存、奖金仍在原管理功能中设置。</p>
+              </>}
             </section>
             <section className={sectionClass}>
               <h3 className="mb-3 text-[14px] font-bold text-gray-800">配送与运费</h3>

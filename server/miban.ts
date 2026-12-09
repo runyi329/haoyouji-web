@@ -155,6 +155,7 @@ import {
 } from "./miban-inventory-safety";
 import { getMyOrderLogistics } from "./miban-logistics-order";
 import { getShipmentLogistics, getLogisticsConfigurationStatus, getLogisticsServiceHealth } from "./miban-logistics";
+import { settleCommerceDistributionForSource } from "./commerce-distribution";
 export { mibanSupplierRouter } from "./miban-supplier";
 import {
   getMibanLimitedProduct,
@@ -3650,6 +3651,9 @@ export const mibanOrderRouter = router({
         await syncMibanOrderOperationsInTransaction(transaction, input.orderId, userId, `buyer-receipt:${input.orderId}`);
         return confirmed;
       });
+
+      // 收货后自动把商品款和分销佣金结算到各店铺账户；失败只记日志，不影响收货结果。
+      await settleCommerceDistributionForSource("miban", input.orderId);
 
       // ── 无限级分佣引擎 ──────────────────────────────────────────────────────
       // 按订单快照的触发时机决定是否在确认收货时触发分佣
