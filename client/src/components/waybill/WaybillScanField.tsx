@@ -55,6 +55,10 @@ export type WaybillScanFieldProps = {
   brandLogo?: string;
   /** 是否展示扫码按钮，默认展示 */
   showScanButton?: boolean;
+  /** 是否允许“无需物流，直接发货” */
+  allowNoLogistics?: boolean;
+  noLogistics?: boolean;
+  onNoLogisticsChange?: (value: boolean) => void;
   onScanned?: (code: string, courier: WaybillCourier | null) => void;
 };
 
@@ -89,6 +93,9 @@ export function WaybillScanField({
   brandSubtitle = "将快递单条形码放入取景框",
   brandLogo,
   showScanButton = true,
+  allowNoLogistics = false,
+  noLogistics = false,
+  onNoLogisticsChange,
   onScanned,
 }: WaybillScanFieldProps) {
   const colors = { ...DEFAULT_THEME, ...theme };
@@ -129,6 +136,47 @@ export function WaybillScanField({
 
   return (
     <div className="min-w-0">
+      {allowNoLogistics ? (
+        <p
+          className="mb-2 rounded-lg px-2.5 py-1.5 text-[10px] leading-4"
+          style={{ background: colors.primarySoft, color: colors.muted }}
+        >
+          两种发货方式：填写快递单号走物流发货，或勾选“无需物流”直接发货。发货后 15 天自动确认收货。
+        </p>
+      ) : null}
+      {allowNoLogistics ? (
+        <label
+          className="mb-2 flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2"
+          style={{ borderColor: colors.line, background: noLogistics ? colors.primarySoft : "#FFFFFF" }}
+        >
+          <input
+            type="checkbox"
+            checked={noLogistics}
+            onChange={(event) => onNoLogisticsChange?.(event.target.checked)}
+            disabled={disabled}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-current"
+            style={{ color: colors.primary }}
+            aria-label="无需物流，直接发货"
+          />
+          <span className="min-w-0">
+            <span className="block text-[11px] font-semibold" style={{ color: colors.text }}>
+              无需物流，直接发货
+            </span>
+            <span className="mt-0.5 block text-[10px] leading-4" style={{ color: colors.muted }}>
+              到店自提、虚拟商品或当面交付可勾选；勾选后不用填写快递单号与快递公司。
+            </span>
+          </span>
+        </label>
+      ) : null}
+      {noLogistics ? (
+        <div
+          className="rounded-xl border border-dashed px-3 py-2.5 text-[11px] leading-5"
+          style={{ borderColor: colors.line, background: colors.primarySoft, color: colors.text }}
+        >
+          已选择无需物流：本次不填写快递单号，确认后订单直接标记为已发货。
+        </div>
+      ) : (
+      <>
       <div className="relative min-w-0">
         <input
           style={{ ...inputStyle, paddingRight: showScanButton ? 46 : undefined }}
@@ -219,6 +267,8 @@ export function WaybillScanField({
             ))}
           </datalist>
         </div>
+      )}
+      </>
       )}
 
       {scanOpen ? (

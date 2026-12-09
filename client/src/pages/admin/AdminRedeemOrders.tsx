@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WaybillScanField } from "@/components/waybill/WaybillScanField";
 import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
+import { AutoConfirmCountdown } from "@/components/order/AutoConfirmCountdown";
 
 type StatusFilter = "all" | "pending" | "shipped" | "completed" | "cancelled";
 
@@ -26,6 +27,7 @@ export default function AdminRedeemOrders() {
   const [shipOrderId, setShipOrderId] = useState<number | null>(null);
   const [trackingCompany, setTrackingCompany] = useState("");
   const [trackingNo, setTrackingNo] = useState("");
+  const [noLogistics, setNoLogistics] = useState(false);
 
   // 取消弹窗状态
   const [cancelOrderId, setCancelOrderId] = useState<number | null>(null);
@@ -43,6 +45,7 @@ export default function AdminRedeemOrders() {
       setShipOrderId(null);
       setTrackingCompany("");
       setTrackingNo("");
+      setNoLogistics(false);
       refetch();
     },
     onError: (err) => toast.error(err.message || "发货失败"),
@@ -58,13 +61,21 @@ export default function AdminRedeemOrders() {
     onError: (err) => toast.error(err.message || "取消失败"),
   });
 
+  const completeMutation = trpc.merchant.adminCompleteRedeemOrder.useMutation({
+    onSuccess: () => {
+      toast.success("订单已确认完成");
+      refetch();
+    },
+    onError: (err) => toast.error(err.message || "确认失败"),
+  });
+
   const handleShip = () => {
-    if (!trackingNo.trim()) { toast.error("请填写快递单号"); return; }
+    if (!noLogistics && !trackingNo.trim()) { toast.error("请填写快递单号，或勾选无需物流"); return; }
     if (!shipOrderId) return;
     shipMutation.mutate({
       orderId: shipOrderId,
-      trackingCompany: trackingCompany.trim() || undefined,
-      trackingNo: trackingNo.trim(),
+      trackingCompany: noLogistics ? undefined : trackingCompany.trim() || undefined,
+      trackingNo: noLogistics ? undefined : trackingNo.trim(),
     });
   };
 
@@ -219,6 +230,18 @@ export default function AdminRedeemOrders() {
                   </div>
                 )}
 
+                {order.status === "shipped" && (
+                  <div className="mx-4 mb-3">
+                    <AutoConfirmCountdown
+                      shippedAt={order.shippedAt}
+                      accent="#A80000"
+                      accentSoft="#FDECEC"
+                      onConfirm={() => completeMutation.mutate({ orderId: order.id })}
+                      confirming={completeMutation.isPending && completeMutation.variables?.orderId === order.id}
+                    />
+                  </div>
+                )}
+
                 {/* 操作按钮 */}
                 <div className="flex items-center justify-between px-4 py-3 border-t border-gray-50">
                   <span className="text-xs text-gray-400">{formatDate(order.createdAt)}</span>
@@ -236,7 +259,7 @@ export default function AdminRedeemOrders() {
                         <Button
                           size="sm"
                           className="text-xs h-8 bg-[#A80000] hover:bg-[#8a0000] text-white"
-                          onClick={() => { setShipOrderId(order.id); setTrackingCompany(""); setTrackingNo(""); }}
+                          onClick={() => { setShipOrderId(order.id); setTrackingCompany(""); setTrackingNo(""); setNoLogistics(false); }}
                         >
                           <Send className="w-3 h-3 mr-1" />
                           发货
@@ -286,6 +309,9 @@ export default function AdminRedeemOrders() {
                 theme={{ primary: "#A80000", primarySoft: "#FDECEC", text: "#1F2937", muted: "#6B7280" }}
                 brandTitle="积分商城发货扫描"
                 brandSubtitle="将快递单条形码放入取景框"
+                allowNoLogistics
+                noLogistics={noLogistics}
+                onNoLogisticsChange={setNoLogistics}
               />
             </div>
             <Button
@@ -293,7 +319,7 @@ export default function AdminRedeemOrders() {
               onClick={handleShip}
               disabled={shipMutation.isPending}
             >
-              {shipMutation.isPending ? "提交中..." : "确认发货"}
+              {shipMutation.isPending ? "提交中..." : noLogistics ? "无需物流，直接发货" : "确认发货"}
             </Button>
           </div>
         </div>

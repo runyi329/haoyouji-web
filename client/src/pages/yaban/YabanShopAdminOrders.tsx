@@ -3,7 +3,7 @@
  * 路由：/yaban/shop/admin/orders
  * 风格：沿用牙办蓝白风，移动端优先，卡片列表 + 状态筛选 + 详情抽屉 + 状态操作
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useSmartBack } from "@/hooks/useSmartBack";
 import { trpc } from "@/lib/trpc";
@@ -12,6 +12,7 @@ import { ChevronLeft, Loader2, X, Phone, ClipboardList, Truck, QrCode, Download 
 import { useYabanClinic } from "./useYabanClinic";
 import { WaybillScanField } from "@/components/waybill/WaybillScanField";
 import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
+import { AutoConfirmCountdown } from "@/components/order/AutoConfirmCountdown";
 
 type StatusKey = "all" | "pending" | "confirmed" | "shipped" | "completed" | "refunding" | "cancelled";
 
@@ -45,8 +46,21 @@ const PAY_LABEL: Record<string, string> = {
 
 function fmtTime(val: any): string {
   if (!val) return "";
-  const s = String(val).replace("T", " ").replace(/\.\d+Z?$/, "");
-  return s.slice(0, 16);
+  const date = val instanceof Date ? val : new Date(String(val));
+  if (Number.isNaN(date.getTime())) {
+    return String(val).replace("T", " ").slice(0, 16);
+  }
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find(part => part.type === type)?.value || "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
 export default function YabanShopAdminOrders() {
@@ -260,6 +274,7 @@ function OrderDetail({
   const [adminRemark, setAdminRemark] = useState<string>("");
   const [shipCompany, setShipCompany] = useState("");
   const [shipNo, setShipNo] = useState("");
+  const [noLogistics, setNoLogistics] = useState(false);
 
   const ship = trpc.yabanOrderFulfill.adminShip.useMutation({
     onSuccess: () => {
@@ -271,6 +286,9 @@ function OrderDetail({
   });
 
   const remarkInit = useMemo(() => order?.admin_remark || "", [order?.admin_remark]);
+  useEffect(() => {
+    setNoLogistics(false);
+  }, [orderId]);
   // 同步初始备注
   useMemo(() => {
     setAdminRemark(remarkInit);
@@ -422,12 +440,19 @@ function OrderDetail({
                       theme={{ primary: "#0891B2", primarySoft: "#E0F7FA", text: "#1F2937", muted: "#6B7280" }}
                       brandTitle="牙办发货扫描"
                       brandSubtitle="将快递单条形码放入取景框"
+                      allowNoLogistics
+                      noLogistics={noLogistics}
+                      onNoLogisticsChange={setNoLogistics}
                     />
                     <button
-                      onClick={() => ship.mutate({ orderId: order.id, shipCompany: shipCompany || undefined, shipNo: shipNo || undefined })}
+                      onClick={() => ship.mutate({
+                        orderId: order.id,
+                        shipCompany: noLogistics ? undefined : shipCompany || undefined,
+                        shipNo: noLogistics ? undefined : shipNo || undefined,
+                      })}
                       disabled={ship.isPending}
                       className="w-full py-2 rounded bg-[#0891B2] text-white text-sm disabled:opacity-60"
-                    >确认发货</button>
+                    >{noLogistics ? "无需物流，直接发货" : "确认发货"}</button>
                   </div>
                 )}
               </div>
@@ -448,11 +473,21 @@ function OrderDetail({
               </div>
             )}
 
+            {order.order_status === "shipped" ? (
+              <AutoConfirmCountdown
+                shippedAt={order.shipped_at}
+                onConfirm={() => onUpdate(order.id, { orderStatus: "completed" })}
+                confirming={updating}
+                accent="#0891B2"
+                accentSoft="#E0F7FA"
+              />
+            ) : null}
+
             {/* 状态流转 */}
             <div className="bg-white rounded-md p-3">
               <p className="text-sm text-gray-700 mb-2">更新状态</p>
               <div className="grid grid-cols-2 gap-2">
-                {statusActions.map((s) => {
+                {statusActions.filter((s) => !(order.order_status === "shipped" && s.key === "completed")).map((s) => {
                   const active = order.order_status === s.key;
                   return (
                     <button

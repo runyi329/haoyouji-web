@@ -945,6 +945,16 @@ async function startServer() {
       } catch (e: any) {
         console.error('[米伴自动确认] 扫描失败:', e.message);
       }
+      try {
+        const { runMallAutoConfirmation } = await import('../mall-auto-confirm');
+        const result = await runMallAutoConfirmation();
+        const total = result.wangka + result.ziding + result.yaban + result.redeem;
+        if (total > 0) {
+          console.log(`[商城自动确认] 旺咔 ${result.wangka} 单，紫鼎 ${result.ziding} 单，牙伴 ${result.yaban} 单，积分兑换 ${result.redeem} 单`);
+        }
+      } catch (e: any) {
+        console.error('[商城自动确认] 扫描失败:', e.message);
+      }
       // Same existing application-owned hourly cycle. No new timer or sandbox scheduler.
       // The outbox survives order commit; delivery means persisted inbox, never read/SMS proof.
       try {

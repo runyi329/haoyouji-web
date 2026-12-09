@@ -259,7 +259,7 @@ export const yabanOrderFulfillRouter = router({
       if (String(o.pay_status) !== "paid")
         throw new TRPCError({ code: "BAD_REQUEST", message: "订单未支付，不可发货" });
       await (conn as any).execute(
-        `UPDATE shop_order SET order_status = 'shipped', ship_company = ?, ship_no = ?
+        `UPDATE shop_order SET order_status = 'shipped', ship_company = ?, ship_no = ?, shipped_at = NOW()
          WHERE id = ? AND tenant_id = ?`,
         [input.shipCompany || null, input.shipNo || null, input.orderId, tenantId]
       );

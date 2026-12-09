@@ -853,9 +853,16 @@ async function getCommissionTriggerSnapshotForBuyer(buyerUserId: number) {
   }
 }
 
+function mysqlDateToBeijingIso(v: any) {
+  // MySQL DATETIME 存的是北京时间；mysql2 以本机 UTC 解释成 Date。
+  // 直接 toISOString() 会多出 8 小时；superjson 还会把 Date 原样还原成 UTC，
+  // 所以统一输出带 +08:00 的字符串，让浏览器按北京时间解析。
+  if (!(v instanceof Date)) return v ?? null;
+  return `${v.toISOString().slice(0, 19)}+08:00`;
+}
+
 function serializeOrder(o: any) {
-  const dateToStr = (v: any) =>
-    v instanceof Date ? v.toISOString() : (v ?? null);
+  const dateToStr = mysqlDateToBeijingIso;
   return {
     ...o,
     shippedAt: dateToStr(o.shippedAt),
@@ -1034,9 +1041,11 @@ async function getWangkaOrdersForGlobalAdmin(conn: any): Promise<any[]> {
       userName: String(row.user_name || ""),
       userUsername: String(row.user_username || ""),
       userAvatar: String(row.user_avatar || ""),
+      // created_at 等由 Node 写入，存的是 UTC 时刻，保持原样由前端格式化；
+      // shipped_at 由 SQL NOW() 写入，存的是北京时间，需要按 +08:00 解析。
       createdAt: row.created_at,
       paidAt: row.paid_at,
-      shippedAt: row.shipped_at,
+      shippedAt: mysqlDateToBeijingIso(row.shipped_at),
       completedAt: row.completed_at,
       walletPayments,
       walletDeductCny,
@@ -3581,6 +3590,35 @@ export const mibanOrderRouter = router({
           console.error("[Miban] order_placed 分佣引擎错误:", e?.message);
         }
       }
+    }),
+
+  // 管理员手动确认收货：与 15 天到期自动确认一致，提前结束倒计时
+  adminConfirmReceipt: mibanAdminProcedure
+    .input(z.object({ orderId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB not available" });
+      const [order] = await db
+        .select({ userId: mibanOrders.userId, status: mibanOrders.status })
+        .from(mibanOrders)
+        .where(eq(mibanOrders.id, input.orderId))
+        .limit(1);
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+      if (order.status !== "shipped") throw new TRPCError({ code: "BAD_REQUEST", message: "只有已发货订单才能确认完成" });
+      await readyD08Phase2();
+      await withGlobalWalletTransaction(order.userId, async transaction => {
+        const current = await lockMibanOrderInTransaction(transaction, input.orderId, order.userId);
+        if (current.status !== "shipped") throw new TRPCError({ code: "BAD_REQUEST", message: "订单状态不允许确认完成" });
+        await assertMibanOrderNoOpenAftersale(transaction, input.orderId);
+        const now = new Date();
+        const [updated] = await transaction.execute(
+          "UPDATE miban_orders SET status='delivered', confirmedAt=?, receiptSource='admin', receiptConfirmedAtMs=? WHERE id=? AND status='shipped'",
+          [now, now.getTime(), input.orderId],
+        );
+        if (Number(updated?.affectedRows) !== 1) throw new TRPCError({ code: "CONFLICT", message: "订单状态已变动，请刷新后重试" });
+        await syncMibanOrderOperationsInTransaction(transaction, input.orderId, ctx.user!.id, `admin-receipt:${input.orderId}`);
+      });
+      return { success: true };
     }),
 
   // 用户确认收货

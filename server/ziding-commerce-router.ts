@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "crypto";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { AUTO_CONFIRM_DAYS, mysqlBeijingIso } from "../shared/auto-confirm";
 import { router, protectedProcedure } from "./_core/trpc";
 import { getDbConnection, getDbTransactionConnection } from "./db";
 import { hashPassword } from "./auth";
@@ -140,7 +141,7 @@ function mapOrder(row: any) {
     pointsMonth: row.points_month || null,
     paymentConfirmedAt: row.payment_confirmed_at || null,
     proofSubmittedAt: row.proof_submitted_at || null,
-    shippedAt: row.shipped_at || null,
+    shippedAt: mysqlBeijingIso(row.shipped_at),
     completedAt: row.completed_at || null,
     autoCompleteAt: row.auto_complete_at || null,
     expireAt: row.expire_at || null,
@@ -229,7 +230,7 @@ async function initializeZidingCommerceTables(): Promise<DbConn | null> {
     version_key VARCHAR(64) PRIMARY KEY,
     payment_instruction TEXT NOT NULL,
     stock_hold_hours INT NOT NULL DEFAULT 24,
-    auto_confirm_days INT NOT NULL DEFAULT 7,
+    auto_confirm_days INT NOT NULL DEFAULT 15,
     updated_by BIGINT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
@@ -366,7 +367,7 @@ async function initializeZidingCommerceTables(): Promise<DbConn | null> {
 
   await conn.execute(
     `INSERT INTO ziding_settings (version_key, payment_instruction, stock_hold_hours, auto_confirm_days, updated_by)
-     VALUES (?, '请按管理员提供的收款信息完成转账，并在订单内上传清晰付款凭证。管理员核验后安排发货。', 24, 7, ?)
+     VALUES (?, '请按管理员提供的收款信息完成转账，并在订单内上传清晰付款凭证。管理员核验后安排发货。', 24, 15, ?)
      ON DUPLICATE KEY UPDATE version_key = VALUES(version_key)`,
     [ZIDING_PROJECT_KEY, ZIDING_OWNER_USER_ID],
   );
@@ -501,7 +502,7 @@ async function auditAdmin(conn: DbConn, actorUserId: number, action: string, ent
 
 async function getSettings(conn: DbConn) {
   const [rows] = await conn.execute(`SELECT * FROM ziding_settings WHERE version_key = ? LIMIT 1`, [ZIDING_PROJECT_KEY]);
-  return (rows as any[])[0] || { payment_instruction: "", stock_hold_hours: 24, auto_confirm_days: 7 };
+  return (rows as any[])[0] || { payment_instruction: "", stock_hold_hours: 24, auto_confirm_days: AUTO_CONFIRM_DAYS };
 }
 
 async function getPointRules(conn: DbConn, month: string) {
@@ -610,8 +611,8 @@ export async function runZidingOrderLifecycleSweep() {
     cancelled += 1;
   }
   const [deliveredRows] = await conn.execute(
-    `SELECT * FROM ziding_orders WHERE version_key = ? AND status = 'shipped' AND auto_complete_at IS NOT NULL AND auto_complete_at < NOW() LIMIT 200`,
-    [ZIDING_PROJECT_KEY],
+    `SELECT * FROM ziding_orders WHERE version_key = ? AND status = 'shipped' AND shipped_at IS NOT NULL AND shipped_at <= DATE_SUB(NOW(), INTERVAL ? DAY) LIMIT 200`,
+    [ZIDING_PROJECT_KEY, AUTO_CONFIRM_DAYS],
   );
   let completed = 0;
   for (const order of (deliveredRows as any[]) || []) {
@@ -986,6 +987,17 @@ export const zidingCommerceRouter = router({
     return getOrderDetail(conn, order);
   }),
 
+  adminConfirmReceipt: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    const { conn, actorUserId } = await requireProjectAdmin(ctx, "orders");
+    const order = await getOrderWithOwnership(conn, input.id);
+    if (!order) toError("NOT_FOUND", "订单不存在");
+    if (order.status !== "shipped") toError("BAD_REQUEST", "只有已发货订单才能确认完成");
+    await conn.execute(`UPDATE ziding_orders SET status='completed', completed_at=NOW() WHERE id=? AND status='shipped'`, [order.id]);
+    await writeEvent(conn, { orderId: Number(order.id), actorUserId, actorRole: "project_admin", eventType: "receipt_confirmed", text: "管理员手动确认收货，订单完成" });
+    await sendNotification(conn, Number(order.user_id), { orderId: Number(order.id), type: "order_completed", title: "订单已完成", content: `订单 ${order.order_no} 已确认收货。` });
+    return { success: true };
+  }),
+
   adminConfirmAndShipOrder: protectedProcedure
     .input(
       z.object({
@@ -1017,16 +1029,12 @@ export const zidingCommerceRouter = router({
           toError("BAD_REQUEST", "当前订单不支持登记发货");
         if (!input.noShipment && (!input.shippingCompany || !input.trackingNo))
           toError("BAD_REQUEST", "请填写物流公司和物流单号，或选择无需物流");
-        const settings = await getSettings(txConn);
-        const days = Math.max(
-          1,
-          Math.min(Number(settings.auto_confirm_days || 7), 30)
-        );
+        const days = AUTO_CONFIRM_DAYS;
         if (needsPaymentConfirmation) {
           if (input.noShipment) {
             await txConn.execute(
-              `UPDATE ziding_orders SET status='completed', payment_confirmed_at=NOW(), points_month=?, admin_remark=?, shipping_company=NULL, tracking_no=NULL, shipped_at=NULL, auto_complete_at=NULL, completed_at=NOW() WHERE id=?`,
-              [month, input.remark || null, shippedOrder.id]
+              `UPDATE ziding_orders SET status='shipped', payment_confirmed_at=NOW(), points_month=?, admin_remark=?, shipping_company=NULL, tracking_no=NULL, shipped_at=NOW(), auto_complete_at=DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id=?`,
+              [month, input.remark || null, days, shippedOrder.id]
             );
           } else {
             await txConn.execute(
@@ -1068,8 +1076,8 @@ export const zidingCommerceRouter = router({
         } else {
           if (input.noShipment) {
             await txConn.execute(
-              `UPDATE ziding_orders SET status='completed', admin_remark=COALESCE(NULLIF(?,''),admin_remark), shipping_company=NULL, tracking_no=NULL, shipped_at=NULL, auto_complete_at=NULL, completed_at=NOW() WHERE id=?`,
-              [input.remark, shippedOrder.id]
+              `UPDATE ziding_orders SET status='shipped', admin_remark=COALESCE(NULLIF(?,''),admin_remark), shipping_company=NULL, tracking_no=NULL, shipped_at=NOW(), auto_complete_at=DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id=?`,
+              [input.remark, days, shippedOrder.id]
             );
           } else {
             await txConn.execute(
@@ -1092,7 +1100,7 @@ export const zidingCommerceRouter = router({
             ? "completed_without_shipping"
             : "shipped",
           text: input.noShipment
-            ? "无需物流，订单已完成"
+            ? "已发货（无需物流，15 天后自动确认收货）"
             : `已发货：${input.shippingCompany} ${input.trackingNo}`,
         });
         await txConn.commit();
@@ -1196,7 +1204,7 @@ export const zidingCommerceRouter = router({
     const order = await getOrderWithOwnership(conn, input.id);
     if (!order) toError("NOT_FOUND", "订单不存在");
     if (order.status !== "confirmed") toError("BAD_REQUEST", "仅已确认收款的订单可发货");
-    const settings = await getSettings(conn); const days = Math.max(1, Math.min(Number(settings.auto_confirm_days || 7), 30));
+    const days = AUTO_CONFIRM_DAYS;
     await conn.execute(`UPDATE ziding_orders SET status='shipped', shipping_company=?, tracking_no=?, shipped_at=NOW(), auto_complete_at=DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id=?`, [input.shippingCompany, input.trackingNo, days, order.id]);
     await writeEvent(conn, { orderId: Number(order.id), actorUserId, actorRole: "project_admin", eventType: "shipped", text: `已发货：${input.shippingCompany} ${input.trackingNo}` });
     await sendNotification(conn, Number(order.user_id), { orderId: Number(order.id), type: "order_shipped", title: "订单已发货", content: `订单 ${order.order_no} 已发货：${input.shippingCompany} ${input.trackingNo}` });
@@ -1597,7 +1605,7 @@ export const zidingCommerceRouter = router({
 
   adminGetSettings: protectedProcedure.query(async ({ ctx }) => {
     const { conn } = await requireProjectAdmin(ctx, "all"); const settings = await getSettings(conn);
-    return { paymentInstruction: settings.payment_instruction || "", stockHoldHours: Number(settings.stock_hold_hours || 24), autoConfirmDays: Number(settings.auto_confirm_days || 7) };
+    return { paymentInstruction: settings.payment_instruction || "", stockHoldHours: Number(settings.stock_hold_hours || 24), autoConfirmDays: Number(settings.auto_confirm_days || AUTO_CONFIRM_DAYS) };
   }),
 
   adminSaveSettings: protectedProcedure.input(z.object({ paymentInstruction: z.string().trim().min(1).max(5000), stockHoldHours: z.number().int().min(1).max(168), autoConfirmDays: z.number().int().min(1).max(30) })).mutation(async ({ ctx, input }) => {

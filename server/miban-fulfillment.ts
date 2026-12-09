@@ -1,3 +1,4 @@
+import { AUTO_CONFIRM_DAYS } from "../shared/auto-confirm";
 import { maskD40OrderList } from "../shared/miban-architecture-d40-privacy";
 import { mibanD31SingleWaybillError } from "../shared/miban-architecture-d31";
 import { assertD29CorrectionReview, readD29CorrectionContext, D29_DEFAULT_REVIEW_POLICY, type D29ReviewPolicy } from "./miban-architecture-d29-correction";
@@ -435,7 +436,7 @@ export function createFulfillmentService(
         const now = new Date();
         const shippedAt = supplierTimestamp(now);
         const autoConfirmAt = supplierTimestamp(
-          new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+          new Date(now.getTime() + AUTO_CONFIRM_DAYS * 24 * 60 * 60 * 1000)
         );
         const before = { ...dto(order), autoConfirmAt: order.autoConfirmAt };
         await db.execute(
@@ -567,7 +568,7 @@ export function createFulfillmentService(
             const autoConfirmAt =
               input.mode === "ship"
                 ? supplierTimestamp(
-                    new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+                    new Date(now.getTime() + AUTO_CONFIRM_DAYS * 24 * 60 * 60 * 1000)
                   )
                 : order.autoConfirmAt;
             if (input.mode === "ship")

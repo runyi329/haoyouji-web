@@ -1,4 +1,5 @@
 import { D35ReadStatus } from "@/components/miban-architecture-d35-read-status";
+import { AUTO_CONFIRM_DAYS } from "@shared/auto-confirm";
 import { MibanImage } from "./MibanImage";
 // @ts-nocheck
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -328,7 +329,7 @@ function OrdersTab({ focusedOrderId, onClearFocus }: { focusedOrderId?: number; 
       : null;
     const confirmDeadline =
       autoConfirmAt ??
-      (shippedAt ? shippedAt + 30 * 24 * 60 * 60 * 1000 : null);
+      (shippedAt ? shippedAt + AUTO_CONFIRM_DAYS * 24 * 60 * 60 * 1000 : null);
     const msLeft = confirmDeadline ? Math.max(0, confirmDeadline - now) : 0;
     const totalMinutes = Math.floor(msLeft / (1000 * 60));
     const daysLeft = Math.floor(totalMinutes / (60 * 24));

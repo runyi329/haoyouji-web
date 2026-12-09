@@ -241,7 +241,8 @@ export const yabanShopRouter = router({
       const whereSql = where.join(" AND ");
 
       const [rows] = (await (conn as any).execute(
-        `SELECT id, order_no, user_id, user_name, user_phone, total_amount, pay_method, pay_status, order_status, has_service, remark, admin_remark, created_at, updated_at
+        `SELECT id, order_no, user_id, user_name, user_phone, total_amount, pay_method, pay_status, order_status, has_service, remark, admin_remark, created_at, updated_at,
+                DATE_FORMAT(shipped_at, '%Y-%m-%dT%H:%i:%s+08:00') AS shipped_at
          FROM shop_order
          WHERE ${whereSql}
          ORDER BY created_at DESC

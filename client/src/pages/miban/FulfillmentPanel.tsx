@@ -1058,6 +1058,9 @@ function SingleShipPanel({
       <p className="break-words text-[11px] leading-5 text-gray-500">
         订单 {order.orderNo} · {order.receiverName}
       </p>
+      <p className="break-words rounded-lg bg-orange-50 px-2.5 py-1.5 text-[10px] leading-4 text-gray-500">
+        两种发货方式：填写快递单号走物流发货，或无需快递直接点发货。发货后 15 天自动确认收货。
+      </p>
       <label className="block min-w-0 text-xs text-gray-600">
         快递单号
         <div className="mt-1">

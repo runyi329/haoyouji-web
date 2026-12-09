@@ -10,6 +10,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import VersionSwitcher from "@/components/VersionSwitcher";
 import { WaybillScanField } from "@/components/waybill/WaybillScanField";
+import { AutoConfirmCountdown } from "@/components/order/AutoConfirmCountdown";
 import {
   chinaProvinceNames,
   getChinaCities as getZidingCities,
@@ -1540,14 +1541,22 @@ function AdminOrders() {
     onSuccess: (_data, variables) => {
       const noShipment = Boolean(variables.noShipment);
       setFeedback(
-        noShipment ? "订单已确认收款并完成（无需物流）。" : "订单已发货。"
+        noShipment ? "订单已发货（无需物流），15 天后自动确认收货。" : "订单已发货，15 天后自动确认收货。"
       );
-      setStatus(noShipment ? "completed" : "shipped");
+      setStatus("shipped");
       closeOrder();
       void list.refetch();
     },
     onError: error =>
       setReviewError(error.message || "订单处理失败，请稍后重试"),
+  });
+  const confirmReceipt = trpc.zidingCommerce.adminConfirmReceipt.useMutation({
+    onSuccess: () => {
+      setFeedback("订单已手动确认完成。");
+      void list.refetch();
+      void detail.refetch();
+    },
+    onError: error => setReviewError(error.message || "确认完成失败，请稍后重试"),
   });
   useEffect(() => {
     let active = true;
@@ -1629,16 +1638,16 @@ function AdminOrders() {
       ? "驳回付款凭证"
       : reviewAction === "ship"
         ? shippingForm.noShipment
-          ? "确认完成（无需物流）"
+          ? "确认发货（无需物流）"
           : "登记发货"
         : shippingForm.noShipment
-          ? "确认收款并完成"
+          ? "确认收款并发货（无需物流）"
           : "确认收款并发货";
   const actionDescription =
     reviewAction === "reject"
       ? "驳回后会员可按说明补充付款凭证并重新提交。"
       : shippingForm.noShipment
-        ? "无需填写物流信息。确认后订单会直接完成，会员可在订单中查看完成状态。"
+        ? "无需填写物流信息。确认后订单进入已发货，15 天后自动确认收货，也可以由管理员手动确认完成。"
         : reviewAction === "ship"
           ? "这是此前已确认收款的订单，补充物流信息后即可登记发货。"
           : "填写物流信息后一次提交，即代表已确认收款，订单会直接进入已发货。";
@@ -1825,6 +1834,16 @@ function AdminOrders() {
                 {formatZidingAddress(detail.data.receiver)}
               </div>
             </Panel>
+            {detail.data.status === "shipped" && (
+              <AutoConfirmCountdown
+                className="mt-3"
+                shippedAt={detail.data.shippedAt}
+                accent={C.ink}
+                accentSoft="#F3EEE9"
+                onConfirm={() => confirmReceipt.mutate({ id: detail.data.id })}
+                confirming={confirmReceipt.isPending}
+              />
+            )}
             {reviewAction && (
               <Panel className="mt-3">
                 <div className="text-sm font-semibold" style={{ color: C.ink }}>
@@ -1838,72 +1857,37 @@ function AdminOrders() {
                 </p>
                 {reviewAction !== "reject" ? (
                   <div className="mt-3 space-y-3">
-                    <label
-                      className="flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-3 text-sm"
-                      style={{
-                        borderColor: shippingForm.noShipment
-                          ? "#D7BBC8"
-                          : C.line,
-                        background: shippingForm.noShipment
-                          ? "#FCF6F7"
-                          : C.paper,
-                        color: C.ink,
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        className="mt-0.5"
-                        checked={shippingForm.noShipment}
-                        onChange={event =>
-                          setShippingForm(old => ({
-                            ...old,
-                            noShipment: event.target.checked,
-                          }))
-                        }
-                      />
-                      <span>
-                        <strong>无需物流</strong>
-                        <span
-                          className="mt-0.5 block text-[11px] leading-5"
-                          style={{ color: C.muted }}
-                        >
-                          适用于服务、虚拟商品、到店交付或已当面交付的订单。
-                        </span>
-                      </span>
-                    </label>
-                    {!shippingForm.noShipment && (
-                      <>
-                        <div>
-                          <Label>物流单号</Label>
-                          <WaybillScanField
-                            trackingNo={shippingForm.trackingNo}
-                            onTrackingNoChange={value =>
-                              setShippingForm(old => ({
-                                ...old,
-                                trackingNo: value,
-                              }))
-                            }
-                            company={shippingForm.shippingCompany}
-                            onCompanyChange={value =>
-                              setShippingForm(old => ({
-                                ...old,
-                                shippingCompany: value,
-                              }))
-                            }
-                            companyMode="text"
-                            companyPlaceholder="物流公司（可输入或选择）"
-                            companyAriaLabel="物流公司"
-                            placeholder="请输入物流单号（可扫码）"
-                            inputClassName="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
-                            inputStyle={{ borderColor: C.line, background: "#FFFEFC", color: C.ink }}
-                            companyInputClassName="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
-                            companyInputStyle={{ borderColor: C.line, background: "#FFFEFC", color: C.ink }}
-                            theme={{ primary: C.ink, primarySoft: "#F3EEE9", text: C.ink, muted: C.muted, subtle: C.muted, line: C.line, success: C.success }}
-                            brandTitle="紫鼎发货扫描"
-                          />
-                        </div>
-                      </>
-                    )}
+                    <WaybillScanField
+                      trackingNo={shippingForm.trackingNo}
+                      onTrackingNoChange={value =>
+                        setShippingForm(old => ({
+                          ...old,
+                          trackingNo: value,
+                        }))
+                      }
+                      company={shippingForm.shippingCompany}
+                      onCompanyChange={value =>
+                        setShippingForm(old => ({
+                          ...old,
+                          shippingCompany: value,
+                        }))
+                      }
+                      companyMode="text"
+                      companyPlaceholder="物流公司（可输入或选择）"
+                      companyAriaLabel="物流公司"
+                      placeholder="请输入物流单号（可扫码）"
+                      inputClassName="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+                      inputStyle={{ borderColor: C.line, background: "#FFFEFC", color: C.ink }}
+                      companyInputClassName="w-full rounded-xl border px-3 py-2.5 text-sm outline-none"
+                      companyInputStyle={{ borderColor: C.line, background: "#FFFEFC", color: C.ink }}
+                      theme={{ primary: C.ink, primarySoft: "#F3EEE9", text: C.ink, muted: C.muted, subtle: C.muted, line: C.line, success: C.success }}
+                      brandTitle="紫鼎发货扫描"
+                      allowNoLogistics
+                      noLogistics={shippingForm.noShipment}
+                      onNoLogisticsChange={checked =>
+                        setShippingForm(old => ({ ...old, noShipment: checked }))
+                      }
+                    />
                   </div>
                 ) : (
                   <div className="mt-3">
@@ -2724,4 +2708,4 @@ function AdminPoints() {
   </div>;
 }
 
-function AdminSettings() { const settings=trpc.zidingCommerce.adminGetSettings.useQuery(); const save=trpc.zidingCommerce.adminSaveSettings.useMutation({onSuccess:()=>settings.refetch()}); const [form,setForm]=useState<any>(null); useEffect(()=>{if(settings.data&&!form)setForm(settings.data)},[settings.data,form]); if(!form)return <div className="py-16 text-center text-sm" style={{color:C.muted}}>正在加载设置…</div>; return <div><Panel><div className="text-sm font-semibold" style={{color:C.ink}}>线下付款与履约设置</div><p className="mt-1 text-xs leading-5" style={{color:C.muted}}>收款说明会展示给拍下订单的用户；不在此处保存付款凭证图片。</p><div className="mt-4"><Label>收款说明</Label><TextArea rows={6} value={form.paymentInstruction} onChange={e=>setForm({...form,paymentInstruction:e.target.value})}/></div><div className="mt-3 grid grid-cols-2 gap-3"><div><Label>未上传凭证占库存时长（小时）</Label><TextInput type="number" value={form.stockHoldHours} onChange={e=>setForm({...form,stockHoldHours:Number(e.target.value)})}/></div><div><Label>发货后自动确认（天）</Label><TextInput type="number" value={form.autoConfirmDays} onChange={e=>setForm({...form,autoConfirmDays:Number(e.target.value)})}/></div></div><Button className="mt-4 w-full" disabled={save.isPending} onClick={()=>save.mutate(form)}><Save size={15}/>{save.isPending?"保存中…":"保存设置"}</Button></Panel></div>; }
+function AdminSettings() { const settings=trpc.zidingCommerce.adminGetSettings.useQuery(); const save=trpc.zidingCommerce.adminSaveSettings.useMutation({onSuccess:()=>settings.refetch()}); const [form,setForm]=useState<any>(null); useEffect(()=>{if(settings.data&&!form)setForm(settings.data)},[settings.data,form]); if(!form)return <div className="py-16 text-center text-sm" style={{color:C.muted}}>正在加载设置…</div>; return <div><Panel><div className="text-sm font-semibold" style={{color:C.ink}}>线下付款与履约设置</div><p className="mt-1 text-xs leading-5" style={{color:C.muted}}>收款说明会展示给拍下订单的用户；不在此处保存付款凭证图片。</p><div className="mt-4"><Label>收款说明</Label><TextArea rows={6} value={form.paymentInstruction} onChange={e=>setForm({...form,paymentInstruction:e.target.value})}/></div><div className="mt-3 grid grid-cols-2 gap-3"><div><Label>未上传凭证占库存时长（小时）</Label><TextInput type="number" value={form.stockHoldHours} onChange={e=>setForm({...form,stockHoldHours:Number(e.target.value)})}/></div><div><Label>发货后自动确认</Label><TextInput value="15 天（全商城统一）" disabled /></div></div><Button className="mt-4 w-full" disabled={save.isPending} onClick={()=>save.mutate(form)}><Save size={15}/>{save.isPending?"保存中…":"保存设置"}</Button></Panel></div>; }

@@ -23,6 +23,7 @@ import { getDbConnection, getDbTransactionConnection } from "./db";
 import { getMibanProductBasicsCatalog } from "./miban-product-basics";
 import type { LimitedProduct, LimitedProductSku } from "../shared/miban-limited-products";
 import { mibanInvoiceRequestSchema } from "../shared/miban-invoice";
+import { mysqlBeijingIso } from "../shared/auto-confirm";
 import { uploadImageToCOS, uploadPrivateWangkaPaymentProof, createWangkaPaymentProofViewUrl, deleteImageFromCOS } from "./cos-upload";
 import { prepareMibanWalletPayment } from "./miban-wallet-payment-service";
 import { mergePetIds, recognizePetPhotos, type PetPhotoTag } from "./wangka-pet-vision";
@@ -827,7 +828,7 @@ function mapOrderRow(row: any) {
     refundAdminNote: row.refund_admin_note || "",
     createdAt: row.created_at,
     paidAt: row.paid_at,
-    shippedAt: row.shipped_at,
+    shippedAt: mysqlBeijingIso(row.shipped_at),
     completedAt: row.completed_at,
   };
 }

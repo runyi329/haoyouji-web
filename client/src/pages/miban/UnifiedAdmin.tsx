@@ -12,6 +12,7 @@ import InventoryPanel from "./InventoryPanel";
 import ProductManagementPanel from "./ProductManagementPanel";
 import StoreDirectoryPanel from "./StoreDirectoryPanel";
 import FulfillmentPanel from "./FulfillmentPanel";
+import { AutoConfirmCountdown } from "@/components/order/AutoConfirmCountdown";
 import MibanAftersalePanel from "./MibanAftersalePanel";
 import { D05ProblemsPanel } from "./miban-architecture-d05-problems";
 import MibanAdminSettlementWorkspace from "./MibanAdminSettlementWorkspace";
@@ -220,6 +221,13 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
   const updateMutation = mtrpc.order.updateStatus.useMutation({
     onSuccess: () => {
       toast.success("状态已更新");
+      refetch();
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+  const adminConfirmReceiptMutation = mtrpc.order.adminConfirmReceipt.useMutation({
+    onSuccess: () => {
+      toast.success("订单已确认完成");
       refetch();
     },
     onError: (e: any) => toast.error(e.message),
@@ -1188,6 +1196,17 @@ function OrdersPanel({ focusedOrderId, onClearFocus }: { focusedOrderId?: number
                 {order.trackingCompany}
                 {order.trackingNo ? ` · ${order.trackingNo}` : ""}
               </p>
+            )}
+            {order.status === "shipped" && (
+              <AutoConfirmCountdown
+                className="mt-2"
+                shippedAt={order.shippedAt}
+                autoConfirmAt={order.autoConfirmAt}
+                accent="#C2410C"
+                accentSoft="#FFF3EA"
+                onConfirm={() => adminConfirmReceiptMutation.mutate({ orderId: order.id })}
+                confirming={adminConfirmReceiptMutation.isPending && adminConfirmReceiptMutation.variables?.orderId === order.id}
+              />
             )}
             {/* 管理员备注 */}
             {order.source !== "wangka" && editingNoteId === order.id ? (

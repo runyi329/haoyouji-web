@@ -33,6 +33,7 @@ import { formatDate, money, ORDER_STATUS_META, WK, WK_BRAND_LOGO, wkPath } from 
 import { WangkaScanner } from "./WangkaScanner";
 import { WaybillScanField } from "@/components/waybill/WaybillScanField";
 import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
+import { AutoConfirmCountdown } from "@/components/order/AutoConfirmCountdown";
 import { getMibanOrderWalletPaymentSummary } from "../../../../shared/miban-wallet-payment";
 
 type TabKey = "orders" | "members" | "inventory" | "products";
@@ -903,6 +904,7 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
   const detail = trpc.wangka.admin.orderDetail.useQuery({ id }, { retry: 1 });
   const [trackingNo, setTrackingNo] = useState("");
   const [trackingCompany, setTrackingCompany] = useState("");
+  const [noLogistics, setNoLogistics] = useState(false);
   const [refundNote, setRefundNote] = useState("");
   const order: any = detail.data;
   const meta = order ? ORDER_STATUS_META[order.status] : null;
@@ -912,6 +914,7 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
     if (!order) return;
     setTrackingNo(String(order.trackingNo || ""));
     setTrackingCompany(String(order.trackingCompany || ""));
+    setNoLogistics(false);
   }, [order?.id, order?.trackingNo, order?.trackingCompany]);
 
   const refresh = () => {
@@ -1086,20 +1089,31 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
                     theme={{ primary: WK.primary, primarySoft: WK.primarySoft, text: WK.text, muted: WK.muted, subtle: WK.subtle, line: WK.line, success: WK.success }}
                     brandLogo={WK_BRAND_LOGO}
                     brandTitle="旺卡发货扫描"
+                    allowNoLogistics
+                    noLogistics={noLogistics}
+                    onNoLogisticsChange={setNoLogistics}
                   />
                   <Button
                     className="w-full"
                     loading={ship.isPending}
-                    onClick={() => ship.mutate({ id, trackingNo: trackingNo.trim(), trackingCompany: trackingCompany.trim() })}
+                    onClick={() => ship.mutate({
+                      id,
+                      trackingNo: noLogistics ? "" : trackingNo.trim(),
+                      trackingCompany: noLogistics ? "" : trackingCompany.trim(),
+                    })}
                   >
-                    发货
+                    {noLogistics ? "无需物流，直接发货" : "发货"}
                   </Button>
                 </div>
               ) : null}
               {order.status === "shipped" ? (
-                <Button className="w-full" loading={complete.isPending} onClick={() => complete.mutate({ id })}>
-                  <PackageCheck size={15} /> 标记订单完成
-                </Button>
+                <AutoConfirmCountdown
+                  shippedAt={order.shippedAt}
+                  onConfirm={() => complete.mutate({ id })}
+                  confirming={complete.isPending}
+                  accent={WK.accent}
+                  accentSoft={WK.accentSoft}
+                />
               ) : null}
               {order.status === "completed" || order.status === "cancelled" ? (
                 <p className="text-center text-[10px]" style={{ color: WK.subtle }}>该订单已结束，无需进一步操作</p>

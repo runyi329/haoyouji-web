@@ -1694,7 +1694,8 @@ export const merchantRouter = router({
     .input(z.object({
       orderId: z.number(),
       trackingCompany: z.string().max(50).optional(),
-      trackingNo: z.string().min(1).max(100),
+      // 允许“无需物流”直接发货，此时不传快递单号
+      trackingNo: z.string().max(100).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       if (!['admin', 'super_admin'].includes(ctx.user.role)) {
@@ -1720,6 +1721,33 @@ export const merchantRouter = router({
           trackingNo: input.trackingNo,
           shippedAt: new Date(),
         })
+        .where(eq(pointsRedeemOrders.id, input.orderId));
+
+      return { success: true };
+    }),
+
+  // 管理员：手动确认完成（无需等 15 天自动确认）
+  adminCompleteRedeemOrder: protectedProcedure
+    .input(z.object({ orderId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!['admin', 'super_admin'].includes(ctx.user.role)) {
+        throw new TRPCError({ code: 'FORBIDDEN' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const orders = await db
+        .select()
+        .from(pointsRedeemOrders)
+        .where(eq(pointsRedeemOrders.id, input.orderId))
+        .limit(1);
+      const order = orders[0];
+      if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+      if (order.status !== 'shipped') throw new TRPCError({ code: "BAD_REQUEST", message: "只有已发货订单才能确认完成" });
+
+      await db
+        .update(pointsRedeemOrders)
+        .set({ status: 'completed' })
         .where(eq(pointsRedeemOrders.id, input.orderId));
 
       return { success: true };
