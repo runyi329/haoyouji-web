@@ -12,7 +12,7 @@ import { formatFunderAnnualRate, limitFunderAnnualRateInput, normalizeFunderAnnu
 import { calculateFunderInterestDays, formatFunderPendingInterest as formatOriginalFunderPendingInterest, getFunderJointSegmentDisplayOrder, isValidFunderContractInterestPeriod, resolveFunderInterestPresetEndDate, type FunderJointSegmentDisplayOrderMode } from "@shared/funder-interest-period";
 import { getFunderSettlementDraftError, readFunderSettlementOptionMarkInput } from '@shared/funder-settlement-input';
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
-import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS } from '@shared/funder-joint-segments';
+import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS, buildFunderProfitShareCommissionShare } from '@shared/funder-joint-segments';
 import { resolveFunderJointSegmentCoin } from '@/lib/funder-joint-segment-coin';
 function formatFunderPendingInterest(value: number, contract: boolean): string {
   return Number.isFinite(value) ? formatOriginalFunderPendingInterest(value, contract) : '汇率/估值待更新';
@@ -142,11 +142,9 @@ const formatTradingFeeRate = (value: unknown) => {
 
 const buildProfitShareDraft = (enabled: unknown, type: unknown, ratio: unknown) => {
   const isEnabled = Boolean(enabled);
-  const normalizedRatio = String(ratio ?? '').trim();
-  const typeLabel = type === 'coin' ? '利润分成' : '利息分成';
   return {
     enabled: isEnabled,
-    commissionShare: isEnabled ? `${typeLabel}${normalizedRatio ? ` ${normalizedRatio}%` : ''}` : '',
+    commissionShare: buildFunderProfitShareCommissionShare(isEnabled, type, ratio),
   };
 };
 

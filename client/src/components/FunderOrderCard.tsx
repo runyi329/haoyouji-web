@@ -6,7 +6,7 @@ import { selectFunderWalletCollateralDisplay } from '@shared/funder-wallet-colla
 import { CRYPTO_ASSET_CODES } from '@shared/crypto-asset-catalog';
 import { AI_WALLET_ASSET_COLORS, AI_WALLET_SECURITIES_AND_COMMODITIES_ASSETS } from '@shared/ai-wallet-assets';
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
-import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS } from '@shared/funder-joint-segments';
+import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS, resolveFunderProfitShareCommissionShare } from '@shared/funder-joint-segments';
 import type { Ledger37OrderReferenceScope } from '@shared/ledger37-order-reference';
 // ===== FunderOrderCard 共享组件 =====
 // @refresh reset
@@ -4080,8 +4080,14 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
               </div>
             )}
             {/* 收益分成使用与订单卡其余字段一致的扁平明细行。 */}
-            {(show('profitShare') || Boolean(order.show_profit_share)) && order.show_profit_share && order.commission_share && (() => {
-              const cs = String(order.commission_share);
+            {(() => {
+              const cs = resolveFunderProfitShareCommissionShare(
+                order.commission_share,
+                order.show_profit_share,
+                order.profit_share_type,
+                order.profit_share_ratio,
+              );
+              if (!(show('profitShare') || Boolean(order.show_profit_share)) || !order.show_profit_share || !cs) return null;
               const isCoin = cs.includes('币种收益') || cs.includes('利润分成');
               const typeLabel = isCoin ? '利润分成' : '利息分成';
               const ratioMatch = cs.match(/(\d+(?:\.\d+)?)/);

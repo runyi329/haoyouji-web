@@ -38,7 +38,7 @@ import { afManagementFeeStartAtSql, afHasAdvancedFeeSourceSql, getAfManagementFe
 import { getTagMarginCurrencyRecords, getTagMarginStockMarketValue, getTagMarginStockRecords, getTagMarginStockSymbols, parseTagMarginRecords } from "@shared/tag-margin-assets";
 import { validateTagMarginStockSales } from "./tag-margin-stock-sales-validation";
 import { calculateFunderInterestDays, isValidFunderContractInterestPeriod, resolveFunderInterestEndDate } from "@shared/funder-interest-period";
-import { getFunderJointOrderSegmentLimitError } from "@shared/funder-joint-segments";
+import { getFunderJointOrderSegmentLimitError, resolveFunderProfitShareCommissionShare } from "@shared/funder-joint-segments";
 import { getWalletFlowCurrency } from "@shared/wallet-flow-currency";
 import { listWalletManualFundingFreezeEvents } from "./db-wallet-manual-freezes";
 import { getBeijingLedgerRecordToday, getLedgerRecordDateError } from "@shared/ledger-record-date";
@@ -30952,7 +30952,14 @@ ${klinesSummary}
             show_profit_share: safeBoolean(raw?.show_profit_share),
             profit_share_ratio: safeAmount(raw?.profit_share_ratio),
             profit_share_type: raw?.profit_share_type === 'coin' ? 'coin' : 'interest',
-            commission_share: safeAmount(raw?.commission_share),
+            // commission_share 是“利润分成 50%”这类展示文本，不是金额；
+            // 旧实现用 safeAmount 会把它清空，导致列表卡误判为未开启收益分成。
+            commission_share: resolveFunderProfitShareCommissionShare(
+              raw?.commission_share,
+              safeBoolean(raw?.show_profit_share),
+              raw?.profit_share_type === 'coin' ? 'coin' : 'interest',
+              safeAmount(raw?.profit_share_ratio),
+            ),
             trading_fee_rate_per_mille: safeAmount(raw?.trading_fee_rate_per_mille),
             trading_fee_status: ['unpaid', 'half_paid', 'paid'].includes(String(raw?.trading_fee_status)) ? String(raw?.trading_fee_status) : 'unpaid',
             order_fill_status: String(raw?.order_fill_status) === 'pending' ? 'pending' : 'filled',
