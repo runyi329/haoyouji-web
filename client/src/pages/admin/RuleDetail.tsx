@@ -2,7 +2,6 @@
  * RuleDetail - 规则详情页（仅超管可见，路由 /admin/rules/:id）
  *
  * 根据 URL 中的编号查 rulesData，渲染对应规则的完整内容。
- * 001 的详情即角标规则的完整说明。
  *
  * 设计风格：与 ProjectConsole 一致——移动端优先、白卡片 + 圆角 + 米白底。
  */

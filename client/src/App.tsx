@@ -15,7 +15,6 @@ import { useVersionCheck } from "@/hooks/useVersionCheck";
 import { useTokenPersistence } from "@/hooks/useTokenPersistence";
 import { useNavSourceTracker } from "@/hooks/useSmartBack";
 import { SuperViewBanner } from "@/components/SuperViewBanner";
-import AutoPageTag from "@/components/AutoPageTag";
 import { InformationCollectionTracker } from "@/hooks/useInformationCollection";
 import { isAdminRechargeManagementPage } from "@/lib/adminWalletRequests";
 import Ledger37ManagementRouteGate from "@/components/Ledger37ManagementRouteGate";
@@ -545,10 +544,6 @@ function Router() {
         <Route path="/admin/projects" component={lazy(() => import("./pages/admin/ProjectConsole"))} />
         <Route path="/admin/rules" component={lazy(() => import("./pages/admin/RulesList"))} />
         <Route path="/admin/rules/:id" component={lazy(() => import("./pages/admin/RuleDetail"))} />
-        {/* 兼容旧入口：角标规则即规则库 001 */}
-        <Route path="/admin/page-tag-rules">
-          <Redirect to="/admin/rules/001" />
-        </Route>
         {/* 米伴独立应用：必须在 /p/:slug 通配路由之前注册，否则会被 ProjectLanding 拦截 */}
         {/* 所有路径均复用模块级 MibanApp，不在 Router 渲染时重新创建 lazy 组件类型。 */}
         <Route path="/p/proj_hzxm2t/pear/tiangui" component={MibanApp} />
@@ -1048,7 +1043,6 @@ function App() {
             <Router />
             <SuperViewBanner />
             <D07SupportSessionBanner />
-            <AutoPageTag />
             </CenterToastProvider>
 
           </TooltipProvider>
