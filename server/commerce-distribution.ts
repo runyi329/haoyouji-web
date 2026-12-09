@@ -1,0 +1,634 @@
+/**
+ * 跨店分销：商品主人设置佣金，分销店卖货后按商品主人零售价分账。
+ *
+ * 规则：
+ *  - 商品主人（旺咔商品是旺咔店，米伴商品是米伴店）设置佣金率，0 表示不分销。
+ *  - 分销店按商品主人零售价拿佣金，客户实付低于零售价的差额由分销店自己承担。
+ *  - 商品主人收入 = 零售价 × 数量 - 佣金；分销店收入 = 客户实付 - 商品主人收入。
+ *  - 订单确认收货后，商品主人货款和分销店佣金分别进入各自店铺账户。
+ */
+import { TRPCError } from "@trpc/server";
+import { mibanLimitedProducts } from "../shared/miban-limited-products";
+import { getDbConnection, getDbTransactionConnection } from "./db";
+import {
+  creditCommerceStoreAccountInTransaction,
+  debitCommerceStoreAccountInTransaction,
+} from "./commerce-store-accounts";
+
+type DbConn = any;
+
+const BPS_MAX = 10_000;
+
+function toInt(value: unknown): number {
+  return Number.parseInt(String(value ?? 0), 10) || 0;
+}
+
+function roundMoney(value: number): number {
+  return Number(Number(value || 0).toFixed(2));
+}
+
+function moneyText(value: number): string {
+  return roundMoney(value).toFixed(2);
+}
+
+function parseItems(value: unknown): any[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function lineQuantity(item: any): number {
+  return Math.max(1, toInt(item?.quantity ?? item?.qty ?? 1));
+}
+
+function lineUnitFallback(item: any): number {
+  const value = Number(item?.unitPriceCny ?? item?.priceCny ?? 0);
+  return Number.isFinite(value) && value > 0 ? roundMoney(value) : 0;
+}
+
+function lineCustomerPaid(item: any): number {
+  const value = Number(item?.lineTotalCny ?? item?.subtotalCny ?? 0);
+  if (Number.isFinite(value) && value > 0) return roundMoney(value);
+  return roundMoney(lineUnitFallback(item) * lineQuantity(item));
+}
+
+let infrastructurePromise: Promise<void> | null = null;
+
+async function columnExists(conn: DbConn, table: string, column: string): Promise<boolean> {
+  const [rows] = await conn.execute(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=? LIMIT 1`,
+    [table, column]
+  );
+  return Boolean((rows as any[])[0]);
+}
+
+async function ensureColumn(conn: DbConn, column: string, definition: string): Promise<void> {
+  if (await columnExists(conn, "commerce_orders", column)) return;
+  await conn.execute(`ALTER TABLE commerce_orders ADD COLUMN ${column} ${definition}`);
+}
+
+async function ensureAllocationColumn(conn: DbConn, column: string, definition: string): Promise<void> {
+  const [rows] = await conn.execute(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='commerce_order_allocations' AND COLUMN_NAME=? LIMIT 1`,
+    [column]
+  );
+  if ((rows as any[])[0]) return;
+  await conn.execute(`ALTER TABLE commerce_order_allocations ADD COLUMN ${column} ${definition}`);
+}
+
+export async function ensureCommerceDistributionInfrastructure(): Promise<void> {
+  if (!infrastructurePromise) {
+    infrastructurePromise = (async () => {
+      const conn = await getDbConnection();
+      if (!conn) throw new Error("分销数据库连接不可用");
+      try {
+        await conn.execute(`CREATE TABLE IF NOT EXISTS commerce_product_commissions (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+          owner_store_id INT NOT NULL,
+          product_key VARCHAR(80) NOT NULL,
+          sku_id VARCHAR(80) NOT NULL DEFAULT '',
+          commission_rate_bps INT NOT NULL DEFAULT 0,
+          updated_by INT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (id),
+          UNIQUE KEY uq_commerce_product_commission (owner_store_id, product_key, sku_id),
+          KEY idx_commerce_product_commission_product (product_key, sku_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+        await conn.execute(`CREATE TABLE IF NOT EXISTS commerce_order_allocations (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+          commerce_order_id BIGINT UNSIGNED NOT NULL,
+          seller_store_id INT NOT NULL,
+          merchant_store_id INT NOT NULL,
+          product_key VARCHAR(80) NOT NULL,
+          sku_id VARCHAR(80) NOT NULL DEFAULT '',
+          product_name VARCHAR(255) NOT NULL DEFAULT '',
+          quantity INT NOT NULL DEFAULT 1,
+          retail_unit_cny DECIMAL(12,2) NOT NULL DEFAULT 0,
+          gross_cny DECIMAL(12,2) NOT NULL DEFAULT 0,
+          commission_rate_bps INT NOT NULL DEFAULT 0,
+          commission_cny DECIMAL(12,2) NOT NULL DEFAULT 0,
+          merchant_net_cny DECIMAL(12,2) NOT NULL DEFAULT 0,
+          customer_paid_cny DECIMAL(12,2) NOT NULL DEFAULT 0,
+          seller_net_cny DECIMAL(12,2) NOT NULL DEFAULT 0,
+          status VARCHAR(16) NOT NULL DEFAULT 'pending',
+          settled_at DATETIME NULL,
+          reversed_at DATETIME NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (id),
+          UNIQUE KEY uq_commerce_order_allocation (commerce_order_id, product_key, sku_id),
+          KEY idx_commerce_allocation_merchant (merchant_store_id, status),
+          KEY idx_commerce_allocation_seller (seller_store_id, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+        await ensureAllocationColumn(conn, "reversed_at", "DATETIME NULL AFTER settled_at");
+        await ensureColumn(conn, "seller_store_id", "INT NULL AFTER store_id");
+        await ensureColumn(conn, "merchant_store_id", "INT NULL AFTER seller_store_id");
+        await conn.execute(
+          `UPDATE commerce_orders co JOIN commerce_stores s ON s.store_key=co.source
+              SET co.seller_store_id=COALESCE(co.seller_store_id, s.id),
+                  co.merchant_store_id=COALESCE(co.merchant_store_id, co.store_id)
+            WHERE co.seller_store_id IS NULL OR co.merchant_store_id IS NULL`
+        );
+      } finally {
+        try { await conn.end(); } catch {}
+      }
+    })().catch((error) => {
+      infrastructurePromise = null;
+      throw error;
+    });
+  }
+  return infrastructurePromise;
+}
+
+export async function getCommerceStoreIdByKey(conn: DbConn, storeKey: string): Promise<number | null> {
+  const [rows] = await conn.execute(`SELECT id FROM commerce_stores WHERE store_key=? LIMIT 1`, [storeKey]);
+  const row = (rows as any[])[0];
+  return row ? toInt(row.id) : null;
+}
+
+export async function getCommerceProductOwnerStoreId(conn: DbConn, productKey: string): Promise<number | null> {
+  const [rows] = await conn.execute(
+    `SELECT brand_store_key FROM commerce_product_master WHERE product_key=? LIMIT 1`,
+    [productKey]
+  );
+  const brand = String((rows as any[])[0]?.brand_store_key || "").trim();
+  const fallbackKey = productKey.startsWith("wangka") ? "wangka" : "miban";
+  return (brand ? await getCommerceStoreIdByKey(conn, brand) : null)
+    ?? await getCommerceStoreIdByKey(conn, fallbackKey)
+    ?? await getCommerceStoreIdByKey(conn, "miban");
+}
+
+export async function getCommerceProductCommissionRate(
+  conn: DbConn,
+  productKey: string,
+  skuId: string,
+  ownerStoreId: number
+): Promise<number> {
+  const [rows] = await conn.execute(
+    `SELECT commission_rate_bps FROM commerce_product_commissions
+      WHERE owner_store_id=? AND product_key=? AND sku_id IN (?, '')
+      ORDER BY CASE WHEN sku_id=? THEN 0 ELSE 1 END LIMIT 1`,
+    [ownerStoreId, productKey, skuId, skuId]
+  );
+  const row = (rows as any[])[0];
+  return row ? Math.max(0, Math.min(BPS_MAX, toInt(row.commission_rate_bps))) : 0;
+}
+
+export async function listCommerceProductCommissions(productKey: string): Promise<{
+  ownerStoreId: number | null;
+  rows: Array<{ skuId: string; commissionRateBps: number }>;
+}> {
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("分销数据库连接不可用");
+  try {
+    const ownerStoreId = await getCommerceProductOwnerStoreId(conn, productKey);
+    if (!ownerStoreId) return { ownerStoreId: null, rows: [] };
+    const [rows] = await conn.execute(
+      `SELECT sku_id, commission_rate_bps FROM commerce_product_commissions
+        WHERE owner_store_id=? AND product_key=? ORDER BY sku_id`,
+      [ownerStoreId, productKey]
+    );
+    return {
+      ownerStoreId,
+      rows: (Array.isArray(rows) ? rows : []).map((row: any) => ({
+        skuId: String(row.sku_id || ""),
+        commissionRateBps: toInt(row.commission_rate_bps),
+      })),
+    };
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+}
+
+export async function setCommerceProductCommission(input: {
+  productKey: string;
+  skuId?: string;
+  commissionRateBps: number;
+  actorUserId: number;
+}): Promise<{ productKey: string; skuId: string; commissionRateBps: number; ownerStoreId: number }> {
+  const productKey = String(input.productKey || "").trim();
+  if (!productKey || productKey.length > 80) throw new TRPCError({ code: "BAD_REQUEST", message: "商品编号无效" });
+  const skuId = String(input.skuId || "").trim().slice(0, 80);
+  const rate = Math.round(Number(input.commissionRateBps));
+  if (!Number.isFinite(rate) || rate < 0 || rate > BPS_MAX) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "佣金比例必须在 0% 到 100% 之间" });
+  }
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("分销数据库连接不可用");
+  try {
+    const ownerStoreId = await getCommerceProductOwnerStoreId(conn, productKey);
+    if (!ownerStoreId) throw new TRPCError({ code: "NOT_FOUND", message: "商品主人店铺不存在" });
+    await conn.execute(
+      `INSERT INTO commerce_product_commissions
+         (owner_store_id, product_key, sku_id, commission_rate_bps, updated_by)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE commission_rate_bps=VALUES(commission_rate_bps), updated_by=VALUES(updated_by), updated_at=NOW()`,
+      [ownerStoreId, productKey, skuId, rate, input.actorUserId]
+    );
+    return { productKey, skuId, commissionRateBps: rate, ownerStoreId };
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+}
+
+async function retailUnitForLine(conn: DbConn, productKey: string, skuId: string, fallback: number): Promise<number> {
+  const [rows] = await conn.execute(
+    `SELECT price_cny FROM commerce_product_skus WHERE product_key=? AND sku_id=? LIMIT 1`,
+    [productKey, skuId]
+  );
+  const price = Number((rows as any[])[0]?.price_cny ?? 0);
+  if (Number.isFinite(price) && price > 0) return roundMoney(price);
+  const product = mibanLimitedProducts.find((item) => item.key === productKey);
+  const sku = product?.skus.find((item) => item.id === skuId);
+  const templatePrice = Number(sku?.priceCny ?? 0);
+  if (Number.isFinite(templatePrice) && templatePrice > 0) return roundMoney(templatePrice);
+  return roundMoney(fallback);
+}
+
+async function buildOrderAllocations(conn: DbConn, order: any): Promise<any[]> {
+  const items = parseItems(order.items_json);
+  if (!items.length) return [];
+  const sellerStoreId = toInt(order.seller_store_id) || await getCommerceStoreIdByKey(conn, String(order.source || ""));
+  if (!sellerStoreId) return [];
+  const ownerCache = new Map<string, number | null>();
+  const lines = new Map<string, any>();
+
+  for (const item of items) {
+    const productKey = String(item?.productKey || "").trim();
+    const skuId = String(item?.skuId || "").trim();
+    if (!productKey) continue;
+    const qty = lineQuantity(item);
+    const customerPaid = lineCustomerPaid(item);
+    const key = `${productKey}:${skuId}`;
+    const current = lines.get(key);
+    if (current) {
+      current.quantity += qty;
+      current.customerPaid = roundMoney(current.customerPaid + customerPaid);
+      continue;
+    }
+    lines.set(key, {
+      productKey,
+      skuId,
+      productName: String(item?.name || productKey).slice(0, 255),
+      quantity: qty,
+      customerPaid,
+      fallbackUnit: lineUnitFallback(item),
+    });
+  }
+
+  const allocations: any[] = [];
+  for (const line of lines.values()) {
+    let ownerStoreId = ownerCache.get(line.productKey);
+    if (ownerStoreId === undefined) {
+      ownerStoreId = await getCommerceProductOwnerStoreId(conn, line.productKey);
+      ownerCache.set(line.productKey, ownerStoreId);
+    }
+    if (!ownerStoreId) continue;
+    const retailUnit = await retailUnitForLine(conn, line.productKey, line.skuId, line.fallbackUnit);
+    const gross = roundMoney(retailUnit * line.quantity);
+    const sameStore = ownerStoreId === sellerStoreId;
+    const rate = sameStore ? 0 : await getCommerceProductCommissionRate(conn, line.productKey, line.skuId, ownerStoreId);
+    const commission = roundMoney(gross * rate / BPS_MAX);
+    const merchantNet = roundMoney(gross - commission);
+    const sellerNet = roundMoney(line.customerPaid - merchantNet);
+    allocations.push({
+      ...line,
+      sellerStoreId,
+      merchantStoreId: ownerStoreId,
+      retailUnit,
+      gross,
+      rate,
+      commission,
+      merchantNet,
+      sellerNet,
+    });
+  }
+  return allocations;
+}
+
+export async function syncCommerceOrderAllocations(conn: DbConn, commerceOrderId: number): Promise<void> {
+  const [orderRows] = await conn.execute(
+    `SELECT id, store_id, seller_store_id, merchant_store_id, source, status, items_json
+       FROM commerce_orders WHERE id=? LIMIT 1 FOR UPDATE`,
+    [commerceOrderId]
+  );
+  const order = (orderRows as any[])[0];
+  if (!order) return;
+  const allocations = await buildOrderAllocations(conn, order);
+  for (const line of allocations) {
+    await conn.execute(
+      `INSERT INTO commerce_order_allocations
+         (commerce_order_id, seller_store_id, merchant_store_id, product_key, sku_id, product_name,
+          quantity, retail_unit_cny, gross_cny, commission_rate_bps, commission_cny, merchant_net_cny,
+          customer_paid_cny, seller_net_cny, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+       ON DUPLICATE KEY UPDATE
+         seller_store_id=VALUES(seller_store_id), merchant_store_id=VALUES(merchant_store_id),
+         product_name=VALUES(product_name), quantity=VALUES(quantity), retail_unit_cny=VALUES(retail_unit_cny),
+         gross_cny=VALUES(gross_cny),
+         commission_rate_bps=IF(status='settled', commission_rate_bps, VALUES(commission_rate_bps)),
+         commission_cny=IF(status='settled', commission_cny, VALUES(commission_cny)),
+         merchant_net_cny=IF(status='settled', merchant_net_cny, VALUES(merchant_net_cny)),
+         customer_paid_cny=IF(status='settled', customer_paid_cny, VALUES(customer_paid_cny)),
+         seller_net_cny=IF(status='settled', seller_net_cny, VALUES(seller_net_cny)),
+         updated_at=NOW()`,
+      [commerceOrderId, line.sellerStoreId, line.merchantStoreId, line.productKey, line.skuId, line.productName,
+        line.quantity, moneyText(line.retailUnit), moneyText(line.gross), line.rate, moneyText(line.commission),
+        moneyText(line.merchantNet), moneyText(line.customerPaid), moneyText(line.sellerNet)]
+    );
+  }
+}
+
+export async function getCommerceOrderAllocations(conn: DbConn, commerceOrderId: number): Promise<any[]> {
+  const [rows] = await conn.execute(
+    `SELECT a.*, ms.store_key AS merchant_store_key, ms.name AS merchant_store_name,
+            ss.store_key AS seller_store_key, ss.name AS seller_store_name
+       FROM commerce_order_allocations a
+       LEFT JOIN commerce_stores ms ON ms.id=a.merchant_store_id
+       LEFT JOIN commerce_stores ss ON ss.id=a.seller_store_id
+      WHERE a.commerce_order_id=? ORDER BY a.id`,
+    [commerceOrderId]
+  );
+  return (Array.isArray(rows) ? rows : []).map((row: any) => ({
+    id: toInt(row.id),
+    productKey: String(row.product_key || ""),
+    skuId: String(row.sku_id || ""),
+    productName: String(row.product_name || ""),
+    quantity: toInt(row.quantity),
+    retailUnitCny: roundMoney(Number(row.retail_unit_cny || 0)),
+    grossCny: roundMoney(Number(row.gross_cny || 0)),
+    commissionRateBps: toInt(row.commission_rate_bps),
+    commissionCny: roundMoney(Number(row.commission_cny || 0)),
+    merchantNetCny: roundMoney(Number(row.merchant_net_cny || 0)),
+    customerPaidCny: roundMoney(Number(row.customer_paid_cny || 0)),
+    sellerNetCny: roundMoney(Number(row.seller_net_cny || 0)),
+    merchantStoreId: toInt(row.merchant_store_id),
+    merchantStoreKey: String(row.merchant_store_key || ""),
+    merchantStoreName: String(row.merchant_store_name || ""),
+    sellerStoreId: toInt(row.seller_store_id),
+    sellerStoreKey: String(row.seller_store_key || ""),
+    sellerStoreName: String(row.seller_store_name || ""),
+    status: String(row.status || ""),
+    settledAt: row.settled_at ? String(row.settled_at) : "",
+    reversedAt: row.reversed_at ? String(row.reversed_at) : "",
+  }));
+}
+
+export async function settleCommerceOrderDistribution(commerceOrderId: number): Promise<{
+  orderId: number;
+  settledLines: number;
+  merchantTotal: number;
+  sellerTotal: number;
+}> {
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new Error("分销结算数据库连接不可用");
+  try {
+    await conn.beginTransaction();
+    const [orderRows] = await conn.execute(
+      `SELECT id, status, seller_store_id, merchant_store_id FROM commerce_orders WHERE id=? LIMIT 1 FOR UPDATE`,
+      [commerceOrderId]
+    );
+    const order = (orderRows as any[])[0];
+    if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+    if (String(order.status) !== "delivered") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "只有已收货订单可以结算" });
+    }
+    await syncCommerceOrderAllocations(conn, commerceOrderId);
+    const [rows] = await conn.execute(
+      `SELECT * FROM commerce_order_allocations WHERE commerce_order_id=? AND status='pending' ORDER BY id FOR UPDATE`,
+      [commerceOrderId]
+    );
+    let merchantTotal = 0;
+    let sellerTotal = 0;
+    let settledLines = 0;
+    for (const line of Array.isArray(rows) ? rows : []) {
+      const lineId = toInt((line as any).id);
+      const merchantStoreId = toInt((line as any).merchant_store_id);
+      const sellerStoreId = toInt((line as any).seller_store_id);
+      const merchantNet = roundMoney(Number((line as any).merchant_net_cny || 0));
+      const sellerNet = roundMoney(Number((line as any).seller_net_cny || 0));
+      if (merchantStoreId && merchantNet > 0) {
+        await creditCommerceStoreAccountInTransaction(conn, {
+          storeId: merchantStoreId,
+          amount: moneyText(merchantNet),
+          requestId: `alloc-m-${commerceOrderId}-${lineId}`,
+          eventType: "order_settlement",
+          commerceOrderId,
+          note: "订单分账：商品款",
+        });
+        merchantTotal = roundMoney(merchantTotal + merchantNet);
+      }
+      if (sellerStoreId && sellerNet > 0) {
+        await creditCommerceStoreAccountInTransaction(conn, {
+          storeId: sellerStoreId,
+          amount: moneyText(sellerNet),
+          requestId: `alloc-s-${commerceOrderId}-${lineId}`,
+          eventType: "commission",
+          commerceOrderId,
+          note: "订单分账：分销佣金",
+        });
+        sellerTotal = roundMoney(sellerTotal + sellerNet);
+      } else if (sellerStoreId && sellerNet < 0) {
+        await debitCommerceStoreAccountInTransaction(conn, {
+          storeId: sellerStoreId,
+          amount: moneyText(Math.abs(sellerNet)),
+          requestId: `alloc-s-${commerceOrderId}-${lineId}`,
+          eventType: "commission_clawback",
+          commerceOrderId,
+          note: "订单分账：分销让利超出佣金",
+        });
+        sellerTotal = roundMoney(sellerTotal + sellerNet);
+      }
+      await conn.execute(
+        `UPDATE commerce_order_allocations SET status='settled', settled_at=NOW(), updated_at=NOW() WHERE id=?`,
+        [lineId]
+      );
+      settledLines += 1;
+    }
+    await conn.commit();
+    return { orderId: commerceOrderId, settledLines, merchantTotal, sellerTotal };
+  } catch (error) {
+    try { await conn.rollback(); } catch {}
+    throw error;
+  } finally {
+    try { await conn.release?.(); } catch {}
+  }
+}
+
+/**
+ * 已结算订单发生取消或售后退款时，按原分账金额整单冲回。
+ * 退款属于必须完成的动作，因此允许店铺账户暂时为负；后续结算或充值会自动抵扣。
+ * 同一个分账行只会冲回一次，重复调用返回 0。
+ */
+export async function reverseCommerceOrderDistribution(
+  commerceOrderId: number,
+  reason = "订单取消或退款"
+): Promise<{
+  orderId: number;
+  reversedLines: number;
+  merchantTotal: number;
+  sellerTotal: number;
+}> {
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new Error("分销结算数据库连接不可用");
+  try {
+    await conn.beginTransaction();
+    const [orderRows] = await conn.execute(
+      `SELECT id, status, seller_store_id, merchant_store_id FROM commerce_orders WHERE id=? LIMIT 1 FOR UPDATE`,
+      [commerceOrderId]
+    );
+    const order = (orderRows as any[])[0];
+    if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+    const [rows] = await conn.execute(
+      `SELECT * FROM commerce_order_allocations WHERE commerce_order_id=? AND status='settled' ORDER BY id FOR UPDATE`,
+      [commerceOrderId]
+    );
+    let merchantTotal = 0;
+    let sellerTotal = 0;
+    let reversedLines = 0;
+    for (const line of Array.isArray(rows) ? rows : []) {
+      const lineId = toInt((line as any).id);
+      const merchantStoreId = toInt((line as any).merchant_store_id);
+      const sellerStoreId = toInt((line as any).seller_store_id);
+      const merchantNet = roundMoney(Number((line as any).merchant_net_cny || 0));
+      const sellerNet = roundMoney(Number((line as any).seller_net_cny || 0));
+      const note = String(reason || "订单取消或退款").slice(0, 200);
+      if (merchantStoreId && merchantNet > 0) {
+        await debitCommerceStoreAccountInTransaction(conn, {
+          storeId: merchantStoreId,
+          amount: moneyText(merchantNet),
+          requestId: `alloc-m-rev-${commerceOrderId}-${lineId}`,
+          eventType: "refund",
+          commerceOrderId,
+          note: `订单分账冲回：商品款 · ${note}`,
+          allowNegative: true,
+        });
+        merchantTotal = roundMoney(merchantTotal - merchantNet);
+      }
+      if (sellerStoreId && sellerNet > 0) {
+        await debitCommerceStoreAccountInTransaction(conn, {
+          storeId: sellerStoreId,
+          amount: moneyText(sellerNet),
+          requestId: `alloc-s-rev-${commerceOrderId}-${lineId}`,
+          eventType: "refund_commission",
+          commerceOrderId,
+          note: `订单分账冲回：分销佣金 · ${note}`,
+          allowNegative: true,
+        });
+        sellerTotal = roundMoney(sellerTotal - sellerNet);
+      } else if (sellerStoreId && sellerNet < 0) {
+        await creditCommerceStoreAccountInTransaction(conn, {
+          storeId: sellerStoreId,
+          amount: moneyText(Math.abs(sellerNet)),
+          requestId: `alloc-s-rev-${commerceOrderId}-${lineId}`,
+          eventType: "refund_commission_clawback",
+          commerceOrderId,
+          note: `订单分账冲回：分销让利扣回 · ${note}`,
+        });
+        sellerTotal = roundMoney(sellerTotal - sellerNet);
+      }
+      await conn.execute(
+        `UPDATE commerce_order_allocations SET status='reversed', reversed_at=NOW(), updated_at=NOW() WHERE id=?`,
+        [lineId]
+      );
+      reversedLines += 1;
+    }
+    await conn.commit();
+    return { orderId: commerceOrderId, reversedLines, merchantTotal, sellerTotal };
+  } catch (error) {
+    try { await conn.rollback(); } catch {}
+    throw error;
+  } finally {
+    try { await conn.release?.(); } catch {}
+  }
+}
+
+/** 业务订单完成后自动尝试结算；结算失败只记录日志，不阻断发货或收货。 */
+export async function settleCommerceDistributionForSource(
+  source: "miban" | "wangka",
+  sourceOrderId: number
+): Promise<{ orderId: number; settledLines: number; merchantTotal: number; sellerTotal: number } | null> {
+  if (!Number.isSafeInteger(sourceOrderId) || sourceOrderId <= 0) return null;
+  const conn = await getDbConnection();
+  if (!conn) return null;
+  let commerceOrderId = 0;
+  try {
+    const [rows] = await conn.execute(
+      `SELECT id FROM commerce_orders WHERE source=? AND source_order_id=? LIMIT 1`,
+      [source, sourceOrderId]
+    );
+    commerceOrderId = toInt((rows as any[])[0]?.id);
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+  if (!commerceOrderId) return null;
+  try {
+    return await settleCommerceOrderDistribution(commerceOrderId);
+  } catch (error: any) {
+    console.warn("[CommerceDistribution] auto settle failed:", source, sourceOrderId, error?.message || error);
+    return null;
+  }
+}
+
+export async function reconcileCommerceStoreDistribution(storeId: number, limit = 20): Promise<{
+  settledOrders: number;
+  failedOrders: number;
+  merchantTotal: number;
+  sellerTotal: number;
+}> {
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("分销结算数据库连接不可用");
+  let orderIds: number[] = [];
+  try {
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit) || 20));
+    const [rows] = await conn.execute(
+      `SELECT co.id FROM commerce_orders co
+        WHERE co.status='delivered' AND co.items_json IS NOT NULL
+          AND (
+            co.merchant_store_id=? OR co.seller_store_id=?
+            OR EXISTS (SELECT 1 FROM commerce_order_allocations a WHERE a.commerce_order_id=co.id AND (a.merchant_store_id=? OR a.seller_store_id=?))
+          )
+          AND (
+            NOT EXISTS (SELECT 1 FROM commerce_order_allocations a WHERE a.commerce_order_id=co.id)
+            OR EXISTS (SELECT 1 FROM commerce_order_allocations a WHERE a.commerce_order_id=co.id AND a.status='pending')
+          )
+        ORDER BY co.id ASC LIMIT ${safeLimit}`,
+      [storeId, storeId, storeId, storeId]
+    );
+    orderIds = (Array.isArray(rows) ? rows : []).map((row: any) => toInt(row.id)).filter((id) => id > 0);
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+
+  let settledOrders = 0;
+  let failedOrders = 0;
+  let merchantTotal = 0;
+  let sellerTotal = 0;
+  for (const orderId of orderIds) {
+    try {
+      const result = await settleCommerceOrderDistribution(orderId);
+      settledOrders += 1;
+      merchantTotal = roundMoney(merchantTotal + result.merchantTotal);
+      sellerTotal = roundMoney(sellerTotal + result.sellerTotal);
+    } catch (error: any) {
+      failedOrders += 1;
+      console.warn("[CommerceDistribution] settle failed:", orderId, error?.message || error);
+    }
+  }
+  return { settledOrders, failedOrders, merchantTotal, sellerTotal };
+}

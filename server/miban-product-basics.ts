@@ -25,6 +25,7 @@ export type ProductBasicsDependencies = {
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const json = <T>(value: unknown): T => typeof value === "string" ? JSON.parse(value) : value as T;
 const missingTable = (e: any) => (e?.code ?? e?.cause?.code) === "ER_NO_SUCH_TABLE";
+const priceOverlayUnavailable = (e: any) => ["ER_NO_SUCH_TABLE", "ER_UNKNOWN_TABLE"].includes(e?.code ?? e?.cause?.code);
 const conflict = (): never => { throw new TRPCError({ code: "CONFLICT", message: "商品基础资料已变更，请刷新后重新编辑或核对报价" }); };
 function admin(actor: ProductBasicsActor): void {
   if (!actor || actor.role !== "super_admin" || !Number.isSafeInteger(actor.id) || actor.id <= 0)
@@ -101,10 +102,65 @@ function resolveRows(found: any[]): LimitedProduct[] {
     return resolveMibanProductBasics(base, validated, version);
   });
 }
+
+/**
+ * 旺咔商品主档是旺咔品牌商品的唯一价格来源。米伴限时目录只覆盖展示资料，
+ * 价格必须在读取时叠加 commerce_product_skus，避免两套价格长期漂移。
+ * 旧库尚未建旺咔商品表时保持模板价，不影响其他品牌的米伴商品。
+ */
+export async function applyWangkaSkuPrices(
+  db: ProductBasicsSqlExecutor,
+  products: LimitedProduct[]
+): Promise<LimitedProduct[]> {
+  const wangkaKeys = products
+    .filter(product => product.brand === "旺咔")
+    .map(product => product.key);
+  if (!wangkaKeys.length) return products;
+
+  let found: any[];
+  try {
+    found = await rows(
+      db,
+      `SELECT s.product_key, s.sku_id, s.price_cny
+       FROM commerce_product_skus s
+       JOIN commerce_product_master m ON m.product_key = s.product_key
+       WHERE m.brand_store_key = 'wangka'
+         AND s.product_key IN (${wangkaKeys.map(() => "?").join(",")})`,
+      wangkaKeys
+    );
+  } catch (error) {
+    if (priceOverlayUnavailable(error)) return products;
+    throw error;
+  }
+
+  const prices = new Map(
+    found.map(row => [
+      `${String(row.product_key)}:${String(row.sku_id)}`,
+      Number(row.price_cny),
+    ])
+  );
+  if (!prices.size) return products;
+
+  return products.map(product => {
+    if (product.brand !== "旺咔") return product;
+    let changed = false;
+    const skus = product.skus.map(sku => {
+      const price = prices.get(`${product.key}:${sku.id}`);
+      if (!Number.isFinite(price) || price <= 0 || price === sku.priceCny) return sku;
+      changed = true;
+      return { ...sku, priceCny: price };
+    });
+    return changed ? { ...product, skus } : product;
+  });
+}
+
 /** Internal current-authorized review only: same raw canonical rows, not a second catalog.
  * Pending new SKUs must remain visible to the independent reviewer who can approve them. */
 export async function getMibanProductBasicsReviewCatalogInTransaction(db: ProductBasicsSqlExecutor): Promise<LimitedProduct[]> {
-  return resolveRows(await readOverrideRows(db, true));
+  const resolved = resolveRows(await readOverrideRows(db, true));
+  // 审核人看到的也应是旺咔主档生效价，而不是米伴静态模板价。
+  if (process.env.VITEST) return resolved;
+  return applyWangkaSkuPrices(db, resolved);
 }
 /** No DDL/seed, no stock queries: all consumers share this source, then apply stock operations separately. */
 export async function getResolvedMibanLimitedProducts(executor?: ProductBasicsSqlExecutor, locking = false): Promise<LimitedProduct[]> {
@@ -112,7 +168,10 @@ export async function getResolvedMibanLimitedProducts(executor?: ProductBasicsSq
     if (locking) throw new Error("锁定商品基础资料须传入既有事务执行器");
     return readConnection(db => getResolvedMibanLimitedProducts(db));
   }
-  return applyD15SkuPublicationGate(executor, resolveRows(await readOverrideRows(executor, locking)), locking);
+  const resolved = await applyD15SkuPublicationGate(executor, resolveRows(await readOverrideRows(executor, locking)), locking);
+  // 单元测试使用离线 fake SQL，不连接旺咔商品主档；生产与开发始终读取实时价格。
+  if (process.env.VITEST) return resolved;
+  return applyWangkaSkuPrices(executor, resolved);
 }
 export async function getResolvedMibanLimitedProduct(key: string, executor?: ProductBasicsSqlExecutor, locking = false): Promise<LimitedProduct | undefined> {
   return (await getResolvedMibanLimitedProducts(executor, locking)).find(p => p.key === key);
@@ -138,6 +197,41 @@ function businessSnapshot(record: ProductBasicsAdminRecord) {
   const { baseProduct: _baseProduct, ...snapshot } = record;
   return snapshot;
 }
+
+/** 旺咔商品的售价只有一个来源：commerce_product_skus。米伴侧改价时直接写回
+ * 旺咔主表，不把价格另存到 miban_product_basics，避免两套价格再次漂移。
+ * current 必须是叠加旺咔主档后的当前生效目录，CAS 旧价可防止并发覆盖。 */
+export async function syncWangkaSkuPrices(
+  db: ProductBasicsSqlExecutor,
+  base: LimitedProduct,
+  current: LimitedProduct,
+  skus: ProductBasicsOverride["skus"],
+): Promise<void> {
+  if (base.brand !== "旺咔" || !skus?.length) return;
+  for (const sku of skus) {
+    const original = current.skus.find(item => item.id === sku.id);
+    if (!original) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "旺咔商品新增规格请在旺咔后台操作" });
+    }
+    if (sku.priceCny === original.priceCny) continue;
+    let updated: any;
+    try {
+      [updated] = await db.execute(
+        "UPDATE commerce_product_skus SET price_cny=? WHERE product_key=? AND sku_id=? AND price_cny=?",
+        [sku.priceCny, base.key, sku.id, original.priceCny],
+      );
+    } catch (error) {
+      if (missingTable(error)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "旺咔商品主档不可用，无法同步售价" });
+      }
+      throw error;
+    }
+    if (Number(updated?.affectedRows) !== 1) {
+      throw new TRPCError({ code: "CONFLICT", message: "旺咔商品价格已被其他操作更新，请刷新后重试" });
+    }
+  }
+}
+
 /** Dedicated non-money transaction. Actor-scoped UUID requests, store isolation and version check are atomic. */
 export async function saveMibanProductBasics(actor: ProductBasicsActor, raw: ProductBasicsSaveInput, dependencies: ProductBasicsDependencies = {}): Promise<ProductBasicsAdminRecord> {
   if (!actor || !Number.isSafeInteger(actor.id) || actor.id <= 0)
@@ -215,7 +309,11 @@ export async function saveMibanProductBasicsInTransaction(
     }
     const catalog = resolveRows(found);
     const current = catalog.find(p => p.key === base.key)!;
-    const before = toProductBasicsAdminRecord(base, current);
+    // 旺咔商品在米伴侧显示的是旺咔主档价格；保存前后都用生效价，避免审计和响应回退到模板价。
+    const effectiveCurrent = base.brand === "旺咔" && !process.env.VITEST
+      ? (await applyWangkaSkuPrices(db, [current]))[0]
+      : current;
+    const before = toProductBasicsAdminRecord(base, effectiveCurrent);
     try {
       assertD15PhysicalSkuIdentity(before, input.patch);
       if (!options.approvedCritical) assertD15DirectInformation(before, input.patch);
@@ -225,11 +323,19 @@ export async function saveMibanProductBasicsInTransaction(
     let overlay: ProductBasicsOverride;
     try {
       overlay = validateMibanProductBasicsPatch(base, current, input.patch, catalog);
+      await syncWangkaSkuPrices(db, base, effectiveCurrent, overlay.skus ?? current.skus);
       overlay.skus = prepareD19PhysicalQuotaSave(current.skus, overlay.skus ?? current.skus, currentActor, input.physicalQuotaReviews);
       assertD19UniqueAllocationKeys(catalog.map(product => product.key === base.key ? { key: base.key, skus: overlay.skus! } : product));
     }
-    catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "基础资料校验失败", cause: error }); }
-    const after = { ...toProductBasicsAdminRecord(base, resolveMibanProductBasics(base, overlay, before.version + 1)), canReviewPhysicalQuota: currentActor.role === "super_admin" };
+    catch (error) {
+      if (error instanceof TRPCError) throw error;
+      throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "基础资料校验失败", cause: error });
+    }
+    const resolvedAfter = resolveMibanProductBasics(base, overlay, before.version + 1);
+    const effectiveAfter = base.brand === "旺咔" && !process.env.VITEST
+      ? (await applyWangkaSkuPrices(db, [resolvedAfter]))[0]
+      : resolvedAfter;
+    const after = { ...toProductBasicsAdminRecord(base, effectiveAfter), canReviewPhysicalQuota: currentActor.role === "super_admin" };
     if (before.version === 0) {
       await db.execute("INSERT INTO miban_product_basics (storefront,product_key,version,override_json,operator_id) VALUES (?,?,?,?,?)", [STORE, base.key, after.version, JSON.stringify(overlay), actor.id]);
     } else {

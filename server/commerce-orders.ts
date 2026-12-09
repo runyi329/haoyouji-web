@@ -81,6 +81,8 @@ const COMMERCE_TABLES = [
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     global_order_no VARCHAR(48) NOT NULL,
     store_id INT NOT NULL,
+    seller_store_id INT NULL,
+    merchant_store_id INT NULL,
     source VARCHAR(16) NOT NULL,
     source_order_id INT NOT NULL,
     user_id INT NOT NULL,
@@ -212,6 +214,16 @@ function isMissingTableError(error: any): boolean {
   return error?.code === "ER_NO_SUCH_TABLE" || /doesn't exist|does not exist/i.test(String(error?.message || ""));
 }
 
+async function ensureCommerceOrderColumn(conn: DbConn, column: string, definition: string): Promise<void> {
+  const [rows] = await conn.execute(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='commerce_orders' AND COLUMN_NAME=? LIMIT 1`,
+    [column]
+  );
+  if ((rows as any[])[0]) return;
+  await conn.execute(`ALTER TABLE commerce_orders ADD COLUMN ${column} ${definition}`);
+}
+
 function normalizeStatus(source: CommerceSource, status: string): string {
   return source === "miban"
     ? MIBAN_NORMALIZED_STATUS[status] || "pending"
@@ -269,6 +281,8 @@ async function ensureTrigger(conn: DbConn, sql: string): Promise<void> {
 
 async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
   for (const ddl of COMMERCE_TABLES) await conn.execute(ddl);
+  await ensureCommerceOrderColumn(conn, "seller_store_id", "INT NULL AFTER store_id");
+  await ensureCommerceOrderColumn(conn, "merchant_store_id", "INT NULL AFTER seller_store_id");
   for (const store of STORE_SEEDS) {
     await conn.execute(
       `INSERT INTO commerce_stores (store_key, name, order_prefix, sort_order)
@@ -277,6 +291,12 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
       [store.key, store.name, store.prefix, store.sortOrder]
     );
   }
+  await conn.execute(
+    `UPDATE commerce_orders co JOIN commerce_stores s ON s.store_key=co.source
+        SET co.seller_store_id=COALESCE(co.seller_store_id, s.id),
+            co.merchant_store_id=COALESCE(co.merchant_store_id, co.store_id)
+      WHERE co.seller_store_id IS NULL OR co.merchant_store_id IS NULL`
+  );
   try {
     await conn.execute(
       `INSERT IGNORE INTO commerce_store_members (store_id, user_id, role, active)
@@ -312,15 +332,15 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
   } catch (error: any) {
     if (!isMissingTableError(error)) console.warn("[Commerce] store listings seed skipped:", error?.message || error);
   }
-  await conn.query("DROP TRIGGER IF EXISTS commerce_miban_orders_ai_v1");
-  await ensureTrigger(conn, `CREATE TRIGGER commerce_miban_orders_ai_v2 AFTER INSERT ON miban_orders
+  await conn.query("DROP TRIGGER IF EXISTS commerce_miban_orders_ai_v2");
+  await ensureTrigger(conn, `CREATE TRIGGER commerce_miban_orders_ai_v3 AFTER INSERT ON miban_orders
     FOR EACH ROW
     INSERT INTO commerce_orders
-      (global_order_no, store_id, source, source_order_id, user_id, status, source_status, total_cny, item_count,
+      (global_order_no, store_id, seller_store_id, merchant_store_id, source, source_order_id, user_id, status, source_status, total_cny, item_count,
        items_json, wallet_payments_json, receiver_name, receiver_phone, receiver_address, tracking_no, tracking_company,
        wallet_deduct_cny, wallet_deduct_usdt, legacy_order_no, buyer_note, admin_note, paid_at, shipped_at, completed_at, cancelled_at, created_at)
     SELECT CONCAT(s.order_prefix, '-', DATE_FORMAT(NOW(), '%Y%m%d'), '-', UPPER(SUBSTRING(REPLACE(UUID(), '-', ''), 1, 8))),
-      s.id, 'miban', NEW.id, NEW.userId,
+      s.id, (SELECT id FROM commerce_stores WHERE store_key='miban' LIMIT 1), s.id, 'miban', NEW.id, NEW.userId,
       CASE NEW.status
         WHEN 'pending' THEN 'pending' WHEN 'confirmed' THEN 'confirmed' WHEN 'packing' THEN 'packing'
         WHEN 'shipped' THEN 'shipped' WHEN 'delivered' THEN 'delivered' WHEN 'cancelled' THEN 'cancelled'
@@ -340,22 +360,23 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
         OR EXISTS (SELECT 1 FROM miban_supplier_order_scope sc WHERE sc.order_id=NEW.id AND sc.series_key='wangka')
       THEN 'wangka' ELSE 'miban' END
     ON DUPLICATE KEY UPDATE
-      store_id=VALUES(store_id), status=VALUES(status), source_status=VALUES(source_status), total_cny=VALUES(total_cny),
+      store_id=VALUES(store_id), seller_store_id=VALUES(seller_store_id), merchant_store_id=VALUES(merchant_store_id),
+      status=VALUES(status), source_status=VALUES(source_status), total_cny=VALUES(total_cny),
       item_count=VALUES(item_count), items_json=VALUES(items_json), receiver_name=VALUES(receiver_name),
       receiver_phone=VALUES(receiver_phone), receiver_address=VALUES(receiver_address), tracking_no=VALUES(tracking_no),
       tracking_company=VALUES(tracking_company), wallet_deduct_cny=VALUES(wallet_deduct_cny),
       wallet_deduct_usdt=VALUES(wallet_deduct_usdt), legacy_order_no=VALUES(legacy_order_no), buyer_note=VALUES(buyer_note),
       admin_note=VALUES(admin_note), paid_at=VALUES(paid_at), shipped_at=VALUES(shipped_at), completed_at=VALUES(completed_at),
       cancelled_at=VALUES(cancelled_at), updated_at=NOW()`);
-  await conn.query("DROP TRIGGER IF EXISTS commerce_wangka_orders_ai_v1");
-  await ensureTrigger(conn, `CREATE TRIGGER commerce_wangka_orders_ai_v2 AFTER INSERT ON wangka_orders
+  await conn.query("DROP TRIGGER IF EXISTS commerce_wangka_orders_ai_v2");
+  await ensureTrigger(conn, `CREATE TRIGGER commerce_wangka_orders_ai_v3 AFTER INSERT ON wangka_orders
     FOR EACH ROW
     INSERT INTO commerce_orders
-      (global_order_no, store_id, source, source_order_id, user_id, status, source_status, total_cny, item_count,
+      (global_order_no, store_id, seller_store_id, merchant_store_id, source, source_order_id, user_id, status, source_status, total_cny, item_count,
        items_json, wallet_payments_json, receiver_name, receiver_phone, receiver_address, tracking_no, tracking_company,
        wallet_deduct_cny, wallet_deduct_usdt, legacy_order_no, buyer_note, admin_note, paid_at, shipped_at, completed_at, cancelled_at, created_at)
     SELECT CONCAT(s.order_prefix, '-', DATE_FORMAT(NOW(), '%Y%m%d'), '-', UPPER(SUBSTRING(REPLACE(UUID(), '-', ''), 1, 8))),
-      s.id, 'wangka', NEW.id, NEW.user_id,
+      s.id, s.id, s.id, 'wangka', NEW.id, NEW.user_id,
       CASE NEW.status
         WHEN 'pending_payment' THEN 'pending' WHEN 'proof_submitted' THEN 'confirmed' WHEN 'paid' THEN 'confirmed'
         WHEN 'refund_requested' THEN 'confirmed'
@@ -371,7 +392,8 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
     FROM commerce_stores s
     WHERE s.store_key='wangka'
     ON DUPLICATE KEY UPDATE
-      store_id=VALUES(store_id), status=VALUES(status), source_status=VALUES(source_status), total_cny=VALUES(total_cny),
+      store_id=VALUES(store_id), seller_store_id=VALUES(seller_store_id), merchant_store_id=VALUES(merchant_store_id),
+      status=VALUES(status), source_status=VALUES(source_status), total_cny=VALUES(total_cny),
       receiver_name=VALUES(receiver_name), receiver_phone=VALUES(receiver_phone), receiver_address=VALUES(receiver_address),
       tracking_no=VALUES(tracking_no), legacy_order_no=VALUES(legacy_order_no), buyer_note=VALUES(buyer_note),
       paid_at=VALUES(paid_at), shipped_at=VALUES(shipped_at), completed_at=VALUES(completed_at),
@@ -1047,6 +1069,12 @@ export async function backfillCommerceOrders(connection?: DbConn): Promise<{ mib
         (store_id, commerce_order_id, gross_cny, platform_fee_cny, store_net_cny, status)
        SELECT store_id, id, total_cny, 0, total_cny, 'pending'
        FROM commerce_orders WHERE status='delivered'`
+    );
+    await conn.execute(
+      `UPDATE commerce_orders co JOIN commerce_stores s ON s.store_key=co.source
+          SET co.seller_store_id=COALESCE(co.seller_store_id, s.id),
+              co.merchant_store_id=COALESCE(co.merchant_store_id, co.store_id)
+        WHERE co.seller_store_id IS NULL OR co.merchant_store_id IS NULL`
     );
     return { miban, wangka };
   } finally {

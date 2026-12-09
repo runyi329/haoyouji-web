@@ -11,6 +11,20 @@ import {
   commerceLegacyUrl,
   ensureCommerceOrderInfrastructure,
 } from "./commerce-orders";
+import {
+  ensureCommerceStoreAccountInfrastructure,
+  getCommerceStoreAccount,
+  getCommerceStoreAccountAccess,
+  setCommerceStoreOwner,
+  withdrawCommerceStoreAccount,
+} from "./commerce-store-accounts";
+import {
+  ensureCommerceDistributionInfrastructure,
+  getCommerceOrderAllocations,
+  listCommerceProductCommissions,
+  reconcileCommerceStoreDistribution,
+  setCommerceProductCommission,
+} from "./commerce-distribution";
 
 type DbConn = any;
 
@@ -34,10 +48,15 @@ async function allowedStoreIds(user: any): Promise<number[] | null> {
   if (!conn) return [];
   try {
     const [rows] = await conn.execute(
-      `SELECT store_id FROM commerce_store_members WHERE user_id=? AND active=1`,
+      `SELECT m.store_id, s.store_key
+         FROM commerce_store_members m
+         JOIN commerce_stores s ON s.id=m.store_id
+        WHERE m.user_id=? AND m.active=1`,
       [userId]
     );
-    return (Array.isArray(rows) ? rows : []).map((row: any) => toInt(row.store_id)).filter((id) => id > 0);
+    const memberships = Array.isArray(rows) ? rows : [];
+    if (memberships.some((row: any) => String(row.store_key || "") === "miban")) return null;
+    return memberships.map((row: any) => toInt(row.store_id)).filter((id) => id > 0);
   } finally {
     try { await conn.end(); } catch {}
   }
@@ -72,8 +91,17 @@ function buildWhere(input: {
   if (input.storeIds) {
     if (!input.storeIds.length) clauses.push("1=0");
     else {
-      clauses.push(`co.store_id IN (${input.storeIds.map(() => "?").join(",")})`);
-      params.push(...input.storeIds);
+      const placeholders = input.storeIds.map(() => "?").join(",");
+      clauses.push(`(
+        co.seller_store_id IN (${placeholders})
+        OR co.merchant_store_id IN (${placeholders})
+        OR EXISTS (
+          SELECT 1 FROM commerce_order_allocations a
+           WHERE a.commerce_order_id=co.id
+             AND (a.merchant_store_id IN (${placeholders}) OR a.seller_store_id IN (${placeholders}))
+        )
+      )`);
+      params.push(...input.storeIds, ...input.storeIds, ...input.storeIds, ...input.storeIds);
     }
   }
   return { sql: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params };
@@ -84,6 +112,7 @@ const commerceAdminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
   const userId = toInt(user?.id);
   if (!userId) throw new TRPCError({ code: "UNAUTHORIZED", message: "请先登录" });
   await ensureCommerceOrderInfrastructure();
+  await ensureCommerceDistributionInfrastructure();
   if (String(user?.role || "") === "super_admin") return next();
   const conn = await getDbConnection();
   if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "统一订单权限暂不可核验" });
@@ -210,11 +239,16 @@ export const commerceRouter = router({
         const offset = (page - 1) * pageSize;
         const [rows] = await conn.execute(
           `SELECT co.*, cs.store_key, cs.name AS store_name, cs.order_prefix,
+                  ss.store_key AS seller_store_key, ss.name AS seller_store_name,
+                  ms.store_key AS merchant_store_key, ms.name AS merchant_store_name,
                   DATE_FORMAT(co.created_at,'%Y-%m-%d %H:%i:%s') AS created_at_text,
                   DATE_FORMAT(co.paid_at,'%Y-%m-%d %H:%i:%s') AS paid_at_text,
                   DATE_FORMAT(co.shipped_at,'%Y-%m-%d %H:%i:%s') AS shipped_at_text,
                   DATE_FORMAT(co.completed_at,'%Y-%m-%d %H:%i:%s') AS completed_at_text
-           FROM commerce_orders co JOIN commerce_stores cs ON cs.id=co.store_id
+           FROM commerce_orders co
+           JOIN commerce_stores cs ON cs.id=co.store_id
+           LEFT JOIN commerce_stores ss ON ss.id=co.seller_store_id
+           LEFT JOIN commerce_stores ms ON ms.id=co.merchant_store_id
            ${where.sql}
            ORDER BY co.created_at DESC, co.id DESC
            LIMIT ${pageSize} OFFSET ${offset}`,
@@ -226,6 +260,10 @@ export const commerceRouter = router({
           storeKey: String(row.store_key || ""),
           storeName: String(row.store_name || ""),
           orderPrefix: String(row.order_prefix || ""),
+          sellerStoreKey: String(row.seller_store_key || ""),
+          sellerStoreName: String(row.seller_store_name || ""),
+          merchantStoreKey: String(row.merchant_store_key || ""),
+          merchantStoreName: String(row.merchant_store_name || ""),
           source: String(row.source || ""),
           sourceOrderId: toInt(row.source_order_id),
           legacyOrderNo: String(row.legacy_order_no || ""),
@@ -294,17 +332,32 @@ export const commerceRouter = router({
       try {
         const [rows] = await conn.execute(
           `SELECT co.*, cs.store_key, cs.name AS store_name,
+                  ss.store_key AS seller_store_key, ss.name AS seller_store_name,
+                  ms.store_key AS merchant_store_key, ms.name AS merchant_store_name,
                   DATE_FORMAT(co.created_at,'%Y-%m-%d %H:%i:%s') AS created_at_text,
                   DATE_FORMAT(co.paid_at,'%Y-%m-%d %H:%i:%s') AS paid_at_text,
                   DATE_FORMAT(co.shipped_at,'%Y-%m-%d %H:%i:%s') AS shipped_at_text,
                   DATE_FORMAT(co.completed_at,'%Y-%m-%d %H:%i:%s') AS completed_at_text
-           FROM commerce_orders co JOIN commerce_stores cs ON cs.id=co.store_id
-           WHERE co.id=? ${storeIds ? `AND co.store_id IN (${storeIds.map(() => "?").join(",") || "0"})` : ""}
+           FROM commerce_orders co
+           JOIN commerce_stores cs ON cs.id=co.store_id
+           LEFT JOIN commerce_stores ss ON ss.id=co.seller_store_id
+           LEFT JOIN commerce_stores ms ON ms.id=co.merchant_store_id
+           WHERE co.id=? ${storeIds ? `AND (
+             co.seller_store_id IN (${storeIds.map(() => "?").join(",") || "0"})
+             OR co.merchant_store_id IN (${storeIds.map(() => "?").join(",") || "0"})
+             OR EXISTS (
+               SELECT 1 FROM commerce_order_allocations a
+                WHERE a.commerce_order_id=co.id
+                  AND (a.merchant_store_id IN (${storeIds.map(() => "?").join(",") || "0"})
+                       OR a.seller_store_id IN (${storeIds.map(() => "?").join(",") || "0"}))
+             )
+           )` : ""}
            LIMIT 1`,
-          [input.id, ...(storeIds || [])]
+          [input.id, ...(storeIds || []), ...(storeIds || []), ...(storeIds || []), ...(storeIds || [])]
         );
         const row = (rows as any[])[0];
         if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在或无权查看" });
+        const allocations = await getCommerceOrderAllocations(conn, input.id);
         const [eventRows] = await conn.execute(
           `SELECT id, event_type, from_status, to_status, actor_user_id, payload_json,
                   DATE_FORMAT(created_at,'%Y-%m-%d %H:%i:%s') AS created_at_text
@@ -329,6 +382,10 @@ export const commerceRouter = router({
             globalOrderNo: String(row.global_order_no || ""),
             storeKey: String(row.store_key || ""),
             storeName: String(row.store_name || ""),
+            sellerStoreKey: String(row.seller_store_key || ""),
+            sellerStoreName: String(row.seller_store_name || ""),
+            merchantStoreKey: String(row.merchant_store_key || ""),
+            merchantStoreName: String(row.merchant_store_name || ""),
             source: String(row.source || ""),
             sourceOrderId: toInt(row.source_order_id),
             legacyOrderNo: String(row.legacy_order_no || ""),
@@ -353,6 +410,7 @@ export const commerceRouter = router({
             completedAt: String(row.completed_at_text || ""),
             legacyUrl: commerceLegacyUrl(String(row.source || ""), toInt(row.source_order_id)),
           },
+          allocations,
           events: (Array.isArray(eventRows) ? eventRows : []).map((event: any) => ({
             id: toInt(event.id),
             eventType: String(event.event_type || ""),
@@ -385,6 +443,125 @@ export const commerceRouter = router({
       } finally {
         try { await conn.end(); } catch {}
       }
+    }),
+
+  storeAccount: commerceAdminProcedure
+    .input(z.object({
+      storeId: z.number().int().positive(),
+      limit: z.number().int().min(1).max(100).optional().default(50),
+      settleDelivered: z.boolean().optional().default(false),
+    }))
+    .query(async ({ ctx, input }) => {
+      await ensureCommerceStoreAccountInfrastructure();
+      const conn = await getDbConnection();
+      if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "店铺账户数据库连接失败" });
+      try {
+        const access = await getCommerceStoreAccountAccess(conn, input.storeId, toInt((ctx.user as any)?.id));
+        if (!access) throw new TRPCError({ code: "NOT_FOUND", message: "店铺不存在" });
+        const isSuperAdmin = String((ctx.user as any)?.role || "") === "super_admin";
+        if (!isSuperAdmin && !access.isMember) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "当前账号不是该店铺成员" });
+        }
+        const settlement = input.settleDelivered
+          ? await reconcileCommerceStoreDistribution(input.storeId)
+          : null;
+        const summary = await getCommerceStoreAccount(input.storeId, input.limit);
+        return {
+          ...summary,
+          settlement,
+          access: {
+            isOwner: access.isOwner,
+            isMember: access.isMember,
+            isSuperAdmin,
+            canWithdraw: access.isOwner,
+          },
+        };
+      } finally {
+        try { await conn.end(); } catch {}
+      }
+    }),
+
+  reconcileDistribution: commerceAdminProcedure
+    .input(z.object({ storeId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = toInt((ctx.user as any)?.id);
+      const isSuperAdmin = String((ctx.user as any)?.role || "") === "super_admin";
+      if (!isSuperAdmin) {
+        const conn = await getDbConnection();
+        if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "结算权限暂不可核验" });
+        try {
+          const access = await getCommerceStoreAccountAccess(conn, input.storeId, userId);
+          if (!access?.isMember) throw new TRPCError({ code: "FORBIDDEN", message: "当前账号不是该店铺成员" });
+        } finally {
+          try { await conn.end(); } catch {}
+        }
+      }
+      return reconcileCommerceStoreDistribution(input.storeId);
+    }),
+
+  withdrawStoreAccount: commerceAdminProcedure
+    .input(z.object({
+      storeId: z.number().int().positive(),
+      amount: z.string().trim().min(1).max(20),
+      requestId: z.string().uuid(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      return withdrawCommerceStoreAccount({
+        storeId: input.storeId,
+        actorUserId: toInt((ctx.user as any)?.id),
+        amount: input.amount,
+        requestId: input.requestId,
+      });
+    }),
+
+  setStoreOwner: commerceAdminProcedure
+    .input(z.object({
+      storeId: z.number().int().positive(),
+      ownerUserId: z.number().int().positive().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (String((ctx.user as any)?.role || "") !== "super_admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "仅平台超级管理员可设置店长" });
+      }
+      return setCommerceStoreOwner({
+        storeId: input.storeId,
+        ownerUserId: input.ownerUserId ?? toInt((ctx.user as any)?.id),
+      });
+    }),
+
+  productCommission: commerceAdminProcedure
+    .input(z.object({ productKey: z.string().trim().min(1).max(80) }))
+    .query(async ({ input }) => {
+      return listCommerceProductCommissions(input.productKey);
+    }),
+
+  setProductCommission: commerceAdminProcedure
+    .input(z.object({
+      productKey: z.string().trim().min(1).max(80),
+      skuId: z.string().trim().max(80).optional().default(""),
+      commissionRateBps: z.number().int().min(0).max(10000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = toInt((ctx.user as any)?.id);
+      const isSuperAdmin = String((ctx.user as any)?.role || "") === "super_admin";
+      const current = await listCommerceProductCommissions(input.productKey);
+      if (!current.ownerStoreId) throw new TRPCError({ code: "NOT_FOUND", message: "商品主人店铺不存在" });
+      if (!isSuperAdmin) {
+        const conn = await getDbConnection();
+        if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "佣金权限暂不可核验" });
+        try {
+          const access = await getCommerceStoreAccountAccess(conn, current.ownerStoreId, userId);
+          if (!access?.isMember) throw new TRPCError({ code: "FORBIDDEN", message: "只有商品主人店铺的管理员可以设置佣金" });
+        } finally {
+          try { await conn.end(); } catch {}
+        }
+      }
+      return setCommerceProductCommission({
+        productKey: input.productKey,
+        skuId: input.skuId,
+        commissionRateBps: input.commissionRateBps,
+        actorUserId: userId,
+      });
     }),
 
   backfill: commerceAdminProcedure.mutation(async ({ ctx }) => {
