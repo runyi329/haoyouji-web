@@ -471,14 +471,10 @@ async function ensureWangkaSchema(): Promise<void> {
         `INSERT IGNORE INTO wangka_settings (setting_key, setting_value) VALUES (?, ?)`,
         ["service_contact", "客服微信：wangka-pet（添加时请备注旺咔订单号）"]
       );
+      // 清理早期开发阶段写入的系统默认码；它不是厂家条形码，不能计入“已绑定”。
       await conn.execute(
-        `INSERT IGNORE INTO wangka_barcodes (code, product_key, sku_id, note) VALUES (?, ?, ?, ?)`,
-        [
-          "WANGKA|wangka-granatapet-surf-turf|surf-turf-beef-seafood-200g",
-          "wangka-granatapet-surf-turf",
-          "surf-turf-beef-seafood-200g",
-          "旺咔商品码（系统默认）",
-        ]
+        `DELETE FROM wangka_barcodes WHERE code=? AND note=?`,
+        ["WANGKA|wangka-granatapet-surf-turf|surf-turf-beef-seafood-200g", "旺咔商品码（系统默认）"]
       );
       await ensureWangkaProductSchema(conn);
     })().catch((error) => {
@@ -2796,6 +2792,12 @@ export const wangkaRouter = router({
         })
       )
       .mutation(async ({ input }) => {
+        if (input.code.startsWith("WANGKA|")) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "这是系统商品二维码，不是厂家条形码；请扫描商品包装上的条形码",
+          });
+        }
         const products = await readCatalog(conn);
         const product = findProduct(products, input.productKey);
         const sku = product ? findSku(product, input.skuId) : undefined;

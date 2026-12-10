@@ -40,6 +40,7 @@ import { trpc } from "@/lib/trpc";
 import { Button, EmptyState, Field, inputStyle, Loading, PageShell, TopBar } from "./WangkaUi";
 import { formatDate, money, ORDER_STATUS_META, WK, WK_BRAND_LOGO, wkPath } from "./wangka-theme";
 import { WangkaScanner } from "./WangkaScanner";
+import { BarcodeProductList } from "./WangkaBarcodeAdmin";
 import { WaybillScanField } from "@/components/waybill/WaybillScanField";
 import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
 import { AutoConfirmCountdown } from "@/components/order/AutoConfirmCountdown";
@@ -980,7 +981,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 <div className="mt-1 break-all rounded-lg px-2 py-1.5 text-[10px]" style={{ background: WK.canvas, color: WK.muted }}>{item.code}</div>
               </div>
             ))}
-            <p className="mt-2 text-[10px]" style={{ color: WK.subtle }}>打印或保存此二维码，贴在商品外箱上，管理员扫码即可入库。</p>
+            <p className="mt-2 text-[10px] leading-4" style={{ color: WK.subtle }}>这是系统内部商品二维码，不是包装上的厂家条形码。打印贴在商品外箱上可用于入库；厂家条形码请到“绑定条形码”里扫码录入。</p>
             <Button className="mt-3 w-full" onClick={() => setQr(null)}>关闭</Button>
           </div>
         </div>
@@ -1968,9 +1969,7 @@ function InventoryTab() {
   const processingRef = useRef(false);
   const movements = trpc.wangka.admin.movements.useQuery(undefined, { retry: 1 });
   const barcodes = trpc.wangka.admin.barcodes.useQuery(undefined, { retry: 1 });
-  const products = trpc.wangka.admin.products.useQuery(undefined, { retry: 1 });
   const summary = trpc.wangka.admin.summary.useQuery(undefined, { retry: 1 });
-  const [binding, setBinding] = useState({ productKey: "", skuId: "", code: "", note: "" });
 
   const scanAdjustBatch = trpc.wangka.admin.scanAdjustBatch.useMutation({
     onSuccess: (result: any, variables) => {
@@ -1982,23 +1981,6 @@ function InventoryTab() {
       utils.wangka.admin.summary.invalidate();
     },
     onError: (error) => toast.error(error.message || "库存调整失败"),
-  });
-
-  const saveBarcode = trpc.wangka.admin.saveBarcode.useMutation({
-    onSuccess: () => {
-      toast.success("条码已绑定");
-      setBinding({ productKey: "", skuId: "", code: "", note: "" });
-      utils.wangka.admin.barcodes.invalidate();
-    },
-    onError: (error) => toast.error(error.message || "条码绑定失败"),
-  });
-
-  const deleteBarcode = trpc.wangka.admin.deleteBarcode.useMutation({
-    onSuccess: () => {
-      toast.success("条码已删除");
-      utils.wangka.admin.barcodes.invalidate();
-    },
-    onError: (error) => toast.error(error.message || "删除失败"),
   });
 
   const addResolved = (result: any, addQty: number) => {
@@ -2111,9 +2093,6 @@ function InventoryTab() {
       note: note.trim(),
     });
   };
-
-  const selectedProduct = (products.data || []).find((product: any) => product.key === binding.productKey);
-  const productOptions = products.data || [];
 
   return (
     <div className="space-y-3">
@@ -2324,64 +2303,16 @@ function InventoryTab() {
         </>
       ) : null}
       {view === "codes" ? (
-      <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
-        <div className="mb-2 flex items-center gap-1.5">
-          <Barcode size={15} style={{ color: WK.primary }} />
-          <span className="text-[13px] font-bold" style={{ color: WK.ink }}>已绑定的商品码</span>
-        </div>
-        <p className="mb-2 text-[10px] leading-4" style={{ color: WK.muted }}>扫码默认按商品条码识别。新商品可在这里把条形码内容绑定到某个规格。</p>
-        <div className="space-y-2">
-          {(barcodes.data || []).map((barcode: any) => (
-            <div key={barcode.id} className="flex items-center gap-2 rounded-xl border p-2" style={{ borderColor: WK.line }}>
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ background: WK.canvas }}>
-                <Barcode size={16} style={{ color: WK.ink }} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="break-all text-[10px] font-semibold" style={{ color: WK.text }}>{barcode.code}</div>
-                <div className="truncate text-[9px]" style={{ color: WK.subtle }}>{barcode.productKey} · {barcode.skuId}{barcode.note ? ` · ${barcode.note}` : ""}</div>
-              </div>
-              <button type="button" onClick={() => { if (window.confirm("删除这个商品码？")) deleteBarcode.mutate({ id: barcode.id }); }} className="grid h-8 w-8 place-items-center rounded-lg" style={{ background: WK.dangerSoft, color: WK.danger }} aria-label="删除条码">
-                <Trash2 size={14} />
-              </button>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-0.5">
+            <div>
+              <div className="text-[13px] font-bold" style={{ color: WK.ink }}>商品条形码</div>
+              <p className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>按商品查看绑定情况，点商品进入规格绑定。</p>
             </div>
-          ))}
-        </div>
-        <div className="mt-3 rounded-xl p-3" style={{ background: WK.canvas }}>
-          <div className="mb-2 text-[11px] font-semibold" style={{ color: WK.text }}>新增绑定</div>
-          <div className="space-y-2">
-            <select
-              style={inputStyle}
-              value={binding.productKey}
-              onChange={(event) => {
-                const productKey = event.target.value;
-                const product: any = productOptions.find((item: any) => item.key === productKey);
-                const skuId = product?.skus?.[0]?.id || "";
-                setBinding({ ...binding, productKey, skuId, code: productKey && skuId ? `WANGKA|${productKey}|${skuId}` : "" });
-              }}
-            >
-              <option value="">选择商品</option>
-              {productOptions.map((product: any) => <option key={product.key} value={product.key}>{product.title}</option>)}
-            </select>
-            <select style={inputStyle} value={binding.skuId} onChange={(event) => setBinding({ ...binding, skuId: event.target.value })} disabled={!selectedProduct}>
-              <option value="">选择规格</option>
-              {(selectedProduct?.skus || []).map((sku: any) => <option key={sku.id} value={sku.id}>{sku.name}</option>)}
-            </select>
-            <input style={inputStyle} value={binding.code} onChange={(event) => setBinding({ ...binding, code: event.target.value })} placeholder="条形码内容，例如 WANGKA|..." />
-            <input style={inputStyle} value={binding.note} onChange={(event) => setBinding({ ...binding, note: event.target.value })} placeholder="备注（可选）" />
-            <Button
-              className="w-full"
-              loading={saveBarcode.isPending}
-              onClick={() => {
-                if (!binding.productKey || !binding.skuId) return toast.error("请选择商品和规格");
-                if (binding.code.trim().length < 3) return toast.error("请填写条形码内容");
-                saveBarcode.mutate({ productKey: binding.productKey, skuId: binding.skuId, code: binding.code.trim(), note: binding.note.trim() });
-              }}
-            >
-              <Plus size={14} /> 绑定商品码
-            </Button>
+            <span className="text-[9px]" style={{ color: WK.subtle }}>未绑定优先</span>
           </div>
+          <BarcodeProductList embedded origin="inventory" />
         </div>
-      </section>
       ) : null}
 
       {view === "movements" ? (
