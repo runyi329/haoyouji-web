@@ -37,6 +37,30 @@ export function compareManualFreezeAmounts(left: string, right: string): number 
   return a === b ? 0 : a > b ? 1 : -1;
 }
 
+/** 记录展示固定两位小数；极小非零数量显示 <0.01，避免误看成零。 */
+export function formatManualFreezeAmount(value: string): string {
+  const text = String(value ?? "").trim();
+  const match = /^(\d+)(?:\.(\d*))?$/.exec(text);
+  if (!match) return text;
+  const fraction = (match[2] || "").padEnd(3, "0");
+  const scaled = BigInt(match[1] + fraction.slice(0, 2)) + (Number(fraction[2]) >= 5 ? 1n : 0n);
+  const digits = scaled.toString().padStart(3, "0");
+  const result = `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+  return result === "0.00" && /[1-9]/.test(text) ? "<0.01" : result;
+}
+
+/** 冻结记录统一按北京时间展示，服务端时间无效时原样返回。 */
+export function formatManualFreezeTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value ?? "");
+  const text = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }).format(date).replace(/\//g, "-");
+  return `${text} 北京时间`;
+}
+
 export type ManualFreezableAsset = { assetCode: AiWalletAsset; availableAmount: string };
 
 /** 只使用服务端原币可用数量；不能把总额、冻结额或人民币估值当作最大数量。 */

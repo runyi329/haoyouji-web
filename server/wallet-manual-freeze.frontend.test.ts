@@ -210,7 +210,7 @@ function harness(options: { userId?: number; ledgerId?: number; code?: AiWalletA
 const microtasks = async () => { await Promise.resolve(); await Promise.resolve(); };
 
 describe('真实逐次手动冻结操作审计展开', () => {
-  it('同笔部分解冻分别显示备注和精确数量，不显示另一笔冻结的审计', () => {
+  it('同笔部分解冻分别显示备注、两位小数数量与北京时间，不显示另一笔冻结的审计', () => {
     const h = harness({ events: [
       { id: 3, freezeId: 7001, direction: 'release', amount: '0.000000000000000001', note: '第二次解冻专用备注', createdAt: '2026-11-18T09:00:00Z' },
       { id: 2, freezeId: 7001, direction: 'release', amount: '1', note: '第一次解冻专用备注', createdAt: '2026-11-18T08:30:00Z' },
@@ -219,7 +219,8 @@ describe('真实逐次手动冻结操作审计展开', () => {
     const rendered = text(h.tree());
     expect(rendered).toContain('第二次解冻专用备注');
     expect(rendered).toContain('第一次解冻专用备注');
-    expect(rendered).toContain('0.000000000000000001');
+    expect(rendered).toContain('<0.01');
+    expect(rendered).toContain('2026-11-18 17:00:00 北京时间');
     expect(rendered).not.toContain('另一笔冻结不可混入');
     expect(h.submitted).toEqual([]);
   });
@@ -373,11 +374,12 @@ describe('真实冻结/解冻处理器：schema、同步锁、请求幂等与独
     expect(h.get(kind === 'freeze' ? 'releaseNote' : 'note')).toBe(kind === 'freeze' ? '解冻草稿' : '冻结草稿');
   });
 
-  it('真实逐笔列表展示服务端备注及原始字符串数量；解冻备注通过独立持久化mutation合同发送', () => {
+  it('真实逐笔列表展示服务端备注、两位小数数量与北京时间；解冻备注通过独立持久化mutation合同发送', () => {
     const r = record({ note: '服务端已保存冻结备注\n按合同A' }), before = JSON.stringify(r);
     const h = harness({ items: Object.freeze([r]) });
-    expect(text(h.tree())).toContain(r.note); expect(text(h.tree())).toContain(r.amount);
-    expect(text(h.tree())).toContain(r.releasedAmount); expect(text(h.tree())).toContain(r.remainingAmount);
+    expect(text(h.tree())).toContain(r.note); expect(text(h.tree())).toContain('2.12');
+    expect(text(h.tree())).toContain('1.00'); expect(text(h.tree())).toContain('1.12');
+    expect(text(h.tree())).toContain('2026-11-18 16:00:00 北京时间');
     h.start(); h.change('手动解冻备注', '  服务端保存解冻审计备注\n按合同A释放  '); h.release();
     expect(h.submitted[0].payload.note).toBe('服务端保存解冻审计备注\n按合同A释放');
     expect(JSON.stringify(r)).toBe(before); // fixture不伪造实际DB持久化或追加账务流水。

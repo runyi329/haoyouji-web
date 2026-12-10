@@ -5,6 +5,8 @@ import { AI_WALLET_ASSET_CATALOG, type AiWalletAsset } from "@shared/ai-wallet-a
 import { mtrpc } from "@/pages/miban/mibanTrpc";
 import {
   compareManualFreezeAmounts,
+  formatManualFreezeAmount,
+  formatManualFreezeTime,
   getManualFreezableAssets,
   getManualFrozenAssetCount,
   getManualFreezeRequest,
@@ -170,16 +172,16 @@ export function WalletManualFreezePanel({ ledgerId, userId, defaultAssetCode, on
         <div className="space-y-2">
           {visibleRecords.map(record => <div key={record.id} className="rounded-xl border border-gray-100 p-3" data-manual-freeze-id={record.id}>
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0"><p className="break-all text-[12px] font-bold text-gray-800">{record.assetCode} · {record.status === "released" ? "已解冻" : "手动冻结"}</p><p className="mt-1 break-all text-[10px] text-gray-400">{record.createdAt}</p></div>
+              <div className="min-w-0"><p className="break-all text-[12px] font-bold text-gray-800">{record.assetCode} · {record.status === "released" ? "已解冻" : "手动冻结"}</p><p className="mt-1 break-all text-[10px] text-gray-400">{formatManualFreezeTime(record.createdAt)}</p></div>
               {record.status === "active" && <button type="button" onClick={() => startRelease(record)} disabled={pending || stateQuery.isFetching || stateQuery.isError} className="flex shrink-0 items-center gap-1 rounded-lg bg-green-50 px-2 py-1.5 text-[11px] font-bold text-green-700 disabled:opacity-40"><UnlockKeyhole className="h-3 w-3" />解冻</button>}
             </div>
-            <p className="mt-2 break-all text-[11px] text-gray-600">冻结 {record.amount} · 已解冻 {record.releasedAmount}<br />剩余 <span className="font-bold text-orange-600">{record.remainingAmount} {record.assetCode}</span></p>
+            <p className="mt-2 break-all text-[11px] text-gray-600">冻结 {formatManualFreezeAmount(record.amount)} · 已解冻 {formatManualFreezeAmount(record.releasedAmount)}<br />剩余 <span className="font-bold text-orange-600">{formatManualFreezeAmount(record.remainingAmount)} {record.assetCode}</span></p>
             {record.note && <p className="mt-1 whitespace-pre-wrap break-all text-[11px] text-gray-500">{record.note}</p>}
             {actions.some(action => action.freezeId === record.id) && <details className="mt-2 text-[11px] text-gray-500">
               <summary className="cursor-pointer text-orange-600">操作记录（最近20笔）</summary>
               <div className="mt-2 space-y-2">
                 {actions.filter(action => action.freezeId === record.id).slice(0, 20).map(action => <div key={action.id} className="border-l-2 border-gray-100 pl-2">
-                  <p className="break-all">{action.direction === "freeze" ? "冻结" : "解冻"} {action.amount} {record.assetCode} · {action.createdAt}</p>
+                  <p className="break-all">{action.direction === "freeze" ? "冻结" : "解冻"} {formatManualFreezeAmount(action.amount)} {record.assetCode} · {formatManualFreezeTime(action.createdAt)}</p>
                   {action.note && <p className="whitespace-pre-wrap break-all">{action.note}</p>}
                 </div>)}
               </div>
