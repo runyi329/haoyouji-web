@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { WK, money } from "./wangka-theme";
 
-const EVENT_LABEL: Record<string, string> = {
+export const STORE_ACCOUNT_EVENT_LABEL: Record<string, string> = {
   order_settlement: "订单结算",
   commission: "分销佣金",
   commission_clawback: "分销让利扣回",
@@ -15,6 +15,7 @@ const EVENT_LABEL: Record<string, string> = {
   credit: "入账",
   debit: "扣款",
 };
+const EVENT_LABEL = STORE_ACCOUNT_EVENT_LABEL;
 
 export function WangkaStoreAccountCard({ onChanged }: { onChanged?: () => void }) {
   const utils = trpc.useUtils();

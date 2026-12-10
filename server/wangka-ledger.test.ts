@@ -106,9 +106,10 @@ describe("Wangka pet ledger", () => {
     expect(page).not.toContain("dayRecords.length} 笔");
     expect(page).toContain("moneySuffix");
     expect(page).toContain('record.type === "expense" ? WK.success : WK.danger');
-    expect(page).toContain("assignRecordPet");
-    expect(page).toContain("这笔算在谁头上？");
-    expect(page).toContain("已保存：这笔账目归到");
+    const recordPage = source("../client/src/pages/wangka/WangkaLedgerRecordPage.tsx");
+    expect(recordPage).toContain("petId === 0");
+    expect(recordPage).toContain("花给谁");
+    expect(recordPage).toContain("账目已更新");
     expect(page).toContain("SharedPetsMark");
     expect(page).toContain("const others = shown.filter");
     expect(page).toContain("const diameter = size * 0.56");
@@ -118,7 +119,7 @@ describe("Wangka pet ledger", () => {
     expect(page).not.toContain("钱脉");
     expect(page).toContain("WK_BRAND_LOGO");
     expect(page).not.toContain("邀请家人");
-    expect(page).toContain("wangka.ledger.deleteRecord");
+    expect(recordPage).toContain("wangka.ledger.deleteRecord");
     const addPage = source("../client/src/pages/wangka/WangkaLedgerAdd.tsx");
     expect(app).toContain("WangkaLedgerAddPage");
     expect(app).toContain('segments[0] === "ledger" && segments[1] === "new"');

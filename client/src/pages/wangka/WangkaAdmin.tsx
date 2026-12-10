@@ -7,14 +7,19 @@ import {
   ArrowUpFromLine,
   Barcode,
   Boxes,
+  CalendarDays,
+  ChartColumn,
   CheckCircle2,
   ChevronDown,
+  CircleDollarSign,
   ClipboardList,
   Minus,
   PackageCheck,
   Pencil,
+  PieChart,
   Plus,
   QrCode,
+  ReceiptText,
   RefreshCw,
   RotateCcw,
   Save,
@@ -22,8 +27,12 @@ import {
   Settings2,
   ShieldCheck,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   Truck,
   Users,
+  UsersRound,
+  WalletCards,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -34,16 +43,17 @@ import { WangkaScanner } from "./WangkaScanner";
 import { WaybillScanField } from "@/components/waybill/WaybillScanField";
 import { WAYBILL_COURIERS } from "@/components/waybill/waybill-courier";
 import { AutoConfirmCountdown } from "@/components/order/AutoConfirmCountdown";
-import { WangkaStoreAccountCard } from "./WangkaStoreAccountCard";
+import { STORE_ACCOUNT_EVENT_LABEL, WangkaStoreAccountCard } from "./WangkaStoreAccountCard";
 import { getMibanOrderWalletPaymentSummary } from "../../../../shared/miban-wallet-payment";
 
-type TabKey = "orders" | "members" | "inventory" | "products";
+type TabKey = "orders" | "members" | "inventory" | "products" | "finance";
 
 const TABS: Array<{ key: TabKey; label: string; desc: string; icon: any }> = [
   { key: "orders", label: "订单管理", desc: "收款确认、发货与订单状态", icon: ClipboardList },
   { key: "members", label: "会员管理", desc: "会员身份、档案与权限", icon: Users },
   { key: "inventory", label: "库存管理", desc: "扫码出入库、库存流水与商品码", icon: Boxes },
   { key: "products", label: "商品管理", desc: "商品资料、编号条码与上下架", icon: PackageCheck },
+  { key: "finance", label: "账目管理", desc: "今日收入、客户分析与账目明细", icon: WalletCards },
 ];
 
 const adminInputClass =
@@ -111,7 +121,7 @@ export function WangkaAdminPage() {
         }
       />
       <div className="sticky top-14 z-20 -mb-px border-b px-4 py-2.5" style={{ background: WK.canvas, borderColor: WK.line }}>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-5 gap-1">
           {TABS.map((item) => {
             const active = item.key === tab;
             const Icon = item.icon;
@@ -124,7 +134,7 @@ export function WangkaAdminPage() {
                 style={{ background: active ? WK.primary : WK.paper, color: active ? "#FFFFFF" : WK.muted, border: `1px solid ${active ? WK.primary : WK.line}` }}
               >
                 <Icon size={16} className="mx-auto" />
-                <span className="mt-1 block text-[10px] font-bold">{item.label}</span>
+                <span className="mt-1 block text-[9px] font-bold leading-3">{item.label}</span>
               </button>
             );
           })}
@@ -139,6 +149,7 @@ export function WangkaAdminPage() {
         {tab === "orders" ? <OrdersTab initialOrderId={initialOrderId} /> : null}
         {tab === "inventory" ? <InventoryTab /> : null}
         {tab === "members" ? <MembersTab canManageRoles={Boolean(context.data?.member.isSuperAdmin)} /> : null}
+        {tab === "finance" ? <FinanceTab /> : null}
       </main>
       {settingsOpen ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={() => setSettingsOpen(false)}>
@@ -1034,7 +1045,6 @@ function OrdersTab({ initialOrderId }: { initialOrderId?: number | null }) {
 
   return (
     <div className="space-y-3">
-      <WangkaStoreAccountCard onChanged={() => { utils.wangka.admin.summary.invalidate(); }} />
       <StatStrip loading={summary.isLoading} items={[
         { label: "待确认收款", value: summary.data?.proofSubmitted ?? 0, color: WK.blue },
         { label: "待发货", value: summary.data?.paid ?? 0, color: WK.primary },
@@ -1329,6 +1339,603 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const FINANCE_PAID_STATUSES = new Set(["paid", "shipped", "completed"]);
+type FinancePeriod = 7 | 30 | 90;
+type FinanceLedgerKind = "all" | "order" | "account";
+
+type FinanceLedgerRow = {
+  key: string;
+  kind: "order" | "account";
+  dateKey: string;
+  sortAt: number;
+  title: string;
+  subtitle: string;
+  amount: number;
+  amountText: string;
+  tone: "income" | "expense" | "pending";
+  image?: string;
+  orderId?: number;
+  time: string;
+};
+
+function financeDateKey(value: unknown): string {
+  if (!value) return "";
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(text) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(text)) {
+      return text.slice(0, 10);
+    }
+  }
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function financeShiftKey(key: string, days: number): string {
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(Date.UTC(year, (month || 1) - 1, day || 1, 4));
+  date.setUTCDate(date.getUTCDate() + days);
+  return financeDateKey(date);
+}
+
+function financeSortValue(value: unknown): number {
+  if (!value) return 0;
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(text) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(text)) {
+      return Date.parse(`${text.slice(0, 10)}T${text.slice(11, 19)}+08:00`) || 0;
+    }
+  }
+  const time = new Date(String(value)).getTime();
+  return Number.isNaN(time) ? 0 : time;
+}
+
+function financeDayLabel(key: string): string {
+  if (!key) return "";
+  const date = new Date(`${key}T12:00:00+08:00`);
+  if (Number.isNaN(date.getTime())) return key;
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+  }).format(date).replace(/(周[一二三四五六日])$/, " $1");
+}
+
+function financeShortDay(key: string): string {
+  return key ? `${Number(key.slice(5, 7))}/${Number(key.slice(8, 10))}` : "";
+}
+
+function financeClock(value: unknown): string {
+  if (!value) return "";
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(text) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(text)) {
+      return text.slice(11, 16);
+    }
+  }
+  return formatDate(value, true).split(" ")[1] || formatDate(value, true);
+}
+
+function financeCustomerKey(order: any): string {
+  return String(order?.userId || order?.userPhone || order?.receiverPhone || order?.orderNo || order?.id || "guest");
+}
+
+function financeDelta(current: number, previous: number): { text: string; positive: boolean } {
+  if (!previous) {
+    return current > 0
+      ? { text: "较上期新增", positive: true }
+      : { text: "较上期持平", positive: true };
+  }
+  const change = Math.round(((current - previous) / previous) * 100);
+  return {
+    text: `较上期 ${change > 0 ? "+" : ""}${change}%`,
+    positive: change >= 0,
+  };
+}
+
+function FinanceTab() {
+  const utils = trpc.useUtils();
+  const [period, setPeriod] = useState<FinancePeriod>(7);
+  const [ledgerKind, setLedgerKind] = useState<FinanceLedgerKind>("all");
+  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
+  const ordersQuery = trpc.wangka.admin.orders.useQuery({ status: "all" }, { retry: 1 });
+  const storesQuery = trpc.commerce.stores.useQuery(undefined, { retry: 1 });
+  const store = ((storesQuery.data as any[]) || []).find((item: any) => item.storeKey === "wangka");
+  const accountQuery = trpc.commerce.storeAccount.useQuery(
+    { storeId: store?.id ?? 0, limit: 100 },
+    { enabled: Boolean(store?.id), retry: 1 }
+  );
+
+  const allOrders: any[] = Array.isArray(ordersQuery.data) ? ordersQuery.data as any[] : [];
+  const accountEntries: any[] = Array.isArray((accountQuery.data as any)?.entries)
+    ? (accountQuery.data as any).entries
+    : [];
+  const today = financeDateKey(new Date());
+  const since = financeShiftKey(today, -(period - 1));
+  const previousUntil = financeShiftKey(since, -1);
+  const previousSince = financeShiftKey(previousUntil, -(period - 1));
+
+  const paidOrders = allOrders.filter((order) => FINANCE_PAID_STATUSES.has(String(order.status)));
+  const paidKey = (order: any) => financeDateKey(order.paidAt || order.createdAt);
+  const inPeriod = (order: any) => {
+    const key = paidKey(order);
+    return key >= since && key <= today;
+  };
+  const inPreviousPeriod = (order: any) => {
+    const key = paidKey(order);
+    return key >= previousSince && key <= previousUntil;
+  };
+  const sumAmount = (list: any[]) => list.reduce((sum, order) => sum + Number(order.totalCny || 0), 0);
+  const uniqueCustomers = (list: any[]) => new Set(list.map(financeCustomerKey)).size;
+
+  const todayOrders = paidOrders.filter((order) => paidKey(order) === today);
+  const yesterdayOrders = paidOrders.filter((order) => paidKey(order) === financeShiftKey(today, -1));
+  const todayRevenue = sumAmount(todayOrders);
+  const yesterdayRevenue = sumAmount(yesterdayOrders);
+  const todayCustomers = uniqueCustomers(todayOrders);
+  const todayAverage = todayOrders.length ? todayRevenue / todayOrders.length : 0;
+  const todayDelta = todayRevenue - yesterdayRevenue;
+
+  const periodOrders = paidOrders.filter(inPeriod);
+  const previousOrders = paidOrders.filter(inPreviousPeriod);
+  const periodRevenue = sumAmount(periodOrders);
+  const previousRevenue = sumAmount(previousOrders);
+  const periodCustomers = uniqueCustomers(periodOrders);
+  const previousCustomers = uniqueCustomers(previousOrders);
+  const periodAverage = periodOrders.length ? periodRevenue / periodOrders.length : 0;
+  const previousAverage = previousOrders.length ? previousRevenue / previousOrders.length : 0;
+
+  const trendDays = Array.from({ length: 7 }, (_, index) => {
+    const key = financeShiftKey(today, index - 6);
+    const orders = paidOrders.filter((order) => paidKey(order) === key);
+    return {
+      key,
+      label: financeShortDay(key),
+      amount: sumAmount(orders),
+      count: orders.length,
+    };
+  });
+  const trendMax = Math.max(1, ...trendDays.map((day) => day.amount));
+  const trendTotal = trendDays.reduce((sum, day) => sum + day.amount, 0);
+
+  const statusStats = ORDER_FILTERS.filter((item) => item.key !== "all").map((item) => {
+    const orders = allOrders.filter((order) => order.status === item.key);
+    return {
+      ...item,
+      count: orders.length,
+      amount: sumAmount(orders),
+      color: ORDER_STATUS_META[item.key]?.color || WK.muted,
+      bg: ORDER_STATUS_META[item.key]?.bg || WK.canvas,
+    };
+  });
+  const statusMax = Math.max(1, ...statusStats.map((item) => item.count));
+
+  const productMap = new Map<string, { key: string; name: string; image: string; qty: number; revenue: number }>();
+  for (const order of periodOrders) {
+    for (const item of order.items || []) {
+      const key = String(item.productKey || item.name || item.id || "product");
+      const current = productMap.get(key) || {
+        key,
+        name: String(item.name || "商品"),
+        image: String(item.imageUrl || ""),
+        qty: 0,
+        revenue: 0,
+      };
+      const qty = Number(item.qty || 0);
+      current.qty += qty;
+      current.revenue += Number(item.subtotalCny || 0) || Number(item.priceCny || 0) * qty;
+      if (!current.image && item.imageUrl) current.image = String(item.imageUrl);
+      productMap.set(key, current);
+    }
+  }
+  const topProducts = Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 6);
+  const topProductMax = Math.max(1, ...topProducts.map((product) => product.revenue));
+
+  const customerOrderCounts = new Map<string, number>();
+  for (const order of periodOrders) {
+    const key = financeCustomerKey(order);
+    customerOrderCounts.set(key, (customerOrderCounts.get(key) || 0) + 1);
+  }
+  const repeatCustomers = Array.from(customerOrderCounts.values()).filter((count) => count >= 2).length;
+  const repeatRate = periodCustomers ? Math.round((repeatCustomers / periodCustomers) * 100) : 0;
+  const firstPaidDates = new Map<string, string>();
+  for (const order of paidOrders) {
+    const key = financeCustomerKey(order);
+    const date = paidKey(order);
+    if (!firstPaidDates.has(key) || date < (firstPaidDates.get(key) || "")) firstPaidDates.set(key, date);
+  }
+  const newCustomers = Array.from(customerOrderCounts.keys()).filter((key) => (firstPaidDates.get(key) || "") >= since).length;
+  const ordersPerCustomer = periodCustomers ? periodOrders.length / periodCustomers : 0;
+
+  const orderLedgerRows: FinanceLedgerRow[] = allOrders
+    .filter((order) => {
+      const key = financeDateKey(order.paidAt || order.createdAt);
+      return key >= since && key <= today;
+    })
+    .map((order) => {
+      const status = String(order.status || "");
+      const meta = ORDER_STATUS_META[status] || { label: status, color: WK.muted, bg: WK.canvas };
+      const items = order.items || [];
+      const itemCount = items.reduce((sum: number, item: any) => sum + Number(item.qty || 0), 0);
+      const amount = Number(order.totalCny || 0);
+      const tone: FinanceLedgerRow["tone"] = FINANCE_PAID_STATUSES.has(status)
+        ? "income"
+        : status === "refund_requested"
+          ? "expense"
+          : "pending";
+      const at = order.paidAt || order.createdAt;
+      return {
+        key: `order-${order.id}`,
+        kind: "order",
+        dateKey: financeDateKey(at),
+        sortAt: financeSortValue(at),
+        title: `${meta.label} · ${items[0]?.name || "商城订单"}`,
+        subtitle: `${order.orderNo || ""} · ${order.receiverName || order.userName || "顾客"} · ${itemCount}件`,
+        amount,
+        amountText: tone === "income" ? `+${money(amount)}` : tone === "expense" ? `-${money(amount)}` : money(amount),
+        tone,
+        image: items[0]?.imageUrl || "",
+        orderId: Number(order.id),
+        time: financeClock(at),
+      };
+    });
+
+  const accountLedgerRows: FinanceLedgerRow[] = accountEntries
+    .filter((entry) => {
+      const key = financeDateKey(entry.createdAt);
+      return key >= since && key <= today;
+    })
+    .map((entry) => {
+      const amount = Number(entry.amount || 0);
+      const tone: FinanceLedgerRow["tone"] = amount >= 0 ? "income" : "expense";
+      return {
+        key: `account-${entry.id}`,
+        kind: "account",
+        dateKey: financeDateKey(entry.createdAt),
+        sortAt: financeSortValue(entry.createdAt),
+        title: STORE_ACCOUNT_EVENT_LABEL[entry.eventType] || entry.eventType || "店铺账户流水",
+        subtitle: entry.note ? `店铺账户 · ${entry.note}` : "店铺账户流水",
+        amount,
+        amountText: `${amount >= 0 ? "+" : "-"}${money(Math.abs(amount))}`,
+        tone,
+        time: financeClock(entry.createdAt),
+      };
+    });
+
+  const allLedgerRows = [...orderLedgerRows, ...accountLedgerRows].sort((a, b) => b.sortAt - a.sortAt);
+  const ledgerRows = allLedgerRows
+    .filter((row) => ledgerKind === "all" || row.kind === ledgerKind)
+    .slice(0, 40);
+  const ledgerGroups = new Map<string, FinanceLedgerRow[]>();
+  for (const row of ledgerRows) {
+    const group = ledgerGroups.get(row.dateKey) || [];
+    group.push(row);
+    ledgerGroups.set(row.dateKey, group);
+  }
+
+  const refreshing = ordersQuery.isFetching || accountQuery.isFetching;
+  const refresh = () => {
+    void utils.wangka.admin.orders.invalidate();
+    void utils.wangka.admin.summary.invalidate();
+    void utils.commerce.storeAccount.invalidate();
+  };
+
+  const periodMetrics = [
+    { label: "成交金额", value: money(periodRevenue), delta: financeDelta(periodRevenue, previousRevenue) },
+    { label: "支付订单", value: `${periodOrders.length} 笔`, delta: financeDelta(periodOrders.length, previousOrders.length) },
+    { label: "付款客户", value: `${periodCustomers} 人`, delta: financeDelta(periodCustomers, previousCustomers) },
+    { label: "客单价", value: money(periodAverage), delta: financeDelta(periodAverage, previousAverage) },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <section className="relative overflow-hidden rounded-[24px] p-4 text-white" style={{ background: "linear-gradient(135deg, #8E2450 0%, #B83367 62%, #D55382 100%)" }}>
+        <div className="pointer-events-none absolute -right-9 -top-10 h-36 w-36 rounded-full bg-white/10" />
+        <div className="pointer-events-none absolute -bottom-14 right-12 h-28 w-28 rounded-full bg-white/5" />
+        <div className="relative">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold text-white/80">
+              <CalendarDays size={13} />今日账目 · {financeDayLabel(today)}
+            </div>
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={refreshing}
+              aria-label="刷新账目"
+              className="grid h-7 w-7 place-items-center rounded-full bg-white/10 text-white/85 disabled:opacity-50"
+            >
+              <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+            </button>
+          </div>
+          <div className="mt-4 text-[10px] text-white/70">今日成交</div>
+          <div className="mt-1 text-[34px] font-bold leading-none tracking-tight">{money(todayRevenue)}</div>
+          <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-1 text-[9px] text-white/85">
+            {todayDelta >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
+            {todayDelta === 0 ? "与昨日持平" : `较昨日 ${todayDelta > 0 ? "+" : "-"}${money(Math.abs(todayDelta))}`}
+          </div>
+          <div className="mt-4 grid grid-cols-3 divide-x divide-white/20 border-t border-white/20 pt-3">
+            <div className="px-2 first:pl-0">
+              <div className="text-[18px] font-bold leading-none">{todayCustomers}</div>
+              <div className="mt-1 text-[9px] text-white/65">付款客户</div>
+            </div>
+            <div className="px-3">
+              <div className="text-[18px] font-bold leading-none">{todayOrders.length}</div>
+              <div className="mt-1 text-[9px] text-white/65">支付订单</div>
+            </div>
+            <div className="pl-3">
+              <div className="text-[18px] font-bold leading-none">{money(todayAverage)}</div>
+              <div className="mt-1 text-[9px] text-white/65">客单价</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: WK.ink }}>
+          <ChartColumn size={15} style={{ color: WK.primary }} />经营分析
+        </div>
+        <div className="flex rounded-full p-0.5" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+          {([7, 30, 90] as FinancePeriod[]).map((days) => (
+            <button
+              key={days}
+              type="button"
+              onClick={() => setPeriod(days)}
+              className="rounded-full px-2.5 py-1 text-[9px] font-semibold"
+              style={{ background: period === days ? WK.primary : "transparent", color: period === days ? "#FFFFFF" : WK.muted }}
+            >
+              近{days}天
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        {periodMetrics.map((metric) => (
+          <div key={metric.label} className="rounded-2xl p-3" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+            <div className="text-[9px]" style={{ color: WK.muted }}>{metric.label}</div>
+            <div className="mt-1 truncate text-[17px] font-bold leading-none" style={{ color: WK.ink }}>{metric.value}</div>
+            <div className="mt-1.5 flex items-center gap-0.5 text-[8px]" style={{ color: metric.delta.positive ? WK.success : WK.danger }}>
+              {metric.delta.positive ? <TrendingUp size={9} /> : <TrendingDown size={9} />}
+              {metric.delta.text}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <section className="rounded-2xl p-3.5" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-[12px] font-bold" style={{ color: WK.ink }}>近7日成交</div>
+            <div className="mt-0.5 text-[9px]" style={{ color: WK.subtle }}>按付款日期统计</div>
+          </div>
+          <div className="text-right">
+            <div className="text-[15px] font-bold" style={{ color: WK.primary }}>{money(trendTotal)}</div>
+            <div className="text-[8px]" style={{ color: WK.subtle }}>7日合计</div>
+          </div>
+        </div>
+        <div className="mt-4 flex h-24 items-end gap-1.5">
+          {trendDays.map((day) => (
+            <div key={day.key} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1">
+              <span className="text-[8px] font-semibold" style={{ color: day.amount ? WK.text : WK.subtle }}>
+                {day.amount ? Math.round(day.amount) : ""}
+              </span>
+              <div className="flex h-[68px] w-full items-end justify-center">
+                <div
+                  className="w-full max-w-7 rounded-t-[5px]"
+                  style={{
+                    height: day.amount ? `${Math.max(8, (day.amount / trendMax) * 100)}%` : "3px",
+                    background: day.key === today ? WK.primary : day.amount ? "#E8A9C0" : WK.line,
+                  }}
+                />
+              </div>
+              <span className="text-[8px]" style={{ color: day.key === today ? WK.primary : WK.subtle }}>{day.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <WangkaStoreAccountCard onChanged={refresh} />
+
+      <section className="rounded-2xl p-3.5" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: WK.ink }}>
+            <PieChart size={14} style={{ color: WK.primary }} />订单状态分布
+          </div>
+          <span className="text-[9px]" style={{ color: WK.subtle }}>全部 {allOrders.length} 笔</span>
+        </div>
+        <div className="mt-3 space-y-2">
+          {statusStats.map((item) => (
+            <div key={item.key}>
+              <div className="flex items-center justify-between gap-2 text-[9px]">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: item.color }} />
+                  <span style={{ color: WK.text }}>{item.label}</span>
+                </span>
+                <span className="shrink-0" style={{ color: WK.muted }}>
+                  {item.count} 笔 · {money(item.amount)}
+                </span>
+              </div>
+              <div className="mt-1 h-1 overflow-hidden rounded-full" style={{ background: WK.canvas }}>
+                <div className="h-full rounded-full" style={{ width: `${(item.count / statusMax) * 100}%`, background: item.color, minWidth: item.count ? 4 : 0 }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl p-3.5" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: WK.ink }}>
+            <CircleDollarSign size={14} style={{ color: WK.primary }} />商品销售排行
+          </div>
+          <span className="text-[9px]" style={{ color: WK.subtle }}>近{period}天</span>
+        </div>
+        {topProducts.length ? (
+          <div className="mt-3 divide-y" style={{ borderColor: WK.line }}>
+            {topProducts.map((product, index) => (
+              <div key={product.key} className="flex items-center gap-2.5 py-2 first:pt-0 last:pb-0">
+                <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-[12px]" style={{ background: "linear-gradient(135deg, #FBEAF1 0%, #FFF1E8 100%)" }}>
+                  {product.image ? (
+                    <img src={product.image} alt={product.name} className="h-full w-full scale-[1.35] object-cover object-center" loading="lazy" />
+                  ) : (
+                    <div className="grid h-full w-full place-items-center" style={{ background: WK.primarySoft, color: WK.primary }}>
+                      <PackageCheck size={18} />
+                    </div>
+                  )}
+                  <span className="absolute left-0 top-0 grid h-[18px] w-[18px] place-items-center rounded-br-[10px] bg-black/55 text-[8px] font-bold text-white">{index + 1}</span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[10px] font-semibold" style={{ color: WK.text }}>{product.name}</span>
+                    <span className="shrink-0 text-[11px] font-bold" style={{ color: WK.primary }}>{money(product.revenue)}</span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="w-8 shrink-0 text-[8px]" style={{ color: WK.subtle }}>{product.qty} 件</span>
+                    <div className="h-1 flex-1 overflow-hidden rounded-full" style={{ background: WK.canvas }}>
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${Math.max(4, (product.revenue / topProductMax) * 100)}%`, background: index === 0 ? WK.primary : "#E8A9C0" }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-3 rounded-xl px-3 py-5 text-center text-[10px]" style={{ background: WK.canvas, color: WK.subtle }}>本期还没有成交商品</div>
+        )}
+      </section>
+
+      <section className="rounded-2xl p-3.5" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+        <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: WK.ink }}>
+          <UsersRound size={14} style={{ color: WK.primary }} />客户分析
+        </div>
+        <div className="mt-3 grid grid-cols-4 gap-1.5">
+          {[
+            { label: "付款客户", value: `${periodCustomers}` },
+            { label: "新客", value: `${newCustomers}` },
+            { label: "复购客户", value: `${repeatCustomers}` },
+            { label: "复购率", value: `${repeatRate}%` },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl px-1 py-2 text-center" style={{ background: WK.canvas }}>
+              <div className="text-[16px] font-bold leading-none" style={{ color: WK.ink }}>{item.value}</div>
+              <div className="mt-1 text-[8px]" style={{ color: WK.muted }}>{item.label}</div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex items-center justify-between rounded-xl px-3 py-2 text-[9px]" style={{ background: WK.primarySoft, color: WK.text }}>
+          <span>人均下单</span>
+          <span className="font-bold" style={{ color: WK.primary }}>{ordersPerCustomer.toFixed(1)} 笔 / 人</span>
+        </div>
+      </section>
+
+      <section>
+        <div className="mb-2 flex items-end justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: WK.ink }}>
+              <ReceiptText size={15} style={{ color: WK.primary }} />账目明细
+            </div>
+            <div className="mt-0.5 text-[9px]" style={{ color: WK.subtle }}>订单收款与店铺账户流水</div>
+          </div>
+          <div className="text-right">
+            <div className="text-[13px] font-bold" style={{ color: WK.primary }}>{money(periodRevenue)}</div>
+            <div className="text-[8px]" style={{ color: WK.subtle }}>近{period}天成交</div>
+          </div>
+        </div>
+        <div className="mb-2.5 flex items-center gap-1 rounded-xl p-1" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+          {([
+            { key: "all", label: `全部 ${orderLedgerRows.length + accountLedgerRows.length}` },
+            { key: "order", label: `订单 ${orderLedgerRows.length}` },
+            { key: "account", label: `账户 ${accountLedgerRows.length}` },
+          ] as Array<{ key: FinanceLedgerKind; label: string }>).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setLedgerKind(item.key)}
+              className="flex-1 rounded-lg py-1.5 text-[9px] font-semibold"
+              style={{ background: ledgerKind === item.key ? WK.primarySoft : "transparent", color: ledgerKind === item.key ? WK.primary : WK.muted }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {ordersQuery.isLoading ? <Loading /> : ledgerRows.length === 0 ? (
+          <div className="rounded-2xl px-4 py-8 text-center text-[10px]" style={{ background: WK.paper, color: WK.subtle }}>本期还没有账目记录</div>
+        ) : (
+          <div className="space-y-2.5">
+            {Array.from(ledgerGroups.entries()).sort(([a], [b]) => b.localeCompare(a)).map(([dateKey, rows]) => (
+              <div key={dateKey}>
+                <div className="mb-1.5 flex items-center justify-between px-1 text-[9px]" style={{ color: WK.muted }}>
+                  <span>{financeDayLabel(dateKey)}</span>
+                  <span>{rows.length} 笔</span>
+                </div>
+                <div className="overflow-hidden rounded-2xl" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+                  {rows.map((row, index) => (
+                    <button
+                      key={row.key}
+                      type="button"
+                      disabled={row.kind !== "order"}
+                      onClick={() => row.orderId && setSelectedOrderId(row.orderId)}
+                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left disabled:cursor-default"
+                      style={{ borderTop: index ? `1px solid ${WK.line}` : "none" }}
+                    >
+                      {row.image ? (
+                        <img src={row.image} alt={row.title} className="h-8 w-8 shrink-0 rounded-full object-cover" loading="lazy" />
+                      ) : (
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: WK.primarySoft, color: WK.primary }}>
+                          <ReceiptText size={14} />
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[10px] font-semibold" style={{ color: WK.text }}>{row.title}</span>
+                        <span className="mt-0.5 block truncate text-[8px]" style={{ color: WK.subtle }}>{row.subtitle}</span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span
+                          className="block text-[11px] font-bold"
+                          style={{ color: row.tone === "income" ? WK.primary : row.tone === "expense" ? WK.success : WK.subtle }}
+                        >
+                          {row.amountText}
+                        </span>
+                        <span className="mt-0.5 block text-[8px]" style={{ color: WK.subtle }}>{row.time}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {allLedgerRows.length > ledgerRows.length ? (
+          <div className="mt-2 text-center text-[8px]" style={{ color: WK.subtle }}>仅展示最近 40 笔</div>
+        ) : null}
+      </section>
+
+      {selectedOrderId ? (
+        <OrderDetailSheet
+          id={selectedOrderId}
+          onClose={() => setSelectedOrderId(null)}
+          onChanged={() => {
+            void utils.wangka.admin.orders.invalidate();
+            void utils.wangka.admin.summary.invalidate();
+            void utils.commerce.storeAccount.invalidate();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
