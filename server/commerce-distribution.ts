@@ -18,6 +18,7 @@ import {
 type DbConn = any;
 
 const BPS_MAX = 10_000;
+const DEFAULT_COMMISSION_SETTING_KEY = "default_commission_rate_bps";
 
 function toInt(value: unknown): number {
   return Number.parseInt(String(value ?? 0), 10) || 0;
@@ -130,6 +131,14 @@ export async function ensureCommerceDistributionInfrastructure(): Promise<void> 
           KEY idx_commerce_allocation_merchant (merchant_store_id, status),
           KEY idx_commerce_allocation_seller (seller_store_id, status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+        await conn.execute(`CREATE TABLE IF NOT EXISTS commerce_distribution_settings (
+          setting_key VARCHAR(64) NOT NULL,
+          setting_value VARCHAR(255) NOT NULL DEFAULT '',
+          updated_by INT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (setting_key)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
         await ensureAllocationColumn(conn, "reversed_at", "DATETIME NULL AFTER settled_at");
         await ensureColumn(conn, "seller_store_id", "INT NULL AFTER store_id");
         await ensureColumn(conn, "merchant_store_id", "INT NULL AFTER seller_store_id");
@@ -173,7 +182,7 @@ export async function getCommerceProductCommissionRate(
   productKey: string,
   skuId: string,
   ownerStoreId: number
-): Promise<number> {
+): Promise<number | null> {
   const [rows] = await conn.execute(
     `SELECT commission_rate_bps FROM commerce_product_commissions
       WHERE owner_store_id=? AND product_key=? AND sku_id IN (?, '')
@@ -181,30 +190,48 @@ export async function getCommerceProductCommissionRate(
     [ownerStoreId, productKey, skuId, skuId]
   );
   const row = (rows as any[])[0];
-  return row ? Math.max(0, Math.min(BPS_MAX, toInt(row.commission_rate_bps))) : 0;
+  // null 表示没有显式配置，调用方应回退到全局默认比例；0 是明确的“不分销”。
+  return row ? Math.max(0, Math.min(BPS_MAX, toInt(row.commission_rate_bps))) : null;
 }
 
 export async function listCommerceProductCommissions(productKey: string): Promise<{
   ownerStoreId: number | null;
   rows: Array<{ skuId: string; commissionRateBps: number }>;
+  defaultCommissionRateBps: number;
+  effectiveCommissionRateBps: number;
+  isDefault: boolean;
 }> {
   await ensureCommerceDistributionInfrastructure();
   const conn = await getDbConnection();
   if (!conn) throw new Error("分销数据库连接不可用");
   try {
     const ownerStoreId = await getCommerceProductOwnerStoreId(conn, productKey);
-    if (!ownerStoreId) return { ownerStoreId: null, rows: [] };
+    const defaultCommissionRateBps = await getCommerceDefaultCommissionRateBps(conn);
+    if (!ownerStoreId) {
+      return {
+        ownerStoreId: null,
+        rows: [],
+        defaultCommissionRateBps,
+        effectiveCommissionRateBps: defaultCommissionRateBps,
+        isDefault: true,
+      };
+    }
     const [rows] = await conn.execute(
       `SELECT sku_id, commission_rate_bps FROM commerce_product_commissions
         WHERE owner_store_id=? AND product_key=? ORDER BY sku_id`,
       [ownerStoreId, productKey]
     );
+    const normalizedRows = (Array.isArray(rows) ? rows : []).map((row: any) => ({
+      skuId: String(row.sku_id || ""),
+      commissionRateBps: toInt(row.commission_rate_bps),
+    }));
+    const productLevel = normalizedRows.find((row) => !row.skuId);
     return {
       ownerStoreId,
-      rows: (Array.isArray(rows) ? rows : []).map((row: any) => ({
-        skuId: String(row.sku_id || ""),
-        commissionRateBps: toInt(row.commission_rate_bps),
-      })),
+      rows: normalizedRows,
+      defaultCommissionRateBps,
+      effectiveCommissionRateBps: productLevel?.commissionRateBps ?? defaultCommissionRateBps,
+      isDefault: !productLevel,
     };
   } finally {
     try { await conn.end(); } catch {}
@@ -243,6 +270,74 @@ export async function setCommerceProductCommission(input: {
   }
 }
 
+export async function getCommerceDefaultCommissionRateBps(conn: DbConn): Promise<number> {
+  try {
+    const [rows] = await conn.execute(
+      `SELECT setting_value FROM commerce_distribution_settings WHERE setting_key=? LIMIT 1`,
+      [DEFAULT_COMMISSION_SETTING_KEY]
+    );
+    const value = toInt((rows as any[])[0]?.setting_value);
+    return Math.max(0, Math.min(BPS_MAX, value));
+  } catch (error: any) {
+    // 老库第一次结算可能早于后台初始化；缺表时按 0% 处理，后续 ensure 会补建。
+    if (error?.code === "ER_NO_SUCH_TABLE") return 0;
+    throw error;
+  }
+}
+
+export async function setCommerceDefaultCommissionRateBps(input: {
+  commissionRateBps: number;
+  actorUserId: number;
+}): Promise<{ commissionRateBps: number }> {
+  const rate = Math.round(Number(input.commissionRateBps));
+  if (!Number.isFinite(rate) || rate < 0 || rate > BPS_MAX) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "默认分销比例必须在 0% 到 100% 之间" });
+  }
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("分销数据库连接不可用");
+  try {
+    await conn.execute(
+      `INSERT INTO commerce_distribution_settings (setting_key, setting_value, updated_by)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value), updated_by=VALUES(updated_by), updated_at=NOW()`,
+      [DEFAULT_COMMISSION_SETTING_KEY, String(rate), input.actorUserId]
+    );
+    return { commissionRateBps: rate };
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+}
+
+export async function clearCommerceProductCommission(input: {
+  productKey: string;
+  skuId?: string;
+  actorUserId: number;
+}): Promise<{ productKey: string; skuId: string; cleared: boolean; ownerStoreId: number }> {
+  const productKey = String(input.productKey || "").trim();
+  if (!productKey || productKey.length > 80) throw new TRPCError({ code: "BAD_REQUEST", message: "商品编号无效" });
+  const skuId = String(input.skuId || "").trim().slice(0, 80);
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("分销数据库连接不可用");
+  try {
+    const ownerStoreId = await getCommerceProductOwnerStoreId(conn, productKey);
+    if (!ownerStoreId) throw new TRPCError({ code: "NOT_FOUND", message: "商品主人店铺不存在" });
+    const [result] = await conn.execute(
+      `DELETE FROM commerce_product_commissions WHERE owner_store_id=? AND product_key=? AND sku_id=?`,
+      [ownerStoreId, productKey, skuId]
+    );
+    return {
+      productKey,
+      skuId,
+      cleared: Number((result as any)?.affectedRows || 0) > 0,
+      ownerStoreId,
+    };
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+}
+
 async function retailUnitForLine(conn: DbConn, productKey: string, skuId: string, fallback: number): Promise<number> {
   const [rows] = await conn.execute(
     `SELECT price_cny FROM commerce_product_skus WHERE product_key=? AND sku_id=? LIMIT 1`,
@@ -264,6 +359,7 @@ async function buildOrderAllocations(conn: DbConn, order: any): Promise<any[]> {
   if (!sellerStoreId) return [];
   const ownerCache = new Map<string, number | null>();
   const lines = new Map<string, any>();
+  let defaultCommissionRateBps: number | undefined;
 
   for (const item of items) {
     const productKey = String(item?.productKey || "").trim();
@@ -299,7 +395,18 @@ async function buildOrderAllocations(conn: DbConn, order: any): Promise<any[]> {
     const retailUnit = await retailUnitForLine(conn, line.productKey, line.skuId, line.fallbackUnit);
     const gross = roundMoney(retailUnit * line.quantity);
     const sameStore = ownerStoreId === sellerStoreId;
-    const rate = sameStore ? 0 : await getCommerceProductCommissionRate(conn, line.productKey, line.skuId, ownerStoreId);
+    let rate = 0;
+    if (!sameStore) {
+      const explicitRate = await getCommerceProductCommissionRate(conn, line.productKey, line.skuId, ownerStoreId);
+      if (explicitRate !== null) {
+        rate = explicitRate;
+      } else {
+        if (defaultCommissionRateBps === undefined) {
+          defaultCommissionRateBps = await getCommerceDefaultCommissionRateBps(conn);
+        }
+        rate = defaultCommissionRateBps;
+      }
+    }
     const commission = roundMoney(gross * rate / BPS_MAX);
     const merchantNet = roundMoney(gross - commission);
     const sellerNet = roundMoney(line.customerPaid - merchantNet);

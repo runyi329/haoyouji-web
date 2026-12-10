@@ -13,6 +13,7 @@ vi.mock("./db", () => dbMocks);
 vi.mock("./commerce-store-accounts", () => accountMocks);
 
 import {
+  listCommerceProductCommissions,
   reverseCommerceOrderDistribution,
   settleCommerceOrderDistribution,
   syncCommerceOrderAllocations,
@@ -97,6 +98,92 @@ describe("commerce distribution allocation", () => {
     expect(captured[0][10]).toBe("0.00");
     expect(captured[0][11]).toBe("100.00");
     expect(captured[0][13]).toBe("0.00");
+  });
+
+  it("uses the global default rate when a product has no explicit commission", async () => {
+    const captured: any[] = [];
+    const conn = fakeConn((sql, params) => {
+      if (sql.includes("FROM commerce_orders WHERE id=?") && sql.includes("FOR UPDATE")) return [[orderRow()]];
+      if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
+      if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
+      if (sql.includes("SELECT price_cny FROM commerce_product_skus")) return [[{ price_cny: "100.00" }]];
+      if (sql.includes("SELECT commission_rate_bps FROM commerce_product_commissions")) return [[]];
+      if (sql.includes("FROM commerce_distribution_settings")) return [[{ setting_value: "2500" }]];
+      if (sql.includes("INSERT INTO commerce_order_allocations")) {
+        captured.push(params);
+        return [{}];
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    });
+    await syncCommerceOrderAllocations(conn, 88);
+    expect(captured).toHaveLength(1);
+    expect(captured[0][9]).toBe(2500);
+    expect(captured[0][10]).toBe("25.00");
+    expect(captured[0][11]).toBe("75.00");
+    expect(captured[0][13]).toBe("25.00");
+  });
+
+  it("keeps an explicit zero commission instead of falling back to the default", async () => {
+    const captured: any[] = [];
+    const conn = fakeConn((sql, params) => {
+      if (sql.includes("FROM commerce_orders WHERE id=?") && sql.includes("FOR UPDATE")) return [[orderRow()]];
+      if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
+      if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
+      if (sql.includes("SELECT price_cny FROM commerce_product_skus")) return [[{ price_cny: "100.00" }]];
+      if (sql.includes("SELECT commission_rate_bps FROM commerce_product_commissions")) return [[{ commission_rate_bps: 0 }]];
+      if (sql.includes("INSERT INTO commerce_order_allocations")) {
+        captured.push(params);
+        return [{}];
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    });
+    await syncCommerceOrderAllocations(conn, 88);
+    expect(captured[0][9]).toBe(0);
+    expect(captured[0][10]).toBe("0.00");
+    expect(captured[0][11]).toBe("100.00");
+    expect(captured[0][13]).toBe("0.00");
+  });
+});
+
+describe("commerce product commission settings", () => {
+  it("reports the global default when no product-level override exists", async () => {
+    dbMocks.getDbConnection.mockResolvedValue({
+      execute: vi.fn(async (sql: string) => {
+        if (sql.includes("information_schema.columns")) return [[{ COLUMN_NAME: "seller_store_id" }]];
+        if (sql.includes("CREATE TABLE")) return [{}];
+        if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
+        if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
+        if (sql.includes("SELECT sku_id, commission_rate_bps FROM commerce_product_commissions")) return [[]];
+        if (sql.includes("FROM commerce_distribution_settings")) return [[{ setting_value: "2500" }]];
+        return [{}];
+      }),
+      end: vi.fn(async () => undefined),
+    });
+    const result = await listCommerceProductCommissions("wangka-dog-food");
+    expect(result.defaultCommissionRateBps).toBe(2500);
+    expect(result.effectiveCommissionRateBps).toBe(2500);
+    expect(result.isDefault).toBe(true);
+  });
+
+  it("reports a product-level override as the effective rate", async () => {
+    dbMocks.getDbConnection.mockResolvedValue({
+      execute: vi.fn(async (sql: string) => {
+        if (sql.includes("information_schema.columns")) return [[{ COLUMN_NAME: "seller_store_id" }]];
+        if (sql.includes("CREATE TABLE")) return [{}];
+        if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
+        if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
+        if (sql.includes("SELECT sku_id, commission_rate_bps FROM commerce_product_commissions")) {
+          return [[{ sku_id: "", commission_rate_bps: 3000 }]];
+        }
+        if (sql.includes("FROM commerce_distribution_settings")) return [[{ setting_value: "2500" }]];
+        return [{}];
+      }),
+      end: vi.fn(async () => undefined),
+    });
+    const result = await listCommerceProductCommissions("wangka-dog-food");
+    expect(result.defaultCommissionRateBps).toBe(2500);
+    expect(result.effectiveCommissionRateBps).toBe(3000);
+    expect(result.isDefault).toBe(false);
   });
 });
 

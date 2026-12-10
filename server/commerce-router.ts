@@ -19,10 +19,13 @@ import {
   withdrawCommerceStoreAccount,
 } from "./commerce-store-accounts";
 import {
+  clearCommerceProductCommission,
   ensureCommerceDistributionInfrastructure,
+  getCommerceDefaultCommissionRateBps,
   getCommerceOrderAllocations,
   listCommerceProductCommissions,
   reconcileCommerceStoreDistribution,
+  setCommerceDefaultCommissionRateBps,
   setCommerceProductCommission,
 } from "./commerce-distribution";
 
@@ -564,6 +567,55 @@ export const commerceRouter = router({
         productKey: input.productKey,
         skuId: input.skuId,
         commissionRateBps: input.commissionRateBps,
+        actorUserId: userId,
+      });
+    }),
+
+  defaultCommission: commerceAdminProcedure.query(async () => {
+    const conn = await getDbConnection();
+    if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "分销数据库连接不可用" });
+    try {
+      return { commissionRateBps: await getCommerceDefaultCommissionRateBps(conn) };
+    } finally {
+      try { await conn.end(); } catch {}
+    }
+  }),
+
+  setDefaultCommission: commerceAdminProcedure
+    .input(z.object({ commissionRateBps: z.number().int().min(0).max(10000) }))
+    .mutation(async ({ ctx, input }) => {
+      if (String((ctx.user as any)?.role || "") !== "super_admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "仅平台超级管理员可修改全局默认分销比例" });
+      }
+      return setCommerceDefaultCommissionRateBps({
+        commissionRateBps: input.commissionRateBps,
+        actorUserId: toInt((ctx.user as any)?.id),
+      });
+    }),
+
+  clearProductCommission: commerceAdminProcedure
+    .input(z.object({
+      productKey: z.string().trim().min(1).max(80),
+      skuId: z.string().trim().max(80).optional().default(""),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = toInt((ctx.user as any)?.id);
+      const isSuperAdmin = String((ctx.user as any)?.role || "") === "super_admin";
+      const current = await listCommerceProductCommissions(input.productKey);
+      if (!current.ownerStoreId) throw new TRPCError({ code: "NOT_FOUND", message: "商品主人店铺不存在" });
+      if (!isSuperAdmin) {
+        const conn = await getDbConnection();
+        if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "佣金权限暂不可核验" });
+        try {
+          const access = await getCommerceStoreAccountAccess(conn, current.ownerStoreId, userId);
+          if (!access?.isMember) throw new TRPCError({ code: "FORBIDDEN", message: "只有商品主人店铺的管理员可以恢复默认佣金" });
+        } finally {
+          try { await conn.end(); } catch {}
+        }
+      }
+      return clearCommerceProductCommission({
+        productKey: input.productKey,
+        skuId: input.skuId,
         actorUserId: userId,
       });
     }),

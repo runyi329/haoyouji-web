@@ -57,6 +57,10 @@ export default function ProductBasicsEditor({ record, onClose, onSaved, loadLate
   const dirty = JSON.stringify(draft) !== initialDraft.current;
   const newSkus = draft.skus.filter(sku => !record.skus.some(existing => existing.id === sku.id));
   const wangkaProduct = record.baseProduct.brand === "旺咔";
+  const wangkaCommission = trpc.commerce.productCommission.useQuery(
+    { productKey: record.productKey },
+    { enabled: wangkaProduct, retry: 1 }
+  );
   const shippingValidation = (() => {
     try { return formatMibanProductShipping(draft.shipping, record.baseProduct); }
     catch { return "请选择至少一个省级地区，再保存配送范围。"; }
@@ -166,7 +170,7 @@ export default function ProductBasicsEditor({ record, onClose, onSaved, loadLate
             <section className={sectionClass}>
               <h3 className="text-[14px] font-bold text-gray-800">规格 / 型号 / 套餐与价格</h3>
               <p className="mt-2 text-[11px] leading-5 text-gray-500">若实际包装、内容量或组合发生变化，必须新增套餐并由另一位平台人员人工核对素材和可卖库存，禁止旧SKU改写，避免只改旧套餐名字造成误解。已有 SKU 保留稳定身份，只可停用，不物理删除。历史订单不改。</p>
-              {wangkaProduct && <Notice>旺咔商品的售价会同步写回旺咔商品主表，米伴和代理店都按新价计算；参考价仅米伴展示。新增规格、调整库存请在旺咔后台操作。</Notice>}
+              {wangkaProduct && <Notice>旺咔商品的售价会同步写回旺咔商品主表，米伴和代理店都按新价计算；参考价仅米伴展示。新增规格、调整库存请在旺咔后台操作。{wangkaCommission.data ? <> 当前分销比例 <strong>{((wangkaCommission.data.effectiveCommissionRateBps || 0) / 100).toFixed(2).replace(/\.?0+$/, "")}%</strong>（{wangkaCommission.data.isDefault ? "全局默认" : "旺咔单独设置"}），由旺咔设置，米伴不在此改佣金。</> : null}</Notice>}
               <div className="mt-3 space-y-3">{draft.skus.map((sku, index) => {
                 const isNew = !record.skus.some(existing => existing.id === sku.id);
                 return <div key={sku.id} className="min-w-0 rounded-xl border border-gray-100 bg-gray-50 p-3">

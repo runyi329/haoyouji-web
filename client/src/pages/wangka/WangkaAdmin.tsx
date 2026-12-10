@@ -146,13 +146,13 @@ export function WangkaAdminPage() {
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <div className="text-[15px] font-bold" style={{ color: WK.ink }}>店铺设置</div>
-                <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>付款说明与客服信息</div>
+                <div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>付款说明、客服信息与分销默认</div>
               </div>
               <button type="button" onClick={() => setSettingsOpen(false)} className="grid h-8 w-8 place-items-center rounded-full" style={{ background: WK.canvas }} aria-label="关闭店铺设置">
                 <X size={16} style={{ color: WK.muted }} />
               </button>
             </div>
-            <SettingsTab />
+            <SettingsTab isSuperAdmin={Boolean(context.data?.member.isSuperAdmin)} />
           </div>
         </div>
       ) : null}
@@ -230,6 +230,7 @@ function ProductEditor({
     { enabled: isEdit && Boolean(product?.key), retry: 1 }
   );
   const [commissionPct, setCommissionPct] = useState("");
+  const [commissionUseDefault, setCommissionUseDefault] = useState(true);
   const saveCommission = trpc.commerce.setProductCommission.useMutation({
     onSuccess: () => {
       toast.success("分销佣金已保存");
@@ -237,15 +238,26 @@ function ProductEditor({
     },
     onError: (error) => toast.error(error.message || "佣金保存失败"),
   });
+  const clearCommission = trpc.commerce.clearProductCommission.useMutation({
+    onSuccess: () => {
+      toast.success("已恢复全局默认分销比例");
+      void commission.refetch();
+    },
+    onError: (error) => toast.error(error.message || "恢复默认失败"),
+  });
 
   useEffect(() => {
     if (!isEdit) return;
-    const productLevel = (commission.data?.rows || []).find((row: any) => !row.skuId);
-    setCommissionPct(productLevel ? String(productLevel.commissionRateBps / 100) : "0");
+    setCommissionPct(String((commission.data?.effectiveCommissionRateBps ?? 0) / 100));
+    setCommissionUseDefault(Boolean(commission.data?.isDefault ?? true));
   }, [isEdit, commission.data]);
 
   const submitCommission = () => {
-    if (!product?.key || saveCommission.isPending) return;
+    if (!product?.key || saveCommission.isPending || clearCommission.isPending) return;
+    if (commissionUseDefault) {
+      clearCommission.mutate({ productKey: product.key });
+      return;
+    }
     const value = Number(commissionPct);
     if (!Number.isFinite(value) || value < 0 || value > 100) {
       toast.error("佣金比例必须在 0% 到 100% 之间");
@@ -256,6 +268,12 @@ function ProductEditor({
       commissionRateBps: Math.round(value * 100),
     });
   };
+
+  const previewPrice = Number(skus[0]?.priceCny || 0);
+  const previewPct = Number(commissionPct);
+  const previewRate = Number.isFinite(previewPct) ? Math.min(100, Math.max(0, previewPct)) : 0;
+  const previewDistributor = previewPrice * previewRate / 100;
+  const previewOwner = previewPrice - previewDistributor;
 
   const updateSku = (index: number, patch: Record<string, any>) => {
     setSkus((current) => current.map((sku, i) => (i === index ? { ...sku, ...patch } : sku)));
@@ -276,9 +294,9 @@ function ProductEditor({
       subtitle: form.subtitle,
       category: form.category,
       badge: form.badge,
-      highlights: form.highlights.split(/[，,、\n]/).map((item) => item.trim()).filter(Boolean).slice(0, 8),
+      highlights: form.highlights.split(/[，,、\n]/).map((item: string) => item.trim()).filter(Boolean).slice(0, 8),
       imageUrl: form.imageUrl,
-      detailImages: form.detailImages.split(/\n/).map((item) => item.trim()).filter(Boolean).slice(0, 12),
+      detailImages: form.detailImages.split(/\n/).map((item: string) => item.trim()).filter(Boolean).slice(0, 12),
       description: form.description,
       shippingMode: form.shippingMode,
       skus: skus.map((sku) => ({
@@ -412,8 +430,14 @@ function ProductEditor({
             <div className="rounded-2xl p-3" style={{ background: WK.canvas }}>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-bold" style={{ color: WK.ink }}>分销佣金</div>
-                  <div className="mt-0.5 text-[9px] leading-4" style={{ color: WK.subtle }}>其他店铺帮你卖出后，按售价拿走的比例。设为 0 即不分销。</div>
+                  <div className="text-[11px] font-bold" style={{ color: WK.ink }}>分销比例</div>
+                  <div className="mt-0.5 text-[9px] leading-4" style={{ color: WK.subtle }}>
+                    {commission.isLoading
+                      ? "正在读取分销设置…"
+                      : commission.data?.isDefault
+                      ? `当前使用全局默认 ${((commission.data?.defaultCommissionRateBps || 0) / 100).toFixed(2).replace(/\.?0+$/, "")}%`
+                      : "已单独设置，米伴和所有代理店同步"}
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <input
@@ -422,21 +446,43 @@ function ProductEditor({
                     max="100"
                     step="0.01"
                     value={commissionPct}
-                    onChange={(event) => setCommissionPct(event.target.value)}
+                    disabled={commission.isLoading}
+                    onChange={(event) => {
+                      setCommissionUseDefault(false);
+                      setCommissionPct(event.target.value);
+                    }}
                     className={`${input} !h-9 !w-20 !text-right !text-[11px]`}
                     aria-label="分销佣金比例"
                   />
                   <span className="text-[11px] font-semibold" style={{ color: WK.muted }}>%</span>
                 </div>
               </div>
+              <div className="mt-2 rounded-lg px-2 py-1.5 text-[9px] leading-4" style={{ background: WK.paper, color: WK.muted }}>
+                按零售价 {money(previewPrice)}：分销商 {money(previewDistributor)} · 旺咔 {money(previewOwner)}
+                <div style={{ color: WK.subtle }}>售价高于零售价的差额归分销店；低于零售价由分销店承担。</div>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCommissionUseDefault(true);
+                    setCommissionPct(String((commission.data?.defaultCommissionRateBps ?? 0) / 100));
+                  }}
+                  className="text-[9px] font-semibold"
+                  style={{ color: WK.primary }}
+                >
+                  {commissionUseDefault ? "已使用全局默认" : "恢复全局默认"}
+                </button>
+                <span className="text-[9px]" style={{ color: WK.subtle }}>{commission.isLoading ? "读取中" : commissionUseDefault ? "保存后不单独覆盖" : "当前为单独设置"}</span>
+              </div>
               <button
                 type="button"
-                disabled={saveCommission.isPending || commission.isLoading}
+                disabled={saveCommission.isPending || clearCommission.isPending || commission.isLoading}
                 onClick={submitCommission}
                 className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-50"
                 style={{ background: WK.primarySoft, color: WK.primary }}
               >
-                <Save size={13} />保存佣金
+                <Save size={13} />{commissionUseDefault ? "恢复默认佣金" : "保存佣金"}
               </button>
             </div>
           ) : null}
@@ -473,6 +519,9 @@ function AgentListings({ onClose }: { onClose: () => void }) {
             {(stores.data || []).map((store: any) => <option key={store.id} value={store.id}>{store.storeName}（{store.storeKey}）</option>)}
           </select>
         ) : null}
+        <div className="mt-2 rounded-xl px-3 py-2 text-[9px] leading-4" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
+          零售价由商品主档统一，代理店只读且不能改价；代理店只能通过自己店铺的满减、优惠等活动调整实际成交价。
+        </div>
         <div className="mt-3 space-y-2">
           {!stores.isLoading && !(stores.data || []).length ? <EmptyState title="还没有可代理的子品牌门店" description="新建其他子品牌门店后，可在这里勾选旺咔商品同步上架。" /> : null}
           {products.isLoading ? <Loading /> : null}
@@ -480,7 +529,7 @@ function AgentListings({ onClose }: { onClose: () => void }) {
           {(products.data || []).map((product: any) => (
             <div key={product.key} className="flex items-center gap-2 rounded-2xl border p-2.5" style={{ borderColor: WK.line }}>
               <img src={product.image} alt={product.title} className="h-12 w-12 rounded-lg object-cover" />
-              <div className="min-w-0 flex-1"><div className="line-clamp-2 text-[11px] font-semibold" style={{ color: WK.text }}>{product.title}</div><div className="mt-0.5 text-[9px]" style={{ color: WK.muted }}>{product.brand} · {product.skus?.length || 0} 个规格</div></div>
+              <div className="min-w-0 flex-1"><div className="line-clamp-2 text-[11px] font-semibold" style={{ color: WK.text }}>{product.title}</div><div className="mt-0.5 text-[9px]" style={{ color: WK.muted }}>{product.brand} · {product.skus?.length || 0} 个规格 · 主档价 {money(product.skus?.[0]?.priceCny ?? product.priceCny ?? 0)}</div></div>
               <button type="button" onClick={() => setListing.mutate({ storeId: storeId!, productKey: product.key, active: !product.listed })} disabled={setListing.isPending} className="shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold" style={{ background: product.listed ? WK.successSoft : WK.primarySoft, color: product.listed ? WK.success : WK.primary }}>{product.listed ? "已代理" : "勾选代理"}</button>
             </div>
           ))}
@@ -499,6 +548,9 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const quickBaseRef = useRef<Record<string, { stock: number; price: number }>>({});
   const [quickEditKey, setQuickEditKey] = useState<string | null>(null);
   const [quickSavingKey, setQuickSavingKey] = useState<string | null>(null);
+  const [quickCommissionPct, setQuickCommissionPct] = useState("");
+  const [quickUseDefault, setQuickUseDefault] = useState(true);
+  const [quickCommissionTouched, setQuickCommissionTouched] = useState(false);
   const [editMenuKey, setEditMenuKey] = useState<string | null>(null);
   const [qr, setQr] = useState<{ title: string; items: { label: string; code: string }[] } | null>(null);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
@@ -528,6 +580,24 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     onSuccess: () => { toast.success("审核结果已保存"); utils.wangka.admin.products.invalidate(); },
     onError: (error) => toast.error(error.message || "审核失败"),
   });
+  const quickCommission = trpc.commerce.productCommission.useQuery(
+    { productKey: quickEditKey || "" },
+    { enabled: Boolean(quickEditKey), retry: 1 }
+  );
+  const setQuickCommission = trpc.commerce.setProductCommission.useMutation({
+    onSuccess: () => utils.commerce.productCommission.invalidate(),
+    onError: (error) => toast.error(error.message || "分销比例保存失败"),
+  });
+  const clearQuickCommission = trpc.commerce.clearProductCommission.useMutation({
+    onSuccess: () => utils.commerce.productCommission.invalidate(),
+    onError: (error) => toast.error(error.message || "恢复默认分销比例失败"),
+  });
+
+  useEffect(() => {
+    if (!quickEditKey || !quickCommission.data || quickCommissionTouched) return;
+    setQuickCommissionPct(String(quickCommission.data.effectiveCommissionRateBps / 100));
+    setQuickUseDefault(Boolean(quickCommission.data.isDefault));
+  }, [quickEditKey, quickCommission.data, quickCommissionTouched]);
 
   const beginQuickEdit = (product: any) => {
     const nextStock: Record<string, string> = {};
@@ -540,6 +610,9 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
     setDrafts((current) => ({ ...current, ...nextStock }));
     setPriceDrafts((current) => ({ ...current, ...nextPrice }));
+    setQuickCommissionPct("0");
+    setQuickUseDefault(true);
+    setQuickCommissionTouched(false);
     setQuickEditKey(product.key);
   };
 
@@ -574,7 +647,13 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
     const stockChanges = changes.filter((item: any) => item.stockDirty);
     const priceChanges = changes.filter((item: any) => item.priceDirty);
-    if (!stockChanges.length && !priceChanges.length) {
+    const commissionChanged = quickCommissionTouched;
+    const commissionRate = Number(quickCommissionPct);
+    if (commissionChanged && !quickUseDefault && (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100)) {
+      toast.error("分销比例必须在 0% 到 100% 之间");
+      return;
+    }
+    if (!stockChanges.length && !priceChanges.length && !commissionChanged) {
       setQuickEditKey(null);
       return;
     }
@@ -621,8 +700,23 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           })),
         });
       }
+      if (commissionChanged) {
+        if (quickUseDefault) {
+          await clearQuickCommission.mutateAsync({ productKey: product.key });
+        } else {
+          await setQuickCommission.mutateAsync({
+            productKey: product.key,
+            commissionRateBps: Math.round(commissionRate * 100),
+          });
+        }
+      }
       setQuickEditKey(null);
-      toast.success(stockChanges.length && priceChanges.length ? "库存与价格已保存" : priceChanges.length ? "价格已保存" : "库存已保存");
+      const savedParts = [
+        stockChanges.length ? "库存" : "",
+        priceChanges.length ? "价格" : "",
+        commissionChanged ? "分销比例" : "",
+      ].filter(Boolean);
+      toast.success(`${savedParts.join("与")}已保存`);
     } catch (error: any) {
       toast.error(error?.message || "保存失败，请重试");
     } finally {
@@ -706,6 +800,13 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       {productList.map((product: any) => {
         const isPending = product.master?.status === "pending_review";
         const statusLabel = isPending ? "待总店确认" : product.master?.status === "on_sale" ? "在售" : "已下架";
+        const firstSku = product.skus?.[0];
+        const previewPrice = Number(priceDrafts[`${product.key}:${firstSku?.id}`] ?? firstSku?.priceCny ?? 0);
+        const previewPct = Number(quickCommissionPct);
+        const previewRate = Number.isFinite(previewPct) ? Math.min(100, Math.max(0, previewPct)) : 0;
+        const previewDistributor = previewPrice * previewRate / 100;
+        const previewOwner = previewPrice - previewDistributor;
+        const defaultPct = (quickCommission.data?.defaultCommissionRateBps ?? 0) / 100;
         return (
           <section key={product.key} className="rounded-[22px]" style={{ background: WK.paper, boxShadow: quickEditKey === product.key ? `0 0 0 1.5px ${WK.primarySoft}` : undefined }}>
             <div className="flex gap-2.5 p-3">
@@ -804,6 +905,54 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 );
               })}
             </div>
+            {quickEditKey === product.key ? (
+              <div className="mx-3 mb-3 rounded-xl bg-white p-2.5" style={{ border: `1px solid ${WK.line}` }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold" style={{ color: WK.ink }}>分销比例</div>
+                    <div className="mt-0.5 text-[9px] leading-4" style={{ color: WK.muted }}>
+                      按零售价 {money(previewPrice)}：分销商 {money(previewDistributor)} · 旺咔 {money(previewOwner)}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      inputMode="decimal"
+                      value={quickCommissionPct}
+                      disabled={quickCommission.isLoading}
+                      onChange={(event) => {
+                        setQuickCommissionTouched(true);
+                        setQuickUseDefault(false);
+                        setQuickCommissionPct(event.target.value);
+                      }}
+                      className="h-7 w-16 rounded-md bg-white px-1.5 text-right text-[10px] font-bold outline-none"
+                      style={{ color: WK.ink, boxShadow: `inset 0 0 0 1px ${WK.line}` }}
+                      aria-label={`分销比例 ${product.title}`}
+                    />
+                    <span className="text-[10px] font-semibold" style={{ color: WK.muted }}>%</span>
+                  </div>
+                </div>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickCommissionTouched(true);
+                      setQuickUseDefault(true);
+                      setQuickCommissionPct(String(defaultPct));
+                    }}
+                    className="text-[9px] font-semibold"
+                    style={{ color: WK.primary }}
+                  >
+                    {quickUseDefault ? "当前使用全局默认" : `使用全局默认 ${defaultPct.toFixed(2).replace(/\.?0+$/, "")}%`}
+                  </button>
+                  <span className="text-[9px]" style={{ color: WK.subtle }}>{quickUseDefault ? "不单独覆盖" : "已单独设置"}</span>
+                </div>
+                <div className="mt-1 text-[8px] leading-3.5" style={{ color: WK.subtle }}>售价高于零售价的差额归分销店；低于零售价由分销店承担。</div>
+              </div>
+            ) : null}
           </section>
         );
       })}
@@ -1752,17 +1901,26 @@ function MembersTab({ canManageRoles }: { canManageRoles: boolean }) {
   );
 }
 
-function SettingsTab() {
+function SettingsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const utils = trpc.useUtils();
   const settings = trpc.wangka.admin.settings.useQuery(undefined, { retry: 1 });
+  const defaultCommission = trpc.commerce.defaultCommission.useQuery(undefined, { retry: 1 });
   const [form, setForm] = useState({ paymentInstruction: "", serviceContact: "" });
+  const [defaultPct, setDefaultPct] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [defaultLoaded, setDefaultLoaded] = useState(false);
 
   useEffect(() => {
     if (loaded || !settings.data) return;
     setForm({ paymentInstruction: settings.data.paymentInstruction, serviceContact: settings.data.serviceContact });
     setLoaded(true);
   }, [loaded, settings.data]);
+
+  useEffect(() => {
+    if (defaultLoaded || !defaultCommission.data) return;
+    setDefaultPct(String(defaultCommission.data.commissionRateBps / 100));
+    setDefaultLoaded(true);
+  }, [defaultCommission.data, defaultLoaded]);
 
   const save = trpc.wangka.admin.saveSettings.useMutation({
     onSuccess: () => {
@@ -1771,6 +1929,14 @@ function SettingsTab() {
       utils.wangka.admin.settings.invalidate();
     },
     onError: (error) => toast.error(error.message || "保存失败"),
+  });
+  const saveDefault = trpc.commerce.setDefaultCommission.useMutation({
+    onSuccess: () => {
+      toast.success("全局默认分销比例已保存");
+      utils.commerce.defaultCommission.invalidate();
+      utils.commerce.productCommission.invalidate();
+    },
+    onError: (error) => toast.error(error.message || "默认分销比例保存失败"),
   });
 
   return (
@@ -1803,6 +1969,47 @@ function SettingsTab() {
           maxLength={500}
         />
         <p className="mt-2 text-[10px]" style={{ color: WK.subtle }}>显示在「我的」页面，用户点击可复制。</p>
+      </section>
+      <section className="rounded-[22px] p-4" style={{ background: WK.paper }}>
+        <div className="mb-3 flex items-center gap-1.5">
+          <ShieldCheck size={15} style={{ color: WK.primary }} />
+          <span className="text-[13px] font-bold" style={{ color: WK.ink }}>全局分销默认比例</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            inputMode="decimal"
+            value={defaultPct}
+            disabled={!isSuperAdmin || defaultCommission.isLoading}
+            onChange={(event) => setDefaultPct(event.target.value)}
+            style={{ ...inputStyle, flex: 1 }}
+            aria-label="全局默认分销比例"
+          />
+          <span className="text-[12px] font-semibold" style={{ color: WK.muted }}>%</span>
+          <button
+            type="button"
+            disabled={!isSuperAdmin || saveDefault.isPending || defaultCommission.isLoading}
+            onClick={() => {
+              const value = Number(defaultPct);
+              if (!Number.isFinite(value) || value < 0 || value > 100) {
+                toast.error("默认分销比例必须在 0% 到 100% 之间");
+                return;
+              }
+              saveDefault.mutate({ commissionRateBps: Math.round(value * 100) });
+            }}
+            className="h-10 shrink-0 rounded-xl px-3 text-[10px] font-semibold disabled:opacity-50"
+            style={{ background: WK.primarySoft, color: WK.primary }}
+          >
+            {saveDefault.isPending ? "保存中…" : "保存默认"}
+          </button>
+        </div>
+        <p className="mt-2 text-[10px] leading-5" style={{ color: WK.subtle }}>
+          未单独设置的商品使用此比例，已单独设置的商品不受影响。比例是分销商从主档零售价中分走的份额；零售价本身由商品主档统一，代理店不能改价，只能用自己店铺的活动调整实际成交价。
+        </p>
+        {!isSuperAdmin ? <p className="mt-1 text-[10px]" style={{ color: WK.warning }}>仅平台超级管理员可修改全局默认比例。</p> : null}
       </section>
       <Button className="w-full" loading={save.isPending} onClick={() => save.mutate({ paymentInstruction: form.paymentInstruction.trim(), serviceContact: form.serviceContact.trim() })}>
         保存店铺设置
