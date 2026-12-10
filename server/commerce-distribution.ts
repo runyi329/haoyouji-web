@@ -139,6 +139,37 @@ export async function ensureCommerceDistributionInfrastructure(): Promise<void> 
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           PRIMARY KEY (setting_key)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+        await conn.execute(`CREATE TABLE IF NOT EXISTS commerce_agent_commission_settings (
+          agent_store_id INT NOT NULL,
+          commission_rate_bps INT NOT NULL DEFAULT 0,
+          updated_by INT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (agent_store_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+        await conn.execute(`CREATE TABLE IF NOT EXISTS commerce_agent_product_commissions (
+          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+          agent_store_id INT NOT NULL,
+          product_key VARCHAR(80) NOT NULL,
+          commission_rate_bps INT NOT NULL DEFAULT 0,
+          updated_by INT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (id),
+          UNIQUE KEY uq_commerce_agent_product_commission (agent_store_id, product_key),
+          KEY idx_commerce_agent_product_commission_product (product_key)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+        for (const table of ["commerce_agent_commission_settings", "commerce_agent_product_commissions"]) {
+          const [collationRows] = await conn.execute(
+            `SELECT TABLE_COLLATION FROM information_schema.TABLES
+              WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? LIMIT 1`,
+            [table]
+          );
+          const collation = String((collationRows as any[])[0]?.TABLE_COLLATION || "").toLowerCase();
+          if (collation && collation !== "utf8mb4_0900_ai_ci") {
+            await conn.execute(`ALTER TABLE ${table} CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`);
+          }
+        }
         await ensureAllocationColumn(conn, "reversed_at", "DATETIME NULL AFTER settled_at");
         await ensureColumn(conn, "seller_store_id", "INT NULL AFTER store_id");
         await ensureColumn(conn, "merchant_store_id", "INT NULL AFTER seller_store_id");
@@ -338,6 +369,241 @@ export async function clearCommerceProductCommission(input: {
   }
 }
 
+async function readCommerceAgentStore(conn: DbConn, agentStoreId: number): Promise<{
+  id: number;
+  storeKey: string;
+  storeName: string;
+} | null> {
+  const [rows] = await conn.execute(
+    `SELECT id, store_key, name FROM commerce_stores
+      WHERE id=? AND store_key <> 'wangka' LIMIT 1`,
+    [agentStoreId]
+  );
+  const row = (rows as any[])[0];
+  if (!row) return null;
+  return {
+    id: toInt(row.id),
+    storeKey: String(row.store_key || ""),
+    storeName: String(row.name || ""),
+  };
+}
+
+/**
+ * 代理店分佣配置：
+ *  - defaultRateBps 为 null 表示该店尚未单独设置，结算时回退平台默认；
+ *  - manualRates 是商品级单独设置，存在即表示不再接受全店统一分佣。
+ */
+export async function getCommerceAgentCommissionConfig(
+  conn: DbConn,
+  agentStoreId: number
+): Promise<{ defaultRateBps: number | null; manualRates: Map<string, number> }> {
+  const storeId = toInt(agentStoreId);
+  const empty = { defaultRateBps: null as number | null, manualRates: new Map<string, number>() };
+  if (!storeId) return empty;
+  try {
+    const [settingRows] = await conn.execute(
+      `SELECT commission_rate_bps FROM commerce_agent_commission_settings WHERE agent_store_id=? LIMIT 1`,
+      [storeId]
+    );
+    const setting = (settingRows as any[])[0];
+    const [manualRows] = await conn.execute(
+      `SELECT product_key, commission_rate_bps FROM commerce_agent_product_commissions WHERE agent_store_id=?`,
+      [storeId]
+    );
+    const manualRates = new Map<string, number>();
+    for (const row of Array.isArray(manualRows) ? manualRows : []) {
+      const productKey = String((row as any).product_key || "").trim();
+      if (!productKey) continue;
+      manualRates.set(productKey, Math.max(0, Math.min(BPS_MAX, toInt((row as any).commission_rate_bps))));
+    }
+    return {
+      defaultRateBps: setting
+        ? Math.max(0, Math.min(BPS_MAX, toInt(setting.commission_rate_bps)))
+        : null,
+      manualRates,
+    };
+  } catch (error: any) {
+    if (error?.code === "ER_NO_SUCH_TABLE" || error?.code === "ER_BAD_TABLE_ERROR") return empty;
+    throw error;
+  }
+}
+
+export async function listCommerceAgentCommissionSettings(agentStoreId: number): Promise<{
+  storeId: number;
+  storeName: string;
+  hasDefault: boolean;
+  defaultCommissionRateBps: number;
+  platformDefaultCommissionRateBps: number;
+  manual: Array<{ productKey: string; commissionRateBps: number }>;
+}> {
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("分销数据库连接不可用");
+  try {
+    const store = await readCommerceAgentStore(conn, toInt(agentStoreId));
+    if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "代理门店不存在或不是子品牌门店" });
+    const config = await getCommerceAgentCommissionConfig(conn, store.id);
+    const platformDefaultCommissionRateBps = await getCommerceDefaultCommissionRateBps(conn);
+    return {
+      storeId: store.id,
+      storeName: store.storeName,
+      hasDefault: config.defaultRateBps !== null,
+      defaultCommissionRateBps: config.defaultRateBps ?? platformDefaultCommissionRateBps,
+      platformDefaultCommissionRateBps,
+      manual: Array.from(config.manualRates.entries()).map(([productKey, commissionRateBps]) => ({
+        productKey,
+        commissionRateBps,
+      })),
+    };
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+}
+
+export async function setCommerceAgentCommissionDefaultRateBps(input: {
+  agentStoreId: number;
+  commissionRateBps: number;
+  actorUserId: number;
+}): Promise<{ agentStoreId: number; commissionRateBps: number }> {
+  const rate = Math.round(Number(input.commissionRateBps));
+  if (!Number.isFinite(rate) || rate < 0 || rate > BPS_MAX) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "全店分佣比例必须在 0% 到 100% 之间" });
+  }
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("分销数据库连接不可用");
+  try {
+    const store = await readCommerceAgentStore(conn, toInt(input.agentStoreId));
+    if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "代理门店不存在或不是子品牌门店" });
+    await conn.execute(
+      `INSERT INTO commerce_agent_commission_settings
+         (agent_store_id, commission_rate_bps, updated_by)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE commission_rate_bps=VALUES(commission_rate_bps), updated_by=VALUES(updated_by), updated_at=NOW()`,
+      [store.id, rate, input.actorUserId]
+    );
+    return { agentStoreId: store.id, commissionRateBps: rate };
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+}
+
+export async function setCommerceAgentProductCommission(input: {
+  agentStoreId: number;
+  productKey: string;
+  commissionRateBps: number | null;
+  actorUserId: number;
+}): Promise<{
+  agentStoreId: number;
+  productKey: string;
+  mode: "global" | "manual";
+  commissionRateBps: number;
+}> {
+  const productKey = String(input.productKey || "").trim();
+  if (!productKey || productKey.length > 80) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "商品编号无效" });
+  }
+  const rate = input.commissionRateBps === null ? null : Math.round(Number(input.commissionRateBps));
+  if (rate !== null && (!Number.isFinite(rate) || rate < 0 || rate > BPS_MAX)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "单独分佣比例必须在 0% 到 100% 之间" });
+  }
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("分销数据库连接不可用");
+  try {
+    const store = await readCommerceAgentStore(conn, toInt(input.agentStoreId));
+    if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "代理门店不存在或不是子品牌门店" });
+    const [productRows] = await conn.execute(
+      `SELECT product_key FROM commerce_product_master WHERE product_key=? LIMIT 1`,
+      [productKey]
+    );
+    if (!(productRows as any[])[0]) throw new TRPCError({ code: "NOT_FOUND", message: "商品不存在" });
+    if (rate === null) {
+      await conn.execute(
+        `DELETE FROM commerce_agent_product_commissions WHERE agent_store_id=? AND product_key=?`,
+        [store.id, productKey]
+      );
+      return { agentStoreId: store.id, productKey, mode: "global", commissionRateBps: 0 };
+    }
+    await conn.execute(
+      `INSERT INTO commerce_agent_product_commissions
+         (agent_store_id, product_key, commission_rate_bps, updated_by)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE commission_rate_bps=VALUES(commission_rate_bps), updated_by=VALUES(updated_by), updated_at=NOW()`,
+      [store.id, productKey, rate, input.actorUserId]
+    );
+    return { agentStoreId: store.id, productKey, mode: "manual", commissionRateBps: rate };
+  } finally {
+    try { await conn.end(); } catch {}
+  }
+}
+
+export async function batchSetCommerceAgentCommissions(input: {
+  agentStoreId: number;
+  commissionRateBps: number;
+  resetManual: boolean;
+  actorUserId: number;
+}): Promise<{
+  agentStoreId: number;
+  defaultCommissionRateBps: number;
+  totalProducts: number;
+  globalProducts: number;
+  manualProducts: number;
+  resetManual: boolean;
+}> {
+  const rate = Math.round(Number(input.commissionRateBps));
+  if (!Number.isFinite(rate) || rate < 0 || rate > BPS_MAX) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "全店分佣比例必须在 0% 到 100% 之间" });
+  }
+  await ensureCommerceDistributionInfrastructure();
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new Error("分销数据库连接不可用");
+  try {
+    await conn.beginTransaction();
+    const store = await readCommerceAgentStore(conn, toInt(input.agentStoreId));
+    if (!store) throw new TRPCError({ code: "NOT_FOUND", message: "代理门店不存在或不是子品牌门店" });
+    await conn.execute(
+      `INSERT INTO commerce_agent_commission_settings
+         (agent_store_id, commission_rate_bps, updated_by)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE commission_rate_bps=VALUES(commission_rate_bps), updated_by=VALUES(updated_by), updated_at=NOW()`,
+      [store.id, rate, input.actorUserId]
+    );
+    if (input.resetManual) {
+      await conn.execute(
+        `DELETE FROM commerce_agent_product_commissions WHERE agent_store_id=?`,
+        [store.id]
+      );
+    }
+    const [totalRows] = await conn.execute(
+      `SELECT COUNT(*) AS total FROM commerce_product_master WHERE status='on_sale'`
+    );
+    const totalProducts = toInt((totalRows as any[])[0]?.total);
+    const [manualRows] = await conn.execute(
+      `SELECT COUNT(*) AS total
+         FROM commerce_agent_product_commissions c
+         JOIN commerce_product_master p ON p.product_key=c.product_key
+        WHERE c.agent_store_id=? AND p.status='on_sale'`,
+      [store.id]
+    );
+    const manualProducts = input.resetManual ? 0 : toInt((manualRows as any[])[0]?.total);
+    await conn.commit();
+    return {
+      agentStoreId: store.id,
+      defaultCommissionRateBps: rate,
+      totalProducts,
+      globalProducts: Math.max(0, totalProducts - manualProducts),
+      manualProducts,
+      resetManual: input.resetManual,
+    };
+  } catch (error) {
+    try { await conn.rollback(); } catch {}
+    throw error;
+  } finally {
+    try { (conn as any).release?.(); } catch {}
+  }
+}
+
 async function retailUnitForLine(conn: DbConn, productKey: string, skuId: string, fallback: number): Promise<number> {
   const [rows] = await conn.execute(
     `SELECT price_cny FROM commerce_product_skus WHERE product_key=? AND sku_id=? LIMIT 1`,
@@ -358,6 +624,7 @@ async function buildOrderAllocations(conn: DbConn, order: any): Promise<any[]> {
   const sellerStoreId = toInt(order.seller_store_id) || await getCommerceStoreIdByKey(conn, String(order.source || ""));
   if (!sellerStoreId) return [];
   const ownerCache = new Map<string, number | null>();
+  let agentCommissionConfig: { defaultRateBps: number | null; manualRates: Map<string, number> } | undefined;
   const lines = new Map<string, any>();
   let defaultCommissionRateBps: number | undefined;
 
@@ -397,14 +664,24 @@ async function buildOrderAllocations(conn: DbConn, order: any): Promise<any[]> {
     const sameStore = ownerStoreId === sellerStoreId;
     let rate = 0;
     if (!sameStore) {
-      const explicitRate = await getCommerceProductCommissionRate(conn, line.productKey, line.skuId, ownerStoreId);
-      if (explicitRate !== null) {
-        rate = explicitRate;
+      if (!agentCommissionConfig) {
+        agentCommissionConfig = await getCommerceAgentCommissionConfig(conn, sellerStoreId);
+      }
+      const agentManualRate = agentCommissionConfig.manualRates.get(line.productKey);
+      if (agentManualRate !== undefined) {
+        rate = agentManualRate;
+      } else if (agentCommissionConfig.defaultRateBps !== null) {
+        rate = agentCommissionConfig.defaultRateBps;
       } else {
-        if (defaultCommissionRateBps === undefined) {
-          defaultCommissionRateBps = await getCommerceDefaultCommissionRateBps(conn);
+        const explicitRate = await getCommerceProductCommissionRate(conn, line.productKey, line.skuId, ownerStoreId);
+        if (explicitRate !== null) {
+          rate = explicitRate;
+        } else {
+          if (defaultCommissionRateBps === undefined) {
+            defaultCommissionRateBps = await getCommerceDefaultCommissionRateBps(conn);
+          }
+          rate = defaultCommissionRateBps;
         }
-        rate = defaultCommissionRateBps;
       }
     }
     const commission = roundMoney(gross * rate / BPS_MAX);

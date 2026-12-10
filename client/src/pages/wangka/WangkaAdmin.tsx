@@ -12,7 +12,9 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleDollarSign,
+  ChevronUp,
   ClipboardList,
+  Download,
   Minus,
   PackageCheck,
   Pencil,
@@ -26,6 +28,7 @@ import {
   ScanLine,
   Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -35,6 +38,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
+import QRCode from "qrcode";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button, EmptyState, Field, inputStyle, Loading, PageShell, TopBar } from "./WangkaUi";
@@ -505,10 +509,384 @@ function ProductEditor({
   );
 }
 
-function AgentListings({ onClose }: { onClose: () => void }) {
+function commissionPctText(bps: number): string {
+  return (Number(bps || 0) / 100).toFixed(2).replace(/\.?0+$/, "");
+}
+
+const QR_CARD_IMAGE_HOST = "haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com";
+
+// 商品码画布需要同源图片，否则 COS 图片会污染画布导致 toDataURL 失败。
+// 这里复用服务端已限定的 COS 商品图代理，只改写白名单内的公开商品图。
+function qrCardImageSource(src?: string): string | undefined {
+  if (!src) return undefined;
+  try {
+    const url = new URL(src, window.location.origin);
+    if (url.hostname === QR_CARD_IMAGE_HOST) {
+      return `/api/miban/export-image?src=${encodeURIComponent(url.toString())}`;
+    }
+    return url.origin === window.location.origin ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function loadQrCardImage(src?: string): Promise<HTMLImageElement | null> {
+  if (!src) return null;
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    // COS 首次回源偶尔接近 10 秒，留足时间避免下载图丢掉商品图。
+    const timer = window.setTimeout(() => resolve(null), 20000);
+    image.onload = () => {
+      window.clearTimeout(timer);
+      resolve(image);
+    };
+    image.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(null);
+    };
+    image.src = src;
+  });
+}
+
+function roundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + width, y, x + width, y + height, r);
+  ctx.arcTo(x + width, y + height, x, y + height, r);
+  ctx.arcTo(x, y + height, x, y, r);
+  ctx.arcTo(x, y, x + width, y, r);
+  ctx.closePath();
+}
+
+function wrapQrCardText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
+  const chars = Array.from(String(text || ""));
+  const lines: string[] = [];
+  let current = "";
+  for (const char of chars) {
+    const next = current + char;
+    if (current && ctx.measureText(next).width > maxWidth) {
+      lines.push(current);
+      current = char;
+      if (lines.length >= maxLines) break;
+    } else {
+      current = next;
+    }
+  }
+  if (lines.length < maxLines && current) lines.push(current);
+  if (lines.length === maxLines) {
+    const rendered = lines.join("");
+    if (rendered.length < chars.length) {
+      let last = lines[maxLines - 1];
+      while (last && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+      lines[maxLines - 1] = `${last}…`;
+    }
+  }
+  return lines;
+}
+
+async function buildProductQrCard({
+  title,
+  brand,
+  imageUrl,
+  label,
+  code,
+}: {
+  title: string;
+  brand?: string;
+  imageUrl?: string;
+  label: string;
+  code: string;
+}): Promise<HTMLCanvasElement> {
+  const width = 720;
+  const height = 1180;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("无法创建商品码图片");
+
+  ctx.fillStyle = "#FFF9F3";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = WK.primary;
+  ctx.fillRect(0, 0, width, 132);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = "700 30px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText("旺咔宠物 · 商品码", width / 2, 52);
+  ctx.fillStyle = "rgba(255,255,255,0.74)";
+  ctx.font = "500 14px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText(brand ? `${brand} · WANGKA PET SELECT` : "WANGKA PET SELECT", width / 2, 92);
+
+  const image = await loadQrCardImage(qrCardImageSource(imageUrl));
+  const imageSize = 220;
+  const imageX = (width - imageSize) / 2;
+  const imageY = 170;
+  ctx.save();
+  roundedRectPath(ctx, imageX, imageY, imageSize, imageSize, 28);
+  ctx.clip();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(imageX, imageY, imageSize, imageSize);
+  if (image) {
+    const scale = Math.min(imageSize / image.naturalWidth, imageSize / image.naturalHeight);
+    const drawWidth = image.naturalWidth * scale;
+    const drawHeight = image.naturalHeight * scale;
+    ctx.drawImage(
+      image,
+      imageX + (imageSize - drawWidth) / 2,
+      imageY + (imageSize - drawHeight) / 2,
+      drawWidth,
+      drawHeight
+    );
+  } else {
+    ctx.fillStyle = WK.muted;
+    ctx.font = "600 24px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.fillText("旺咔宠物", width / 2, imageY + imageSize / 2);
+  }
+  ctx.restore();
+  ctx.strokeStyle = "#EAD3DC";
+  ctx.lineWidth = 2;
+  roundedRectPath(ctx, imageX, imageY, imageSize, imageSize, 28);
+  ctx.stroke();
+
+  let cursorY = 430;
+  ctx.fillStyle = WK.ink;
+  ctx.textBaseline = "top";
+  ctx.font = "700 30px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  for (const line of wrapQrCardText(ctx, title, width - 80, 2)) {
+    ctx.fillText(line, width / 2, cursorY);
+    cursorY += 42;
+  }
+  ctx.fillStyle = WK.muted;
+  ctx.font = "500 20px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText(label, width / 2, cursorY + 8);
+  cursorY += 54;
+
+  const qrSize = 380;
+  const qrX = (width - qrSize) / 2;
+  const qrY = cursorY + 20;
+  ctx.fillStyle = "#FFFFFF";
+  roundedRectPath(ctx, qrX - 20, qrY - 20, qrSize + 40, qrSize + 40, 28);
+  ctx.fill();
+  ctx.strokeStyle = "#EAD3DC";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  const qrCanvas = document.createElement("canvas");
+  await QRCode.toCanvas(qrCanvas, code, {
+    width: qrSize,
+    margin: 1,
+    errorCorrectionLevel: "H",
+    color: { dark: "#4A2B38", light: "#FFFFFF" },
+  });
+  ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
+
+  if (image) {
+    const center = qrX + qrSize / 2;
+    const logoTile = 96;
+    const logoImage = 74;
+    const logoX = center - logoTile / 2;
+    const logoY = qrY + qrSize / 2 - logoTile / 2;
+    ctx.save();
+    roundedRectPath(ctx, logoX, logoY, logoTile, logoTile, 22);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
+    ctx.strokeStyle = "#F0DDE5";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.clip();
+    const scale = Math.min(logoImage / image.naturalWidth, logoImage / image.naturalHeight);
+    const drawWidth = image.naturalWidth * scale;
+    const drawHeight = image.naturalHeight * scale;
+    ctx.drawImage(
+      image,
+      center - drawWidth / 2,
+      qrY + qrSize / 2 - drawHeight / 2,
+      drawWidth,
+      drawHeight
+    );
+    ctx.restore();
+  }
+
+  cursorY = qrY + qrSize + 42;
+  ctx.fillStyle = WK.muted;
+  ctx.font = "500 14px ui-monospace, SFMono-Regular, Menlo, monospace";
+  for (const line of wrapQrCardText(ctx, code, width - 100, 3)) {
+    ctx.fillText(line, width / 2, cursorY);
+    cursorY += 22;
+  }
+  ctx.fillStyle = WK.subtle;
+  ctx.font = "500 14px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.fillText("扫码入库 · 旺咔后台商品码", width / 2, height - 42);
+  return canvas;
+}
+
+function downloadCanvasImage(canvas: HTMLCanvasElement, filename: string) {
+  const link = document.createElement("a");
+  link.download = filename;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+}
+
+function agentProductTitle(product: any): string {
+  return String(product?.card?.title || product?.detail?.title || product?.title || product?.productBasics?.title || product?.key || "未命名商品");
+}
+
+function agentProductImage(product: any): string {
+  return String(product?.card?.image || product?.skus?.[0]?.image || product?.image || "");
+}
+
+function agentProductPrice(product: any): number {
+  const value = Number(product?.skus?.[0]?.priceCny ?? product?.priceCny ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function roundMoneyValue(value: number): number {
+  return Number(Number(value || 0).toFixed(2));
+}
+
+function commissionSplit(price: number, commissionRateBps: number): { agent: number; owner: number } {
+  const safePrice = roundMoneyValue(price);
+  const rate = Math.min(10000, Math.max(0, Math.round(Number(commissionRateBps) || 0)));
+  const agent = roundMoneyValue(safePrice * rate / 10000);
+  return { agent, owner: roundMoneyValue(safePrice - agent) };
+}
+
+function AgentCommissionSplit({
+  price,
+  commissionRateBps,
+  storeName,
+}: {
+  price: number;
+  commissionRateBps: number;
+  storeName: string;
+}) {
+  const { agent, owner } = commissionSplit(price, commissionRateBps);
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[9px]" style={{ color: WK.muted }}>
+      <span>售价 <strong style={{ color: WK.ink }}>{money(price)}</strong></span>
+      <span style={{ color: WK.subtle }}>·</span>
+      <span>{storeName}得 <strong style={{ color: WK.primary }}>{money(agent)}</strong></span>
+      <span style={{ color: WK.subtle }}>·</span>
+      <span>旺咔得 <strong style={{ color: WK.ink }}>{money(owner)}</strong></span>
+    </div>
+  );
+}
+
+function AgentProductCommissionEditor({
+  product,
+  storeDefaultBps,
+  manualRateBps,
+  saving,
+  onSave,
+  onCancel,
+}: {
+  product: any;
+  storeDefaultBps: number;
+  manualRateBps?: number;
+  saving: boolean;
+  onSave: (mode: "global" | "manual", commissionRateBps: number) => void;
+  onCancel?: () => void;
+}) {
+  const [mode, setMode] = useState<"global" | "manual">(manualRateBps === undefined ? "global" : "manual");
+  const [rate, setRate] = useState(String((manualRateBps ?? storeDefaultBps) / 100));
+  const price = agentProductPrice(product);
+  const pct = mode === "manual" ? Number(rate) : storeDefaultBps / 100;
+  const safePct = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
+  const distributor = price * safePct / 100;
+  const owner = price - distributor;
+  const submit = () => {
+    if (mode === "global") {
+      onSave("global", storeDefaultBps);
+      return;
+    }
+    const value = Number(rate);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      toast.error("分佣比例必须在 0% 到 100% 之间");
+      return;
+    }
+    onSave("manual", Math.round(value * 100));
+  };
+  return (
+    <div className="mt-2 rounded-xl bg-white p-2.5" style={{ border: `1px solid ${WK.line}` }}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[10px] font-bold" style={{ color: WK.ink }}>分佣方式</div>
+        {onCancel ? <button type="button" onClick={onCancel} className="text-[9px] font-semibold" style={{ color: WK.muted }}>收起</button> : null}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-lg p-1" style={{ background: WK.canvas }}>
+        <button
+          type="button"
+          onClick={() => setMode("global")}
+          className="h-8 rounded-md text-[10px] font-semibold"
+          style={{ background: mode === "global" ? WK.paper : "transparent", color: mode === "global" ? WK.primary : WK.muted, boxShadow: mode === "global" ? "0 1px 4px rgba(101,58,73,0.08)" : undefined }}
+        >
+          接受全局
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode("manual");
+            if (!rate) setRate(String(storeDefaultBps / 100));
+          }}
+          className="h-8 rounded-md text-[10px] font-semibold"
+          style={{ background: mode === "manual" ? WK.paper : "transparent", color: mode === "manual" ? WK.primary : WK.muted, boxShadow: mode === "manual" ? "0 1px 4px rgba(101,58,73,0.08)" : undefined }}
+        >
+          单独设置
+        </button>
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <div className="min-w-0 text-[9px] leading-4" style={{ color: WK.muted }}>
+          {mode === "global" ? `按全店统一 ${commissionPctText(storeDefaultBps)}%` : "该商品不再跟随全店统一比例"}
+        </div>
+        {mode === "manual" ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              inputMode="decimal"
+              value={rate}
+              onChange={(event) => setRate(event.target.value)}
+              className="h-8 w-16 rounded-md bg-white px-1.5 text-right text-[10px] font-bold outline-none"
+              style={{ color: WK.ink, boxShadow: `inset 0 0 0 1px ${WK.line}` }}
+              aria-label={`单独分佣比例 ${agentProductTitle(product)}`}
+            />
+            <span className="text-[10px] font-semibold" style={{ color: WK.muted }}>%</span>
+          </div>
+        ) : null}
+      </div>
+      <div className="mt-2 rounded-lg px-2 py-1.5 text-[9px] leading-4" style={{ background: WK.canvas, color: WK.muted }}>
+        按主档价 {money(price)}：代理店得 {money(distributor)} · 旺咔得 {money(owner)}
+      </div>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={submit}
+        className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[10px] font-semibold disabled:opacity-50"
+        style={{ background: WK.primarySoft, color: WK.primary }}
+      >
+        <Save size={12} />{saving ? "保存中…" : "保存分佣"}
+      </button>
+    </div>
+  );
+}
+
+function AgentAdminPage({ view, onBack }: { view: "commission" | "products"; onBack: () => void }) {
+  const utils = trpc.useUtils();
+  const [, navigate] = useLocation();
   const [storeId, setStoreId] = useState<number | null>(null);
+  const batchOpen = view === "commission";
+  const [batchRate, setBatchRate] = useState("");
+  const [batchEditKey, setBatchEditKey] = useState<string | null>(null);
+  const [batchResult, setBatchResult] = useState<any | null>(null);
   const stores = trpc.wangka.admin.agentStores.useQuery(undefined, { retry: 1 });
   const products = trpc.wangka.admin.agentProducts.useQuery({ storeId: storeId || 0 }, { enabled: Boolean(storeId), retry: 1 });
+  const commission = trpc.wangka.admin.agentCommission.useQuery(
+    { storeId: storeId || 0 },
+    { enabled: Boolean(storeId), retry: 1 }
+  );
   const setListing = trpc.wangka.admin.setAgentListing.useMutation({
     onSuccess: () => {
       toast.success("代理上架关系已更新");
@@ -516,39 +894,318 @@ function AgentListings({ onClose }: { onClose: () => void }) {
     },
     onError: (error) => toast.error(error.message || "代理上架失败"),
   });
+  const setDefault = trpc.wangka.admin.setAgentCommissionDefault.useMutation({
+    onSuccess: () => {
+      toast.success("全店统一分佣已保存");
+      utils.wangka.admin.agentCommission.invalidate();
+    },
+    onError: (error) => toast.error(error.message || "全店分佣保存失败"),
+  });
+  const setProduct = trpc.wangka.admin.setAgentProductCommission.useMutation({
+    onSuccess: () => {
+      utils.wangka.admin.agentCommission.invalidate();
+    },
+    onError: (error) => toast.error(error.message || "商品分佣保存失败"),
+  });
+  const batchSet = trpc.wangka.admin.batchSetAgentCommission.useMutation({
+    onSuccess: (data) => {
+      setBatchResult(data);
+      utils.wangka.admin.agentCommission.invalidate();
+    },
+    onError: (error) => toast.error(error.message || "批量分佣应用失败"),
+  });
+
   useEffect(() => {
     if (!storeId && stores.data?.length) setStoreId(stores.data[0].id);
   }, [storeId, stores.data]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45" onClick={onClose}>
-      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-4 pb-8" onClick={(event) => event.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between">
-          <div><div className="text-[15px] font-bold" style={{ color: WK.ink }}>代理上架</div><div className="mt-0.5 text-[10px]" style={{ color: WK.muted }}>总店允许代理的商品，代理店勾选后同步到自己的店铺</div></div>
-          <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-full" style={{ background: WK.canvas }} aria-label="关闭"><X size={16} style={{ color: WK.muted }} /></button>
+
+  const storeDefaultBps = commission.data?.defaultCommissionRateBps ?? 0;
+  const platformDefaultBps = commission.data?.platformDefaultCommissionRateBps ?? 0;
+  const hasDefault = Boolean(commission.data?.hasDefault);
+  const commissionReady = Boolean(commission.data && commission.data.storeId === storeId);
+  const manualMap = useMemo(
+    () => new Map((commission.data?.manual || []).map((item: any) => [String(item.productKey), Number(item.commissionRateBps)])),
+    [commission.data]
+  );
+  const productList = products.data || [];
+  const manualCount = productList.filter((product: any) => manualMap.has(product.key)).length;
+  const globalCount = Math.max(0, productList.length - manualCount);
+  const selectedStore = (stores.data || []).find((store: any) => store.id === storeId);
+  const isAutoListed = selectedStore?.storeKey === "miban";
+  const parsedBatchRate = Number(batchRate);
+  const previewGlobalBps =
+    batchRate.trim() !== "" && Number.isFinite(parsedBatchRate) && parsedBatchRate >= 0 && parsedBatchRate <= 100
+      ? Math.round(parsedBatchRate * 100)
+      : storeDefaultBps;
+  const previewTotals = useMemo(
+    () =>
+      productList.reduce(
+        (acc: { price: number; agent: number; owner: number }, product: any) => {
+          const price = agentProductPrice(product);
+          const manualRate = manualMap.get(product.key);
+          const rateBps = manualRate !== undefined ? Number(manualRate) : previewGlobalBps;
+          const split = commissionSplit(price, rateBps);
+          return {
+            price: roundMoneyValue(acc.price + price),
+            agent: roundMoneyValue(acc.agent + split.agent),
+            owner: roundMoneyValue(acc.owner + split.owner),
+          };
+        },
+        { price: 0, agent: 0, owner: 0 }
+      ),
+    [productList, manualMap, previewGlobalBps]
+  );
+
+  useEffect(() => {
+    if (!commissionReady) return;
+    setBatchRate(String(storeDefaultBps / 100));
+  }, [storeId, commission.data?.storeId, commission.data?.defaultCommissionRateBps, storeDefaultBps, commissionReady]);
+
+  const saveDefault = () => {
+    if (!storeId || !commissionReady) return;
+    if (batchRate.trim() === "") {
+      toast.error("请输入全店分佣比例");
+      return;
+    }
+    const value = Number(batchRate);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      toast.error("全店分佣比例必须在 0% 到 100% 之间");
+      return;
+    }
+    setDefault.mutate({ storeId, commissionRateBps: Math.round(value * 100) });
+  };
+
+  const saveProduct = (productKey: string, mode: "global" | "manual", commissionRateBps: number) => {
+    if (!storeId) return;
+    setBatchResult(null);
+    setProduct.mutate(
+      {
+        storeId,
+        productKey,
+        mode,
+        commissionRateBps: mode === "manual" ? commissionRateBps : undefined,
+      },
+      {
+        onSuccess: () => {
+          toast.success(mode === "global" ? "已恢复全店统一分佣" : "商品分佣已单独设置");
+          setBatchEditKey(null);
+        },
+      }
+    );
+  };
+
+  const applyBatch = (resetManual: boolean) => {
+    if (!storeId || !commissionReady) return;
+    if (batchRate.trim() === "") {
+      toast.error("请输入全店分佣比例");
+      return;
+    }
+    const value = Number(batchRate);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      toast.error("全店分佣比例必须在 0% 到 100% 之间");
+      return;
+    }
+    setBatchResult(null);
+    batchSet.mutate({
+      storeId,
+      commissionRateBps: Math.round(value * 100),
+      resetManual,
+    });
+  };
+
+  if (batchOpen) {
+    return (
+      <PageShell className="pb-10">
+        <TopBar title="商家分佣设置" back={onBack} />
+        <div className="space-y-3 px-4 pb-8 pt-3">
+          {(stores.data || []).length ? (
+            <select
+              value={storeId || ""}
+              onChange={(event) => {
+                setStoreId(Number(event.target.value));
+                setBatchEditKey(null);
+                setBatchResult(null);
+              }}
+              className={adminInputClass}
+            >
+              {(stores.data || []).map((store: any) => <option key={store.id} value={store.id}>{store.storeName}（{store.storeKey}）</option>)}
+            </select>
+          ) : null}
+          <div className="rounded-xl px-3 py-2 text-[9px] leading-4" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
+            分佣按商品主档零售价计算；代理店不能修改零售价，只能用自己店铺的满减、优惠等活动调整实际成交价。
+          </div>
+            <div className="rounded-2xl p-3" style={{ background: WK.paper, border: `1px solid ${WK.line}` }}>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: WK.ink }}><SlidersHorizontal size={13} style={{ color: WK.primary }} />全店统一分佣</div>
+              <div className="mt-1 text-[9px] leading-4" style={{ color: WK.muted }}>
+                {hasDefault ? "该店已单独设置，接受全局的商品自动按此比例。" : `尚未单独设置，当前跟随平台默认 ${commissionPctText(platformDefaultBps)}%。`}
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={batchRate}
+                  onChange={(event) => {
+                    setBatchRate(event.target.value);
+                    if (batchResult) setBatchResult(null);
+                  }}
+                  className="h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-right text-[13px] font-bold outline-none"
+                  style={{ color: WK.ink, boxShadow: `inset 0 0 0 1px ${WK.line}` }}
+                  aria-label="批量全店分佣比例"
+                />
+                <span className="text-[12px] font-semibold" style={{ color: WK.muted }}>%</span>
+                <button type="button" onClick={saveDefault} disabled={setDefault.isPending || !commissionReady} className="h-10 shrink-0 rounded-xl px-3 text-[10px] font-semibold disabled:opacity-50" style={{ background: WK.primarySoft, color: WK.primary }}>{setDefault.isPending ? "保存中…" : "保存全店分佣"}</button>
+              </div>
+              <p className="mt-2 text-[9px] leading-4" style={{ color: WK.subtle }}>
+                接受全局的商品自动按此比例；单独设置的商品不受影响。批量应用后可继续逐项调整。
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className="rounded-full px-2 py-1 text-[9px] font-semibold" style={{ background: WK.primarySoft, color: WK.primary }}>接受全局 {globalCount} 个</span>
+                <span className="rounded-full px-2 py-1 text-[9px] font-semibold" style={{ background: WK.warningSoft, color: WK.warning }}>单独设置 {manualCount} 个</span>
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg px-2 py-1.5" style={{ background: WK.canvas }}>
+                <div>
+                  <div className="text-[8px]" style={{ color: WK.subtle }}>售价合计</div>
+                  <div className="text-[10px] font-bold" style={{ color: WK.ink }}>{money(previewTotals.price)}</div>
+                </div>
+                <div>
+                  <div className="text-[8px]" style={{ color: WK.subtle }}>{selectedStore?.storeName || "代理店"}得</div>
+                  <div className="text-[10px] font-bold" style={{ color: WK.primary }}>{money(previewTotals.agent)}</div>
+                </div>
+                <div>
+                  <div className="text-[8px]" style={{ color: WK.subtle }}>旺咔得</div>
+                  <div className="text-[10px] font-bold" style={{ color: WK.ink }}>{money(previewTotals.owner)}</div>
+                </div>
+              </div>
+              <p className="mt-1.5 text-[8px] leading-4" style={{ color: WK.subtle }}>金额按主档价预估：接受全局商品按上方比例，单独设置商品按自身比例；活动优惠未计入。</p>
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              <button type="button" onClick={() => applyBatch(false)} disabled={batchSet.isPending || !commissionReady} className="flex h-10 items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold text-white disabled:opacity-50" style={{ background: WK.primary }}>
+                <Save size={14} />{batchSet.isPending ? "应用中…" : "仅更新全局商品"}
+              </button>
+              <button type="button" onClick={() => applyBatch(true)} disabled={batchSet.isPending || !commissionReady} className="flex h-10 items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-50" style={{ background: WK.warningSoft, color: WK.warning }}>
+                <RotateCcw size={14} />全部改为接受全局
+              </button>
+            </div>
+            {batchResult ? (
+              <div className="rounded-2xl p-3" style={{ background: WK.successSoft }}>
+                <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: WK.success }}><CheckCircle2 size={14} />已应用全店统一分佣 {commissionPctText(batchResult.defaultCommissionRateBps)}%</div>
+                <div className="mt-1 text-[10px] leading-5" style={{ color: WK.text }}>接受全局 {batchResult.globalProducts} 个，单独设置 {batchResult.manualProducts} 个。</div>
+                <div className="text-[9px] leading-4" style={{ color: WK.muted }}>{batchResult.resetManual ? "单独设置已全部清除，所有商品改为接受全局。" : "原有单独设置商品保持不变。"}</div>
+              </div>
+            ) : null}
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <div className="text-[11px] font-bold" style={{ color: WK.ink }}>商品分佣明细</div>
+                <div className="text-[9px]" style={{ color: WK.subtle }}>可逐项调整</div>
+              </div>
+              {products.isLoading || commission.isLoading ? <Loading /> : null}
+              <div className="space-y-2">
+                {productList.map((product: any) => {
+                  const manualRate = manualMap.get(product.key);
+                  const isManual = manualRate !== undefined;
+                  const rateBps = isManual ? Number(manualRate) : previewGlobalBps;
+                  const price = agentProductPrice(product);
+                  return (
+                    <div key={product.key} className="rounded-2xl border p-2.5" style={{ borderColor: WK.line }}>
+                      <div className="flex items-center gap-2">
+                        <img src={agentProductImage(product)} alt={agentProductTitle(product)} className="h-12 w-12 rounded-lg object-cover" />
+                        <div className="min-w-0 flex-1">
+                          <div className="line-clamp-2 text-[11px] font-semibold" style={{ color: WK.text }}>{agentProductTitle(product)}</div>
+                          <div className="mt-0.5 text-[9px]" style={{ color: WK.muted }}>分佣 {commissionPctText(rateBps)}%</div>
+                          <AgentCommissionSplit price={price} commissionRateBps={rateBps} storeName={selectedStore?.storeName || "代理店"} />
+                        </div>
+                        <span className="shrink-0 rounded-full px-2 py-1 text-[9px] font-semibold" style={{ background: isManual ? WK.warningSoft : WK.primarySoft, color: isManual ? WK.warning : WK.primary }}>{isManual ? "单独设置" : "接受全局"}</span>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2" style={{ borderColor: WK.line }}>
+                        <button type="button" onClick={() => setBatchEditKey(batchEditKey === product.key ? null : product.key)} className="inline-flex items-center gap-1 text-[9px] font-semibold" style={{ color: WK.primary }}>
+                          {batchEditKey === product.key ? <ChevronUp size={12} /> : <ChevronDown size={12} />}调整分佣
+                        </button>
+                        {isManual ? <button type="button" onClick={() => saveProduct(product.key, "global", storeDefaultBps)} disabled={setProduct.isPending} className="text-[9px] font-semibold" style={{ color: WK.muted }}>恢复全局</button> : null}
+                      </div>
+                      {batchEditKey === product.key ? (
+                        <AgentProductCommissionEditor
+                          key={product.key}
+                          product={product}
+                          storeDefaultBps={storeDefaultBps}
+                          manualRateBps={manualRate}
+                          saving={setProduct.isPending}
+                          onSave={(mode, bps) => saveProduct(product.key, mode, bps)}
+                          onCancel={() => setBatchEditKey(null)}
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
         </div>
+      </PageShell>
+    );
+  }
+
+  return (
+    <PageShell className="pb-10">
+      <TopBar title="代理商品管理" back={onBack} />
+      <div className="space-y-3 px-4 pb-8 pt-3">
         {(stores.data || []).length ? (
           <select value={storeId || ""} onChange={(event) => setStoreId(Number(event.target.value))} className={adminInputClass}>
             {(stores.data || []).map((store: any) => <option key={store.id} value={store.id}>{store.storeName}（{store.storeKey}）</option>)}
           </select>
         ) : null}
-        <div className="mt-2 rounded-xl px-3 py-2 text-[9px] leading-4" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
+        <div className="rounded-xl px-3 py-2 text-[9px] leading-4" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
           零售价由商品主档统一，代理店只读且不能改价；代理店只能通过自己店铺的满减、优惠等活动调整实际成交价。
         </div>
-        <div className="mt-3 space-y-2">
+        <button type="button" onClick={() => navigate(wkPath("/admin/agent-commission"))} className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl text-[11px] font-semibold" style={{ background: WK.primarySoft, color: WK.primaryDark }}>
+          <SlidersHorizontal size={14} />商家分佣设置
+        </button>
+        <div className="space-y-2">
           {!stores.isLoading && !(stores.data || []).length ? <EmptyState title="还没有可代理的子品牌门店" description="新建其他子品牌门店后，可在这里勾选旺咔商品同步上架。" /> : null}
           {products.isLoading ? <Loading /> : null}
-          {Boolean(storeId) && !products.isLoading && !(products.data || []).length ? <EmptyState title="没有可代理商品" description="商品上架后即可被代理。" /> : null}
-          {(products.data || []).map((product: any) => (
-            <div key={product.key} className="flex items-center gap-2 rounded-2xl border p-2.5" style={{ borderColor: WK.line }}>
-              <img src={product.image} alt={product.title} className="h-12 w-12 rounded-lg object-cover" />
-              <div className="min-w-0 flex-1"><div className="line-clamp-2 text-[11px] font-semibold" style={{ color: WK.text }}>{product.title}</div><div className="mt-0.5 text-[9px]" style={{ color: WK.muted }}>{product.brand} · {product.skus?.length || 0} 个规格 · 主档价 {money(product.skus?.[0]?.priceCny ?? product.priceCny ?? 0)}</div></div>
-              <button type="button" onClick={() => setListing.mutate({ storeId: storeId!, productKey: product.key, active: !product.listed })} disabled={setListing.isPending} className="shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold" style={{ background: product.listed ? WK.successSoft : WK.primarySoft, color: product.listed ? WK.success : WK.primary }}>{product.listed ? "已代理" : "勾选代理"}</button>
-            </div>
-          ))}
+          {Boolean(storeId) && !products.isLoading && !productList.length ? <EmptyState title="没有可代理商品" description="商品上架后即可被代理。" /> : null}
+          {productList.map((product: any) => {
+            const manualRate = manualMap.get(product.key);
+            const isManual = manualRate !== undefined;
+            const effectiveRate = isManual ? Number(manualRate) : storeDefaultBps;
+            const price = agentProductPrice(product);
+            return (
+              <section key={product.key} className="rounded-2xl border p-2.5" style={{ borderColor: WK.line }}>
+                <div className="flex items-center gap-2">
+                  <img src={agentProductImage(product)} alt={agentProductTitle(product)} className="h-12 w-12 rounded-lg object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <div className="line-clamp-2 text-[11px] font-semibold" style={{ color: WK.text }}>{agentProductTitle(product)}</div>
+                    <div className="mt-0.5 text-[9px]" style={{ color: WK.muted }}>{product.brand} · {product.skus?.length || 0} 个规格</div>
+                    <AgentCommissionSplit price={price} commissionRateBps={effectiveRate} storeName={selectedStore?.storeName || "代理店"} />
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <span className="rounded-full px-2 py-0.5 text-[9px] font-semibold" style={{ background: isManual ? WK.warningSoft : WK.primarySoft, color: isManual ? WK.warning : WK.primary }}>{isManual ? `单独设置 ${commissionPctText(effectiveRate)}%` : `接受全局 ${commissionPctText(effectiveRate)}%`}</span>
+                      {!isAutoListed && !product.listed ? <span className="rounded-full px-2 py-0.5 text-[9px] font-semibold" style={{ background: WK.canvas, color: WK.muted }}>未代理</span> : null}
+                    </div>
+                  </div>
+                  {isAutoListed ? (
+                    <span className="shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold" style={{ background: WK.successSoft, color: WK.success }}>自动同步</span>
+                  ) : (
+                    <button type="button" onClick={() => setListing.mutate({ storeId: storeId!, productKey: product.key, active: !product.listed })} disabled={setListing.isPending} className="shrink-0 rounded-full px-3 py-1.5 text-[10px] font-semibold" style={{ background: product.listed ? WK.successSoft : WK.primarySoft, color: product.listed ? WK.success : WK.primary }}>{product.listed ? "已代理" : "勾选代理"}</button>
+                  )}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </div>
-    </div>
+    </PageShell>
   );
+}
+
+export function WangkaAgentCommissionPage() {
+  const [, navigate] = useLocation();
+  return <AgentAdminPage view="commission" onBack={() => navigate(wkPath("/admin?tab=products"))} />;
+}
+
+export function WangkaAgentProductsPage() {
+  const [, navigate] = useLocation();
+  return <AgentAdminPage view="products" onBack={() => navigate(wkPath("/admin?tab=products"))} />;
 }
 
 function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
@@ -560,14 +1217,18 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const quickBaseRef = useRef<Record<string, { stock: number; price: number }>>({});
   const [quickEditKey, setQuickEditKey] = useState<string | null>(null);
   const [quickSavingKey, setQuickSavingKey] = useState<string | null>(null);
-  const [quickCommissionPct, setQuickCommissionPct] = useState("");
-  const [quickUseDefault, setQuickUseDefault] = useState(true);
-  const [quickCommissionTouched, setQuickCommissionTouched] = useState(false);
   const [editMenuKey, setEditMenuKey] = useState<string | null>(null);
-  const [qr, setQr] = useState<{ title: string; items: { label: string; code: string }[] } | null>(null);
+  const [qr, setQr] = useState<{ title: string; image?: string; brand?: string; items: { label: string; code: string }[] } | null>(null);
+  const [qrDownloading, setQrDownloading] = useState<string | null>(null);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [editor, setEditor] = useState<{ product?: any } | null>(null);
-  const [agentOpen, setAgentOpen] = useState(false);
+  const [agentMenuOpen, setAgentMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!qr) return;
+    // 弹窗打开即预热同源商品图，点击下载时画布可直接取到。
+    void loadQrCardImage(qrCardImageSource(qr.image));
+  }, [qr]);
 
   const setStock = trpc.wangka.admin.setStock.useMutation({
     onSuccess: () => {
@@ -592,24 +1253,21 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     onSuccess: () => { toast.success("审核结果已保存"); utils.wangka.admin.products.invalidate(); },
     onError: (error) => toast.error(error.message || "审核失败"),
   });
-  const quickCommission = trpc.commerce.productCommission.useQuery(
-    { productKey: quickEditKey || "" },
-    { enabled: Boolean(quickEditKey), retry: 1 }
+  const agentStores = trpc.wangka.admin.agentStores.useQuery(undefined, { enabled: isSuperAdmin, retry: 1 });
+  const primaryAgentStore = useMemo(
+    () => (agentStores.data || []).find((store: any) => store.storeKey === "miban") || agentStores.data?.[0],
+    [agentStores.data]
   );
-  const setQuickCommission = trpc.commerce.setProductCommission.useMutation({
-    onSuccess: () => utils.commerce.productCommission.invalidate(),
-    onError: (error) => toast.error(error.message || "分销比例保存失败"),
-  });
-  const clearQuickCommission = trpc.commerce.clearProductCommission.useMutation({
-    onSuccess: () => utils.commerce.productCommission.invalidate(),
-    onError: (error) => toast.error(error.message || "恢复默认分销比例失败"),
-  });
-
-  useEffect(() => {
-    if (!quickEditKey || !quickCommission.data || quickCommissionTouched) return;
-    setQuickCommissionPct(String(quickCommission.data.effectiveCommissionRateBps / 100));
-    setQuickUseDefault(Boolean(quickCommission.data.isDefault));
-  }, [quickEditKey, quickCommission.data, quickCommissionTouched]);
+  const primaryAgentStoreId = primaryAgentStore?.id ?? 0;
+  const agentCommission = trpc.wangka.admin.agentCommission.useQuery(
+    { storeId: primaryAgentStoreId || 1 },
+    { enabled: isSuperAdmin, retry: 1 }
+  );
+  const agentManualMap = useMemo(
+    () => new Map((agentCommission.data?.manual || []).map((item: any) => [String(item.productKey), Number(item.commissionRateBps)])),
+    [agentCommission.data]
+  );
+  const agentDefaultBps = agentCommission.data?.defaultCommissionRateBps ?? 0;
 
   const beginQuickEdit = (product: any) => {
     const nextStock: Record<string, string> = {};
@@ -622,9 +1280,6 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
     setDrafts((current) => ({ ...current, ...nextStock }));
     setPriceDrafts((current) => ({ ...current, ...nextPrice }));
-    setQuickCommissionPct("0");
-    setQuickUseDefault(true);
-    setQuickCommissionTouched(false);
     setQuickEditKey(product.key);
   };
 
@@ -659,13 +1314,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
     const stockChanges = changes.filter((item: any) => item.stockDirty);
     const priceChanges = changes.filter((item: any) => item.priceDirty);
-    const commissionChanged = quickCommissionTouched;
-    const commissionRate = Number(quickCommissionPct);
-    if (commissionChanged && !quickUseDefault && (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100)) {
-      toast.error("分销比例必须在 0% 到 100% 之间");
-      return;
-    }
-    if (!stockChanges.length && !priceChanges.length && !commissionChanged) {
+    if (!stockChanges.length && !priceChanges.length) {
       setQuickEditKey(null);
       return;
     }
@@ -712,27 +1361,37 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           })),
         });
       }
-      if (commissionChanged) {
-        if (quickUseDefault) {
-          await clearQuickCommission.mutateAsync({ productKey: product.key });
-        } else {
-          await setQuickCommission.mutateAsync({
-            productKey: product.key,
-            commissionRateBps: Math.round(commissionRate * 100),
-          });
-        }
-      }
       setQuickEditKey(null);
       const savedParts = [
         stockChanges.length ? "库存" : "",
         priceChanges.length ? "价格" : "",
-        commissionChanged ? "分销比例" : "",
       ].filter(Boolean);
       toast.success(`${savedParts.join("与")}已保存`);
     } catch (error: any) {
       toast.error(error?.message || "保存失败，请重试");
     } finally {
       setQuickSavingKey(null);
+    }
+  };
+
+  const downloadQrCard = async (item: { label: string; code: string }) => {
+    if (!qr || qrDownloading) return;
+    setQrDownloading(item.code);
+    try {
+      const canvas = await buildProductQrCard({
+        title: qr.title,
+        brand: qr.brand,
+        imageUrl: qr.image,
+        label: item.label,
+        code: item.code,
+      });
+      const safeName = `${qr.title}-${item.label}`.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 80);
+      downloadCanvasImage(canvas, `${safeName}-商品码.png`);
+      toast.success("商品码图片已下载");
+    } catch (error: any) {
+      toast.error(error?.message || "商品码图片下载失败，请重试");
+    } finally {
+      setQrDownloading(null);
     }
   };
 
@@ -763,7 +1422,10 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setCreateMenuOpen((open) => !open)}
+                onClick={() => {
+                  setCreateMenuOpen((open) => !open);
+                  setAgentMenuOpen(false);
+                }}
                 className="inline-flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[11px] font-semibold text-white active:scale-[0.98]"
                 style={{ background: WK.primary }}
                 aria-haspopup="menu"
@@ -781,14 +1443,34 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               ) : null}
             </div>
             {isSuperAdmin ? (
-              <button
-                type="button"
-                onClick={() => setAgentOpen(true)}
-                className="inline-flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[11px] font-semibold active:scale-[0.98]"
-                style={{ background: WK.primarySoft, color: WK.primaryDark }}
-              >
-                <ShieldCheck size={12} />代理上架
-              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgentMenuOpen((open) => !open);
+                    setCreateMenuOpen(false);
+                  }}
+                  className="inline-flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[11px] font-semibold active:scale-[0.98]"
+                  style={{ background: WK.primarySoft, color: WK.primaryDark }}
+                  aria-haspopup="menu"
+                  aria-expanded={agentMenuOpen}
+                >
+                  <ShieldCheck size={12} />代理商家<ChevronDown size={12} />
+                </button>
+                {agentMenuOpen ? (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setAgentMenuOpen(false)} />
+                    <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-[176px] overflow-hidden rounded-xl bg-white p-1" style={{ border: `1px solid ${WK.line}`, boxShadow: "0 12px 30px rgba(74,43,56,0.14)" }}>
+                      <button type="button" role="menuitem" onClick={() => { setAgentMenuOpen(false); navigate(wkPath("/admin/agent-commission")); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold active:bg-[#FBF6F8]" style={{ color: WK.text }}>
+                        <SlidersHorizontal size={13} style={{ color: WK.primary }} />商家分佣设置
+                      </button>
+                      <button type="button" role="menuitem" onClick={() => { setAgentMenuOpen(false); navigate(wkPath("/admin/agent-products")); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold active:bg-[#FBF6F8]" style={{ color: WK.text }}>
+                        <ShieldCheck size={13} style={{ color: WK.primary }} />代理商品管理
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>
@@ -812,13 +1494,11 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       {productList.map((product: any) => {
         const isPending = product.master?.status === "pending_review";
         const statusLabel = isPending ? "待总店确认" : product.master?.status === "on_sale" ? "在售" : "已下架";
-        const firstSku = product.skus?.[0];
-        const previewPrice = Number(priceDrafts[`${product.key}:${firstSku?.id}`] ?? firstSku?.priceCny ?? 0);
-        const previewPct = Number(quickCommissionPct);
-        const previewRate = Number.isFinite(previewPct) ? Math.min(100, Math.max(0, previewPct)) : 0;
-        const previewDistributor = previewPrice * previewRate / 100;
-        const previewOwner = previewPrice - previewDistributor;
-        const defaultPct = (quickCommission.data?.defaultCommissionRateBps ?? 0) / 100;
+        const quickManualBps = agentManualMap.get(String(product.key));
+        const quickRateBps = quickManualBps !== undefined ? Number(quickManualBps) : agentDefaultBps;
+        const quickRateText = isSuperAdmin
+          ? (agentCommission.isLoading ? "分佣…" : `分佣 ${commissionPctText(quickRateBps)}%`)
+          : "分佣 —";
         return (
           <section key={product.key} className="rounded-[22px]" style={{ background: WK.paper, boxShadow: quickEditKey === product.key ? `0 0 0 1.5px ${WK.primarySoft}` : undefined }}>
             <div className="flex gap-2.5 p-3">
@@ -830,7 +1510,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 </div>
                 <div className="mt-0.5 line-clamp-2 text-[12px] font-bold leading-5" style={{ color: WK.ink }}>{product.title}</div>
               </div>
-              <div className="flex shrink-0 flex-col items-center gap-1.5">
+              <div className="shrink-0">
                 <div className="relative">
                   <button
                     type="button"
@@ -862,20 +1542,13 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                         <button type="button" role="menuitem" onClick={() => { setEditMenuKey(null); setEditor({ product }); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold active:bg-[#FBF6F8]" style={{ color: WK.text }}>
                           <Settings2 size={13} style={{ color: WK.primary }} />详细编辑
                         </button>
+                        <button type="button" role="menuitem" onClick={() => { setEditMenuKey(null); setQr({ title: product.master?.title || product.title, image: product.master?.imageUrl || product.image, brand: product.brand, items: (product.skus || []).map((sku: any) => ({ label: sku.name, code: `WANGKA|${product.key}|${sku.id}` })) }); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold active:bg-[#FBF6F8]" style={{ color: WK.text }}>
+                          <QrCode size={13} style={{ color: WK.primary }} />商品二维码
+                        </button>
                       </div>
                     </>
                   ) : null}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setQr({ title: product.title, items: (product.skus || []).map((sku: any) => ({ label: sku.name, code: `WANGKA|${product.key}|${sku.id}` })) })}
-                  className="grid h-7 w-7 place-items-center rounded-full"
-                  style={{ background: WK.primarySoft, color: WK.primary }}
-                  aria-label="查看商品二维码"
-                  title="查看商品二维码"
-                >
-                  <QrCode size={13} />
-                </button>
               </div>
             </div>
             <div className="rounded-b-[22px] border-t px-3 pb-2 pt-1" style={{ borderColor: quickEditKey === product.key ? "#EAB7CB" : "#F3D7E1", background: quickEditKey === product.key ? "#F9DCE8" : "#FDF0F5" }}>
@@ -905,83 +1578,68 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                     ) : (
                       <div className="w-[64px] shrink-0 text-right text-[10px] font-bold" style={{ color: WK.ink }}>{sku.stockQty}<span className="ml-0.5 text-[8px] font-normal" style={{ color: WK.subtle }}>件</span></div>
                     )}
-                    {editing ? (
-                      <div className="flex h-6 w-[56px] shrink-0 items-center rounded-md px-1" style={{ background: WK.paper, boxShadow: `inset 0 0 0 1px ${WK.line}` }}>
-                        <span className="text-[8px]" style={{ color: WK.subtle }}>¥</span>
-                        <input type="number" inputMode="decimal" min={0} step="0.01" value={priceDraft} onChange={(event) => setPriceDrafts((current) => ({ ...current, [draftKey]: event.target.value }))} className="min-w-0 flex-1 bg-transparent text-right text-[10px] font-bold outline-none" style={{ color: WK.ink }} aria-label={`价格 ${sku.name}`} />
-                      </div>
-                    ) : (
-                      <div className="w-[56px] shrink-0 text-right text-[10px] font-bold" style={{ color: WK.primary }}>{money(sku.priceCny)}</div>
-                    )}
+                    <div className="flex w-[104px] shrink-0 items-center justify-end gap-1">
+                      {editing ? (
+                        <div className="flex h-6 w-[56px] shrink-0 items-center rounded-md px-1" style={{ background: WK.paper, boxShadow: `inset 0 0 0 1px ${WK.line}` }}>
+                          <span className="text-[8px]" style={{ color: WK.subtle }}>¥</span>
+                          <input type="number" inputMode="decimal" min={0} step="0.01" value={priceDraft} onChange={(event) => setPriceDrafts((current) => ({ ...current, [draftKey]: event.target.value }))} className="min-w-0 flex-1 bg-transparent text-right text-[10px] font-bold outline-none" style={{ color: WK.ink }} aria-label={`价格 ${sku.name}`} />
+                        </div>
+                      ) : (
+                        <div className="min-w-0 flex-1 text-right text-[10px] font-bold" style={{ color: WK.primary }}>{money(sku.priceCny)}</div>
+                      )}
+                      <span className="w-[44px] shrink-0 text-right text-[9px] font-semibold" style={{ color: WK.muted }} title="分佣统一在代理商家设置">{quickRateText}</span>
+                    </div>
                   </div>
                 );
               })}
             </div>
-            {quickEditKey === product.key ? (
-              <div className="mx-3 mb-3 rounded-xl bg-white p-2.5" style={{ border: `1px solid ${WK.line}` }}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-bold" style={{ color: WK.ink }}>分销比例</div>
-                    <div className="mt-0.5 text-[9px] leading-4" style={{ color: WK.muted }}>
-                      按零售价 {money(previewPrice)}：分销商 {money(previewDistributor)} · 旺咔 {money(previewOwner)}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      inputMode="decimal"
-                      value={quickCommissionPct}
-                      disabled={quickCommission.isLoading}
-                      onChange={(event) => {
-                        setQuickCommissionTouched(true);
-                        setQuickUseDefault(false);
-                        setQuickCommissionPct(event.target.value);
-                      }}
-                      className="h-7 w-16 rounded-md bg-white px-1.5 text-right text-[10px] font-bold outline-none"
-                      style={{ color: WK.ink, boxShadow: `inset 0 0 0 1px ${WK.line}` }}
-                      aria-label={`分销比例 ${product.title}`}
-                    />
-                    <span className="text-[10px] font-semibold" style={{ color: WK.muted }}>%</span>
-                  </div>
-                </div>
-                <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickCommissionTouched(true);
-                      setQuickUseDefault(true);
-                      setQuickCommissionPct(String(defaultPct));
-                    }}
-                    className="text-[9px] font-semibold"
-                    style={{ color: WK.primary }}
-                  >
-                    {quickUseDefault ? "当前使用全局默认" : `使用全局默认 ${defaultPct.toFixed(2).replace(/\.?0+$/, "")}%`}
-                  </button>
-                  <span className="text-[9px]" style={{ color: WK.subtle }}>{quickUseDefault ? "不单独覆盖" : "已单独设置"}</span>
-                </div>
-                <div className="mt-1 text-[8px] leading-3.5" style={{ color: WK.subtle }}>售价高于零售价的差额归分销店；低于零售价由分销店承担。</div>
-              </div>
-            ) : null}
           </section>
         );
       })}
       {editor ? <ProductEditor product={editor.product} isSuperAdmin={isSuperAdmin} onClose={() => setEditor(null)} onSaved={() => utils.wangka.admin.products.invalidate()} /> : null}
-      {agentOpen ? <AgentListings onClose={() => setAgentOpen(false)} /> : null}
       {qr ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-6" onClick={() => setQr(null)}>
-          <div className="max-h-[82vh] w-full max-w-xs overflow-y-auto rounded-[26px] bg-white p-5 text-center" onClick={(event) => event.stopPropagation()}>
-            <div className="line-clamp-2 text-[12px] font-semibold" style={{ color: WK.text }}>{qr.title}</div>
+          <div className="max-h-[82vh] w-full max-w-sm overflow-y-auto rounded-[26px] bg-white p-5 text-center" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center gap-3 text-left">
+              {qr.image ? (
+                <img src={qr.image} alt={qr.title} className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+              ) : (
+                <div className="grid h-14 w-14 shrink-0 place-items-center rounded-xl" style={{ background: WK.primarySoft, color: WK.primary }}><QrCode size={22} /></div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="line-clamp-2 text-[12px] font-semibold" style={{ color: WK.text }}>{qr.title}</div>
+                <div className="mt-0.5 text-[9px]" style={{ color: WK.muted }}>{qr.brand || "旺咔宠物"} · 商品码</div>
+              </div>
+            </div>
             {qr.items.map((item, index) => (
               <div key={item.code} className={index ? "mt-3 border-t pt-3" : "mt-3"} style={{ borderColor: WK.line }}>
-                <div className="mx-auto w-fit rounded-2xl border p-3" style={{ borderColor: WK.line }}><QRCodeSVG value={item.code} size={qr.items.length > 1 ? 140 : 190} fgColor={WK.ink} /></div>
+                <div className="relative mx-auto w-fit rounded-2xl border p-3" style={{ borderColor: WK.line }}>
+                  <QRCodeSVG value={item.code} size={qr.items.length > 1 ? 150 : 200} level="H" fgColor={WK.ink} />
+                  {qr.image ? (
+                    <div
+                      className="absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-xl bg-white p-1"
+                      style={{ width: qr.items.length > 1 ? 34 : 44, height: qr.items.length > 1 ? 34 : 44, boxShadow: "0 1px 4px rgba(74,43,56,0.12)" }}
+                      aria-hidden="true"
+                    >
+                      <img src={qr.image} alt="" className="h-full w-full rounded-lg object-contain" />
+                    </div>
+                  ) : null}
+                </div>
                 <div className="mt-2 text-[11px] font-semibold" style={{ color: WK.text }}>{item.label}</div>
                 <div className="mt-1 break-all rounded-lg px-2 py-1.5 text-[10px]" style={{ background: WK.canvas, color: WK.muted }}>{item.code}</div>
+                <button
+                  type="button"
+                  onClick={() => downloadQrCard(item)}
+                  disabled={qrDownloading !== null}
+                  className="mt-2 inline-flex h-8 items-center justify-center gap-1 rounded-full px-3 text-[10px] font-semibold text-white disabled:opacity-60"
+                  style={{ background: WK.primary }}
+                >
+                  {qrDownloading === item.code ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />}
+                  {qrDownloading === item.code ? "生成中…" : "下载商品码"}
+                </button>
               </div>
             ))}
-            <p className="mt-2 text-[10px] leading-4" style={{ color: WK.subtle }}>这是系统内部商品二维码，不是包装上的厂家条形码。打印贴在商品外箱上可用于入库；厂家条形码请到“绑定条形码”里扫码录入。</p>
+            <p className="mt-2 text-[10px] leading-4" style={{ color: WK.subtle }}>这是系统内部商品二维码，不是包装上的厂家条形码。下载的图片带商品图、名称与规格，打印贴在商品外箱上可用于入库；厂家条形码请到“绑定条形码”里扫码录入。</p>
             <Button className="mt-3 w-full" onClick={() => setQr(null)}>关闭</Button>
           </div>
         </div>

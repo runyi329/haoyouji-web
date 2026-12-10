@@ -35,7 +35,13 @@ import {
 } from "./wangka-wallet-payment";
 import { isWangkaEligibleUser, listMergedWangkaMembers } from "./wangka-membership";
 import { commerceLegacyUrl } from "./commerce-orders";
-import { settleCommerceDistributionForSource } from "./commerce-distribution";
+import {
+  batchSetCommerceAgentCommissions,
+  listCommerceAgentCommissionSettings,
+  setCommerceAgentCommissionDefaultRateBps,
+  setCommerceAgentProductCommission,
+  settleCommerceDistributionForSource,
+} from "./commerce-distribution";
 import { readWangkaPurchaseCounts } from "./wangka-purchase-counts";
 import {
   ensureWangkaFavoriteSchema,
@@ -2214,7 +2220,7 @@ export const wangkaRouter = router({
       return withWangkaConn(async (conn) => {
         const [rows] = await conn.execute(
           `SELECT id, store_key, name AS store_name FROM commerce_stores
-           WHERE store_key NOT IN ('miban','wangka')
+           WHERE store_key <> 'wangka'
            ORDER BY id`
         );
         return (rows as any[]).map((row) => ({ id: toInt(row.id), storeKey: String(row.store_key), storeName: String(row.store_name) }));
@@ -2235,6 +2241,63 @@ export const wangkaRouter = router({
         return withWangkaTx(async (conn) =>
           setAgentListing(conn, { id: actorId(ctx), isSuperAdmin: true, canManageWangka: true }, input)
         );
+      }),
+
+    agentCommission: wangkaAdminProcedure
+      .input(z.object({ storeId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理分佣" });
+        return listCommerceAgentCommissionSettings(input.storeId);
+      }),
+
+    setAgentCommissionDefault: wangkaAdminProcedure
+      .input(z.object({
+        storeId: z.number().int().positive(),
+        commissionRateBps: z.number().int().min(0).max(10_000),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理分佣" });
+        return setCommerceAgentCommissionDefaultRateBps({
+          agentStoreId: input.storeId,
+          commissionRateBps: input.commissionRateBps,
+          actorUserId: actorId(ctx),
+        });
+      }),
+
+    setAgentProductCommission: wangkaAdminProcedure
+      .input(z.object({
+        storeId: z.number().int().positive(),
+        productKey: z.string().trim().min(1).max(80),
+        mode: z.enum(["global", "manual"]),
+        commissionRateBps: z.number().int().min(0).max(10_000).optional(),
+      }).refine((value) => value.mode === "global" || typeof value.commissionRateBps === "number", {
+        message: "请填写单独分佣比例",
+        path: ["commissionRateBps"],
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理分佣" });
+        return setCommerceAgentProductCommission({
+          agentStoreId: input.storeId,
+          productKey: input.productKey,
+          commissionRateBps: input.mode === "global" ? null : input.commissionRateBps!,
+          actorUserId: actorId(ctx),
+        });
+      }),
+
+    batchSetAgentCommission: wangkaAdminProcedure
+      .input(z.object({
+        storeId: z.number().int().positive(),
+        commissionRateBps: z.number().int().min(0).max(10_000),
+        resetManual: z.boolean(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理分佣" });
+        return batchSetCommerceAgentCommissions({
+          agentStoreId: input.storeId,
+          commissionRateBps: input.commissionRateBps,
+          resetManual: input.resetManual,
+          actorUserId: actorId(ctx),
+        });
       }),
 
     setStock: wangkaAdminProcedure

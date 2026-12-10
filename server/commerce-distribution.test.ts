@@ -53,6 +53,8 @@ function syncHandler(order: any, captured: any[]): Handler {
     if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
     if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
     if (sql.includes("SELECT price_cny FROM commerce_product_skus")) return [[{ price_cny: "100.00" }]];
+    if (sql.includes("FROM commerce_agent_commission_settings")) return [[]];
+    if (sql.includes("FROM commerce_agent_product_commissions")) return [[]];
     if (sql.includes("SELECT commission_rate_bps FROM commerce_product_commissions")) return [[{ commission_rate_bps: 3000 }]];
     if (sql.includes("INSERT INTO commerce_order_allocations")) {
       captured.push(params);
@@ -107,6 +109,8 @@ describe("commerce distribution allocation", () => {
       if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
       if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
       if (sql.includes("SELECT price_cny FROM commerce_product_skus")) return [[{ price_cny: "100.00" }]];
+      if (sql.includes("FROM commerce_agent_commission_settings")) return [[]];
+      if (sql.includes("FROM commerce_agent_product_commissions")) return [[]];
       if (sql.includes("SELECT commission_rate_bps FROM commerce_product_commissions")) return [[]];
       if (sql.includes("FROM commerce_distribution_settings")) return [[{ setting_value: "2500" }]];
       if (sql.includes("INSERT INTO commerce_order_allocations")) {
@@ -130,6 +134,8 @@ describe("commerce distribution allocation", () => {
       if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
       if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
       if (sql.includes("SELECT price_cny FROM commerce_product_skus")) return [[{ price_cny: "100.00" }]];
+      if (sql.includes("FROM commerce_agent_commission_settings")) return [[]];
+      if (sql.includes("FROM commerce_agent_product_commissions")) return [[]];
       if (sql.includes("SELECT commission_rate_bps FROM commerce_product_commissions")) return [[{ commission_rate_bps: 0 }]];
       if (sql.includes("INSERT INTO commerce_order_allocations")) {
         captured.push(params);
@@ -142,6 +148,52 @@ describe("commerce distribution allocation", () => {
     expect(captured[0][10]).toBe("0.00");
     expect(captured[0][11]).toBe("100.00");
     expect(captured[0][13]).toBe("0.00");
+  });
+
+  it("uses the agent store default before product-level and platform defaults", async () => {
+    const captured: any[] = [];
+    const conn = fakeConn((sql, params) => {
+      if (sql.includes("FROM commerce_orders WHERE id=?") && sql.includes("FOR UPDATE")) return [[orderRow()]];
+      if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
+      if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
+      if (sql.includes("SELECT price_cny FROM commerce_product_skus")) return [[{ price_cny: "100.00" }]];
+      if (sql.includes("FROM commerce_agent_commission_settings")) return [[{ commission_rate_bps: 2000 }]];
+      if (sql.includes("FROM commerce_agent_product_commissions")) return [[]];
+      if (sql.includes("INSERT INTO commerce_order_allocations")) {
+        captured.push(params);
+        return [{}];
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    });
+    await syncCommerceOrderAllocations(conn, 88);
+    expect(captured[0][9]).toBe(2000);
+    expect(captured[0][10]).toBe("20.00");
+    expect(captured[0][11]).toBe("80.00");
+    expect(captured[0][13]).toBe("20.00");
+  });
+
+  it("uses an agent store product override before the store default", async () => {
+    const captured: any[] = [];
+    const conn = fakeConn((sql, params) => {
+      if (sql.includes("FROM commerce_orders WHERE id=?") && sql.includes("FOR UPDATE")) return [[orderRow()]];
+      if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
+      if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
+      if (sql.includes("SELECT price_cny FROM commerce_product_skus")) return [[{ price_cny: "100.00" }]];
+      if (sql.includes("FROM commerce_agent_commission_settings")) return [[{ commission_rate_bps: 2000 }]];
+      if (sql.includes("FROM commerce_agent_product_commissions")) {
+        return [[{ product_key: "wangka-dog-food", commission_rate_bps: 1500 }]];
+      }
+      if (sql.includes("INSERT INTO commerce_order_allocations")) {
+        captured.push(params);
+        return [{}];
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    });
+    await syncCommerceOrderAllocations(conn, 88);
+    expect(captured[0][9]).toBe(1500);
+    expect(captured[0][10]).toBe("15.00");
+    expect(captured[0][11]).toBe("85.00");
+    expect(captured[0][13]).toBe("15.00");
   });
 });
 
@@ -210,6 +262,8 @@ describe("commerce distribution settlement", () => {
       if (sql.includes("SELECT brand_store_key FROM commerce_product_master")) return [[{ brand_store_key: "wangka" }]];
       if (sql.includes("SELECT id FROM commerce_stores WHERE store_key=?")) return [[{ id: 3 }]];
       if (sql.includes("SELECT price_cny FROM commerce_product_skus")) return [[{ price_cny: "100.00" }]];
+      if (sql.includes("FROM commerce_agent_commission_settings")) return [[]];
+      if (sql.includes("FROM commerce_agent_product_commissions")) return [[]];
       if (sql.includes("SELECT commission_rate_bps FROM commerce_product_commissions")) return [[{ commission_rate_bps: 3000 }]];
       throw new Error(`unexpected SQL: ${sql}`);
     });
