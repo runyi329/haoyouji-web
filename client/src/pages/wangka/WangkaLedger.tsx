@@ -2,18 +2,13 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import {
   CalendarDays,
-  Check,
   ImageIcon,
   PawPrint,
   Plus,
   ShoppingBag,
-  Trash2,
   Users,
   Wallet,
-  X,
-  ZoomIn,
 } from "lucide-react";
-import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import {
   BottomNav,
@@ -24,6 +19,7 @@ import {
   SectionTitle,
 } from "./WangkaUi";
 import { WK, WK_BRAND_LOGO, formatDate, moneySuffix, wkPath } from "./wangka-theme";
+import { WangkaLedgerRecordPage } from "./WangkaLedgerRecordPage";
 
 type Direction = "expense" | "income";
 type Filter = "all" | "shared" | number;
@@ -61,37 +57,12 @@ function petInitial(name: string) {
 }
 
 export function WangkaLedgerPage() {
-  const utils = trpc.useUtils();
   const [, navigate] = useLocation();
   const overview = trpc.wangka.ledger.overview.useQuery(undefined, { retry: 1 });
 
   const [period, setPeriod] = useState<"month" | "all">("all");
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedRecord, setSelectedRecord] = useState<LedgerRecord | null>(null);
-  const [assignRecord, setAssignRecord] = useState<LedgerRecord | null>(null);
-  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
-
-  const deleteRecord = trpc.wangka.ledger.deleteRecord.useMutation({
-    onSuccess: () => {
-      utils.wangka.ledger.overview.invalidate();
-      setSelectedRecord(null);
-      toast.success("这笔账目已删除");
-    },
-    onError: (error) => toast.error(error.message || "删除失败，请稍后再试"),
-  });
-
-  const assignRecordPet = trpc.wangka.ledger.assignRecordPet.useMutation({
-    onSuccess: (_result, variables) => {
-      utils.wangka.ledger.overview.invalidate();
-      setAssignRecord(null);
-      const targetName =
-        variables.petId === 0
-          ? "毛孩子共享"
-          : overview.data?.pets.find((pet) => pet.id === variables.petId)?.name || "这只毛孩子";
-      toast.success(`已保存：这笔账目归到${targetName}`);
-    },
-    onError: (error) => toast.error(error.message || "更换归属失败，请稍后再试"),
-  });
 
   const data = overview.data;
   const pets = data?.pets || [];
@@ -127,12 +98,6 @@ export function WangkaLedgerPage() {
     : 0;
 
   const goToAdd = () => navigate(wkPath("/ledger/new"));
-
-  const handleDelete = () => {
-    if (!selectedRecord || selectedRecord.source === "order") return;
-    if (!window.confirm("删除这笔账目？删除后无法恢复。")) return;
-    deleteRecord.mutate({ id: selectedRecord.id });
-  };
 
   if (overview.isLoading) {
     return (
@@ -294,20 +259,14 @@ export function WangkaLedgerPage() {
                 </div>
                 <div className="overflow-hidden rounded-[16px]" style={{ background: WK.paper }}>
                   {dayRecords.map((record: LedgerRecord) => (
-                    <div
+                    <button
                       key={record.id}
-                      className="flex w-full items-center gap-2.5 border-b px-3 py-2.5 last:border-b-0"
+                      type="button"
+                      onClick={() => setSelectedRecord(record)}
+                      className="flex w-full items-center gap-2.5 border-b px-3 py-2.5 text-left last:border-b-0 active:bg-black/[0.02]"
                       style={{ borderColor: WK.line }}
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedRecord(null);
-                          setAssignRecord(record);
-                        }}
-                        className="relative h-9 w-9 shrink-0 rounded-full transition-transform active:scale-95"
-                        aria-label="更换这笔账目的归属毛孩子"
-                      >
+                      <span className="relative h-9 w-9 shrink-0 rounded-full">
                         {record.source === "order" && record.orderImageUrl ? (
                           <>
                             <img
@@ -350,42 +309,33 @@ export function WangkaLedgerPage() {
                             )}
                           </span>
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAssignRecord(null);
-                          setSelectedRecord(record);
-                        }}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left active:opacity-70"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="flex min-w-0 items-center gap-1">
-                            <span className="truncate text-[13px] font-semibold" style={{ color: WK.ink }}>
-                              {record.source === "order" ? "商城订单" : record.description || displayLedgerName(record.categoryName)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-1">
+                          <span className="truncate text-[13px] font-semibold" style={{ color: WK.ink }}>
+                            {record.source === "order" ? "商城订单" : record.description || displayLedgerName(record.categoryName)}
+                          </span>
+                          {record.source === "order" ? (
+                            <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-semibold" style={{ background: WK.warningSoft, color: WK.warning }}>
+                              自动
                             </span>
-                            {record.source === "order" ? (
-                              <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-semibold" style={{ background: WK.warningSoft, color: WK.warning }}>
-                                自动
-                              </span>
-                            ) : null}
-                            {record.images?.length ? (
-                              <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px]" style={{ color: WK.subtle }}>
-                                <ImageIcon size={10} />{record.images.length > 1 ? record.images.length : ""}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="mt-px block truncate text-[10px]" style={{ color: WK.muted }}>
-                            {record.source === "order"
-                              ? `${displayLedgerName(record.petName)} · ${record.orderNo}`
-                              : displayLedgerName(record.categoryName)}
-                          </span>
+                          ) : null}
+                          {record.images?.length ? (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px]" style={{ color: WK.subtle }}>
+                              <ImageIcon size={10} />{record.images.length > 1 ? record.images.length : ""}
+                            </span>
+                          ) : null}
                         </span>
-                        <span className="shrink-0 text-[13px] font-bold" style={{ color: record.type === "expense" ? WK.success : WK.danger }}>
-                          {record.type === "expense" ? "-" : "+"}{moneySuffix(record.amount)}
+                        <span className="mt-px block truncate text-[10px]" style={{ color: WK.muted }}>
+                          {record.source === "order"
+                            ? `${displayLedgerName(record.petName)} · ${record.orderNo}`
+                            : displayLedgerName(record.categoryName)}
                         </span>
-                      </button>
-                    </div>
+                      </span>
+                      <span className="shrink-0 text-[13px] font-bold" style={{ color: record.type === "expense" ? WK.success : WK.danger }}>
+                        {record.type === "expense" ? "-" : "+"}{moneySuffix(record.amount)}
+                      </span>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -394,161 +344,15 @@ export function WangkaLedgerPage() {
         </section>
       </main>
 
-      {!selectedRecord && !assignRecord && !previewImageUrl ? <BottomNav active="ledger" /> : null}
+      {!selectedRecord ? <BottomNav active="ledger" /> : null}
 
       {selectedRecord ? (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35" onClick={() => setSelectedRecord(null)}>
-          <div
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-[28px] p-5 pb-[calc(20px+env(safe-area-inset-bottom))]"
-            style={{ background: WK.canvas }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full" style={{ background: WK.line }} />
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[12px] font-semibold" style={{ color: WK.muted }}>账目详情</div>
-                <div className="mt-2 text-[32px] font-semibold leading-none" style={{ color: selectedRecord.type === "expense" ? WK.success : WK.danger }}>
-                  {selectedRecord.type === "expense" ? "-" : "+"}{moneySuffix(selectedRecord.amount)}
-                </div>
-              </div>
-              <button type="button" onClick={() => setSelectedRecord(null)} className="grid h-9 w-9 place-items-center rounded-full" style={{ background: WK.paper, color: WK.text }} aria-label="关闭账目详情">
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="mt-4 overflow-hidden rounded-[20px]" style={{ background: WK.paper }}>
-              <DetailRow label="分类" value={displayLedgerName(selectedRecord.categoryName)} />
-              <DetailRow label="归属" value={displayLedgerName(selectedRecord.petName)} />
-              <DetailRow label="日期" value={formatDate(selectedRecord.date)} />
-              {selectedRecord.source === "order" ? <DetailRow label="订单号" value={selectedRecord.orderNo} /> : null}
-              <DetailRow label="备注" value={selectedRecord.description || "无"} />
-            </div>
-
-            {selectedRecord.images?.length ? (
-              <div className="mt-3 rounded-[20px] p-3.5" style={{ background: WK.paper }}>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold" style={{ color: WK.muted }}>图片</span>
-                  <span className="text-[10px]" style={{ color: WK.subtle }}>{selectedRecord.images.length} 张</span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {selectedRecord.images.map((image, index) => (
-                    <button
-                      key={`${image}-${index}`}
-                      type="button"
-                      onClick={() => setPreviewImageUrl(image)}
-                      className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl active:scale-95"
-                      aria-label={`放大查看第${index + 1}张图片`}
-                    >
-                      <img src={image} alt={`账目图片${index + 1}`} className="h-full w-full object-cover" />
-                      <span className="absolute bottom-1 right-1 grid h-6 w-6 place-items-center rounded-lg bg-black/55 text-white">
-                        <ZoomIn size={13} />
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {selectedRecord.source === "order" ? (
-              <div className="mt-3 rounded-[16px] px-3.5 py-3 text-[10px] leading-5" style={{ background: WK.warningSoft, color: WK.warning }}>
-                商城订单付款后自动记账；订单取消或退款通过后，这笔支出会自动撤销。
-              </div>
-            ) : (
-              <Button kind="danger" className="mt-4 w-full" onClick={handleDelete} loading={deleteRecord.isPending}>
-                <Trash2 size={15} /> 删除这笔
-              </Button>
-            )}
-          </div>
-        </div>
-      ) : null}
-
-      {assignRecord ? (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35" onClick={() => setAssignRecord(null)}>
-          <div
-            className="w-full max-w-md rounded-t-[28px] p-5 pb-[calc(20px+env(safe-area-inset-bottom))]"
-            style={{ background: WK.canvas }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full" style={{ background: WK.line }} />
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-[18px] font-bold" style={{ color: WK.ink }}>这笔算在谁头上？</h2>
-                <p className="mt-1 truncate text-[11px]" style={{ color: WK.muted }}>
-                  {assignRecord.description || displayLedgerName(assignRecord.categoryName)}
-                </p>
-              </div>
-              <button type="button" onClick={() => setAssignRecord(null)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full" style={{ background: WK.paper, color: WK.text }} aria-label="关闭更换归属">
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="mt-4 overflow-hidden rounded-[20px]" style={{ background: WK.paper }}>
-              <button
-                type="button"
-                onClick={() => assignRecordPet.mutate({ recordId: assignRecord.id, petId: 0 })}
-                disabled={assignRecordPet.isPending}
-                className="flex w-full items-center gap-3 border-b px-3.5 py-3 text-left active:bg-black/[0.02] disabled:opacity-60"
-                style={{ borderColor: WK.line }}
-              >
-                <SharedPetsMark pets={pets} size={36} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-semibold" style={{ color: WK.ink }}>毛孩子共享</span>
-                  <span className="mt-0.5 block text-[10px]" style={{ color: WK.muted }}>记在全家的账上</span>
-                </span>
-                {assignRecord.petId === 0 ? <Check size={17} style={{ color: WK.primary }} /> : null}
-              </button>
-              {pets.map((pet) => (
-                <button
-                  key={pet.id}
-                  type="button"
-                  onClick={() => assignRecordPet.mutate({ recordId: assignRecord.id, petId: pet.id })}
-                  disabled={assignRecordPet.isPending}
-                  className="flex w-full items-center gap-3 border-b px-3.5 py-3 text-left last:border-b-0 active:bg-black/[0.02] disabled:opacity-60"
-                  style={{ borderColor: WK.line }}
-                >
-                  {pet.avatarUrl ? (
-                    <img src={pet.avatarUrl} alt="" className="h-9 w-9 shrink-0 rounded-full bg-[#FBEAF1] object-cover" />
-                  ) : (
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[12px] font-bold" style={{ background: WK.primarySoft, color: WK.primary }}>
-                      {petInitial(pet.name)}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold" style={{ color: WK.ink }}>{pet.name}</span>
-                    <span className="mt-0.5 block truncate text-[10px]" style={{ color: WK.muted }}>{pet.breed || "毛孩子"}</span>
-                  </span>
-                  {assignRecord.petId === pet.id ? <Check size={17} style={{ color: WK.primary }} /> : null}
-                </button>
-              ))}
-            </div>
-            <p className="mt-3 text-center text-[10px] leading-5" style={{ color: WK.subtle }}>
-              选好后立即保存，这笔{assignRecord.type === "expense" ? "支出" : "收入"}会移到对应毛孩子的账本里。
-            </p>
-          </div>
-        </div>
-      ) : null}
-
-      {previewImageUrl ? (
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center"
-          style={{ background: "rgba(0,0,0,0.92)" }}
-          onClick={() => setPreviewImageUrl(null)}
-        >
-          <img
-            src={previewImageUrl}
-            alt="账目图片预览"
-            className="max-h-[90vh] max-w-[95vw] rounded-lg object-contain shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          />
-          <button
-            type="button"
-            className="absolute right-4 top-[calc(16px+env(safe-area-inset-top))] grid h-10 w-10 place-items-center rounded-full bg-white/20 text-white active:bg-white/30"
-            onClick={() => setPreviewImageUrl(null)}
-            aria-label="关闭图片预览"
-          >
-            <X size={20} />
-          </button>
-        </div>
+        <WangkaLedgerRecordPage
+          record={selectedRecord}
+          pets={pets}
+          onClose={() => setSelectedRecord(null)}
+          onUpdated={setSelectedRecord}
+        />
       ) : null}
     </PageShell>
   );
@@ -661,44 +465,5 @@ function FilterChip({
       {icon ? <span className="shrink-0">{icon}</span> : avatarUrl ? <img src={avatarUrl} alt="" className="h-4 w-4 rounded-full bg-[#FBEAF1] object-cover" /> : null}
       {children}
     </button>
-  );
-}
-
-function PetChoice({
-  active,
-  onClick,
-  label,
-  avatarUrl,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-  avatarUrl?: string;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-[11px] font-semibold active:scale-95"
-      style={{
-        borderColor: active ? WK.primary : WK.line,
-        background: active ? WK.primarySoft : WK.paper,
-        color: active ? WK.primaryDark : WK.text,
-      }}
-    >
-      {avatarUrl ? <img src={avatarUrl} alt="" className="h-5 w-5 rounded-full bg-[#FBEAF1] object-cover" /> : children}
-      {label}
-    </button>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-start gap-3 border-b px-3.5 py-3 text-[11px] last:border-b-0" style={{ borderColor: WK.line }}>
-      <span className="w-14 shrink-0" style={{ color: WK.muted }}>{label}</span>
-      <span className="min-w-0 flex-1 break-words text-right font-semibold" style={{ color: WK.ink }}>{value}</span>
-    </div>
   );
 }

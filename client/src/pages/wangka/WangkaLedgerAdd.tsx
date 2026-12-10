@@ -133,8 +133,6 @@ export function WangkaLedgerAddPage() {
     <PageShell className="pb-[calc(112px+env(safe-area-inset-bottom))]">
       <TopBar title="记一笔" back={() => navigate(wkPath("/ledger"))} />
       <main className="px-4 pt-4">
-        <p className="text-[11px]" style={{ color: WK.muted }}>这笔钱，是为谁花的？</p>
-
         <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl p-1" style={{ background: WK.paper }}>
           {(["expense", "income"] as const).map((item) => (
             <button
@@ -169,7 +167,7 @@ export function WangkaLedgerAddPage() {
         </div>
 
         <div className="mt-4">
-          <div className="mb-1.5 text-[12px] font-semibold" style={{ color: WK.text }}>算在谁身上</div>
+          <div className="mb-1.5 text-[12px] font-semibold" style={{ color: WK.text }}>花给谁</div>
           <div className="flex gap-2 overflow-x-auto pb-1">
             <PetChoice active={petId === 0} onClick={() => setPetId(0)} label="毛孩子共享">
               <SharedPetsMark pets={pets} size={20} />
@@ -250,10 +248,10 @@ export function WangkaLedgerAddPage() {
         <p className="mt-1.5 text-[10px]" style={{ color: WK.subtle }}>默认今天，点日期可以改成任意一天。</p>
 
         <section className="mt-4 rounded-[22px] p-4" style={{ background: WK.paper }}>
-          <div className="flex items-start justify-between gap-2">
-            <div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-2">
               <div className="text-[12px] font-semibold" style={{ color: WK.text }}>图片（选填）</div>
-              <p className="mt-0.5 text-[10px] leading-5" style={{ color: WK.muted }}>最多10张，压缩后保存到腾讯云 COS。</p>
+              <span className="text-[10px]" style={{ color: WK.muted }}>最多10张</span>
             </div>
             <span className="shrink-0 text-[10px]" style={{ color: WK.subtle }}>{uploadedImages.length}/{MAX_IMAGES}</span>
           </div>

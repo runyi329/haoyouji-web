@@ -54,8 +54,10 @@ import {
   deleteWangkaLedgerRecord,
   ensureWangkaLedgerTables,
   getWangkaLedgerOverview,
+  getWangkaLedgerRecordLogs,
   syncWangkaLedgerOrders,
   syncWangkaLedgerPets,
+  updateWangkaLedgerRecord,
 } from "./wangka-ledger";
 
 export const WANGKA_PROJECT_KEY = "proj_cg22u3";
@@ -1170,6 +1172,28 @@ export const wangkaRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         return addWangkaLedgerRecord(actorId(ctx), input);
+      }),
+
+    updateRecord: protectedProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          direction: z.enum(["expense", "income"]),
+          amount: z.number().min(0.01).max(99999999.99),
+          petId: z.number().int().min(0).default(0),
+          description: z.string().trim().max(500).optional().default(""),
+          date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "请选择正确的记账日期"),
+          images: z.array(z.string().url().max(2048)).max(10).optional().default([]),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return updateWangkaLedgerRecord(actorId(ctx), input);
+      }),
+
+    recordLogs: protectedProcedure
+      .input(z.object({ recordId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        return getWangkaLedgerRecordLogs(actorId(ctx), input.recordId);
       }),
 
     deleteRecord: protectedProcedure

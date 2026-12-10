@@ -11,7 +11,7 @@
 import { TRPCError } from "@trpc/server";
 import { getDbConnection, getDbTransactionConnection, withDatabaseLock } from "./db";
 import { addTransaction, createLedger, deleteTransaction, generateInviteToken } from "./db-ledger";
-import { encryptFields } from "./encryption";
+import { decryptFieldsArray, encryptFields } from "./encryption";
 
 type DbConn = any;
 type LedgerDirection = "expense" | "income";
@@ -1017,6 +1017,206 @@ export async function addWangkaLedgerRecord(
     throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "记账已提交，但未能确认账目，请刷新后查看" });
   }
   return { id: recordId, needApproval: result.needApproval };
+}
+
+export async function updateWangkaLedgerRecord(
+  userId: number,
+  input: {
+    id: number;
+    direction: LedgerDirection;
+    amount: number;
+    petId: number;
+    description?: string;
+    date: string;
+    images?: string[];
+  }
+) {
+  const amount = money(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "请输入正确的金额" });
+  }
+  const date = normalizeLedgerDate(input.date);
+  const petId = toInt(input.petId);
+  if (petId < 0) throw new TRPCError({ code: "BAD_REQUEST", message: "请选择毛孩子" });
+  const images = Array.from(
+    new Set(
+      (Array.isArray(input.images) ? input.images : [])
+        .map((item) => String(item || "").trim())
+        .filter((item) => /^https?:\/\//i.test(item))
+    )
+  ).slice(0, 10);
+  const description = String(input.description || "").trim().slice(0, 500);
+
+  const ledgerId = await syncWangkaLedgerPets(userId);
+  markLedgerSynced(userId, ledgerId);
+  const conn = await getDbConnection();
+  if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
+
+  const [recordRows] = await conn.execute(
+    `SELECT id, type, amount, categoryId, description, recordDate, images, imageUrl
+     FROM ledger_records
+     WHERE id=? AND ledgerId=? AND deleted_at IS NULL LIMIT 1`,
+    [input.id, ledgerId]
+  );
+  const record = (recordRows as any[])[0];
+  if (!record) throw new TRPCError({ code: "NOT_FOUND", message: "这笔账目不存在" });
+
+  const oldType = String(record.type) === "income" ? "income" : "expense";
+  const typeLabel = (value: string) => value === "income" ? "收入" : "支出";
+  const oldCategoryId = toInt(record.categoryId);
+  const [oldMappingRows] = await conn.execute(
+    `SELECT m.pet_id, p.name AS pet_name
+     FROM wangka_pet_ledger_categories m
+     LEFT JOIN wangka_pets p ON p.id=m.pet_id AND p.user_id=m.user_id
+     WHERE m.category_id=? AND m.user_id=? LIMIT 1`,
+    [record.categoryId, userId]
+  );
+  const oldMapping = (oldMappingRows as any[])[0];
+  const oldPetId = toInt(oldMapping?.pet_id);
+  const oldPetName = oldPetId > 0 ? String(oldMapping?.pet_name || "已归档毛孩子") : "毛孩子共享";
+  const [newPetRows] = await conn.execute(
+    `SELECT name FROM wangka_pets WHERE id=? AND user_id=? LIMIT 1`,
+    [petId, userId]
+  );
+  const newPet = (newPetRows as any[])[0];
+  if (petId > 0 && !newPet && petId !== oldPetId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "这只毛孩子的档案不存在" });
+  }
+
+  // 毛孩子归档后历史账目仍可改金额、日期和备注；只要归属和类型没变，就沿用原分类。
+  const keepCategory = oldCategoryId > 0 && oldPetId === petId && oldType === input.direction;
+  let categoryId = 0;
+  let categoryName = "";
+  if (keepCategory) {
+    const [oldCategoryRows] = await conn.execute(
+      `SELECT name FROM ledger_categories WHERE id=? AND ledgerId=? LIMIT 1`,
+      [oldCategoryId, ledgerId]
+    );
+    categoryId = oldCategoryId;
+    categoryName = String(
+      (oldCategoryRows as any[])[0]?.name || `${oldPetName}·${typeLabel(input.direction)}`
+    );
+  } else {
+    if (petId > 0 && !newPet) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "这只毛孩子已归档，请重新选择花给谁" });
+    }
+    const categoryKey = petId > 0 ? `pet:${petId}:${input.direction}` : `shared:${input.direction}`;
+    const [categoryRows] = await conn.execute(
+      `SELECT m.category_id, c.name AS category_name
+       FROM wangka_pet_ledger_categories m
+       LEFT JOIN ledger_categories c ON c.id=m.category_id AND c.ledgerId=m.ledger_id
+       WHERE m.user_id=? AND m.category_key=? AND m.status='active' LIMIT 1`,
+      [userId, categoryKey]
+    );
+    const category = (categoryRows as any[])[0];
+    categoryId = toInt(category?.category_id);
+    categoryName = String(category?.category_name || "");
+    if (!categoryId) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "账本分类尚未准备好，请刷新后重试" });
+    }
+  }
+  const newPetName = petId > 0
+    ? String(newPet?.name || (petId === oldPetId ? oldPetName : "毛孩子"))
+    : "毛孩子共享";
+
+  const [decrypted] = await decryptFieldsArray(null, "ledger_records", [record], ["description"]);
+  const oldDescription = String(decrypted?.description || "");
+  const oldImages = parseRecordImages(record.images, record.imageUrl);
+  const oldAmount = money(record.amount);
+  const oldDate = dateOnly(record.recordDate);
+
+  const changes: Array<{ fieldName: string; oldValue: string; newValue: string }> = [];
+  if (oldType !== input.direction) {
+    changes.push({ fieldName: "类型", oldValue: typeLabel(oldType), newValue: typeLabel(input.direction) });
+  }
+  if (oldAmount !== amount) {
+    changes.push({ fieldName: "金额", oldValue: oldAmount.toFixed(2), newValue: amount.toFixed(2) });
+  }
+  if (oldPetId !== petId) {
+    changes.push({ fieldName: "支付对象", oldValue: oldPetName, newValue: newPetName });
+  }
+  if (oldDate !== date) {
+    changes.push({ fieldName: "日期", oldValue: oldDate, newValue: date });
+  }
+  if (oldDescription !== description) {
+    changes.push({ fieldName: "备注", oldValue: oldDescription || "无", newValue: description || "无" });
+  }
+  if (JSON.stringify(oldImages) !== JSON.stringify(images)) {
+    changes.push({ fieldName: "图片", oldValue: `${oldImages.length} 张`, newValue: `${images.length} 张` });
+  }
+
+  const encrypted = await encryptFields(null, "ledger_records", { description }, ["description"]);
+  await withLedgerTx(async (tx) => {
+    await tx.execute(
+      `UPDATE ledger_records
+       SET type=?, amount=?, categoryId=?, description=?, recordDate=?, images=?, imageUrl=?
+       WHERE id=? AND ledgerId=? AND deleted_at IS NULL`,
+      [
+        input.direction,
+        amount,
+        categoryId,
+        encrypted.description || null,
+        date,
+        images.length ? JSON.stringify(images) : null,
+        images[0] || null,
+        input.id,
+        ledgerId,
+      ]
+    );
+    for (const change of changes) {
+      await tx.execute(
+        `INSERT INTO ledger_record_logs
+           (record_id, ledger_id, operator_id, action, field_name, old_value, new_value, created_at)
+         VALUES (?, ?, ?, 'edit', ?, ?, ?, CONVERT_TZ(NOW(), '+00:00', '+08:00'))`,
+        [input.id, ledgerId, userId, change.fieldName, change.oldValue, change.newValue]
+      );
+    }
+  });
+
+  return {
+    success: true,
+    type: input.direction,
+    amount,
+    categoryId,
+    categoryName: categoryName || `${newPetName}·${typeLabel(input.direction)}`,
+    description,
+    date,
+    images,
+    petId,
+    petName: newPetName,
+  };
+}
+
+export async function getWangkaLedgerRecordLogs(userId: number, recordId: number) {
+  const ledgerId = await ensureWangkaLedger(userId);
+  const conn = await getDbConnection();
+  if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接不可用" });
+  const [recordRows] = await conn.execute(
+    `SELECT id FROM ledger_records WHERE id=? AND ledgerId=? AND deleted_at IS NULL LIMIT 1`,
+    [recordId, ledgerId]
+  );
+  if (!(recordRows as any[])[0]) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "这笔账目不存在" });
+  }
+  const [rows] = await conn.execute(
+    `SELECT l.id, l.action, l.field_name, l.old_value, l.new_value,
+            DATE_FORMAT(l.created_at, '%Y-%m-%d %H:%i') AS created_at,
+            COALESCE(NULLIF(u.name, ''), u.username) AS operator_name
+     FROM ledger_record_logs l
+     LEFT JOIN users u ON u.id=l.operator_id
+     WHERE l.record_id=? AND l.ledger_id=?
+     ORDER BY l.created_at DESC, l.id DESC`,
+    [recordId, ledgerId]
+  );
+  return (rows as any[]).map((row) => ({
+    id: toInt(row.id),
+    action: String(row.action || "edit"),
+    fieldName: String(row.field_name || ""),
+    oldValue: row.old_value == null ? "" : String(row.old_value),
+    newValue: row.new_value == null ? "" : String(row.new_value),
+    operatorName: String(row.operator_name || "用户"),
+    createdAt: String(row.created_at || ""),
+  }));
 }
 
 export async function deleteWangkaLedgerRecord(
