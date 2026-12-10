@@ -87,7 +87,7 @@ export function T0TeamAnnualizedDialog({ detail, memberName, loading, error, onC
             <p className="mt-1 text-[11px] text-slate-500">先核对金额，再看资金日期，最后得出结果</p>
           </div>
           <div data-card-export-hide="true" className="flex shrink-0 items-center gap-1">
-            {detail && <div className="flex h-9 w-9 items-center justify-center [&_button]:h-9 [&_button]:w-9 [&_svg]:h-5 [&_svg]:w-5"><OrderCardImageDownload
+            {detail && <div className="flex h-8 w-8 items-center justify-center [&_button]:h-8 [&_button]:w-8 [&_svg]:h-4 [&_svg]:w-4"><OrderCardImageDownload
               targetRef={annualizedReportRef}
               orderNo={`${detail.name}-${detail.asOfDate}`}
               filenamePrefix="T+0年化回报说明"

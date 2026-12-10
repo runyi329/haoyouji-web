@@ -295,7 +295,7 @@ export function T0TeamDepositImageDownload({ disabled = false, getSnapshot }: T0
       title="下载团队充值明细图片" aria-label="下载团队充值明细图片" aria-busy={generating}
       disabled={disabled || generating || Boolean(preview)}
       onClick={event => { event.preventDefault(); event.stopPropagation(); void generate(); }}
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {generating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
     </button>
