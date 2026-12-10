@@ -8,6 +8,7 @@ import { getOfficialPosterLayout } from "@shared/miban-official-poster-layout";
 import NuskinMobilePoster from "./NuskinMobilePoster";
 import OfficialMobilePoster from "./OfficialMobilePoster";
 import OfficialReferencePrice from "./OfficialReferencePrice";
+import { MibanFavoriteButton } from "./MibanFavoriteButton";
 
 export default function OfficialProductDetail() {
   const [, params] = useRoute("/p/proj_hzxm2t/limited/official/:productKey");
@@ -61,6 +62,15 @@ export default function OfficialProductDetail() {
           productKey={product.key}
           imageUrl={packImages[currentSlide]}
           size={104}
+          reservedCorners={["top-right"]}
+        />
+        <MibanFavoriteButton
+          productKey={product.key}
+          productName={product.name}
+          productImage={product.heroImageUrl}
+          productUrl={`/p/proj_hzxm2t/limited/official/${product.key}`}
+          size={18}
+          className="absolute right-3 top-3 z-40 h-9 w-9"
         />
         {packImages.length > 1 && <>
           <button type="button" aria-label="上一张产品图" onClick={() => setSlide((currentSlide + packImages.length - 1) % packImages.length)} className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 shadow-sm"><ChevronLeft className="h-5 w-5" /></button>

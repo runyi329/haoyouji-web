@@ -39,6 +39,7 @@ import { mtrpc } from "./mibanTrpc";
 import { MibanWalletAvatarGroup } from "./NavBar";
 import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { MibanStandardProductCard } from "./MibanStandardProductCard";
+import { MibanFavoriteButton } from "./MibanFavoriteButton";
 import "./WangkaSelection.css";
 
 const SELECTION_PATH = "/p/proj_hzxm2t/limited";
@@ -284,6 +285,7 @@ export function WangkaProductList() {
                     ctaLabel="查看"
                     activityProductKey={productKey}
                     activitySkuId={sku.id}
+                    favoriteProductUrl={`${SELECTION_PATH}/${productKey}${adminPreview ? "?preview=1" : ""}`}
                     showActivityBadge
                     blendTestId="wangka-list-image-blend"
                   />
@@ -522,6 +524,14 @@ export function WangkaProductDetail({
           </p>
         )}
         <div className="wangka-product-hero">
+          <MibanFavoriteButton
+            productKey={product.key}
+            productName={detail.title}
+            productImage={content.card.image}
+            productUrl={`${WANGKA_PATH}/${resolvedKey}`}
+            size={18}
+            className="wangka-favorite-button"
+          />
           <img
             src={detail.heroImage}
             alt={detail.heroAlt}
@@ -536,7 +546,7 @@ export function WangkaProductDetail({
             skuId={sku.id}
             imageUrl={content.card.image}
             size={104}
-            corner="top-right"
+            corner="top-left"
           />
         </div>
 

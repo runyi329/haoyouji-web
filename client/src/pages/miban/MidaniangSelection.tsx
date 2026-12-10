@@ -11,6 +11,7 @@ import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { MibanImage, getMibanImageSource } from "./MibanImage";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, LimitedOffShelfGradient, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import { MibanFavoriteButton } from "./MibanFavoriteButton";
 
 export const MIDANIANG_SELECTION_PATH = "/p/proj_hzxm2t/limited/midaniang";
 
@@ -157,8 +158,16 @@ export default function MidaniangSelection() {
                         skuId={item.skuId}
                         imageUrl={midaniangSelectionAssets.grid[item.key]}
                         size={64}
-                        corner="top-right"
+                        corner="top-left"
                         matchAnySku
+                      />
+                      <MibanFavoriteButton
+                        productKey={item.productKey}
+                        productName={item.title}
+                        productImage={midaniangSelectionAssets.grid[item.key]}
+                        productUrl={`${MIDANIANG_SELECTION_PATH}/${item.key}`}
+                        size={14}
+                        className="absolute right-2 top-2 z-20 h-7 w-7"
                       />
                       <div
                         aria-hidden="true"

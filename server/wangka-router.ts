@@ -36,6 +36,14 @@ import {
 import { isWangkaEligibleUser, listMergedWangkaMembers } from "./wangka-membership";
 import { commerceLegacyUrl } from "./commerce-orders";
 import { settleCommerceDistributionForSource } from "./commerce-distribution";
+import { readWangkaPurchaseCounts } from "./wangka-purchase-counts";
+import {
+  ensureWangkaFavoriteSchema,
+  readWangkaFavoriteKeys,
+  readWangkaFavoriteRecords,
+  removeWangkaFavorite,
+  toggleWangkaFavorite,
+} from "./wangka-favorites";
 import {
   WANGKA_PRODUCT_BRAND_KEY,
   createWangkaProduct,
@@ -451,6 +459,7 @@ async function ensureWangkaSchema(): Promise<void> {
         PRIMARY KEY (setting_key)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
       await ensureWangkaLedgerTables(conn);
+      await ensureWangkaFavoriteSchema(conn);
       await conn.execute(
         `INSERT IGNORE INTO wangka_settings (setting_key, setting_value) VALUES (?, ?)`,
         [
@@ -638,9 +647,16 @@ type PublicProduct = {
   totalStock: number;
   minPrice: number;
   shippingText: string;
+  purchaseCount: number;
+  isFavorite: boolean;
 };
 
-function mapPublicProduct(product: LimitedProduct, states: Map<string, { stockQty: number; isActive: boolean }>): PublicProduct {
+function mapPublicProduct(
+  product: LimitedProduct,
+  states: Map<string, { stockQty: number; isActive: boolean }>,
+  purchaseCount = 0,
+  isFavorite = false
+): PublicProduct {
   const skus: PublicSku[] = product.skus.map((sku: LimitedProductSku) => {
     const state = states.get(`${product.key}:${sku.id}`);
     return {
@@ -673,6 +689,8 @@ function mapPublicProduct(product: LimitedProduct, states: Map<string, { stockQt
     totalStock: skus.reduce((sum, sku) => sum + sku.stockQty, 0),
     minPrice: skus.length ? Math.min(...skus.map((sku) => sku.priceCny)) : 0,
     shippingText: product.productBasics?.shippingText || "",
+    purchaseCount: Math.max(0, toInt(purchaseCount)),
+    isFavorite: Boolean(isFavorite),
   };
 }
 
@@ -880,20 +898,131 @@ export const wangkaRouter = router({
   }),
 
   products: router({
-    list: publicProcedure.query(async () => {
+    list: publicProcedure.query(async ({ ctx }) => {
       return withWangkaConn(async (conn) => {
-        const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
-        return products.map((product) => mapPublicProduct(product, states));
+        const userId = toInt((ctx.user as any)?.id);
+        const [products, states, favoriteKeys, purchaseCounts] = await Promise.all([
+          readCatalog(conn),
+          readStockStates(conn),
+          readWangkaFavoriteKeys(conn, userId),
+          readWangkaPurchaseCounts(conn, userId),
+        ]);
+        return products.map((product) =>
+          mapPublicProduct(
+            product,
+            states,
+            purchaseCounts.get(product.key) || 0,
+            favoriteKeys.has(product.key)
+          )
+        );
       });
     }),
-    get: publicProcedure.input(z.object({ key: z.string().min(1).max(80) })).query(async ({ input }) => {
+    get: publicProcedure.input(z.object({ key: z.string().min(1).max(80) })).query(async ({ ctx, input }) => {
       return withWangkaConn(async (conn) => {
-        const [products, states] = await Promise.all([readCatalog(conn), readStockStates(conn)]);
+        const userId = toInt((ctx.user as any)?.id);
+        const [products, states, favoriteKeys, purchaseCounts] = await Promise.all([
+          readCatalog(conn),
+          readStockStates(conn),
+          readWangkaFavoriteKeys(conn, userId),
+          readWangkaPurchaseCounts(conn, userId),
+        ]);
         const product = findProduct(products, input.key);
         if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "商品不存在或已下架" });
-        return mapPublicProduct(product, states);
+        return mapPublicProduct(
+          product,
+          states,
+          purchaseCounts.get(product.key) || 0,
+          favoriteKeys.has(product.key)
+        );
       });
     }),
+  }),
+
+  favorites: router({
+    list: protectedProcedure.query(async ({ ctx }) =>
+      withWangkaConn(async (conn) => {
+        const userId = toInt(ctx.user?.id);
+        const records = await readWangkaFavoriteRecords(conn, userId);
+        if (!records.length) return [];
+        const [products, states, purchaseCounts] = await Promise.all([
+          readCatalog(conn),
+          readStockStates(conn),
+          readWangkaPurchaseCounts(conn, userId),
+        ]);
+        return records.map((record) => {
+          const product = findProduct(products, record.productKey);
+          if (!product) {
+            return {
+              productKey: record.productKey,
+              productName: record.productName,
+              productImage: record.productImage,
+              createdAt: record.createdAt,
+              exists: false,
+              status: "off_sale",
+              totalStock: 0,
+              availability: "off_sale" as const,
+              product: null,
+            };
+          }
+          const mapped = mapPublicProduct(
+            product,
+            states,
+            purchaseCounts.get(product.key) || 0,
+            true
+          );
+          const availability = mapped.status !== "on_sale"
+            ? ("off_sale" as const)
+            : mapped.totalStock <= 0
+              ? ("out_of_stock" as const)
+              : ("available" as const);
+          return {
+            productKey: record.productKey,
+            productName: mapped.title || record.productName,
+            productImage: mapped.image || record.productImage,
+            createdAt: record.createdAt,
+            exists: true,
+            status: mapped.status,
+            totalStock: mapped.totalStock,
+            availability,
+            product: mapped,
+          };
+        });
+      })
+    ),
+    toggle: protectedProcedure
+      .input(z.object({ productKey: z.string().min(1).max(80) }))
+      .mutation(async ({ ctx, input }) =>
+        withWangkaConn(async (conn) => {
+          const userId = toInt(ctx.user?.id);
+          const [products, states, favoriteKeys] = await Promise.all([
+            readCatalog(conn),
+            readStockStates(conn),
+            readWangkaFavoriteKeys(conn, userId),
+          ]);
+          const product = findProduct(products, input.productKey);
+          if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "商品不存在或已下架" });
+          if (!favoriteKeys.has(product.key) && product.status !== "on_sale") {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "商品已下架，暂时不能收藏" });
+          }
+          const mapped = mapPublicProduct(product, states);
+          return toggleWangkaFavorite(conn, {
+            userId,
+            productKey: product.key,
+            productName: mapped.title,
+            productImage: mapped.image,
+          });
+        })
+      ),
+    remove: protectedProcedure
+      .input(z.object({ productKey: z.string().min(1).max(80) }))
+      .mutation(async ({ ctx, input }) =>
+        withWangkaConn(async (conn) =>
+          removeWangkaFavorite(conn, {
+            userId: toInt(ctx.user?.id),
+            productKey: input.productKey,
+          })
+        )
+      ),
   }),
 
   storeSettings: publicProcedure.query(async () => {

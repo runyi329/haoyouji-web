@@ -15,6 +15,7 @@ import { useMibanProductAttention } from "./useMibanProductAttention";
 import { useMibanClassification } from "./useMibanClassification";
 import { HerbalifeListCard, HERBALIFE_LIST_CARD_CSS } from "./HerbalifeListCard";
 import { MibanStandardProductCard } from "./MibanStandardProductCard";
+import { MibanFavoriteButton } from "./MibanFavoriteButton";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 import { HERBALIFE_NEXT_LIST_CARD_CSS } from "../../../../shared/miban-herbalife-next";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
@@ -1358,6 +1359,16 @@ function LimitedProductResultRow({
             priority={eager}
             compact
             activityBadge={afGiftBadge.enabled && afGiftBadge.hasProduct(herbalifeProduct.key)}
+            favoriteSlot={
+              <MibanFavoriteButton
+                productKey={herbalifeProduct.key}
+                productName={herbalifeProduct.card.title}
+                productImage={herbalifeProduct.card.image}
+                productUrl={item.href}
+                size={14}
+                className="hfl-favorite"
+              />
+            }
             renderImage={props => <MibanImage {...props} variant="thumbnail" priority={eager} />}
           />
         </MibanDetailLink>
@@ -1396,6 +1407,7 @@ function LimitedProductResultRow({
           priceSecondary={priceSecondary}
           ctaLabel="购买"
           activityProductKey={item.key}
+          favoriteProductUrl={item.href}
           showActivityBadge={afGiftBadge.enabled && afGiftBadge.hasProduct(item.key)}
         />
       </Link>

@@ -10,7 +10,8 @@ import { getLoginUrl } from "@/const";
 import { toast } from "sonner";
 import JiangTabBar from "./JiangTabBar";
 import BottomNav from "@/components/BottomNav";
-import { ShoppingCart, ChevronRight, Tag, LogIn, Share2 } from "lucide-react";
+import { ShoppingCart, ChevronRight, Tag, LogIn, Share2, Heart } from "lucide-react";
+import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 
 const SENTIA_ICON = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/sentia-icon-v1_cfb26d59.webp";
 
@@ -182,6 +183,13 @@ export default function JiangShop() {
             <div className="text-sm font-bold text-white leading-tight">润仪算力研发中心</div>
             <div className="text-[10px] text-[#D32F2F] leading-tight">Runyi AI Compute Lab</div>
           </div>
+          <button
+            onClick={() => setLocation("/products/favorites")}
+            className="flex items-center justify-center w-8 h-8 rounded-full border border-[#333355] text-[#888899] hover:text-white hover:border-[#D32F2F]/50 transition-colors"
+            aria-label="我的收藏"
+          >
+            <Heart className="w-3.5 h-3.5" />
+          </button>
           {!user ? (
             <button
               onClick={() => window.location.href = getLoginUrl()}
@@ -235,11 +243,21 @@ export default function JiangShop() {
                 }
               }}
             >
-              <img
-                src={product.img}
-                alt={product.name}
-                className="w-16 h-16 rounded-xl object-cover flex-shrink-0"
-              />
+              <div className="relative w-16 h-16 shrink-0">
+                <img
+                  src={product.img}
+                  alt={product.name}
+                  className="w-16 h-16 rounded-xl object-cover"
+                />
+                <MibanFavoriteButton
+                  productKey={`product:${product.id}`}
+                  productName={product.name}
+                  productImage={product.img}
+                  productUrl={`/products/${product.id}`}
+                  size={12}
+                  className="absolute right-1 top-1 z-10 h-6 w-6"
+                />
+              </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 mb-0.5">
                   <span className="text-sm font-bold text-white truncate">{product.name}</span>

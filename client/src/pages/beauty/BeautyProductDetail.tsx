@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
+import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 
 /* ─── 图片资源 ─── */
 const IMG = {
@@ -224,12 +225,20 @@ export default function BeautyProductDetail() {
             <div className="w-8" />
           </div>
         </div>
-        <div className="h-64 bg-gradient-to-br from-rose-50 to-pink-50 flex items-center justify-center overflow-hidden">
+        <div className="relative h-64 bg-gradient-to-br from-rose-50 to-pink-50 flex items-center justify-center overflow-hidden">
           {product.imageUrl ? (
             <img src={product.imageUrl} alt={product.name} className="h-full w-full object-cover" />
           ) : (
             <Gift className="w-16 h-16 text-rose-200" />
           )}
+          <MibanFavoriteButton
+            productKey={`beauty:${product.id}`}
+            productName={product.name}
+            productImage={product.imageUrl}
+            productUrl={`/beauty/product/${id}`}
+            size={18}
+            className="absolute right-3 top-3 z-10 h-9 w-9"
+          />
         </div>
         <div className="px-4 py-4 space-y-4">
           <div className="bg-white rounded-xl p-4 shadow-sm">
@@ -285,7 +294,17 @@ export default function BeautyProductDetail() {
       </div>
 
       {/* ① Hero 轮播 */}
-      <HeroCarousel />
+      <div className="relative">
+        <HeroCarousel />
+        <MibanFavoriteButton
+          productKey={`beauty:${product.id}`}
+          productName={product.name}
+          productImage={product.imageUrl}
+          productUrl={`/beauty/product/${id}`}
+          size={18}
+          className="absolute right-3 top-3 z-10 h-9 w-9"
+        />
+      </div>
 
       {/* ② 产品标题 + 价格 */}
       <div className="px-5 pt-5 pb-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>

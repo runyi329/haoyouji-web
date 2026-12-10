@@ -533,6 +533,7 @@ function Router() {
 
         {/* 商品商店 */}
         <Route path="/products" component={ProductStore} />
+        <Route path="/products/favorites" component={lazy(() => import("./pages/ProductFavorites"))} />
         <Route path="/products/:id" component={ProductDetail} />
         <Route path="/merchant-product/:id" component={MerchantProductDetail} />
         <Route path="/my-redeem-orders" component={MyRedeemOrders} />
@@ -772,6 +773,7 @@ function Router() {
         <Route path="/beauty/booking" component={BeautyBooking} />
         <Route path="/beauty/appointments" component={BeautyAppointments} />
         <Route path="/beauty/shop" component={BeautyShop} />
+        <Route path="/beauty/favorites" component={lazy(() => import("./pages/beauty/BeautyFavorites"))} />
         <Route path="/beauty/cart" component={BeautyCart} />
         <Route path="/beauty/product/:id" component={BeautyProductDetail} />
         <Route path="/share/beauty/product/:id" component={BeautyProductShare} />
@@ -918,6 +920,7 @@ function Router() {
         <Route path="/yaban/shop/cashier" component={lazy(() => import("./pages/yaban/YabanShopCashier"))} />
         <Route path="/yaban/shop/pay-result" component={lazy(() => import("./pages/yaban/YabanShopPayResult"))} />
         <Route path="/yaban/shop/my-orders" component={lazy(() => import("./pages/yaban/YabanShopMyOrders"))} />
+        <Route path="/yaban/shop/favorites" component={lazy(() => import("./pages/yaban/YabanFavorites"))} />
         <Route path="/yaban/staff-profile" component={lazy(() => import("./pages/yaban/YabanStaffProfile"))} />
         <Route path="/yaban/staff" component={lazy(() => import("./pages/yaban/YabanStaffDashboard"))} />
         <Route path="/yaban/staff/:id" component={lazy(() => import("./pages/yaban/YabanStaffDetail"))} />

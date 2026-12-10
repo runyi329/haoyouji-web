@@ -83,6 +83,15 @@
   );
 }
 
+.msp-favorite {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 5;
+  width: 28px;
+  height: 28px;
+}
+
 .msp-copy {
   position: relative;
   z-index: 3;

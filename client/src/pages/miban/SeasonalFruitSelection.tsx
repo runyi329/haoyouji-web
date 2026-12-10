@@ -137,6 +137,7 @@ export default function SeasonalFruitSelection() {
               topAside={<FruitSalesLabel compact sales={fruitSales?.["guangfeng-majiayou"]} initialSoldPieces={MAJIAYOU_INITIAL_SOLD_PIECES} />}
               ctaLabel={majiayouOffShelf ? undefined : "购买"}
               activityProductKey="guangfeng-majiayou"
+              favoriteProductUrl="/p/proj_hzxm2t/limited/guangfeng-majiayou"
               showActivityBadge
               overlay={canPreviewInactive && majiayouOffShelf ? <LimitedOffShelfGradient grayscaleSide="right" /> : undefined}
             />
@@ -172,6 +173,7 @@ export default function SeasonalFruitSelection() {
               topAside={<FruitSalesLabel compact sales={fruitSales?.["tiangui-pear"]} />}
               ctaLabel={categoryOffShelf || pearExpired ? undefined : "购买"}
               activityProductKey="tiangui-pear"
+              favoriteProductUrl="/p/proj_hzxm2t/pear/tiangui"
               showActivityBadge
               overlay={categoryOffShelf ? <LimitedOffShelfGradient grayscaleSide="right" /> : undefined}
             />

@@ -11,6 +11,7 @@ import { useShopProduct } from "./useShopProducts";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 
 function Stars({ rating, size = 14 }: { rating: number; size?: number }) {
   return (
@@ -138,12 +139,20 @@ export default function YabanShopProduct() {
 
       <div className="max-w-lg mx-auto">
         {/* 主图 */}
-        <div className="w-full aspect-square bg-gradient-to-br from-[#EAF6FC] to-[#D6EEFB] flex items-center justify-center">
+        <div className="relative w-full aspect-square bg-gradient-to-br from-[#EAF6FC] to-[#D6EEFB] flex items-center justify-center">
           {product.image ? (
             <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
           ) : (
             <span className="text-[#9DCCE6] text-sm">配图准备中</span>
           )}
+          <MibanFavoriteButton
+            productKey={`yaban:${product.id}`}
+            productName={product.name}
+            productImage={product.image}
+            productUrl={`/yaban/shop/product/${product.id}`}
+            size={18}
+            className="absolute right-3 top-3 z-10 h-9 w-9"
+          />
         </div>
 
         {/* 价格区 */}

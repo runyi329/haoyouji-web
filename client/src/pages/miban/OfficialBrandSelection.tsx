@@ -64,6 +64,7 @@ export default function OfficialBrandSelection() {
                     topAside={product.detailStatus === "pending_materials" ? "资料待补" : undefined}
                     ctaLabel="查看"
                     activityProductKey={product.key}
+                    favoriteProductUrl={mibanOfficialProductPath(product.key)}
                     showActivityBadge
                   />
                 </div>

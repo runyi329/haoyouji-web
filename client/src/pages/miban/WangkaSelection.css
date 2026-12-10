@@ -281,6 +281,15 @@
   background: var(--wangka-blue);
 }
 
+.wangka-favorite-button {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 5;
+  width: 36px;
+  height: 36px;
+}
+
 .wangka-card-image {
   display: block;
   width: 100%;

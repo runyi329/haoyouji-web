@@ -1309,7 +1309,11 @@ function FavoritesTab() {
 
   // 商品收藏
   const productsQuery = mtrpc.favorite.myList.useQuery(undefined, { enabled: isAuthenticated });
-  const { data: favProducts, refetch: refetchFavProducts } = productsQuery;
+  const { refetch: refetchFavProducts } = productsQuery;
+  const favProducts = (productsQuery.data ?? []).filter(
+    (item: any) =>
+      !/^(yaban|beauty|ziding|jiang|product):/.test(String(item.productKey || ""))
+  );
   const toggleFav = mtrpc.favorite.toggle.useMutation({
     onSuccess: () => {
       refetchFavProducts();

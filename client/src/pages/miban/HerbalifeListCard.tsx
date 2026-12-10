@@ -18,6 +18,7 @@ export const HERBALIFE_LIST_CARD_CSS = `
 .hfl-shadow-cast{opacity:.14;filter:brightness(0) blur(1.1px);transform:translate(1.5px,1.1px)}
 .hfl-shadow-contact{opacity:.30;filter:brightness(0) blur(.4px);transform:translate(.2px,.45px)}
 .hfl-picture img{display:block;box-sizing:border-box;max-width:none;object-fit:contain;object-position:center;filter:none;mix-blend-mode:normal;opacity:1}
+.hfl-favorite{position:absolute;right:8px;top:8px;z-index:5;width:28px;height:28px}
 .hfl-edge{pointer-events:none;position:absolute;inset:0;z-index:2;background:linear-gradient(90deg,#f4f7ec 0%,rgba(244,247,236,.74) 8%,rgba(244,247,236,0) 30%),linear-gradient(180deg,#f4f7ec 0%,rgba(244,247,236,0) 6%,rgba(244,247,236,0) 94%,#f4f7ec 100%)}
 .hfl-copy{position:relative;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;width:58%;height:100%;padding:10px 0 10px 12px;z-index:3}
 .hfl-badge{display:block;align-self:flex-start;box-sizing:border-box;max-width:100%;padding:1px 6px;border:1px solid rgba(0,0,0,.055);border-radius:4px;background:rgba(255,255,255,.58);color:#426c2c;font-size:9px;font-weight:600;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -49,6 +50,7 @@ type ImageProps = { src: string; alt: string; className: string; loading: "eager
 export function HerbalifeListCard({
   product, sku, priceU, priority = false,
   availabilityNotice, renderImage, previewBenefitLabels = false, activityBadge = false, compact = false,
+  favoriteSlot,
 }: {
   product: LimitedProduct;
   sku?: LimitedProductSku;
@@ -61,6 +63,7 @@ export function HerbalifeListCard({
   previewBenefitLabels?: boolean;
   activityBadge?: boolean;
   compact?: boolean;
+  favoriteSlot?: ReactNode;
 }) {
   const measurement = herbalifeListImageBounds[product.key];
   const benefit = herbalifeListBenefits[product.key];
@@ -104,13 +107,14 @@ export function HerbalifeListCard({
           aria-hidden="true"
           style={{ backgroundImage: `url("${getMibanImageSource(imageProps.src, "thumbnail")}")` }}
         />
+        {favoriteSlot}
         {activityBadge && (
           <MibanProductActivityBadge
             productKey={product.key}
             skuId={sku?.id}
             imageUrl={imageProps.src}
             size={64}
-            corner="top-right"
+            corner={favoriteSlot ? "top-left" : "top-right"}
             matchAnySku
           />
         )}

@@ -5,13 +5,14 @@
  */
 import { useState, useMemo, useEffect } from "react";
 import { useLocation } from "wouter";
-import { Search, ShoppingCart, Receipt, Ticket } from "lucide-react";
+import { Search, ShoppingCart, Receipt, Ticket, Heart } from "lucide-react";
 import YabanTabBar from "./YabanTabBar";
 import YabanClinicHeader from "./YabanClinicHeader";
 import { SHOP_BANNER, type ShopProduct } from "./shopData";
 import { useCart } from "./useCart";
 import { useShopProducts } from "./useShopProducts";
 import { trpc } from "@/lib/trpc";
+import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 
 function BannerCarousel({ navigate }: { navigate: (to: string) => void }) {
   const { data } = trpc.yabanShopOps.listBanners.useQuery();
@@ -88,6 +89,13 @@ export default function YabanShop() {
               <YabanClinicHeader compact />
             </div>
             <div className="flex items-center gap-1">
+              <button
+                onClick={() => navigate("/yaban/shop/favorites")}
+                className="p-1"
+                aria-label="我的收藏"
+              >
+                <Heart className="w-5 h-5" />
+              </button>
               {/* 我的订单：所有用户可见 */}
               <button
                 onClick={() => navigate("/yaban/shop/my-orders")}
@@ -211,6 +219,14 @@ function ProductCard({ product, onClick }: { product: ShopProduct; onClick: () =
             诊疗项目
           </span>
         )}
+        <MibanFavoriteButton
+          productKey={`yaban:${product.id}`}
+          productName={product.name}
+          productImage={product.image}
+          productUrl={`/yaban/shop/product/${product.id}`}
+          size={14}
+          className="absolute right-1.5 top-1.5 z-10 h-7 w-7"
+        />
       </div>
       {/* 文字区 */}
       <div className="p-2">

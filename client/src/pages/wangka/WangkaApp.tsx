@@ -4,6 +4,7 @@ import { Loader2, LogIn } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import WangkaHome from "./WangkaHome";
 import { WangkaProductDetail } from "./WangkaProductDetail";
+import { WangkaFavoritesPage } from "./WangkaFavorites";
 import { WangkaCartPage, WangkaCheckoutPage } from "./WangkaCartPage";
 import { WangkaOrdersPage, WangkaOrderDetailPage } from "./WangkaOrders";
 import { WangkaPetsPage, WangkaPetDetailPage, WangkaPetEditorPage, WangkaPetProfilePage } from "./WangkaPets";
@@ -77,6 +78,7 @@ export default function WangkaApp() {
   const segments = path.split("/").filter(Boolean);
 
   if (segments.length === 0) return <WangkaHome />;
+  if (segments[0] === "favorites") return <WangkaFavoritesPage />;
   if (segments[0] === "product" && segments[1]) return <WangkaProductDetail productKey={decodeURIComponent(segments[1])} />;
   if (segments[0] === "cart") return <WangkaCartPage />;
   if (segments[0] === "checkout") return <WangkaCheckoutPage />;

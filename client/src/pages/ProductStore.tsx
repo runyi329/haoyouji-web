@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLocation } from 'wouter';
-import { ChevronLeft, ChevronRight, Users, BookOpen, Cpu, Zap, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Users, BookOpen, Cpu, Zap, Star, Heart } from 'lucide-react';
+import { MibanFavoriteButton } from './miban/MibanFavoriteButton';
 
 // ============================================================
 // 商品数据
@@ -80,6 +81,13 @@ export default function ProductStore() {
             <ChevronLeft size={24} />
           </button>
           <h1 className="text-lg font-semibold">会员产品</h1>
+          <button
+            onClick={() => setLocation('/products/favorites')}
+            className="ml-auto p-1"
+            aria-label="我的收藏"
+          >
+            <Heart size={21} />
+          </button>
         </div>
 
         {/* 分类 Tab */}
@@ -131,11 +139,11 @@ export default function ProductStore() {
             {/* 商品卡片列表 */}
             <div className="px-4 pt-3 space-y-3">
               {cat.products.map((product) => (
-                <button
-                  key={product.id}
-                  onClick={() => setLocation(`/products/${product.id}`)}
-                  className="w-full bg-white rounded-xl p-4 flex items-center shadow-sm active:shadow-none transition-shadow text-left"
-                >
+                <div key={product.id} className="relative">
+                  <button
+                    onClick={() => setLocation(`/products/${product.id}`)}
+                    className="w-full bg-white rounded-xl p-4 flex items-center shadow-sm active:shadow-none transition-shadow text-left"
+                  >
                   {/* 左侧信息 */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
@@ -164,7 +172,16 @@ export default function ProductStore() {
                     </span>
                     <ChevronRight size={16} className="text-gray-400" />
                   </div>
-                </button>
+                  </button>
+                  <MibanFavoriteButton
+                    productKey={`product:${product.id}`}
+                    productName={product.name}
+                    productImage={cat.image}
+                    productUrl={`/products/${product.id}`}
+                    size={14}
+                    className="absolute right-3 top-3 z-10 h-7 w-7"
+                  />
+                </div>
               ))}
             </div>
           </div>

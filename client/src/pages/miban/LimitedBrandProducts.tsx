@@ -23,6 +23,7 @@ import { prioritizeHerbalifeSkinProducts } from "../../../../shared/miban-herbal
 import { useMibanProductAttention } from "./useMibanProductAttention";
 import { useMibanAfGiftBadge } from "./useMibanAfGiftBadge";
 import { MibanStandardProductCard } from "./MibanStandardProductCard";
+import { MibanFavoriteButton } from "./MibanFavoriteButton";
 
 function getActiveSku(
   product: LimitedProduct,
@@ -185,6 +186,16 @@ export default function LimitedBrandProducts() {
                         isDraftPreview={isDraftPreview}
                         activityBadge={showActivityBadge}
                         availabilityNotice={isOffShelf ? <LimitedOffShelfBadge /> : hasInactiveSku ? "部分规格已下架" : undefined}
+                        favoriteSlot={
+                          <MibanFavoriteButton
+                            productKey={product.key}
+                            productName={product.card.title}
+                            productImage={product.card.image}
+                            productUrl={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
+                            size={14}
+                            className="hfl-favorite"
+                          />
+                        }
                         renderImage={props => <MibanImage {...props} variant="thumbnail" priority={imageIndex === 0} />}
                       />
                       {isOffShelf && <LimitedOffShelfGradient grayscaleSide="right" />}
@@ -224,6 +235,7 @@ export default function LimitedBrandProducts() {
                     activityProductKey={product.key}
                     activitySkuId={sku?.id}
                     showActivityBadge={showEthBadge}
+                    favoriteProductUrl={`/p/proj_hzxm2t/limited/${product.key}${localPreviewMode ? "?preview=1" : ""}`}
                     overlay={isOffShelf ? <LimitedOffShelfGradient grayscaleSide="right" /> : undefined}
                     blendTestId={brandSlug === "spain" ? "spain-list-image-blend" : undefined}
                   />

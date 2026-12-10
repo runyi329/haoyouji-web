@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { BottomNav, Button, Loading, PageShell, TopBar } from "./WangkaUi";
 import { useWangkaCart } from "./WangkaCart";
+import { WangkaFavoriteButton } from "./WangkaFavoriteButton";
 import { money, WK, wkPath } from "./wangka-theme";
 
 const NUTRITION = [
@@ -70,11 +71,17 @@ export function WangkaProductDetail({ productKey }: { productKey: string }) {
       ) : (
         <main>
           <section className="px-4 pt-3">
-            <div className="overflow-hidden rounded-[26px]" style={{ background: WK.primarySoft }}>
+            <div className="relative overflow-hidden rounded-[26px]" style={{ background: WK.primarySoft }}>
               <img
                 src={activeSku.heroImages[0] || activeSku.image || product.image}
                 alt={product.title}
                 className="aspect-square w-full object-cover"
+              />
+              <WangkaFavoriteButton
+                productKey={product.key}
+                isFavorite={product.isFavorite}
+                size={18}
+                className="absolute right-3 top-3 z-10 h-9 w-9"
               />
             </div>
           </section>
@@ -101,9 +108,17 @@ export function WangkaProductDetail({ productKey }: { productKey: string }) {
                 <span className="ml-1 text-[11px]" style={{ color: WK.muted }}>/ {activeSku.unitLabel}</span>
                 <p className="mt-0.5 text-[10px]" style={{ color: WK.subtle }}>{activeSku.netContentText} · 单{activeSku.unitLabel}售价</p>
               </div>
-              <span className="text-[11px]" style={{ color: canBuy ? WK.success : WK.danger }}>
-                {canBuy ? `库存 ${activeSku.stockQty}` : "暂时无货"}
-              </span>
+              <div className="flex items-center gap-2">
+                {product.purchaseCount > 0 ? (
+                  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: WK.successSoft, color: WK.success }}>
+                    <ShoppingBag size={10} />
+                    已购 {product.purchaseCount} 次
+                  </span>
+                ) : null}
+                <span className="text-[11px]" style={{ color: canBuy ? WK.success : WK.danger }}>
+                  {canBuy ? `库存 ${activeSku.stockQty}` : "暂时无货"}
+                </span>
+              </div>
             </div>
 
             {product.skus.length > 1 ? (

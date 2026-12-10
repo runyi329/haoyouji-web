@@ -3,10 +3,12 @@ import { useLocation } from "wouter";
 import {
   Camera,
   ClipboardList,
+  Heart,
   Images,
   PawPrint,
   RefreshCw,
   ShieldCheck,
+  ShoppingBag,
   UserRound,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
@@ -26,6 +28,7 @@ import {
 import { useWangkaCart } from "./WangkaCart";
 import { useWangkaPreviewMode } from "./wangka-preview";
 import { WangkaVersionSwitcher } from "./WangkaVersionSwitcher";
+import { WangkaFavoriteButton } from "./WangkaFavoriteButton";
 import {
   money,
   WK,
@@ -202,6 +205,17 @@ export default function WangkaHome() {
         <section id="wangka-products" className="scroll-mt-4">
           <SectionTitle
             title="旺咔精选"
+            extra={
+              <button
+                type="button"
+                onClick={() => navigate(wkPath("/favorites"))}
+                className="inline-flex items-center gap-1 pb-0.5 text-[11px] font-semibold active:opacity-70"
+                style={{ color: WK.muted }}
+              >
+                <Heart size={13} />
+                我的收藏
+              </button>
+            }
           />
           {products.isLoading ? (
             <Card className="py-10"><Loading text="正在读取商品…" /></Card>
@@ -213,39 +227,55 @@ export default function WangkaHome() {
                 const firstSku = product.skus.find((sku) => sku.isActive) || product.skus[0];
                 const stock = product.totalStock;
                 return (
-                  <Card key={product.key} onClick={() => navigate(wkPath(`/product/${encodeURIComponent(product.key)}`))} className="overflow-hidden">
-                    <div className="flex gap-3 p-3">
-                      <div className="h-[96px] w-[96px] shrink-0 overflow-hidden rounded-2xl" style={{ background: WK.primarySoft }}>
-                        <img src={product.image} alt={product.title} className="h-full w-full object-cover" loading="lazy" />
-                      </div>
-                      <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="rounded-full px-1.5 py-0.5 text-[9px] font-bold" style={{ background: WK.primarySoft, color: WK.primary }}>
-                              {product.badge}
-                            </span>
-                            <span className="text-[10px]" style={{ color: WK.muted }}>{product.category}</span>
+                  <div key={product.key} className="relative">
+                    <Card onClick={() => navigate(wkPath(`/product/${encodeURIComponent(product.key)}`))} className="overflow-hidden">
+                      <div className="flex gap-3 p-3">
+                        <div className="h-[96px] w-[96px] shrink-0 overflow-hidden rounded-2xl" style={{ background: WK.primarySoft }}>
+                          <img src={product.image} alt={product.title} className="h-full w-full object-cover" loading="lazy" />
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
+                          <div className="pr-7">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="rounded-full px-1.5 py-0.5 text-[9px] font-bold" style={{ background: WK.primarySoft, color: WK.primary }}>
+                                {product.badge}
+                              </span>
+                              <span className="text-[10px]" style={{ color: WK.muted }}>{product.category}</span>
+                            </div>
+                            <h3 className="mt-1 truncate text-[14px] font-bold" style={{ color: WK.ink }}>{product.title}</h3>
+                            <p className="mt-0.5 truncate text-[11px]" style={{ color: WK.muted }}>{product.subtitle}</p>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {product.highlights.slice(0, 3).map((tag) => (
+                                <span key={tag} className="rounded px-1.5 py-0.5 text-[9px]" style={{ background: "#F8F3F5", color: WK.muted }}>{tag}</span>
+                              ))}
+                            </div>
                           </div>
-                          <h3 className="mt-1 truncate text-[14px] font-bold" style={{ color: WK.ink }}>{product.title}</h3>
-                          <p className="mt-0.5 truncate text-[11px]" style={{ color: WK.muted }}>{product.subtitle}</p>
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {product.highlights.slice(0, 3).map((tag) => (
-                              <span key={tag} className="rounded px-1.5 py-0.5 text-[9px]" style={{ background: "#F8F3F5", color: WK.muted }}>{tag}</span>
-                            ))}
+                          <div className="flex items-end justify-between">
+                            <div>
+                              <span className="text-[17px] font-black" style={{ color: WK.primary }}>{money(product.minPrice)}</span>
+                              <span className="ml-1 text-[10px]" style={{ color: WK.muted }}>/ {firstSku?.unitLabel || "件"}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {product.purchaseCount > 0 ? (
+                                <span className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold" style={{ background: WK.successSoft, color: WK.success }}>
+                                  <ShoppingBag size={9} />
+                                  已购 {product.purchaseCount} 次
+                                </span>
+                              ) : null}
+                              <span className="text-[10px]" style={{ color: stock > 0 ? WK.success : WK.danger }}>
+                                {stock > 0 ? `库存 ${stock}` : "暂时无货"}
+                              </span>
+                            </div>
                           </div>
                         </div>
-                        <div className="flex items-end justify-between">
-                          <div>
-                            <span className="text-[17px] font-black" style={{ color: WK.primary }}>{money(product.minPrice)}</span>
-                            <span className="ml-1 text-[10px]" style={{ color: WK.muted }}>/ {firstSku?.unitLabel || "件"}</span>
-                          </div>
-                          <span className="text-[10px]" style={{ color: stock > 0 ? WK.success : WK.danger }}>
-                            {stock > 0 ? `库存 ${stock}` : "暂时无货"}
-                          </span>
-                        </div>
                       </div>
-                    </div>
-                  </Card>
+                    </Card>
+                    <WangkaFavoriteButton
+                      productKey={product.key}
+                      isFavorite={product.isFavorite}
+                      size={14}
+                      className="absolute right-2.5 top-2.5 z-10 h-7 w-7"
+                    />
+                  </div>
                 );
               })}
             </div>

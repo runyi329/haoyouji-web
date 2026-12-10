@@ -13,6 +13,7 @@ import {
   Cpu, X, CreditCard, Star, ChevronRight, MessageCircle, Phone,
 } from 'lucide-react';
 import BottomNav from '@/components/BottomNav';
+import { MibanFavoriteButton } from './miban/MibanFavoriteButton';
 
 // ============================================================
 // 图片资源常量
@@ -59,7 +60,7 @@ interface ProductData {
 // ============================================================
 // 产品数据库（10款产品）
 // ============================================================
-const PRODUCT_DB: Record<string, ProductData> = {
+export const PRODUCT_DB: Record<string, ProductData> = {
   'compute-99': {
     id: 'compute-99',
     category: '算力包',
@@ -575,7 +576,7 @@ function ImageCarousel({ images }: { images: string[] }) {
         </div>
       )}
       {images.length > 1 && (
-        <div className="absolute top-3 right-3 bg-black/40 text-white text-xs px-2 py-0.5 rounded-full">
+        <div className="absolute top-3 left-3 bg-black/40 text-white text-xs px-2 py-0.5 rounded-full">
           {current + 1}/{images.length}
         </div>
       )}
@@ -916,7 +917,17 @@ export default function ProductDetail() {
       </div>
 
       {/* ① 主图轮播区（1:1 正方形） */}
-      <ImageCarousel images={product.images} />
+      <div className="relative">
+        <ImageCarousel images={product.images} />
+        <MibanFavoriteButton
+          productKey={`product:${product.id}`}
+          productName={product.fullName}
+          productImage={product.images[0]}
+          productUrl={`/products/${product.id}`}
+          size={18}
+          className="absolute right-3 top-3 z-10 h-9 w-9"
+        />
+      </div>
 
       {/* ② 价格 + 标题区 */}
       <div className="bg-white px-4 pt-4 pb-3">

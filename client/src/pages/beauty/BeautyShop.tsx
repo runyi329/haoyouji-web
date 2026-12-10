@@ -5,13 +5,14 @@
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Link, useLocation } from "wouter";
-import { ChevronLeft, ShoppingCart, Gift, Plus } from "lucide-react";
+import { ChevronLeft, ShoppingCart, Gift, Plus, Heart } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useState } from "react";
 import { toast } from "sonner";
 import BeautyTabBar from "./BeautyTabBar";
 import BottomNav from "@/components/BottomNav";
 import { FALLBACK_PRODUCTS, FALLBACK_BRANDS } from "./beauty-fallback-data";
+import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 
 export default function BeautyShop() {
   const { user } = useAuth({ redirectOnUnauthenticated: true });
@@ -62,16 +63,25 @@ export default function BeautyShop() {
                 <span className="text-xs text-gray-300 select-none">{user.username}</span>
               )}
             </div>
-            <Link href="/beauty/cart">
-              <button className="relative w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100">
-                <ShoppingCart className="w-5 h-5 text-gray-600" />
-                {cartCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white text-xs rounded-full flex items-center justify-center">
-                    {cartCount}
-                  </span>
-                )}
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => navigate("/beauty/favorites")}
+                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100"
+                aria-label="我的收藏"
+              >
+                <Heart className="w-5 h-5 text-gray-600" />
               </button>
-            </Link>
+              <Link href="/beauty/cart">
+                <button className="relative w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100">
+                  <ShoppingCart className="w-5 h-5 text-gray-600" />
+                  {cartCount > 0 && (
+                    <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white text-xs rounded-full flex items-center justify-center">
+                      {cartCount}
+                    </span>
+                  )}
+                </button>
+              </Link>
+            </div>
           </div>
         </div>
         <BeautyTabBar />
@@ -109,7 +119,7 @@ export default function BeautyShop() {
         ) : (
           <div className="grid grid-cols-2 gap-3">
             {filteredProducts.map((p) => (
-              <Card key={p.id} className="border-0 shadow-sm overflow-hidden">
+              <Card key={p.id} className="relative border-0 shadow-sm overflow-hidden">
                 <Link href={isFallback ? `/beauty/product/fallback-${p.id}` : `/beauty/product/${p.id}`}>
                   <div className="h-36 bg-gradient-to-br from-rose-50 to-pink-50 flex items-center justify-center cursor-pointer">
                     {p.imageUrl ? (
@@ -119,6 +129,14 @@ export default function BeautyShop() {
                     )}
                   </div>
                 </Link>
+                <MibanFavoriteButton
+                  productKey={`beauty:${p.id}`}
+                  productName={p.name}
+                  productImage={p.imageUrl}
+                  productUrl={`/beauty/product/${isFallback ? `fallback-${p.id}` : p.id}`}
+                  size={14}
+                  className="absolute right-2 top-2 z-10 h-7 w-7"
+                />
                 <CardContent className="p-3">
                   <p className="text-sm font-medium text-gray-800 line-clamp-2">{p.name}</p>
                   <div className="flex items-center justify-between mt-2">

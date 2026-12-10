@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { MibanImage, getMibanImageSource } from "./MibanImage";
 import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
+import { MibanFavoriteButton } from "./MibanFavoriteButton";
 import "./MibanStandardProductCard.css";
 
 export type MibanStandardCardTheme = {
@@ -34,6 +35,11 @@ type Props = {
   activityProductKey?: string;
   activitySkuId?: string | number;
   showActivityBadge?: boolean;
+  favoriteProductKey?: string;
+  favoriteProductName?: string;
+  favoriteProductImage?: string;
+  favoriteProductUrl?: string;
+  showFavorite?: boolean;
   overlay?: ReactNode;
   className?: string;
   testId?: string;
@@ -67,6 +73,11 @@ export function MibanStandardProductCard({
   activityProductKey,
   activitySkuId,
   showActivityBadge = false,
+  favoriteProductKey,
+  favoriteProductName,
+  favoriteProductImage,
+  favoriteProductUrl,
+  showFavorite = true,
   overlay,
   className = "",
   testId,
@@ -104,13 +115,23 @@ export function MibanStandardProductCard({
         </div>
         <div className="msp-media-ground" aria-hidden="true" />
         <div className="msp-media-blend" aria-hidden="true" data-testid={blendTestId} />
+        {showFavorite && (favoriteProductKey || activityProductKey) ? (
+          <MibanFavoriteButton
+            productKey={favoriteProductKey || activityProductKey || ""}
+            productName={favoriteProductName || title}
+            productImage={favoriteProductImage || image}
+            productUrl={favoriteProductUrl}
+            size={14}
+            className="msp-favorite"
+          />
+        ) : null}
         {showActivityBadge && activityProductKey && (
           <MibanProductActivityBadge
             productKey={activityProductKey}
             skuId={activitySkuId}
             imageUrl={image}
             size={64}
-            corner="top-right"
+            corner={showFavorite && (favoriteProductKey || activityProductKey) ? "top-left" : "top-right"}
             matchAnySku
           />
         )}

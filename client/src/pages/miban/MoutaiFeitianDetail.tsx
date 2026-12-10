@@ -6,6 +6,7 @@ import MoutaiDetailView from '@/components/MoutaiDetailView';
 import MoutaiWalletPayment from './MoutaiWalletPayment';
 import { isMibanCategoryPreview } from './useMibanLimitedCollections';
 import { MibanProductActivityBadge } from './MibanEthActivityBadge';
+import { MibanFavoriteButton } from './MibanFavoriteButton';
 import { MOUTAI_HERO } from '@/lib/moutai';
 
 /** Draft product review only. The native page uses the existing tRPC auth.me
@@ -45,11 +46,22 @@ export default function MoutaiFeitianDetail() {
     fxAsOf={fxAsOf}
     renderPayment={(total) => <MoutaiWalletPayment totalCny={total} />}
     heroBadge={
-      <MibanProductActivityBadge
-        productKey="moutai-feitian"
-        imageUrl={MOUTAI_HERO}
-        size={104}
-      />
+      <>
+        <MibanFavoriteButton
+          productKey="moutai-feitian"
+          productName="飞天茅台"
+          productImage={MOUTAI_HERO}
+          productUrl="/p/proj_hzxm2t/limited/moutai-feitian"
+          size={18}
+          className="absolute right-3 top-3 z-40 h-9 w-9"
+        />
+        <MibanProductActivityBadge
+          productKey="moutai-feitian"
+          imageUrl={MOUTAI_HERO}
+          size={104}
+          reservedCorners={["top-right"]}
+        />
+      </>
     }
   />;
 }

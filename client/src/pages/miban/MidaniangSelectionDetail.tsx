@@ -20,6 +20,7 @@ import MidaniangPurchaseActions from "./MidaniangPurchaseActions";
 import { MibanImage } from "./MibanImage";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import { MibanFavoriteButton } from "./MibanFavoriteButton";
 
 const POSTER_KEYS = {
   "classic-rice-gift": [
@@ -188,6 +189,16 @@ export default function MidaniangSelectionDetail() {
         <span aria-hidden="true" />
       </header>
       <div className="relative" data-testid="midaniang-detail-hero">
+        {item && (
+          <MibanFavoriteButton
+            productKey={item.productKey}
+            productName={item.title}
+            productImage={midaniangSelectionAssets.grid[item.key]}
+            productUrl={`${MIDANIANG_SELECTION_PATH}/${item.key}`}
+            size={18}
+            className="absolute right-3 top-3 z-40 h-9 w-9"
+          />
+        )}
         <div className="aspect-square w-full bg-[#ece8dc]">
           <MibanImage
             src={midaniangSelectionAssets.grid[item.key]}
