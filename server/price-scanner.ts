@@ -890,9 +890,14 @@ async function hydrateManualAshareStockSuggestions(results: ManualAshareStockBas
 export async function searchManualAshareStocks(query: string): Promise<ManualAshareStockSuggestion[]> {
   const normalizedQuery = String(query || '').trim();
   if (normalizedQuery.length < 2 || normalizedQuery.length > 40) return [];
+  // 已核验结果回传的是 688825.SH 这类带交易所后缀的精确代码；
+  // 新浪建议接口只识别六位代码。若直接使用后缀检索会返回空，导致买入提交二次核验失败。
+  const suggestionQuery = /^\d{6}\.(SH|SZ|BJ)$/i.test(normalizedQuery)
+    ? normalizedQuery.slice(0, 6)
+    : normalizedQuery;
   const deduped = new Map<string, ManualAshareStockBase>();
   try {
-    const response = await fetch(`https://suggest3.sinajs.cn/suggest/type=11,12,13,14,15&key=${encodeURIComponent(normalizedQuery)}`, {
+    const response = await fetch(`https://suggest3.sinajs.cn/suggest/type=11,12,13,14,15&key=${encodeURIComponent(suggestionQuery)}`, {
       headers: { Referer: 'https://finance.sina.com.cn', 'User-Agent': 'Mozilla/5.0' },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });

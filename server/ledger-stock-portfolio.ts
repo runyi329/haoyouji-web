@@ -4027,8 +4027,28 @@ async function verifyStockForTrade(symbol: string) {
     if (!quote) throw new Error('暂时无法取得数字币有效现货参考价，请稍后重试后再登记');
     return { ...matched, latestPrice: quote.price, latestPriceUpdatedAt: quote.updatedAt };
   }
-  const results = await searchManualStocks(normalized, stockMarket(normalized) as 'A' | 'US');
-  const matched = results.find((row) => row.symbol === normalized);
+  const market = stockMarket(normalized);
+  let matched: Awaited<ReturnType<typeof searchManualStocks>>[number] | undefined;
+  if (market === 'A' && /^\d{6}\.(SH|SZ|BJ)$/.test(normalized)) {
+    // 新股可能尚未进入新浪建议目录或本地 stock_list；此时直接用精确代码取行情，
+    // 不能因为目录未同步而拒绝已经由行情源确认的 A 股。
+    const quote = (await fetchIntradayStockQuotes([normalized]))[normalized];
+    if (quote) {
+      matched = {
+        symbol: normalized,
+        code: normalized.slice(0, 6),
+        name: quote.name || normalized.slice(0, 6),
+        market: 'A',
+        currency: 'CNY',
+        latestPrice: quote.price,
+        latestPriceDate: quote.priceDate,
+        latestPriceUpdatedAt: quote.updatedAt,
+      };
+    }
+  } else {
+    const results = await searchManualStocks(normalized, market as 'A' | 'US');
+    matched = results.find((row) => row.symbol === normalized);
+  }
   if (!matched) {
     throw new Error("暂时无法核验该股票代码或美股 ticker，请稍后重试");
   }
