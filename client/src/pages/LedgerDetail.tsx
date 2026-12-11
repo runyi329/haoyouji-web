@@ -17,6 +17,7 @@ import aiTagAnimData from "@/assets/aitag-blue.json";
 
 import EthLeverageProduct from "@/components/EthLeverageProduct";
 import { Ledger52DappEntry } from "@/components/Ledger52DappEntry";
+import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
 
 // 智能钱包动图（与首页保持一致）
 const WalletLottie = React.memo(function WalletLottie() {
@@ -5611,6 +5612,9 @@ export default function LedgerDetail() {
                   <span className="text-sm font-semibold" style={{ color: '#1A2340' }}>融资付息</span>
                 </button>
               </div>
+
+              {/* 脉动链上：52 号账本普通用户可见，资方不可见；域名待接入 */}
+              {Number(ledgerId) === 52 && <Ledger52Web3Entry />}
 
               {/* ETH 智能仓位管理（全宽） */}
               <button

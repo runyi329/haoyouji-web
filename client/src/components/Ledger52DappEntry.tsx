@@ -106,9 +106,9 @@ export function Ledger52DappEntry() {
           <Globe2 className="w-6 h-6 text-white" />
         </div>
         <div className="text-left flex-1 min-w-0">
-          <div className="font-semibold text-base text-white">DApp 入口</div>
+          <div className="font-semibold text-base text-white">BEP-20 部署入口</div>
           <div className="text-xs mt-0.5 truncate" style={{ color: "rgba(255,255,255,0.68)" }}>
-            {dappUrl ? `${hostLabel(dappUrl)} · 连接钱包进入链上应用` : "配置地址后即可进入链上应用"}
+            {dappUrl ? `${hostLabel(dappUrl)} · 管理员工具，连接钱包部署合约` : "配置地址后即可进入部署页"}
           </div>
         </div>
         <div
@@ -133,11 +133,11 @@ export function Ledger52DappEntry() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-[420px] rounded-2xl">
           <DialogHeader>
-            <DialogTitle>DApp 入口设置</DialogTitle>
+            <DialogTitle>BEP-20 部署入口设置</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <p className="text-xs leading-5 text-gray-500">
-              输入你的 DApp 地址。保存后，52 号账本首页的入口会直接打开它。
+              输入 BEP-20 部署页地址。保存后，52 号账本首页的管理员入口会直接打开它。
             </p>
             <Input
               value={urlInput}
