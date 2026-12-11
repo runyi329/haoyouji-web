@@ -16,7 +16,6 @@ import Lottie from "lottie-react";
 import aiTagAnimData from "@/assets/aitag-blue.json";
 
 import EthLeverageProduct from "@/components/EthLeverageProduct";
-import { Ledger52DappEntry } from "@/components/Ledger52DappEntry";
 import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
 
 // 智能钱包动图（与首页保持一致）
@@ -5613,7 +5612,7 @@ export default function LedgerDetail() {
                 </button>
               </div>
 
-              {/* 脉动链上：52 号账本普通用户可见，资方不可见；域名待接入 */}
+              {/* 脉动链上：52 号账本普通用户与管理员共用，资方不可见 */}
               {Number(ledgerId) === 52 && <Ledger52Web3Entry />}
 
               {/* ETH 智能仓位管理（全宽） */}
@@ -5662,11 +5661,6 @@ export default function LedgerDetail() {
                   </div>
                 </div>
               </button>
-
-              {/* 52号账本 DApp 入口：放在 T+0 上方，仅管理员可见。 */}
-              {isCustomAF && Number(ledgerId) === 52 && (isOwner || isAdmin) && !viewAsUserId && (
-                <Ledger52DappEntry />
-              )}
 
               {/* 管理员保留独立的 T+0 管理入口；成员统一在融资付息页的“本人 / 参与 / T”中查看只读仓位。 */}
               {isCustomAF && (isOwner || isAdmin) && !viewAsUserId && <button

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 /**
  * /dapp 的轻量入口。
  *
- * 真正的部署页是 client/public/dapp/index.html 的静态 DApp；
+ * 真正的页面是 client/public/dapp/index.html 的静态 DApp；
  * 这里只负责把 React 路由跳转到静态页，避免把钱包和合约代码
  * 打进主应用包。
  */
@@ -25,7 +25,7 @@ export default function DappDeployEntry() {
         fontSize: 14,
       }}
     >
-      正在进入 BEP-20 部署页…
+      正在进入脉动链上 DApp…
     </div>
   );
 }
