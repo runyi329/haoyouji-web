@@ -8,6 +8,9 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter, startD43RootBackgroundTasks, stopD43RootBackgroundTasks } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { registerDappAccess } from "../dapp-access";
+import { ensureDappWalletBookTable, registerDappWalletBook } from "../dapp-wallet-book";
+import { registerDappTokenPrices } from "../dapp-token-prices";
 import { registerStorageProxy } from "./storageProxy";
 import versionApi from "../version-api";
 import { getDb } from "../db";
@@ -252,6 +255,12 @@ async function startServer() {
   const authDb = await (await import("../db")).getDbConnection();
   if (!authDb) throw new Error("D07 auth infrastructure unavailable");
   try { await d07CheckInfrastructure(authDb); } finally { await authDb.end(); } // connection is never retained at startup
+  try {
+    await ensureDappWalletBookTable();
+  } catch (error) {
+    // 地址簿是 DApp 的附加功能，建表失败不能阻断登录和主站启动；接口会在首次访问时重试。
+    console.warn("[DApp钱包簿] 启动时检查表失败:", error instanceof Error ? error.message : error);
+  }
   // read only: migration is an explicit preflight, never a GET side effect
   const isFastPreview = process.env.FAST_PREVIEW === 'true';
   if (isFastPreview) {
@@ -834,6 +843,10 @@ async function startServer() {
       createContext,
     })
   );
+  // DApp 页面由服务端注入管理员标记；普通访客只拿到只读查询页。
+  registerDappWalletBook(app);
+  registerDappTokenPrices(app);
+  registerDappAccess(app);
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);

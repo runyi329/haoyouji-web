@@ -16,6 +16,7 @@ import Lottie from "lottie-react";
 import aiTagAnimData from "@/assets/aitag-blue.json";
 
 import EthLeverageProduct from "@/components/EthLeverageProduct";
+import { Ledger52DappEntry } from "@/components/Ledger52DappEntry";
 
 // 智能钱包动图（与首页保持一致）
 const WalletLottie = React.memo(function WalletLottie() {
@@ -5657,6 +5658,11 @@ export default function LedgerDetail() {
                   </div>
                 </div>
               </button>
+
+              {/* 52号账本 DApp 入口：放在 T+0 上方，仅管理员可见。 */}
+              {isCustomAF && Number(ledgerId) === 52 && (isOwner || isAdmin) && !viewAsUserId && (
+                <Ledger52DappEntry />
+              )}
 
               {/* 管理员保留独立的 T+0 管理入口；成员统一在融资付息页的“本人 / 参与 / T”中查看只读仓位。 */}
               {isCustomAF && (isOwner || isAdmin) && !viewAsUserId && <button

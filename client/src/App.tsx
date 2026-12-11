@@ -991,6 +991,8 @@ function Router() {
         <Route path="/longxia/layout-templates" component={lazy(() => import("./pages/longxia/LongxiaLayoutTemplates"))} />
         {/* 奖金制度研究平台（iframe嵌入，保持PWA沉浸式体验） */}
         <Route path="/mlm-bonus" component={lazy(() => import("./pages/MlmBonusPage"))} />
+        {/* BEP-20 部署页入口（静态 DApp，独立于主应用包） */}
+        <Route path="/dapp" component={lazy(() => import("./pages/DappDeployEntry"))} />
         {/* ETH 期权监控工具（iframe嵌入，保持PWA沉浸式体验） */}
         <Route path="/eth-options" component={lazy(() => import("./pages/EthOptionsPage"))} />
         {/* A 股风控工具（iframe嵌入，SSO登录） */}

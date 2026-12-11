@@ -2758,3 +2758,12 @@ export { mibanD38Subscriptions, mibanD38Requests } from "../server/miban-archite
 export { mibanD40Policies, mibanD40Tickets, mibanD40Requests, mibanD40TicketEvents, mibanD40AccessLogs } from "./miban-architecture-d40-schema";
 
 // Unified integration: pure schema definitions only, no service/DDL execution.
+
+// DApp 账号级钱包地址簿：一行保存一个用户的钱包列表与已绑定代币合约列表。
+export const dappWalletBooks = mysqlTable("dapp_wallet_books", {
+	userId: int("user_id").primaryKey().notNull(),
+	walletsJson: longtext("wallets_json").notNull(),
+	tokensJson: longtext("tokens_json").notNull(),
+	createdAt: timestamp("created_at", { mode: "string" }).default("CURRENT_TIMESTAMP").notNull(),
+	updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow().onUpdateNow().notNull(),
+});
