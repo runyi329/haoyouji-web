@@ -13,6 +13,8 @@ export default function MidaniangPurchaseActions({ item, usdtCnyRate }: { item: 
   const catalog = useMibanProductCatalog();
   const product = catalog.getProduct(item.productKey);
   const sku = product?.skus.find(candidate => candidate.id === item.skuId && candidate.active);
+  const canAddToCart = catalog.ready;
+  const canCheckout = catalog.paymentReady ?? catalog.ready;
   useEffect(() => {
     if (sku) setQuantity(value => Math.min(value, sku.maxPurchaseQty));
   }, [sku?.maxPurchaseQty]);
@@ -22,7 +24,7 @@ export default function MidaniangPurchaseActions({ item, usdtCnyRate }: { item: 
   const monthlyCny = sku.priceCny * quantity;
   const totalCny = monthlyCny * months;
   const checkoutPath = `/p/proj_hzxm2t/limited/${product.key}/buy?sku=${encodeURIComponent(sku.id)}&quantity=${quantity}${annual ? "&plan=annual" : ""}`;
-  const addToCart = () => { if (!catalog.ready) return false; return addItem({
+  const addToCart = () => { if (!canAddToCart) return false; return addItem({
     checkoutGroupKey: product.checkoutGroupKey ?? product.key,
     groupLabel: "米大娘精选",
     productKey: product.key,
@@ -96,10 +98,10 @@ export default function MidaniangPurchaseActions({ item, usdtCnyRate }: { item: 
       </section>
       <div className="mt-3 flex items-center gap-2">
         <LimitedCartButton compact accent="#8d292c" />
-        {!annual && <button type="button" onClick={addToCart} disabled={!catalog.ready} className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#8d292c] px-2 text-[12px] font-medium text-[#8d292c]" data-testid="midaniang-add-to-cart">加入购物车</button>}
-        <Link href={checkoutPath} aria-disabled={!catalog.ready} onClick={event => { if (!catalog.ready) event.preventDefault(); }} className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-[#8d292c] px-2 text-[12px] font-medium text-white" data-testid="midaniang-buy-now">{annual ? "购买全年计划" : "立即购买"}</Link>
+        {!annual && <button type="button" onClick={addToCart} disabled={!canAddToCart} className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#8d292c] px-2 text-[12px] font-medium text-[#8d292c]" data-testid="midaniang-add-to-cart">加入购物车</button>}
+        <Link href={checkoutPath} aria-disabled={!canCheckout} onClick={event => { if (!canCheckout) event.preventDefault(); }} className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-[#8d292c] px-2 text-[12px] font-medium text-white" data-testid="midaniang-buy-now">{annual ? "购买全年计划" : "立即购买"}</Link>
       </div>
-      {!catalog.ready && <p role="status" className="mt-2 text-[11px] text-[#676b60]">{catalog.statusMessage}</p>}
+      {(!canAddToCart || !canCheckout) && <p role="status" className="mt-2 text-[11px] text-[#676b60]">{catalog.statusMessage}</p>}
       {annual && <p className="mt-2 text-[10px] leading-5 text-[#777b70]">全年计划单独下单，按月发货，不与一次性发货商品合单。</p>}
     </div>
   );

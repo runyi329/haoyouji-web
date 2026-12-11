@@ -31,14 +31,31 @@ describe("resolved real catalog hook — mocked transport only", () => {
   it("queries typed root catalog and exposes backend products/revision", () => {
     const result = catalog();
     expect(result.ready).toBe(true);
+    expect(result.paymentReady).toBe(true);
     expect(result.getProduct(base.key)?.detail.title).toBe("后台礼盒新名称");
     expect(result.revision).toBe("rev2");
-    expect(boundary.query).toHaveBeenCalledWith({ storefront: "miban-limited" }, expect.objectContaining({ retry: false }));
+    expect(boundary.query).toHaveBeenCalledWith({ storefront: "miban-limited" }, expect.objectContaining({ retry: false, staleTime: 60_000 }));
   });
-  it.each(["isError", "isPending", "isFetching"])("%s keeps display but forbids purchase and invalidates prepared-payment revision", flag => {
-    const previous = catalog(); boundary.value[flag] = true;
-    const next = catalog(); expect(next.ready).toBe(false); expect(next.products).toEqual(previous.products);
+  it("initial pending keeps display but forbids purchase and invalidates prepared-payment revision", () => {
+    const previous = catalog(); boundary.value.isPending = true;
+    const next = catalog(); expect(next.ready).toBe(false); expect(next.paymentReady).toBe(false); expect(next.products).toEqual(previous.products);
     expect(next.paymentRevision).not.toBe(previous.paymentRevision);
+  });
+  it("a failed background refresh keeps the last valid catalog visible but blocks payment", () => {
+    const previous = catalog(); boundary.value.isError = true;
+    const next = catalog(); expect(next.ready).toBe(true); expect(next.paymentReady).toBe(false); expect(next.products).toEqual(previous.products);
+    expect(next.statusMessage).toBe("商品资料更新失败，结算暂不可用");
+    expect(next.paymentRevision).not.toBe(previous.paymentRevision);
+  });
+  it("a background refetch keeps the purchase area ready but blocks payment until the refresh settles", () => {
+    const previous = catalog(); boundary.value.isFetching = true;
+    const next = catalog();
+    expect(next.ready).toBe(true);
+    expect(next.paymentReady).toBe(false);
+    expect(next.products).toEqual(previous.products);
+    expect(next.statusMessage).toBe("商品资料更新中，结算暂不可用");
+    expect(next.paymentRevision).not.toBe(previous.paymentRevision);
+    expect(next.paymentRevision).toContain(":blocked");
   });
   it("no catalog is display-only template; an empty authoritative catalog must not restore removed products", () => {
     boundary.value.data = undefined; expect(catalog().ready).toBe(false); expect(catalog().hasCatalog).toBe(false); expect(catalog().products).toBe(mibanLimitedProducts);
