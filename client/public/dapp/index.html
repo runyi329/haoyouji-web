@@ -96,15 +96,26 @@
     .wallet-user-line { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 2px; }
     .wallet-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
     .wallet-status {
-      display: inline;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       color: #b45309;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
       line-height: 1.6;
       white-space: nowrap;
     }
+    .wallet-status::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      flex: 0 0 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .wallet-status.connected { color: #0f8a5f; }
     .wallet-user-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.35; font-weight: 800; color: var(--ink); }
-    .wallet-avatar { width: 42px; height: 42px; flex: 0 0 42px; font-size: 15px; }
+    .wallet-avatar { width: 38px; height: 38px; flex: 0 0 38px; font-size: 14px; }
     .ordinary-mode .hero,
     .ordinary-mode .source-card,
     .role-pending .hero,
@@ -230,15 +241,15 @@
     }
     .wallet-tab-panel { display: none; }
     .wallet-tab-panel.active { display: block; animation: rise .22s ease both; }
-    .wallet-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .wallet-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 14px; }
     .wallet-card.is-connected { align-items: center; }
     .wallet-card.is-connected .wallet-actions { width: auto; flex-direction: row; align-items: center; }
     .wallet-card.is-connected .btn { width: auto; }
-    .wallet-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .wallet-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
     .wallet-icon {
-      width: 42px; height: 42px; flex: 0 0 42px;
+      width: 38px; height: 38px; flex: 0 0 38px;
       display: grid; place-items: center;
-      border-radius: 14px;
+      border-radius: 12px;
       background: #eef5ff;
       color: var(--blue);
     }
@@ -248,12 +259,12 @@
     .addr-button:hover { color: var(--blue); }
     .wallet-meta { margin-top: 4px; font-size: 11px; color: var(--muted); line-height: 1.5; }
     .wallet-tip { margin-top: 5px; font-size: 10px; line-height: 1.5; color: #7b8da1; }
-    .wallet-manage-btn { min-height: 36px; padding: 0 13px; font-size: 12px; }
+    .wallet-manage-btn { min-height: 32px; padding: 0 12px; font-size: 11px; }
     .wallet-details { flex: 1 0 100%; margin-top: 12px; padding-top: 12px; border-top: 1px solid #edf2f7; display: grid; gap: 8px; }
     .wallet-detail-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #8494a7; font-size: 11px; }
     .wallet-detail-row strong { color: #334155; font-size: 11px; font-weight: 700; text-align: right; }
     .wallet-detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-    .wallet-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .wallet-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; flex: 0 0 auto; }
     .link-btn { border: 0; background: transparent; padding: 2px 0; color: #64748b; font-size: 10px; font-weight: 700; cursor: pointer; }
     .link-btn:hover { color: var(--blue); }
 
@@ -515,6 +526,11 @@
     .asset-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
     .asset-panel-title-wrap { display: flex; align-items: center; gap: 7px; }
     .asset-panel-title { color: #172b3f; font-size: 14px; font-weight: 900; }
+    .asset-wallet-scope { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 7px; }
+    .asset-wallet-scope-label { color: #64748b; font-size: 11px; font-weight: 700; }
+    .asset-wallet-count { color: #172b3f; font-weight: 900; }
+    .asset-scope-address { max-width: 58%; padding: 0; border: 0; background: transparent; color: #94a3b8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; text-align: right; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .asset-scope-address:hover { color: var(--blue); }
     .asset-refresh-btn { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 1px solid #dce5ef; border-radius: 10px; background: #fff; color: #64748b; cursor: pointer; }
     .asset-refresh-btn:hover { color: var(--blue); border-color: #c7d9f5; }
     .asset-refresh-btn svg { width: 16px; height: 16px; }
@@ -679,9 +695,9 @@
       .empty { grid-column: 1 / -1; }
     }
     @media (max-width: 430px) {
-      .wallet-card { align-items: stretch; }
-      .wallet-card .btn { width: 100%; }
-      .wallet-actions { width: 100%; flex-direction: column; align-items: stretch; }
+      .wallet-card { align-items: center; }
+      .wallet-card .btn { width: auto; }
+      .wallet-card .wallet-actions { width: auto; flex-direction: row; align-items: center; }
       .bind-row { flex-direction: column; }
       .bind-row .btn { width: 100%; }
       .query-row { align-items: stretch; flex-direction: column; }
@@ -695,7 +711,7 @@
       <h1>钱包资产</h1>
     </header>
 
-    <section class="card wallet-card" aria-label="钱包状态">
+    <section class="card wallet-card" aria-label="账户状态">
       <div class="wallet-left">
         <div id="wallet-icon" class="wallet-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -712,10 +728,9 @@
             <span id="dapp-user-name" class="dapp-user-name wallet-user-name hidden">脉动用户</span>
           </div>
           <div class="wallet-identity">
-            <span class="eyebrow">当前钱包</span>
             <span id="wallet-status" class="wallet-status">未连接</span>
+            <span class="chain-tag">BSC</span>
           </div>
-          <button id="wallet-address" class="addr addr-button hidden" type="button" aria-label="查看完整钱包地址"></button>
           <div id="wallet-meta" class="wallet-meta hidden"></div>
           <div id="wallet-tip" class="wallet-tip hidden"></div>
         </div>
@@ -807,6 +822,10 @@
               <path d="M20 11a8.1 8.1 0 0 0-15.5-3M4 5v4h4M4 13a8.1 8.1 0 0 0 15.5 3M20 19v-4h-4"></path>
             </svg>
           </button>
+        </div>
+        <div class="asset-wallet-scope">
+          <span class="asset-wallet-scope-label">全部钱包 <span id="asset-wallet-count" class="asset-wallet-count">0 个</span></span>
+          <button id="asset-current-address" class="asset-scope-address js-address hidden" type="button" aria-label="查看当前钱包完整地址"></button>
         </div>
         <div id="pull-refresh" class="pull-refresh"><span>下拉刷新</span></div>
         <div id="wallet-summary" class="asset-summary-wrap"></div>
@@ -982,8 +1001,17 @@
       const WALLET_BOOK_IMPORT_PREFIX = 'bep20Deployer.walletBookImported.v1.';
       const WALLET_BOOK_OWNER_KEY = 'bep20Deployer.walletBookOwner.v1';
       const TOKEN_CACHE_KEY = 'bep20Deployer.tokenCache.v1';
+      const DEFAULT_TOKEN_SEED_KEY = 'bep20Deployer.defaultTokensSeeded.v1';
       const MAX_BOUND = 40;
       const MAX_WALLETS = 20;
+      const DEFAULT_BSC_TOKENS = [
+        {
+          address: '0x55d398326f99059fF775485246999027B3197955',
+          name: 'Tether USD',
+          symbol: 'USDT',
+          decimals: 18
+        }
+      ];
       // Reown Project ID 是公开标识，不是私钥。留空时，页面会提示在本地配置。
       const WALLETCONNECT_PROJECT_ID = 'c4c30b5550bcb22e38679aae6cfed61f';
       const WALLETCONNECT_STORAGE_KEY = 'bep20Deployer.walletconnectProjectId.v1';
@@ -1007,6 +1035,8 @@
         walletBnb: new Map(),
         tokenPrices: new Map(),
         bnbUsd: null,
+        priceUpdatedAt: null,
+        priceError: '',
         syncing: false,
         syncEnabled: false,
         syncUserId: null,
@@ -1097,7 +1127,6 @@
       function setWalletUI() {
         const walletCard = document.querySelector('.wallet-card');
         if (walletCard) walletCard.classList.toggle('is-connected', Boolean(state.account));
-        const addressEl = $('#wallet-address');
         const statusEl = $('#wallet-status');
         const metaEl = $('#wallet-meta');
         const connectBtn = $('#connect-btn');
@@ -1107,11 +1136,11 @@
         const walletDetails = $('#wallet-details');
         const walletDetailBnb = $('#wallet-detail-bnb');
         if (state.account) {
-          addressEl.textContent = shortAddress(state.account);
-          addressEl.dataset.address = state.account;
-          addressEl.title = '查看完整地址';
-          addressEl.classList.remove('hidden');
-          if (statusEl) statusEl.classList.add('hidden');
+          if (statusEl) {
+            statusEl.textContent = '已连接';
+            statusEl.classList.add('connected');
+            statusEl.classList.remove('hidden');
+          }
           metaEl.textContent = '';
           metaEl.classList.add('hidden');
           connectBtn.classList.remove('hidden');
@@ -1128,11 +1157,9 @@
           if (walletConnectSettings) walletConnectSettings.classList.add('hidden');
           if (walletTip) walletTip.classList.add('hidden');
         } else {
-          addressEl.textContent = '';
-          delete addressEl.dataset.address;
-          addressEl.classList.add('hidden');
           if (statusEl) {
             statusEl.textContent = '未连接';
+            statusEl.classList.remove('connected');
             statusEl.classList.remove('hidden');
           }
           metaEl.textContent = '';
@@ -1811,6 +1838,40 @@
         return result;
       }
 
+      function seedDefaultTokens() {
+        try {
+          if (localStorage.getItem(DEFAULT_TOKEN_SEED_KEY) === '1') return false;
+        } catch (error) { /* ignore */ }
+        let changed = false;
+        for (const token of DEFAULT_BSC_TOKENS) {
+          let normalized;
+          try {
+            normalized = ethers.getAddress(token.address);
+          } catch (error) {
+            continue;
+          }
+          if (!state.bound.some(function (item) { return item.toLowerCase() === normalized.toLowerCase(); })) {
+            if (state.bound.length >= MAX_BOUND) state.bound = state.bound.slice(-(MAX_BOUND - 1));
+            state.bound.push(normalized);
+            changed = true;
+          }
+          if (!state.tokenData.get(normalized)) {
+            state.tokenData.set(normalized, {
+              address: normalized,
+              name: token.name,
+              symbol: token.symbol,
+              decimals: token.decimals,
+              totalSupply: 0n
+            });
+            changed = true;
+          }
+        }
+        saveTokenCache();
+        if (changed) persistLocalState();
+        try { localStorage.setItem(DEFAULT_TOKEN_SEED_KEY, '1'); } catch (error) { /* ignore */ }
+        return changed;
+      }
+
       function loadWallets() {
         try {
           return normalizeWallets(JSON.parse(localStorage.getItem(WALLET_BOOK_STORAGE_KEY) || '[]'));
@@ -2075,8 +2136,22 @@
         return '$' + number.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       }
 
+      function formatPriceTime(timestamp) {
+        if (!timestamp) return '';
+        try {
+          return new Date(timestamp).toLocaleTimeString('zh-CN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          });
+        } catch (error) {
+          return '';
+        }
+      }
+
       function tokenPrice(address) {
-        return state.tokenPrices.get(String(address || '').toLowerCase()) || null;
+        const price = state.tokenPrices.get(String(address || '').toLowerCase());
+        return price && price.usd != null && Number(price.usd) > 0 ? price : null;
       }
 
       async function refreshPrices() {
@@ -2089,7 +2164,7 @@
           const data = await response.json();
           const next = new Map();
           for (const [address, price] of Object.entries(data.prices || {})) {
-            if (price && Number.isFinite(Number(price.usd))) {
+            if (price && price.usd != null && Number.isFinite(Number(price.usd)) && Number(price.usd) > 0) {
               next.set(String(address).toLowerCase(), {
                 usd: Number(price.usd),
                 symbol: String(price.symbol || ''),
@@ -2098,10 +2173,14 @@
             }
           }
           state.tokenPrices = next;
-          state.bnbUsd = Number.isFinite(Number(data.nativeUsd)) ? Number(data.nativeUsd) : null;
+          const nativeUsd = Number(data.nativeUsd);
+          state.bnbUsd = data.nativeUsd != null && Number.isFinite(nativeUsd) && nativeUsd > 0 ? nativeUsd : null;
+          state.priceUpdatedAt = Date.now();
+          state.priceError = '';
         } catch (error) {
           state.tokenPrices = new Map();
           state.bnbUsd = null;
+          state.priceError = '价格获取失败';
         }
         renderWallets();
       }
@@ -2330,6 +2409,22 @@
         const summary = $('#wallet-summary');
         if (!summary) return;
         const assetWallets = Array.isArray(wallets) ? wallets : getAssetWallets();
+        const allWallets = getAssetWallets();
+        const scopeCount = $('#asset-wallet-count');
+        if (scopeCount) scopeCount.textContent = allWallets.length + ' 个';
+        const scopeAddress = $('#asset-current-address');
+        if (scopeAddress) {
+          if (state.account) {
+            scopeAddress.textContent = shortAddress(state.account);
+            scopeAddress.dataset.address = state.account;
+            scopeAddress.title = '查看完整地址';
+            scopeAddress.classList.remove('hidden');
+          } else {
+            scopeAddress.textContent = '';
+            delete scopeAddress.dataset.address;
+            scopeAddress.classList.add('hidden');
+          }
+        }
         if (!assetWallets.length) {
           summary.innerHTML = '';
           return;
@@ -2346,12 +2441,14 @@
         const hasAnyPrice = state.bnbUsd != null || state.tokenPrices.size > 0;
         const totalText = state.loadingWallets ? '刷新中…' : (hasAnyPrice ? formatUsd(totalUsd) : '—');
         const bnbText = state.loadingWallets ? '刷新中' : totalBnb.toFixed(4);
-        const noteText = state.loadingWallets
+        const priceNote = state.loadingWallets
           ? '正在刷新余额和价格…'
-          : (unpriced > 0 ? '有 ' + unpriced + ' 项未定价' : '价格由 DexScreener 估算');
+          : (state.priceError ? '价格获取失败，显示 —' : (unpriced > 0 ? '有 ' + unpriced + ' 项未定价' : '价格由 DexScreener 估算'));
+        const updatedText = state.priceUpdatedAt ? '最后更新 ' + formatPriceTime(state.priceUpdatedAt) : '';
+        const noteText = [priceNote, updatedText].filter(Boolean).join(' · ');
         summary.innerHTML =
           '<div class="asset-summary">' +
-            '<div class="asset-summary-label"><span>总资产估值</span><span>' + assetWallets.length + ' 个钱包 · BSC</span></div>' +
+            '<div class="asset-summary-label"><span>总资产估值</span><span>BSC</span></div>' +
             '<div class="asset-summary-value">' + escapeHtml(totalText) + '</div>' +
             '<div class="asset-summary-sub">BNB ' + escapeHtml(bnbText) + ' · ' + escapeHtml(noteText) + '</div>' +
           '</div>';
@@ -2820,7 +2917,7 @@
           if (event.target === this) closeAddressDialog();
         });
         document.addEventListener('click', function (event) {
-          const trigger = event.target.closest('.js-address, #wallet-address');
+          const trigger = event.target.closest('.js-address');
           if (!trigger) return;
           const address = trigger.getAttribute('data-address');
           if (address) openAddressDialog(address);
@@ -2918,7 +3015,9 @@
         renderTokens();
         updateSyncStatus();
         loadWalletBookFromServer({ silent: true }).then(function (changed) {
-          if (changed) requestWalletRefresh();
+          const seeded = seedDefaultTokens();
+          if (seeded) persistWalletBook();
+          if (changed || seeded) requestWalletRefresh();
         });
         connectWallet({ silent: true }).then(async (connected) => {
           if (!connected) await restoreWalletConnect();

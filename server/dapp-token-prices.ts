@@ -1,6 +1,10 @@
 import type { Express, Request, Response } from "express";
 
 const WBNB_ADDRESS = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c";
+const USDT_BSC_ADDRESS = "0x55d398326f99059ff775485246999027b3197955";
+const STABLECOIN_USD: Record<string, number> = {
+  [USDT_BSC_ADDRESS]: 1,
+};
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
 const MAX_CONTRACTS = 40;
 const CACHE_TTL_MS = 60_000;
@@ -162,12 +166,14 @@ export function registerDappTokenPrices(app: Express) {
     const prices: Record<string, { usd: number; symbol: string; iconUrl: string; liquidityUsd: number } | null> = {};
     for (const address of requested) {
       const cached = priceCache.get(address);
-      prices[address] = cached && cached.usd != null
+      const stableUsd = STABLECOIN_USD[address];
+      const usd = cached && cached.usd != null && cached.usd > 0 ? cached.usd : stableUsd;
+      prices[address] = usd != null
         ? {
-            usd: cached.usd,
-            symbol: address === WBNB_ADDRESS ? "WBNB" : cached.symbol,
-            iconUrl: cached.iconUrl,
-            liquidityUsd: cached.liquidityUsd,
+            usd,
+            symbol: address === WBNB_ADDRESS ? "WBNB" : (cached?.symbol || (address === USDT_BSC_ADDRESS ? "USDT" : "")),
+            iconUrl: cached?.iconUrl || "",
+            liquidityUsd: cached?.liquidityUsd || 0,
           }
         : null;
     }
@@ -175,7 +181,7 @@ export function registerDappTokenPrices(app: Express) {
 
     res.setHeader("Cache-Control", "public, max-age=30");
     res.json({
-      nativeUsd: native?.usd ?? null,
+      nativeUsd: native && native.usd != null && native.usd > 0 ? native.usd : null,
       prices,
       fetchedAt: new Date().toISOString(),
     });
