@@ -992,6 +992,14 @@
         'https://bsc-dataseed.binance.org/'
       ];
       const MULTICALL3_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11';
+      const WBNB_ADDRESS = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
+      const USDT_BSC_ADDRESS = '0x55d398326f99059fF775485246999027B3197955';
+      const PANCAKE_V2_WBNB_USDT_PAIR = '0x16b9a82891338f9bA80E2D6970FddA79D1eb0daE';
+      const PANCAKE_V2_PAIR_ABI = [
+        'function token0() view returns (address)',
+        'function token1() view returns (address)',
+        'function getReserves() view returns (uint112 reserve0, uint112 reserve1, uint32 blockTimestampLast)'
+      ];
       const MULTICALL3_ABI = [
         'function aggregate3((address target, bool allowFailure, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[] returnData)',
         'function getEthBalance(address addr) view returns (uint256)'
@@ -1006,7 +1014,7 @@
       const MAX_WALLETS = 20;
       const DEFAULT_BSC_TOKENS = [
         {
-          address: '0x55d398326f99059fF775485246999027B3197955',
+          address: USDT_BSC_ADDRESS,
           name: 'Tether USD',
           symbol: 'USDT',
           decimals: 18
@@ -1037,6 +1045,7 @@
         bnbUsd: null,
         priceUpdatedAt: null,
         priceError: '',
+        priceSource: 'DexScreener',
         syncing: false,
         syncEnabled: false,
         syncUserId: null,
@@ -2154,6 +2163,35 @@
         return price && price.usd != null && Number(price.usd) > 0 ? price : null;
       }
 
+      async function readOnChainBnbUsd() {
+        const pair = new ethers.Contract(PANCAKE_V2_WBNB_USDT_PAIR, PANCAKE_V2_PAIR_ABI, getReadProvider());
+        const [token0, token1, reserves] = await Promise.all([
+          pair.token0(),
+          pair.token1(),
+          pair.getReserves()
+        ]);
+        const first = String(token0).toLowerCase();
+        const second = String(token1).toLowerCase();
+        const wbnb = WBNB_ADDRESS.toLowerCase();
+        const usdt = USDT_BSC_ADDRESS.toLowerCase();
+        let bnbReserve;
+        let usdtReserve;
+        if (first === wbnb && second === usdt) {
+          bnbReserve = reserves[0];
+          usdtReserve = reserves[1];
+        } else if (first === usdt && second === wbnb) {
+          bnbReserve = reserves[1];
+          usdtReserve = reserves[0];
+        } else {
+          return null;
+        }
+        const bnb = Number(ethers.formatUnits(bnbReserve, 18));
+        const usdtAmount = Number(ethers.formatUnits(usdtReserve, 18));
+        if (!Number.isFinite(bnb) || !Number.isFinite(usdtAmount) || bnb <= 0 || usdtAmount <= 0) return null;
+        const price = usdtAmount / bnb;
+        return Number.isFinite(price) && price > 0 ? price : null;
+      }
+
       async function refreshPrices() {
         try {
           const response = await fetch('/api/dapp/token-prices?contracts=' + encodeURIComponent(state.bound.join(',')), {
@@ -2177,10 +2215,28 @@
           state.bnbUsd = data.nativeUsd != null && Number.isFinite(nativeUsd) && nativeUsd > 0 ? nativeUsd : null;
           state.priceUpdatedAt = Date.now();
           state.priceError = '';
+          state.priceSource = 'DexScreener';
         } catch (error) {
           state.tokenPrices = new Map();
           state.bnbUsd = null;
           state.priceError = '价格获取失败';
+          state.priceSource = '';
+        }
+        if (state.bnbUsd == null) {
+          try {
+            const onChainBnbUsd = await readOnChainBnbUsd();
+            if (onChainBnbUsd != null) {
+              state.bnbUsd = onChainBnbUsd;
+              state.priceSource = 'PancakeSwap';
+              state.priceError = '';
+              state.priceUpdatedAt = Date.now();
+            }
+          } catch (error) { /* keep server error */ }
+        }
+        const usdtAddress = USDT_BSC_ADDRESS.toLowerCase();
+        const hasUsdt = state.bound.some(function (item) { return item.toLowerCase() === usdtAddress; });
+        if (hasUsdt && !state.tokenPrices.has(usdtAddress)) {
+          state.tokenPrices.set(usdtAddress, { usd: 1, symbol: 'USDT', iconUrl: '' });
         }
         renderWallets();
       }
@@ -2299,12 +2355,14 @@
           const info = state.tokenData.get(token);
           const balance = state.walletBalances.get(balanceKey(wallet.address, token));
           if (!info || balance == null) continue;
+          const balanceNumber = Number(ethers.formatUnits(balance, info.decimals));
+          if (!Number.isFinite(balanceNumber) || balanceNumber <= 0) continue;
           const price = tokenPrice(token);
           if (!price || price.usd == null) {
             unpriced += 1;
             continue;
           }
-          usd += Number(ethers.formatUnits(balance, info.decimals)) * price.usd;
+          usd += balanceNumber * price.usd;
         }
         return { usd: usd, unpriced: unpriced, bnb: bnb };
       }
@@ -2443,7 +2501,9 @@
         const bnbText = state.loadingWallets ? '刷新中' : totalBnb.toFixed(4);
         const priceNote = state.loadingWallets
           ? '正在刷新余额和价格…'
-          : (state.priceError ? '价格获取失败，显示 —' : (unpriced > 0 ? '有 ' + unpriced + ' 项未定价' : '价格由 DexScreener 估算'));
+          : (state.priceError
+              ? (hasAnyPrice ? '部分价格获取失败，未定价项显示 —' : '价格获取失败，显示 —')
+              : (unpriced > 0 ? '有 ' + unpriced + ' 项未定价' : '价格由 ' + (state.priceSource || 'DexScreener') + ' 估算'));
         const updatedText = state.priceUpdatedAt ? '最后更新 ' + formatPriceTime(state.priceUpdatedAt) : '';
         const noteText = [priceNote, updatedText].filter(Boolean).join(' · ');
         summary.innerHTML =
