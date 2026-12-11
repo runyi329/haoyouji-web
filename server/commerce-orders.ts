@@ -34,6 +34,7 @@ const WANGKA_NORMALIZED_STATUS: Record<string, string> = {
   shipped: "shipped",
   completed: "delivered",
   cancelled: "cancelled",
+  revoked: "cancelled",
 };
 
 const COMMERCE_TABLES = [
@@ -381,6 +382,7 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
         WHEN 'pending_payment' THEN 'pending' WHEN 'proof_submitted' THEN 'confirmed' WHEN 'paid' THEN 'confirmed'
         WHEN 'refund_requested' THEN 'confirmed'
         WHEN 'shipped' THEN 'shipped' WHEN 'completed' THEN 'delivered' WHEN 'cancelled' THEN 'cancelled'
+        WHEN 'revoked' THEN 'cancelled'
         ELSE 'pending' END,
       NEW.status, NEW.total_cny, 0, JSON_ARRAY(), JSON_ARRAY(),
       COALESCE(NEW.receiver_name, ''), COALESCE(NEW.receiver_phone, ''), COALESCE(NEW.receiver_address, ''),
@@ -541,6 +543,7 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
         WHEN 'pending_payment' THEN 'pending' WHEN 'proof_submitted' THEN 'confirmed' WHEN 'paid' THEN 'confirmed'
         WHEN 'refund_requested' THEN 'confirmed'
         WHEN 'shipped' THEN 'shipped' WHEN 'completed' THEN 'delivered' WHEN 'cancelled' THEN 'cancelled'
+        WHEN 'revoked' THEN 'cancelled'
         ELSE status END,
       source_status = NEW.status,
       tracking_no = COALESCE(NEW.tracking_no, tracking_no),

@@ -93,10 +93,11 @@ export const ORDER_STATUS_META: Record<string, { label: string; color: string; b
   pending_payment: { label: "待付款", color: "#C77A1E", bg: "#FDF3E2" },
   proof_submitted: { label: "待确认收款", color: "#5B8FB9", bg: "#EDF5FB" },
   paid: { label: "待发货", color: "#8E2450", bg: "#FBEAF1" },
-  refund_requested: { label: "退款申请中", color: "#C77A1E", bg: "#FDF3E2" },
+  refund_requested: { label: "取消申请中", color: "#C77A1E", bg: "#FDF3E2" },
   shipped: { label: "已发货", color: "#2E9E6B", bg: "#E9F7F0" },
   completed: { label: "已完成", color: "#9C6A74", bg: "#F6EFF2" },
   cancelled: { label: "已取消", color: "#9C6A74", bg: "#F3F0F1" },
+  revoked: { label: "已撤销", color: "#C94B4B", bg: "#FCEBEB" },
 };
 
 export const SPECIES_LABEL: Record<string, string> = {

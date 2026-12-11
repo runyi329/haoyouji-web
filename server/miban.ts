@@ -941,6 +941,7 @@ const WANGKA_GLOBAL_ORDER_STATUS_LABEL: Record<string, string> = {
   shipped: "已发货",
   completed: "已完成",
   cancelled: "已取消",
+  revoked: "已撤销",
 };
 
 /** 米伴平台整体订单管理需要同时看到旺咔商城的订单，操作仍回到旺咔后台。 */
@@ -951,6 +952,7 @@ async function getWangkaOrdersForGlobalAdmin(conn: any): Promise<any[]> {
       `SELECT o.*, u.name AS user_name, u.username AS user_username, u.avatar AS user_avatar
        FROM wangka_orders o
        LEFT JOIN users u ON u.id=o.user_id
+       WHERE o.deleted_at IS NULL
        ORDER BY o.created_at DESC LIMIT 1000`
     );
     rows = Array.isArray(result) ? result : [];

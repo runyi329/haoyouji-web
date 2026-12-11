@@ -14,9 +14,11 @@ const STATUS_TABS = [
   { key: "pending_payment", label: "待付款" },
   { key: "proof_submitted", label: "待确认" },
   { key: "paid", label: "待发货" },
-  { key: "refund_requested", label: "退款" },
+  { key: "refund_requested", label: "取消" },
   { key: "shipped", label: "已发货" },
   { key: "completed", label: "已完成" },
+  { key: "cancelled", label: "已取消" },
+  { key: "revoked", label: "已撤销" },
 ];
 
 function StatusPill({ status }: { status: string }) {
@@ -26,6 +28,30 @@ function StatusPill({ status }: { status: string }) {
       {meta.label}
     </span>
   );
+}
+
+function orderHasPaymentEvidence(order: any): boolean {
+  const payments = Array.isArray(order?.walletPayments) ? order.walletPayments : [];
+  return Boolean(order?.paidAt) || Boolean(order?.hasPaymentProof) || payments.length > 0;
+}
+
+function refundStatusLabel(order: any): string {
+  const status = String(order?.refundStatus || "");
+  if (status === "refunded") return "已退款";
+  if (status === "not_required") return "无需退款";
+  if (status === "pending") return "退款处理中";
+  if (["cancelled", "revoked"].includes(String(order?.status || "")) && !orderHasPaymentEvidence(order)) return "无需退款";
+  return ["cancelled", "revoked"].includes(String(order?.status || "")) ? "退款未登记" : "未退款";
+}
+
+function refundMethodLabel(method: unknown, order?: any): string {
+  const key = String(method || "");
+  if (key === "wallet") return "旺咔钱包原币退回";
+  if (key === "offline") return "线下原路退款";
+  if (key === "mixed") return "钱包退回 + 线下退款";
+  if (key === "none") return "无";
+  if (!key && order && ["cancelled", "revoked"].includes(String(order?.status || "")) && !orderHasPaymentEvidence(order)) return "无";
+  return "未登记";
 }
 
 export function WangkaOrdersPage() {
@@ -44,11 +70,11 @@ export function WangkaOrdersPage() {
   });
   const requestRefund = trpc.wangka.orders.requestRefund.useMutation({
     onSuccess: () => {
-      toast.success("退款申请已提交，等待商家处理");
+      toast.success("取消申请已提交，等待商家处理");
       setRefundOrder(null);
       utils.wangka.orders.my.invalidate();
     },
-    onError: (error) => toast.error(error.message || "退款申请提交失败"),
+    onError: (error) => toast.error(error.message || "取消申请提交失败"),
   });
 
   return (
@@ -109,9 +135,9 @@ export function WangkaOrdersPage() {
                   <div className="text-[16px] font-black" style={{ color: WK.primary }}>{money(order.totalCny)}</div>
                 </div>
               </div>
-              {order.status === "paid" ? (
+              {["proof_submitted", "paid"].includes(order.status) ? (
                 <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3" style={{ borderColor: WK.line }}>
-                  <span className="text-[10px]" style={{ color: WK.subtle }}>发货前可申请退款，由商家审核</span>
+                  <span className="text-[10px]" style={{ color: WK.subtle }}>发货前可申请取消，由商家审核</span>
                   <button
                     type="button"
                     onClick={(event) => {
@@ -121,7 +147,7 @@ export function WangkaOrdersPage() {
                     className="inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold"
                     style={{ background: WK.warningSoft, color: WK.warning }}
                   >
-                    <RotateCcw size={12} /> 申请退款
+                    <RotateCcw size={12} /> 申请取消
                   </button>
                 </div>
               ) : order.status === "pending_payment" ? (
@@ -140,7 +166,7 @@ export function WangkaOrdersPage() {
                 </div>
               ) : order.status === "refund_requested" ? (
                 <div className="mt-3 border-t pt-3 text-[10px]" style={{ borderColor: WK.line, color: WK.warning }}>
-                  退款申请处理中，请耐心等待商家审核
+                  取消申请处理中，请耐心等待商家审核
                 </div>
               ) : null}
             </div>
@@ -225,11 +251,25 @@ export function WangkaOrderDetailPage({ orderId, justSubmitted = false }: { orde
                   <RotateCcw size={20} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-[15px] font-black" style={{ color: WK.ink }}>退款申请已提交</h2>
-                  <p className="mt-1 text-[11px] leading-5" style={{ color: WK.text }}>商家正在审核，处理前订单不会发货，请耐心等待。</p>
+                  <h2 className="text-[15px] font-black" style={{ color: WK.ink }}>取消申请已提交</h2>
+                  <p className="mt-1 text-[11px] leading-5" style={{ color: WK.text }}>商家正在审核，处理前订单不会发货；审核通过后款项会原路退回。</p>
                   {order.refundReason ? <p className="mt-1 text-[10px] leading-5" style={{ color: WK.muted }}>申请原因：{order.refundReason}</p> : null}
                   {order.refundRequestedAt ? <p className="mt-0.5 text-[10px]" style={{ color: WK.subtle }}>申请时间：{formatDate(order.refundRequestedAt, true)}</p> : null}
                 </div>
+              </div>
+            </div>
+          ) : null}
+          {["cancelled", "revoked"].includes(order.status) ? (
+            <div className="rounded-[22px] p-4" style={{ background: order.status === "revoked" ? WK.dangerSoft : WK.canvas, border: `1px solid ${order.status === "revoked" ? WK.danger : WK.line}` }}>
+              <h2 className="text-[14px] font-black" style={{ color: order.status === "revoked" ? WK.danger : WK.ink }}>
+                {order.status === "revoked" ? "订单已撤销" : "订单已取消"}
+              </h2>
+              <div className="mt-2 space-y-1 text-[11px]" style={{ color: WK.text }}>
+                <div>退款状态：{refundStatusLabel(order)}</div>
+                <div>退款方式：{refundMethodLabel(order.refundMethod, order)}</div>
+                {Number(order.refundAmountCny || 0) > 0 ? <div>退款金额：{money(order.refundAmountCny)}</div> : null}
+                {order.refundedAt ? <div>退款时间：{formatDate(order.refundedAt, true)}</div> : null}
+                {order.refundNote ? <div>退款备注：{order.refundNote}</div> : null}
               </div>
             </div>
           ) : null}

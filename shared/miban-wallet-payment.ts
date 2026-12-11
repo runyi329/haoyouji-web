@@ -29,6 +29,7 @@ export type MibanPaymentDeduction = MibanPaymentAssetInput & {
   priceCny: string;
   priceUsdt: string;
   cnyValue: string;
+  refunded?: boolean;
 };
 export type MibanPaymentPlan = {
   deductions: MibanPaymentDeduction[];

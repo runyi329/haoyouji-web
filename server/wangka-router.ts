@@ -85,10 +85,11 @@ const ORDER_STATUS = {
   pending_payment: "待付款",
   proof_submitted: "待确认收款",
   paid: "待发货",
-  refund_requested: "退款申请中",
+  refund_requested: "取消申请中",
   shipped: "已发货",
   completed: "已完成",
   cancelled: "已取消",
+  revoked: "已撤销",
 } as const;
 type WangkaOrderStatus = keyof typeof ORDER_STATUS;
 
@@ -433,6 +434,19 @@ async function ensureWangkaSchema(): Promise<void> {
       await ensureOrderColumn("refund_handled_at", "refund_handled_at DATETIME NULL AFTER refund_previous_status");
       await ensureOrderColumn("refund_handled_by", "refund_handled_by INT NULL AFTER refund_handled_at");
       await ensureOrderColumn("refund_admin_note", "refund_admin_note VARCHAR(500) NULL AFTER refund_handled_by");
+      await ensureOrderColumn("refund_status", "refund_status VARCHAR(24) NOT NULL DEFAULT 'none' AFTER refund_admin_note");
+      await ensureOrderColumn("refund_method", "refund_method VARCHAR(24) NULL AFTER refund_status");
+      await ensureOrderColumn("refund_amount_cny", "refund_amount_cny DECIMAL(12,2) NULL AFTER refund_method");
+      await ensureOrderColumn("refunded_at", "refunded_at DATETIME NULL AFTER refund_amount_cny");
+      await ensureOrderColumn("refunded_by", "refunded_by INT NULL AFTER refunded_at");
+      await ensureOrderColumn("refund_note", "refund_note VARCHAR(500) NULL AFTER refunded_by");
+      await ensureOrderColumn("cancelled_at", "cancelled_at DATETIME NULL AFTER refund_note");
+      await ensureOrderColumn("cancelled_by", "cancelled_by INT NULL AFTER cancelled_at");
+      await ensureOrderColumn("revoked_at", "revoked_at DATETIME NULL AFTER cancelled_by");
+      await ensureOrderColumn("revoked_by", "revoked_by INT NULL AFTER revoked_at");
+      await ensureOrderColumn("revoke_note", "revoke_note VARCHAR(500) NULL AFTER revoked_by");
+      await ensureOrderColumn("deleted_at", "deleted_at DATETIME NULL AFTER revoke_note");
+      await ensureOrderColumn("deleted_by", "deleted_by INT NULL AFTER deleted_at");
       await ensureOrderColumn("tracking_company", "tracking_company VARCHAR(40) NULL AFTER tracking_no");
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_order_items (
         id INT NOT NULL AUTO_INCREMENT,
@@ -787,6 +801,19 @@ function mapOrderRow(row: any) {
     refundPreviousStatus: row.refund_previous_status || "",
     refundHandledAt: row.refund_handled_at || null,
     refundAdminNote: row.refund_admin_note || "",
+    refundStatus: String(row.refund_status || "none"),
+    refundMethod: String(row.refund_method || ""),
+    refundAmountCny: money(row.refund_amount_cny),
+    refundedAt: row.refunded_at || null,
+    refundedBy: row.refunded_by == null ? null : toInt(row.refunded_by),
+    refundNote: row.refund_note || "",
+    cancelledAt: row.cancelled_at || null,
+    cancelledBy: row.cancelled_by == null ? null : toInt(row.cancelled_by),
+    revokedAt: row.revoked_at || null,
+    revokedBy: row.revoked_by == null ? null : toInt(row.revoked_by),
+    revokeNote: row.revoke_note || "",
+    deletedAt: row.deleted_at || null,
+    deletedBy: row.deleted_by == null ? null : toInt(row.deleted_by),
     createdAt: row.created_at,
     paidAt: row.paid_at,
     shippedAt: mysqlBeijingIso(row.shipped_at),
@@ -867,6 +894,156 @@ async function refundWangkaPaidOrder(conn: DbConn, order: any, actorUserId: numb
   return { refunded };
 }
 
+function roundCny(value: number): number {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+function wangkaWalletPaidCny(payments: Array<{ cnyValue?: unknown }>): number {
+  return roundCny(payments.reduce((sum, payment) => sum + Number(payment?.cnyValue || 0), 0));
+}
+
+/**
+ * 管理员取消订单：
+ * - 未付款订单直接取消，不需要退款；
+ * - 旺咔钱包付款在事务内原币退回；
+ * - 非钱包付款必须由管理员确认已完成原路退款，避免“取消但钱没退”；
+ * - 已扣库存回补，账本支出在事务外由调用方撤销。
+ */
+async function cancelWangkaOrder(params: {
+  conn: DbConn;
+  order: any;
+  actorUserId: number;
+  note: string;
+  offlineRefundConfirmed: boolean;
+}) {
+  const { conn, order, actorUserId, note, offlineRefundConfirmed } = params;
+  const orderId = toInt(order.id);
+  const status = String(order.status || "");
+  if (!["pending_payment", "proof_submitted", "paid", "refund_requested"].includes(status)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "当前订单状态不能取消" });
+  }
+
+  const payments = (await readWangkaOrderWalletPayments([orderId], conn)).get(orderId) || [];
+  const totalCny = roundCny(Number(order.total_cny || 0));
+  const walletPaidCny = wangkaWalletPaidCny(payments);
+  const offlineCny = roundCny(Math.max(0, totalCny - walletPaidCny));
+  const needsOfflineConfirmation = offlineCny > 0.005 && (status !== "pending_payment" || walletPaidCny > 0);
+  if (needsOfflineConfirmation && !offlineRefundConfirmed) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `该订单还有 ¥${offlineCny.toFixed(2)} 非钱包付款，请确认已完成原路退款后再取消`,
+    });
+  }
+
+  await refundWangkaPaidOrder(conn, order, actorUserId, note || `旺咔订单 ${order.order_no} 管理员取消`);
+
+  const hasRefund = status !== "pending_payment" || walletPaidCny > 0;
+  const refundMethod = !hasRefund
+    ? "none"
+    : walletPaidCny > 0 && offlineCny > 0.005
+      ? "mixed"
+      : walletPaidCny > 0
+        ? "wallet"
+        : offlineCny > 0.005
+          ? "offline"
+          : "none";
+  const refundStatus = hasRefund ? "refunded" : "not_required";
+  const refundAmountCny = hasRefund ? totalCny : 0;
+
+  await conn.execute(
+    `UPDATE wangka_orders
+     SET status='cancelled', stock_deducted=0, cancelled_at=NOW(), cancelled_by=?,
+         refund_status=?, refund_method=?, refund_amount_cny=?,
+         refunded_at=CASE WHEN ?=1 THEN NOW() ELSE NULL END,
+         refunded_by=CASE WHEN ?=1 THEN ? ELSE NULL END,
+         refund_note=?, refund_handled_at=NOW(), refund_handled_by=?,
+         refund_admin_note=COALESCE(NULLIF(?, ''), refund_admin_note)
+     WHERE id=?`,
+    [
+      actorUserId,
+      refundStatus,
+      refundMethod,
+      refundAmountCny,
+      hasRefund ? 1 : 0,
+      hasRefund ? 1 : 0,
+      actorUserId,
+      note || null,
+      actorUserId,
+      note || "",
+      orderId,
+    ]
+  );
+
+  return {
+    refunded: hasRefund,
+    refundStatus,
+    refundMethod,
+    refundAmountCny,
+    walletPaidCny,
+    offlineCny,
+    orderUserId: toInt(order.user_id),
+  };
+}
+
+/** 为历史取消单或线下退款单登记退款完成；钱包未退部分会先自动原币退回。 */
+async function markWangkaOrderRefunded(params: {
+  conn: DbConn;
+  order: any;
+  actorUserId: number;
+  note: string;
+  offlineRefundConfirmed: boolean;
+}) {
+  const { conn, order, actorUserId, note, offlineRefundConfirmed } = params;
+  const orderId = toInt(order.id);
+  if (String(order.status) !== "cancelled") {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "只有已取消订单可以登记退款" });
+  }
+  if (String(order.refund_status || "") === "refunded" || String(order.refund_status || "") === "not_required") {
+    return { ok: true, alreadyMarked: true, orderUserId: toInt(order.user_id) };
+  }
+
+  const payments = (await readWangkaOrderWalletPayments([orderId], conn)).get(orderId) || [];
+  const totalCny = roundCny(Number(order.total_cny || 0));
+  const walletPaidCny = wangkaWalletPaidCny(payments);
+  const offlineCny = roundCny(Math.max(0, totalCny - walletPaidCny));
+  const hasPaymentEvidence = Boolean(order.paid_at) || Boolean(order.payment_proof_key) || payments.length > 0;
+  if (!hasPaymentEvidence && String(order.refund_status || "") === "none") {
+    await conn.execute(
+      `UPDATE wangka_orders SET refund_status='not_required', refund_method='none', refund_amount_cny=0 WHERE id=?`,
+      [orderId]
+    );
+    return { ok: true, alreadyMarked: true, refundMethod: "none", refundAmountCny: 0, orderUserId: toInt(order.user_id) };
+  }
+  if (offlineCny > 0.005 && !offlineRefundConfirmed) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `该订单还有 ¥${offlineCny.toFixed(2)} 非钱包付款，请确认已完成原路退款后再登记`,
+    });
+  }
+  if (payments.some((payment: any) => !payment.refunded)) {
+    await refundWangkaWalletPayment({
+      transaction: conn,
+      order: { id: orderId, userId: toInt(order.user_id), orderNo: String(order.order_no) },
+      actorUserId,
+    });
+  }
+  const refundMethod = walletPaidCny > 0 && offlineCny > 0.005
+    ? "mixed"
+    : walletPaidCny > 0
+      ? "wallet"
+      : offlineCny > 0.005
+        ? "offline"
+        : "none";
+  await conn.execute(
+    `UPDATE wangka_orders
+     SET refund_status='refunded', refund_method=?, refund_amount_cny=?,
+         refunded_at=NOW(), refunded_by=?, refund_note=?
+     WHERE id=?`,
+    [refundMethod, totalCny, actorUserId, note || null, orderId]
+  );
+  return { ok: true, alreadyMarked: false, refundMethod, refundAmountCny: totalCny, orderUserId: toInt(order.user_id) };
+}
+
 // ─── 路由 ─────────────────────────────────────────────────────────
 export const wangkaRouter = router({
   /** 当前用户进入旺咔时的会员上下文（首次访问自动建档，不单独注册）。 */
@@ -876,7 +1053,8 @@ export const wangkaRouter = router({
       const userId = actorId(ctx);
       const [petRows] = await conn.execute(`SELECT COUNT(*) AS total FROM wangka_pets WHERE user_id=?`, [userId]);
       const [orderRows] = await conn.execute(
-        `SELECT COUNT(*) AS total FROM wangka_orders WHERE user_id=? AND status NOT IN ('completed','cancelled')`,
+        `SELECT COUNT(*) AS total FROM wangka_orders
+         WHERE user_id=? AND deleted_at IS NULL AND status NOT IN ('completed','cancelled','revoked')`,
         [userId]
       );
       return {
@@ -1188,7 +1366,7 @@ export const wangkaRouter = router({
       const userId = actorId(ctx);
       return withWangkaConn(async (conn) => {
         const [rows] = await conn.execute(
-          `SELECT * FROM wangka_orders WHERE user_id=? ORDER BY id DESC LIMIT 100`,
+          `SELECT * FROM wangka_orders WHERE user_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT 100`,
           [userId]
         );
         const orders = (rows as any[]).map(mapOrderRow);
@@ -1201,6 +1379,11 @@ export const wangkaRouter = router({
     detail: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
       const userId = actorId(ctx);
       return withWangkaConn(async (conn) => {
+        const [visibleRows] = await conn.execute(
+          `SELECT id FROM wangka_orders WHERE id=? AND deleted_at IS NULL LIMIT 1`,
+          [input.id]
+        );
+        if (!(visibleRows as any[])[0]) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
         const detail = await readOrderDetail(conn, input.id);
         if (!detail) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
         const isAdmin = isSystemSuperAdmin(ctx) || (await isWangkaAdmin(userId));
@@ -1218,11 +1401,17 @@ export const wangkaRouter = router({
         if (toInt(order.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权操作该订单" });
         const status = String(order.status);
         if (status === "pending_payment") {
-          await conn.execute(`UPDATE wangka_orders SET status='cancelled' WHERE id=?`, [input.id]);
+          await cancelWangkaOrder({
+            conn,
+            order,
+            actorUserId: userId,
+            note: "用户取消未付款订单",
+            offlineRefundConfirmed: true,
+          });
           return { ok: true, refunded: false };
         }
         if (status === "paid" || status === "refund_requested") {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "请在「我的订单」中申请退款，由商家审核处理" });
+          throw new TRPCError({ code: "BAD_REQUEST", message: "请在「我的订单」中申请取消，由商家审核处理" });
         }
         throw new TRPCError({ code: "BAD_REQUEST", message: "当前订单状态不能取消" });
       });
@@ -1237,15 +1426,16 @@ export const wangkaRouter = router({
           const order = (rows as any[])[0];
           if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
           if (toInt(order.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权操作该订单" });
-          if (String(order.status) !== "paid") {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "只有待发货订单可以申请退款" });
+          const status = String(order.status);
+          if (!["proof_submitted", "paid"].includes(status)) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "只有待发货订单可以申请取消" });
           }
           await conn.execute(
             `UPDATE wangka_orders
              SET status='refund_requested', refund_reason=?, refund_requested_at=NOW(),
-                 refund_previous_status='paid', refund_handled_at=NULL, refund_handled_by=NULL, refund_admin_note=NULL
+                 refund_previous_status=?, refund_handled_at=NULL, refund_handled_by=NULL, refund_admin_note=NULL
              WHERE id=?`,
-            [input.reason, input.id]
+            [input.reason, status, input.id]
           );
           return { ok: true, status: "refund_requested" };
         });
@@ -2108,7 +2298,7 @@ export const wangkaRouter = router({
     summary: wangkaAdminProcedure.query(async () => {
       return withWangkaConn(async (conn) => {
         const [orderRows] = await conn.execute(
-          `SELECT status, COUNT(*) AS total FROM wangka_orders GROUP BY status`
+          `SELECT status, COUNT(*) AS total FROM wangka_orders WHERE deleted_at IS NULL GROUP BY status`
         );
         const counts: Record<string, number> = {};
         for (const row of orderRows as any[]) counts[String(row.status)] = toInt(row.total);
@@ -2128,6 +2318,7 @@ export const wangkaRouter = router({
           shipped: counts.shipped || 0,
           completed: counts.completed || 0,
           cancelled: counts.cancelled || 0,
+          revoked: counts.revoked || 0,
           members: members.length,
           pets: toInt((petRows as any[])[0]?.total),
           stock,
@@ -2355,8 +2546,11 @@ export const wangkaRouter = router({
       .input(z.object({ status: z.string().trim().max(24).optional().default("all") }))
       .query(async ({ input }) => {
         return withWangkaConn(async (conn) => {
-          const where = input.status && input.status !== "all" ? `WHERE o.status=?` : "";
-          const params = where ? [input.status] : [];
+          const hasStatus = Boolean(input.status && input.status !== "all");
+          const where = hasStatus
+            ? `WHERE o.deleted_at IS NULL AND o.status=?`
+            : `WHERE o.deleted_at IS NULL`;
+          const params = hasStatus ? [input.status] : [];
           const [rows] = await conn.execute(
             `SELECT o.*, u.name AS user_name, u.phone AS user_phone
              FROM wangka_orders o LEFT JOIN users u ON u.id=o.user_id
@@ -2640,6 +2834,7 @@ export const wangkaRouter = router({
           id: z.number().int().positive(),
           approve: z.boolean(),
           note: z.string().trim().max(500).optional().default(""),
+          offlineRefundConfirmed: z.boolean().optional().default(false),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -2661,19 +2856,20 @@ export const wangkaRouter = router({
             );
             return { ok: true, rejected: true, refunded: false, orderUserId: toInt(order.user_id) };
           }
-          const result = await refundWangkaPaidOrder(
+          const result = await cancelWangkaOrder({
             conn,
             order,
             actorUserId,
-            `旺咔订单 ${order.order_no} 退款申请通过，回补库存`
-          );
-          await conn.execute(
-            `UPDATE wangka_orders
-             SET refund_handled_at=NOW(), refund_handled_by=?, refund_admin_note=?
-             WHERE id=?`,
-            [actorUserId, input.note || null, input.id]
-          );
-          return { ok: true, rejected: false, refunded: result.refunded, orderUserId: toInt(order.user_id) };
+            note: input.note || `旺咔订单 ${order.order_no} 取消申请通过，回补库存`,
+            offlineRefundConfirmed: input.offlineRefundConfirmed,
+          });
+          return {
+            ok: true,
+            rejected: false,
+            refunded: result.refunded,
+            refundStatus: result.refundStatus,
+            orderUserId: toInt(order.user_id),
+          };
         });
         await syncWangkaLedgerOrders(outcome.orderUserId).catch((error) => {
           console.error("[wangka-ledger] 退款后撤销账本支出失败:", error);
@@ -2683,6 +2879,120 @@ export const wangkaRouter = router({
           rejected: outcome.rejected,
           refunded: outcome.refunded,
         };
+      }),
+
+    cancel: wangkaAdminProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          note: z.string().trim().max(500).optional().default(""),
+          offlineRefundConfirmed: z.boolean().optional().default(false),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const outcome = await withWangkaTx(async (conn) => {
+          const [rows] = await conn.execute(`SELECT * FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
+          const order = (rows as any[])[0];
+          if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+          if (order.deleted_at) throw new TRPCError({ code: "BAD_REQUEST", message: "已删除订单不能取消" });
+          return cancelWangkaOrder({
+            conn,
+            order,
+            actorUserId: actorId(ctx),
+            note: input.note,
+            offlineRefundConfirmed: input.offlineRefundConfirmed,
+          });
+        });
+        await syncWangkaLedgerOrders(outcome.orderUserId).catch((error) => {
+          console.error("[wangka-ledger] 管理员取消订单后撤销账本支出失败:", error);
+        });
+        return { ok: true, ...outcome };
+      }),
+
+    markRefunded: wangkaAdminProcedure
+      .input(
+        z.object({
+          id: z.number().int().positive(),
+          note: z.string().trim().max(500).optional().default(""),
+          offlineRefundConfirmed: z.boolean().optional().default(false),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const outcome = await withWangkaTx(async (conn) => {
+          const [rows] = await conn.execute(`SELECT * FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
+          const order = (rows as any[])[0];
+          if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+          if (order.deleted_at) throw new TRPCError({ code: "BAD_REQUEST", message: "已删除订单不能登记退款" });
+          return markWangkaOrderRefunded({
+            conn,
+            order,
+            actorUserId: actorId(ctx),
+            note: input.note,
+            offlineRefundConfirmed: input.offlineRefundConfirmed,
+          });
+        });
+        await syncWangkaLedgerOrders(outcome.orderUserId).catch((error) => {
+          console.error("[wangka-ledger] 登记退款后撤销账本支出失败:", error);
+        });
+        return outcome;
+      }),
+
+    revoke: wangkaAdminProcedure
+      .input(z.object({ id: z.number().int().positive(), note: z.string().trim().max(500).optional().default("") }))
+      .mutation(async ({ ctx, input }) => {
+        const outcome = await withWangkaTx(async (conn) => {
+          const [rows] = await conn.execute(`SELECT * FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
+          const order = (rows as any[])[0];
+          if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+          if (order.deleted_at) throw new TRPCError({ code: "BAD_REQUEST", message: "已删除订单不能撤销" });
+          if (String(order.status) !== "cancelled") {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "只有已取消订单可以撤销" });
+          }
+          const payments = (await readWangkaOrderWalletPayments([input.id], conn)).get(input.id) || [];
+          const hasPaymentEvidence = Boolean(order.paid_at) || Boolean(order.payment_proof_key) || payments.length > 0;
+          if (!["refunded", "not_required"].includes(String(order.refund_status || "")) && hasPaymentEvidence) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "退款未完成，不能撤销订单" });
+          }
+          if (payments.some((payment: any) => !payment.refunded)) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "钱包退款未完成，不能撤销订单" });
+          }
+          if (!hasPaymentEvidence && String(order.refund_status || "") === "none") {
+            await conn.execute(
+              `UPDATE wangka_orders SET refund_status='not_required', refund_method='none', refund_amount_cny=0 WHERE id=?`,
+              [input.id]
+            );
+          }
+          await conn.execute(
+            `UPDATE wangka_orders
+             SET status='revoked', revoked_at=NOW(), revoked_by=?, revoke_note=?
+             WHERE id=?`,
+            [actorId(ctx), input.note || null, input.id]
+          );
+          return { ok: true, orderUserId: toInt(order.user_id) };
+        });
+        await syncWangkaLedgerOrders(outcome.orderUserId).catch((error) => {
+          console.error("[wangka-ledger] 撤销订单后同步账本失败:", error);
+        });
+        return outcome;
+      }),
+
+    delete: wangkaAdminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        return withWangkaTx(async (conn) => {
+          const [rows] = await conn.execute(`SELECT * FROM wangka_orders WHERE id=? FOR UPDATE`, [input.id]);
+          const order = (rows as any[])[0];
+          if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+          if (order.deleted_at) return { ok: true, alreadyDeleted: true };
+          if (String(order.status) !== "revoked") {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "只有已撤销订单可以删除" });
+          }
+          await conn.execute(
+            `UPDATE wangka_orders SET deleted_at=NOW(), deleted_by=? WHERE id=?`,
+            [actorId(ctx), input.id]
+          );
+          return { ok: true };
+        });
       }),
 
     movements: wangkaAdminProcedure.query(async () => {

@@ -87,7 +87,14 @@ function positiveSnapshot(row: any): MibanPaymentDeduction {
   if (nativeUnits(amount) <= 0n || nativeUnits(priceCny) <= 0n || nativeUnits(priceUsdt) <= 0n) {
     throw new Error("旺咔订单原币支付快照异常，已停止退款");
   }
-  return { assetCode, amount, priceCny, priceUsdt, cnyValue: exactText(row.cny_value) };
+  return {
+    assetCode,
+    amount,
+    priceCny,
+    priceUsdt,
+    cnyValue: exactText(row.cny_value),
+    refunded: Number(row.refunded) === 1,
+  };
 }
 
 async function lockOwner(transaction: DbConn, userId: number): Promise<void> {

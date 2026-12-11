@@ -615,7 +615,7 @@ export async function syncWangkaLedgerOrders(userId: number, knownLedgerId?: num
     `SELECT l.order_id
      FROM wangka_ledger_order_links l
      INNER JOIN wangka_orders o ON o.id=l.order_id
-     WHERE l.user_id=? AND l.status='active' AND o.status='cancelled'`,
+     WHERE l.user_id=? AND l.status='active' AND o.status IN ('cancelled','revoked')`,
     [userId]
   );
   for (const row of cancelledRows as any[]) {

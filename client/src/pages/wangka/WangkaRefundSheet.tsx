@@ -37,7 +37,7 @@ export function WangkaRefundSheet({
               <RotateCcw size={20} />
             </span>
             <div className="min-w-0">
-              <h2 id="wangka-refund-title" className="text-[16px] font-black" style={{ color: WK.ink }}>申请退款</h2>
+              <h2 id="wangka-refund-title" className="text-[16px] font-black" style={{ color: WK.ink }}>申请取消</h2>
               <p className="mt-0.5 truncate text-[10px]" style={{ color: WK.muted }}>{orderNo} · {money(totalCny)}</p>
             </div>
           </div>
@@ -46,7 +46,7 @@ export function WangkaRefundSheet({
           </button>
         </div>
 
-        <div className="mt-4 text-[12px] font-semibold" style={{ color: WK.text }}>退款原因</div>
+        <div className="mt-4 text-[12px] font-semibold" style={{ color: WK.text }}>取消原因</div>
         <div className="mt-2 flex flex-wrap gap-2">
           {REFUND_REASONS.map((item) => (
             <button
@@ -76,7 +76,7 @@ export function WangkaRefundSheet({
         />
 
         <p className="mt-2 text-[10px] leading-5" style={{ color: WK.subtle }}>
-          提交后商家会尽快审核。审核期间订单将暂停发货；审核通过后，旺咔钱包支付的款项会原路退回。
+          提交后商家会尽快审核。审核期间订单将暂停发货；审核通过后，旺咔钱包支付的款项会原币退回，非钱包付款由商家原路退款。
         </p>
 
         <div className="mt-4 flex gap-2">

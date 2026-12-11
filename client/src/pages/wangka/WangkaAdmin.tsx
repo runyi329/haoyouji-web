@@ -5,6 +5,7 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   ArrowUpFromLine,
+  Ban,
   Barcode,
   Boxes,
   CalendarDays,
@@ -33,6 +34,7 @@ import {
   TrendingDown,
   TrendingUp,
   Truck,
+  Undo2,
   Users,
   UsersRound,
   WalletCards,
@@ -69,10 +71,11 @@ const ORDER_FILTERS = [
   { key: "pending_payment", label: "待付款" },
   { key: "proof_submitted", label: "待确认收款" },
   { key: "paid", label: "待发货" },
-  { key: "refund_requested", label: "退款申请" },
+  { key: "refund_requested", label: "取消申请" },
   { key: "shipped", label: "已发货" },
   { key: "completed", label: "已完成" },
   { key: "cancelled", label: "已取消" },
+  { key: "revoked", label: "已撤销" },
 ];
 
 export function WangkaAdminPage() {
@@ -1704,10 +1707,10 @@ function OrdersTab({ initialOrderId }: { initialOrderId?: number | null }) {
 
   return (
     <div className="space-y-3">
-      <StatStrip loading={summary.isLoading} items={[
+      <StatStrip loading={summary.isLoading} columns={2} items={[
         { label: "待确认收款", value: summary.data?.proofSubmitted ?? 0, color: WK.blue },
         { label: "待发货", value: summary.data?.paid ?? 0, color: WK.primary },
-        { label: "退款申请", value: summary.data?.refundRequested ?? 0, color: WK.warning },
+        { label: "取消申请", value: summary.data?.refundRequested ?? 0, color: WK.warning },
         { label: "已发货", value: summary.data?.shipped ?? 0, color: WK.accent },
       ]} />
       <div className="flex items-center gap-2 rounded-2xl px-3 py-2" style={{ background: WK.paper }}>
@@ -1775,6 +1778,248 @@ function OrdersTab({ initialOrderId }: { initialOrderId?: number | null }) {
   );
 }
 
+type OrderAction = "cancel" | "markRefunded" | "revoke" | "delete";
+
+function OrderInfoRow({ label, value }: { label: string; value: any }) {
+  if (value == null || value === "") return null;
+  return (
+    <div className="flex items-start justify-between gap-3 py-1 text-[10px]">
+      <span className="shrink-0" style={{ color: WK.muted }}>{label}</span>
+      <span className="min-w-0 text-right font-semibold" style={{ color: WK.text }}>{value}</span>
+    </div>
+  );
+}
+
+function orderWalletPaidCny(order: any): number {
+  const payments = Array.isArray(order?.walletPayments) ? order.walletPayments : [];
+  return Math.round(payments.reduce((sum: number, payment: any) => sum + Number(payment?.cnyValue || 0), 0) * 100) / 100;
+}
+
+function orderOfflineRefundCny(order: any): number {
+  const total = Number(order?.totalCny || 0);
+  return Math.max(0, Math.round((total - orderWalletPaidCny(order)) * 100) / 100);
+}
+
+function orderHasPaymentEvidence(order: any): boolean {
+  return Boolean(order?.paidAt) || Boolean(order?.hasPaymentProof) || orderWalletPaidCny(order) > 0;
+}
+
+function refundStatusText(order: any): string {
+  const status = String(order?.refundStatus || "");
+  if (status === "refunded") return "已退款";
+  if (status === "not_required") return "无需退款";
+  if (status === "pending") return "退款处理中";
+  if (["cancelled", "revoked"].includes(String(order?.status || "")) && !orderHasPaymentEvidence(order)) return "无需退款";
+  return ["cancelled", "revoked"].includes(String(order?.status || "")) ? "退款未登记" : "未退款";
+}
+
+function refundMethodText(method: unknown, order?: any): string {
+  const key = String(method || "");
+  if (key === "wallet") return "旺咔钱包原币退回";
+  if (key === "offline") return "线下原路退款";
+  if (key === "mixed") return "钱包退回 + 线下退款";
+  if (key === "none") return "无";
+  if (!key && order && ["cancelled", "revoked"].includes(String(order?.status || "")) && !orderHasPaymentEvidence(order)) return "无";
+  return "未登记";
+}
+
+function OrderActionSheet({
+  action,
+  order,
+  initialNote = "",
+  onClose,
+  onChanged,
+  onDeleted,
+}: {
+  action: OrderAction;
+  order: any;
+  initialNote?: string;
+  onClose: () => void;
+  onChanged: () => void;
+  onDeleted?: () => void;
+}) {
+  const [note, setNote] = useState(initialNote);
+  const [offlineConfirmed, setOfflineConfirmed] = useState(false);
+  const walletPaid = orderWalletPaidCny(order);
+  const offlineCny = orderOfflineRefundCny(order);
+  const needsOfflineConfirmation =
+    ["cancel", "markRefunded"].includes(action) &&
+    (order.status !== "pending_payment" || walletPaid > 0) &&
+    offlineCny > 0.005;
+
+  const finish = (deleted = false) => {
+    onChanged();
+    if (deleted) onDeleted?.();
+    else onClose();
+  };
+
+  const cancel = trpc.wangka.admin.cancel.useMutation({
+    onSuccess: () => {
+      toast.success(order.status === "pending_payment" ? "订单已取消" : "订单已取消，退款已登记");
+      finish();
+    },
+    onError: (error) => toast.error(error.message || "取消订单失败"),
+  });
+  const markRefunded = trpc.wangka.admin.markRefunded.useMutation({
+    onSuccess: () => {
+      toast.success("退款已完成登记");
+      finish();
+    },
+    onError: (error) => toast.error(error.message || "登记退款失败"),
+  });
+  const revoke = trpc.wangka.admin.revoke.useMutation({
+    onSuccess: () => {
+      toast.success("订单已撤销，现在可以删除");
+      finish();
+    },
+    onError: (error) => toast.error(error.message || "撤销订单失败"),
+  });
+  const remove = trpc.wangka.admin.delete.useMutation({
+    onSuccess: () => {
+      toast.success("订单已删除");
+      finish(true);
+    },
+    onError: (error) => toast.error(error.message || "删除订单失败"),
+  });
+
+  const pending = cancel.isPending || markRefunded.isPending || revoke.isPending || remove.isPending;
+  const copy: Record<OrderAction, { title: string; description: string; confirm: string }> = {
+    cancel: {
+      title: order.status === "refund_requested" ? "同意取消并退款" : "取消订单",
+      description: "取消后订单不可恢复。旺咔钱包付款会原币退回；非钱包付款需确认已完成原路退款。",
+      confirm: order.status === "pending_payment" ? "确认取消" : "确认取消并退款",
+    },
+    markRefunded: {
+      title: "登记退款完成",
+      description: "用于历史取消单或线下退款单。钱包未退部分会自动原币退回，登记后才可以撤销订单。",
+      confirm: "确认已退款",
+    },
+    revoke: {
+      title: "撤销订单",
+      description: "撤销后订单作废，不能再恢复；撤销后才能删除。退款未完成的订单不能撤销。",
+      confirm: "确认撤销",
+    },
+    delete: {
+      title: "删除订单",
+      description: "删除后后台列表不再显示，账务与退款流水保留用于审计。只有已撤销订单可以删除。",
+      confirm: "确认删除",
+    },
+  };
+  const current = copy[action];
+
+  function submit() {
+    if (action === "cancel") {
+      cancel.mutate({ id: order.id, note: note.trim(), offlineRefundConfirmed: offlineConfirmed });
+      return;
+    }
+    if (action === "markRefunded") {
+      markRefunded.mutate({ id: order.id, note: note.trim(), offlineRefundConfirmed: offlineConfirmed });
+      return;
+    }
+    if (action === "revoke") {
+      revoke.mutate({ id: order.id, note: note.trim() });
+      return;
+    }
+    remove.mutate({ id: order.id });
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wangka-order-action-title"
+        className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-5 pb-6"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full"
+              style={{
+                background: action === "delete" ? WK.dangerSoft : action === "revoke" ? WK.warningSoft : WK.primarySoft,
+                color: action === "delete" ? WK.danger : action === "revoke" ? WK.warning : WK.primary,
+              }}
+            >
+              {action === "delete" ? <Trash2 size={20} /> : action === "revoke" ? <Undo2 size={20} /> : action === "markRefunded" ? <CircleDollarSign size={20} /> : <Ban size={20} />}
+            </span>
+            <div className="min-w-0">
+              <h2 id="wangka-order-action-title" className="text-[16px] font-black" style={{ color: WK.ink }}>{current.title}</h2>
+              <p className="mt-0.5 truncate text-[10px]" style={{ color: WK.muted }}>{order.orderNo} · {money(order.totalCny)}</p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: WK.canvas }} aria-label="关闭">
+            <X size={16} style={{ color: WK.muted }} />
+          </button>
+        </div>
+
+        <p className="mt-4 text-[11px] leading-5" style={{ color: WK.text }}>{current.description}</p>
+
+        {action === "cancel" || action === "markRefunded" ? (
+          <div className="mt-3 rounded-2xl border p-3" style={{ borderColor: WK.line }}>
+            <div className="flex items-center justify-between text-[11px]">
+              <span style={{ color: WK.muted }}>订单金额</span>
+              <span className="font-semibold" style={{ color: WK.ink }}>{money(order.totalCny)}</span>
+            </div>
+            {walletPaid > 0 ? (
+              <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                <span style={{ color: WK.muted }}>旺咔钱包退回</span>
+                <span className="font-semibold" style={{ color: WK.success }}>{money(walletPaid)}</span>
+              </div>
+            ) : null}
+            {offlineCny > 0.005 && (order.status !== "pending_payment" || walletPaid > 0) ? (
+              <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                <span style={{ color: WK.muted }}>非钱包付款</span>
+                <span className="font-semibold" style={{ color: WK.warning }}>{money(offlineCny)}</span>
+              </div>
+            ) : null}
+            {order.status === "pending_payment" && walletPaid <= 0 ? (
+              <div className="mt-2 text-[10px]" style={{ color: WK.subtle }}>该订单尚未付款，取消后不会产生退款。</div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {needsOfflineConfirmation ? (
+          <label className="mt-3 flex items-start gap-2 rounded-2xl p-3 text-[11px] leading-5" style={{ background: WK.warningSoft, color: WK.text }}>
+            <input
+              type="checkbox"
+              checked={offlineConfirmed}
+              onChange={(event) => setOfflineConfirmed(event.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
+            <span>已确认客户未付款，或已完成原路退款 {money(offlineCny)}</span>
+          </label>
+        ) : null}
+
+        {action !== "delete" ? (
+          <textarea
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder={action === "revoke" ? "撤销备注（选填）" : "处理备注（选填）"}
+            maxLength={200}
+            rows={2}
+            className="mt-3 w-full resize-none rounded-2xl px-3 py-2.5 text-[11px] leading-5 outline-none"
+            style={{ border: `1px solid ${WK.line}`, color: WK.ink, background: "#FFFFFF" }}
+          />
+        ) : null}
+
+        <div className="mt-4 flex gap-2">
+          <Button kind="quiet" className="flex-1" onClick={onClose}>暂不操作</Button>
+          <Button
+            kind={action === "delete" ? "danger" : "primary"}
+            className="flex-1"
+            loading={pending}
+            disabled={needsOfflineConfirmation && !offlineConfirmed}
+            onClick={submit}
+          >
+            {current.confirm}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const utils = trpc.useUtils();
   const detail = trpc.wangka.admin.orderDetail.useQuery({ id }, { retry: 1 });
@@ -1782,9 +2027,14 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
   const [trackingCompany, setTrackingCompany] = useState("");
   const [noLogistics, setNoLogistics] = useState(false);
   const [refundNote, setRefundNote] = useState("");
+  const [action, setAction] = useState<OrderAction | null>(null);
   const order: any = detail.data;
   const meta = order ? ORDER_STATUS_META[order.status] : null;
   const walletSummary = order ? getMibanOrderWalletPaymentSummary(order) : null;
+  const refundStatus = String(order?.refundStatus || "");
+  const refundReadyToRevoke =
+    ["refunded", "not_required"].includes(refundStatus) ||
+    (["cancelled", "revoked"].includes(String(order?.status || "")) && !orderHasPaymentEvidence(order));
 
   useEffect(() => {
     if (!order) return;
@@ -1811,7 +2061,7 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
   });
   const resolveRefund = trpc.wangka.admin.resolveRefund.useMutation({
     onSuccess: (data: any) => {
-      toast.success(data?.rejected ? "已驳回退款申请" : data?.refunded ? "已同意退款，款项已退回旺咔钱包" : "订单已取消，请线下完成退款");
+      toast.success(data?.rejected ? "已驳回取消申请" : "退款申请已处理");
       setRefundNote("");
       refresh();
     },
@@ -1902,13 +2152,32 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
                 {order.trackingCompany ? <span style={{ color: WK.muted }}> · {order.trackingCompany}</span> : null}
               </div>
             ) : null}
+            {["cancelled", "revoked"].includes(order.status) || refundStatus !== "none" ? (
+              <div className="rounded-2xl border p-3" style={{ borderColor: WK.line }}>
+                <div className="text-[12px] font-semibold" style={{ color: WK.ink }}>售后状态</div>
+                <div className="mt-1.5">
+                  <OrderInfoRow label="退款状态" value={refundStatusText(order)} />
+                  <OrderInfoRow label="退款方式" value={refundMethodText(order.refundMethod, order)} />
+                  <OrderInfoRow label="退款金额" value={Number(order.refundAmountCny || 0) > 0 ? money(order.refundAmountCny) : "—"} />
+                  <OrderInfoRow label="退款时间" value={order.refundedAt ? formatDate(order.refundedAt, true) : "—"} />
+                  <OrderInfoRow label="退款备注" value={order.refundNote || "—"} />
+                  <OrderInfoRow label="取消时间" value={order.cancelledAt ? formatDate(order.cancelledAt, true) : "—"} />
+                  <OrderInfoRow label="撤销时间" value={order.revokedAt ? formatDate(order.revokedAt, true) : "—"} />
+                  <OrderInfoRow label="撤销备注" value={order.revokeNote || "—"} />
+                  <OrderInfoRow label="删除时间" value={order.deletedAt ? formatDate(order.deletedAt, true) : "—"} />
+                </div>
+              </div>
+            ) : null}
             {order.status === "refund_requested" ? (
               <div className="rounded-2xl p-3" style={{ background: WK.warningSoft, border: `1px solid ${WK.warning}33` }}>
                 <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: WK.warning }}>
-                  <RotateCcw size={14} /> 退款申请
+                  <RotateCcw size={14} /> 取消申请
                 </div>
                 <div className="mt-1.5 text-[11px] leading-5" style={{ color: WK.text }}>原因：{order.refundReason || "未填写"}</div>
                 <div className="text-[10px]" style={{ color: WK.muted }}>申请时间：{formatDate(order.refundRequestedAt, true)}</div>
+                <div className="mt-1 text-[10px]" style={{ color: WK.muted }}>
+                  退款拆分：钱包 {money(orderWalletPaidCny(order))} · 非钱包 {money(orderOfflineRefundCny(order))}
+                </div>
                 <textarea
                   value={refundNote}
                   onChange={(event) => setRefundNote(event.target.value)}
@@ -1930,16 +2199,12 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
                   <Button
                     className="flex-1"
                     loading={resolveRefund.isPending}
-                    onClick={() => {
-                      if (window.confirm("同意退款后订单将取消，旺咔钱包支付的款项会原路退回。确定同意吗？")) {
-                        resolveRefund.mutate({ id, approve: true, note: refundNote.trim() });
-                      }
-                    }}
+                    onClick={() => setAction("cancel")}
                   >
-                    同意退款
+                    同意取消并退款
                   </Button>
                 </div>
-                <p className="mt-1.5 text-[9px] leading-4" style={{ color: WK.subtle }}>非旺咔钱包支付的订单，同意后需线下完成退款。</p>
+                <p className="mt-1.5 text-[9px] leading-4" style={{ color: WK.subtle }}>钱包付款自动原币退回；非钱包付款需在下一步确认已完成原路退款。</p>
               </div>
             ) : null}
             <div className="space-y-2 pt-1">
@@ -1991,13 +2256,47 @@ function OrderDetailSheet({ id, onClose, onChanged }: { id: number; onClose: () 
                   accentSoft={WK.accentSoft}
                 />
               ) : null}
-              {order.status === "completed" || order.status === "cancelled" ? (
+              {["pending_payment", "proof_submitted", "paid"].includes(order.status) ? (
+                <Button kind="danger" className="w-full" onClick={() => setAction("cancel")}>
+                  <Ban size={15} /> {order.status === "pending_payment" ? "取消订单" : "取消订单并退款"}
+                </Button>
+              ) : null}
+              {order.status === "cancelled" ? (
+                refundReadyToRevoke ? (
+                  <Button kind="quiet" className="w-full" onClick={() => setAction("revoke")}>
+                    <Undo2 size={15} /> 撤销订单
+                  </Button>
+                ) : (
+                  <div className="space-y-2 rounded-2xl p-3" style={{ background: WK.warningSoft }}>
+                    <p className="text-[10px] leading-5" style={{ color: WK.warning }}>退款未完成，不能撤销订单。请先登记退款或完成原路退款。</p>
+                    <Button kind="ghost" className="w-full" onClick={() => setAction("markRefunded")}>
+                      <CircleDollarSign size={15} /> 登记退款完成
+                    </Button>
+                  </div>
+                )
+              ) : null}
+              {order.status === "revoked" ? (
+                <Button kind="danger" className="w-full" onClick={() => setAction("delete")}>
+                  <Trash2 size={15} /> 删除订单
+                </Button>
+              ) : null}
+              {order.status === "completed" ? (
                 <p className="text-center text-[10px]" style={{ color: WK.subtle }}>该订单已结束，无需进一步操作</p>
               ) : null}
             </div>
           </div>
         )}
       </div>
+      {action && order ? (
+        <OrderActionSheet
+          action={action}
+          order={order}
+          initialNote={refundNote}
+          onClose={() => setAction(null)}
+          onChanged={refresh}
+          onDeleted={onClose}
+        />
+      ) : null}
     </div>
   );
 }
