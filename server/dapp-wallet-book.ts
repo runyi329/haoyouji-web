@@ -10,7 +10,8 @@ const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
 const TABLE_NAME = "dapp_wallet_books";
 
 type WalletEntry = { address: string; label: string };
-type WalletBook = { wallets: WalletEntry[]; tokens: string[] };
+type TokenEntry = { chainId: number; address: string };
+type WalletBook = { wallets: WalletEntry[]; tokens: TokenEntry[] };
 
 let tableReady = false;
 let tablePromise: Promise<void> | null = null;
@@ -48,6 +49,11 @@ function normalizeAddress(value: unknown): string | null {
   const trimmed = value.trim();
   if (!ADDRESS_PATTERN.test(trimmed)) return null;
   return trimmed.toLowerCase();
+}
+
+function normalizeChainId(value: unknown): number | null {
+  const chainId = Number(value);
+  return chainId === 1 || chainId === 56 ? chainId : null;
 }
 
 function cleanLabel(value: unknown): string {
@@ -92,17 +98,21 @@ function normalizeBook(input: unknown, strict: boolean): WalletBook {
     wallets.push({ address, label: cleanLabel(item.label) });
   }
 
-  const tokens: string[] = [];
+  const tokens: TokenEntry[] = [];
   const seenTokens = new Set<string>();
   for (const row of tokenRows) {
-    const address = normalizeAddress(row);
-    if (!address) {
-      if (strict) throw new Error("代币合约地址格式不正确");
+    // 旧版只存 BEP-20 合约地址字符串，读取时按 BSC 迁移；新格式带 chainId。
+    const source = row && typeof row === "object" ? (row as Record<string, unknown>) : null;
+    const address = normalizeAddress(source ? source.address : row);
+    const chainId = source ? normalizeChainId(source.chainId) : 56;
+    if (!address || chainId == null) {
+      if (strict) throw new Error("代币合约地址或网络格式不正确");
       continue;
     }
-    if (seenTokens.has(address)) continue;
-    seenTokens.add(address);
-    tokens.push(address);
+    const key = `${chainId}:${address}`;
+    if (seenTokens.has(key)) continue;
+    seenTokens.add(key);
+    tokens.push({ chainId, address });
   }
 
   return { wallets, tokens };

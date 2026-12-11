@@ -413,6 +413,7 @@
 
     .bind-row { display: flex; gap: 8px; margin-top: 14px; }
     .bind-row .input { flex: 1 1 0; width: auto; min-width: 0; }
+    .bind-row .bind-chain-select { flex: 0 0 112px; width: 112px; }
     .bind-row .btn { flex: 0 0 auto; white-space: nowrap; min-width: 116px; padding: 0 14px; }
     .query-row { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
     .query-row .input { flex: 1 1 0; width: auto; min-width: 0; }
@@ -587,9 +588,12 @@
     .asset-icon img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; background: #fff; }
     .asset-icon-bnb { background: #f3ba2f; }
     .asset-icon-bnb svg { width: 100%; height: 100%; display: block; }
+    .asset-icon-eth { background: #627eea; }
+    .asset-icon-eth svg { width: 100%; height: 100%; display: block; }
     .asset-main { min-width: 0; flex: 1 1 auto; }
     .asset-symbol { color: #172b3f; font-size: 14px; line-height: 1.35; font-weight: 900; }
     .asset-name { margin-top: 1px; color: #94a3b8; font-size: 10px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .asset-chain { display: inline-flex; align-items: center; margin-top: 2px; padding: 1px 5px; border: 1px solid #e2e8f0; border-radius: 4px; background: #f8fafc; color: #64748b; font-size: 9px; font-weight: 700; line-height: 1.45; white-space: nowrap; }
     .asset-values { flex: 0 0 auto; text-align: right; }
     .asset-balance { color: #172b3f; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; }
     .asset-usd { margin-top: 2px; color: #64748b; font-size: 10px; font-weight: 700; }
@@ -699,6 +703,7 @@
       .wallet-card .btn { width: auto; }
       .wallet-card .wallet-actions { width: auto; flex-direction: row; align-items: center; }
       .bind-row { flex-direction: column; }
+      .bind-row .bind-chain-select { flex: 1 1 auto; width: 100%; }
       .bind-row .btn { width: 100%; }
       .query-row { align-items: stretch; flex-direction: column; }
       .query-row .btn { width: 100%; }
@@ -729,7 +734,6 @@
           </div>
           <div class="wallet-identity">
             <span id="wallet-status" class="wallet-status">未连接</span>
-            <span class="chain-tag">BSC</span>
           </div>
           <div id="wallet-meta" class="wallet-meta hidden"></div>
           <div id="wallet-tip" class="wallet-tip hidden"></div>
@@ -741,8 +745,9 @@
         <button id="wc-settings-btn" type="button" class="link-btn hidden">WalletConnect 设置</button>
       </div>
       <div id="wallet-details" class="wallet-details hidden">
-        <div class="wallet-detail-row"><span>网络</span><strong>BNB Smart Chain · BSC</strong></div>
+        <div class="wallet-detail-row"><span>查询网络</span><strong>BSC · Ethereum</strong></div>
         <div class="wallet-detail-row"><span>BNB 余额</span><strong id="wallet-detail-bnb">—</strong></div>
+        <div class="wallet-detail-row"><span>ETH 余额</span><strong id="wallet-detail-eth">—</strong></div>
         <div class="wallet-detail-actions">
           <button id="wallet-disconnect-btn" class="link-btn" type="button">断开连接</button>
         </div>
@@ -815,7 +820,7 @@
         <div class="asset-panel-head">
           <div class="asset-panel-title-wrap">
             <span class="asset-panel-title">资产概览</span>
-            <span class="chain-tag">BSC</span>
+            <span class="chain-tag">BSC · Ethereum</span>
           </div>
           <button id="asset-refresh-btn" class="asset-refresh-btn" type="button" aria-label="刷新资产" title="刷新资产">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -862,7 +867,7 @@
           </div>
           <div id="empty-addresses" class="empty">
             <strong>还没有添加地址</strong>
-            添加一个 BSC 钱包地址后，资产页会按钱包显示 BNB 和已绑定代币的余额。
+            添加一个 EVM 钱包地址后，资产页会同时查询 BSC 和 Ethereum 上的原生币与已绑定代币。
           </div>
         </div>
         <div id="address-list" class="address-list"></div>
@@ -871,8 +876,12 @@
       <div id="wallet-tab-tokens" class="wallet-tab-panel" role="tabpanel">
         <div class="card">
           <h2 class="section-title">绑定代币合约</h2>
-          <p class="section-desc">一个 BEP-20 合约对应一个代币。绑定后，地址簿里的每个钱包都会增加该代币的余额查询。</p>
+          <p class="section-desc">选择网络后绑定 BEP-20 或 ERC-20 合约。绑定后，地址簿里的每个钱包都会增加该代币的余额查询。</p>
           <form id="bind-form" class="bind-row" novalidate>
+            <select id="bind-chain" class="input bind-chain-select" aria-label="代币网络">
+              <option value="56">BSC</option>
+              <option value="1">Ethereum</option>
+            </select>
             <input id="bind-address" class="input" type="text" placeholder="0x 合约地址" autocomplete="off" spellcheck="false" />
             <button id="bind-btn" class="btn btn-primary" type="submit">绑定代币</button>
           </form>
@@ -880,7 +889,7 @@
           <div id="bound-token-list" class="bound-token-list"></div>
           <div id="empty-bound-tokens" class="empty">
             <strong>还没有绑定代币</strong>
-            每个 BEP-20 合约对应一个代币，绑定后会显示在所有地址的资产表中。
+            每个 BEP-20 或 ERC-20 合约对应一个代币，绑定后会显示在所有地址的资产表中。
           </div>
           <div class="hint">代币合约列表和钱包地址簿会一起保存到脉动网账号；未登录时只保存在当前浏览器。</div>
         </div>
@@ -918,14 +927,14 @@
           </div>
         </div>
       </div>
-      <div class="network-pill"><span class="live-dot"></span> BNB Smart Chain 主网 · ChainID 56</div>
+      <div class="network-pill"><span class="live-dot"></span> BSC + Ethereum 双链查询 · 部署仅在 BSC</div>
     </header>
     </details>
 
     <details id="safety-notice" class="notice" aria-label="安全提示">
       <summary class="notice-title"><span class="notice-mark" aria-hidden="true">!</span>安全提示</summary>
       <ul class="notice-admin">
-        <li>本页只支持 <strong>BNB Smart Chain 主网（ChainID 56）</strong>，不会在其他网络发起部署。</li>
+        <li>资产查询支持 <strong>BSC 与 Ethereum</strong>；代币部署只在 <strong>BNB Smart Chain 主网（ChainID 56）</strong> 发起。</li>
         <li>本页绝不要求助记词、私钥或钱包密码；所有操作只通过钱包连接和签名完成。</li>
         <li>输入钱包地址查询是只读操作，不能证明地址归属；只有持有私钥的钱包签名才能发起交易。</li>
         <li>不要向合约地址转账。部署只消耗 Gas，本页不收取平台费。</li>
@@ -933,14 +942,14 @@
         <li>建议先用小额测试，确认钱包、BscScan 和代币显示正常后再正式使用。</li>
       </ul>
       <ul class="notice-ordinary">
-        <li>本页只支持 <strong>BNB Smart Chain 主网（ChainID 56）</strong>。</li>
+        <li>资产查询支持 <strong>BSC 与 Ethereum</strong>，代币部署只支持 BSC。</li>
         <li>本页绝不要求助记词、私钥或钱包密码；连接钱包只用于公开余额查询和必要的签名。</li>
         <li>输入钱包地址查询是只读操作，不能证明地址归属；只有持有私钥的钱包签名才能发起交易。</li>
         <li>不要向任何合约地址转账；本页不托管资产，也不收取平台费。</li>
       </ul>
     </details>
 
-    <footer id="page-footer" class="footer">DApp 页面 · 账号同步地址簿 · 不托管资产 · 仅 BSC 主网</footer>
+    <footer id="page-footer" class="footer">DApp 页面 · 账号同步地址簿 · 不托管资产 · BSC + Ethereum 双链</footer>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -975,26 +984,76 @@
       const CONTRACT_BYTECODE = "0x60806040523480156200001157600080fd5b5060405162000bd138038062000bd18339810160408190526200003491620002ab565b82826003620000448382620003ad565b506004620000538282620003ad565b5050506200006833826200007160201b60201c565b505050620004a1565b6001600160a01b038216620000a15760405163ec442f0560e01b8152600060048201526024015b60405180910390fd5b620000af60008383620000b3565b5050565b6001600160a01b038316620000e2578060026000828254620000d6919062000479565b90915550620001569050565b6001600160a01b03831660009081526020819052604090205481811015620001375760405163391434e360e21b81526001600160a01b0385166004820152602481018290526044810183905260640162000098565b6001600160a01b03841660009081526020819052604090209082900390555b6001600160a01b038216620001745760028054829003905562000193565b6001600160a01b03821660009081526020819052604090208054820190555b816001600160a01b0316836001600160a01b03167fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef83604051620001d991815260200190565b60405180910390a3505050565b634e487b7160e01b600052604160045260246000fd5b600082601f8301126200020e57600080fd5b81516001600160401b03808211156200022b576200022b620001e6565b604051601f8301601f19908116603f01168101908282118183101715620002565762000256620001e6565b816040528381526020925086838588010111156200027357600080fd5b600091505b8382101562000297578582018301518183018401529082019062000278565b600093810190920192909252949350505050565b600080600060608486031215620002c157600080fd5b83516001600160401b0380821115620002d957600080fd5b620002e787838801620001fc565b94506020860151915080821115620002fe57600080fd5b506200030d86828701620001fc565b925050604084015190509250925092565b600181811c908216806200033357607f821691505b6020821081036200035457634e487b7160e01b600052602260045260246000fd5b50919050565b601f821115620003a857600081815260208120601f850160051c81016020861015620003835750805b601f850160051c820191505b81811015620003a4578281556001016200038f565b5050505b505050565b81516001600160401b03811115620003c957620003c9620001e6565b620003e181620003da84546200031e565b846200035a565b602080601f831160018114620004195760008415620004005750858301515b600019600386901b1c1916600185901b178555620003a4565b600085815260208120601f198616915b828110156200044a5788860151825594840194600190910190840162000429565b5085821015620004695787850151600019600388901b60f8161c191681555b5050505050600190811b01905550565b808201808211156200049b57634e487b7160e01b600052601160045260246000fd5b92915050565b61072080620004b16000396000f3fe608060405234801561001057600080fd5b50600436106100935760003560e01c8063313ce56711610066578063313ce567146100fe57806370a082311461010d57806395d89b4114610136578063a9059cbb1461013e578063dd62ed3e1461015157600080fd5b806306fdde0314610098578063095ea7b3146100b657806318160ddd146100d957806323b872dd146100eb575b600080fd5b6100a061018a565b6040516100ad919061056a565b60405180910390f35b6100c96100c43660046105d4565b61021c565b60405190151581526020016100ad565b6002545b6040519081526020016100ad565b6100c96100f93660046105fe565b610236565b604051601281526020016100ad565b6100dd61011b36600461063a565b6001600160a01b031660009081526020819052604090205490565b6100a061025a565b6100c961014c3660046105d4565b610269565b6100dd61015f36600461065c565b6001600160a01b03918216600090815260016020908152604080832093909416825291909152205490565b6060600380546101999061068f565b80601f01602080910402602001604051908101604052809291908181526020018280546101c59061068f565b80156102125780601f106101e757610100808354040283529160200191610212565b820191906000526020600020905b8154815290600101906020018083116101f557829003601f168201915b5050505050905090565b60003361022a818585610277565b60019150505b92915050565b600033610244858285610289565b61024f85858561030c565b506001949350505050565b6060600480546101999061068f565b60003361022a81858561030c565b610284838383600161036b565b505050565b6001600160a01b03838116600090815260016020908152604080832093861683529290522054600019811461030657818110156102f757604051637dc7a0d960e11b81526001600160a01b038416600482015260248101829052604481018390526064015b60405180910390fd5b6103068484848403600061036b565b50505050565b6001600160a01b03831661033657604051634b637e8f60e11b8152600060048201526024016102ee565b6001600160a01b0382166103605760405163ec442f0560e01b8152600060048201526024016102ee565b610284838383610440565b6001600160a01b0384166103955760405163e602df0560e01b8152600060048201526024016102ee565b6001600160a01b0383166103bf57604051634a1406b160e11b8152600060048201526024016102ee565b6001600160a01b038085166000908152600160209081526040808320938716835292905220829055801561030657826001600160a01b0316846001600160a01b03167f8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b9258460405161043291815260200190565b60405180910390a350505050565b6001600160a01b03831661046b57806002600082825461046091906106c9565b909155506104dd9050565b6001600160a01b038316600090815260208190526040902054818110156104be5760405163391434e360e21b81526001600160a01b038516600482015260248101829052604481018390526064016102ee565b6001600160a01b03841660009081526020819052604090209082900390555b6001600160a01b0382166104f957600280548290039055610518565b6001600160a01b03821660009081526020819052604090208054820190555b816001600160a01b0316836001600160a01b03167fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef8360405161055d91815260200190565b60405180910390a3505050565b600060208083528351808285015260005b818110156105975785810183015185820160400152820161057b565b506000604082860101526040601f19601f8301168501019250505092915050565b80356001600160a01b03811681146105cf57600080fd5b919050565b600080604083850312156105e757600080fd5b6105f0836105b8565b946020939093013593505050565b60008060006060848603121561061357600080fd5b61061c846105b8565b925061062a602085016105b8565b9150604084013590509250925092565b60006020828403121561064c57600080fd5b610655826105b8565b9392505050565b6000806040838503121561066f57600080fd5b610678836105b8565b9150610686602084016105b8565b90509250929050565b600181811c908216806106a357607f821691505b6020821081036106c357634e487b7160e01b600052602260045260246000fd5b50919050565b8082018082111561023057634e487b7160e01b600052601160045260246000fdfea2646970667358221220896fb62c66c7bd9ba9d9afd00a9bc2bc88002589e57b3dfbd337afb29d9f4ccc64736f6c63430008140033";
       const CONTRACT_SOURCE = "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport \"@openzeppelin/contracts/token/ERC20/ERC20.sol\";\n\n/**\n * SimpleToken\n *\n * 固定总量 BEP-20 代币：\n * - 部署时一次性把全部初始供应量铸造给部署钱包\n * - 没有 owner，没有增发、暂停、黑白名单、税收或转账限制\n * - 合约部署后规则不可修改\n *\n * 小数位固定为 18 位。页面传入的 initialSupply 是已经按 18 位\n * 小数换算后的最小单位数量（例如 1,000,000 枚 = 1000000 * 10^18）。\n */\ncontract SimpleToken is ERC20 {\n    constructor(\n        string memory name_,\n        string memory symbol_,\n        uint256 initialSupply\n    ) ERC20(name_, symbol_) {\n        _mint(msg.sender, initialSupply);\n    }\n}\n";
 
-      const BSC_CHAIN_ID = 56n;
-      const BSC_CHAIN_HEX = '0x38';
-      const BSC_PARAMS = {
-        chainId: BSC_CHAIN_HEX,
-        chainName: 'BNB Smart Chain',
-        nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
-        rpcUrls: ['https://bsc-dataseed.binance.org/'],
-        blockExplorerUrls: ['https://bscscan.com/']
+      const CHAINS = {
+        56: {
+          id: 56,
+          hex: '0x38',
+          key: 'bsc',
+          label: 'BSC',
+          name: 'BNB Smart Chain',
+          nativeSymbol: 'BNB',
+          nativeName: 'BNB',
+          rpcUrls: [
+            'https://bsc-dataseed.bnbchain.org/',
+            'https://bsc-mainnet.public.blastapi.io',
+            'https://bsc.publicnode.com',
+            'https://bsc-dataseed1.defibit.io/',
+            'https://bsc-dataseed.binance.org/'
+          ],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://bscscan.com',
+          walletParams: {
+            chainId: '0x38',
+            chainName: 'BNB Smart Chain',
+            nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+            rpcUrls: ['https://bsc-dataseed.binance.org/'],
+            blockExplorerUrls: ['https://bscscan.com/']
+          }
+        },
+        1: {
+          id: 1,
+          hex: '0x1',
+          key: 'ethereum',
+          label: 'Ethereum',
+          name: 'Ethereum',
+          nativeSymbol: 'ETH',
+          nativeName: 'Ether',
+          rpcUrls: [
+            'https://ethereum-rpc.publicnode.com',
+            'https://eth.llamarpc.com',
+            'https://cloudflare-eth.com',
+            'https://rpc.ankr.com/eth'
+          ],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://etherscan.io',
+          walletParams: {
+            chainId: '0x1',
+            chainName: 'Ethereum',
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+            rpcUrls: ['https://ethereum-rpc.publicnode.com'],
+            blockExplorerUrls: ['https://etherscan.io/']
+          }
+        }
       };
-      const RPC_URLS = [
-        'https://bsc-dataseed.bnbchain.org/',
-        'https://bsc-mainnet.public.blastapi.io',
-        'https://bsc.publicnode.com',
-        'https://bsc-dataseed1.defibit.io/',
-        'https://bsc-dataseed.binance.org/'
-      ];
-      const MULTICALL3_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11';
+      const CHAIN_LIST = [CHAINS[56], CHAINS[1]];
+      const BSC_CHAIN_ID = 56n;
+      const BSC_CHAIN_HEX = CHAINS[56].hex;
+      const BSC_PARAMS = CHAINS[56].walletParams;
+      const RPC_URLS = CHAINS[56].rpcUrls;
+      const MULTICALL3_ADDRESS = CHAINS[56].multicall;
       const WBNB_ADDRESS = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
       const USDT_BSC_ADDRESS = '0x55d398326f99059fF775485246999027B3197955';
+      const R8_BSC_ADDRESS = '0xfCEdAFF614980fA45c2Be39d3E2cF9FD8FA23DEA';
+      const VBT_BSC_ADDRESS = '0xa40dEA9da281A39a96b650beFE4d21766D309261';
+      const WETH_ADDRESS = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
+      const USDT_ETH_ADDRESS = '0xdAC17F958D2ee523a2206206994597C13D831ec7';
+      const USDC_ETH_ADDRESS = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+      const WBTC_ETH_ADDRESS = '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599';
+      const PLUME_ETH_ADDRESS = '0x4C1746A800D224393fE2470C70A35717eD4eA5F1';
       const PANCAKE_V2_WBNB_USDT_PAIR = '0x16b9a82891338f9bA80E2D6970FddA79D1eb0daE';
+      const UNISWAP_V2_WETH_USDC_PAIR = '0xB4e16d0168e52d35CaCD2c6185b44281Ec28C9Dc';
+      const UNISWAP_V2_WBTC_USDC_PAIR = '0x004375Dff511095CC5A197A54140a24eFEF3A416';
+      const PANCAKE_V2_VBT_USDT_PAIR = '0xD913af31a0c9666835be31C6024ACe4e3D83a99a';
       const PANCAKE_V2_PAIR_ABI = [
         'function token0() view returns (address)',
         'function token1() view returns (address)',
@@ -1009,17 +1068,23 @@
       const WALLET_BOOK_IMPORT_PREFIX = 'bep20Deployer.walletBookImported.v1.';
       const WALLET_BOOK_OWNER_KEY = 'bep20Deployer.walletBookOwner.v1';
       const TOKEN_CACHE_KEY = 'bep20Deployer.tokenCache.v1';
-      const DEFAULT_TOKEN_SEED_KEY = 'bep20Deployer.defaultTokensSeeded.v1';
+      const DEFAULT_TOKEN_SEED_KEY = 'bep20Deployer.defaultTokensSeeded.v4';
       const MAX_BOUND = 40;
       const MAX_WALLETS = 20;
-      const DEFAULT_BSC_TOKENS = [
-        {
-          address: USDT_BSC_ADDRESS,
-          name: 'Tether USD',
-          symbol: 'USDT',
-          decimals: 18
-        }
+      const DEFAULT_TOKENS = [
+        { chainId: 56, address: USDT_BSC_ADDRESS, name: 'Tether USD', symbol: 'USDT', decimals: 18 },
+        { chainId: 56, address: R8_BSC_ADDRESS, name: 'R8', symbol: 'R8', decimals: 18 },
+        { chainId: 56, address: VBT_BSC_ADDRESS, name: 'Vebit Token', symbol: 'VBT', decimals: 18 },
+        { chainId: 1, address: USDT_ETH_ADDRESS, name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 1, address: USDC_ETH_ADDRESS, name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 1, address: PLUME_ETH_ADDRESS, name: 'Plume', symbol: 'PLUME', decimals: 18 },
+        { chainId: 1, address: WBTC_ETH_ADDRESS, name: 'Wrapped BTC', symbol: 'WBTC', decimals: 8 }
       ];
+      const STABLE_TOKEN_KEYS = new Set([
+        '56:' + USDT_BSC_ADDRESS.toLowerCase(),
+        '1:' + USDT_ETH_ADDRESS.toLowerCase(),
+        '1:' + USDC_ETH_ADDRESS.toLowerCase()
+      ]);
       // Reown Project ID 是公开标识，不是私钥。留空时，页面会提示在本地配置。
       const WALLETCONNECT_PROJECT_ID = 'c4c30b5550bcb22e38679aae6cfed61f';
       const WALLETCONNECT_STORAGE_KEY = 'bep20Deployer.walletconnectProjectId.v1';
@@ -1034,15 +1099,14 @@
         account: '',
         walletType: null,
         chainId: null,
-        bnbBalance: '',
         walletDetailsOpen: false,
         bound: [],
         wallets: [],
         tokenData: new Map(),
         walletBalances: new Map(),
-        walletBnb: new Map(),
+        walletNative: new Map(),
         tokenPrices: new Map(),
-        bnbUsd: null,
+        nativePrices: new Map(),
         priceUpdatedAt: null,
         priceError: '',
         priceSource: 'DexScreener',
@@ -1058,7 +1122,7 @@
         pendingWalletRefresh: false
       };
 
-      let readProvider = new ethers.JsonRpcProvider(RPC_URLS[0], Number(BSC_CHAIN_ID), { staticNetwork: true });
+      const readProviders = new Map();
       let toastTimer = null;
       let walletConnectProvider = null;
       let walletConnectScriptPromise = null;
@@ -1076,6 +1140,64 @@
         return address.slice(0, 6) + '…' + address.slice(-4);
       }
 
+      function getChain(chainId) {
+        return CHAINS[Number(chainId)] || null;
+      }
+
+      function normalizeChainId(value) {
+        const chainId = Number(value);
+        return CHAINS[chainId] ? chainId : 56;
+      }
+
+      function tokenKey(chainId, address) {
+        return normalizeChainId(chainId) + ':' + String(address || '').toLowerCase();
+      }
+
+      function tokenRefKey(token) {
+        return token && token.chainId != null && token.address
+          ? tokenKey(token.chainId, token.address)
+          : '';
+      }
+
+      function normalizeTokenRef(item) {
+        if (typeof item === 'string') {
+          if (!ethers.isAddress(item)) return null;
+          return { chainId: 56, address: ethers.getAddress(item) };
+        }
+        if (!item || typeof item !== 'object' || !ethers.isAddress(item.address)) return null;
+        return { chainId: normalizeChainId(item.chainId), address: ethers.getAddress(item.address) };
+      }
+
+      function normalizeTokens(raw) {
+        if (!Array.isArray(raw)) return [];
+        const seen = new Set();
+        const result = [];
+        for (const item of raw) {
+          const token = normalizeTokenRef(item);
+          if (!token) continue;
+          const key = tokenRefKey(token);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          result.push(token);
+          if (result.length >= MAX_BOUND) break;
+        }
+        return result;
+      }
+
+      function nativeKey(walletAddress, chainId) {
+        return String(walletAddress || '').toLowerCase() + ':' + Number(chainId);
+      }
+
+      function nativeBalanceText(walletAddress, chainId) {
+        const value = state.walletNative.get(nativeKey(walletAddress, chainId));
+        return value == null ? '' : value;
+      }
+
+      function nativePrice(chainId) {
+        const value = state.nativePrices.get(Number(chainId));
+        return value != null && Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
+      }
+
       function formatBnbText(value) {
         const number = Number(value);
         if (!Number.isFinite(number)) return '—';
@@ -1087,10 +1209,12 @@
         try {
           const raw = ethers.formatUnits(value, decimals == null ? 18 : decimals);
           const limit = maxFraction == null ? 6 : maxFraction;
-          if (!raw.includes('.')) return raw;
           const parts = raw.split('.');
-          const fraction = parts[1].slice(0, limit).replace(/0+$/, '');
-          return fraction ? parts[0] + '.' + fraction : parts[0];
+          const integer = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+          if (!limit) return integer;
+          const fraction = (parts[1] || '').slice(0, limit).padEnd(limit, '0');
+          if (Number(raw) > 0 && Number(raw) < Math.pow(10, -limit)) return '<0.' + '0'.repeat(limit - 1) + '1';
+          return integer + '.' + fraction;
         } catch (error) {
           return '—';
         }
@@ -1144,6 +1268,7 @@
         const walletTip = $('#wallet-tip');
         const walletDetails = $('#wallet-details');
         const walletDetailBnb = $('#wallet-detail-bnb');
+        const walletDetailEth = $('#wallet-detail-eth');
         if (state.account) {
           if (statusEl) {
             statusEl.textContent = '已连接';
@@ -1158,9 +1283,12 @@
           connectBtn.classList.add('btn-ghost');
           if (walletDetails) walletDetails.classList.toggle('hidden', !state.walletDetailsOpen);
           if (walletDetailBnb) {
-            walletDetailBnb.textContent = state.bnbBalance
-              ? formatBnbText(state.bnbBalance) + ' BNB'
-              : '—';
+            const bnb = nativeBalanceText(state.account, 56);
+            walletDetailBnb.textContent = bnb ? formatBnbText(bnb) + ' BNB' : '—';
+          }
+          if (walletDetailEth) {
+            const eth = nativeBalanceText(state.account, 1);
+            walletDetailEth.textContent = eth ? formatBnbText(eth) + ' ETH' : '—';
           }
           if (walletConnectBtn) walletConnectBtn.classList.add('hidden');
           if (walletConnectSettings) walletConnectSettings.classList.add('hidden');
@@ -1244,6 +1372,38 @@
         await waitForChain(BSC_CHAIN_HEX);
       }
 
+      async function ensureBscForDeploy() {
+        if (state.chainId === 56) return;
+        const eip1193 = state.walletType === 'walletconnect' ? walletConnectProvider : window.ethereum;
+        if (!eip1193) throw new Error('未检测到钱包');
+        try {
+          await eip1193.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: BSC_CHAIN_HEX }]
+          });
+        } catch (error) {
+          if (error && (error.code === 4902 || error.code === -32603)) {
+            await eip1193.request({
+              method: 'wallet_addEthereumChain',
+              params: [BSC_PARAMS]
+            });
+          } else {
+            throw error;
+          }
+        }
+        for (let i = 0; i < 20; i += 1) {
+          const chainId = await eip1193.request({ method: 'eth_chainId' });
+          if (String(chainId).toLowerCase() === BSC_CHAIN_HEX) {
+            state.chainId = 56;
+            state.provider = new ethers.BrowserProvider(eip1193);
+            state.signer = await state.provider.getSigner(state.account);
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        throw new Error('请先在钱包中切换到 BNB Smart Chain 主网');
+      }
+
       async function connectWallet(options) {
         const silent = Boolean(options && options.silent);
         if (typeof window.ethereum === 'undefined') {
@@ -1259,19 +1419,7 @@
           } else {
             await provider.send('eth_requestAccounts', []);
           }
-          let network = await provider.getNetwork();
-          if (network.chainId !== BSC_CHAIN_ID) {
-            if (silent) {
-              setStatus($('#deploy-status'), 'error', '网络不正确', '请切换到 BNB Smart Chain 主网（ChainID 56）后再操作。');
-              return false;
-            }
-            await switchToBsc();
-            provider = new ethers.BrowserProvider(window.ethereum);
-            network = await provider.getNetwork();
-          }
-          if (network.chainId !== BSC_CHAIN_ID) {
-            throw new Error('请切换到 BNB Smart Chain 主网（ChainID 56）');
-          }
+          const network = await provider.getNetwork();
           const signer = await provider.getSigner();
           const account = await signer.getAddress();
           state.provider = provider;
@@ -1279,7 +1427,6 @@
           state.account = account;
           state.walletType = 'injected';
           state.chainId = Number(network.chainId);
-          state.bnbBalance = await getBnbBalance(provider, account);
           setWalletUI();
           await refreshAllTokens();
           if (!silent) showToast('钱包已连接');
@@ -1383,7 +1530,6 @@
         state.account = '';
         state.walletType = null;
         state.chainId = null;
-        state.bnbBalance = '';
         setWalletUI();
         renderTokens();
         if (message) showToast(message);
@@ -1392,17 +1538,7 @@
       async function applyWalletConnectAccount(account) {
         if (!walletConnectProvider) return;
         const provider = new ethers.BrowserProvider(walletConnectProvider);
-        let network = await provider.getNetwork();
-        if (network.chainId !== BSC_CHAIN_ID) {
-          await walletConnectProvider.request({
-            method: 'wallet_switchEthereumChain',
-            params: [{ chainId: BSC_CHAIN_HEX }]
-          });
-          network = await provider.getNetwork();
-        }
-        if (network.chainId !== BSC_CHAIN_ID) {
-          throw new Error('请切换到 BNB Smart Chain 主网（ChainID 56）');
-        }
+        const network = await provider.getNetwork();
         const normalized = ethers.getAddress(account);
         const signer = await provider.getSigner(normalized);
         state.provider = provider;
@@ -1410,7 +1546,6 @@
         state.account = normalized;
         state.walletType = 'walletconnect';
         state.chainId = Number(network.chainId);
-        state.bnbBalance = await getBnbBalance(provider, normalized);
         setWalletUI();
         await refreshAllTokens();
       }
@@ -1439,12 +1574,12 @@
         if (!EthereumProvider) throw new Error('WalletConnect 运行库加载失败');
         return EthereumProvider.init({
           projectId: getWalletConnectProjectId(),
-          chains: [56],
-          optionalChains: [56],
+          chains: [1, 56],
+          optionalChains: [1, 56],
           showQrModal: Boolean(showQrModal),
           metadata: {
-            name: 'BEP-20 代币工具',
-            description: '在 BNB Smart Chain 部署固定总量 BEP-20 代币并查询余额',
+            name: '脉动多链钱包',
+            description: '查询 BSC 与 Ethereum 钱包资产',
             url: location.origin + '/dapp/index.html',
             icons: []
           }
@@ -1464,11 +1599,7 @@
           }
         });
         provider.on('chainChanged', async (chainId) => {
-          if (String(chainId).toLowerCase() !== BSC_CHAIN_HEX) {
-            state.chainId = Number(chainId);
-            setStatus($('#deploy-status'), 'error', '网络不正确', '请切换到 BNB Smart Chain 主网（ChainID 56）后再操作。');
-            return;
-          }
+          state.chainId = Number(chainId);
           try {
             const accounts = await provider.request({ method: 'eth_accounts' });
             if (accounts && accounts.length) await applyWalletConnectAccount(accounts[0]);
@@ -1596,6 +1727,7 @@
           await connectWalletConnect();
           if (!state.signer) return;
         }
+        await ensureBscForDeploy();
         state.deploying = true;
         setWalletUI();
         setStatus($('#deploy-status'), 'pending', '等待钱包确认', '请在钱包中确认部署交易，并留意 Gas 费用。');
@@ -1641,12 +1773,19 @@
         result.classList.remove('hidden');
       }
 
-      function getReadProvider() {
-        return readProvider;
+      function getReadProvider(chainId) {
+        const chain = getChain(chainId);
+        if (!chain) throw new Error('不支持的网络');
+        if (!readProviders.has(chain.id)) {
+          readProviders.set(chain.id, new ethers.JsonRpcProvider(chain.rpcUrls[0], chain.id, { staticNetwork: true }));
+        }
+        return readProviders.get(chain.id);
       }
 
-      async function readTokenInfo(address) {
-        const provider = getReadProvider();
+      async function readTokenInfo(chainId, address) {
+        const chain = getChain(chainId);
+        if (!chain) throw new Error('不支持的网络');
+        const provider = getReadProvider(chain.id);
         const contract = new ethers.Contract(address, CONTRACT_ABI, provider);
         const [code, name, symbol, decimalsValue, totalSupplyValue] = await Promise.all([
           provider.getCode(address),
@@ -1659,6 +1798,7 @@
         let decimals = Number(decimalsValue);
         if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) decimals = 18;
         return {
+          chainId: chain.id,
           address: ethers.getAddress(address),
           name: String(name || '未知代币'),
           symbol: String(symbol || 'TOKEN'),
@@ -1667,10 +1807,12 @@
         };
       }
 
-      async function readTokenInfoBatch(addresses) {
+      async function readTokenInfoBatch(chainId, addresses) {
         if (!addresses.length) return new Map();
-        const provider = getReadProvider();
-        const multicall = new ethers.Contract(MULTICALL3_ADDRESS, MULTICALL3_ABI, provider);
+        const chain = getChain(chainId);
+        if (!chain) throw new Error('不支持的网络');
+        const provider = getReadProvider(chain.id);
+        const multicall = new ethers.Contract(chain.multicall, MULTICALL3_ABI, provider);
         const erc20 = new ethers.Interface(CONTRACT_ABI);
         const calls = [];
         for (const address of addresses) {
@@ -1701,6 +1843,7 @@
           try { if (results[offset + 2].success) name = String(coder.decode(['string'], results[offset + 2].returnData)[0] || '未知代币'); } catch (error) { /* optional */ }
           try { if (results[offset + 3].success) totalSupply = coder.decode(['uint256'], results[offset + 3].returnData)[0]; } catch (error) { /* optional */ }
           map.set(address, {
+            chainId: chain.id,
             address: ethers.getAddress(address),
             name: name,
             symbol: symbol,
@@ -1711,35 +1854,36 @@
         return map;
       }
 
-      async function readBalance(address, owner, decimals) {
+      async function readBalance(chainId, address, owner) {
         if (!owner) return null;
-        const contract = new ethers.Contract(address, CONTRACT_ABI, getReadProvider());
+        const contract = new ethers.Contract(address, CONTRACT_ABI, getReadProvider(chainId));
         return await contract.balanceOf(owner);
       }
 
-      async function readWalletBalancesBatch(wallets) {
+      async function readChainWalletBalancesBatch(chain, wallets) {
         if (!wallets.length) return;
-        const provider = getReadProvider();
-        const multicall = new ethers.Contract(MULTICALL3_ADDRESS, MULTICALL3_ABI, provider);
+        const provider = getReadProvider(chain.id);
+        const multicall = new ethers.Contract(chain.multicall, MULTICALL3_ABI, provider);
         const erc20 = new ethers.Interface(CONTRACT_ABI);
+        const tokens = state.bound.filter(function (token) { return token.chainId === chain.id; });
         const calls = [];
         const meta = [];
         for (const wallet of wallets) {
           calls.push({
-            target: MULTICALL3_ADDRESS,
+            target: chain.multicall,
             allowFailure: true,
             callData: multicall.interface.encodeFunctionData('getEthBalance', [wallet.address])
           });
-          meta.push({ type: 'bnb', wallet: wallet.address });
-          for (const token of state.bound) {
-            const info = state.tokenData.get(token);
+          meta.push({ type: 'native', chainId: chain.id, wallet: wallet.address });
+          for (const token of tokens) {
+            const info = state.tokenData.get(tokenRefKey(token));
             if (!info) continue;
             calls.push({
-              target: token,
+              target: token.address,
               allowFailure: true,
               callData: erc20.encodeFunctionData('balanceOf', [wallet.address])
             });
-            meta.push({ type: 'token', wallet: wallet.address, token: token, decimals: info.decimals });
+            meta.push({ type: 'token', chainId: chain.id, wallet: wallet.address, tokenKey: tokenRefKey(token), decimals: info.decimals });
           }
         }
         if (!calls.length) return;
@@ -1749,63 +1893,71 @@
           const item = meta[index];
           if (!item) return;
           if (!result || !result.success) {
-            if (item.type === 'bnb') state.walletBnb.delete(item.wallet);
-            else state.walletBalances.delete(balanceKey(item.wallet, item.token));
+            if (item.type === 'native') state.walletNative.delete(nativeKey(item.wallet, item.chainId));
+            else state.walletBalances.delete(balanceKey(item.wallet, item.tokenKey));
             return;
           }
           try {
             const value = coder.decode(['uint256'], result.returnData)[0];
-            if (item.type === 'bnb') state.walletBnb.set(item.wallet, ethers.formatEther(value));
-            else state.walletBalances.set(balanceKey(item.wallet, item.token), value);
+            if (item.type === 'native') state.walletNative.set(nativeKey(item.wallet, item.chainId), ethers.formatEther(value));
+            else state.walletBalances.set(balanceKey(item.wallet, item.tokenKey), value);
           } catch (error) {
-            if (item.type === 'bnb') state.walletBnb.delete(item.wallet);
-            else state.walletBalances.delete(balanceKey(item.wallet, item.token));
+            if (item.type === 'native') state.walletNative.delete(nativeKey(item.wallet, item.chainId));
+            else state.walletBalances.delete(balanceKey(item.wallet, item.tokenKey));
           }
         });
       }
 
-      async function readWalletBalancesIndividually(wallets) {
-        await mapLimit(wallets, 4, async function (wallet) {
+      async function readChainWalletBalancesIndividually(chain, wallets) {
+        await mapLimit(wallets, 3, async function (wallet) {
           await Promise.all([
             (async function () {
               try {
-                state.walletBnb.set(wallet.address, await getBnbBalance(getReadProvider(), wallet.address));
+                const balance = await getReadProvider(chain.id).getBalance(wallet.address);
+                state.walletNative.set(nativeKey(wallet.address, chain.id), ethers.formatEther(balance));
               } catch (error) {
-                state.walletBnb.delete(wallet.address);
+                state.walletNative.delete(nativeKey(wallet.address, chain.id));
               }
             })(),
-            mapLimit(state.bound, 4, async function (token) {
-              const info = state.tokenData.get(token);
+            mapLimit(state.bound.filter(function (token) { return token.chainId === chain.id; }), 4, async function (token) {
+              const key = tokenRefKey(token);
+              const info = state.tokenData.get(key);
               if (!info) {
-                state.walletBalances.delete(balanceKey(wallet.address, token));
+                state.walletBalances.delete(balanceKey(wallet.address, key));
                 return;
               }
               try {
-                const balance = await readBalance(token, wallet.address, info.decimals);
-                state.walletBalances.set(balanceKey(wallet.address, token), balance);
+                const balance = await readBalance(chain.id, token.address, wallet.address);
+                state.walletBalances.set(balanceKey(wallet.address, key), balance);
               } catch (error) {
-                state.walletBalances.delete(balanceKey(wallet.address, token));
+                state.walletBalances.delete(balanceKey(wallet.address, key));
               }
             })
           ]);
         });
       }
 
+      async function readWalletBalancesBatch(wallets) {
+        if (!wallets.length) return;
+        await Promise.all(CHAIN_LIST.map(async function (chain) {
+          try {
+            await readChainWalletBalancesBatch(chain, wallets);
+          } catch (error) {
+            await readChainWalletBalancesIndividually(chain, wallets);
+          }
+        }));
+      }
+
+      async function readWalletBalancesIndividually(wallets) {
+        await Promise.all(CHAIN_LIST.map(function (chain) {
+          return readChainWalletBalancesIndividually(chain, wallets);
+        }));
+      }
+
       function loadBoundAddresses() {
         try {
           const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-          if (!Array.isArray(raw)) return [];
-          const seen = new Set();
-          const result = [];
-          for (const value of raw) {
-            if (typeof value !== 'string' || !ethers.isAddress(value)) continue;
-            const address = ethers.getAddress(value);
-            if (seen.has(address)) continue;
-            seen.add(address);
-            result.push(address);
-            if (result.length >= MAX_BOUND) break;
-          }
-          return result;
+          return normalizeTokens(raw);
         } catch (error) {
           return [];
         }
@@ -1831,41 +1983,28 @@
         return result;
       }
 
-      function normalizeTokens(raw) {
-        if (!Array.isArray(raw)) return [];
-        const seen = new Set();
-        const result = [];
-        for (const item of raw) {
-          if (!ethers.isAddress(item)) continue;
-          const address = ethers.getAddress(item);
-          const key = address.toLowerCase();
-          if (seen.has(key)) continue;
-          seen.add(key);
-          result.push(address);
-          if (result.length >= MAX_BOUND) break;
-        }
-        return result;
-      }
-
       function seedDefaultTokens() {
+        const seedKey = DEFAULT_TOKEN_SEED_KEY + '.' + (state.syncUserId ? String(state.syncUserId) : 'local');
         try {
-          if (localStorage.getItem(DEFAULT_TOKEN_SEED_KEY) === '1') return false;
+          if (localStorage.getItem(seedKey) === '1') return false;
         } catch (error) { /* ignore */ }
         let changed = false;
-        for (const token of DEFAULT_BSC_TOKENS) {
+        for (const token of DEFAULT_TOKENS) {
           let normalized;
           try {
             normalized = ethers.getAddress(token.address);
           } catch (error) {
             continue;
           }
-          if (!state.bound.some(function (item) { return item.toLowerCase() === normalized.toLowerCase(); })) {
+          const key = tokenKey(token.chainId, normalized);
+          if (!state.bound.some(function (item) { return tokenRefKey(item) === key; })) {
             if (state.bound.length >= MAX_BOUND) state.bound = state.bound.slice(-(MAX_BOUND - 1));
-            state.bound.push(normalized);
+            state.bound.push({ chainId: normalizeChainId(token.chainId), address: normalized });
             changed = true;
           }
-          if (!state.tokenData.get(normalized)) {
-            state.tokenData.set(normalized, {
+          if (!state.tokenData.get(key)) {
+            state.tokenData.set(key, {
+              chainId: normalizeChainId(token.chainId),
               address: normalized,
               name: token.name,
               symbol: token.symbol,
@@ -1877,7 +2016,7 @@
         }
         saveTokenCache();
         if (changed) persistLocalState();
-        try { localStorage.setItem(DEFAULT_TOKEN_SEED_KEY, '1'); } catch (error) { /* ignore */ }
+        try { localStorage.setItem(seedKey, '1'); } catch (error) { /* ignore */ }
         return changed;
       }
 
@@ -1908,13 +2047,23 @@
         const map = new Map();
         try {
           const raw = JSON.parse(localStorage.getItem(TOKEN_CACHE_KEY) || '{}');
-          for (const [address, info] of Object.entries(raw || {})) {
-            if (!ethers.isAddress(address) || !info || typeof info !== 'object') continue;
+          for (const [cacheKey, info] of Object.entries(raw || {})) {
+            if (!info || typeof info !== 'object') continue;
+            let chainId = normalizeChainId(info.chainId);
+            let address = cacheKey;
+            if (cacheKey.indexOf(':') > 0) {
+              const parts = cacheKey.split(':');
+              chainId = normalizeChainId(parts[0]);
+              address = parts.slice(1).join(':');
+            }
+            if (!ethers.isAddress(address)) continue;
             const normalized = ethers.getAddress(address);
+            const key = tokenKey(chainId, normalized);
             const decimals = Number(info.decimals);
             let totalSupply = 0n;
             try { totalSupply = BigInt(String(info.totalSupply || '0')); } catch (error) { totalSupply = 0n; }
-            map.set(normalized, {
+            map.set(key, {
+              chainId: chainId,
               address: normalized,
               name: String(info.name || '未知代币'),
               symbol: String(info.symbol || 'TOKEN'),
@@ -1929,9 +2078,10 @@
       function saveTokenCache() {
         try {
           const data = {};
-          for (const [address, info] of state.tokenData.entries()) {
+          for (const [key, info] of state.tokenData.entries()) {
             if (!info) continue;
-            data[address] = {
+            data[key] = {
+              chainId: info.chainId,
               name: info.name,
               symbol: info.symbol,
               decimals: info.decimals,
@@ -1943,9 +2093,9 @@
       }
 
       function pruneTokenCache() {
-        const allowed = new Set(state.bound.map(function (address) { return address.toLowerCase(); }));
-        for (const address of Array.from(state.tokenData.keys())) {
-          if (!allowed.has(address.toLowerCase())) state.tokenData.delete(address);
+        const allowed = new Set(state.bound.map(tokenRefKey));
+        for (const key of Array.from(state.tokenData.keys())) {
+          if (!allowed.has(key)) state.tokenData.delete(key);
         }
         saveTokenCache();
       }
@@ -2158,13 +2308,14 @@
         }
       }
 
-      function tokenPrice(address) {
-        const price = state.tokenPrices.get(String(address || '').toLowerCase());
+      function tokenPrice(token) {
+        const key = typeof token === 'string' ? token : tokenRefKey(token);
+        const price = state.tokenPrices.get(String(key || '').toLowerCase());
         return price && price.usd != null && Number(price.usd) > 0 ? price : null;
       }
 
-      async function readOnChainBnbUsd() {
-        const pair = new ethers.Contract(PANCAKE_V2_WBNB_USDT_PAIR, PANCAKE_V2_PAIR_ABI, getReadProvider());
+      async function readV2PairPrice(pairAddress, baseAddress, baseDecimals, quoteAddress, quoteDecimals, chainId) {
+        const pair = new ethers.Contract(pairAddress, PANCAKE_V2_PAIR_ABI, getReadProvider(chainId));
         const [token0, token1, reserves] = await Promise.all([
           pair.token0(),
           pair.token1(),
@@ -2172,77 +2323,114 @@
         ]);
         const first = String(token0).toLowerCase();
         const second = String(token1).toLowerCase();
-        const wbnb = WBNB_ADDRESS.toLowerCase();
-        const usdt = USDT_BSC_ADDRESS.toLowerCase();
-        let bnbReserve;
-        let usdtReserve;
-        if (first === wbnb && second === usdt) {
-          bnbReserve = reserves[0];
-          usdtReserve = reserves[1];
-        } else if (first === usdt && second === wbnb) {
-          bnbReserve = reserves[1];
-          usdtReserve = reserves[0];
+        const base = String(baseAddress).toLowerCase();
+        const quote = String(quoteAddress).toLowerCase();
+        let baseReserve;
+        let quoteReserve;
+        if (first === base && second === quote) {
+          baseReserve = reserves[0];
+          quoteReserve = reserves[1];
+        } else if (first === quote && second === base) {
+          baseReserve = reserves[1];
+          quoteReserve = reserves[0];
         } else {
           return null;
         }
-        const bnb = Number(ethers.formatUnits(bnbReserve, 18));
-        const usdtAmount = Number(ethers.formatUnits(usdtReserve, 18));
-        if (!Number.isFinite(bnb) || !Number.isFinite(usdtAmount) || bnb <= 0 || usdtAmount <= 0) return null;
-        const price = usdtAmount / bnb;
+        const baseAmount = Number(ethers.formatUnits(baseReserve, baseDecimals));
+        const quoteAmount = Number(ethers.formatUnits(quoteReserve, quoteDecimals));
+        if (!Number.isFinite(baseAmount) || !Number.isFinite(quoteAmount) || baseAmount <= 0 || quoteAmount <= 0) return null;
+        const price = quoteAmount / baseAmount;
         return Number.isFinite(price) && price > 0 ? price : null;
       }
 
+      async function readOnChainBnbUsd() {
+        return readV2PairPrice(PANCAKE_V2_WBNB_USDT_PAIR, WBNB_ADDRESS, 18, USDT_BSC_ADDRESS, 18, 56);
+      }
+
+      async function readOnChainEthUsd() {
+        return readV2PairPrice(UNISWAP_V2_WETH_USDC_PAIR, WETH_ADDRESS, 18, USDC_ETH_ADDRESS, 6, 1);
+      }
+
+      async function readOnChainWbtcUsd() {
+        return readV2PairPrice(UNISWAP_V2_WBTC_USDC_PAIR, WBTC_ETH_ADDRESS, 8, USDC_ETH_ADDRESS, 6, 1);
+      }
+
+      async function readOnChainVbtUsd() {
+        return readV2PairPrice(PANCAKE_V2_VBT_USDT_PAIR, VBT_BSC_ADDRESS, 18, USDT_BSC_ADDRESS, 18, 56);
+      }
+
       async function refreshPrices() {
-        try {
-          const response = await fetch('/api/dapp/token-prices?contracts=' + encodeURIComponent(state.bound.join(',')), {
-            credentials: 'same-origin',
-            cache: 'no-store'
-          });
-          if (!response.ok) throw new Error('价格读取失败');
-          const data = await response.json();
-          const next = new Map();
-          for (const [address, price] of Object.entries(data.prices || {})) {
-            if (price && price.usd != null && Number.isFinite(Number(price.usd)) && Number(price.usd) > 0) {
-              next.set(String(address).toLowerCase(), {
-                usd: Number(price.usd),
-                symbol: String(price.symbol || ''),
-                iconUrl: String(price.iconUrl || '')
-              });
-            }
-          }
-          state.tokenPrices = next;
-          const nativeUsd = Number(data.nativeUsd);
-          state.bnbUsd = data.nativeUsd != null && Number.isFinite(nativeUsd) && nativeUsd > 0 ? nativeUsd : null;
-          state.priceUpdatedAt = Date.now();
-          state.priceError = '';
-          state.priceSource = 'DexScreener';
-        } catch (error) {
-          state.tokenPrices = new Map();
-          state.bnbUsd = null;
-          state.priceError = '价格获取失败';
-          state.priceSource = '';
-        }
-        if (state.bnbUsd == null) {
+        const nextTokenPrices = new Map();
+        const nextNativePrices = new Map();
+        let serverOk = 0;
+        let serverFailed = false;
+        let usedOnChain = false;
+        await Promise.all(CHAIN_LIST.map(async function (chain) {
+          const chainTokens = state.bound.filter(function (token) { return token.chainId === chain.id; });
           try {
-            const onChainBnbUsd = await readOnChainBnbUsd();
-            if (onChainBnbUsd != null) {
-              state.bnbUsd = onChainBnbUsd;
-              state.priceSource = 'PancakeSwap';
-              state.priceError = '';
-              state.priceUpdatedAt = Date.now();
+            const response = await fetch('/api/dapp/token-prices?chain=' + encodeURIComponent(chain.key) + '&contracts=' + encodeURIComponent(chainTokens.map(function (token) { return token.address; }).join(',')), {
+              credentials: 'same-origin',
+              cache: 'no-store'
+            });
+            if (!response.ok) throw new Error('价格读取失败');
+            const data = await response.json();
+            serverOk += 1;
+            const nativeUsd = Number(data.nativeUsd);
+            if (data.nativeUsd != null && Number.isFinite(nativeUsd) && nativeUsd > 0) {
+              nextNativePrices.set(chain.id, nativeUsd);
+            }
+            for (const [address, price] of Object.entries(data.prices || {})) {
+              if (price && price.usd != null && Number.isFinite(Number(price.usd)) && Number(price.usd) > 0) {
+                nextTokenPrices.set(tokenKey(chain.id, address), {
+                  usd: Number(price.usd),
+                  symbol: String(price.symbol || ''),
+                  iconUrl: String(price.iconUrl || '')
+                });
+              }
+            }
+          } catch (error) {
+            serverFailed = true;
+          }
+        }));
+        for (const chain of CHAIN_LIST) {
+          if (nextNativePrices.has(chain.id)) continue;
+          try {
+            const onChainPrice = chain.id === 56 ? await readOnChainBnbUsd() : await readOnChainEthUsd();
+            if (onChainPrice != null) {
+              nextNativePrices.set(chain.id, onChainPrice);
+              usedOnChain = true;
             }
           } catch (error) { /* keep server error */ }
         }
-        const usdtAddress = USDT_BSC_ADDRESS.toLowerCase();
-        const hasUsdt = state.bound.some(function (item) { return item.toLowerCase() === usdtAddress; });
-        if (hasUsdt && !state.tokenPrices.has(usdtAddress)) {
-          state.tokenPrices.set(usdtAddress, { usd: 1, symbol: 'USDT', iconUrl: '' });
+        for (const token of state.bound) {
+          const key = tokenRefKey(token);
+          if (nextTokenPrices.has(key)) continue;
+          if (STABLE_TOKEN_KEYS.has(key)) {
+            nextTokenPrices.set(key, { usd: 1, symbol: token.address === USDC_ETH_ADDRESS ? 'USDC' : 'USDT', iconUrl: '' });
+            continue;
+          }
+          try {
+            let fallback = null;
+            if (key === tokenKey(1, WBTC_ETH_ADDRESS)) fallback = await readOnChainWbtcUsd();
+            else if (key === tokenKey(56, VBT_BSC_ADDRESS)) fallback = await readOnChainVbtUsd();
+            if (fallback != null) {
+              nextTokenPrices.set(key, { usd: fallback, symbol: '', iconUrl: '' });
+              usedOnChain = true;
+            }
+          } catch (error) { /* optional */ }
         }
+        state.tokenPrices = nextTokenPrices;
+        state.nativePrices = nextNativePrices;
+        state.priceUpdatedAt = Date.now();
+        state.priceError = serverFailed && !nextNativePrices.size && !nextTokenPrices.size ? '价格获取失败' : '';
+        state.priceSource = usedOnChain
+          ? (serverOk ? 'DexScreener / 链上价格' : '链上价格')
+          : (serverOk ? 'DexScreener' : '');
         renderWallets();
       }
 
-      function balanceKey(walletAddress, tokenAddress) {
-        return String(walletAddress).toLowerCase() + ':' + String(tokenAddress).toLowerCase();
+      function balanceKey(walletAddress, tokenKeyValue) {
+        return String(walletAddress).toLowerCase() + ':' + String(tokenKeyValue).toLowerCase();
       }
 
       async function mapLimit(items, limit, worker) {
@@ -2265,20 +2453,25 @@
       }
 
       async function ensureTokenInfo() {
-        const missing = state.bound.filter(function (address) { return !state.tokenData.has(address); });
+        const missing = state.bound.filter(function (token) { return !state.tokenData.has(tokenRefKey(token)); });
         if (missing.length) {
-          try {
-            const batch = await readTokenInfoBatch(missing);
-            for (const address of missing) state.tokenData.set(address, batch.get(address) || null);
-          } catch (error) {
-            await mapLimit(missing, 4, async function (address) {
-              try {
-                state.tokenData.set(address, await readTokenInfo(address));
-              } catch (innerError) {
-                state.tokenData.set(address, null);
-              }
-            });
-          }
+          await Promise.all(CHAIN_LIST.map(async function (chain) {
+            const chainTokens = missing.filter(function (token) { return token.chainId === chain.id; });
+            if (!chainTokens.length) return;
+            const addresses = chainTokens.map(function (token) { return token.address; });
+            try {
+              const batch = await readTokenInfoBatch(chain.id, addresses);
+              for (const token of chainTokens) state.tokenData.set(tokenRefKey(token), batch.get(token.address) || null);
+            } catch (error) {
+              await mapLimit(chainTokens, 3, async function (token) {
+                try {
+                  state.tokenData.set(tokenRefKey(token), await readTokenInfo(chain.id, token.address));
+                } catch (innerError) {
+                  state.tokenData.set(tokenRefKey(token), null);
+                }
+              });
+            }
+          }));
         }
         saveTokenCache();
       }
@@ -2298,9 +2491,6 @@
           } catch (error) {
             await readWalletBalancesIndividually(assetWallets);
           }
-          if (state.account && state.walletBnb.has(state.account)) {
-            state.bnbBalance = state.walletBnb.get(state.account);
-          }
         } finally {
           state.loadingWallets = false;
           state.refreshingWallets = false;
@@ -2316,28 +2506,15 @@
       }
 
       async function refreshWallet(address) {
-        const wallet = state.wallets.find(function (item) { return item.address.toLowerCase() === String(address).toLowerCase(); });
+        const wallet = getAssetWallets().find(function (item) { return item.address.toLowerCase() === String(address).toLowerCase(); });
         if (!wallet) return;
         const pricePromise = refreshPrices();
         await ensureTokenInfo();
-        await Promise.all([
-          (async function () {
-            try {
-              state.walletBnb.set(wallet.address, await getBnbBalance(getReadProvider(), wallet.address));
-            } catch (error) {
-              state.walletBnb.delete(wallet.address);
-            }
-          })(),
-          mapLimit(state.bound, 4, async function (token) {
-            const info = state.tokenData.get(token);
-            if (!info) return;
-            try {
-              state.walletBalances.set(balanceKey(wallet.address, token), await readBalance(token, wallet.address, info.decimals));
-            } catch (error) {
-              state.walletBalances.delete(balanceKey(wallet.address, token));
-            }
-          })
-        ]);
+        try {
+          await readWalletBalancesBatch([wallet]);
+        } catch (error) {
+          await readWalletBalancesIndividually([wallet]);
+        }
         await pricePromise;
         renderWallets();
         showToast('钱包余额已刷新');
@@ -2346,14 +2523,20 @@
       function walletTotal(wallet) {
         let usd = 0;
         let unpriced = 0;
-        const bnb = Number(state.walletBnb.get(wallet.address) || 0);
-        if (bnb > 0) {
-          if (state.bnbUsd == null) unpriced += 1;
-          else usd += bnb * state.bnbUsd;
+        const natives = {};
+        for (const chain of CHAIN_LIST) {
+          const value = Number(nativeBalanceText(wallet.address, chain.id) || 0);
+          natives[chain.id] = Number.isFinite(value) ? value : 0;
+          if (natives[chain.id] > 0) {
+            const price = nativePrice(chain.id);
+            if (price == null) unpriced += 1;
+            else usd += natives[chain.id] * price;
+          }
         }
         for (const token of state.bound) {
-          const info = state.tokenData.get(token);
-          const balance = state.walletBalances.get(balanceKey(wallet.address, token));
+          const key = tokenRefKey(token);
+          const info = state.tokenData.get(key);
+          const balance = state.walletBalances.get(balanceKey(wallet.address, key));
           if (!info || balance == null) continue;
           const balanceNumber = Number(ethers.formatUnits(balance, info.decimals));
           if (!Number.isFinite(balanceNumber) || balanceNumber <= 0) continue;
@@ -2364,7 +2547,7 @@
           }
           usd += balanceNumber * price.usd;
         }
-        return { usd: usd, unpriced: unpriced, bnb: bnb };
+        return { usd: usd, unpriced: unpriced, natives: natives };
       }
 
       function getAssetWallets() {
@@ -2390,15 +2573,16 @@
         return colors[hash % colors.length];
       }
 
-      function tokenLogoUrl(address) {
+      function tokenLogoUrl(chainId, address) {
         try {
-          return 'https://assets-cdn.trustwallet.com/blockchains/smartchain/assets/' + ethers.getAddress(address) + '/logo.png';
+          const folder = Number(chainId) === 1 ? 'ethereum' : 'smartchain';
+          return 'https://assets-cdn.trustwallet.com/blockchains/' + folder + '/assets/' + ethers.getAddress(address) + '/logo.png';
         } catch (error) {
           return '';
         }
       }
 
-      function assetIconHtml(address, symbol, iconUrl) {
+      function assetIconHtml(chainId, address, symbol, iconUrl) {
         const text = String(symbol || '?').trim().slice(0, 1).toUpperCase() || '?';
         const image = iconUrl
           ? '<img src="' + escapeHtml(iconUrl) + '" alt="" loading="lazy" onerror="this.remove()">'
@@ -2417,50 +2601,78 @@
         '</span>';
       }
 
-      function assetRowHtml(iconHtml, symbol, name, balance, usd) {
+      function ethIconHtml() {
+        return '<span class="asset-icon asset-icon-eth" aria-hidden="true">' +
+          '<svg viewBox="0 0 32 32" focusable="false">' +
+            '<circle cx="16" cy="16" r="16" fill="#627eea"></circle>' +
+            '<path fill="#fff" d="M16 5.2l6.8 10.7-6.8 4.1-6.8-4.1L16 5.2zm0 17.1l6.8-4.1L16 26.8l-6.8-8.6 6.8 4.1z" opacity=".92"></path>' +
+          '</svg>' +
+        '</span>';
+      }
+
+      function nativeIconHtml(chainId) {
+        return Number(chainId) === 1 ? ethIconHtml() : bnbIconHtml();
+      }
+
+      function assetRowHtml(iconHtml, symbol, name, balance, usd, chainLabel) {
         return '<div class="asset-row">' +
           iconHtml +
-          '<div class="asset-main"><div class="asset-symbol">' + escapeHtml(symbol) + '</div><div class="asset-name">' + escapeHtml(name) + '</div></div>' +
+          '<div class="asset-main"><div class="asset-symbol">' + escapeHtml(symbol) + '</div><div class="asset-name">' + escapeHtml(name) + '</div><span class="asset-chain">' + escapeHtml(chainLabel) + '</span></div>' +
           '<div class="asset-values"><div class="asset-balance">' + escapeHtml(balance) + '</div><div class="asset-usd' + (usd == null ? ' unpriced' : '') + '">' + (usd == null ? '未定价' : formatUsd(usd)) + '</div></div>' +
         '</div>';
       }
 
       function walletTokenRows(wallet) {
         const rows = [];
-        const bnbText = state.walletBnb.get(wallet.address);
-        const bnbValue = Number(bnbText || 0);
-        const bnbUsd = state.bnbUsd == null ? null : bnbValue * state.bnbUsd;
-        if (state.loadingWallets || bnbValue > 0) {
-          rows.push(assetRowHtml(
-            bnbIconHtml(),
-            'BNB',
-            'BNB Smart Chain',
-            bnbText == null || bnbText === '' ? '—' : formatBnbText(bnbText),
-            bnbUsd
-          ));
-        }
-        for (const token of state.bound) {
-          const info = state.tokenData.get(token);
-          const balance = state.walletBalances.get(balanceKey(wallet.address, token));
-          if (info === undefined) {
-            rows.push(assetRowHtml(assetIconHtml(token, '?', ''), '读取中…', shortAddress(token), '—', null));
-            continue;
+        for (const chain of CHAIN_LIST) {
+          const nativeText = nativeBalanceText(wallet.address, chain.id);
+          const nativeValue = Number(nativeText || 0);
+          const nativeUsdValue = nativePrice(chain.id);
+          if (state.loadingWallets || nativeValue > 0) {
+            rows.push(assetRowHtml(
+              nativeIconHtml(chain.id),
+              chain.nativeSymbol,
+              chain.nativeName,
+              nativeText == null || nativeText === '' ? '—' : formatBnbText(nativeText),
+              nativeUsdValue == null ? null : nativeValue * nativeUsdValue,
+              chain.label
+            ));
           }
-          if (!info) continue;
-          const balanceNumber = balance == null ? 0 : Number(ethers.formatUnits(balance, info.decimals));
-          if (balance != null && balanceNumber <= 0 && !state.loadingWallets) continue;
-          const price = tokenPrice(token);
-          const iconUrl = (price && price.iconUrl) || tokenLogoUrl(token);
-          const usdValue = balance != null && price && price.usd != null ? balanceNumber * price.usd : null;
-          rows.push(assetRowHtml(
-            assetIconHtml(token, info.symbol, iconUrl),
-            info.symbol,
-            info.name,
-            balance == null ? '—' : formatAmount(balance, info.decimals, 4),
-            usdValue
-          ));
+          for (const token of state.bound) {
+            if (token.chainId !== chain.id) continue;
+            const key = tokenRefKey(token);
+            const info = state.tokenData.get(key);
+            const balance = state.walletBalances.get(balanceKey(wallet.address, key));
+            if (info === undefined) {
+              rows.push(assetRowHtml(assetIconHtml(chain.id, token.address, '?', ''), '读取中…', shortAddress(token.address), '—', null, chain.label));
+              continue;
+            }
+            if (!info) continue;
+            const balanceNumber = balance == null ? 0 : Number(ethers.formatUnits(balance, info.decimals));
+            if (balance != null && balanceNumber <= 0 && !state.loadingWallets) continue;
+            const price = tokenPrice(token);
+            const iconUrl = (price && price.iconUrl) || tokenLogoUrl(chain.id, token.address);
+            const usdValue = balance != null && price && price.usd != null ? balanceNumber * price.usd : null;
+            rows.push(assetRowHtml(
+              assetIconHtml(chain.id, token.address, info.symbol, iconUrl),
+              info.symbol,
+              info.name,
+              balance == null ? '—' : formatAmount(balance, info.decimals, 4),
+              usdValue,
+              chain.label
+            ));
+          }
         }
         return rows.join('');
+      }
+
+      function nativeSummaryText(natives) {
+        if (state.loadingWallets) return '余额刷新中';
+        const parts = CHAIN_LIST.map(function (chain) {
+          const value = Number((natives && natives[chain.id]) || 0);
+          return value > 0 ? chain.nativeSymbol + ' ' + formatBnbText(value) : '';
+        }).filter(Boolean);
+        return parts.length ? parts.join(' · ') : 'BNB 0.0000 · ETH 0.0000';
       }
 
       function renderWalletSummary(wallets) {
@@ -2487,18 +2699,17 @@
           summary.innerHTML = '';
           return;
         }
-        let totalBnb = 0;
+        const totalNatives = {};
         let totalUsd = 0;
         let unpriced = 0;
         for (const wallet of assetWallets) {
           const total = walletTotal(wallet);
-          totalBnb += total.bnb;
+          for (const chain of CHAIN_LIST) totalNatives[chain.id] = (totalNatives[chain.id] || 0) + (total.natives[chain.id] || 0);
           totalUsd += total.usd;
           unpriced += total.unpriced;
         }
-        const hasAnyPrice = state.bnbUsd != null || state.tokenPrices.size > 0;
+        const hasAnyPrice = state.nativePrices.size > 0 || state.tokenPrices.size > 0;
         const totalText = state.loadingWallets ? '刷新中…' : (hasAnyPrice ? formatUsd(totalUsd) : '—');
-        const bnbText = state.loadingWallets ? '刷新中' : totalBnb.toFixed(4);
         const priceNote = state.loadingWallets
           ? '正在刷新余额和价格…'
           : (state.priceError
@@ -2508,9 +2719,9 @@
         const noteText = [priceNote, updatedText].filter(Boolean).join(' · ');
         summary.innerHTML =
           '<div class="asset-summary">' +
-            '<div class="asset-summary-label"><span>总资产估值</span><span>BSC</span></div>' +
+            '<div class="asset-summary-label"><span>总资产估值</span><span>BSC · Ethereum</span></div>' +
             '<div class="asset-summary-value">' + escapeHtml(totalText) + '</div>' +
-            '<div class="asset-summary-sub">BNB ' + escapeHtml(bnbText) + ' · ' + escapeHtml(noteText) + '</div>' +
+            '<div class="asset-summary-sub">' + escapeHtml(nativeSummaryText(totalNatives)) + ' · ' + escapeHtml(noteText) + '</div>' +
           '</div>';
       }
 
@@ -2518,28 +2729,28 @@
         const rows = walletTokenRows(wallet);
         if (!rows) return '';
         const total = walletTotal(wallet);
-        const bnbText = state.walletBnb.get(wallet.address);
-        const totalText = state.loadingWallets ? '刷新中' : (state.bnbUsd == null && state.tokenPrices.size === 0 ? '—' : formatUsd(total.usd));
+        const totalText = state.loadingWallets ? '刷新中' : (state.nativePrices.size === 0 && state.tokenPrices.size === 0 ? '—' : formatUsd(total.usd));
         const label = wallet.current ? '当前钱包' : (wallet.label || '观察地址');
         const badge = wallet.current ? '<span class="asset-current-badge">当前</span>' : '';
         return '<article class="asset-group" data-wallet="' + escapeHtml(wallet.address) + '">' +
           '<div class="asset-group-head">' +
             '<div>' +
-              '<div class="asset-group-title"><strong>' + escapeHtml(label) + '</strong>' + badge + '<span class="chain-tag">BSC</span></div>' +
+              '<div class="asset-group-title"><strong>' + escapeHtml(label) + '</strong>' + badge + '</div>' +
               '<button type="button" class="asset-group-address js-address" data-address="' + escapeHtml(wallet.address) + '">' + escapeHtml(shortAddress(wallet.address)) + '</button>' +
             '</div>' +
-            '<div class="asset-group-total"><strong>' + escapeHtml(totalText) + '</strong><span>' + escapeHtml(bnbText == null || bnbText === '' ? 'BNB —' : formatBnbText(bnbText) + ' BNB') + '</span></div>' +
+            '<div class="asset-group-total"><strong>' + escapeHtml(totalText) + '</strong><span>' + escapeHtml(nativeSummaryText(total.natives)) + '</span></div>' +
           '</div>' +
           '<div class="asset-rows">' + rows + '</div>' +
         '</article>';
       }
 
+
       function renderEmptyState() {
         const title = $('#empty-wallets-title');
         const desc = $('#empty-wallets-desc');
-        if (title) title.textContent = state.account ? '这个钱包在 BSC 上还没有代币' : '还没有可查看的资产';
+        if (title) title.textContent = state.account ? '这个钱包在 BSC 和 Ethereum 上还没有代币' : '还没有可查看的资产';
         if (desc) desc.textContent = state.account
-          ? '已连接的钱包没有 BNB 或已绑定代币余额。'
+          ? '已连接的钱包没有 BNB、ETH 或已绑定代币余额。'
           : '连接钱包，或添加一个观察地址。';
       }
 
@@ -2582,6 +2793,7 @@
               '<div class="wallet-address-line"><button type="button" class="mono address-book-short js-address" data-address="' + escapeHtml(wallet.address) + '">' + escapeHtml(shortAddress(wallet.address)) + '</button>' +
                 '<button type="button" class="mini-link" data-action="copy-wallet" data-wallet="' + escapeHtml(wallet.address) + '">复制地址</button>' +
                 '<a href="https://bscscan.com/address/' + encodeURIComponent(wallet.address) + '" target="_blank" rel="noopener noreferrer">BscScan</a>' +
+                '<a href="https://etherscan.io/address/' + encodeURIComponent(wallet.address) + '" target="_blank" rel="noopener noreferrer">Etherscan</a>' +
               '</div>' +
             '</div>' +
             '<button type="button" class="mini-btn danger" data-action="remove-wallet" data-wallet="' + escapeHtml(wallet.address) + '">移除</button>' +
@@ -2599,16 +2811,18 @@
           return;
         }
         empty.classList.add('hidden');
-        list.innerHTML = state.bound.map(function (address) {
-          const info = state.tokenData.get(address);
+        list.innerHTML = state.bound.map(function (token) {
+          const key = tokenRefKey(token);
+          const chain = getChain(token.chainId);
+          const info = state.tokenData.get(key);
           const symbol = info ? info.symbol : '代币';
-          const name = info ? info.name : shortAddress(address);
-          return '<div class="bound-token-item" data-token="' + escapeHtml(address) + '">' +
+          const name = info ? info.name : shortAddress(token.address);
+          return '<div class="bound-token-item" data-token="' + escapeHtml(key) + '">' +
             '<div class="bound-token-main">' +
-              '<div class="bound-token-title"><strong>' + escapeHtml(symbol) + '</strong><span>' + escapeHtml(name) + '</span></div>' +
-              '<div class="bound-token-address mono">' + escapeHtml(shortAddress(address)) + '</div>' +
+              '<div class="bound-token-title"><strong>' + escapeHtml(symbol) + '</strong><span>' + escapeHtml(name) + '</span><span class="chain-tag">' + escapeHtml(chain ? chain.label : 'BSC') + '</span></div>' +
+              '<div class="bound-token-address mono">' + escapeHtml(shortAddress(token.address)) + '</div>' +
             '</div>' +
-            '<button type="button" class="mini-btn danger" data-action="remove-token" data-token="' + escapeHtml(address) + '">移除</button>' +
+            '<button type="button" class="mini-btn danger" data-action="remove-token" data-token="' + escapeHtml(key) + '">移除</button>' +
           '</div>';
         }).join('');
       }
@@ -2649,7 +2863,7 @@
       function removeWallet(address) {
         const key = String(address).toLowerCase();
         state.wallets = state.wallets.filter(function (wallet) { return wallet.address.toLowerCase() !== key; });
-        state.walletBnb.delete(address);
+        for (const chain of CHAIN_LIST) state.walletNative.delete(nativeKey(address, chain.id));
         for (const balanceKeyValue of Array.from(state.walletBalances.keys())) {
           if (balanceKeyValue.indexOf(key + ':') === 0) state.walletBalances.delete(balanceKeyValue);
         }
@@ -2658,12 +2872,13 @@
         showToast('已移除钱包');
       }
 
-      function removeToken(address) {
-        state.bound = state.bound.filter(function (item) { return item !== address; });
-        state.tokenData.delete(address);
+      function removeToken(key) {
+        const normalizedKey = String(key || '').toLowerCase();
+        state.bound = state.bound.filter(function (item) { return tokenRefKey(item) !== normalizedKey; });
+        state.tokenData.delete(normalizedKey);
         saveTokenCache();
         for (const balanceKeyValue of Array.from(state.walletBalances.keys())) {
-          if (balanceKeyValue.slice(-1 - address.length) === ':' + address.toLowerCase()) state.walletBalances.delete(balanceKeyValue);
+          if (balanceKeyValue.slice(-1 - normalizedKey.length) === ':' + normalizedKey) state.walletBalances.delete(balanceKeyValue);
         }
         persistWalletBook();
         renderWallets();
@@ -2671,30 +2886,33 @@
         showToast('已移除代币');
       }
 
-      async function bindToken(address, silent) {
+      async function bindToken(chainId, address, silent) {
         const bindStatus = $('#bind-status');
+        const chain = getChain(chainId);
         let normalized;
         try {
+          if (!chain) throw new Error('不支持的网络');
           if (!ethers.isAddress(address)) throw new Error('请输入有效的 0x 合约地址');
           normalized = ethers.getAddress(address);
         } catch (error) {
           if (!silent) setStatus(bindStatus, 'error', '地址无效', friendlyError(error));
           return false;
         }
-        if (!silent) setStatus(bindStatus, 'info', '正在读取合约', '正在从 BSC 读取代币名称、符号和总量…');
+        if (!silent) setStatus(bindStatus, 'info', '正在读取合约', '正在从 ' + chain.name + ' 读取代币名称、符号和总量…');
         try {
-          const info = await readTokenInfo(normalized);
-          state.tokenData.set(normalized, info);
+          const info = await readTokenInfo(chain.id, normalized);
+          const key = tokenKey(chain.id, normalized);
+          state.tokenData.set(key, info);
           saveTokenCache();
-          if (!state.bound.includes(normalized)) {
-            state.bound.push(normalized);
+          if (!state.bound.some(function (token) { return tokenRefKey(token) === key; })) {
+            state.bound.push({ chainId: chain.id, address: normalized });
             if (state.bound.length > MAX_BOUND) state.bound = state.bound.slice(-MAX_BOUND);
             persistWalletBook();
           }
           requestWalletRefresh();
           renderWallets();
           if (!silent) {
-            setStatus(bindStatus, 'success', '绑定成功', info.name + '（' + info.symbol + '）已加入代币列表。');
+            setStatus(bindStatus, 'success', '绑定成功', info.name + '（' + info.symbol + '，' + chain.label + '）已加入代币列表。');
             $('#bind-address').value = '';
           }
           return true;
@@ -2908,11 +3126,12 @@
       async function handleBind(event) {
         event.preventDefault();
         const address = $('#bind-address').value.trim();
+        const chainId = Number($('#bind-chain').value) || 56;
         if (!address) {
-          setStatus($('#bind-status'), 'error', '请输入合约地址', '请输入要绑定的 BEP-20 代币合约地址。');
+          setStatus($('#bind-status'), 'error', '请输入合约地址', '请输入要绑定的代币合约地址。');
           return;
         }
-        await bindToken(address, false);
+        await bindToken(chainId, address, false);
       }
 
       function bindEvents() {
@@ -3007,11 +3226,7 @@
             await connectWallet();
           });
           window.ethereum.on('chainChanged', async (chainId) => {
-            if (String(chainId).toLowerCase() !== BSC_CHAIN_HEX) {
-              state.chainId = Number(chainId);
-              setStatus($('#deploy-status'), 'error', '网络不正确', '请切换到 BNB Smart Chain 主网（ChainID 56）后再部署。');
-              return;
-            }
+            state.chainId = Number(chainId);
             await connectWallet();
           });
         }
@@ -3056,7 +3271,7 @@
         }
         if (!CAN_DEPLOY) {
           const footer = $('#page-footer');
-          if (footer) footer.textContent = '钱包资产 · 不托管资产 · 仅 BSC 主网';
+          if (footer) footer.textContent = '钱包资产 · 不托管资产 · BSC + Ethereum 双链';
         }
         if (typeof ethers === 'undefined') {
           setStatus($('#deploy-status'), 'error', '页面资源加载失败', 'ethers.js 没有加载，请刷新页面或检查网络。');
