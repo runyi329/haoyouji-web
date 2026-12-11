@@ -57,7 +57,7 @@
 - 钱包和代币余额分别通过 BSC、Ethereum 的 Multicall3 批量读取，减少公共 RPC 请求次数
 - 代币名称、符号、小数位和总供应量缓存在浏览器 `localStorage`，下次打开先显示缓存，再后台刷新
 - 默认代币一次性加入 BSC USDT、R8、VBT 和 Ethereum USDT、USDC、PLUME、WBTC，之后资产页会自动调用各自的 `balanceOf` 查询余额
-- 价格来自 DexScreener，服务端按链缓存 60 秒；服务端行情不可用时，前端分别读取 PancakeSwap V2 的 WBNB/USDT 和 Uniswap V2 的 WETH/USDC 储备估算 BNB、ETH 价格；USDT、USDC 按 1 美元兜底，WBTC、VBT 也有链上交易对兜底
+- 价格来自 DexScreener，服务端按链缓存 60 秒；服务端行情不可用时，前端分别读取 PancakeSwap V2 的 WBNB/USDT 和 Uniswap V2 的 WETH/USDC 储备估算 BNB、ETH 价格；USDT、USDC 按 1 美元兜底，WBTC、VBT 也有链上交易对兜底，PLUME 读取 Uniswap V3 的 PLUME/USDC 池价格
 - 价格缺失时显示“未定价”或“—”，不会把“取不到价格”显示成 `$0.00`；资产概览会显示最后更新时间
 - 地址簿是账号级数据，不包含私钥、助记词或签名权限，只用于只读查询公开余额
 
