@@ -3,26 +3,64 @@
   margin-top: 14px;
 }
 
-.sk-back {
-  display: inline-flex;
+.sk-app-head {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  margin: 0 0 10px;
-  padding: 0 10px;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px;
   border: 1px solid var(--line, #dce5ef);
-  border-radius: 10px;
+  border-radius: 18px;
   background: #fff;
-  color: var(--muted, #64748b);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
+  box-shadow: var(--shadow, 0 14px 38px rgba(15, 35, 58, 0.08));
 }
 
-.sk-back::before {
-  content: "‹";
-  font-size: 18px;
-  line-height: 1;
+.sk-app-head-icon {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #071827 0%, #0b2b4a 48%, #1467e8 100%);
+  box-shadow: 0 6px 14px rgba(15, 35, 58, 0.16);
+}
+
+.sk-app-head-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sk-app-head-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.sk-app-head .sk-eyebrow {
+  color: var(--blue, #1467e8);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.sk-app-head h2 {
+  margin: 2px 0 2px;
+  color: var(--ink, #0d1b2a);
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.sk-app-head p {
+  margin: 0;
+  color: var(--muted, #64748b);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.sk-app-head .sk-status {
+  flex: none;
+  color: #0b4fc0;
+  background: #eaf1ff;
 }
 
 .sk-hero {
@@ -254,6 +292,54 @@
   border-radius: 20px;
   background: #fff;
   box-shadow: var(--shadow, 0 14px 38px rgba(15, 35, 58, 0.08));
+}
+
+.sk-contract-info {
+  padding: 6px 16px 14px;
+}
+
+.sk-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  border-bottom: 1px solid #edf2f7;
+}
+
+.sk-info-row span {
+  flex: none;
+  color: var(--muted, #64748b);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.sk-info-row code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink, #0d1b2a);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sk-info-row button {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.sk-contract-info .sk-wallet-line {
+  margin-top: 10px;
+  color: var(--muted, #64748b);
+}
+
+.sk-contract-info .sk-wallet-line span {
+  color: var(--muted, #64748b);
 }
 
 .sk-card-head {

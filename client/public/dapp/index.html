@@ -253,19 +253,19 @@
     .wallet-tool-panel { display: none; }
     .wallet-tool-panel.active { display: block; animation: rise .22s ease both; }
     .apps-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 16px; border: 1px solid #dce5ef; border-radius: 16px; background: linear-gradient(135deg, #f4f9ff, #fff); }
-    #app-list-view.app-list-blank { min-height: 248px; }
-    @media (min-width: 400px) { #app-list-view.app-list-blank { min-height: 254px; } }
-    @media (max-width: 340px) { #app-list-view.app-list-blank { min-height: 228px; } }
     .apps-eyebrow { color: var(--blue); font-size: 9px; font-weight: 900; letter-spacing: .12em; }
     .apps-title { margin: 6px 0 4px; color: var(--ink); font-size: 18px; font-weight: 900; letter-spacing: -.03em; }
     .apps-desc { margin: 0; color: #64748b; font-size: 11px; line-height: 1.7; }
     .apps-count { flex: 0 0 auto; padding: 4px 8px; border: 1px solid #dce5ef; border-radius: 999px; background: #fff; color: #64748b; font-size: 9px; font-weight: 800; white-space: nowrap; }
-    .apps-grid { display: grid; gap: 10px; margin-top: 0; }
+    .apps-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: 18px 10px; margin-top: 0; }
     #wallet-tab-apps .apps-grid { margin-top: 14px; }
-    .app-hero-card { display: block; width: 100%; padding: 0; border: 0; border-radius: 18px; background: transparent; text-align: left; cursor: pointer; }
-    .app-hero-card img { display: block; width: 100%; height: auto; border-radius: 18px; }
-    .app-hero-card:active { transform: translateY(1px); }
-    .app-hero-card:focus-visible { outline: 3px solid rgba(59,91,219,.35); outline-offset: 3px; }
+    .app-launcher { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: center; cursor: pointer; }
+    .app-launcher-icon { display: block; width: 64px; height: 64px; max-width: 100%; overflow: hidden; border-radius: 16px; background: linear-gradient(135deg, #071827 0%, #0b2b4a 48%, #1467e8 100%); box-shadow: 0 7px 16px rgba(15,35,58,.18); }
+    .app-launcher-icon svg { display: block; width: 100%; height: 100%; }
+    .app-launcher-name { max-width: 100%; overflow: hidden; color: var(--ink); font-size: 11px; font-weight: 800; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+    .app-launcher-meta { margin-top: -3px; color: var(--muted); font-size: 9px; font-weight: 700; line-height: 1.2; }
+    .app-launcher:active .app-launcher-icon { transform: scale(.95); }
+    .app-launcher:focus-visible { outline: 3px solid rgba(59,91,219,.35); outline-offset: 3px; border-radius: 12px; }
     body:not(.dapp-tab-assets) #admin-menu-wrap { display: none !important; }
     .app-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 14px; border: 1px solid #dce5ef; border-radius: 16px; background: #fff; text-align: left; box-shadow: 0 6px 18px rgba(15,35,58,.04); }
     button.app-card { cursor: pointer; }
@@ -1040,22 +1040,34 @@
 
       <div id="wallet-tab-apps" class="wallet-tab-panel" role="tabpanel">
         <div id="app-list-view" class="apps-grid">
-          <button id="stock-king-app-card" type="button" class="app-hero-card" aria-label="打开链上股王">
-            <img src="/web3/stock-king-entry.webp" alt="链上股王" loading="eager" decoding="async">
+          <button id="stock-king-app-card" type="button" class="app-launcher" aria-label="打开链上股王">
+            <span class="app-launcher-icon" aria-hidden="true">
+              <svg viewBox="0 0 64 64" role="presentation">
+                <path d="M9 43 L21 31 L30 37 L42 21 L54 28" fill="none" stroke="#f0b90b" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="54" cy="28" r="2.8" fill="#f0b90b" />
+                <text x="32" y="56" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="12" font-weight="800" fill="#ffffff">股王</text>
+              </svg>
+            </span>
+            <span class="app-launcher-name">链上股王</span>
+            <span class="app-launcher-meta">测试版 1.0</span>
           </button>
         </div>
         <div id="app-detail-contracts" class="hidden"></div>
         <div id="stock-king-app-view" class="stock-king-view hidden">
-          <button class="sk-back" type="button" data-sk-back="apps">返回应用</button>
-          <section class="sk-hero">
-            <div class="sk-eyebrow">链上保证金结算</div>
-            <h2>链上股王</h2>
-            <p>链上保证金交易结算。第一版只做资金托管与裁决，不做股票链上发行。</p>
-            <div class="sk-pills">
-              <span class="sk-pill gold">BSC 主网</span>
-              <span class="sk-pill">USDT</span>
-              <span class="sk-pill">单人仲裁</span>
+          <section class="sk-app-head">
+            <span class="sk-app-head-icon" aria-hidden="true">
+              <svg viewBox="0 0 64 64" role="presentation">
+                <path d="M9 43 L21 31 L30 37 L42 21 L54 28" fill="none" stroke="#f0b90b" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="54" cy="28" r="2.8" fill="#f0b90b" />
+                <text x="32" y="56" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="12" font-weight="800" fill="#ffffff">股王</text>
+              </svg>
+            </span>
+            <div class="sk-app-head-copy">
+              <div class="sk-eyebrow">链上保证金结算</div>
+              <h2>链上股王</h2>
+              <p>第一版只做资金托管与裁决，不做股票链上发行。</p>
             </div>
+            <span class="sk-status">BSC 主网</span>
           </section>
           <section class="sk-version-card">
             <div class="sk-version-top">
@@ -1078,23 +1090,30 @@
         </div>
 
         <div id="stock-king-contract-view" class="stock-king-view hidden">
-          <button class="sk-back" type="button" data-sk-back="detail">返回链上股王</button>
-          <section class="sk-contract-hero">
-            <div class="sk-contract-title-row">
-              <div>
-                <div class="sk-eyebrow">链上结算</div>
-                <h2>测试版 1.0</h2>
-              </div>
-              <span id="sk-network-badge" class="sk-status">BSC 主网</span>
+          <section class="sk-app-head">
+            <span class="sk-app-head-icon" aria-hidden="true">
+              <svg viewBox="0 0 64 64" role="presentation">
+                <path d="M9 43 L21 31 L30 37 L42 21 L54 28" fill="none" stroke="#f0b90b" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="54" cy="28" r="2.8" fill="#f0b90b" />
+                <text x="32" y="56" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="12" font-weight="800" fill="#ffffff">股王</text>
+              </svg>
+            </span>
+            <div class="sk-app-head-copy">
+              <div class="sk-eyebrow">链上股王</div>
+              <h2>测试版 1.0</h2>
+              <p>单人仲裁 · 双边 USDT 保证金 · 只做结算</p>
             </div>
-            <p>单人仲裁 · 双边 USDT 保证金 · 只做结算</p>
-            <div class="sk-contract-address">
+            <span id="sk-network-badge" class="sk-status">BSC 主网</span>
+          </section>
+
+          <section class="sk-card sk-contract-info">
+            <div class="sk-info-row">
               <span>合约地址</span>
               <button id="sk-copy-contract" type="button" aria-label="复制合约地址">
                 <code id="sk-contract-address">—</code>
               </button>
             </div>
-            <div class="sk-contract-address">
+            <div class="sk-info-row">
               <span>仲裁者</span>
               <code id="sk-contract-arbiter">—</code>
             </div>
@@ -3789,6 +3808,7 @@
           panel.classList.toggle('active', panel.id === 'wallet-tab-' + active);
         });
         if (active !== 'apps') setAppView('');
+        if (active === 'apps' && window.StockKingApp) window.StockKingApp.showApps();
         if (active === 'wallet') {
           const currentTool = document.querySelector('.wallet-tool-tab.active');
           setWalletTool(requestedTool || (currentTool ? currentTool.getAttribute('data-wallet-tool') : 'recharge'));

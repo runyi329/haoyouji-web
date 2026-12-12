@@ -160,6 +160,14 @@
     if (contract) contract.classList.add('hidden');
   }
 
+  function showApps() {
+    if (!initialized) {
+      close();
+      return;
+    }
+    showOnly('apps');
+  }
+
   function openDetail() {
     showOnly('detail');
     refreshMeta().catch(function () { /* ignore */ });
@@ -625,14 +633,6 @@
   }
 
   function bindEvents() {
-    document.querySelectorAll('[data-sk-back]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var target = button.getAttribute('data-sk-back');
-        if (target === 'apps') showOnly('apps');
-        else showOnly('detail');
-      });
-    });
-
     var enter = $('sk-enter-contract');
     if (enter) enter.addEventListener('click', openContract);
 
@@ -698,6 +698,7 @@
     init: init,
     openDetail: openDetail,
     openContract: openContract,
+    showApps: showApps,
     close: close,
     onWalletChanged: onWalletChanged,
     refresh: refresh
