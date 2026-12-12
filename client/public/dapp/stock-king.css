@@ -327,6 +327,20 @@
   color: var(--muted, #64748b);
 }
 
+.sk-version-desc {
+  max-width: 100%;
+  margin-top: -2px;
+  color: var(--muted, #64748b);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.sk-version-desc.muted {
+  color: #94a3b8;
+}
+
 .sk-version-launcher:disabled {
   opacity: 0.72;
   cursor: not-allowed;
