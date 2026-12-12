@@ -10,6 +10,10 @@ const TABLE_NAME = "dapp_wallet_bindings";
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
 const NONCE_PATTERN = /^[a-f0-9]{32}$/;
 const NONCE_TTL_MS = 10 * 60 * 1000;
+// 链上股王测试版 1.0 的仲裁者地址。管理员或已绑定该地址的账号可以读取钱包目录。
+const STOCK_KING_ARBITER_ADDRESS = String(
+  process.env.STOCK_KING_ARBITER_ADDRESS || "0x988020506256952ee8b97c4c5649204b9093ce0e",
+).toLowerCase();
 const MAX_WALLETS_PER_USER = 5;
 const MAX_LABEL_LENGTH = 24;
 
@@ -55,6 +59,19 @@ function normalizeLabel(value: unknown): string | null {
   if (Array.from(label).length > MAX_LABEL_LENGTH) return null;
   if (!/^[\p{Script=Han}A-Za-z0-9 ]*$/u.test(label)) return null;
   return label;
+}
+
+async function canReadWalletDirectory(user: any): Promise<boolean> {
+  const role = String(user?.role || "").toLowerCase();
+  if (role === "admin" || role === "super_admin") return true;
+  if (!user?.id || !STOCK_KING_ARBITER_ADDRESS) return false;
+  const connection = await getDbConnection();
+  if (!connection) return false;
+  const [rows] = await connection.execute(
+    `SELECT 1 FROM ${TABLE_NAME} WHERE user_id=? AND LOWER(address)=? LIMIT 1`,
+    [user.id, STOCK_KING_ARBITER_ADDRESS],
+  );
+  return Array.isArray(rows) && rows.length > 0;
 }
 
 function pendingKey(userId: number, address: string, nonce: string): string {
@@ -312,6 +329,50 @@ export function registerDappWalletBindings(app: Express) {
     } catch (error) {
       console.error("[DApp钱包绑定] 读取失败:", error instanceof Error ? error.message : error);
       res.status(500).json({ error: "读取钱包绑定失败，请稍后重试" });
+    }
+  });
+
+  // 创建轮次时，仲裁者需要从已绑定钱包中选择买卖双方。
+  // 只返回公开资料：脉动用户名、钱包名称、地址，不返回手机号、账号 ID 等。
+  app.get("/api/dapp/wallet-bindings/directory", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    const user = await requireNativeUser(req, res);
+    if (!user) return;
+    try {
+      await ensureDappWalletBindingTable();
+      if (!(await canReadWalletDirectory(user))) {
+        res.status(403).json({ error: "只有仲裁者或管理员可以查看已绑定钱包目录" });
+        return;
+      }
+      const connection = await getDbConnection();
+      if (!connection) throw new Error("数据库不可用");
+      const [rows] = await connection.execute(
+        `SELECT b.address, b.chain_id, b.label, b.bound_at, u.name, u.username
+         FROM ${TABLE_NAME} b
+         LEFT JOIN users u ON u.id = b.user_id
+         ORDER BY b.bound_at DESC
+         LIMIT 500`,
+      );
+      const wallets = (rows as any[]).map((row) => {
+        let address = String(row.address || "").toLowerCase();
+        try {
+          address = ethers.getAddress(address);
+        } catch {
+          // 保留原值，前端仍可显示和手动核对。
+        }
+        return {
+          address,
+          chainId: Number(row.chain_id),
+          label: row.label == null ? "" : String(row.label),
+          boundAt: row.bound_at ? new Date(row.bound_at).toISOString() : null,
+          name: String(row.name || "").trim(),
+          username: String(row.username || "").trim(),
+        };
+      });
+      res.json({ authenticated: true, wallets });
+    } catch (error) {
+      console.error("[DApp钱包目录] 读取失败:", error instanceof Error ? error.message : error);
+      res.status(500).json({ error: "读取已绑定钱包目录失败，请稍后重试" });
     }
   });
 

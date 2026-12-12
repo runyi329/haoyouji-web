@@ -35,6 +35,12 @@
   var profilesReady = false;
   var metaReady = false;
   var connectingWallet = false;
+  var walletDirectory = [];
+  var walletDirectoryStatus = 'idle';
+  var walletDirectoryError = '';
+  var walletMenuLists = { buyer: [], seller: [] };
+  var activeWalletSide = '';
+  var activeWalletIndex = -1;
 
   function $(id) {
     return document.getElementById(id);
@@ -233,6 +239,7 @@
 
   function openContract() {
     showOnly('contract');
+    loadWalletDirectory(true).catch(function () { /* 目录读取失败时保留手动输入 */ });
     refresh();
   }
 
@@ -268,6 +275,256 @@
       profilesReady = false;
       return false;
     }
+  }
+
+  function walletChainLabel(chainId) {
+    if (Number(chainId) === 56) return 'BSC';
+    if (Number(chainId) === 1) return 'Ethereum';
+    if (Number(chainId) === 8217) return 'Kaia';
+    return chainId ? 'Chain ' + chainId : '未知网络';
+  }
+
+  function walletDisplayName(wallet) {
+    return wallet.name || wallet.username || wallet.label || short(wallet.address);
+  }
+
+  function walletMetaText(wallet) {
+    var parts = [];
+    if (wallet.username && wallet.username !== wallet.name) parts.push('@' + wallet.username);
+    if (wallet.label) parts.push(wallet.label);
+    parts.push(short(wallet.address));
+    return parts.join(' · ');
+  }
+
+  function setWalletDirectoryStatus(text, isError) {
+    var element = $('sk-wallet-directory-status');
+    if (!element) return;
+    element.textContent = text;
+    element.classList.toggle('sk-directory-error', Boolean(isError));
+  }
+
+  async function loadWalletDirectory(force) {
+    if (walletDirectoryStatus === 'loading') return;
+    if (walletDirectoryStatus === 'ready' && !force) return;
+    walletDirectoryStatus = 'loading';
+    walletDirectoryError = '';
+    setWalletDirectoryStatus('正在读取已绑定钱包目录…', false);
+    try {
+      var response = await fetch('/api/dapp/wallet-bindings/directory', {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (response.status === 403) {
+        walletDirectoryStatus = 'forbidden';
+        walletDirectoryError = '当前账号没有查看已绑定钱包目录的权限，可直接输入 0x 地址。';
+        setWalletDirectoryStatus(walletDirectoryError, true);
+        if (activeWalletSide) renderWalletMenu(activeWalletSide);
+        return;
+      }
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      var data = await response.json();
+      var seen = Object.create(null);
+      var list = [];
+      (Array.isArray(data.wallets) ? data.wallets : []).forEach(function (wallet) {
+        if (!wallet || !deps.ethers.isAddress(wallet.address)) return;
+        var key = lower(wallet.address);
+        if (seen[key]) return;
+        seen[key] = true;
+        list.push({
+          address: deps.ethers.getAddress(wallet.address),
+          chainId: Number(wallet.chainId) || 0,
+          label: String(wallet.label || '').trim(),
+          name: String(wallet.name || '').trim(),
+          username: String(wallet.username || '').trim()
+        });
+      });
+      walletDirectory = list;
+      walletDirectoryStatus = 'ready';
+      setWalletDirectoryStatus(
+        list.length
+          ? '已读取 ' + list.length + ' 个已绑定钱包，可按脉动用户名、钱包名称或地址筛选。'
+          : '还没有已绑定钱包，可直接输入 0x 地址。',
+        false
+      );
+      if (activeWalletSide) renderWalletMenu(activeWalletSide);
+    } catch (error) {
+      walletDirectoryStatus = 'error';
+      walletDirectoryError = '读取已绑定钱包目录失败，可直接输入 0x 地址。';
+      setWalletDirectoryStatus(walletDirectoryError, true);
+      if (activeWalletSide) renderWalletMenu(activeWalletSide);
+    }
+  }
+
+  function walletMatches(wallet, query) {
+    var value = lower(query).trim().replace(/^@+/, '');
+    if (!value) return true;
+    return [wallet.name, wallet.username, wallet.label, wallet.address].some(function (part) {
+      return lower(part).indexOf(value) >= 0;
+    });
+  }
+
+  function filteredWallets(side) {
+    var input = $('sk-' + side);
+    var other = $(side === 'buyer' ? 'sk-seller' : 'sk-buyer');
+    if (!input) return [];
+    var query = input.value.trim();
+    if (deps.ethers.isAddress(query)) query = '';
+    var exclude = other && deps.ethers.isAddress(other.value.trim()) ? lower(other.value.trim()) : '';
+    var list = walletDirectory.filter(function (wallet) {
+      if (exclude && lower(wallet.address) === exclude) return false;
+      return walletMatches(wallet, query);
+    });
+    if (query) {
+      var normalized = lower(query);
+      list.sort(function (a, b) {
+        var aStarts = [a.name, a.username, a.label].some(function (part) { return lower(part).indexOf(normalized) === 0; }) ? 0 : 1;
+        var bStarts = [b.name, b.username, b.label].some(function (part) { return lower(part).indexOf(normalized) === 0; }) ? 0 : 1;
+        return aStarts - bStarts;
+      });
+    }
+    return list.slice(0, 40);
+  }
+
+  function renderWalletMenu(side) {
+    var input = $('sk-' + side);
+    var menu = $('sk-' + side + '-menu');
+    if (!input || !menu) return;
+    activeWalletSide = side;
+    var html = '';
+    if (walletDirectoryStatus === 'loading' || walletDirectoryStatus === 'idle') {
+      html = '<div class="sk-wallet-menu-empty">正在读取已绑定钱包目录…</div>';
+      walletMenuLists[side] = [];
+    } else if (walletDirectoryStatus === 'forbidden' || walletDirectoryStatus === 'error') {
+      html = '<div class="sk-wallet-menu-empty">' + escapeHtml(walletDirectoryError) + '</div>';
+      walletMenuLists[side] = [];
+    } else {
+      var list = filteredWallets(side);
+      walletMenuLists[side] = list;
+      if (!list.length) {
+        html = '<div class="sk-wallet-menu-empty">没有匹配的已绑定钱包，可直接输入 0x 地址。</div>';
+      } else {
+        list.forEach(function (wallet, index) {
+          html += '<button type="button" role="option" class="sk-wallet-option' + (index === activeWalletIndex ? ' is-active' : '') + '" data-wallet-index="' + index + '">'
+            + '<span class="sk-wallet-option-main">'
+            + '<span class="sk-wallet-option-name">' + escapeHtml(walletDisplayName(wallet)) + '</span>'
+            + '<span class="sk-wallet-option-meta">' + escapeHtml(walletMetaText(wallet)) + '</span>'
+            + '</span>'
+            + '<span class="sk-wallet-option-tag">' + escapeHtml(walletChainLabel(wallet.chainId)) + '</span>'
+            + '</button>';
+        });
+      }
+    }
+    menu.innerHTML = html;
+    menu.classList.remove('hidden');
+    input.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeWalletMenus() {
+    ['buyer', 'seller'].forEach(function (side) {
+      var menu = $('sk-' + side + '-menu');
+      var input = $('sk-' + side);
+      if (menu) menu.classList.add('hidden');
+      if (input) input.setAttribute('aria-expanded', 'false');
+    });
+    activeWalletSide = '';
+    activeWalletIndex = -1;
+  }
+
+  function clearWalletPick(side) {
+    var input = $('sk-' + side);
+    var picked = $('sk-' + side + '-picked');
+    if (input) delete input.dataset.walletSelected;
+    if (picked) {
+      picked.textContent = '';
+      picked.classList.add('hidden');
+    }
+  }
+
+  function selectWallet(side, wallet) {
+    if (!wallet) return;
+    var input = $('sk-' + side);
+    var other = $(side === 'buyer' ? 'sk-seller' : 'sk-buyer');
+    if (!input) return;
+    if (other && deps.ethers.isAddress(other.value.trim()) && lower(other.value.trim()) === lower(wallet.address)) {
+      showMessage('买家和卖家不能选择同一个钱包。', 'error');
+      return;
+    }
+    input.value = wallet.address;
+    input.dataset.walletSelected = wallet.address;
+    var picked = $('sk-' + side + '-picked');
+    if (picked) {
+      picked.textContent = '已选：' + walletDisplayName(wallet) + ' · ' + walletMetaText(wallet) + ' · ' + walletChainLabel(wallet.chainId);
+      picked.classList.remove('hidden');
+    }
+    closeWalletMenus();
+  }
+
+  function openWalletMenu(side) {
+    activeWalletIndex = -1;
+    renderWalletMenu(side);
+    loadWalletDirectory(false).catch(function () { /* 状态已在上层处理 */ });
+  }
+
+  function moveWalletActive(side, step) {
+    var list = walletMenuLists[side] || [];
+    if (!list.length) return;
+    activeWalletIndex = (activeWalletIndex + step + list.length) % list.length;
+    renderWalletMenu(side);
+    var menu = $('sk-' + side + '-menu');
+    var active = menu ? menu.querySelector('.sk-wallet-option.is-active') : null;
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function walletKeydown(event, side) {
+    if (event.key === 'Escape') {
+      closeWalletMenus();
+      return;
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (activeWalletSide !== side) {
+        activeWalletIndex = -1;
+        openWalletMenu(side);
+        if (walletDirectoryStatus !== 'ready') return;
+      }
+      moveWalletActive(side, event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (event.key === 'Enter' && activeWalletSide === side && activeWalletIndex >= 0) {
+      var list = walletMenuLists[side] || [];
+      if (list[activeWalletIndex]) {
+        event.preventDefault();
+        selectWallet(side, list[activeWalletIndex]);
+      }
+    }
+  }
+
+  function bindWalletCombos() {
+    ['buyer', 'seller'].forEach(function (side) {
+      var input = $('sk-' + side);
+      var menu = $('sk-' + side + '-menu');
+      if (!input || !menu) return;
+      input.addEventListener('focus', function () { openWalletMenu(side); });
+      input.addEventListener('click', function () { openWalletMenu(side); });
+      input.addEventListener('input', function () {
+        clearWalletPick(side);
+        activeWalletIndex = -1;
+        openWalletMenu(side);
+      });
+      input.addEventListener('keydown', function (event) { walletKeydown(event, side); });
+      menu.addEventListener('click', function (event) {
+        var button = event.target && event.target.closest ? event.target.closest('[data-wallet-index]') : null;
+        if (!button) return;
+        var index = Number(button.getAttribute('data-wallet-index'));
+        var list = walletMenuLists[side] || [];
+        if (list[index]) selectWallet(side, list[index]);
+      });
+    });
+    document.addEventListener('click', function (event) {
+      if (event.target && event.target.closest && event.target.closest('.sk-wallet-combo')) return;
+      closeWalletMenus();
+    });
   }
 
   function renderMetaText() {
@@ -832,6 +1089,8 @@
 
     var createForm = $('sk-create-form');
     if (createForm) createForm.addEventListener('submit', createRound);
+
+    bindWalletCombos();
 
     var withdrawButton = $('sk-withdraw');
     if (withdrawButton) withdrawButton.addEventListener('click', withdraw);

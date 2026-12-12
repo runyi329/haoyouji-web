@@ -715,6 +715,12 @@
   line-height: 1.65;
 }
 
+.sk-form-note.sk-directory-error {
+  border-color: #f5d98a;
+  background: #fffdf5;
+  color: #7a5200;
+}
+
 .sk-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -736,6 +742,106 @@
 .sk-input:focus {
   border-color: #8bb5f5;
   box-shadow: 0 0 0 3px rgba(20, 103, 232, 0.10);
+}
+
+.sk-wallet-combo {
+  position: relative;
+}
+
+.sk-wallet-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  max-height: 246px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 5px;
+  border: 1px solid #dce5ef;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 36px rgba(15, 35, 58, 0.16);
+}
+
+.sk-wallet-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sk-wallet-option:hover,
+.sk-wallet-option:focus-visible {
+  background: #f2f7ff;
+  outline: none;
+}
+
+.sk-wallet-option-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.sk-wallet-option-name {
+  display: block;
+  overflow: hidden;
+  color: #172b3f;
+  font-size: 12px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sk-wallet-option-meta {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: #8494a7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sk-wallet-option-tag {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #eef5ff;
+  color: #1467e8;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sk-wallet-menu-empty {
+  padding: 12px 10px;
+  color: #8494a7;
+  font-size: 10px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.sk-wallet-picked {
+  display: block;
+  margin-top: 5px;
+  color: #0b6b4c;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.sk-wallet-option.is-active {
+  background: #f2f7ff;
 }
 
 .sk-btn {

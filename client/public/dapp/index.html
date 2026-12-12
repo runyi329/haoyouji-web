@@ -1117,9 +1117,22 @@
               </div>
             </div>
             <form id="sk-create-form" class="sk-form">
-              <label>买家钱包<input id="sk-buyer" class="sk-input" placeholder="0x..." autocomplete="off" /></label>
-              <label>卖家钱包<input id="sk-seller" class="sk-input" placeholder="0x..." autocomplete="off" /></label>
-              <p class="sk-form-note">买家、卖家建议先在 DApp 绑定脉动账号，轮次中会显示用户名；未绑定时仍可创建，但只显示缩写地址。</p>
+              <label>买家钱包
+                <div class="sk-wallet-combo">
+                  <input id="sk-buyer" class="sk-input" placeholder="搜索用户名、钱包名或输入 0x 地址" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sk-buyer-menu" />
+                  <div id="sk-buyer-menu" class="sk-wallet-menu hidden" role="listbox"></div>
+                </div>
+                <span id="sk-buyer-picked" class="sk-wallet-picked hidden"></span>
+              </label>
+              <label>卖家钱包
+                <div class="sk-wallet-combo">
+                  <input id="sk-seller" class="sk-input" placeholder="搜索用户名、钱包名或输入 0x 地址" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sk-seller-menu" />
+                  <div id="sk-seller-menu" class="sk-wallet-menu hidden" role="listbox"></div>
+                </div>
+                <span id="sk-seller-picked" class="sk-wallet-picked hidden"></span>
+              </label>
+              <p id="sk-wallet-directory-status" class="sk-form-note">点击输入框可读取已绑定钱包目录，也可以直接输入 0x 地址。</p>
+              <p class="sk-form-note">目录包含各链已绑定钱包；本轮次在 BSC 主网使用，请确认对方有 BSC USDT。也可以直接粘贴未绑定的 0x 地址。</p>
               <div class="sk-form-grid">
                 <label>买家保证金<input id="sk-buyer-target" class="sk-input" inputmode="decimal" placeholder="1000" /></label>
                 <label>卖家保证金<input id="sk-seller-target" class="sk-input" inputmode="decimal" placeholder="1000" /></label>
