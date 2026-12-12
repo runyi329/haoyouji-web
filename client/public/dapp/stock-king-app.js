@@ -675,6 +675,7 @@
     initialized = true;
     if ($('sk-contract-address')) $('sk-contract-address').textContent = short(CONTRACT_ADDRESS);
     if ($('sk-detail-contract')) $('sk-detail-contract').textContent = short(CONTRACT_ADDRESS);
+    if ($('sk-bscscan-link')) $('sk-bscscan-link').href = 'https://bscscan.com/address/' + CONTRACT_ADDRESS + '#code';
     refreshMeta().catch(function () { /* ignore */ });
     setInterval(function () {
       if (document.hidden) return;
