@@ -227,13 +227,13 @@
     var container = $('sk-round-list');
     if (!container) return;
     if (!rounds.length) {
-      container.innerHTML = '<div class="sk-empty">还没有 round。仲裁者创建后，买家、卖家在这里充值。</div>';
+      container.innerHTML = '<div class="sk-empty">还没有轮次。仲裁者创建后，买家、卖家在这里充值。</div>';
       return;
     }
     container.innerHTML = rounds.map(function (round) {
       var info = statusInfo(round.status);
       return '<button type="button" class="sk-round-item' + (round.id === selectedId ? ' selected' : '') + '" data-round-id="' + round.id + '">' +
-        '<div class="sk-round-top"><span class="sk-round-id">Round #' + round.id + '</span><span class="sk-status ' + info.className + '">' + info.label + '</span></div>' +
+        '<div class="sk-round-top"><span class="sk-round-id">轮次 #' + round.id + '</span><span class="sk-status ' + info.className + '">' + info.label + '</span></div>' +
         '<div class="sk-round-addresses">买家 ' + short(round.buyer) + ' · 卖家 ' + short(round.seller) + '</div>' +
         '<div class="sk-round-amounts">买家 ' + amount(round.buyerDeposit) + ' / ' + amount(round.buyerTarget) + ' USDT · 卖家 ' + amount(round.sellerDeposit) + ' / ' + amount(round.sellerTarget) + ' USDT</div>' +
         '<div class="sk-round-time">' + roundTimeLabel(round) + '</div>' +
@@ -269,7 +269,7 @@
     var role = isArb ? '你是本轮仲裁者' : (isBuyer ? '你是本轮买家' : (isSeller ? '你是本轮卖家' : '当前钱包不是本轮参与方'));
     var total = round.buyerDeposit + round.sellerDeposit;
 
-    var html = '<div class="sk-detail-head"><div><h3>Round #' + round.id + '</h3><p class="sk-note">' + role + '</p></div><span class="sk-status ' + info.className + '">' + info.label + '</span></div>';
+    var html = '<div class="sk-detail-head"><div><h3>轮次 #' + round.id + '</h3><p class="sk-note">' + role + '</p></div><span class="sk-status ' + info.className + '">' + info.label + '</span></div>';
     html += '<div class="sk-detail-grid">' +
       detailItem('买家', short(round.buyer)) +
       detailItem('卖家', short(round.seller)) +
@@ -293,14 +293,14 @@
       }
     } else if (round.status === 2) {
       if (isArb) {
-        html += '<div class="sk-action-box"><h4>激活 Round</h4><p>激活后开始计时。超过激活窗口未激活，任何人可以退款。</p><button id="sk-activate-btn" class="sk-btn sk-btn-primary" type="button">激活开始</button></div>';
+        html += '<div class="sk-action-box"><h4>激活轮次</h4><p>激活后开始计时。超过激活窗口未激活，任何人可以退款。</p><button id="sk-activate-btn" class="sk-btn sk-btn-primary" type="button">激活开始</button></div>';
       } else {
         html += '<div class="sk-action-box"><h4>等待仲裁者激活</h4><p>双方保证金已存够，激活后这一轮才开始。</p></div>';
       }
     } else if (round.status === 3) {
       var timeoutReady = Math.floor(Date.now() / 1000) >= Number(round.activatedAt) + Number(round.maxDuration);
       html += '<div class="sk-action-box"><h4>进行中</h4><p>仲裁者可以随时结束；到期后任何人可以结束。结束只是停止这一轮，还需要在结算窗口内分配。</p><div class="sk-actions">';
-      if (isArb) html += '<button id="sk-end-btn" class="sk-btn sk-btn-primary" type="button">结束 Round</button>';
+      if (isArb) html += '<button id="sk-end-btn" class="sk-btn sk-btn-primary" type="button">结束轮次</button>';
       if (timeoutReady) html += '<button id="sk-end-timeout-btn" class="sk-btn sk-btn-secondary" type="button">到期结束</button>';
       html += '</div></div>';
     } else if (round.status === 4) {
@@ -367,7 +367,7 @@
           await ensureBsc();
           var tx = await write().activate(round.id);
           await tx.wait();
-          showMessage('Round 已激活。', 'success');
+          showMessage('轮次已激活。', 'success');
           await refresh();
         });
       });
@@ -380,7 +380,7 @@
           await ensureBsc();
           var tx = await write().endRound(round.id);
           await tx.wait();
-          showMessage('Round 已结束，请在结算窗口内分配。', 'success');
+          showMessage('轮次已结束，请在结算窗口内分配。', 'success');
           await refresh();
         });
       });
@@ -393,7 +393,7 @@
           await ensureBsc();
           var tx = await write().endRound(round.id);
           await tx.wait();
-          showMessage('Round 已到期结束。', 'success');
+          showMessage('轮次已到期结束。', 'success');
           await refresh();
         });
       });
@@ -458,7 +458,7 @@
           await ensureBsc();
           var tx = await write().cancelRound(round.id, deps.ethers.id('arbiter cancel'));
           await tx.wait();
-          showMessage('Round 已取消，保证金已退回双方钱包。', 'success');
+          showMessage('轮次已取消，保证金已退回双方钱包。', 'success');
           await refresh();
         });
       });
@@ -630,8 +630,8 @@
       await tx.wait();
       var next = Number(await read().nextRoundId());
       selectedId = next - 1;
-      showMessage('Round #' + selectedId + ' 已创建。', 'success');
-      deps.showToast('Round 创建成功');
+      showMessage('轮次 #' + selectedId + ' 已创建。', 'success');
+      deps.showToast('轮次创建成功');
       await refresh();
     });
   }
