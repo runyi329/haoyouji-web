@@ -204,6 +204,125 @@
   margin-top: 15px;
 }
 
+.sk-versions {
+  margin-top: 14px;
+}
+
+.sk-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.sk-section-head h3 {
+  margin: 0;
+  color: var(--ink, #0d1b2a);
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+.sk-section-head span {
+  color: var(--muted, #64748b);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.sk-version-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px 10px;
+  margin-top: 12px;
+}
+
+.sk-version-launcher {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sk-version-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #071827 0%, #0b2b4a 48%, #1467e8 100%);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  box-shadow: 0 7px 16px rgba(15, 35, 58, 0.18);
+}
+
+.sk-version-icon.muted {
+  background: #eef3f9;
+  color: #94a3b8;
+  box-shadow: none;
+}
+
+.sk-version-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink, #0d1b2a);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sk-version-sub {
+  margin-top: -3px;
+  color: var(--green, #0b7a55);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.sk-version-sub.muted {
+  color: var(--muted, #64748b);
+}
+
+.sk-version-launcher:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.sk-version-launcher:active:not(:disabled) .sk-version-icon {
+  transform: scale(0.95);
+}
+
+.sk-about h3 {
+  margin: 0 0 6px;
+  color: var(--ink, #0d1b2a);
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+
+.sk-about p {
+  margin: 0;
+  color: var(--muted, #64748b);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.sk-about .sk-note {
+  margin-top: 7px;
+  font-size: 10px;
+}
+
 .sk-contract-hero {
   border-radius: 22px;
   padding: 20px;
