@@ -803,38 +803,6 @@
       .address-item .mini-btn, .bound-token-item .mini-btn { min-height: 34px; }
     }
 
-    .notice {
-      margin-top: 16px; padding: 0;
-      border: 0; border-top: 1px solid #e5edf5; border-radius: 0;
-      background: transparent;
-      color: #94a3b8; font-size: 10px; line-height: 1.7;
-    }
-    .notice-title {
-      display: flex; align-items: center; gap: 6px;
-      padding-top: 10px;
-      font-size: 10px; font-weight: 600; color: #94a3b8;
-      margin: 0; cursor: pointer; list-style: none;
-    }
-    .notice-title::-webkit-details-marker { display: none; }
-    .notice-title::after {
-      content: '展开'; margin-left: auto; font-size: 10px; font-weight: 500; color: #a8b4c4;
-    }
-    .notice[open] .notice-title::after { content: '收起'; }
-    .notice[open] .notice-title { margin-bottom: 6px; }
-    .notice-mark {
-      width: 14px; height: 14px; border-radius: 50%;
-      border: 1px solid #cbd5e1; color: #94a3b8; display: inline-flex;
-      align-items: center; justify-content: center;
-      font-size: 9px; line-height: 1; font-weight: 700;
-      flex: none;
-    }
-    .notice ul { margin: 0; padding-left: 14px; color: #94a3b8; }
-    .notice li + li { margin-top: 2px; }
-    .notice strong { color: #64748b; font-weight: 600; }
-    .notice-ordinary { display: none; }
-    .ordinary-mode .notice-admin { display: none; }
-    .ordinary-mode .notice-ordinary { display: block; }
-
     .source-card { margin-top: 14px; }
     .source-card summary { cursor: pointer; font-size: 12px; font-weight: 800; color: #334155; }
     .admin-tools { margin-top: 14px; }
@@ -1417,28 +1385,6 @@
       </div>
       <div class="network-pill"><span class="live-dot"></span> BSC + Ethereum 双链查询 · 部署仅在 BSC</div>
     </header>
-    </details>
-
-    <details id="safety-notice" class="notice" aria-label="安全提示">
-      <summary class="notice-title"><span class="notice-mark" aria-hidden="true">!</span>安全提示</summary>
-      <ul class="notice-admin">
-        <li>资产查询支持 <strong>BSC 与 Ethereum</strong>；代币部署只在 <strong>BNB Smart Chain 主网（ChainID 56）</strong> 发起。</li>
-        <li>本页绝不要求助记词、私钥或钱包密码；所有操作只通过钱包连接和签名完成。</li>
-        <li>输入钱包地址查询是只读操作，不能证明地址归属；只有持有私钥的钱包签名才能发起交易。</li>
-        <li>钱包验证只签署一段说明文字，不花 Gas、不授权扣款；收款二维码只包含钱包地址，不包含金额。</li>
-        <li>USDT / USDC 转账会直接在链上发起，需在钱包中确认并准备少量 BNB 或 ETH 支付 Gas。跨链转账可能丢失资产，务必核对网络。</li>
-        <li>不要向合约地址转账。部署只消耗 Gas，本页不收取平台费。</li>
-        <li>部署前请核对名称、符号和总量。合约部署后不可修改，参数填错只能重新部署。</li>
-        <li>建议先用小额测试，确认钱包、BscScan 和代币显示正常后再正式使用。</li>
-      </ul>
-      <ul class="notice-ordinary">
-        <li>资产查询支持 <strong>BSC 与 Ethereum</strong>，代币部署只支持 BSC。</li>
-        <li>本页绝不要求助记词、私钥或钱包密码；连接钱包只用于公开余额查询和必要的签名。</li>
-        <li>输入钱包地址查询是只读操作，不能证明地址归属；只有持有私钥的钱包签名才能发起交易。</li>
-        <li>钱包验证只签署说明文字，不花 Gas、不授权扣款；收款二维码只包含钱包地址。</li>
-        <li>USDT / USDC 转账由当前钱包在链上发起，本页不托管资产；请核对收款地址、网络和金额，并准备少量原生币支付 Gas。</li>
-        <li>不要向任何合约地址转账；本页不托管资产，也不收取平台费。</li>
-      </ul>
     </details>
 
     <footer id="page-footer" class="footer">DApp 页面 · 账号同步地址簿 · 不托管资产 · BSC + Ethereum 双链</footer>
@@ -5189,8 +5135,6 @@
         document.title = '脉动钱包 · BSC + Ethereum';
         const walletPageHead = $('#wallet-page-head');
         if (walletPageHead) walletPageHead.classList.toggle('hidden', CAN_DEPLOY);
-        const safetyNotice = $('#safety-notice');
-        if (safetyNotice) safetyNotice.open = false;
         const user = window.__DAPP_USER__ || {};
         const name = String(user.name || '').trim() || '脉动用户';
         const avatar = String(user.avatar || '').trim();
