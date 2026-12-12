@@ -486,28 +486,40 @@
 
   async function refreshWallet() {
     var current = state();
+    var connectBox = $('sk-connect-box');
+    var summary = $('sk-my-summary');
     var stateEl = $('sk-wallet-state');
     var connectButton = $('sk-connect-wallet');
     var switchButton = $('sk-switch-bsc');
+    var roleEl = $('sk-role');
+    var depositEl = $('sk-deposit');
     var balanceEl = $('sk-balance');
     var arbiterPanel = $('sk-arbiter-panel');
     var withdrawButton = $('sk-withdraw');
 
     if (!current.account) {
+      if (connectBox) connectBox.classList.remove('hidden');
+      if (summary) summary.classList.add('hidden');
       if (stateEl) stateEl.textContent = '未连接钱包';
       if (connectButton) connectButton.classList.remove('hidden');
       if (switchButton) switchButton.classList.add('hidden');
+      if (roleEl) roleEl.textContent = '—';
+      if (depositEl) depositEl.textContent = '— USDT';
       if (balanceEl) balanceEl.textContent = '— USDT';
       if (arbiterPanel) arbiterPanel.classList.add('hidden');
       if (withdrawButton) withdrawButton.disabled = true;
       return;
     }
 
+    if (connectBox) connectBox.classList.add('hidden');
+    if (summary) summary.classList.remove('hidden');
     if (stateEl) {
       stateEl.textContent = '已连接 ' + short(current.account) + (isBsc() ? ' · BSC 主网' : ' · 请切换到 BSC');
     }
     if (connectButton) connectButton.classList.add('hidden');
     if (switchButton) switchButton.classList.toggle('hidden', isBsc());
+    if (roleEl) roleEl.textContent = myRoles().join(' / ');
+    if (depositEl) depositEl.textContent = amount(lockedDeposit()) + ' USDT';
     if (arbiterPanel) arbiterPanel.classList.toggle('hidden', !isArbiter());
 
     try {
@@ -518,6 +530,31 @@
       if (balanceEl) balanceEl.textContent = '— USDT';
       if (withdrawButton) withdrawButton.disabled = true;
     }
+  }
+
+  function myRoles() {
+    var current = account();
+    if (!current) return [];
+    var roles = [];
+    if (isArbiter()) roles.push('仲裁者');
+    var isBuyer = rounds.some(function (round) { return lower(round.buyer) === lower(current); });
+    var isSeller = rounds.some(function (round) { return lower(round.seller) === lower(current); });
+    if (isBuyer) roles.push('买家');
+    if (isSeller) roles.push('卖家');
+    if (!roles.length) roles.push('观察者');
+    return roles;
+  }
+
+  function lockedDeposit() {
+    var current = account();
+    var total = 0n;
+    if (!current) return total;
+    rounds.forEach(function (round) {
+      if (round.status < 1 || round.status > 4) return;
+      if (lower(round.buyer) === lower(current)) total += round.buyerDeposit;
+      if (lower(round.seller) === lower(current)) total += round.sellerDeposit;
+    });
+    return total;
   }
 
   async function refresh() {

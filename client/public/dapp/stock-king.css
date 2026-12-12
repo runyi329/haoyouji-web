@@ -71,7 +71,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+.sk-title-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .sk-contract-title h2 {
@@ -93,6 +103,11 @@
   flex: none;
   color: #0b4fc0;
   background: #eaf1ff;
+}
+
+.sk-contract-title .sk-status.sk-network-status {
+  color: #64748b;
+  background: #f1f5f9;
 }
 
 .sk-hero {
@@ -424,21 +439,101 @@
   white-space: nowrap;
 }
 
-.sk-wallet-line {
+.sk-my-panel .sk-card-head {
+  margin-bottom: 10px;
+}
+
+.sk-connect-box {
+  padding: 14px;
+  border: 1px solid #dbe8f8;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f8fbff, #eef5ff);
+}
+
+.sk-connect-box strong {
+  display: block;
+  color: var(--ink, #0d1b2a);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sk-connect-box span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted, #64748b);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.sk-my-summary {
+  min-width: 0;
+}
+
+.sk-my-wallet-line {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 10px;
 }
 
-.sk-wallet-line span {
+.sk-my-wallet-line > span {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
+  color: var(--muted, #64748b);
+  font-size: 10px;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sk-role-badge {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #eaf1ff;
+  color: var(--blue-dark, #0b4fc0);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.sk-my-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sk-my-item {
+  min-width: 0;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f8fbff;
+}
+
+.sk-my-item span {
+  display: block;
+  color: var(--muted, #64748b);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.sk-my-item strong {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--ink, #0d1b2a);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.sk-my-withdraw {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 10px;
 }
 
 .sk-card {
@@ -451,7 +546,41 @@
 }
 
 .sk-contract-info {
-  padding: 6px 16px 14px;
+  padding: 0 16px 14px;
+}
+
+.sk-info-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  color: var(--ink, #0d1b2a);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+  list-style: none;
+}
+
+.sk-info-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sk-info-summary::after {
+  margin-left: auto;
+  color: var(--muted, #64748b);
+  content: '展开';
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.sk-contract-info[open] .sk-info-summary::after {
+  content: '收起';
+}
+
+.sk-info-summary-meta {
+  color: var(--muted, #64748b);
+  font-size: 9px;
+  font-weight: 600;
 }
 
 .sk-info-head {
@@ -549,15 +678,6 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
-}
-
-.sk-contract-info .sk-wallet-line {
-  margin-top: 10px;
-  color: var(--muted, #64748b);
-}
-
-.sk-contract-info .sk-wallet-line span {
-  color: var(--muted, #64748b);
 }
 
 .sk-card-head {
@@ -865,18 +985,6 @@
   color: var(--green, #0b7a55);
 }
 
-.sk-balance-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.sk-balance-row strong {
-  font-size: 22px;
-  letter-spacing: -0.03em;
-}
-
 .sk-note,
 .sk-version-card .sk-note {
   margin-top: 9px;
@@ -901,4 +1009,5 @@
   .sk-contract-hero h2 {
     font-size: 23px;
   }
+
 }

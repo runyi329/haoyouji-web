@@ -1037,34 +1037,39 @@
         <div id="stock-king-contract-view" class="stock-king-view hidden">
           <div class="sk-contract-title">
             <div class="sk-contract-title-row">
-              <h2>测试版 1.0</h2>
-              <span class="sk-status">BSC 主网</span>
+              <h2>链上股王</h2>
+              <div class="sk-title-badges">
+                <span class="sk-status sk-version-status">测试版 1.0</span>
+                <span class="sk-status sk-network-status">BSC 主网</span>
+              </div>
             </div>
             <p>单人仲裁 · 双边 USDT 保证金 · 只做结算</p>
           </div>
 
-          <section class="sk-card sk-contract-info">
-            <div class="sk-info-head">
-              <div class="sk-info-tags">
-                <span class="sk-official-badge">官方合约</span>
-                <span class="sk-verify-badge">源码待验证</span>
+          <section class="sk-card sk-my-panel">
+            <div class="sk-card-head">
+              <div>
+                <h3>我的状态</h3>
+                <p>连接钱包后查看角色、保证金和可提现余额。</p>
               </div>
-              <a id="sk-bscscan-link" class="sk-explorer-link" href="https://bscscan.com/address/0x3c0339f6759E91990B8d4E74b55DF79C110694Bd#code" target="_blank" rel="noopener noreferrer">BscScan 查看</a>
             </div>
-            <div class="sk-info-row">
-              <span>合约地址</span>
-              <button id="sk-copy-contract" type="button" aria-label="复制合约地址">
-                <code id="sk-contract-address">—</code>
-              </button>
+            <div id="sk-connect-box" class="sk-connect-box">
+              <div>
+                <strong>连接钱包，查看我的轮次</strong>
+                <span>点击页面上方的“连接钱包”即可；充值、提现和结算需要钱包确认。</span>
+              </div>
             </div>
-            <div class="sk-info-row">
-              <span>仲裁者</span>
-              <code id="sk-contract-arbiter">—</code>
-            </div>
-            <div class="sk-wallet-line">
-              <span id="sk-wallet-state">未连接钱包</span>
-              <button id="sk-connect-wallet" class="sk-btn sk-btn-small" type="button">连接钱包</button>
-              <button id="sk-switch-bsc" class="sk-btn sk-btn-small hidden" type="button">切换到 BSC</button>
+            <div id="sk-my-summary" class="sk-my-summary hidden">
+              <div class="sk-my-wallet-line">
+                <span id="sk-wallet-state">未连接钱包</span>
+                <strong id="sk-role" class="sk-role-badge">—</strong>
+                <button id="sk-switch-bsc" class="sk-btn sk-btn-small hidden" type="button">切换到 BSC</button>
+              </div>
+              <div class="sk-my-grid">
+                <div class="sk-my-item"><span>我的保证金</span><strong id="sk-deposit">— USDT</strong></div>
+                <div class="sk-my-item"><span>可提现余额</span><strong id="sk-balance">— USDT</strong></div>
+              </div>
+              <button id="sk-withdraw" class="sk-btn sk-btn-secondary sk-my-withdraw" type="button" disabled>全部提现</button>
             </div>
           </section>
 
@@ -1109,18 +1114,29 @@
 
           <section id="sk-round-detail" class="sk-card hidden"></section>
 
-          <section class="sk-card">
-            <div class="sk-card-head">
-              <div>
-                <h3>我的可提现余额</h3>
-                <p>分配完成后在这里提现。</p>
+          <details id="sk-contract-details" class="sk-card sk-contract-info">
+            <summary class="sk-info-summary">
+              <span class="sk-info-summary-title">合约信息</span>
+              <span class="sk-info-summary-meta">官方合约 · BscScan</span>
+            </summary>
+            <div class="sk-info-head">
+              <div class="sk-info-tags">
+                <span class="sk-official-badge">官方合约</span>
+                <span class="sk-verify-badge">源码待验证</span>
               </div>
+              <a id="sk-bscscan-link" class="sk-explorer-link" href="https://bscscan.com/address/0x3c0339f6759E91990B8d4E74b55DF79C110694Bd#code" target="_blank" rel="noopener noreferrer">BscScan 查看</a>
             </div>
-            <div class="sk-balance-row">
-              <strong id="sk-balance">— USDT</strong>
-              <button id="sk-withdraw" class="sk-btn sk-btn-primary" type="button">全部提现</button>
+            <div class="sk-info-row">
+              <span>合约地址</span>
+              <button id="sk-copy-contract" type="button" aria-label="复制合约地址">
+                <code id="sk-contract-address">—</code>
+              </button>
             </div>
-          </section>
+            <div class="sk-info-row">
+              <span>仲裁者</span>
+              <code id="sk-contract-arbiter">—</code>
+            </div>
+          </details>
         </div>
       </div>
 
