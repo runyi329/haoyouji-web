@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#081b2c" />
   <meta name="robots" content="noindex,nofollow,noarchive" />
   <title>钱包资产 · 脉动网</title>
+  <link rel="stylesheet" href="/dapp/stock-king.css" />
   <style>
     :root {
       color-scheme: light;
@@ -1044,6 +1045,120 @@
           </button>
         </div>
         <div id="app-detail-contracts" class="hidden"></div>
+        <div id="stock-king-app-view" class="stock-king-view hidden">
+          <button class="sk-back" type="button" data-sk-back="apps">返回应用</button>
+          <section class="sk-hero">
+            <div class="sk-eyebrow">链上保证金结算</div>
+            <h2>链上股王</h2>
+            <p>链上保证金交易结算。第一版只做资金托管与裁决，不做股票链上发行。</p>
+            <div class="sk-pills">
+              <span class="sk-pill gold">BSC 主网</span>
+              <span class="sk-pill">USDT</span>
+              <span class="sk-pill">单人仲裁</span>
+            </div>
+          </section>
+          <section class="sk-version-card">
+            <div class="sk-version-top">
+              <span class="sk-version-tag">测试版 1.0</span>
+              <span class="sk-status settled">已部署</span>
+            </div>
+            <h3>双边保证金结算</h3>
+            <p>买家、卖家各存 USDT；仲裁者激活后开始，结束后 24 小时内分配，超时自动退回双方钱包。</p>
+            <p class="sk-note">合约不可升级，部署后规则固定。当前仅用于 BSC 主网小额试点，只开放 USDT。</p>
+            <div class="sk-version-meta">
+              <span>合约</span>
+              <code id="sk-detail-contract">—</code>
+            </div>
+            <div class="sk-version-meta">
+              <span>仲裁者</span>
+              <code id="sk-detail-arbiter">—</code>
+            </div>
+            <button id="sk-enter-contract" class="sk-btn sk-btn-primary" type="button">进入测试版 1.0</button>
+          </section>
+        </div>
+
+        <div id="stock-king-contract-view" class="stock-king-view hidden">
+          <button class="sk-back" type="button" data-sk-back="detail">返回链上股王</button>
+          <section class="sk-contract-hero">
+            <div class="sk-contract-title-row">
+              <div>
+                <div class="sk-eyebrow">链上结算</div>
+                <h2>测试版 1.0</h2>
+              </div>
+              <span id="sk-network-badge" class="sk-status">BSC 主网</span>
+            </div>
+            <p>单人仲裁 · 双边 USDT 保证金 · 只做结算</p>
+            <div class="sk-contract-address">
+              <span>合约地址</span>
+              <button id="sk-copy-contract" type="button" aria-label="复制合约地址">
+                <code id="sk-contract-address">—</code>
+              </button>
+            </div>
+            <div class="sk-contract-address">
+              <span>仲裁者</span>
+              <code id="sk-contract-arbiter">—</code>
+            </div>
+            <div class="sk-wallet-line">
+              <span id="sk-wallet-state">未连接钱包</span>
+              <button id="sk-connect-wallet" class="sk-btn sk-btn-small" type="button">连接钱包</button>
+              <button id="sk-switch-bsc" class="sk-btn sk-btn-small hidden" type="button">切换到 BSC</button>
+            </div>
+          </section>
+
+          <div id="sk-global-message" class="sk-message hidden"></div>
+
+          <section id="sk-arbiter-panel" class="sk-card hidden">
+            <div class="sk-card-head">
+              <div>
+                <h3>创建 Round</h3>
+                <p>只有仲裁者钱包可以创建。</p>
+              </div>
+            </div>
+            <form id="sk-create-form" class="sk-form">
+              <label>买家钱包<input id="sk-buyer" class="sk-input" placeholder="0x..." autocomplete="off" /></label>
+              <label>卖家钱包<input id="sk-seller" class="sk-input" placeholder="0x..." autocomplete="off" /></label>
+              <div class="sk-form-grid">
+                <label>买家保证金<input id="sk-buyer-target" class="sk-input" inputmode="decimal" placeholder="1000" /></label>
+                <label>卖家保证金<input id="sk-seller-target" class="sk-input" inputmode="decimal" placeholder="1000" /></label>
+              </div>
+              <div class="sk-form-grid">
+                <label>充值窗口（分钟）<input id="sk-funding-minutes" class="sk-input" inputmode="numeric" value="60" /></label>
+                <label>激活窗口（分钟）<input id="sk-activation-minutes" class="sk-input" inputmode="numeric" value="60" /></label>
+              </div>
+              <div class="sk-form-grid">
+                <label>最长运行（分钟）<input id="sk-max-minutes" class="sk-input" inputmode="numeric" value="10" /></label>
+                <label>结算窗口（小时）<input id="sk-settle-hours" class="sk-input" inputmode="numeric" value="24" /></label>
+              </div>
+              <button id="sk-create-submit" class="sk-btn sk-btn-primary" type="submit">创建 Round</button>
+            </form>
+          </section>
+
+          <section class="sk-card">
+            <div class="sk-card-head">
+              <div>
+                <h3>Round 列表</h3>
+                <p>只显示最近 30 轮。</p>
+              </div>
+              <button id="sk-refresh" class="sk-btn sk-btn-small" type="button">刷新</button>
+            </div>
+            <div id="sk-round-list" class="sk-round-list"><div class="sk-empty">正在读取链上数据…</div></div>
+          </section>
+
+          <section id="sk-round-detail" class="sk-card hidden"></section>
+
+          <section class="sk-card">
+            <div class="sk-card-head">
+              <div>
+                <h3>我的可提现余额</h3>
+                <p>分配完成后在这里提现。</p>
+              </div>
+            </div>
+            <div class="sk-balance-row">
+              <strong id="sk-balance">— USDT</strong>
+              <button id="sk-withdraw" class="sk-btn sk-btn-primary" type="button">全部提现</button>
+            </div>
+          </section>
+        </div>
       </div>
 
       <div id="wallet-tab-wallet" class="wallet-tab-panel" role="tabpanel">
@@ -1367,6 +1482,8 @@
 
   <script src="/dapp/vendor/ethers.umd.min.js"></script>
   <script src="/dapp/vendor/qrcode.min.js"></script>
+  <script src="/dapp/stock-king-abi.js"></script>
+  <script src="/dapp/stock-king-app.js"></script>
   <script>
     (function () {
       'use strict';
@@ -1884,6 +2001,7 @@
         }
         renderRechargeBindHint();
         renderBindingCard();
+        if (window.StockKingApp) window.StockKingApp.onWalletChanged();
       }
 
       async function getBnbBalance(provider, account) {
@@ -3681,6 +3799,7 @@
         const list = $('#app-list-view');
         const detail = $('#app-detail-contracts');
         const showDetail = name === 'contracts';
+        if (!showDetail && window.StockKingApp) window.StockKingApp.close();
         if (list) list.classList.toggle('hidden', showDetail);
         if (detail) detail.classList.toggle('hidden', !showDetail);
       }
@@ -3709,7 +3828,7 @@
         const stockKingCard = $('#stock-king-app-card');
         if (stockKingCard) {
           stockKingCard.addEventListener('click', function () {
-            showToast('链上股王工作台即将开放');
+            if (window.StockKingApp) window.StockKingApp.openDetail();
           });
         }
         const appBack = $('#app-back-btn');
@@ -5131,6 +5250,19 @@
         setupWalletTools();
         setWalletUI();
         bindEvents();
+        if (window.StockKingApp) {
+          window.StockKingApp.init({
+            getState: function () { return state; },
+            ensureBsc: ensureBscForDeploy,
+            connectWallet: connectWallet,
+            setAppView: setAppView,
+            showToast: showToast,
+            shortAddress: shortAddress,
+            copyText: copyText,
+            friendlyError: friendlyError,
+            ethers: window.ethers
+          });
+        }
         initPaymentSelectors();
         if (DAPP_RECHARGE_LEDGER_ID && $('#recharge-title')) {
           $('#recharge-title').textContent = '充值到 52 号账本余额';

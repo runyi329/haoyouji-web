@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#081b2c" />
+  <meta name="robots" content="noindex,nofollow,noarchive" />
+  <title>部署链上股王测试版 1.0</title>
+  <style>
+    :root {
+      --bg: #f2f6fb;
+      --surface: #ffffff;
+      --ink: #0d1b2a;
+      --muted: #64748b;
+      --line: #dce5ef;
+      --navy: #081b2c;
+      --blue: #1467e8;
+      --blue-dark: #0b4fc0;
+      --gold: #f0b90b;
+      --green: #0b7a55;
+      --green-bg: #eaf8f2;
+      --red: #b42318;
+      --red-bg: #fff0ee;
+      --shadow: 0 18px 48px rgba(15, 35, 58, 0.10);
+      --radius: 22px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background:
+        radial-gradient(900px 500px at 50% -180px, rgba(20, 103, 232, 0.14), transparent 70%),
+        linear-gradient(180deg, #f7faff 0%, var(--bg) 46%, #eef4fa 100%);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page { width: 100%; max-width: 620px; margin: 0 auto; padding: 22px 16px calc(40px + env(safe-area-inset-bottom)); }
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-radius: 26px;
+      padding: 24px 20px 22px;
+      color: #fff;
+      background:
+        radial-gradient(420px 240px at 95% -20%, rgba(240, 185, 11, 0.30), transparent 70%),
+        linear-gradient(135deg, #071827 0%, #0b243a 52%, #103a58 100%);
+      box-shadow: 0 18px 42px rgba(8, 27, 44, 0.24);
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.75), transparent 80%);
+    }
+    .hero > * { position: relative; z-index: 1; }
+    .eyebrow { color: #f0b90b; font-size: 10px; font-weight: 900; letter-spacing: .16em; }
+    h1 { margin: 8px 0 6px; font-size: 26px; line-height: 1.2; letter-spacing: -.04em; }
+    .hero p { margin: 0; color: rgba(255,255,255,.72); font-size: 12px; line-height: 1.8; }
+    .version-row { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font-size: 11px; font-weight: 800; }
+    .pill.gold { border-color: rgba(240,185,11,.35); color: #f7d56b; }
+    .card { margin-top: 14px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+    .card h2 { margin: 0 0 8px; font-size: 17px; letter-spacing: -.02em; }
+    .card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.8; }
+    .facts { display: grid; gap: 10px; margin-top: 14px; }
+    .fact { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid #edf2f7; }
+    .fact:first-child { border-top: 0; padding-top: 0; }
+    .fact span { color: var(--muted); font-size: 11px; }
+    .fact strong { color: var(--ink); font-size: 11px; font-weight: 800; text-align: right; word-break: break-all; }
+    .notice { margin-top: 14px; padding: 12px 14px; border: 1px solid #fde8c2; border-radius: 14px; background: #fffaf0; color: #8a5a00; font-size: 11px; line-height: 1.8; }
+    .notice strong { color: #6b4300; }
+    .status { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 13px 14px; border-radius: 14px; background: #f2f6fb; color: #334155; font-size: 12px; line-height: 1.7; }
+    .status::before { content: ""; width: 8px; height: 8px; flex: 0 0 8px; margin-top: 6px; border-radius: 50%; background: var(--blue); }
+    .status.error { background: var(--red-bg); color: var(--red); }
+    .status.error::before { background: var(--red); }
+    .status.success { background: var(--green-bg); color: var(--green); }
+    .status.success::before { background: var(--green); }
+    .status.waiting::before { background: var(--gold); }
+    .status code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+    .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .btn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 13px; font-size: 13px; font-weight: 800; cursor: pointer; }
+    .btn-primary { color: #fff; background: linear-gradient(135deg, var(--blue), var(--blue-dark)); box-shadow: 0 8px 18px rgba(20,103,232,.22); }
+    .btn-secondary { color: var(--blue-dark); background: #eaf1ff; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .address-box { margin-top: 14px; padding: 14px; border: 1px dashed #b9cbe4; border-radius: 14px; background: #f8fbff; }
+    .address-box span { display: block; color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+    .address-box code { display: block; margin-top: 6px; color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.6; word-break: break-all; }
+    .hidden { display: none !important; }
+    .footer { margin-top: 16px; text-align: center; color: #94a3b8; font-size: 10px; line-height: 1.7; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <div class="eyebrow">STOCK KING · BSC MAINNET</div>
+      <h1>链上股王<br />测试版 1.0</h1>
+      <p>单人仲裁、双边 USDT 保证金、只做结算。页面连接钱包后，会自动发起合约部署请求，由你在钱包中确认。</p>
+      <div class="version-row">
+        <span class="pill gold">BSC 主网</span>
+        <span class="pill">USDT</span>
+        <span class="pill">不可升级</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>部署参数</h2>
+      <p>以下参数在部署时写死，部署后不能修改。请先核对，再在钱包中确认。</p>
+      <div class="facts">
+        <div class="fact"><span>网络</span><strong>BNB Smart Chain 主网（ChainID 56）</strong></div>
+        <div class="fact"><span>保证金币种</span><strong>BSC USDT</strong></div>
+        <div class="fact"><span>USDT 合约</span><strong>0x55d398326f99059fF775485246999027B3197955</strong></div>
+        <div class="fact"><span>仲裁者</span><strong id="arbiter-value">连接钱包后显示</strong></div>
+        <div class="fact"><span>部署者</span><strong id="deployer-value">连接钱包后显示</strong></div>
+      </div>
+      <div class="notice"><strong>这是主网部署。</strong>合约一旦部署不可修改、不可升级；部署交易需要 BNB Gas，部署后不能撤回。请确认钱包网络是 BSC 主网，并先核对仲裁者地址。</div>
+      <div id="status" class="status waiting">正在准备 WalletConnect，请稍候。</div>
+      <div id="actions" class="actions hidden">
+        <button id="retry-btn" class="btn btn-primary" type="button">重新连接钱包</button>
+      </div>
+      <div id="address-box" class="address-box hidden">
+        <span>合约地址</span>
+        <code id="contract-address"></code>
+        <div class="actions">
+          <button id="copy-btn" class="btn btn-secondary" type="button">复制合约地址</button>
+          <a id="explorer-link" class="btn btn-secondary" href="#" target="_blank" rel="noopener">在 BscScan 查看</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">部署完成后，把合约地址发给开发人员，写入 DApp 的“测试版 1.0”页面。</div>
+  </main>
+
+  <script src="/dapp/vendor/ethers.umd.min.js"></script>
+  <script src="/dapp/vendor/walletconnect-provider.js"></script>
+  <script src="/dapp/stock-king-abi.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var CONFIG = {
+        chainId: 56,
+        chainHex: '0x38',
+        chainName: 'BNB Smart Chain',
+        usdt: '0x55d398326f99059fF775485246999027B3197955',
+        projectId: 'c4c30b5550bcb22e38679aae6cfed61f',
+        explorer: 'https://bscscan.com'
+      };
+
+      var statusEl = document.getElementById('status');
+      var actionsEl = document.getElementById('actions');
+      var retryBtn = document.getElementById('retry-btn');
+      var addressBox = document.getElementById('address-box');
+      var addressEl = document.getElementById('contract-address');
+      var explorerLink = document.getElementById('explorer-link');
+      var copyBtn = document.getElementById('copy-btn');
+      var arbiterEl = document.getElementById('arbiter-value');
+      var deployerEl = document.getElementById('deployer-value');
+      var provider = null;
+      var wcProvider = null;
+      var account = '';
+      var busy = false;
+      var deployStarted = false;
+      var connectTimer = null;
+
+      function setStatus(kind, text) {
+        statusEl.className = 'status ' + (kind || '');
+        statusEl.innerHTML = text;
+      }
+
+      function shortAddress(value) {
+        return value ? value.slice(0, 6) + '…' + value.slice(-4) : '';
+      }
+
+      function normalizeChainId(value) {
+        if (typeof value === 'number') return value;
+        if (typeof value !== 'string') return NaN;
+        if (value.indexOf('eip155:') === 0) return Number(value.split(':')[1]);
+        if (value.indexOf('0x') === 0) return parseInt(value, 16);
+        return Number(value);
+      }
+
+      function isBsc(value) {
+        return normalizeChainId(value) === CONFIG.chainId;
+      }
+
+      function chainLabel(value) {
+        var id = normalizeChainId(value);
+        if (id === 56) return 'BSC 主网（ChainID 56）';
+        if (id === 1) return 'Ethereum 主网（ChainID 1）';
+        if (id === 97) return 'BSC 测试网（ChainID 97）';
+        return Number.isFinite(id) ? 'ChainID ' + id : String(value);
+      }
+
+      function setBusy(value) {
+        busy = Boolean(value);
+        retryBtn.disabled = busy;
+        retryBtn.textContent = busy ? '处理中…' : '重新连接钱包';
+      }
+
+      function clearConnectTimer() {
+        if (connectTimer) {
+          clearTimeout(connectTimer);
+          connectTimer = null;
+        }
+      }
+
+      function showConnectHelp() {
+        if (account) return;
+        actionsEl.classList.remove('hidden');
+        retryBtn.disabled = false;
+        retryBtn.textContent = '重新连接钱包';
+        setStatus('waiting', '还没有收到钱包的连接确认。请在钱包里点“连接/授权”，不是只打开钱包；如果没有弹窗，点下面重新连接。');
+      }
+
+      async function ensureBsc() {
+        if (!wcProvider) throw new Error('WalletConnect 未连接');
+        var current = await wcProvider.request({ method: 'eth_chainId' });
+        if (isBsc(current)) return;
+
+        setStatus('waiting', '当前钱包网络是 ' + chainLabel(current) + '，正在请求切换到 BSC 主网。');
+        try {
+          await wcProvider.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: CONFIG.chainHex }]
+          });
+        } catch (error) {
+          if (error && error.code === 4001) {
+            throw new Error('你取消了网络切换');
+          }
+          if (error && (error.code === 4902 || error.code === -32603)) {
+            await wcProvider.request({
+              method: 'wallet_addEthereumChain',
+              params: [{
+                chainId: CONFIG.chainHex,
+                chainName: CONFIG.chainName,
+                nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+                rpcUrls: ['https://bsc-dataseed.binance.org/'],
+                blockExplorerUrls: ['https://bscscan.com/']
+              }]
+            });
+            await wcProvider.request({
+              method: 'wallet_switchEthereumChain',
+              params: [{ chainId: CONFIG.chainHex }]
+            });
+          }
+        }
+        for (var i = 0; i < 60; i += 1) {
+          current = await wcProvider.request({ method: 'eth_chainId' });
+          if (isBsc(current)) return;
+          if (i % 10 === 0) {
+            setStatus('waiting', '请在钱包里手动切换到“BNB Smart Chain”主网，不是测试网。当前：' + chainLabel(current) + '。切换后页面会自动继续。');
+          }
+          await new Promise(function (resolve) { setTimeout(resolve, 500); });
+        }
+        throw new Error('当前钱包网络仍是 ' + chainLabel(current) + '。请在钱包里选择“BNB Smart Chain”主网，不是测试网，然后点“重新连接钱包”。');
+      }
+
+      async function connectWallet() {
+        if (busy) return;
+        deployStarted = false;
+        setBusy(true);
+        clearConnectTimer();
+        actionsEl.classList.add('hidden');
+        setStatus('waiting', '正在打开 WalletConnect，请在手机钱包中连接。');
+        try {
+          if (typeof ethers === 'undefined') throw new Error('ethers.js 加载失败');
+          if (!window.WalletConnectEthereumProvider) throw new Error('WalletConnect 运行库加载失败');
+          if (!window.STOCK_KING_ABI || !window.STOCK_KING_BYTECODE) throw new Error('合约编译文件加载失败');
+
+          if (wcProvider && typeof wcProvider.disconnect === 'function') {
+            try { await wcProvider.disconnect(); } catch (error) { /* ignore */ }
+          }
+
+          wcProvider = await window.WalletConnectEthereumProvider.init({
+            projectId: CONFIG.projectId,
+            chains: [CONFIG.chainId],
+            optionalChains: [CONFIG.chainId],
+            showQrModal: true,
+            metadata: {
+              name: '脉动链上股王',
+              description: '部署链上股王测试版 1.0 合约',
+              url: location.origin + '/dapp/deploy-stock-king.html',
+              icons: []
+            }
+          });
+
+          wcProvider.on('chainChanged', function (chainId) {
+            if (isBsc(chainId) && busy && !deployStarted) {
+              setStatus('waiting', '已切换到 BSC 主网，正在继续部署。');
+            }
+          });
+
+          var connectPromise = wcProvider.connect();
+          var timeoutPromise = new Promise(function (_, reject) {
+            setTimeout(function () { reject(new Error('WalletConnect 连接超时，请重新连接')); }, 30000);
+          });
+          connectTimer = setTimeout(showConnectHelp, 15000);
+          await Promise.race([connectPromise, timeoutPromise]);
+
+          var accounts = await wcProvider.request({ method: 'eth_accounts' });
+          if (!accounts || !accounts.length) throw new Error('钱包没有返回账户');
+          clearConnectTimer();
+          actionsEl.classList.add('hidden');
+          account = ethers.getAddress(accounts[0]);
+          arbiterEl.textContent = account;
+          deployerEl.textContent = account;
+          setStatus('waiting', '已连接 ' + shortAddress(account) + '，正在切换到 BSC 主网。');
+
+          await ensureBsc();
+          if (deployStarted) return;
+          deployStarted = true;
+          provider = new ethers.BrowserProvider(wcProvider);
+          var signer = await provider.getSigner(account);
+
+          setStatus('waiting', '正在发起部署交易，请在钱包中确认并支付 BNB Gas。');
+          var factory = new ethers.ContractFactory(window.STOCK_KING_ABI, window.STOCK_KING_BYTECODE, signer);
+          var contract = await factory.deploy(CONFIG.usdt, account);
+          var tx = contract.deploymentTransaction();
+          if (tx && tx.hash) {
+            setStatus('waiting', '部署交易已提交，等待链上确认。<br /><code>' + tx.hash + '</code>');
+          }
+
+          await contract.waitForDeployment();
+          var address = await contract.getAddress();
+          addressEl.textContent = address;
+          explorerLink.href = CONFIG.explorer + '/address/' + address;
+          addressBox.classList.remove('hidden');
+          setStatus('success', '部署成功。合约地址已生成，请复制后发给开发人员写入 DApp。');
+          retryBtn.textContent = '重新部署一版';
+          retryBtn.disabled = false;
+        } catch (error) {
+          clearConnectTimer();
+          console.error(error);
+          var message = error && error.message ? error.message : '部署失败';
+          if (error && error.code === 4001) message = '你在钱包中取消了交易';
+          setStatus('error', '部署未完成：' + message);
+          actionsEl.classList.remove('hidden');
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      retryBtn.addEventListener('click', function () {
+        if (busy) busy = false;
+        connectWallet();
+      });
+      copyBtn.addEventListener('click', async function () {
+        var value = addressEl.textContent.trim();
+        if (!value) return;
+        try {
+          await navigator.clipboard.writeText(value);
+          copyBtn.textContent = '已复制';
+          setTimeout(function () { copyBtn.textContent = '复制合约地址'; }, 1800);
+        } catch (error) {
+          window.prompt('复制合约地址', value);
+        }
+      });
+
+      window.addEventListener('load', function () {
+        setTimeout(connectWallet, 400);
+      });
+    })();
+  </script>
+</body>
+</html>

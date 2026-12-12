@@ -1,0 +1,705 @@
+/* 链上股王 · 测试版 1.0 */
+(function () {
+  'use strict';
+
+  var CONTRACT_ADDRESS = '0x3c0339f6759E91990B8d4E74b55DF79C110694Bd';
+  var USDT_ADDRESS = '0x55d398326f99059fF775485246999027B3197955';
+  var BSC_CHAIN_ID = 56;
+  var ABI = window.STOCK_KING_ABI || [];
+  var USDT_ABI = [
+    'function balanceOf(address) view returns (uint256)',
+    'function allowance(address,address) view returns (uint256)',
+    'function approve(address,uint256) returns (bool)'
+  ];
+  var STATUS = {
+    1: { label: '充值中', className: 'funding' },
+    2: { label: '待激活', className: 'funded' },
+    3: { label: '进行中', className: 'active' },
+    4: { label: '待分配', className: 'ended' },
+    5: { label: '已分配', className: 'settled' },
+    6: { label: '已退款', className: 'refunded' }
+  };
+  var MAX_ROUNDS = 30;
+
+  var deps = null;
+  var initialized = false;
+  var readProvider = null;
+  var readContract = null;
+  var arbiterAddress = '';
+  var rounds = [];
+  var selectedId = 0;
+  var busy = false;
+  var loading = false;
+  var messageTimer = null;
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function state() {
+    return deps.getState();
+  }
+
+  function account() {
+    return state().account || '';
+  }
+
+  function lower(value) {
+    return String(value || '').toLowerCase();
+  }
+
+  function isBsc() {
+    return Number(state().chainId) === BSC_CHAIN_ID;
+  }
+
+  function short(value) {
+    return deps.shortAddress ? deps.shortAddress(value) : String(value || '').slice(0, 6) + '…' + String(value || '').slice(-4);
+  }
+
+  function getReadProvider() {
+    if (!readProvider) readProvider = new deps.ethers.JsonRpcProvider('https://bsc-dataseed.binance.org/');
+    return readProvider;
+  }
+
+  function read() {
+    if (!readContract) readContract = new deps.ethers.Contract(CONTRACT_ADDRESS, ABI, getReadProvider());
+    return readContract;
+  }
+
+  function write() {
+    var current = state();
+    if (!current.account || !current.signer) throw new Error('请先连接钱包');
+    return new deps.ethers.Contract(CONTRACT_ADDRESS, ABI, current.signer);
+  }
+
+  async function ensureBsc() {
+    if (isBsc()) return;
+    if (!deps.ensureBsc) throw new Error('请先在钱包中切换到 BSC 主网');
+    await deps.ensureBsc();
+  }
+
+  function friendly(error) {
+    if (deps.friendlyError) {
+      try { return deps.friendlyError(error); } catch (ignored) { /* fall through */ }
+    }
+    if (error && error.code === 4001) return '你在钱包中取消了操作';
+    return (error && (error.shortMessage || error.reason || error.message)) || '操作失败';
+  }
+
+  function amount(value) {
+    var text = deps.ethers.formatUnits(value, 18);
+    var number = Number(text);
+    if (!Number.isFinite(number)) return text;
+    if (number === 0) return '0';
+    if (number > 0 && number < 0.01) return number.toFixed(4);
+    return number.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  }
+
+  function amountInput(value) {
+    var text = deps.ethers.formatUnits(value, 18);
+    return text.indexOf('.') >= 0 ? text.replace(/\.?0+$/, '') : text;
+  }
+
+  function timeText(timestamp) {
+    var value = Number(timestamp);
+    if (!value) return '—';
+    return new Date(value * 1000).toLocaleString('zh-CN', {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    });
+  }
+
+  function isArbiter() {
+    return Boolean(account() && arbiterAddress && lower(account()) === lower(arbiterAddress));
+  }
+
+  function statusInfo(status) {
+    return STATUS[status] || { label: '未知', className: 'refunded' };
+  }
+
+  function canRefundLocal(round) {
+    var now = Math.floor(Date.now() / 1000);
+    if (round.status === 1) return now > Number(round.fundingDeadline);
+    if (round.status === 2) return now > Number(round.fundedAt) + Number(round.activationWindow);
+    if (round.status === 4) return now > Number(round.endedAt) + Number(round.settlementWindow);
+    if (round.status === 3) return now > Number(round.activatedAt) + Number(round.maxDuration) + Number(round.settlementWindow);
+    return false;
+  }
+
+  function showMessage(text, kind) {
+    var element = $('sk-global-message');
+    if (!element) return;
+    element.className = 'sk-message' + (kind ? ' ' + kind : '');
+    element.textContent = text;
+    element.classList.remove('hidden');
+    if (messageTimer) clearTimeout(messageTimer);
+    messageTimer = setTimeout(function () {
+      element.classList.add('hidden');
+    }, 7000);
+  }
+
+  function showOnly(view) {
+    var list = $('app-list-view');
+    var oldDetail = $('app-detail-contracts');
+    var detail = $('stock-king-app-view');
+    var contract = $('stock-king-contract-view');
+    if (list) list.classList.toggle('hidden', view !== 'apps');
+    if (oldDetail) oldDetail.classList.add('hidden');
+    if (detail) detail.classList.toggle('hidden', view !== 'detail');
+    if (contract) contract.classList.toggle('hidden', view !== 'contract');
+    if (view === 'apps' && deps.setAppView) deps.setAppView('');
+  }
+
+  function close() {
+    var detail = $('stock-king-app-view');
+    var contract = $('stock-king-contract-view');
+    if (detail) detail.classList.add('hidden');
+    if (contract) contract.classList.add('hidden');
+  }
+
+  function openDetail() {
+    showOnly('detail');
+    refreshMeta().catch(function () { /* ignore */ });
+  }
+
+  function openContract() {
+    showOnly('contract');
+    refresh();
+  }
+
+  async function refreshMeta() {
+    if (!ABI.length) return;
+    try {
+      arbiterAddress = await read().arbiter();
+      var arbiterText = short(arbiterAddress);
+      var contractText = short(CONTRACT_ADDRESS);
+      if ($('sk-detail-arbiter')) $('sk-detail-arbiter').textContent = arbiterText;
+      if ($('sk-detail-contract')) $('sk-detail-contract').textContent = contractText;
+      if ($('sk-contract-address')) $('sk-contract-address').textContent = contractText;
+      if ($('sk-contract-arbiter')) $('sk-contract-arbiter').textContent = arbiterText;
+      if ($('sk-arbiter-panel')) $('sk-arbiter-panel').classList.toggle('hidden', !isArbiter());
+    } catch (error) {
+      showMessage('读取合约参数失败：' + friendly(error), 'error');
+    }
+  }
+
+  async function readRound(id) {
+    var raw = await read().rounds(id);
+    return {
+      id: id,
+      buyer: raw[0],
+      seller: raw[1],
+      buyerTarget: raw[2],
+      sellerTarget: raw[3],
+      buyerDeposit: raw[4],
+      sellerDeposit: raw[5],
+      fundingDeadline: raw[6],
+      activationWindow: raw[7],
+      maxDuration: raw[8],
+      settlementWindow: raw[9],
+      fundedAt: raw[10],
+      activatedAt: raw[11],
+      endedAt: raw[12],
+      status: Number(raw[13])
+    };
+  }
+
+  function roundTimeLabel(round) {
+    if (round.status === 1) return '充值截止 ' + timeText(round.fundingDeadline);
+    if (round.status === 2) return '等待激活，窗口至 ' + timeText(Number(round.fundedAt) + Number(round.activationWindow));
+    if (round.status === 3) return '进行中，默认结束 ' + timeText(Number(round.activatedAt) + Number(round.maxDuration));
+    if (round.status === 4) return '待分配，窗口至 ' + timeText(Number(round.endedAt) + Number(round.settlementWindow));
+    return '已结束';
+  }
+
+  function renderList() {
+    var container = $('sk-round-list');
+    if (!container) return;
+    if (!rounds.length) {
+      container.innerHTML = '<div class="sk-empty">还没有 round。仲裁者创建后，买家、卖家在这里充值。</div>';
+      return;
+    }
+    container.innerHTML = rounds.map(function (round) {
+      var info = statusInfo(round.status);
+      return '<button type="button" class="sk-round-item' + (round.id === selectedId ? ' selected' : '') + '" data-round-id="' + round.id + '">' +
+        '<div class="sk-round-top"><span class="sk-round-id">Round #' + round.id + '</span><span class="sk-status ' + info.className + '">' + info.label + '</span></div>' +
+        '<div class="sk-round-addresses">买家 ' + short(round.buyer) + ' · 卖家 ' + short(round.seller) + '</div>' +
+        '<div class="sk-round-amounts">买家 ' + amount(round.buyerDeposit) + ' / ' + amount(round.buyerTarget) + ' USDT · 卖家 ' + amount(round.sellerDeposit) + ' / ' + amount(round.sellerTarget) + ' USDT</div>' +
+        '<div class="sk-round-time">' + roundTimeLabel(round) + '</div>' +
+        '</button>';
+    }).join('');
+    container.querySelectorAll('[data-round-id]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        selectedId = Number(button.getAttribute('data-round-id'));
+        renderList();
+        renderDetail(selectedId);
+      });
+    });
+  }
+
+  function detailItem(label, value) {
+    return '<div class="sk-detail-item"><span>' + label + '</span><strong>' + value + '</strong></div>';
+  }
+
+  function renderDetail(id) {
+    var container = $('sk-round-detail');
+    var round = rounds.find(function (item) { return item.id === id; });
+    if (!container) return;
+    if (!round) {
+      container.classList.add('hidden');
+      return;
+    }
+
+    var info = statusInfo(round.status);
+    var isBuyer = lower(account()) === lower(round.buyer);
+    var isSeller = lower(account()) === lower(round.seller);
+    var isParty = isBuyer || isSeller;
+    var isArb = isArbiter();
+    var role = isArb ? '你是本轮仲裁者' : (isBuyer ? '你是本轮买家' : (isSeller ? '你是本轮卖家' : '当前钱包不是本轮参与方'));
+    var total = round.buyerDeposit + round.sellerDeposit;
+
+    var html = '<div class="sk-detail-head"><div><h3>Round #' + round.id + '</h3><p class="sk-note">' + role + '</p></div><span class="sk-status ' + info.className + '">' + info.label + '</span></div>';
+    html += '<div class="sk-detail-grid">' +
+      detailItem('买家', short(round.buyer)) +
+      detailItem('卖家', short(round.seller)) +
+      detailItem('买家保证金', amount(round.buyerDeposit) + ' / ' + amount(round.buyerTarget)) +
+      detailItem('卖家保证金', amount(round.sellerDeposit) + ' / ' + amount(round.sellerTarget)) +
+      detailItem('资金池', amount(total) + ' USDT') +
+      detailItem('充值截止', timeText(round.fundingDeadline)) +
+      detailItem('激活时间', timeText(round.activatedAt)) +
+      detailItem('结束时间', timeText(round.endedAt)) +
+      '</div>';
+
+    if (round.status === 1) {
+      if (isParty) {
+        var remaining = isBuyer ? round.buyerTarget - round.buyerDeposit : round.sellerTarget - round.sellerDeposit;
+        html += '<div class="sk-action-box"><h4>充值保证金</h4><p>当前钱包是' + (isBuyer ? '买家' : '卖家') + '，还需 ' + amount(remaining) + ' USDT。充值前需要先在钱包确认 USDT 授权。</p>' +
+          '<div class="sk-inline"><input id="sk-deposit-amount" class="sk-input" inputmode="decimal" value="' + amountInput(remaining) + '" /><button id="sk-deposit-btn" class="sk-btn sk-btn-primary" type="button">授权并充值</button></div></div>';
+      } else if (isArb) {
+        html += '<div class="sk-action-box"><h4>等待双方充值</h4><p>双方都达到目标后，状态会变成待激活。到期未存够，可以退款。</p></div>';
+      } else {
+        html += '<div class="sk-action-box"><h4>等待参与方充值</h4><p>当前钱包不是这一轮的买家或卖家。</p></div>';
+      }
+    } else if (round.status === 2) {
+      if (isArb) {
+        html += '<div class="sk-action-box"><h4>激活 Round</h4><p>激活后开始计时。超过激活窗口未激活，任何人可以退款。</p><button id="sk-activate-btn" class="sk-btn sk-btn-primary" type="button">激活开始</button></div>';
+      } else {
+        html += '<div class="sk-action-box"><h4>等待仲裁者激活</h4><p>双方保证金已存够，激活后这一轮才开始。</p></div>';
+      }
+    } else if (round.status === 3) {
+      var timeoutReady = Math.floor(Date.now() / 1000) >= Number(round.activatedAt) + Number(round.maxDuration);
+      html += '<div class="sk-action-box"><h4>进行中</h4><p>仲裁者可以随时结束；到期后任何人可以结束。结束只是停止这一轮，还需要在结算窗口内分配。</p><div class="sk-actions">';
+      if (isArb) html += '<button id="sk-end-btn" class="sk-btn sk-btn-primary" type="button">结束 Round</button>';
+      if (timeoutReady) html += '<button id="sk-end-timeout-btn" class="sk-btn sk-btn-secondary" type="button">到期结束</button>';
+      html += '</div></div>';
+    } else if (round.status === 4) {
+      var settlementOpen = Math.floor(Date.now() / 1000) <= Number(round.endedAt) + Number(round.settlementWindow);
+      if (isArb && settlementOpen) {
+        html += '<div class="sk-action-box"><h4>分配资金</h4><p>两边分配合计必须等于资金池 ' + amount(total) + ' USDT。分配后进入双方可提现余额。</p>' +
+          '<div class="sk-form-grid"><label>买家分得<input id="sk-buyer-payout" class="sk-input" inputmode="decimal" value="' + amountInput(round.buyerDeposit) + '" /></label><label>卖家分得<input id="sk-seller-payout" class="sk-input" inputmode="decimal" value="' + amountInput(round.sellerDeposit) + '" /></label></div>' +
+          '<div class="sk-actions"><button class="sk-btn sk-btn-small" type="button" data-settle-fill="buyer">全给买家</button><button class="sk-btn sk-btn-small" type="button" data-settle-fill="seller">全给卖家</button><button class="sk-btn sk-btn-small" type="button" data-settle-fill="refund">按充值退回</button></div>' +
+          '<button id="sk-settle-btn" class="sk-btn sk-btn-primary" type="button" style="width:100%;margin-top:9px;">确认分配</button></div>';
+      } else if (!settlementOpen) {
+        html += '<div class="sk-action-box"><h4>结算窗口已过</h4><p>仲裁者不能再分配，任何人可以触发退款，保证金直接退回双方钱包。</p></div>';
+      } else {
+        html += '<div class="sk-action-box"><h4>等待仲裁者分配</h4><p>结算窗口内由仲裁者决定双方各拿多少。</p></div>';
+      }
+    } else if (round.status === 5) {
+      html += '<div class="sk-action-box"><h4>已分配</h4><p>资金已经进入双方的可提现余额。</p></div>';
+    } else if (round.status === 6) {
+      html += '<div class="sk-action-box"><h4>已退款</h4><p>保证金已经直接退回双方钱包。</p></div>';
+    }
+
+    if (canRefundLocal(round) && round.status !== 5 && round.status !== 6) {
+      html += '<div class="sk-action-box"><h4>退款</h4><p>当前已满足退款条件，任何人都可以触发。保证金直接退回双方钱包，不经过内部余额。</p><button id="sk-refund-btn" class="sk-btn sk-btn-secondary" type="button">退款到双方钱包</button></div>';
+    }
+
+    if (isArb && round.status !== 5 && round.status !== 6) {
+      html += '<div class="sk-actions"><button id="sk-cancel-btn" class="sk-btn sk-btn-danger" type="button">取消并退款</button></div>';
+    }
+
+    container.innerHTML = html;
+    container.classList.remove('hidden');
+    bindDetailActions(round);
+  }
+
+  function bindDetailActions(round) {
+    var depositButton = $('sk-deposit-btn');
+    if (depositButton) {
+      depositButton.addEventListener('click', function () {
+        runButton(depositButton, '充值中…', async function () {
+          var value = $('sk-deposit-amount').value.trim();
+          var parsed = deps.ethers.parseUnits(value, 18);
+          if (parsed <= 0n) throw new Error('充值金额必须大于 0');
+          await ensureBsc();
+          var current = state();
+          var usdt = new deps.ethers.Contract(USDT_ADDRESS, USDT_ABI, current.signer);
+          var allowance = await usdt.allowance(current.account, CONTRACT_ADDRESS);
+          if (allowance < parsed) {
+            showMessage('请在钱包中确认 USDT 授权。', '');
+            var approveTx = await usdt.approve(CONTRACT_ADDRESS, parsed);
+            await approveTx.wait();
+          }
+          var tx = await write().deposit(round.id, parsed);
+          await tx.wait();
+          showMessage('充值成功。', 'success');
+          deps.showToast('保证金充值成功');
+          await refresh();
+        });
+      });
+    }
+
+    var activateButton = $('sk-activate-btn');
+    if (activateButton) {
+      activateButton.addEventListener('click', function () {
+        runButton(activateButton, '激活中…', async function () {
+          await ensureBsc();
+          var tx = await write().activate(round.id);
+          await tx.wait();
+          showMessage('Round 已激活。', 'success');
+          await refresh();
+        });
+      });
+    }
+
+    var endButton = $('sk-end-btn');
+    if (endButton) {
+      endButton.addEventListener('click', function () {
+        runButton(endButton, '结束中…', async function () {
+          await ensureBsc();
+          var tx = await write().endRound(round.id);
+          await tx.wait();
+          showMessage('Round 已结束，请在结算窗口内分配。', 'success');
+          await refresh();
+        });
+      });
+    }
+
+    var timeoutButton = $('sk-end-timeout-btn');
+    if (timeoutButton) {
+      timeoutButton.addEventListener('click', function () {
+        runButton(timeoutButton, '结束中…', async function () {
+          await ensureBsc();
+          var tx = await write().endRound(round.id);
+          await tx.wait();
+          showMessage('Round 已到期结束。', 'success');
+          await refresh();
+        });
+      });
+    }
+
+    document.querySelectorAll('[data-settle-fill]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var mode = button.getAttribute('data-settle-fill');
+        var buyer = $('sk-buyer-payout');
+        var seller = $('sk-seller-payout');
+        if (!buyer || !seller) return;
+        var total = round.buyerDeposit + round.sellerDeposit;
+        if (mode === 'buyer') {
+          buyer.value = amountInput(total);
+          seller.value = '0';
+        } else if (mode === 'seller') {
+          buyer.value = '0';
+          seller.value = amountInput(total);
+        } else {
+          buyer.value = amountInput(round.buyerDeposit);
+          seller.value = amountInput(round.sellerDeposit);
+        }
+      });
+    });
+
+    var settleButton = $('sk-settle-btn');
+    if (settleButton) {
+      settleButton.addEventListener('click', function () {
+        runButton(settleButton, '分配中…', async function () {
+          var buyerPayout = deps.ethers.parseUnits($('sk-buyer-payout').value.trim(), 18);
+          var sellerPayout = deps.ethers.parseUnits($('sk-seller-payout').value.trim(), 18);
+          var total = round.buyerDeposit + round.sellerDeposit;
+          if (buyerPayout + sellerPayout !== total) throw new Error('两边分配合计必须等于资金池');
+          if (!window.confirm('确认分配：买家 ' + amount(buyerPayout) + ' USDT，卖家 ' + amount(sellerPayout) + ' USDT？')) return;
+          await ensureBsc();
+          var tx = await write().settle(round.id, buyerPayout, sellerPayout);
+          await tx.wait();
+          showMessage('资金已分配，双方可以在下方提现。', 'success');
+          await refresh();
+        });
+      });
+    }
+
+    var refundButton = $('sk-refund-btn');
+    if (refundButton) {
+      refundButton.addEventListener('click', function () {
+        runButton(refundButton, '退款中…', async function () {
+          await ensureBsc();
+          var tx = await write().refund(round.id);
+          await tx.wait();
+          showMessage('已退款，保证金直接退回双方钱包。', 'success');
+          await refresh();
+        });
+      });
+    }
+
+    var cancelButton = $('sk-cancel-btn');
+    if (cancelButton) {
+      cancelButton.addEventListener('click', function () {
+        if (!window.confirm('确定取消这一轮并把保证金退回双方钱包吗？')) return;
+        runButton(cancelButton, '取消中…', async function () {
+          await ensureBsc();
+          var tx = await write().cancelRound(round.id, deps.ethers.id('arbiter cancel'));
+          await tx.wait();
+          showMessage('Round 已取消，保证金已退回双方钱包。', 'success');
+          await refresh();
+        });
+      });
+    }
+  }
+
+  async function runButton(button, label, action) {
+    if (busy) return;
+    busy = true;
+    var oldText = button.textContent;
+    button.disabled = true;
+    button.textContent = label;
+    try {
+      await action();
+    } catch (error) {
+      showMessage(friendly(error), 'error');
+    } finally {
+      busy = false;
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = oldText;
+      }
+    }
+  }
+
+  async function refreshWallet() {
+    var current = state();
+    var stateEl = $('sk-wallet-state');
+    var connectButton = $('sk-connect-wallet');
+    var switchButton = $('sk-switch-bsc');
+    var balanceEl = $('sk-balance');
+    var arbiterPanel = $('sk-arbiter-panel');
+    var withdrawButton = $('sk-withdraw');
+
+    if (!current.account) {
+      if (stateEl) stateEl.textContent = '未连接钱包';
+      if (connectButton) connectButton.classList.remove('hidden');
+      if (switchButton) switchButton.classList.add('hidden');
+      if (balanceEl) balanceEl.textContent = '— USDT';
+      if (arbiterPanel) arbiterPanel.classList.add('hidden');
+      if (withdrawButton) withdrawButton.disabled = true;
+      return;
+    }
+
+    if (stateEl) {
+      stateEl.textContent = '已连接 ' + short(current.account) + (isBsc() ? ' · BSC 主网' : ' · 请切换到 BSC');
+    }
+    if (connectButton) connectButton.classList.add('hidden');
+    if (switchButton) switchButton.classList.toggle('hidden', isBsc());
+    if (arbiterPanel) arbiterPanel.classList.toggle('hidden', !isArbiter());
+
+    try {
+      var balance = await read().balance(current.account);
+      if (balanceEl) balanceEl.textContent = amount(balance) + ' USDT';
+      if (withdrawButton) withdrawButton.disabled = balance <= 0n;
+    } catch (error) {
+      if (balanceEl) balanceEl.textContent = '— USDT';
+      if (withdrawButton) withdrawButton.disabled = true;
+    }
+  }
+
+  async function refresh() {
+    if (!ABI.length) {
+      showMessage('合约 ABI 没有加载，请刷新页面。', 'error');
+      return;
+    }
+    if (loading) return;
+    loading = true;
+    if (!rounds.length) {
+      var list = $('sk-round-list');
+      if (list) list.innerHTML = '<div class="sk-empty">正在读取链上数据…</div>';
+    }
+    try {
+      await refreshMeta();
+      var next = Number(await read().nextRoundId());
+      var start = Math.max(1, next - MAX_ROUNDS);
+      var loaded = [];
+      for (var id = start; id < next; id += 1) {
+        loaded.push(await readRound(id));
+      }
+      loaded.reverse();
+      rounds = loaded;
+      if (selectedId && !rounds.some(function (item) { return item.id === selectedId; })) selectedId = 0;
+      renderList();
+      if (selectedId) renderDetail(selectedId);
+      else if ($('sk-round-detail')) $('sk-round-detail').classList.add('hidden');
+      await refreshWallet();
+    } catch (error) {
+      showMessage('读取链上数据失败：' + friendly(error), 'error');
+      var container = $('sk-round-list');
+      if (container) container.innerHTML = '<div class="sk-empty">读取失败，请检查网络后点刷新。</div>';
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function createRound(event) {
+    event.preventDefault();
+    var button = $('sk-create-submit');
+    if (!button) return;
+    await runButton(button, '创建中…', async function () {
+      await ensureBsc();
+      var buyer = $('sk-buyer').value.trim();
+      var seller = $('sk-seller').value.trim();
+      if (!deps.ethers.isAddress(buyer) || !deps.ethers.isAddress(seller)) throw new Error('买家、卖家地址格式不正确');
+      if (lower(buyer) === lower(seller)) throw new Error('买家和卖家不能是同一个地址');
+
+      var buyerTarget = deps.ethers.parseUnits($('sk-buyer-target').value.trim(), 18);
+      var sellerTarget = deps.ethers.parseUnits($('sk-seller-target').value.trim(), 18);
+      if (buyerTarget <= 0n || sellerTarget <= 0n) throw new Error('保证金目标必须大于 0');
+
+      var fundingMinutes = Number($('sk-funding-minutes').value);
+      var activationMinutes = Number($('sk-activation-minutes').value);
+      var maxMinutes = Number($('sk-max-minutes').value);
+      var settleHours = Number($('sk-settle-hours').value);
+      if (![fundingMinutes, activationMinutes, maxMinutes, settleHours].every(function (value) { return Number.isFinite(value) && value > 0; })) {
+        throw new Error('时间参数必须大于 0');
+      }
+
+      var latestBlock = await getReadProvider().getBlock('latest');
+      var now = latestBlock && latestBlock.timestamp ? Number(latestBlock.timestamp) : Math.floor(Date.now() / 1000);
+      var tx = await write().createRound(
+        buyer,
+        seller,
+        buyerTarget,
+        sellerTarget,
+        now + Math.ceil(fundingMinutes * 60),
+        Math.ceil(activationMinutes * 60),
+        Math.ceil(maxMinutes * 60),
+        Math.ceil(settleHours * 3600)
+      );
+      await tx.wait();
+      var next = Number(await read().nextRoundId());
+      selectedId = next - 1;
+      showMessage('Round #' + selectedId + ' 已创建。', 'success');
+      deps.showToast('Round 创建成功');
+      await refresh();
+    });
+  }
+
+  async function withdraw() {
+    var button = $('sk-withdraw');
+    if (!button) return;
+    await runButton(button, '提现中…', async function () {
+      var current = state();
+      if (!current.account) throw new Error('请先连接钱包');
+      await ensureBsc();
+      var balance = await read().balance(current.account);
+      if (balance <= 0n) throw new Error('当前没有可提现余额');
+      var tx = await write().withdraw(balance);
+      await tx.wait();
+      showMessage('提现成功。', 'success');
+      deps.showToast('提现成功');
+      await refreshWallet();
+    });
+  }
+
+  async function switchBsc() {
+    var button = $('sk-switch-bsc');
+    if (!button) return;
+    await runButton(button, '切换中…', async function () {
+      await ensureBsc();
+      showMessage('已切换到 BSC 主网。', 'success');
+      await refresh();
+    });
+  }
+
+  async function connectWallet() {
+    if (!deps.connectWallet) return;
+    await deps.connectWallet();
+    await refreshWallet();
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('[data-sk-back]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var target = button.getAttribute('data-sk-back');
+        if (target === 'apps') showOnly('apps');
+        else showOnly('detail');
+      });
+    });
+
+    var enter = $('sk-enter-contract');
+    if (enter) enter.addEventListener('click', openContract);
+
+    var connect = $('sk-connect-wallet');
+    if (connect) connect.addEventListener('click', function () { connectWallet().catch(function (error) { showMessage(friendly(error), 'error'); }); });
+
+    var switchButton = $('sk-switch-bsc');
+    if (switchButton) switchButton.addEventListener('click', switchBsc);
+
+    var refreshButton = $('sk-refresh');
+    if (refreshButton) refreshButton.addEventListener('click', function () { refresh(); });
+
+    var createForm = $('sk-create-form');
+    if (createForm) createForm.addEventListener('submit', createRound);
+
+    var withdrawButton = $('sk-withdraw');
+    if (withdrawButton) withdrawButton.addEventListener('click', withdraw);
+
+    var copyButton = $('sk-copy-contract');
+    if (copyButton) {
+      copyButton.addEventListener('click', async function () {
+        try {
+          await deps.copyText(CONTRACT_ADDRESS);
+          showMessage('合约地址已复制。', 'success');
+        } catch (error) {
+          showMessage('复制失败，请手动选择地址。', 'error');
+        }
+      });
+    }
+  }
+
+  function init(options) {
+    deps = options;
+    if (!deps || !deps.ethers) return;
+    if (!ABI.length) {
+      console.error('StockKing ABI missing');
+      return;
+    }
+    bindEvents();
+    initialized = true;
+    if ($('sk-contract-address')) $('sk-contract-address').textContent = short(CONTRACT_ADDRESS);
+    if ($('sk-detail-contract')) $('sk-detail-contract').textContent = short(CONTRACT_ADDRESS);
+    refreshMeta().catch(function () { /* ignore */ });
+    setInterval(function () {
+      if (document.hidden) return;
+      var contractView = $('stock-king-contract-view');
+      if (!contractView || contractView.classList.contains('hidden')) return;
+      if (!busy) refresh();
+    }, 30000);
+  }
+
+  function onWalletChanged() {
+    if (!initialized) return;
+    var contractView = $('stock-king-contract-view');
+    if (contractView && !contractView.classList.contains('hidden')) {
+      refreshWallet().catch(function () { /* ignore */ });
+      renderList();
+      if (selectedId) renderDetail(selectedId);
+    }
+  }
+
+  window.StockKingApp = {
+    init: init,
+    openDetail: openDetail,
+    openContract: openContract,
+    close: close,
+    onWalletChanged: onWalletChanged,
+    refresh: refresh
+  };
+})();
