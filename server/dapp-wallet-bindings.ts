@@ -272,6 +272,61 @@ export function registerDappWalletBindings(app: Express) {
     }
   });
 
+  // 工作台只展示已绑定账号的昵称，不返回用户 ID、账号、手机号等可枚举信息。
+  // 需要原生登录会话，未登录访客无法把钱包地址批量解析成账号。
+  app.get("/api/dapp/wallet-bindings/lookup", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    const user = await requireNativeUser(req, res);
+    if (!user) return;
+
+    const raw = Array.isArray(req.query.addresses)
+      ? req.query.addresses.join(",")
+      : String(req.query.addresses || "");
+    const addresses = Array.from(
+      new Set(
+        raw
+          .split(",")
+          .map((value) => normalizeAddress(value))
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ).slice(0, 100);
+
+    if (!addresses.length) {
+      res.json({ authenticated: true, profiles: [] });
+      return;
+    }
+
+    try {
+      await ensureDappWalletBindingTable();
+      const connection = await getDbConnection();
+      if (!connection) throw new Error("数据库不可用");
+      const placeholders = addresses.map(() => "?").join(",");
+      const [rows] = await connection.execute(
+        `SELECT b.address,
+                COALESCE(NULLIF(TRIM(u.name), ''), NULLIF(TRIM(u.username), ''), '已绑定用户') AS display_name
+           FROM ${TABLE_NAME} b
+           INNER JOIN users u ON u.id = b.user_id
+          WHERE b.address IN (${placeholders})`,
+        addresses,
+      );
+      const found = new Map<string, string>();
+      for (const row of rows as Array<{ address?: string; display_name?: string | null }>) {
+        const address = normalizeAddress(row.address);
+        if (!address) continue;
+        found.set(address, String(row.display_name || "已绑定用户").trim() || "已绑定用户");
+      }
+      res.json({
+        authenticated: true,
+        profiles: addresses
+          .filter((address) => found.has(address))
+          .map((address) => ({ address, name: found.get(address) })),
+      });
+    } catch (error) {
+      console.error("[DApp钱包绑定] 批量解析失败:", error instanceof Error ? error.message : error);
+      res.status(500).json({ error: "读取钱包账号信息失败，请稍后重试" });
+    }
+  });
+
   app.delete("/api/dapp/wallet-bindings/:address", async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     const user = await requireNativeUser(req, res);

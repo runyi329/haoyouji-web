@@ -699,6 +699,17 @@
   font-weight: 800;
 }
 
+.sk-form-note {
+  margin: -1px 0 1px;
+  padding: 8px 10px;
+  border: 1px solid #e6edf5;
+  border-radius: 9px;
+  background: #f8fbff;
+  color: var(--muted, #64748b);
+  font-size: 9px;
+  line-height: 1.65;
+}
+
 .sk-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -846,6 +857,25 @@
   color: var(--muted, #64748b);
   font-size: 10px;
   line-height: 1.6;
+}
+
+.sk-party-name {
+  margin-right: 4px;
+  color: var(--ink, #0d1b2a);
+  font-weight: 900;
+}
+
+.sk-party-address {
+  color: #8a9bb0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+}
+
+.sk-party-unbound {
+  margin-right: 4px;
+  color: #a16207;
+  font-size: 9px;
+  font-weight: 800;
 }
 
 .sk-round-amounts {

@@ -31,6 +31,8 @@
   var busy = false;
   var loading = false;
   var messageTimer = null;
+  var profiles = Object.create(null);
+  var profilesReady = false;
 
   function $(id) {
     return document.getElementById(id);
@@ -54,6 +56,34 @@
 
   function short(value) {
     return deps.shortAddress ? deps.shortAddress(value) : String(value || '').slice(0, 6) + '…' + String(value || '').slice(-4);
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function profileFor(address) {
+    return address ? profiles[lower(address)] || null : null;
+  }
+
+  function partyLabel(address) {
+    var profile = profileFor(address);
+    if (profile && profile.name) {
+      return '<span class="sk-party-name">' + escapeHtml(profile.name) + '</span><span class="sk-party-address">' + escapeHtml(short(address)) + '</span>';
+    }
+    var addressText = '<span class="sk-party-address">' + escapeHtml(short(address)) + '</span>';
+    return profilesReady ? '<span class="sk-party-unbound">未绑定账号</span>' + addressText : addressText;
+  }
+
+  function metaLabel(address) {
+    var profile = profileFor(address);
+    if (profile && profile.name) return profile.name + ' · ' + short(address);
+    return short(address) + (profilesReady ? '（未绑定账号）' : '');
   }
 
   function getReadProvider() {
@@ -178,16 +208,54 @@
     refresh();
   }
 
+  async function resolveProfiles(addresses) {
+    var unique = Object.create(null);
+    (addresses || []).forEach(function (address) {
+      var value = String(address || '').trim();
+      if (!value || !deps.ethers.isAddress(value)) return;
+      unique[lower(value)] = value;
+    });
+    var list = Object.keys(unique).slice(0, 100);
+    if (!list.length) return false;
+    try {
+      var response = await fetch('/api/dapp/wallet-bindings/lookup?addresses=' + list.map(encodeURIComponent).join(','), {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!response.ok) {
+        profilesReady = false;
+        return false;
+      }
+      var data = await response.json();
+      var next = Object.create(null);
+      (Array.isArray(data.profiles) ? data.profiles : []).forEach(function (profile) {
+        if (!profile || !profile.address || !profile.name) return;
+        next[lower(profile.address)] = { name: String(profile.name) };
+      });
+      profiles = next;
+      profilesReady = true;
+      return true;
+    } catch (error) {
+      profilesReady = false;
+      return false;
+    }
+  }
+
+  function renderMetaText() {
+    var arbiterText = metaLabel(arbiterAddress);
+    var contractText = short(CONTRACT_ADDRESS);
+    if ($('sk-detail-arbiter')) $('sk-detail-arbiter').textContent = arbiterText;
+    if ($('sk-detail-contract')) $('sk-detail-contract').textContent = contractText;
+    if ($('sk-contract-address')) $('sk-contract-address').textContent = contractText;
+    if ($('sk-contract-arbiter')) $('sk-contract-arbiter').textContent = arbiterText;
+  }
+
   async function refreshMeta() {
     if (!ABI.length) return;
     try {
       arbiterAddress = await read().arbiter();
-      var arbiterText = short(arbiterAddress);
-      var contractText = short(CONTRACT_ADDRESS);
-      if ($('sk-detail-arbiter')) $('sk-detail-arbiter').textContent = arbiterText;
-      if ($('sk-detail-contract')) $('sk-detail-contract').textContent = contractText;
-      if ($('sk-contract-address')) $('sk-contract-address').textContent = contractText;
-      if ($('sk-contract-arbiter')) $('sk-contract-arbiter').textContent = arbiterText;
+      renderMetaText();
       if ($('sk-arbiter-panel')) $('sk-arbiter-panel').classList.toggle('hidden', !isArbiter());
     } catch (error) {
       showMessage('读取合约参数失败：' + friendly(error), 'error');
@@ -234,7 +302,7 @@
       var info = statusInfo(round.status);
       return '<button type="button" class="sk-round-item' + (round.id === selectedId ? ' selected' : '') + '" data-round-id="' + round.id + '">' +
         '<div class="sk-round-top"><span class="sk-round-id">轮次 #' + round.id + '</span><span class="sk-status ' + info.className + '">' + info.label + '</span></div>' +
-        '<div class="sk-round-addresses">买家 ' + short(round.buyer) + ' · 卖家 ' + short(round.seller) + '</div>' +
+        '<div class="sk-round-addresses">买家 ' + partyLabel(round.buyer) + ' · 卖家 ' + partyLabel(round.seller) + '</div>' +
         '<div class="sk-round-amounts">买家 ' + amount(round.buyerDeposit) + ' / ' + amount(round.buyerTarget) + ' USDT · 卖家 ' + amount(round.sellerDeposit) + ' / ' + amount(round.sellerTarget) + ' USDT</div>' +
         '<div class="sk-round-time">' + roundTimeLabel(round) + '</div>' +
         '</button>';
@@ -271,8 +339,8 @@
 
     var html = '<div class="sk-detail-head"><div><h3>轮次 #' + round.id + '</h3><p class="sk-note">' + role + '</p></div><span class="sk-status ' + info.className + '">' + info.label + '</span></div>';
     html += '<div class="sk-detail-grid">' +
-      detailItem('买家', short(round.buyer)) +
-      detailItem('卖家', short(round.seller)) +
+      detailItem('买家', partyLabel(round.buyer)) +
+      detailItem('卖家', partyLabel(round.seller)) +
       detailItem('买家保证金', amount(round.buyerDeposit) + ' / ' + amount(round.buyerTarget)) +
       detailItem('卖家保证金', amount(round.sellerDeposit) + ' / ' + amount(round.sellerTarget)) +
       detailItem('资金池', amount(total) + ' USDT') +
@@ -514,7 +582,8 @@
     if (connectBox) connectBox.classList.add('hidden');
     if (summary) summary.classList.remove('hidden');
     if (stateEl) {
-      stateEl.textContent = '已连接 ' + short(current.account) + (isBsc() ? ' · BSC 主网' : ' · 请切换到 BSC');
+      var myProfile = profileFor(current.account);
+      stateEl.textContent = '已连接 ' + (myProfile && myProfile.name ? myProfile.name + ' · ' : '') + short(current.account) + (isBsc() ? ' · BSC 主网' : ' · 请切换到 BSC');
     }
     if (connectButton) connectButton.classList.add('hidden');
     if (switchButton) switchButton.classList.toggle('hidden', isBsc());
@@ -579,6 +648,12 @@
       loaded.reverse();
       rounds = loaded;
       if (selectedId && !rounds.some(function (item) { return item.id === selectedId; })) selectedId = 0;
+      var lookupAddresses = [arbiterAddress, account()];
+      rounds.forEach(function (round) {
+        lookupAddresses.push(round.buyer, round.seller);
+      });
+      await resolveProfiles(lookupAddresses);
+      renderMetaText();
       renderList();
       if (selectedId) renderDetail(selectedId);
       else if ($('sk-round-detail')) $('sk-round-detail').classList.add('hidden');
@@ -613,6 +688,14 @@
       var settleHours = Number($('sk-settle-hours').value);
       if (![fundingMinutes, activationMinutes, maxMinutes, settleHours].every(function (value) { return Number.isFinite(value) && value > 0; })) {
         throw new Error('时间参数必须大于 0');
+      }
+
+      var lookupOk = await resolveProfiles([buyer, seller, arbiterAddress]);
+      if (lookupOk) {
+        var unbound = [];
+        if (!profileFor(buyer)) unbound.push('买家');
+        if (!profileFor(seller)) unbound.push('卖家');
+        if (unbound.length && !window.confirm(unbound.join('、') + '钱包还没有绑定脉动账号，创建后只能显示缩写地址。仍要继续创建这一轮吗？')) return;
       }
 
       var latestBlock = await getReadProvider().getBlock('latest');
