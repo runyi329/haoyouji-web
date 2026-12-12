@@ -247,9 +247,24 @@
     .wallet-tab-panel { display: none; }
     .wallet-tab-panel.active { display: block; animation: rise .22s ease both; }
     .wallet-hub-hero { margin-top: 14px; padding: 16px; border: 1px solid #dce5ef; border-radius: 16px; background: linear-gradient(135deg, #f4f9ff, #fff); }
-    .wallet-tools-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 12px; padding: 4px; border-radius: 14px; background: #e8eef6; }
-    .wallet-tool-tab { min-height: 38px; border: 0; border-radius: 10px; background: transparent; color: #64748b; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .wallet-tools-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 12px; padding: 4px; border-radius: 14px; background: #e8eef6; }
+    .wallet-tool-tab { min-height: 38px; border: 0; border-radius: 10px; background: transparent; color: #64748b; font-size: 10px; font-weight: 800; cursor: pointer; }
     .wallet-tool-tab.active { background: #fff; color: var(--ink); box-shadow: 0 3px 10px rgba(15,35,58,.08); }
+    .network-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 12px; color: #64748b; font-size: 11px; font-weight: 700; }
+    .network-summary strong { color: var(--ink); font-size: 14px; }
+    .network-section-title { margin: 16px 0 9px; color: #334155; font-size: 12px; font-weight: 900; }
+    .network-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .network-card { display: grid; gap: 7px; padding: 11px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+    .network-card.planned { background: #f8fafc; border-style: dashed; }
+    .network-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .network-avatar { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; background: var(--network-color, #64748b); color: #fff; font-size: 10px; font-weight: 900; }
+    .network-card-head strong { display: block; color: var(--ink); font-size: 13px; font-weight: 900; line-height: 1.3; }
+    .network-card-head > div span { display: block; margin-top: 1px; color: #94a3b8; font-size: 10px; font-weight: 600; line-height: 1.4; }
+    .network-card-head em { margin-left: auto; flex: 0 0 auto; padding: 2px 6px; border-radius: 999px; background: #ecfdf5; color: #16a34a; font-size: 8px; font-style: normal; font-weight: 900; }
+    .network-card.planned .network-card-head em { background: #f1f5f9; color: #94a3b8; }
+    .network-card-meta { color: #64748b; font-size: 10.5px; line-height: 1.65; }
+    .network-card .mini-btn { justify-self: start; }
+    @media (max-width: 520px) { .network-grid { grid-template-columns: 1fr; } }
     .wallet-tool-panel { display: none; }
     .wallet-tool-panel.active { display: block; animation: rise .22s ease both; }
     .apps-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 16px; border: 1px solid #dce5ef; border-radius: 16px; background: linear-gradient(135deg, #f4f9ff, #fff); }
@@ -913,7 +928,7 @@
         <button id="wc-settings-btn" type="button" class="link-btn hidden">WalletConnect 设置</button>
       </div>
       <div id="wallet-details" class="wallet-details hidden">
-        <div class="wallet-detail-row"><span>查询网络</span><strong>BSC · Ethereum</strong></div>
+        <div class="wallet-detail-row"><span>查询网络</span><strong>BSC · Ethereum 等 11 条</strong></div>
         <div class="wallet-detail-row"><span>钱包验证</span><strong id="wallet-binding-status">未验证</strong></div>
         <div id="wallet-binding-desc" class="wallet-verify-note hidden"></div>
         <div id="wallet-binding-list" class="binding-list"></div>
@@ -990,7 +1005,7 @@
         <div class="asset-panel-head">
           <div class="asset-panel-title-wrap">
             <span class="asset-panel-title">资产概览</span>
-            <span class="chain-tag">BSC · Ethereum</span>
+            <span class="chain-tag">11 条 EVM 网络</span>
           </div>
           <button id="asset-refresh-btn" class="asset-refresh-btn" type="button" aria-label="刷新资产" title="刷新资产">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1170,6 +1185,7 @@
           <button class="wallet-tool-tab" type="button" role="tab" aria-selected="false" data-wallet-tool="payments">收付</button>
           <button class="wallet-tool-tab" type="button" role="tab" aria-selected="false" data-wallet-tool="addresses">地址簿</button>
           <button class="wallet-tool-tab" type="button" role="tab" aria-selected="false" data-wallet-tool="tokens">代币管理</button>
+          <button class="wallet-tool-tab" type="button" role="tab" aria-selected="false" data-wallet-tool="networks">支持网络</button>
         </div>
         <div id="wallet-tools-panels"></div>
       </div>
@@ -1274,7 +1290,7 @@
         <div class="card recharge-help">
           <h2 class="section-title">充值流程</h2>
           <ol class="recharge-steps">
-            <li><b>1</b><span>选择 BSC 或 Ethereum，输入充值金额。</span></li>
+            <li><b>1</b><span>选择 BSC 或 Ethereum（充值暂支持这两条链），输入充值金额。</span></li>
             <li><b>2</b><span>创建订单后，平台会分配收款地址，并生成一个唯一金额。</span></li>
             <li><b>3</b><span>连接钱包后点“打开钱包支付”，钱包会预填地址、金额和币种；确认即可。</span></li>
             <li><b>4</b><span>交易所用户复制地址或扫码，在交易所选择对应网络提币，再填写 TxID。</span></li>
@@ -1366,7 +1382,7 @@
           </div>
           <div id="empty-addresses" class="empty">
             <strong>还没有添加地址</strong>
-            添加一个 EVM 钱包地址后，资产页会同时查询 BSC 和 Ethereum 上的原生币与已绑定代币。
+            添加一个 EVM 钱包地址后，资产页会同时查询 11 条已接入网络上的原生币与已绑定代币。
           </div>
         </div>
         <div id="address-list" class="address-list"></div>
@@ -1376,6 +1392,7 @@
         <div class="card">
           <h2 class="section-title">绑定代币合约</h2>
           <p class="section-desc">选择网络后绑定 BEP-20 或 ERC-20 合约。绑定后，地址簿里的每个钱包都会增加该代币的余额查询。</p>
+          <p class="section-desc">当前支持 <span id="tokens-network-summary">11 条网络</span>，USDT/USDC 已自动加入。 <button id="open-networks-tab" class="mini-link" type="button">查看支持网络</button></p>
           <form id="bind-form" class="bind-row" novalidate>
             <select id="bind-chain" class="input bind-chain-select" aria-label="代币网络">
               <option value="56">BSC</option>
@@ -1391,6 +1408,14 @@
             每个 BEP-20 或 ERC-20 合约对应一个代币，绑定后会显示在所有地址的资产表中。
           </div>
           <div class="hint">代币合约列表和钱包地址簿会一起保存到脉动网账号；未登录时只保存在当前浏览器。</div>
+        </div>
+      </div>
+
+      <div id="wallet-tab-networks" class="wallet-tab-panel" role="tabpanel">
+        <div class="card">
+          <h2 class="section-title">支持网络</h2>
+          <p class="section-desc">这里列出 DApp 当前已接入和待接入的链。已接入的 EVM 网络会自动把 USDT、USDC 加入代币管理，用户连接钱包后不需要再手动添加。</p>
+          <div id="supported-networks"></div>
         </div>
       </div>
     </section>
@@ -1426,7 +1451,7 @@
           </div>
         </div>
       </div>
-      <div class="network-pill"><span class="live-dot"></span> BSC + Ethereum 双链查询 · 部署仅在 BSC</div>
+      <div class="network-pill"><span class="live-dot"></span> 11 条 EVM 网络查询 · 部署仅在 BSC</div>
     </header>
     </details>
 
@@ -1473,9 +1498,12 @@
           hex: '0x38',
           key: 'bsc',
           label: 'BSC',
+          short: 'BN',
+          color: '#f3ba2f',
           name: 'BNB Smart Chain',
           nativeSymbol: 'BNB',
           nativeName: 'BNB',
+          standard: 'BEP-20',
           rpcUrls: [
             'https://bsc-dataseed.bnbchain.org/',
             'https://bsc-mainnet.public.blastapi.io',
@@ -1498,9 +1526,12 @@
           hex: '0x1',
           key: 'ethereum',
           label: 'Ethereum',
+          short: 'ET',
+          color: '#627eea',
           name: 'Ethereum',
           nativeSymbol: 'ETH',
           nativeName: 'Ether',
+          standard: 'ERC-20',
           rpcUrls: [
             'https://ethereum-rpc.publicnode.com',
             'https://eth.llamarpc.com',
@@ -1516,9 +1547,219 @@
             rpcUrls: ['https://ethereum-rpc.publicnode.com'],
             blockExplorerUrls: ['https://etherscan.io/']
           }
+        },
+        8217: {
+          id: 8217,
+          hex: '0x2019',
+          key: 'kaia',
+          label: 'Kaia',
+          short: 'KA',
+          color: '#9fe800',
+          name: 'Kaia Mainnet',
+          nativeSymbol: 'KAIA',
+          nativeName: 'Kaia',
+          standard: 'ERC-20',
+          rpcUrls: ['https://public-en.node.kaia.io'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://kaiascan.io',
+          walletParams: {
+            chainId: '0x2019',
+            chainName: 'Kaia',
+            nativeCurrency: { name: 'Kaia', symbol: 'KAIA', decimals: 18 },
+            rpcUrls: ['https://public-en.node.kaia.io'],
+            blockExplorerUrls: ['https://kaiascan.io/']
+          }
+        },
+        196: {
+          id: 196,
+          hex: '0xc4',
+          key: 'xlayer',
+          label: 'X Layer',
+          short: 'XL',
+          color: '#1f2937',
+          name: 'X Layer Mainnet',
+          nativeSymbol: 'OKB',
+          nativeName: 'OKB',
+          standard: 'ERC-20',
+          rpcUrls: ['https://rpc.xlayer.tech'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://www.oklink.com/xlayer',
+          walletParams: {
+            chainId: '0xc4',
+            chainName: 'X Layer',
+            nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
+            rpcUrls: ['https://rpc.xlayer.tech'],
+            blockExplorerUrls: ['https://www.oklink.com/xlayer/']
+          }
+        },
+        137: {
+          id: 137,
+          hex: '0x89',
+          key: 'polygon',
+          label: 'Polygon',
+          short: 'PO',
+          color: '#8247e5',
+          name: 'Polygon PoS',
+          nativeSymbol: 'POL',
+          nativeName: 'Polygon',
+          standard: 'ERC-20',
+          rpcUrls: ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.llamarpc.com'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://polygonscan.com',
+          walletParams: {
+            chainId: '0x89',
+            chainName: 'Polygon',
+            nativeCurrency: { name: 'POL', symbol: 'POL', decimals: 18 },
+            rpcUrls: ['https://polygon-bor-rpc.publicnode.com'],
+            blockExplorerUrls: ['https://polygonscan.com/']
+          }
+        },
+        42161: {
+          id: 42161,
+          hex: '0xa4b1',
+          key: 'arbitrum',
+          label: 'Arbitrum One',
+          short: 'AR',
+          color: '#12aaff',
+          name: 'Arbitrum One',
+          nativeSymbol: 'ETH',
+          nativeName: 'Ether',
+          standard: 'ERC-20',
+          rpcUrls: ['https://arb1.arbitrum.io/rpc'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://arbiscan.io',
+          walletParams: {
+            chainId: '0xa4b1',
+            chainName: 'Arbitrum One',
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+            rpcUrls: ['https://arb1.arbitrum.io/rpc'],
+            blockExplorerUrls: ['https://arbiscan.io/']
+          }
+        },
+        8453: {
+          id: 8453,
+          hex: '0x2105',
+          key: 'base',
+          label: 'Base',
+          short: 'BA',
+          color: '#0052ff',
+          name: 'Base',
+          nativeSymbol: 'ETH',
+          nativeName: 'Ether',
+          standard: 'ERC-20',
+          rpcUrls: ['https://mainnet.base.org'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://basescan.org',
+          walletParams: {
+            chainId: '0x2105',
+            chainName: 'Base',
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+            rpcUrls: ['https://mainnet.base.org'],
+            blockExplorerUrls: ['https://basescan.org/']
+          }
+        },
+        43114: {
+          id: 43114,
+          hex: '0xa86a',
+          key: 'avalanche',
+          label: 'Avalanche C',
+          short: 'AV',
+          color: '#e84142',
+          name: 'Avalanche C-Chain',
+          nativeSymbol: 'AVAX',
+          nativeName: 'Avalanche',
+          standard: 'ERC-20',
+          rpcUrls: ['https://api.avax.network/ext/bc/C/rpc'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://snowtrace.io',
+          walletParams: {
+            chainId: '0xa86a',
+            chainName: 'Avalanche C-Chain',
+            nativeCurrency: { name: 'Avalanche', symbol: 'AVAX', decimals: 18 },
+            rpcUrls: ['https://api.avax.network/ext/bc/C/rpc'],
+            blockExplorerUrls: ['https://snowtrace.io/']
+          }
+        },
+        42220: {
+          id: 42220,
+          hex: '0xa4ec',
+          key: 'celo',
+          label: 'Celo',
+          short: 'CE',
+          color: '#35d07f',
+          name: 'Celo Mainnet',
+          nativeSymbol: 'CELO',
+          nativeName: 'Celo',
+          standard: 'ERC-20',
+          rpcUrls: ['https://forno.celo.org'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://celoscan.io',
+          walletParams: {
+            chainId: '0xa4ec',
+            chainName: 'Celo',
+            nativeCurrency: { name: 'Celo', symbol: 'CELO', decimals: 18 },
+            rpcUrls: ['https://forno.celo.org'],
+            blockExplorerUrls: ['https://celoscan.io/']
+          }
+        },
+        25: {
+          id: 25,
+          hex: '0x19',
+          key: 'cronos',
+          label: 'Cronos',
+          short: 'CR',
+          color: '#002d74',
+          name: 'Cronos Mainnet',
+          nativeSymbol: 'CRO',
+          nativeName: 'Cronos',
+          standard: 'ERC-20',
+          rpcUrls: ['https://cronos-evm-rpc.publicnode.com', 'https://evm.cronos.org'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://cronoscan.com',
+          walletParams: {
+            chainId: '0x19',
+            chainName: 'Cronos',
+            nativeCurrency: { name: 'Cronos', symbol: 'CRO', decimals: 18 },
+            rpcUrls: ['https://cronos-evm-rpc.publicnode.com'],
+            blockExplorerUrls: ['https://cronoscan.com/']
+          }
+        },
+        1030: {
+          id: 1030,
+          hex: '0x406',
+          key: 'conflux',
+          label: 'Conflux',
+          short: 'CF',
+          color: '#1e1e1e',
+          name: 'Conflux eSpace',
+          nativeSymbol: 'CFX',
+          nativeName: 'Conflux',
+          standard: 'ERC-20',
+          rpcUrls: ['https://evm.confluxrpc.com'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://evm.confluxscan.io',
+          walletParams: {
+            chainId: '0x406',
+            chainName: 'Conflux eSpace',
+            nativeCurrency: { name: 'Conflux', symbol: 'CFX', decimals: 18 },
+            rpcUrls: ['https://evm.confluxrpc.com'],
+            blockExplorerUrls: ['https://evm.confluxscan.io/']
+          }
         }
       };
-      const CHAIN_LIST = [CHAINS[56], CHAINS[1]];
+      const CHAIN_LIST = [56, 1, 8217, 196, 137, 42161, 8453, 43114, 42220, 25, 1030].map(function (id) { return CHAINS[id]; });
+      const PLANNED_CHAINS = [
+        { id: 'tron', label: 'TRON', short: 'TR', type: 'tron', color: '#eb0029', note: 'TRC-20 使用 T 开头地址，交易签名与 EVM 完全不同，需要独立适配。' },
+        { id: 'solana', label: 'Solana', short: 'SO', type: 'solana', color: '#9945ff', note: 'SPL 代币与 Phantom/Solflare 钱包，需要独立适配。' },
+        { id: 'aptos', label: 'Aptos', short: 'AP', type: 'aptos', color: '#111827', note: 'Move 体系，地址与代币标准不同，需要独立适配。' },
+        { id: 9745, label: 'Plasma', short: 'PL', type: 'evm', color: '#00e0ca', note: 'USDT0 生态链，合约地址与 RPC 待确认后再接入。' },
+        { id: 14, label: 'Flare', short: 'FL', type: 'evm', color: '#e42058', note: 'EVM 兼容，待确认 USDT/USDC 合约后接入。' },
+        { id: 60808, label: 'BOB', short: 'BO', type: 'evm', color: '#f97316', note: 'Bitcoin L2，EVM 兼容，待确认稳定币合约。' },
+        { id: 288, label: 'Boba', short: 'BB', type: 'evm', color: '#66cdaa', note: 'EVM 兼容 L2，待确认稳定币合约。' },
+        { id: 2741, label: 'Abstract', short: 'AB', type: 'evm', color: '#8b5cf6', note: 'EVM 兼容，待确认稳定币合约。' },
+        { id: 80094, label: 'Berachain', short: 'BE', type: 'evm', color: '#f59e0b', note: 'EVM 兼容，待确认稳定币合约。' },
+        { id: 200901, label: 'Bitlayer', short: 'BT', type: 'evm', color: '#0ea5e9', note: 'Bitcoin L2，EVM 兼容，待确认稳定币合约。' }
+      ];
       const BSC_CHAIN_ID = 56n;
       const BSC_CHAIN_HEX = CHAINS[56].hex;
       const BSC_PARAMS = CHAINS[56].walletParams;
@@ -1557,7 +1798,7 @@
       const WALLET_BOOK_IMPORT_PREFIX = 'bep20Deployer.walletBookImported.v1.';
       const WALLET_BOOK_OWNER_KEY = 'bep20Deployer.walletBookOwner.v1';
       const TOKEN_CACHE_KEY = 'bep20Deployer.tokenCache.v1';
-      const DEFAULT_TOKEN_SEED_KEY = 'bep20Deployer.defaultTokensSeeded.v4';
+      const DEFAULT_TOKEN_SEED_KEY = 'bep20Deployer.defaultTokensSeeded.v5';
       const MAX_BOUND = 40;
       const MAX_WALLETS = 20;
       const DEFAULT_TOKENS = [
@@ -1567,22 +1808,37 @@
         { chainId: 1, address: USDT_ETH_ADDRESS, name: 'Tether USD', symbol: 'USDT', decimals: 6 },
         { chainId: 1, address: USDC_ETH_ADDRESS, name: 'USD Coin', symbol: 'USDC', decimals: 6 },
         { chainId: 1, address: PLUME_ETH_ADDRESS, name: 'Plume', symbol: 'PLUME', decimals: 18 },
-        { chainId: 1, address: WBTC_ETH_ADDRESS, name: 'Wrapped BTC', symbol: 'WBTC', decimals: 8 }
+        { chainId: 1, address: WBTC_ETH_ADDRESS, name: 'Wrapped BTC', symbol: 'WBTC', decimals: 8 },
+        { chainId: 8217, address: '0xd077a400968890eacc75cdc901f0356c943e4fdb', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 196, address: '0x1E4a5963aBFD975d8c9021ce480b42188849D41d', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 137, address: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 137, address: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 42161, address: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 42161, address: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 8453, address: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 8453, address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 43114, address: '0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 43114, address: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 42220, address: '0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 42220, address: '0xcebA9300f2b948710d2653dD7B07f33A8B32118C', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 25, address: '0x66e428c3f67a68878562e79A0234c1F83c208770', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 25, address: '0xc21223249CA28397B4B6541dfFaEcC539BfF0c59', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 1030, address: '0xaf37E8B6C9ED7f6318979f56Fc287d76c30847ff', name: 'Tether USD', symbol: 'USDT', decimals: 6 }
       ];
-      const STABLE_TOKEN_KEYS = new Set([
-        '56:' + USDT_BSC_ADDRESS.toLowerCase(),
-        '1:' + USDT_ETH_ADDRESS.toLowerCase(),
-        '1:' + USDC_ETH_ADDRESS.toLowerCase()
-      ]);
-      const PAYMENT_TOKENS = {
-        56: [
-          { address: USDT_BSC_ADDRESS, symbol: 'USDT', name: 'Tether USD', decimals: 18 }
-        ],
-        1: [
-          { address: USDT_ETH_ADDRESS, symbol: 'USDT', name: 'Tether USD', decimals: 6 },
-          { address: USDC_ETH_ADDRESS, symbol: 'USDC', name: 'USD Coin', decimals: 6 }
-        ]
-      };
+      const STABLE_TOKEN_KEYS = new Set(DEFAULT_TOKENS
+        .filter(function (token) { return token.symbol.indexOf('USD') === 0; })
+        .map(function (token) { return token.chainId + ':' + token.address.toLowerCase(); }));
+      const PAYMENT_TOKENS = {};
+      for (const token of DEFAULT_TOKENS) {
+        if (token.symbol.indexOf('USD') !== 0) continue;
+        if (!PAYMENT_TOKENS[token.chainId]) PAYMENT_TOKENS[token.chainId] = [];
+        PAYMENT_TOKENS[token.chainId].push({
+          address: token.address,
+          symbol: token.symbol,
+          name: token.name,
+          decimals: token.decimals
+        });
+      }
       const ERC20_TRANSFER_ABI = [
         'function transfer(address to, uint256 amount) returns (bool)',
         'function balanceOf(address account) view returns (uint256)'
@@ -2100,8 +2356,8 @@
         if (!error) return '操作失败，请重试';
         if (error.code === 4001 || error.code === 'ACTION_REJECTED') return '你在钱包中取消了操作';
         if (/connection request reset|user rejected|user closed/i.test(error.message || '')) return '连接已取消';
-        if (error.code === 4902) return '钱包中没有 BNB Smart Chain，请先添加网络';
-        if (error.message && /insufficient funds/i.test(error.message)) return '钱包 BNB 余额不足，无法支付 Gas';
+        if (error.code === 4902) return '钱包中没有该网络，请先在“支持网络”里添加';
+        if (error.message && /insufficient funds/i.test(error.message)) return '钱包原生币余额不足，无法支付 Gas';
         if (error.shortMessage) return error.shortMessage;
         if (error.message) return error.message;
         return '操作失败，请重试';
@@ -2243,11 +2499,11 @@
         return EthereumProvider.init({
           projectId: getWalletConnectProjectId(),
           chains: [1, 56],
-          optionalChains: [1, 56],
+          optionalChains: [1, 56, 8217, 196, 137, 42161, 8453, 43114, 42220, 25, 1030],
           showQrModal: Boolean(showQrModal),
           metadata: {
             name: '脉动多链钱包',
-            description: '查询 BSC 与 Ethereum 钱包资产',
+            description: '查询 11 条 EVM 网络的钱包资产',
             url: location.origin + '/dapp/index.html',
             icons: []
           }
@@ -3280,9 +3536,15 @@
         return colors[hash % colors.length];
       }
 
+      const TRUSTWALLET_FOLDERS = {
+        1: 'ethereum', 56: 'smartchain', 8217: 'kaia', 196: 'xlayer', 137: 'polygon',
+        42161: 'arbitrum', 8453: 'base', 43114: 'avalanche', 42220: 'celo', 25: 'cronos', 1030: 'conflux'
+      };
+
       function tokenLogoUrl(chainId, address) {
         try {
-          const folder = Number(chainId) === 1 ? 'ethereum' : 'smartchain';
+          const folder = TRUSTWALLET_FOLDERS[Number(chainId)];
+          if (!folder) return '';
           return 'https://assets-cdn.trustwallet.com/blockchains/' + folder + '/assets/' + ethers.getAddress(address) + '/logo.png';
         } catch (error) {
           return '';
@@ -3318,7 +3580,11 @@
       }
 
       function nativeIconHtml(chainId) {
-        return Number(chainId) === 1 ? ethIconHtml() : bnbIconHtml();
+        const id = Number(chainId);
+        if (id === 1) return ethIconHtml();
+        if (id === 56) return bnbIconHtml();
+        const chain = getChain(id);
+        return assetIconHtml(id, 'native:' + id, chain ? chain.nativeSymbol : '?', '');
       }
 
       function assetRowHtml(iconHtml, symbol, name, balance, usd, chainLabel) {
@@ -3379,7 +3645,7 @@
           const value = Number((natives && natives[chain.id]) || 0);
           return value > 0 ? chain.nativeSymbol + ' ' + formatBnbText(value) : '';
         }).filter(Boolean);
-        return parts.length ? parts.join(' · ') : 'BNB 0.0000 · ETH 0.0000';
+        return parts.length ? parts.join(' · ') : '暂无原生币余额';
       }
 
       function renderWalletSummary(wallets) {
@@ -3427,7 +3693,7 @@
         const noteText = [priceNote, updatedText].filter(Boolean).join(' · ');
         summary.innerHTML =
           '<div class="asset-summary">' +
-            '<div class="asset-summary-label"><span>总资产估值</span><span>BSC · Ethereum</span></div>' +
+            '<div class="asset-summary-label"><span>总资产估值</span><span>' + escapeHtml(CHAIN_LIST.length + ' 条 EVM 网络') + '</span></div>' +
             '<div class="asset-summary-value">' + escapeHtml(totalText) + '</div>' +
             '<div class="asset-summary-sub">' + escapeHtml(nativeSummaryText(totalNatives)) + ' · ' + escapeHtml(noteText) + '</div>' +
           '</div>';
@@ -3459,9 +3725,9 @@
         const title = $('#empty-wallets-title');
         const desc = $('#empty-wallets-desc');
         const scopeWallet = state.account || state.linkedWallet;
-        if (title) title.textContent = scopeWallet ? '这个钱包在 BSC 和 Ethereum 上还没有代币' : '还没有可查看的资产';
+        if (title) title.textContent = scopeWallet ? '这个钱包在已接入网络上还没有代币' : '还没有可查看的资产';
         if (desc) desc.textContent = state.account
-          ? '已连接的钱包没有 BNB、ETH 或已绑定代币余额。'
+          ? '已连接的钱包没有原生币或已绑定代币余额。'
           : (state.linkedWallet
               ? '已通过签名验证，当前为只读查看；连接钱包后可签名交易。'
               : '连接钱包，或添加一个观察地址。');
@@ -3715,10 +3981,91 @@
         });
       }
 
+      function renderNetworksPanel() {
+        const host = $('#supported-networks');
+        if (!host) return;
+        const liveCards = CHAIN_LIST.map(function (chain) {
+          const stables = DEFAULT_TOKENS.filter(function (token) {
+            return token.chainId === chain.id && token.symbol.indexOf('USD') === 0;
+          }).map(function (token) { return token.symbol; });
+          const uniqueStables = Array.from(new Set(stables));
+          const stableText = uniqueStables.length
+            ? uniqueStables.join(' / ') + ' 已自动加入代币管理'
+            : '暂未配置稳定币';
+          return '<article class="network-card">' +
+            '<div class="network-card-head"><span class="network-avatar" style="--network-color:' + escapeHtml(chain.color || '#64748b') + '">' + escapeHtml(chain.short || chain.label.slice(0, 2).toUpperCase()) + '</span>' +
+            '<div><strong>' + escapeHtml(chain.label) + '</strong><span>' + escapeHtml(chain.name + ' · ChainID ' + chain.id) + '</span></div><em>已接入</em></div>' +
+            '<div class="network-card-meta">原生币 ' + escapeHtml(chain.nativeSymbol) + ' · ' + escapeHtml(stableText) + '</div>' +
+            '<button class="mini-btn" type="button" data-add-network="' + chain.id + '">添加到钱包</button>' +
+          '</article>';
+        }).join('');
+        const plannedCards = PLANNED_CHAINS.map(function (chain) {
+          return '<article class="network-card planned">' +
+            '<div class="network-card-head"><span class="network-avatar" style="--network-color:' + escapeHtml(chain.color || '#94a3b8') + '">' + escapeHtml(chain.short) + '</span>' +
+            '<div><strong>' + escapeHtml(chain.label) + '</strong><span>' + escapeHtml(String(chain.type || 'evm').toUpperCase() + ' · 独立适配') + '</span></div><em>待接入</em></div>' +
+            '<div class="network-card-meta">' + escapeHtml(chain.note) + '</div>' +
+          '</article>';
+        }).join('');
+        host.innerHTML = '<div class="network-summary">已接入 <strong>' + CHAIN_LIST.length + '</strong> 条 EVM 网络 · 待接入 <strong>' + PLANNED_CHAINS.length + '</strong> 条</div>' +
+          '<div class="network-section-title">已接入</div><div class="network-grid">' + liveCards + '</div>' +
+          '<div class="network-section-title">待接入</div><div class="network-grid">' + plannedCards + '</div>';
+      }
+
+      function populateChainSelects() {
+        const options = CHAIN_LIST.map(function (chain) {
+          return '<option value="' + chain.id + '">' + escapeHtml(chain.label) + ' · ' + escapeHtml(chain.nativeSymbol) + '</option>';
+        }).join('');
+        ['receive-chain', 'transfer-chain', 'bind-chain'].forEach(function (id) {
+          const select = document.getElementById(id);
+          if (!select) return;
+          const previous = select.value;
+          select.innerHTML = options;
+          if (previous && CHAINS[Number(previous)]) select.value = previous;
+        });
+        const summary = $('#tokens-network-summary');
+        if (summary) summary.textContent = CHAIN_LIST.length + ' 条网络';
+      }
+
+      async function addNetworkToWallet(chainId) {
+        const chain = getChain(chainId);
+        if (!chain) return;
+        const eip1193 = state.walletType === 'walletconnect' ? walletConnectProvider : window.ethereum;
+        if (!eip1193) {
+          showToast('请先连接钱包');
+          return;
+        }
+        try {
+          await eip1193.request({ method: 'wallet_addEthereumChain', params: [chain.walletParams] });
+          try {
+            await eip1193.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: chain.hex }] });
+          } catch (switchError) { /* 部分钱包添加后会自动切换，失败不阻断代币添加 */ }
+          let addedTokens = 0;
+          for (const token of (PAYMENT_TOKENS[chain.id] || [])) {
+            try {
+              const added = await eip1193.request({
+                method: 'wallet_watchAsset',
+                params: {
+                  type: 'ERC20',
+                  options: {
+                    address: token.address,
+                    symbol: token.symbol,
+                    decimals: token.decimals
+                  }
+                }
+              });
+              if (added) addedTokens += 1;
+            } catch (tokenError) { /* 钱包不支持 watchAsset 时跳过 */ }
+          }
+          showToast(chain.label + ' 已添加到钱包' + (addedTokens ? '，' + addedTokens + ' 个稳定币已加入' : ''));
+        } catch (error) {
+          showToast(friendlyError(error));
+        }
+      }
+
       function setupWalletTools() {
         const host = $('#wallet-tools-panels');
         if (!host) return;
-        ['recharge', 'payments', 'addresses', 'tokens'].forEach(function (name) {
+        ['recharge', 'payments', 'addresses', 'tokens', 'networks'].forEach(function (name) {
           const panel = document.getElementById('wallet-tab-' + name);
           if (!panel) return;
           panel.classList.remove('wallet-tab-panel');
@@ -3729,7 +4076,7 @@
       }
 
       function setWalletTool(name) {
-        const allowed = ['recharge', 'payments', 'addresses', 'tokens'];
+        const allowed = ['recharge', 'payments', 'addresses', 'tokens', 'networks'];
         const active = allowed.indexOf(name) === -1 ? 'recharge' : name;
         document.querySelectorAll('[data-wallet-tool]').forEach(function (button) {
           const isActive = button.getAttribute('data-wallet-tool') === active;
@@ -3742,10 +4089,11 @@
         });
         if (active === 'payments') renderPaymentTab();
         if (active === 'recharge') renderRecharge();
+        if (active === 'networks') renderNetworksPanel();
       }
 
       function setWalletTab(name) {
-        const toolNames = ['recharge', 'payments', 'addresses', 'tokens'];
+        const toolNames = ['recharge', 'payments', 'addresses', 'tokens', 'networks'];
         let requestedTool = '';
         if (toolNames.indexOf(name) !== -1) {
           requestedTool = name;
@@ -3964,7 +4312,8 @@
       }
 
       function paymentTokenStandard(chainId) {
-        return Number(chainId) === 56 ? 'BEP-20' : 'ERC-20';
+        const chain = getChain(chainId);
+        return chain && chain.standard ? chain.standard : 'ERC-20';
       }
 
       function bindingFor(address) {
@@ -3991,7 +4340,7 @@
         const normalizedAddress = String(address).trim();
         if (!/^0x[a-fA-F0-9]{40}$/.test(normalizedAddress)) return;
         const normalizedChainId = Number(chainId);
-        if (normalizedChainId !== 1 && normalizedChainId !== 56) return;
+        if (!CHAINS[normalizedChainId]) return;
         fetchDappJson('/api/dapp/wallet-connections', {
           method: 'POST',
           body: JSON.stringify({ address: normalizedAddress, chainId: normalizedChainId })
@@ -4198,7 +4547,7 @@
         state.bindingBusy = true;
         renderBindingCard();
         try {
-          const chainId = Number(state.chainId) === 1 ? 1 : 56;
+          const chainId = CHAINS[Number(state.chainId)] ? Number(state.chainId) : 56;
           const nonceData = await fetchDappJson('/api/dapp/wallet-bindings/nonce', {
             method: 'POST',
             body: JSON.stringify({ address: state.account, chainId: chainId })
@@ -4577,7 +4926,7 @@
           return;
         }
         if (!token || !chain) {
-          setStatus(status, 'error', '不支持的网络', '请选择 BSC 或 Ethereum。');
+          setStatus(status, 'error', '不支持的网络', '请选择已接入的 EVM 网络。');
           return;
         }
         let to;
@@ -5115,6 +5464,15 @@
 
       function bindEvents() {
         bindWalletTabs();
+        const networksHost = $('#supported-networks');
+        if (networksHost) {
+          networksHost.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-add-network]');
+            if (button) addNetworkToWallet(Number(button.getAttribute('data-add-network')));
+          });
+        }
+        const openNetworks = $('#open-networks-tab');
+        if (openNetworks) openNetworks.addEventListener('click', function () { setWalletTool('networks'); });
         $('#connect-btn').addEventListener('click', handleConnectButton);
         $('#walletconnect-btn').addEventListener('click', connectWalletConnect);
         const walletMenuButton = $('#wallet-menu-btn');
@@ -5291,7 +5649,7 @@
       function init() {
         document.body.classList.toggle('ordinary-mode', !CAN_DEPLOY);
         document.body.classList.remove('role-pending');
-        document.title = '脉动钱包 · BSC + Ethereum';
+        document.title = '脉动钱包 · 多链';
         const walletPageHead = $('#wallet-page-head');
         if (walletPageHead) walletPageHead.classList.toggle('hidden', CAN_DEPLOY);
         const user = window.__DAPP_USER__ || {};
@@ -5351,7 +5709,9 @@
             ethers: window.ethers
           });
         }
+        populateChainSelects();
         initPaymentSelectors();
+        renderNetworksPanel();
         if (DAPP_RECHARGE_LEDGER_ID && $('#recharge-title')) {
           $('#recharge-title').textContent = '充值到 52 号账本余额';
         }

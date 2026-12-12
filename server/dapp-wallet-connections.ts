@@ -3,6 +3,7 @@ import { ethers } from "ethers";
 import { getDbConnection } from "./db";
 import { sdk } from "./_core/sdk";
 import { d07RequireRequestSession } from "./miban-architecture-d07-sessions";
+import { normalizeDappChainId } from "./dapp-chains";
 
 const TABLE_NAME = "dapp_wallet_connections";
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
@@ -45,8 +46,7 @@ function normalizeAddress(value: unknown): string | null {
 }
 
 function normalizeChainId(value: unknown): number | null {
-  const chainId = Number(value);
-  return chainId === 1 || chainId === 56 ? chainId : null;
+  return normalizeDappChainId(value);
 }
 
 function checksumAddress(value: unknown): string {

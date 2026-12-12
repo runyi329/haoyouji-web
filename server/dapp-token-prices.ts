@@ -1,12 +1,12 @@
 import type { Express, Request, Response } from "express";
 
 type ChainConfig = {
-  key: "bsc" | "ethereum";
+  key: string;
   chainId: number;
   dexScreenerChain: string;
   nativeSymbol: string;
   nativeCoinbaseSymbol: string;
-  wrappedNative: string;
+  wrappedNative: string | null;
   stablecoins: Record<string, string>;
 };
 
@@ -32,6 +32,111 @@ const CHAINS: Record<string, ChainConfig> = {
     stablecoins: {
       "0xdac17f958d2ee523a2206206994597c13d831ec7": "USDT",
       "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": "USDC",
+    },
+  },
+  kaia: {
+    key: "kaia",
+    chainId: 8217,
+    dexScreenerChain: "kaia",
+    nativeSymbol: "KAIA",
+    nativeCoinbaseSymbol: "KAIA",
+    wrappedNative: null,
+    stablecoins: {
+      "0xd077a400968890eacc75cdc901f0356c943e4fdb": "USDT",
+    },
+  },
+  xlayer: {
+    key: "xlayer",
+    chainId: 196,
+    dexScreenerChain: "xlayer",
+    nativeSymbol: "OKB",
+    nativeCoinbaseSymbol: "",
+    wrappedNative: null,
+    stablecoins: {
+      "0x1e4a5963abfd975d8c9021ce480b42188849d41d": "USDT",
+    },
+  },
+  polygon: {
+    key: "polygon",
+    chainId: 137,
+    dexScreenerChain: "polygon",
+    nativeSymbol: "POL",
+    nativeCoinbaseSymbol: "POL",
+    wrappedNative: "0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270",
+    stablecoins: {
+      "0xc2132d05d31c914a87c6611c10748aeb04b58e8f": "USDT",
+      "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": "USDC",
+    },
+  },
+  arbitrum: {
+    key: "arbitrum",
+    chainId: 42161,
+    dexScreenerChain: "arbitrum",
+    nativeSymbol: "ETH",
+    nativeCoinbaseSymbol: "ETH",
+    wrappedNative: "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+    stablecoins: {
+      "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9": "USDT",
+      "0xaf88d065e77c8cc2239327c5edb3a432268e5831": "USDC",
+    },
+  },
+  base: {
+    key: "base",
+    chainId: 8453,
+    dexScreenerChain: "base",
+    nativeSymbol: "ETH",
+    nativeCoinbaseSymbol: "ETH",
+    wrappedNative: "0x4200000000000000000000000000000000000006",
+    stablecoins: {
+      "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2": "USDT",
+      "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "USDC",
+    },
+  },
+  avalanche: {
+    key: "avalanche",
+    chainId: 43114,
+    dexScreenerChain: "avalanche",
+    nativeSymbol: "AVAX",
+    nativeCoinbaseSymbol: "AVAX",
+    wrappedNative: "0xb31f66aa3c1e785363f0875a1b74e27b85fd66c7",
+    stablecoins: {
+      "0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7": "USDT",
+      "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e": "USDC",
+    },
+  },
+  celo: {
+    key: "celo",
+    chainId: 42220,
+    dexScreenerChain: "celo",
+    nativeSymbol: "CELO",
+    nativeCoinbaseSymbol: "CELO",
+    wrappedNative: "0x471ece3750da237f93b8e339c536989b8978a438",
+    stablecoins: {
+      "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e": "USDT",
+      "0xceba9300f2b948710d2653dd7b07f33a8b32118c": "USDC",
+    },
+  },
+  cronos: {
+    key: "cronos",
+    chainId: 25,
+    dexScreenerChain: "cronos",
+    nativeSymbol: "CRO",
+    nativeCoinbaseSymbol: "CRO",
+    wrappedNative: "0x5c7f8a570d578ed84e63fdfa7b1ee72deae1ae23",
+    stablecoins: {
+      "0x66e428c3f67a68878562e79a0234c1f83c208770": "USDT",
+      "0xc21223249ca28397b4b6541dffaecc539bff0c59": "USDC",
+    },
+  },
+  conflux: {
+    key: "conflux",
+    chainId: 1030,
+    dexScreenerChain: "conflux",
+    nativeSymbol: "CFX",
+    nativeCoinbaseSymbol: "CFX",
+    wrappedNative: "0x14b2d3bc65e74dae1030eafd8ac30c533c976a9b",
+    stablecoins: {
+      "0xaf37e8b6c9ed7f6318979f56fc287d76c30847ff": "USDT",
     },
   },
 };
@@ -63,8 +168,10 @@ function normalizeAddress(value: unknown): string | null {
 
 function resolveChain(value: unknown): ChainConfig {
   const key = String(value || "").trim().toLowerCase();
-  if (key === "1" || key === "ethereum" || key === "eth") return CHAINS.ethereum;
-  return CHAINS.bsc;
+  for (const chain of Object.values(CHAINS)) {
+    if (chain.key === key || String(chain.chainId) === key) return chain;
+  }
+  return DEFAULT_CHAIN;
 }
 
 function cacheKey(chain: ChainConfig, address: string): string {
@@ -132,6 +239,7 @@ async function fetchDexScreenerBatch(chain: ChainConfig, addresses: string[]): P
 }
 
 async function fetchNativeFallback(chain: ChainConfig): Promise<TokenPrice | null> {
+  if (!chain.nativeCoinbaseSymbol) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6_000);
   try {
@@ -196,11 +304,13 @@ export function registerDappTokenPrices(app: Express) {
     }
 
     const nativeFallback = await fetchNativeFallback(chain);
-    if (nativeFallback) priceCache.set(cacheKey(chain, chain.wrappedNative), nativeFallback);
+    if (nativeFallback && chain.wrappedNative) {
+      priceCache.set(cacheKey(chain, chain.wrappedNative), nativeFallback);
+    }
     const tokenAddresses = requested.filter((address) => address !== chain.wrappedNative);
     const allAddresses = Array.from(new Set([
       ...tokenAddresses,
-      ...(nativeFallback ? [] : [chain.wrappedNative]),
+      ...(nativeFallback || !chain.wrappedNative ? [] : [chain.wrappedNative]),
     ]));
     try {
       await refreshMissingPrices(chain, allAddresses);
@@ -212,17 +322,19 @@ export function registerDappTokenPrices(app: Express) {
     for (const address of requested) {
       const cached = priceCache.get(cacheKey(chain, address));
       const stableSymbol = chain.stablecoins[address];
-      const usd = cached && cached.usd != null && cached.usd > 0 ? cached.usd : (stableSymbol ? 1 : null);
+      // 稳定币偶尔会命中低流动性交易对（例如 Base 上的 USDT），价格严重偏离 1 美元时以 1 美元计。
+      const stableQuote = cached && cached.usd != null && cached.usd >= 0.9 && cached.usd <= 1.1 ? cached.usd : null;
+      const usd = stableSymbol ? (stableQuote != null ? stableQuote : 1) : (cached && cached.usd != null && cached.usd > 0 ? cached.usd : null);
       prices[address] = usd != null
         ? {
             usd,
-            symbol: address === chain.wrappedNative ? `W${chain.nativeSymbol}` : (cached?.symbol || stableSymbol || ""),
+            symbol: address === chain.wrappedNative ? `W${chain.nativeSymbol}` : (stableSymbol || cached?.symbol || ""),
             iconUrl: cached?.iconUrl || "",
             liquidityUsd: cached?.liquidityUsd || 0,
           }
         : null;
     }
-    const native = priceCache.get(cacheKey(chain, chain.wrappedNative));
+    const native = chain.wrappedNative ? priceCache.get(cacheKey(chain, chain.wrappedNative)) : null;
 
     res.setHeader("Cache-Control", "public, max-age=30");
     res.json({

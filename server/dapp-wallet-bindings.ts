@@ -4,12 +4,12 @@ import { ethers } from "ethers";
 import { getDbConnection } from "./db";
 import { sdk } from "./_core/sdk";
 import { d07RequireRequestSession } from "./miban-architecture-d07-sessions";
+import { DAPP_CHAIN_LABELS as CHAIN_LABELS, normalizeDappChainId } from "./dapp-chains";
 
 const TABLE_NAME = "dapp_wallet_bindings";
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
 const NONCE_PATTERN = /^[a-f0-9]{32}$/;
 const NONCE_TTL_MS = 10 * 60 * 1000;
-const CHAIN_LABELS: Record<number, string> = { 1: "Ethereum", 56: "BSC" };
 const MAX_WALLETS_PER_USER = 5;
 const MAX_LABEL_LENGTH = 24;
 
@@ -46,8 +46,7 @@ function normalizeAddress(value: unknown): string | null {
 }
 
 function normalizeChainId(value: unknown): number | null {
-  const chainId = Number(value);
-  return chainId === 1 || chainId === 56 ? chainId : null;
+  return normalizeDappChainId(value);
 }
 
 function normalizeLabel(value: unknown): string | null {

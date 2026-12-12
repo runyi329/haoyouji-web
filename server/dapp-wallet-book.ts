@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { getDbConnection } from "./db";
 import { sdk } from "./_core/sdk";
 import { d07RequireRequestSession } from "./miban-architecture-d07-sessions";
+import { normalizeDappChainId } from "./dapp-chains";
 
 const MAX_WALLETS = 20;
 const MAX_TOKENS = 40;
@@ -52,8 +53,7 @@ function normalizeAddress(value: unknown): string | null {
 }
 
 function normalizeChainId(value: unknown): number | null {
-  const chainId = Number(value);
-  return chainId === 1 || chainId === 56 ? chainId : null;
+  return normalizeDappChainId(value);
 }
 
 function cleanLabel(value: unknown): string {
