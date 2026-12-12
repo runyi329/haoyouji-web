@@ -651,18 +651,25 @@
       box-shadow: 0 8px 24px rgba(15, 35, 58, .055);
     }
     .asset-group-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid #edf2f7; }
+    .asset-group-head > div:first-child { min-width: 0; }
     .asset-group-title { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0; }
     .asset-group-title strong { color: #172b3f; font-size: 15px; line-height: 1.3; font-weight: 900; }
     .asset-current-badge { padding: 2px 7px; border-radius: 999px; background: #eef5ff; color: var(--blue); font-size: 9px; font-weight: 800; white-space: nowrap; }
     .chain-tag { padding: 2px 6px; border-radius: 999px; background: #f1f5f9; color: #64748b; font-size: 9px; font-weight: 800; white-space: nowrap; }
     .asset-group-address { display: block; max-width: 100%; margin-top: 2px; padding: 0; border: 0; background: transparent; color: #94a3b8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .asset-group-address:hover { color: var(--blue); }
-    .asset-group-total { flex: 0 0 auto; text-align: right; }
+    .asset-group-total { flex: 0 1 auto; min-width: 0; max-width: 46%; text-align: right; }
     .asset-group-total strong { display: block; color: #172b3f; font-size: 15px; font-weight: 900; letter-spacing: -.02em; }
-    .asset-group-total span { display: block; margin-top: 2px; color: #94a3b8; font-size: 9px; }
+    .asset-group-total span { display: -webkit-box; margin-top: 2px; color: #94a3b8; font-size: 9px; line-height: 1.45; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
     .asset-rows { display: grid; }
     .asset-row { display: flex; align-items: center; gap: 11px; padding: 12px 0; border-bottom: 1px solid #f2f6fa; }
     .asset-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+    .asset-chain-sections { display: grid; }
+    .asset-chain-section + .asset-chain-section { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #e8eef5; }
+    .asset-chain-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0 2px; }
+    .asset-chain-name { display: inline-flex; align-items: center; gap: 6px; color: #334155; font-size: 11px; font-weight: 900; letter-spacing: .01em; }
+    .asset-chain-name::before { content: ""; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--chain-color, #94a3b8); }
+    .asset-chain-total { color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; }
     .asset-icon {
       position: relative;
       width: 36px;
@@ -1024,7 +1031,7 @@
           <strong id="empty-wallets-title">还没有可查看的资产</strong>
           <span id="empty-wallets-desc">连接钱包，或添加一个观察地址。</span>
           <div class="empty-actions">
-            <button class="mini-btn" type="button" data-wallet-tab-jump="tokens">+ 添加代币</button>
+            <button class="mini-btn" type="button" data-wallet-tab-jump="tokens">代币与网络</button>
             <button class="mini-btn" type="button" data-wallet-tab-jump="addresses">查看观察地址</button>
           </div>
         </div>
@@ -1391,7 +1398,7 @@
       <div id="wallet-tab-tokens" class="wallet-tab-panel" role="tabpanel">
         <div class="card">
           <h2 class="section-title">绑定代币合约</h2>
-          <p class="section-desc">选择网络后绑定 BEP-20 或 ERC-20 合约。绑定后，地址簿里的每个钱包都会增加该代币的余额查询。</p>
+          <p class="section-desc">选择网络后绑定 BEP-20、ERC-20 或 KIP-20 合约。绑定后，地址簿里的每个钱包都会增加该代币的余额查询。</p>
           <p class="section-desc">当前支持 <span id="tokens-network-summary">11 条网络</span>，USDT/USDC 已自动加入。 <button id="open-networks-tab" class="mini-link" type="button">查看支持网络</button></p>
           <form id="bind-form" class="bind-row" novalidate>
             <select id="bind-chain" class="input bind-chain-select" aria-label="代币网络">
@@ -1558,7 +1565,7 @@
           name: 'Kaia Mainnet',
           nativeSymbol: 'KAIA',
           nativeName: 'Kaia',
-          standard: 'ERC-20',
+          standard: 'KIP-20',
           rpcUrls: ['https://public-en.node.kaia.io'],
           multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
           explorer: 'https://kaiascan.io',
@@ -3043,22 +3050,22 @@
       function updateSyncStatus() {
         if (!state.syncEnabled) {
           if (state.syncing) {
-            setSyncStatus('info', CAN_DEPLOY ? '正在连接脉动网账号…' : '正在同步…');
+            setSyncStatus('info', AUTHENTICATED ? '正在连接脉动网账号…' : '正在同步…');
             return;
           }
-          if (!CAN_DEPLOY) {
-            setSyncStatus('warn', '未登录，地址簿只保存在本机。');
+          if (!AUTHENTICATED) {
+            const loginUrl = '/login?from=' + encodeURIComponent('/dapp');
+            setSyncStatus('warn', '未登录，地址簿只保存在本机。 <a href="' + loginUrl + '">登录后跨设备同步</a>');
             return;
           }
-          const loginUrl = '/login?from=' + encodeURIComponent('/dapp');
-          setSyncStatus('warn', '未登录脉动网，当前地址簿只保存在本机。 <a href="' + loginUrl + '">登录后跨设备同步</a>');
+          setSyncStatus('warn', '暂时无法连接脉动网账号，地址簿仍保存在本机。');
           return;
         }
         if (state.syncDirty) {
-          setSyncStatus('info', CAN_DEPLOY ? '正在保存到脉动网账号…' : '正在保存…');
+          setSyncStatus('info', AUTHENTICATED ? '正在保存到脉动网账号…' : '正在保存…');
           return;
         }
-        setSyncStatus('ok', CAN_DEPLOY ? '已同步到脉动网账号。手机和电脑登录同一账号，会看到同一份钱包地址簿。' : '已同步');
+        setSyncStatus('ok', AUTHENTICATED ? '已同步到脉动网账号。手机和电脑登录同一账号，会看到同一份钱包地址簿。' : '已同步');
       }
 
       let csrfToken = '';
@@ -3590,25 +3597,33 @@
       function assetRowHtml(iconHtml, symbol, name, balance, usd, chainLabel) {
         return '<div class="asset-row">' +
           iconHtml +
-          '<div class="asset-main"><div class="asset-symbol">' + escapeHtml(symbol) + '</div><div class="asset-name">' + escapeHtml(name) + '</div><span class="asset-chain">' + escapeHtml(chainLabel) + '</span></div>' +
+          '<div class="asset-main"><div class="asset-symbol">' + escapeHtml(symbol) + '</div><div class="asset-name">' + escapeHtml(name) + '</div>' +
+            (chainLabel ? '<span class="asset-chain">' + escapeHtml(chainLabel) + '</span>' : '') +
+          '</div>' +
           '<div class="asset-values"><div class="asset-balance">' + escapeHtml(balance) + '</div><div class="asset-usd' + (usd == null ? ' unpriced' : '') + '">' + (usd == null ? '未定价' : formatUsd(usd)) + '</div></div>' +
         '</div>';
       }
 
-      function walletTokenRows(wallet) {
-        const rows = [];
+      function walletChainSections(wallet) {
+        const sections = [];
         for (const chain of CHAIN_LIST) {
+          const rows = [];
+          let usd = 0;
+          let unpriced = 0;
           const nativeText = nativeBalanceText(wallet.address, chain.id);
           const nativeValue = Number(nativeText || 0);
           const nativeUsdValue = nativePrice(chain.id);
           if (state.loadingWallets || nativeValue > 0) {
+            if (nativeValue > 0) {
+              if (nativeUsdValue == null) unpriced += 1;
+              else usd += nativeValue * nativeUsdValue;
+            }
             rows.push(assetRowHtml(
               nativeIconHtml(chain.id),
               chain.nativeSymbol,
               chain.nativeName,
               nativeText == null || nativeText === '' ? '—' : formatBnbText(nativeText),
-              nativeUsdValue == null ? null : nativeValue * nativeUsdValue,
-              chain.label
+              nativeUsdValue == null ? null : nativeValue * nativeUsdValue
             ));
           }
           for (const token of state.bound) {
@@ -3617,7 +3632,7 @@
             const info = state.tokenData.get(key);
             const balance = state.walletBalances.get(balanceKey(wallet.address, key));
             if (info === undefined) {
-              rows.push(assetRowHtml(assetIconHtml(chain.id, token.address, '?', ''), '读取中…', shortAddress(token.address), '—', null, chain.label));
+              rows.push(assetRowHtml(assetIconHtml(chain.id, token.address, '?', ''), '读取中…', shortAddress(token.address), '—', null));
               continue;
             }
             if (!info) continue;
@@ -3626,17 +3641,21 @@
             const price = tokenPrice(token);
             const iconUrl = (price && price.iconUrl) || tokenLogoUrl(chain.id, token.address);
             const usdValue = balance != null && price && price.usd != null ? balanceNumber * price.usd : null;
+            if (balance != null && balanceNumber > 0) {
+              if (usdValue == null) unpriced += 1;
+              else usd += usdValue;
+            }
             rows.push(assetRowHtml(
               assetIconHtml(chain.id, token.address, info.symbol, iconUrl),
               info.symbol,
               info.name,
               balance == null ? '—' : formatAmount(balance, info.decimals, 4),
-              usdValue,
-              chain.label
+              usdValue
             ));
           }
+          if (rows.length) sections.push({ chain: chain, rows: rows.join(''), usd: usd, unpriced: unpriced });
         }
-        return rows.join('');
+        return sections;
       }
 
       function nativeSummaryText(natives) {
@@ -3700,14 +3719,26 @@
       }
 
       function renderWalletCard(wallet) {
-        const rows = walletTokenRows(wallet);
-        if (!rows) return '';
+        const sections = walletChainSections(wallet);
+        if (!sections.length) return '';
         const total = walletTotal(wallet);
         const totalText = state.loadingWallets ? '刷新中' : (state.nativePrices.size === 0 && state.tokenPrices.size === 0 ? '—' : formatUsd(total.usd));
         const label = wallet.current ? '当前钱包' : (wallet.label || '观察地址');
         const binding = bindingFor(wallet.address);
         const badge = (wallet.current ? '<span class="asset-current-badge">当前</span>' : '') +
           (binding ? '<span class="asset-current-badge verified">已验证</span>' : '');
+        const sectionHtml = sections.map(function (section) {
+          const subtotal = state.loadingWallets
+            ? '刷新中'
+            : (section.usd > 0 ? formatUsd(section.usd) : (section.unpriced > 0 ? '未定价' : formatUsd(0)));
+          return '<section class="asset-chain-section">' +
+            '<div class="asset-chain-head">' +
+              '<span class="asset-chain-name" style="--chain-color:' + escapeHtml(section.chain.color || '#94a3b8') + '">' + escapeHtml(section.chain.label) + '</span>' +
+              '<span class="asset-chain-total">' + escapeHtml(subtotal) + '</span>' +
+            '</div>' +
+            '<div class="asset-rows">' + section.rows + '</div>' +
+          '</section>';
+        }).join('');
         return '<article class="asset-group" data-wallet="' + escapeHtml(wallet.address) + '">' +
           '<div class="asset-group-head">' +
             '<div>' +
@@ -3716,7 +3747,7 @@
             '</div>' +
             '<div class="asset-group-total"><strong>' + escapeHtml(totalText) + '</strong><span>' + escapeHtml(nativeSummaryText(total.natives)) + '</span></div>' +
           '</div>' +
-          '<div class="asset-rows">' + rows + '</div>' +
+          '<div class="asset-chain-sections">' + sectionHtml + '</div>' +
         '</article>';
       }
 
@@ -3738,7 +3769,7 @@
         const empty = $('#empty-wallets');
         if (!list || !empty) return;
         const wallets = getAssetWallets();
-        const visibleWallets = wallets.filter(function (wallet) { return Boolean(walletTokenRows(wallet)); });
+        const visibleWallets = wallets.filter(function (wallet) { return walletChainSections(wallet).length > 0; });
         const cards = visibleWallets.map(renderWalletCard);
         if (!cards.length) {
           list.innerHTML = '';
@@ -3776,6 +3807,7 @@
                 '<button type="button" class="mini-link" data-action="copy-wallet" data-wallet="' + escapeHtml(wallet.address) + '">复制地址</button>' +
                 '<a href="https://bscscan.com/address/' + encodeURIComponent(wallet.address) + '" target="_blank" rel="noopener noreferrer">BscScan</a>' +
                 '<a href="https://etherscan.io/address/' + encodeURIComponent(wallet.address) + '" target="_blank" rel="noopener noreferrer">Etherscan</a>' +
+                '<a href="https://kaiascan.io/address/' + encodeURIComponent(wallet.address) + '" target="_blank" rel="noopener noreferrer">Kaiascan</a>' +
               '</div>' +
             '</div>' +
             '<button type="button" class="mini-btn danger" data-action="remove-wallet" data-wallet="' + escapeHtml(wallet.address) + '">移除</button>' +
