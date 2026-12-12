@@ -465,6 +465,11 @@
   line-height: 1.6;
 }
 
+.sk-connect-action {
+  width: 100%;
+  margin-top: 10px;
+}
+
 .sk-my-summary {
   min-width: 0;
 }

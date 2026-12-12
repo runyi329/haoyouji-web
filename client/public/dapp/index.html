@@ -1074,8 +1074,9 @@
             <div id="sk-connect-box" class="sk-connect-box">
               <div>
                 <strong>连接钱包，查看我的轮次</strong>
-                <span>点击页面上方的“连接钱包”即可；充值、提现和结算需要钱包确认。</span>
+                <span>已绑定钱包可只读查看；连接钱包后，充值、提现和结算需要钱包确认。</span>
               </div>
+              <button id="sk-connect-wallet" class="sk-btn sk-btn-primary sk-connect-action" type="button">连接钱包</button>
             </div>
             <div id="sk-my-summary" class="sk-my-summary hidden">
               <div class="sk-my-wallet-line">
@@ -5341,6 +5342,7 @@
             getState: function () { return state; },
             ensureBsc: ensureBscForDeploy,
             connectWallet: connectWallet,
+            connectWalletConnect: connectWalletConnect,
             setAppView: setAppView,
             showToast: showToast,
             shortAddress: shortAddress,

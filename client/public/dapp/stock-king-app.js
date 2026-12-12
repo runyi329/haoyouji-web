@@ -748,9 +748,15 @@
   }
 
   async function connectWallet() {
-    if (!deps.connectWallet) return;
-    await deps.connectWallet();
+    if (window.ethereum && deps.connectWallet) {
+      await deps.connectWallet();
+    } else if (deps.connectWalletConnect) {
+      await deps.connectWalletConnect();
+    } else if (deps.connectWallet) {
+      await deps.connectWallet();
+    }
     await refreshWallet();
+    if (account()) await refresh();
   }
 
   function bindEvents() {
