@@ -255,11 +255,12 @@
     .apps-title { margin: 6px 0 4px; color: var(--ink); font-size: 18px; font-weight: 900; letter-spacing: -.03em; }
     .apps-desc { margin: 0; color: #64748b; font-size: 11px; line-height: 1.7; }
     .apps-count { flex: 0 0 auto; padding: 4px 8px; border: 1px solid #dce5ef; border-radius: 999px; background: #fff; color: #64748b; font-size: 9px; font-weight: 800; white-space: nowrap; }
-    .apps-grid { display: grid; gap: 10px; margin-top: 12px; }
+    .apps-grid { display: grid; gap: 10px; margin-top: 0; }
     .app-hero-card { display: block; width: 100%; padding: 0; border: 0; border-radius: 18px; background: transparent; text-align: left; cursor: pointer; }
     .app-hero-card img { display: block; width: 100%; height: auto; border-radius: 18px; }
     .app-hero-card:active { transform: translateY(1px); }
     .app-hero-card:focus-visible { outline: 3px solid rgba(59,91,219,.35); outline-offset: 3px; }
+    body:not(.dapp-tab-assets) #admin-menu-wrap { display: none !important; }
     .app-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 14px; border: 1px solid #dce5ef; border-radius: 16px; background: #fff; text-align: left; box-shadow: 0 6px 18px rgba(15,35,58,.04); }
     button.app-card { cursor: pointer; }
     button.app-card:active { transform: translateY(1px); }
@@ -800,31 +801,33 @@
     }
 
     .notice {
-      margin-top: 14px; padding: 13px 16px;
-      border: 1px solid #f0dfb7; border-radius: 17px;
-      background: #fffbf1;
-      color: #6b4b00; font-size: 11px; line-height: 1.8;
+      margin-top: 16px; padding: 0;
+      border: 0; border-top: 1px solid #e5edf5; border-radius: 0;
+      background: transparent;
+      color: #94a3b8; font-size: 10px; line-height: 1.7;
     }
     .notice-title {
-      display: flex; align-items: center; gap: 8px;
-      font-size: 12px; font-weight: 900;
+      display: flex; align-items: center; gap: 6px;
+      padding-top: 10px;
+      font-size: 10px; font-weight: 600; color: #94a3b8;
       margin: 0; cursor: pointer; list-style: none;
     }
     .notice-title::-webkit-details-marker { display: none; }
     .notice-title::after {
-      content: '展开'; margin-left: auto; font-size: 11px; font-weight: 600; color: #9a6a12;
+      content: '展开'; margin-left: auto; font-size: 10px; font-weight: 500; color: #a8b4c4;
     }
     .notice[open] .notice-title::after { content: '收起'; }
-    .notice[open] .notice-title { margin-bottom: 8px; }
+    .notice[open] .notice-title { margin-bottom: 6px; }
     .notice-mark {
-      width: 17px; height: 17px; border-radius: 50%;
-      border: 1px solid currentColor; display: inline-flex;
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 1px solid #cbd5e1; color: #94a3b8; display: inline-flex;
       align-items: center; justify-content: center;
-      font-size: 11px; line-height: 1; font-weight: 900;
+      font-size: 9px; line-height: 1; font-weight: 700;
       flex: none;
     }
-    .notice ul { margin: 0; padding-left: 17px; }
-    .notice li + li { margin-top: 3px; }
+    .notice ul { margin: 0; padding-left: 14px; color: #94a3b8; }
+    .notice li + li { margin-top: 2px; }
+    .notice strong { color: #64748b; font-weight: 600; }
     .notice-ordinary { display: none; }
     .ordinary-mode .notice-admin { display: none; }
     .ordinary-mode .notice-ordinary { display: block; }
@@ -881,7 +884,7 @@
     }
   </style>
 </head>
-<body class="role-pending">
+<body class="role-pending dapp-tab-assets">
   <div class="page">
     <header id="wallet-page-head" class="wallet-page-head hidden">
       <h1>钱包资产</h1>
@@ -1030,14 +1033,6 @@
       </div>
 
       <div id="wallet-tab-apps" class="wallet-tab-panel" role="tabpanel">
-        <section class="apps-hero">
-          <div>
-            <div class="apps-eyebrow">ON-CHAIN APPS</div>
-            <h2 class="apps-title">链上应用</h2>
-            <p class="apps-desc">股票、数字资产和链上工具的统一入口。</p>
-          </div>
-          <span class="apps-count">1 个应用</span>
-        </section>
         <div id="app-list-view" class="apps-grid">
           <button id="stock-king-app-card" type="button" class="app-hero-card" aria-label="打开链上股王">
             <img src="/web3/stock-king-entry.webp" alt="链上股王" loading="eager" decoding="async">
@@ -3660,6 +3655,7 @@
         }
         const allowed = ['assets', 'apps', 'wallet'];
         const active = allowed.indexOf(name) === -1 ? 'assets' : name;
+        document.body.classList.toggle('dapp-tab-assets', active === 'assets');
         document.querySelectorAll('[data-wallet-tab]').forEach(function (button) {
           const isActive = button.getAttribute('data-wallet-tab') === active;
           button.classList.toggle('active', isActive);
