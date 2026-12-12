@@ -217,7 +217,7 @@
     }
     .wallet-tabs {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 4px;
       margin-top: 14px;
       padding: 4px;
@@ -230,7 +230,7 @@
       border-radius: 12px;
       background: transparent;
       color: #64748b;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 800;
       cursor: pointer;
     }
@@ -600,6 +600,98 @@
     .asset-usd.unpriced { color: #a3b1c2; font-weight: 600; }
     .asset-empty-row { padding: 12px 0 3px; color: #94a3b8; font-size: 11px; line-height: 1.6; }
     .empty-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .binding-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; padding: 14px 16px; border: 1px solid #dce5ef; border-radius: 16px; background: #fff; box-shadow: 0 6px 18px rgba(15,35,58,.045); }
+    .binding-main { min-width: 0; flex: 1 1 auto; }
+    .binding-title { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; color: #172b3f; font-size: 13px; font-weight: 900; }
+    .binding-badge { padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #64748b; font-size: 9px; font-weight: 800; white-space: nowrap; }
+    .binding-badge.verified { background: var(--green-bg); color: var(--green); }
+    .binding-badge.pending { background: #fff8e6; color: #7a5200; }
+    .binding-desc { margin-top: 4px; color: #8494a7; font-size: 10px; line-height: 1.65; }
+    .binding-action { flex: 0 0 auto; min-height: 36px; padding: 0 12px; font-size: 11px; }
+    .binding-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .binding-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid #e2e8f0; border-radius: 999px; background: #f8fafc; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 9px; }
+    .binding-chip button { padding: 0; border: 0; background: transparent; color: var(--red); font-size: 9px; font-weight: 800; cursor: pointer; }
+    #wallet-binding-status.verified { color: var(--green); }
+    .asset-current-badge.verified { background: var(--green-bg); color: var(--green); }
+    .pay-selectors { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+    .pay-selectors .input { height: 44px; padding: 0 12px; font-size: 13px; }
+    .receive-layout { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
+    .qr-box { width: 190px; min-height: 190px; flex: 0 0 190px; display: grid; place-items: center; padding: 10px; border: 1px solid #e3ebf4; border-radius: 16px; background: #fff; }
+    .qr-box canvas { width: 100% !important; max-width: 100%; height: auto !important; display: block; }
+    .qr-placeholder { color: #94a3b8; font-size: 11px; line-height: 1.7; text-align: center; }
+    .receive-info { min-width: 0; flex: 1 1 auto; }
+    .receive-address { padding: 10px 11px; border: 1px solid #e3ebf4; border-radius: 11px; background: #f8fbfe; color: #334155; font-size: 11px; line-height: 1.6; word-break: break-all; user-select: all; }
+    button.receive-address { display: block; width: 100%; text-align: left; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; cursor: pointer; }
+    .receive-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+    .receive-note { margin-top: 9px; color: #8494a7; font-size: 10px; line-height: 1.65; }
+    .transfer-summary { margin-top: 12px; padding: 11px 12px; border: 1px dashed #c8d6e5; border-radius: 12px; background: #f8fbfe; color: #64748b; font-size: 11px; line-height: 1.7; }
+    .transfer-summary strong { color: #172b3f; }
+    .transfer-fee { margin-top: 5px; color: #8494a7; font-size: 10px; }
+    .payment-card + .payment-card { margin-top: 14px; }
+    .recharge-return { margin-bottom: 12px; }
+    .recharge-return a { display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px; border: 1px solid #dbe7f2; border-radius: 8px; background: #f8fbfe; color: #536579; font-size: 11px; font-weight: 700; text-decoration: none; }
+    .recharge-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .recharge-head .section-desc { max-width: 520px; }
+    .recharge-balance {
+      flex: 0 0 auto;
+      padding: 7px 10px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      background: #f8fafc;
+      color: #64748b;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.4;
+      text-align: right;
+    }
+    .recharge-balance strong { display: block; margin-top: 2px; color: #172b3f; font-size: 15px; font-weight: 900; }
+    .recharge-quick { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+    .recharge-quick button {
+      min-height: 34px;
+      padding: 0 11px;
+      border: 1px solid #dce5ef;
+      border-radius: 9px;
+      background: #f8fbfe;
+      color: #536579;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .recharge-quick button.active { border-color: var(--blue); background: #eef5ff; color: var(--blue); }
+    .recharge-order-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 14px 16px; border: 1px solid #d7e5f4; border-radius: 16px; background: linear-gradient(135deg, #f8fcff 0%, #eef6ff 100%); }
+    .recharge-order-amount { margin-top: 4px; color: #172b3f; font-size: 30px; font-weight: 900; line-height: 1.08; letter-spacing: -.03em; }
+    .recharge-order-amount span { margin-left: 4px; color: #64748b; font-size: 12px; font-weight: 800; }
+    .recharge-amount-note { margin-top: 5px; color: #6b7f94; font-size: 10px; font-weight: 600; line-height: 1.5; }
+    .recharge-countdown { flex: 0 0 auto; color: var(--blue); font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .recharge-countdown.expired { color: var(--red); }
+    .recharge-meta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 9px; }
+    .recharge-meta div { padding: 9px 10px; border: 1px solid #edf2f7; border-radius: 10px; background: #fff; }
+    .recharge-meta span { display: block; color: #94a3b8; font-size: 9px; font-weight: 700; }
+    .recharge-meta strong { display: block; margin-top: 3px; color: #334155; font-size: 11px; font-weight: 800; word-break: break-all; }
+    .recharge-pay-card { display: grid; grid-template-columns: 196px minmax(0, 1fr); align-items: center; gap: 18px; margin-top: 12px; padding: 16px; border: 1px solid #e1eaf4; border-radius: 16px; background: #fff; }
+    .recharge-qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+    .recharge-qr-wrap .qr-box { width: 100%; max-width: 196px; min-height: 0; aspect-ratio: 1; }
+    .recharge-qr-caption { color: #8494a7; font-size: 10px; line-height: 1.5; text-align: center; }
+    .recharge-pay-info { min-width: 0; }
+    .recharge-address-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .recharge-address-head .label { margin: 0; }
+    .recharge-network-pill { flex: 0 0 auto; padding: 2px 7px; border-radius: 999px; background: #eef5ff; color: var(--blue); font-size: 9px; font-weight: 800; }
+    .recharge-address { display: block; width: 100%; padding: 10px 11px; border: 1px solid #e3ebf4; border-radius: 11px; background: #f8fbfe; color: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.7; text-align: left; word-break: break-all; cursor: pointer; }
+    .recharge-address:hover { border-color: #b9d3ee; background: #f2f8ff; }
+    .recharge-pay-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .recharge-pay-actions .btn, .recharge-pay-actions .mini-btn { width: 100%; min-height: 44px; }
+    .recharge-copy-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .recharge-note { margin-top: 9px; color: #8494a7; font-size: 10px; line-height: 1.65; }
+    .recharge-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .recharge-actions .mini-btn { min-height: 36px; }
+    .recharge-manual { margin-top: 12px; padding: 10px 12px; border: 1px solid #edf2f7; border-radius: 12px; background: #fbfdff; }
+    .recharge-manual summary { cursor: pointer; color: #536579; font-size: 11px; font-weight: 800; }
+    .recharge-manual-body { display: grid; gap: 8px; margin-top: 10px; }
+    .recharge-manual-body .input { height: 42px; font-size: 12px; }
+    .recharge-help { margin-top: 14px; }
+    .recharge-steps { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .recharge-steps li { display: flex; gap: 9px; color: #64748b; font-size: 11px; line-height: 1.65; }
+    .recharge-steps b { flex: 0 0 18px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #eef5ff; color: var(--blue); font-size: 9px; }
     @media (max-width: 620px) {
       .asset-summary { padding: 15px 16px; }
       .asset-summary-value { font-size: 25px; }
@@ -607,6 +699,21 @@
       .asset-group-head { gap: 8px; }
       .asset-row { gap: 9px; }
       .asset-icon { width: 34px; height: 34px; flex-basis: 34px; }
+      .wallet-tab { min-height: 42px; font-size: 12px; }
+      .binding-card { align-items: stretch; flex-direction: column; }
+      .binding-action { width: 100%; }
+      .pay-selectors { grid-template-columns: 1fr; }
+      .receive-layout { align-items: stretch; flex-direction: column; }
+      .qr-box { width: min(240px, 100%); flex-basis: auto; margin: 0 auto; }
+      .wallet-tab { font-size: 11px; }
+      .recharge-head { flex-direction: column; }
+      .recharge-balance { width: 100%; text-align: left; }
+      .recharge-meta { grid-template-columns: 1fr; }
+      .recharge-order-head { align-items: center; }
+      .recharge-order-amount { font-size: 24px; }
+      .recharge-pay-card { grid-template-columns: 1fr; gap: 14px; padding: 14px; }
+      .recharge-qr-wrap .qr-box { width: min(220px, 100%); }
+      .recharge-address { font-size: 10px; }
     }
     @media (max-width: 620px) {
       .wallet-form { grid-template-columns: 1fr; }
@@ -746,6 +853,7 @@
       </div>
       <div id="wallet-details" class="wallet-details hidden">
         <div class="wallet-detail-row"><span>查询网络</span><strong>BSC · Ethereum</strong></div>
+        <div class="wallet-detail-row"><span>钱包验证</span><strong id="wallet-binding-status">未验证</strong></div>
         <div class="wallet-detail-row"><span>BNB 余额</span><strong id="wallet-detail-bnb">—</strong></div>
         <div class="wallet-detail-row"><span>ETH 余额</span><strong id="wallet-detail-eth">—</strong></div>
         <div class="wallet-detail-actions">
@@ -812,11 +920,21 @@
     <section id="panel-tokens" class="panel active">
       <div class="wallet-tabs" role="tablist" aria-label="钱包功能">
         <button class="wallet-tab active" type="button" role="tab" aria-selected="true" data-wallet-tab="assets">资产</button>
+        <button class="wallet-tab" type="button" role="tab" aria-selected="false" data-wallet-tab="recharge">充值</button>
+        <button class="wallet-tab" type="button" role="tab" aria-selected="false" data-wallet-tab="payments">收付</button>
         <button class="wallet-tab" type="button" role="tab" aria-selected="false" data-wallet-tab="addresses">地址簿</button>
         <button class="wallet-tab" type="button" role="tab" aria-selected="false" data-wallet-tab="tokens">代币管理</button>
       </div>
 
       <div id="wallet-tab-assets" class="wallet-tab-panel active" role="tabpanel">
+        <section id="wallet-binding-card" class="card binding-card hidden" aria-label="钱包签名绑定">
+          <div class="binding-main">
+            <div class="binding-title">钱包验证 <span id="wallet-binding-badge" class="binding-badge">未验证</span></div>
+            <div id="wallet-binding-desc" class="binding-desc">签名一次，证明这个钱包属于当前脉动账号。签名不花 Gas，不会转账。</div>
+            <div id="wallet-binding-list" class="binding-list"></div>
+          </div>
+          <button id="wallet-bind-btn" class="btn btn-primary binding-action" type="button">签名验证</button>
+        </section>
         <div class="asset-panel-head">
           <div class="asset-panel-title-wrap">
             <span class="asset-panel-title">资产概览</span>
@@ -845,7 +963,177 @@
         </div>
       </div>
 
+      <div id="wallet-tab-recharge" class="wallet-tab-panel" role="tabpanel">
+        <div class="card recharge-card">
+          <div id="recharge-return" class="recharge-return hidden">
+            <a id="recharge-return-link" href="/recharge">返回充值页面</a>
+          </div>
+          <div class="recharge-head">
+            <div>
+              <h2 id="recharge-title" class="section-title">充值到脉动钱包</h2>
+              <p class="section-desc">选择网络和金额，连接钱包后可以直接打开钱包付款。链上确认后自动进入站内 USDT 余额，不需要签名绑定。</p>
+            </div>
+            <div id="recharge-balance" class="recharge-balance">当前余额<strong>—</strong></div>
+          </div>
+
+          <div id="recharge-login" class="empty hidden">
+            <strong>请先登录脉动网账号</strong>
+            充值订单需要关联到你的站内余额。登录后可以创建订单、查看到账状态。
+            <div class="empty-actions">
+              <a class="mini-btn" href="/login?from=%2Fdapp">登录脉动网</a>
+            </div>
+          </div>
+
+          <div id="recharge-form-wrap" class="hidden">
+            <div class="pay-selectors">
+              <select id="recharge-chain" class="input" aria-label="充值网络">
+                <option value="56">BSC</option>
+                <option value="1">Ethereum</option>
+              </select>
+              <select id="recharge-token" class="input" aria-label="充值币种" disabled>
+                <option value="USDT">USDT</option>
+              </select>
+            </div>
+            <label class="field">
+              <span class="label-row"><span class="label">充值金额</span><span class="unit-tag">USDT</span></span>
+              <input id="recharge-amount" class="input" type="text" inputmode="decimal" placeholder="最低 500 USDT" autocomplete="off" />
+              <span class="hint">创建订单时会生成一个唯一金额，付款时请保持金额不变，便于系统自动匹配。</span>
+            </label>
+            <div id="recharge-quick" class="recharge-quick" aria-label="快捷充值金额">
+              <button type="button" data-recharge-amount="500">500</button>
+              <button type="button" data-recharge-amount="1000">1,000</button>
+              <button type="button" data-recharge-amount="5000">5,000</button>
+              <button type="button" data-recharge-amount="10000">10,000</button>
+            </div>
+            <div id="recharge-wallet-hint" class="transfer-summary">连接钱包后可以直接打开钱包付款；不连接钱包也可以复制地址，从交易所提币。</div>
+            <button id="recharge-create-btn" class="btn btn-primary btn-wide" type="button">创建充值订单</button>
+            <div class="hint">到账后自动加到站内 USDT 余额；订单 30 分钟内有效。</div>
+          </div>
+
+          <div id="recharge-order" class="hidden">
+            <div class="recharge-order-head">
+              <div>
+                <div class="eyebrow" id="recharge-order-state">待支付</div>
+                <div id="recharge-order-amount" class="recharge-order-amount">—</div>
+                <div id="recharge-amount-note" class="recharge-amount-note">请按此金额转账，尾数用于自动匹配</div>
+              </div>
+              <div id="recharge-countdown" class="recharge-countdown">30:00</div>
+            </div>
+            <div class="recharge-meta">
+              <div><span>网络</span><strong id="recharge-order-network">—</strong></div>
+              <div><span>订单号</span><strong id="recharge-order-no">—</strong></div>
+            </div>
+            <div id="recharge-pay-card" class="recharge-pay-card">
+              <div class="recharge-qr-wrap">
+                <div id="recharge-qr" class="qr-box"><div class="qr-placeholder">正在生成二维码</div></div>
+                <div class="recharge-qr-caption">扫码转账<br />仅包含平台收款地址</div>
+              </div>
+              <div class="recharge-pay-info">
+                <div class="recharge-address-head">
+                  <div class="label">平台收款地址</div>
+                  <span id="recharge-network-pill" class="recharge-network-pill">BSC · BEP-20</span>
+                </div>
+                <button id="recharge-address" class="recharge-address" type="button" title="点击复制完整地址">—</button>
+                <div class="recharge-pay-actions">
+                  <button id="recharge-pay-btn" class="btn btn-primary" type="button">打开钱包支付</button>
+                  <div class="recharge-copy-actions">
+                    <button id="recharge-copy-amount-btn" class="mini-btn" type="button">复制金额</button>
+                    <button id="recharge-copy-btn" class="mini-btn" type="button">复制地址</button>
+                  </div>
+                </div>
+                <div id="recharge-note" class="recharge-note">二维码只包含平台收款地址，不包含金额。交易所用户请复制地址后手动提币。</div>
+              </div>
+            </div>
+            <details id="recharge-manual" class="recharge-manual">
+              <summary>已从交易所转账，填写 TxID</summary>
+              <div class="recharge-manual-body">
+                <input id="recharge-txid" class="input" type="text" placeholder="粘贴本笔转账的链上 TxID" autocomplete="off" spellcheck="false" />
+                <button id="recharge-submit-btn" class="mini-btn" type="button">提交 TxID 并核验</button>
+              </div>
+            </details>
+            <div class="recharge-actions">
+              <button id="recharge-cancel-btn" class="mini-btn" type="button">取消订单</button>
+              <button id="recharge-new-btn" class="mini-btn hidden" type="button">继续充值</button>
+            </div>
+            <div id="recharge-status" class="status info hidden" role="status" aria-live="polite"></div>
+            <div id="recharge-result" class="result hidden" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="card recharge-help">
+          <h2 class="section-title">充值流程</h2>
+          <ol class="recharge-steps">
+            <li><b>1</b><span>选择 BSC 或 Ethereum，输入充值金额。</span></li>
+            <li><b>2</b><span>创建订单后，平台会分配收款地址，并生成一个唯一金额。</span></li>
+            <li><b>3</b><span>连接钱包后点“打开钱包支付”，钱包会预填地址、金额和币种；确认即可。</span></li>
+            <li><b>4</b><span>交易所用户复制地址或扫码，在交易所选择对应网络提币，再填写 TxID。</span></li>
+            <li><b>5</b><span>链上确认后，系统自动匹配订单，把 USDT 加到站内余额。</span></li>
+          </ol>
+        </div>
+      </div>
+
+      <div id="wallet-tab-payments" class="wallet-tab-panel" role="tabpanel">
+        <div class="card payment-card">
+          <h2 class="section-title">收款</h2>
+          <p class="section-desc">选择网络和币种，把二维码或地址发给付款人。二维码只包含当前钱包地址，不包含金额。</p>
+          <div class="pay-selectors">
+            <select id="receive-chain" class="input" aria-label="收款网络">
+              <option value="56">BSC</option>
+              <option value="1">Ethereum</option>
+            </select>
+            <select id="receive-token" class="input" aria-label="收款币种"></select>
+          </div>
+          <div class="receive-layout">
+            <div id="receive-qr" class="qr-box"><div class="qr-placeholder">连接钱包后显示二维码</div></div>
+            <div class="receive-info">
+              <div id="receive-address" class="receive-address">连接钱包后显示</div>
+              <div class="receive-actions">
+                <button id="receive-copy-btn" class="mini-btn" type="button" disabled>复制地址</button>
+              </div>
+              <div id="receive-note" class="receive-note">仅支持 BSC 上的 USDT（BEP-20）。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card payment-card">
+          <h2 class="section-title">转账</h2>
+          <p class="section-desc">从当前钱包向地址簿或其他地址发送 USDT 或 USDC。交易需要在钱包中确认，本页不托管资产。</p>
+          <div class="pay-selectors">
+            <select id="transfer-chain" class="input" aria-label="转账网络">
+              <option value="56">BSC</option>
+              <option value="1">Ethereum</option>
+            </select>
+            <select id="transfer-token" class="input" aria-label="转账币种"></select>
+          </div>
+          <form id="transfer-form" novalidate>
+            <label class="field">
+              <span class="label">收款地址</span>
+              <input id="transfer-to" class="input" type="text" placeholder="0x 钱包地址" autocomplete="off" spellcheck="false" list="transfer-address-options" />
+              <datalist id="transfer-address-options"></datalist>
+            </label>
+            <label class="field">
+              <span class="label">金额</span>
+              <input id="transfer-amount" class="input" type="text" inputmode="decimal" placeholder="例如：100.00" autocomplete="off" />
+            </label>
+            <div id="transfer-summary" class="transfer-summary">连接钱包后显示可用余额。</div>
+            <button id="transfer-btn" class="btn btn-primary btn-wide" type="submit">确认转账</button>
+          </form>
+          <div id="transfer-status" class="status info hidden" role="status" aria-live="polite"></div>
+          <div id="transfer-result" class="result hidden" aria-live="polite"></div>
+        </div>
+      </div>
+
       <div id="wallet-tab-addresses" class="wallet-tab-panel" role="tabpanel">
+        <div id="recharge-bind-hint" class="card hidden" style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:200px;">
+            <div class="section-title">充值前先连接钱包</div>
+            <p id="recharge-bind-desc" class="section-desc">连接一次钱包，返回充值页后“连接钱包支付”就会亮起，以后进入充值页不用再绑定。</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button id="recharge-bind-connect" class="btn btn-primary" type="button">连接钱包</button>
+            <a id="recharge-bind-back" class="mini-btn" href="/recharge">返回充值页</a>
+          </div>
+        </div>
         <div class="card wallet-book-card">
           <div class="wallet-book-head">
             <div class="wallet-book-title">
@@ -937,6 +1225,8 @@
         <li>资产查询支持 <strong>BSC 与 Ethereum</strong>；代币部署只在 <strong>BNB Smart Chain 主网（ChainID 56）</strong> 发起。</li>
         <li>本页绝不要求助记词、私钥或钱包密码；所有操作只通过钱包连接和签名完成。</li>
         <li>输入钱包地址查询是只读操作，不能证明地址归属；只有持有私钥的钱包签名才能发起交易。</li>
+        <li>钱包验证只签署一段说明文字，不花 Gas、不授权扣款；收款二维码只包含钱包地址，不包含金额。</li>
+        <li>USDT / USDC 转账会直接在链上发起，需在钱包中确认并准备少量 BNB 或 ETH 支付 Gas。跨链转账可能丢失资产，务必核对网络。</li>
         <li>不要向合约地址转账。部署只消耗 Gas，本页不收取平台费。</li>
         <li>部署前请核对名称、符号和总量。合约部署后不可修改，参数填错只能重新部署。</li>
         <li>建议先用小额测试，确认钱包、BscScan 和代币显示正常后再正式使用。</li>
@@ -945,6 +1235,8 @@
         <li>资产查询支持 <strong>BSC 与 Ethereum</strong>，代币部署只支持 BSC。</li>
         <li>本页绝不要求助记词、私钥或钱包密码；连接钱包只用于公开余额查询和必要的签名。</li>
         <li>输入钱包地址查询是只读操作，不能证明地址归属；只有持有私钥的钱包签名才能发起交易。</li>
+        <li>钱包验证只签署说明文字，不花 Gas、不授权扣款；收款二维码只包含钱包地址。</li>
+        <li>USDT / USDC 转账由当前钱包在链上发起，本页不托管资产；请核对收款地址、网络和金额，并准备少量原生币支付 Gas。</li>
         <li>不要向任何合约地址转账；本页不托管资产，也不收取平台费。</li>
       </ul>
     </details>
@@ -976,6 +1268,7 @@
   </dialog>
 
   <script src="/dapp/vendor/ethers.umd.min.js"></script>
+  <script src="/dapp/vendor/qrcode.min.js"></script>
   <script>
     (function () {
       'use strict';
@@ -1091,12 +1384,48 @@
         '1:' + USDT_ETH_ADDRESS.toLowerCase(),
         '1:' + USDC_ETH_ADDRESS.toLowerCase()
       ]);
+      const PAYMENT_TOKENS = {
+        56: [
+          { address: USDT_BSC_ADDRESS, symbol: 'USDT', name: 'Tether USD', decimals: 18 }
+        ],
+        1: [
+          { address: USDT_ETH_ADDRESS, symbol: 'USDT', name: 'Tether USD', decimals: 6 },
+          { address: USDC_ETH_ADDRESS, symbol: 'USDC', name: 'USD Coin', decimals: 6 }
+        ]
+      };
+      const ERC20_TRANSFER_ABI = [
+        'function transfer(address to, uint256 amount) returns (bool)',
+        'function balanceOf(address account) view returns (uint256)'
+      ];
       // Reown Project ID 是公开标识，不是私钥。留空时，页面会提示在本地配置。
       const WALLETCONNECT_PROJECT_ID = 'c4c30b5550bcb22e38679aae6cfed61f';
       const WALLETCONNECT_STORAGE_KEY = 'bep20Deployer.walletconnectProjectId.v1';
       const WALLETCONNECT_CONNECTED_KEY = 'bep20Deployer.walletconnectConnected.v1';
       const WALLETCONNECT_SCRIPT = '/dapp/vendor/walletconnect-provider.js';
       const CAN_DEPLOY = window.__DAPP_CAN_DEPLOY__ === true;
+      const AUTHENTICATED = window.__DAPP_AUTHENTICATED__ === true;
+      const RECHARGE_ORDER_KEY = 'dapp.recharge.orderNo.v1';
+      const RECHARGE_META = {
+        56: { network: 'BEP20', label: 'BSC', chainId: 56 },
+        1: { network: 'ERC20', label: 'Ethereum', chainId: 1 }
+      };
+      const DAPP_QUERY = new URLSearchParams(window.location.search);
+      const DAPP_BIND_MODE = DAPP_QUERY.get('bind') === '1';
+      const DAPP_RECHARGE_LEDGER_ID = Number(DAPP_QUERY.get('ledgerId')) === 52 ? 52 : null;
+      const DAPP_RECHARGE_RETURN_TO = (() => {
+        const value = DAPP_QUERY.get('returnTo') || '';
+        return value.startsWith('/') && !value.startsWith('//') ? value : '';
+      })();
+      const DAPP_RECHARGE_PREFILL_AMOUNT = (() => {
+        const value = DAPP_QUERY.get('amount') || '';
+        return /^\d+(?:\.\d+)?$/.test(value) && Number(value) > 0 ? value : '';
+      })();
+      const DAPP_RECHARGE_PREFILL_CHAIN_ID = (() => {
+        const value = String(DAPP_QUERY.get('network') || '').toUpperCase();
+        if (value === 'ERC20' || value === 'ETHEREUM' || value === '1') return 1;
+        if (value === 'BEP20' || value === 'BSC' || value === '56') return 56;
+        return null;
+      })();
 
       const $ = (selector) => document.querySelector(selector);
       const state = {
@@ -1123,6 +1452,25 @@
         syncTimer: null,
         priceTimer: null,
         deploying: false,
+        bindings: new Map(),
+        bindingsLoaded: false,
+        bindingsAuth: null,
+        bindingsError: '',
+        bindingsVersion: 0,
+        bindingBusy: false,
+        transferBusy: false,
+        receiveQrKey: '',
+        paymentBalance: null,
+        paymentBalanceKey: '',
+        paymentBalanceLoading: false,
+        rechargeConfig: null,
+        rechargeAuth: AUTHENTICATED,
+        rechargeOrder: null,
+        rechargeBusy: false,
+        rechargeSubmitting: false,
+        rechargeQrKey: '',
+        rechargeCountdownTimer: null,
+        rechargePollTimer: null,
         loadingWallets: false,
         refreshingWallets: false,
         pendingWalletRefresh: false
@@ -1263,6 +1611,24 @@
         }
       }
 
+      function renderRechargeBindHint() {
+        const hint = $('#recharge-bind-hint');
+        if (!hint) return;
+        hint.classList.toggle('hidden', !DAPP_BIND_MODE);
+        if (!DAPP_BIND_MODE) return;
+        const desc = $('#recharge-bind-desc');
+        const connectButton = $('#recharge-bind-connect');
+        const backLink = $('#recharge-bind-back');
+        if (state.account) {
+          if (desc) desc.textContent = '钱包已连接（' + shortAddress(state.account) + '）。返回充值页后，“连接钱包支付”会直接亮起，以后进入充值页不用再绑定。';
+          if (connectButton) connectButton.classList.add('hidden');
+        } else {
+          if (desc) desc.textContent = '连接一次钱包，返回充值页后“连接钱包支付”就会亮起，以后进入充值页不用再绑定。';
+          if (connectButton) connectButton.classList.remove('hidden');
+        }
+        if (backLink && DAPP_RECHARGE_RETURN_TO) backLink.href = DAPP_RECHARGE_RETURN_TO;
+      }
+
       function setWalletUI() {
         const walletCard = document.querySelector('.wallet-card');
         if (walletCard) walletCard.classList.toggle('is-connected', Boolean(state.account));
@@ -1336,6 +1702,7 @@
           deployBtn.disabled = false;
           deployBtn.textContent = '部署代币';
         }
+        renderRechargeBindHint();
       }
 
       async function getBnbBalance(provider, account) {
@@ -1433,8 +1800,11 @@
           state.account = account;
           state.walletType = 'injected';
           state.chainId = Number(network.chainId);
+          syncWalletConnection(state.account, state.chainId);
           setWalletUI();
           await refreshAllTokens();
+          renderPaymentTab();
+          renderRecharge();
           if (!silent) showToast('钱包已连接');
           return true;
         } catch (error) {
@@ -1531,13 +1901,17 @@
       }
 
       function clearWallet(message) {
+        const hadAccount = Boolean(state.account);
         state.provider = null;
         state.signer = null;
         state.account = '';
         state.walletType = null;
         state.chainId = null;
+        if (hadAccount) clearWalletConnection();
         setWalletUI();
         renderTokens();
+        renderPaymentTab();
+        renderRecharge();
         if (message) showToast(message);
       }
 
@@ -1552,8 +1926,11 @@
         state.account = normalized;
         state.walletType = 'walletconnect';
         state.chainId = Number(network.chainId);
+        syncWalletConnection(state.account, state.chainId);
         setWalletUI();
         await refreshAllTokens();
+        renderPaymentTab();
+        renderRecharge();
       }
 
       async function handleConnectButton() {
@@ -2538,6 +2915,8 @@
         }
         await pricePromise.catch(function () { /* 价格失败不影响余额展示 */ });
         renderWallets();
+        const activeTab = document.querySelector('.wallet-tab.active');
+        if (activeTab && activeTab.getAttribute('data-wallet-tab') === 'payments') refreshPaymentBalance(true);
       }
 
       async function refreshWallet(address) {
@@ -2766,7 +3145,9 @@
         const total = walletTotal(wallet);
         const totalText = state.loadingWallets ? '刷新中' : (state.nativePrices.size === 0 && state.tokenPrices.size === 0 ? '—' : formatUsd(total.usd));
         const label = wallet.current ? '当前钱包' : (wallet.label || '观察地址');
-        const badge = wallet.current ? '<span class="asset-current-badge">当前</span>' : '';
+        const binding = bindingFor(wallet.address);
+        const badge = (wallet.current ? '<span class="asset-current-badge">当前</span>' : '') +
+          (binding ? '<span class="asset-current-badge verified">已验证</span>' : '');
         return '<article class="asset-group" data-wallet="' + escapeHtml(wallet.address) + '">' +
           '<div class="asset-group-head">' +
             '<div>' +
@@ -2807,6 +3188,9 @@
         renderWalletSummary(visibleWallets);
         renderAddressList();
         renderBoundTokens();
+        renderBindingCard();
+        renderTransferAddressOptions();
+        renderTransferSummary();
       }
 
       function renderAddressList() {
@@ -3035,7 +3419,7 @@
       }
 
       function setWalletTab(name) {
-        const allowed = ['assets', 'addresses', 'tokens'];
+        const allowed = ['assets', 'recharge', 'payments', 'addresses', 'tokens'];
         const active = allowed.indexOf(name) === -1 ? 'assets' : name;
         document.querySelectorAll('[data-wallet-tab]').forEach(function (button) {
           const isActive = button.getAttribute('data-wallet-tab') === active;
@@ -3046,6 +3430,8 @@
         document.querySelectorAll('.wallet-tab-panel').forEach(function (panel) {
           panel.classList.toggle('active', panel.id === 'wallet-tab-' + active);
         });
+        if (active === 'payments') renderPaymentTab();
+        if (active === 'recharge') renderRecharge();
       }
 
       function bindWalletTabs() {
@@ -3158,6 +3544,1011 @@
         copyText(button.getAttribute('data-copy'));
       }
 
+      function paymentTokenStandard(chainId) {
+        return Number(chainId) === 56 ? 'BEP-20' : 'ERC-20';
+      }
+
+      function bindingFor(address) {
+        if (!address) return null;
+        return state.bindings.get(String(address).toLowerCase()) || null;
+      }
+
+      function bindingChainLabel(chainId) {
+        const chain = getChain(chainId);
+        return chain ? chain.label : 'ChainID ' + String(chainId);
+      }
+
+      function syncWalletConnection(address, chainId) {
+        if (!AUTHENTICATED || !address) return;
+        const normalizedAddress = String(address).trim();
+        if (!/^0x[a-fA-F0-9]{40}$/.test(normalizedAddress)) return;
+        const normalizedChainId = Number(chainId);
+        if (normalizedChainId !== 1 && normalizedChainId !== 56) return;
+        fetchDappJson('/api/dapp/wallet-connections', {
+          method: 'POST',
+          body: JSON.stringify({ address: normalizedAddress, chainId: normalizedChainId })
+        }).catch(function () { /* 连接状态是附加功能，失败不影响钱包使用 */ });
+      }
+
+      function clearWalletConnection() {
+        if (!AUTHENTICATED) return;
+        fetchDappJson('/api/dapp/wallet-connections', { method: 'DELETE' })
+          .catch(function () { /* 断开状态同步失败不影响本地断开 */ });
+      }
+
+      async function fetchDappJson(url, options) {
+        const response = await fetch(url, Object.assign({
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' }
+        }, options || {}));
+        let data = {};
+        try { data = await response.json(); } catch (error) { data = {}; }
+        if (!response.ok) {
+          const requestError = new Error(data.error || '请求失败，请稍后重试');
+          requestError.status = response.status;
+          throw requestError;
+        }
+        return data;
+      }
+
+      async function loadBindings(force) {
+        if (state.bindingsLoaded && !force) {
+          renderBindingCard();
+          return;
+        }
+        const loadVersion = state.bindingsVersion;
+        try {
+          const data = await fetchDappJson('/api/dapp/wallet-bindings', { method: 'GET' });
+          if (state.bindingsVersion !== loadVersion) {
+            renderBindingCard();
+            return;
+          }
+          state.bindingsAuth = true;
+          state.bindingsError = '';
+          state.bindings.clear();
+          (Array.isArray(data.bindings) ? data.bindings : []).forEach(function (binding) {
+            if (binding && binding.address) {
+              state.bindings.set(String(binding.address).toLowerCase(), binding);
+            }
+          });
+          state.bindingsLoaded = true;
+        } catch (error) {
+          if (state.bindingsVersion !== loadVersion) {
+            renderBindingCard();
+            return;
+          }
+          state.bindingsLoaded = false;
+          state.bindingsError = error.message || '读取钱包验证状态失败';
+          if (error.status === 401 || error.status === 403) state.bindingsAuth = false;
+        }
+        renderBindingCard();
+      }
+
+      function renderBindingCard() {
+        const card = $('#wallet-binding-card');
+        const badge = $('#wallet-binding-badge');
+        const desc = $('#wallet-binding-desc');
+        const list = $('#wallet-binding-list');
+        const button = $('#wallet-bind-btn');
+        const status = $('#wallet-binding-status');
+        if (!card || !badge || !desc || !list || !button) return;
+        const binding = bindingFor(state.account);
+        card.classList.toggle('hidden', !state.account);
+        if (status) {
+          status.textContent = !state.account ? '—' : (state.bindingsAuth === false ? '未登录' : (!state.bindingsLoaded ? '检查中…' : (binding ? '已验证' : '未验证')));
+          status.classList.toggle('verified', Boolean(binding));
+        }
+        if (!state.account) return;
+        badge.classList.remove('verified', 'pending');
+        if (state.bindingsAuth === false) {
+          badge.textContent = '未登录';
+          desc.textContent = state.bindingsError || '当前登录方式不支持钱包签名验证，请使用脉动网账号登录后重试。';
+          button.textContent = '需要登录';
+          button.disabled = true;
+        } else if (!state.bindingsLoaded) {
+          badge.textContent = state.bindingsError ? '读取失败' : '检查中';
+          badge.classList.add('pending');
+          desc.textContent = state.bindingsError || '正在检查这个钱包的签名验证状态…';
+          button.textContent = state.bindingsError ? '重试' : '签名验证';
+          button.disabled = state.bindingBusy;
+        } else if (binding) {
+          badge.textContent = '已验证';
+          badge.classList.add('verified');
+          desc.textContent = '已通过钱包签名验证，绑定在当前脉动账号。签名只证明地址归属，不会发起转账或扣费。';
+          button.textContent = state.bindingBusy ? '等待签名…' : '重新验证';
+          button.disabled = state.bindingBusy;
+        } else {
+          badge.textContent = '未验证';
+          desc.textContent = '签名一次，证明这个钱包属于当前脉动账号。签名不花 Gas，不会转账。';
+          button.textContent = state.bindingBusy ? '等待签名…' : '签名验证';
+          button.disabled = state.bindingBusy;
+        }
+        list.innerHTML = Array.from(state.bindings.values()).map(function (item) {
+          return '<span class="binding-chip" title="' + escapeHtml(bindingChainLabel(item.chainId)) + '">' +
+            escapeHtml(shortAddress(item.address)) +
+            '<span>' + escapeHtml(bindingChainLabel(item.chainId)) + '</span>' +
+            '<button type="button" data-unbind="' + escapeHtml(item.address) + '" aria-label="解除钱包验证"' + (state.bindingBusy ? ' disabled' : '') + '>解除</button>' +
+          '</span>';
+        }).join('');
+      }
+
+      async function handleBindClick() {
+        if (state.bindingBusy) return;
+        if (!state.account || !state.signer) {
+          showToast('请先连接钱包');
+          return;
+        }
+        if (state.bindingsAuth === false) {
+          showToast('请使用脉动网账号登录后再验证钱包');
+          return;
+        }
+        if (!state.bindingsLoaded && state.bindingsError) {
+          await loadBindings(true);
+          if (!state.bindingsLoaded) return;
+        }
+        state.bindingBusy = true;
+        renderBindingCard();
+        try {
+          const chainId = Number(state.chainId) === 1 ? 1 : 56;
+          const nonceData = await fetchDappJson('/api/dapp/wallet-bindings/nonce', {
+            method: 'POST',
+            body: JSON.stringify({ address: state.account, chainId: chainId })
+          });
+          const signer = state.provider ? await state.provider.getSigner(state.account) : state.signer;
+          const signature = await signer.signMessage(nonceData.message);
+          const verified = await fetchDappJson('/api/dapp/wallet-bindings/verify', {
+            method: 'POST',
+            body: JSON.stringify({
+              address: state.account,
+              chainId: chainId,
+              nonce: nonceData.nonce,
+              signature: signature
+            })
+          });
+          if (verified.binding && verified.binding.address) {
+            state.bindings.set(String(verified.binding.address).toLowerCase(), verified.binding);
+          }
+          state.bindingsVersion += 1;
+          state.bindingsAuth = true;
+          state.bindingsError = '';
+          state.bindingsLoaded = true;
+          showToast('钱包签名验证成功');
+        } catch (error) {
+          if (error.status === 401 || error.status === 403) state.bindingsAuth = false;
+          showToast(friendlyError(error));
+        } finally {
+          state.bindingBusy = false;
+          renderBindingCard();
+          renderWallets();
+        }
+      }
+
+      async function unbindBinding(address) {
+        if (!address || state.bindingBusy) return;
+        if (!window.confirm('解除 ' + shortAddress(address) + ' 的签名验证？解除后可以重新签名绑定。')) return;
+        state.bindingBusy = true;
+        renderBindingCard();
+        try {
+          await fetchDappJson('/api/dapp/wallet-bindings/' + encodeURIComponent(address), { method: 'DELETE' });
+          state.bindings.delete(String(address).toLowerCase());
+          state.bindingsVersion += 1;
+          showToast('已解除钱包验证');
+        } catch (error) {
+          if (error.status === 401 || error.status === 403) state.bindingsAuth = false;
+          showToast(friendlyError(error));
+        } finally {
+          state.bindingBusy = false;
+          renderBindingCard();
+          renderWallets();
+        }
+      }
+
+      function selectedPaymentToken(prefix) {
+        const chainSelect = $('#' + prefix + '-chain');
+        const tokenSelect = $('#' + prefix + '-token');
+        if (!chainSelect || !tokenSelect) return null;
+        const chainId = normalizeChainId(chainSelect.value);
+        const tokens = PAYMENT_TOKENS[chainId] || [];
+        const address = String(tokenSelect.value || '').toLowerCase();
+        return tokens.find(function (token) { return token.address.toLowerCase() === address; }) || tokens[0] || null;
+      }
+
+      function syncPaymentTokenOptions(prefix) {
+        const chainSelect = $('#' + prefix + '-chain');
+        const tokenSelect = $('#' + prefix + '-token');
+        if (!chainSelect || !tokenSelect) return null;
+        const chainId = normalizeChainId(chainSelect.value);
+        const tokens = PAYMENT_TOKENS[chainId] || [];
+        const previousAddress = String(tokenSelect.value || '').toLowerCase();
+        const previousOption = tokenSelect.selectedOptions && tokenSelect.selectedOptions[0];
+        const previousSymbol = previousOption ? previousOption.getAttribute('data-symbol') : '';
+        tokenSelect.innerHTML = tokens.map(function (token) {
+          return '<option value="' + escapeHtml(token.address) + '" data-symbol="' + escapeHtml(token.symbol) + '">' +
+            escapeHtml(token.symbol + ' · ' + token.name) +
+          '</option>';
+        }).join('');
+        const next = tokens.find(function (token) { return token.address.toLowerCase() === previousAddress; }) ||
+          tokens.find(function (token) { return token.symbol === previousSymbol; }) ||
+          tokens[0];
+        if (next) tokenSelect.value = next.address;
+        return next;
+      }
+
+      function renderReceiveQr() {
+        const container = $('#receive-qr');
+        if (!container) return;
+        const key = state.account ? state.account.toLowerCase() : '';
+        if (key && state.receiveQrKey === key && container.querySelector('canvas')) return;
+        state.receiveQrKey = key;
+        container.innerHTML = '';
+        if (!state.account) {
+          container.innerHTML = '<div class="qr-placeholder">连接钱包后显示二维码</div>';
+          return;
+        }
+        if (!window.QRCode || typeof window.QRCode.toCanvas !== 'function') {
+          container.innerHTML = '<div class="qr-placeholder">二维码组件加载失败<br>请直接复制地址</div>';
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('aria-label', '当前钱包收款二维码');
+        container.appendChild(canvas);
+        try {
+          const result = window.QRCode.toCanvas(canvas, state.account, {
+            width: 360,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#0f233a', light: '#ffffff' }
+          });
+          if (result && typeof result.catch === 'function') {
+            result.catch(function () {
+              state.receiveQrKey = '';
+              container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+            });
+          }
+        } catch (error) {
+          state.receiveQrKey = '';
+          container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+        }
+      }
+
+      function renderReceive() {
+        const token = selectedPaymentToken('receive');
+        const addressEl = $('#receive-address');
+        const copyButton = $('#receive-copy-btn');
+        const note = $('#receive-note');
+        if (!addressEl || !copyButton || !note || !token) return;
+        const chainId = normalizeChainId($('#receive-chain').value);
+        const chain = getChain(chainId);
+        if (!state.account) {
+          addressEl.textContent = '连接钱包后显示';
+          addressEl.classList.remove('js-address');
+          delete addressEl.dataset.address;
+          copyButton.disabled = true;
+          note.textContent = '选择网络和币种后，二维码只包含当前钱包地址，不包含金额。';
+          renderReceiveQr();
+          return;
+        }
+        addressEl.textContent = shortAddress(state.account);
+        addressEl.classList.add('js-address');
+        addressEl.dataset.address = state.account;
+        addressEl.setAttribute('role', 'button');
+        addressEl.setAttribute('tabindex', '0');
+        addressEl.setAttribute('title', '查看完整地址');
+        copyButton.disabled = false;
+        note.textContent = '仅支持 ' + (chain ? chain.label : '当前网络') + ' 上的 ' + token.symbol + '（' + paymentTokenStandard(chainId) + '）。二维码只含地址；跨链转账可能丢失资产，请付款人核对网络。';
+        renderReceiveQr();
+      }
+
+      function renderTransferAddressOptions() {
+        const list = $('#transfer-address-options');
+        if (!list) return;
+        const current = String(state.account || '').toLowerCase();
+        list.innerHTML = state.wallets.filter(function (wallet) {
+          return wallet.address.toLowerCase() !== current;
+        }).map(function (wallet) {
+          const label = wallet.label ? wallet.label + ' · ' : '';
+          return '<option value="' + escapeHtml(wallet.address) + '">' + escapeHtml(label + shortAddress(wallet.address)) + '</option>';
+        }).join('');
+      }
+
+      function transferBalanceKey(token, chainId) {
+        if (!state.account || !token) return '';
+        return String(state.account).toLowerCase() + ':' + Number(chainId) + ':' + token.address.toLowerCase();
+      }
+
+      function renderTransferSummary() {
+        const summary = $('#transfer-summary');
+        const button = $('#transfer-btn');
+        if (!summary || !button) return;
+        const token = selectedPaymentToken('transfer');
+        const chainId = normalizeChainId($('#transfer-chain').value);
+        const chain = getChain(chainId);
+        const key = transferBalanceKey(token, chainId);
+        const parts = [];
+        if (!token || !chain) {
+          summary.textContent = '当前网络没有可用的稳定币。';
+          button.disabled = true;
+          button.textContent = '暂不可转账';
+          return;
+        }
+        if (!state.account) {
+          parts.push('连接钱包后显示可用余额');
+        } else if (state.paymentBalanceLoading && state.paymentBalanceKey === key) {
+          parts.push('正在读取可用余额…');
+        } else if (state.paymentBalance && state.paymentBalance.key === key && state.paymentBalance.error) {
+          parts.push('可用余额读取失败，可刷新后重试');
+        } else if (state.paymentBalance && state.paymentBalance.key === key) {
+          parts.push('可用 <strong>' + escapeHtml(state.paymentBalance.text) + ' ' + escapeHtml(token.symbol) + '</strong>');
+        } else {
+          parts.push('可用余额待读取');
+        }
+        parts.push('Gas 用 ' + escapeHtml(chain.nativeSymbol));
+        const to = $('#transfer-to') ? $('#transfer-to').value.trim() : '';
+        if (to) {
+          parts.push(ethers.isAddress(to) ? '收款 ' + escapeHtml(shortAddress(ethers.getAddress(to))) : '<strong>收款地址格式不正确</strong>');
+        }
+        const amountText = $('#transfer-amount') ? $('#transfer-amount').value.trim() : '';
+        if (amountText) {
+          try {
+            const amountRaw = ethers.parseUnits(amountText, token.decimals);
+            if (amountRaw <= 0n) throw new Error('金额必须大于 0');
+            parts.push('转账 <strong>' + escapeHtml(amountText) + ' ' + escapeHtml(token.symbol) + '</strong>');
+            if (state.paymentBalance && state.paymentBalance.key === key && state.paymentBalance.raw != null && amountRaw > state.paymentBalance.raw) {
+              parts.push('<strong>余额不足</strong>');
+            }
+          } catch (error) {
+            parts.push('<strong>金额格式不正确</strong>');
+          }
+        }
+        summary.innerHTML = parts.join(' · ');
+        button.disabled = state.transferBusy || !state.account || !state.signer;
+        button.textContent = state.transferBusy ? '转账处理中…' : '确认转账';
+      }
+
+      async function refreshPaymentBalance(force) {
+        const token = selectedPaymentToken('transfer');
+        const chainId = normalizeChainId($('#transfer-chain').value);
+        const key = transferBalanceKey(token, chainId);
+        if (!state.account || !token) {
+          state.paymentBalance = null;
+          state.paymentBalanceKey = '';
+          state.paymentBalanceLoading = false;
+          renderTransferSummary();
+          return;
+        }
+        if (!force && state.paymentBalanceKey === key) {
+          renderTransferSummary();
+          return;
+        }
+        if (state.paymentBalanceLoading && state.paymentBalanceKey === key) return;
+        state.paymentBalanceKey = key;
+        state.paymentBalance = null;
+        state.paymentBalanceLoading = true;
+        renderTransferSummary();
+        try {
+          const contract = new ethers.Contract(token.address, ERC20_TRANSFER_ABI, getReadProvider(chainId));
+          const balance = await contract.balanceOf(state.account);
+          if (state.paymentBalanceKey !== key) return;
+          state.paymentBalance = {
+            key: key,
+            raw: balance,
+            text: formatAmount(balance, token.decimals, token.decimals === 6 ? 2 : 4)
+          };
+        } catch (error) {
+          if (state.paymentBalanceKey === key) {
+            state.paymentBalance = { key: key, raw: null, error: true };
+          }
+        } finally {
+          if (state.paymentBalanceKey === key) {
+            state.paymentBalanceLoading = false;
+            renderTransferSummary();
+          }
+        }
+      }
+
+      function renderPaymentTab() {
+        syncPaymentTokenOptions('receive');
+        syncPaymentTokenOptions('transfer');
+        renderReceive();
+        renderTransferAddressOptions();
+        renderTransferSummary();
+        if (state.account) refreshPaymentBalance(false);
+      }
+
+      function initPaymentSelectors() {
+        const receiveChain = $('#receive-chain');
+        const transferChain = $('#transfer-chain');
+        if (receiveChain && !receiveChain.value) receiveChain.value = '56';
+        if (transferChain && !transferChain.value) transferChain.value = '56';
+        renderPaymentTab();
+      }
+
+      async function switchWalletChain(chainId) {
+        const chain = getChain(chainId);
+        if (!chain) throw new Error('不支持的网络');
+        const eip1193 = state.walletType === 'walletconnect' ? walletConnectProvider : window.ethereum;
+        if (!eip1193) throw new Error('未检测到钱包');
+        if (Number(state.chainId) === Number(chainId) && state.provider && state.signer) return;
+        try {
+          await eip1193.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: chain.hex }]
+          });
+        } catch (error) {
+          if (error && (error.code === 4902 || error.code === -32603)) {
+            await eip1193.request({
+              method: 'wallet_addEthereumChain',
+              params: [chain.walletParams]
+            });
+          } else {
+            throw error;
+          }
+        }
+        for (let i = 0; i < 24; i += 1) {
+          try {
+            const network = await new ethers.BrowserProvider(eip1193).getNetwork();
+            if (Number(network.chainId) === Number(chainId)) break;
+          } catch (error) { /* retry */ }
+          if (i === 23) throw new Error('钱包尚未切换到 ' + chain.label + '，请手动切换后重试');
+          await new Promise(function (resolve) { setTimeout(resolve, 250); });
+        }
+        state.provider = new ethers.BrowserProvider(eip1193);
+        state.signer = await state.provider.getSigner(state.account);
+        state.chainId = Number(chainId);
+        setWalletUI();
+        renderPaymentTab();
+      }
+
+      function showTransferTx(chain, hash, confirmed) {
+        const result = $('#transfer-result');
+        if (!result) return;
+        const explorer = chain.explorer + '/tx/' + encodeURIComponent(hash);
+        result.innerHTML =
+          '<div class="result-title">' + (confirmed ? '转账已确认' : '交易已提交') + '</div>' +
+          '<div class="result-line"><span>交易哈希</span><button type="button" class="mini-link mono" data-copy="' + escapeHtml(hash) + '">' + escapeHtml(shortAddress(hash)) + '</button></div>' +
+          '<div class="result-actions"><a class="mini-btn" href="' + escapeHtml(explorer) + '" target="_blank" rel="noopener noreferrer">在 ' + escapeHtml(chain.label) + ' 浏览器查看</a></div>';
+        result.classList.remove('hidden');
+      }
+
+      async function handleTransfer(event) {
+        event.preventDefault();
+        if (state.transferBusy) return;
+        const token = selectedPaymentToken('transfer');
+        const chainId = normalizeChainId($('#transfer-chain').value);
+        const chain = getChain(chainId);
+        const toInput = $('#transfer-to');
+        const amountInput = $('#transfer-amount');
+        const status = $('#transfer-status');
+        if (!state.account || !state.signer) {
+          showToast('请先连接钱包');
+          return;
+        }
+        if (!token || !chain) {
+          setStatus(status, 'error', '不支持的网络', '请选择 BSC 或 Ethereum。');
+          return;
+        }
+        let to;
+        try {
+          if (!ethers.isAddress(toInput.value.trim())) throw new Error('请输入有效的 0x 收款地址');
+          to = ethers.getAddress(toInput.value.trim());
+        } catch (error) {
+          setStatus(status, 'error', '收款地址不正确', error.message);
+          return;
+        }
+        if (to.toLowerCase() === state.account.toLowerCase()) {
+          setStatus(status, 'error', '不能向自己转账', '请填写其他收款地址。');
+          return;
+        }
+        let amountRaw;
+        const amountText = amountInput.value.trim();
+        try {
+          amountRaw = ethers.parseUnits(amountText, token.decimals);
+          if (amountRaw <= 0n) throw new Error('金额必须大于 0');
+        } catch (error) {
+          setStatus(status, 'error', '金额格式不正确', '请输入大于 0 的 ' + token.symbol + ' 金额，最多 ' + token.decimals + ' 位小数。');
+          return;
+        }
+        let balanceRaw = state.paymentBalance && state.paymentBalance.key === transferBalanceKey(token, chainId)
+          ? state.paymentBalance.raw
+          : null;
+        if (balanceRaw == null) {
+          try {
+            const balanceContract = new ethers.Contract(token.address, ERC20_TRANSFER_ABI, getReadProvider(chainId));
+            balanceRaw = await balanceContract.balanceOf(state.account);
+          } catch (error) {
+            balanceRaw = null;
+          }
+        }
+        if (balanceRaw != null && amountRaw > balanceRaw) {
+          setStatus(status, 'error', '余额不足', '当前可用 ' + formatAmount(balanceRaw, token.decimals, 4) + ' ' + token.symbol + '。');
+          return;
+        }
+        if (!window.confirm('确认从当前钱包向 ' + shortAddress(to) + ' 转账 ' + amountText + ' ' + token.symbol + '（' + chain.label + '）？')) return;
+        state.transferBusy = true;
+        renderTransferSummary();
+        setStatus(status, 'info', '请在钱包中确认', '正在切换到 ' + chain.label + ' 并请求签名…');
+        let submittedHash = '';
+        try {
+          await switchWalletChain(chainId);
+          const signer = state.provider ? await state.provider.getSigner(state.account) : state.signer;
+          const contract = new ethers.Contract(token.address, ERC20_TRANSFER_ABI, signer);
+          setStatus(status, 'info', '请在钱包中确认', '转账 ' + amountText + ' ' + token.symbol + '，Gas 用 ' + chain.nativeSymbol + ' 支付。');
+          const tx = await contract.transfer(to, amountRaw);
+          submittedHash = tx.hash;
+          showTransferTx(chain, tx.hash, false);
+          setStatus(status, 'info', '交易已提交', '正在等待区块确认，请不要关闭页面…');
+          const receipt = await tx.wait();
+          if (!receipt || receipt.status === 0) throw new Error('交易执行失败，请查看区块浏览器');
+          showTransferTx(chain, tx.hash, true);
+          setStatus(status, 'success', '转账成功', amountText + ' ' + token.symbol + ' 已发送到 ' + shortAddress(to) + '。');
+          amountInput.value = '';
+          toInput.value = '';
+          try { await refreshWalletBalances(); } catch (error) { /* 交易已成功，余额刷新失败不影响结果 */ }
+          try { await refreshPaymentBalance(true); } catch (error) { /* 交易已成功，余额刷新失败不影响结果 */ }
+        } catch (error) {
+          if (submittedHash) {
+            setStatus(status, 'error', '交易已提交，但确认状态未知', '请在区块浏览器核对交易 ' + shortAddress(submittedHash) + '，不要重复转账。');
+          } else {
+            setStatus(status, 'error', '转账未完成', friendlyError(error));
+          }
+          showToast(friendlyError(error));
+        } finally {
+          state.transferBusy = false;
+          renderTransferSummary();
+        }
+      }
+
+      function rechargeMeta(chainId) {
+        return RECHARGE_META[Number(chainId)] || RECHARGE_META[56];
+      }
+
+      function rechargeToken(chainId) {
+        const tokens = PAYMENT_TOKENS[Number(chainId)] || [];
+        return tokens.find(function (token) { return token.symbol === 'USDT'; }) || tokens[0] || null;
+      }
+
+      function rechargeAmountValue() {
+        const input = $('#recharge-amount');
+        const value = input ? input.value.trim() : '';
+        if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
+        const number = Number(value);
+        return Number.isFinite(number) && number > 0 ? number : null;
+      }
+
+      function formatRechargeAmount(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return '—';
+        return number.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 6 });
+      }
+
+      function formatRechargeBalance(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return '—';
+        return number.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function setRechargeStatus(type, title, detail) {
+        const element = $('#recharge-status');
+        if (!element) return;
+        if (!title) {
+          element.classList.add('hidden');
+          element.innerHTML = '';
+          return;
+        }
+        setStatus(element, type, title, detail);
+      }
+
+      function showRechargeTx(chain, hash, confirmed) {
+        const result = $('#recharge-result');
+        if (!result || !hash) return;
+        const explorer = chain.explorer + '/tx/' + encodeURIComponent(hash);
+        result.innerHTML =
+          '<div class="result-title">' + (confirmed ? '充值已确认' : '交易已提交') + '</div>' +
+          '<div class="result-line"><span>交易哈希</span><button type="button" class="mini-link mono" data-copy="' + escapeHtml(hash) + '">' + escapeHtml(shortAddress(hash)) + '</button></div>' +
+          '<div class="result-actions"><a class="mini-btn" href="' + escapeHtml(explorer) + '" target="_blank" rel="noopener noreferrer">在 ' + escapeHtml(chain.label) + ' 浏览器查看</a></div>';
+        result.classList.remove('hidden');
+      }
+
+      function clearRechargeTimers() {
+        if (state.rechargeCountdownTimer) {
+          clearInterval(state.rechargeCountdownTimer);
+          state.rechargeCountdownTimer = null;
+        }
+        if (state.rechargePollTimer) {
+          clearInterval(state.rechargePollTimer);
+          state.rechargePollTimer = null;
+        }
+      }
+
+      function updateRechargeCountdown() {
+        const order = state.rechargeOrder;
+        const element = $('#recharge-countdown');
+        if (!order || !element) return;
+        if (order.status !== 'pending' && order.status !== 'submitted') {
+          element.textContent = order.status === 'completed' ? '已到账' : (order.status === 'cancelled' ? '已取消' : '已结束');
+          element.classList.toggle('expired', order.status !== 'completed');
+          return;
+        }
+        const expiresAt = order.expiresAt ? new Date(order.expiresAt).getTime() : 0;
+        const remaining = expiresAt ? Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)) : 0;
+        if (!remaining) {
+          element.textContent = order.status === 'submitted' ? '核对中' : '已过期';
+          element.classList.toggle('expired', order.status !== 'submitted');
+          return;
+        }
+        const minutes = Math.floor(remaining / 60);
+        const seconds = remaining % 60;
+        element.textContent = String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+        element.classList.remove('expired');
+      }
+
+      function startRechargeTimers() {
+        clearRechargeTimers();
+        if (!state.rechargeOrder) return;
+        updateRechargeCountdown();
+        if (state.rechargeOrder.status !== 'pending' && state.rechargeOrder.status !== 'submitted') return;
+        state.rechargeCountdownTimer = setInterval(updateRechargeCountdown, 1000);
+        state.rechargePollTimer = setInterval(function () { refreshRechargeOrder(true); }, 5000);
+      }
+
+      function storeRechargeOrderNo(orderNo) {
+        try {
+          if (orderNo) localStorage.setItem(RECHARGE_ORDER_KEY, orderNo);
+          else localStorage.removeItem(RECHARGE_ORDER_KEY);
+        } catch (error) { /* ignore */ }
+      }
+
+      function renderRechargeQr() {
+        const container = $('#recharge-qr');
+        const order = state.rechargeOrder;
+        if (!container || !order || !order.walletAddress) return;
+        const key = String(order.walletAddress).toLowerCase();
+        if (state.rechargeQrKey === key && container.querySelector('canvas')) return;
+        state.rechargeQrKey = key;
+        container.innerHTML = '';
+        if (!window.QRCode || typeof window.QRCode.toCanvas !== 'function') {
+          container.innerHTML = '<div class="qr-placeholder">二维码组件加载失败<br>请直接复制地址</div>';
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.setAttribute('aria-label', '平台收款地址二维码');
+        container.appendChild(canvas);
+        try {
+          const result = window.QRCode.toCanvas(canvas, order.walletAddress, {
+            width: 360,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#0f233a', light: '#ffffff' }
+          });
+          if (result && typeof result.catch === 'function') {
+            result.catch(function () {
+              state.rechargeQrKey = '';
+              container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+            });
+          }
+        } catch (error) {
+          state.rechargeQrKey = '';
+          container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+        }
+      }
+
+      function renderRecharge() {
+        const login = $('#recharge-login');
+        const formWrap = $('#recharge-form-wrap');
+        const orderBox = $('#recharge-order');
+        const balance = $('#recharge-balance');
+        const createButton = $('#recharge-create-btn');
+        const hint = $('#recharge-wallet-hint');
+        if (!login || !formWrap || !orderBox || !balance || !createButton) return;
+        const authenticated = state.rechargeAuth !== false;
+        login.classList.toggle('hidden', authenticated);
+        formWrap.classList.toggle('hidden', !authenticated || Boolean(state.rechargeOrder));
+        orderBox.classList.toggle('hidden', !authenticated || !state.rechargeOrder);
+        const balanceValue = state.rechargeConfig && state.rechargeConfig.balance != null ? state.rechargeConfig.balance : null;
+        const balanceText = balanceValue == null
+          ? (state.rechargeAuth === false ? '—' : '读取中…')
+          : formatRechargeBalance(balanceValue) + ' USDT';
+        balance.innerHTML = '当前余额<strong>' + balanceText + '</strong>';
+        if (!authenticated) return;
+
+        const amount = rechargeAmountValue();
+        const minAmount = Number(state.rechargeConfig && state.rechargeConfig.minAmount) || 500;
+        createButton.disabled = state.rechargeBusy || amount == null || amount < minAmount;
+        createButton.textContent = state.rechargeBusy ? '创建中…' : '创建充值订单';
+        document.querySelectorAll('[data-recharge-amount]').forEach(function (button) {
+          button.classList.toggle('active', amount != null && Number(button.getAttribute('data-recharge-amount')) === amount);
+        });
+        if (hint) {
+          hint.innerHTML = state.account
+            ? '当前钱包 <strong>' + escapeHtml(shortAddress(state.account)) + '</strong>。点“打开钱包支付”后，钱包会预填网络、地址和金额，确认即可。'
+            : '尚未连接钱包。可以连接钱包后一键支付，也可以复制地址或扫码，从交易所提币。';
+        }
+
+        const hasOrder = Boolean(state.rechargeOrder);
+        $('#recharge-chain').disabled = hasOrder;
+        $('#recharge-amount').disabled = hasOrder;
+        $('#recharge-quick').classList.toggle('hidden', hasOrder);
+        const order = state.rechargeOrder;
+        if (!order) {
+          clearRechargeTimers();
+          return;
+        }
+        const chain = getChain(order.chainId || 56) || getChain(56);
+        const status = String(order.status || 'pending');
+        const isPending = status === 'pending';
+        const isSubmitted = status === 'submitted';
+        const isCompleted = status === 'completed';
+        const isEnded = status === 'expired' || status === 'cancelled' || status === 'revoked';
+        const stateLabel = $('#recharge-order-state');
+        const amountLabel = $('#recharge-order-amount');
+        const amountNote = $('#recharge-amount-note');
+        const networkLabel = $('#recharge-order-network');
+        const networkPill = $('#recharge-network-pill');
+        const orderNoLabel = $('#recharge-order-no');
+        const addressLabel = $('#recharge-address');
+        const payCard = $('#recharge-pay-card');
+        const payButton = $('#recharge-pay-btn');
+        const countdown = $('#recharge-countdown');
+        const cancelButton = $('#recharge-cancel-btn');
+        const newButton = $('#recharge-new-btn');
+        const manual = $('#recharge-manual');
+        const note = $('#recharge-note');
+        if (stateLabel) stateLabel.textContent = isCompleted ? '已到账' : (isSubmitted ? '确认中' : (isEnded ? (status === 'cancelled' ? '已取消' : '已过期') : '待支付'));
+        if (countdown) countdown.classList.toggle('hidden', isEnded || isCompleted);
+        if (amountLabel) amountLabel.innerHTML = formatRechargeAmount(order.amount) + '<span>USDT</span>';
+        if (amountNote) {
+          amountNote.textContent = isPending
+            ? '请按此金额转账，尾数用于自动匹配'
+            : (isSubmitted ? '交易已提交，系统正在核对' : (isCompleted ? '充值已到账' : '订单已结束'));
+        }
+        if (networkLabel) networkLabel.textContent = (order.networkLabel || (chain ? chain.label : order.network)) + ' · USDT';
+        if (networkPill) networkPill.textContent = (chain ? chain.label : (order.networkLabel || 'BSC')) + ' · ' + (order.network === 'ERC20' ? 'ERC-20' : 'BEP-20');
+        if (orderNoLabel) orderNoLabel.textContent = order.orderNo || '—';
+        if (addressLabel) addressLabel.textContent = order.walletAddress || '—';
+        if (payCard) payCard.classList.toggle('hidden', !isPending);
+        if (payButton) {
+          payButton.classList.toggle('hidden', !isPending);
+          payButton.disabled = state.rechargeBusy || state.rechargeSubmitting;
+          payButton.textContent = state.rechargeBusy
+            ? '处理中…'
+            : (state.account ? '打开钱包支付' : '连接钱包支付');
+        }
+        if (cancelButton) {
+          cancelButton.classList.toggle('hidden', !isPending);
+          cancelButton.disabled = state.rechargeBusy || state.rechargeSubmitting;
+        }
+        if (newButton) newButton.classList.toggle('hidden', !isEnded && !isCompleted);
+        if (manual) manual.classList.toggle('hidden', !isPending);
+        if (note) note.textContent = '仅支持 ' + (chain ? chain.label : '当前网络') + ' 上的 USDT（' + (order.network === 'ERC20' ? 'ERC-20' : 'BEP-20') + '）。二维码只包含平台收款地址；交易所提币时请核对网络。';
+        renderRechargeQr();
+        updateRechargeCountdown();
+
+        if (isCompleted) {
+          setRechargeStatus('success', '充值已到账', formatRechargeAmount(order.amount) + ' USDT 已加入站内余额。');
+          if (order.txnHash || order.userTxnHash) showRechargeTx(chain, order.txnHash || order.userTxnHash, true);
+        } else if (isSubmitted) {
+          setRechargeStatus('info', '正在等待链上确认', '交易已提交，系统会按收款地址、网络和金额自动匹配。请不要重复转账。');
+          if (order.userTxnHash || order.txnHash) showRechargeTx(chain, order.txnHash || order.userTxnHash, false);
+        } else if (isEnded) {
+          setRechargeStatus('error', status === 'cancelled' ? '订单已取消' : '订单已过期', '请点击“继续充值”重新创建订单。');
+        } else {
+          setRechargeStatus('info', '订单待支付', '请在 30 分钟内完成转账，金额必须与订单金额一致。');
+        }
+        startRechargeTimers();
+      }
+
+      async function loadRechargeConfig() {
+        if (!state.rechargeAuth) {
+          renderRecharge();
+          return;
+        }
+        try {
+          const data = await fetchDappJson('/api/dapp/recharge/config', { method: 'GET' });
+          state.rechargeConfig = data;
+          state.rechargeAuth = true;
+        } catch (error) {
+          if (error.status === 401 || error.status === 403) {
+            state.rechargeAuth = false;
+          } else {
+            showToast(error.message || '读取充值配置失败');
+          }
+        }
+        renderRecharge();
+      }
+
+      async function refreshRechargeOrder(silent) {
+        const order = state.rechargeOrder;
+        if (!order || !order.orderNo) return;
+        try {
+          const data = await fetchDappJson('/api/dapp/recharge/orders/' + encodeURIComponent(order.orderNo), { method: 'GET' });
+          if (!state.rechargeOrder || state.rechargeOrder.orderNo !== order.orderNo) return;
+          const previousStatus = state.rechargeOrder.status;
+          state.rechargeOrder = data.order;
+          if (state.rechargeOrder.status !== previousStatus && state.rechargeOrder.status === 'completed') {
+            showToast('充值已到账');
+            loadRechargeConfig();
+            refreshWalletBalances().catch(function () { /* 余额刷新失败不影响充值结果 */ });
+          }
+          renderRecharge();
+        } catch (error) {
+          if (error.status === 404) {
+            state.rechargeOrder = null;
+            storeRechargeOrderNo('');
+            renderRecharge();
+          } else if (!silent) {
+            showToast(error.message || '查询订单状态失败');
+          }
+        }
+      }
+
+      async function restoreRechargeOrder() {
+        let orderNo = '';
+        try { orderNo = localStorage.getItem(RECHARGE_ORDER_KEY) || ''; } catch (error) { /* ignore */ }
+        if (!orderNo || !state.rechargeAuth) return;
+        try {
+          const data = await fetchDappJson('/api/dapp/recharge/orders/' + encodeURIComponent(orderNo), { method: 'GET' });
+          state.rechargeOrder = data.order;
+          renderRecharge();
+        } catch (error) {
+          storeRechargeOrderNo('');
+        }
+      }
+
+      async function createRechargeOrder() {
+        if (state.rechargeBusy) return null;
+        if (!state.rechargeAuth) {
+          showToast('请先登录脉动网账号');
+          return null;
+        }
+        const amount = rechargeAmountValue();
+        const minAmount = Number(state.rechargeConfig && state.rechargeConfig.minAmount) || 500;
+        if (amount == null || amount < minAmount) {
+          showToast('最低充值金额为 ' + minAmount + ' USDT');
+          return null;
+        }
+        const chainId = Number($('#recharge-chain').value) || 56;
+        const meta = rechargeMeta(chainId);
+        state.rechargeBusy = true;
+        renderRecharge();
+        try {
+          const orderBody = { amount: amount, network: meta.network };
+          if (DAPP_RECHARGE_LEDGER_ID) orderBody.ledgerId = DAPP_RECHARGE_LEDGER_ID;
+          const data = await fetchDappJson('/api/dapp/recharge/orders', {
+            method: 'POST',
+            body: JSON.stringify(orderBody)
+          });
+          state.rechargeOrder = data.order;
+          storeRechargeOrderNo(data.order.orderNo);
+          setRechargeStatus('info', '订单已创建', '请按订单金额完成转账；连接钱包后可以直接打开钱包支付。');
+          renderRecharge();
+          return data.order;
+        } catch (error) {
+          setRechargeStatus('error', '创建订单失败', error.message || '请稍后重试');
+          showToast(error.message || '创建订单失败');
+          return null;
+        } finally {
+          state.rechargeBusy = false;
+          renderRecharge();
+        }
+      }
+
+      async function handleRechargePay() {
+        if (state.rechargeBusy || state.rechargeSubmitting) return;
+        if (!state.rechargeOrder) {
+          const created = await createRechargeOrder();
+          if (!created) return;
+        }
+        if (!state.rechargeOrder) return;
+        if (!state.account) {
+          await connectWalletConnect();
+          if (!state.account) return;
+        }
+        const order = state.rechargeOrder;
+        const chainId = Number(order.chainId) || (order.network === 'ERC20' ? 1 : 56);
+        const chain = getChain(chainId);
+        const token = rechargeToken(chainId);
+        if (!chain || !token) {
+          showToast('当前网络暂不支持 USDT 充值');
+          return;
+        }
+        state.rechargeBusy = true;
+        renderRecharge();
+        try {
+          await switchWalletChain(chainId);
+          const signer = state.provider ? await state.provider.getSigner(state.account) : state.signer;
+          if (!signer) throw new Error('请先连接钱包');
+          const amountRaw = ethers.parseUnits(String(order.amount), token.decimals);
+          const contract = new ethers.Contract(token.address, ERC20_TRANSFER_ABI, signer);
+          setRechargeStatus('info', '请在钱包中确认', '正在请求支付 ' + formatRechargeAmount(order.amount) + ' USDT，Gas 用 ' + chain.nativeSymbol + ' 支付。');
+          const tx = await contract.transfer(order.walletAddress, amountRaw);
+          state.rechargeOrder = Object.assign({}, order, { status: 'submitted', userTxnHash: tx.hash });
+          storeRechargeOrderNo(order.orderNo);
+          showRechargeTx(chain, tx.hash, false);
+          setRechargeStatus('info', '交易已提交', '正在等待链上确认，请不要重复转账。');
+          renderRecharge();
+          try {
+            await fetchDappJson('/api/dapp/recharge/orders/' + encodeURIComponent(order.orderNo) + '/submit', {
+              method: 'POST',
+              body: JSON.stringify({ txHash: tx.hash })
+            });
+          } catch (submitError) {
+            showToast('交易已提交，但 TxID 回填失败，系统仍会按链上记录匹配');
+          }
+          refreshRechargeOrder(true);
+        } catch (error) {
+          setRechargeStatus('error', '充值未完成', friendlyError(error));
+          showToast(friendlyError(error));
+        } finally {
+          state.rechargeBusy = false;
+          renderRecharge();
+        }
+      }
+
+      async function handleRechargeSubmit() {
+        if (!state.rechargeOrder || state.rechargeSubmitting) return;
+        const input = $('#recharge-txid');
+        const txHash = input ? input.value.trim() : '';
+        if (!/^0x[a-fA-F0-9]{64}$/.test(txHash)) {
+          showToast('请输入完整的 0x 交易哈希');
+          return;
+        }
+        state.rechargeSubmitting = true;
+        setRechargeStatus('info', '正在提交 TxID', '系统会按交易哈希、网络和收款地址核对。');
+        renderRecharge();
+        try {
+          await fetchDappJson('/api/dapp/recharge/orders/' + encodeURIComponent(state.rechargeOrder.orderNo) + '/submit', {
+            method: 'POST',
+            body: JSON.stringify({ txHash: txHash })
+          });
+          state.rechargeOrder = Object.assign({}, state.rechargeOrder, { status: 'submitted', userTxnHash: txHash });
+          showToast('TxID 已提交，等待链上确认');
+          renderRecharge();
+          refreshRechargeOrder(true);
+        } catch (error) {
+          setRechargeStatus('error', '提交失败', error.message || '请核对 TxID 后重试');
+          showToast(error.message || '提交失败');
+        } finally {
+          state.rechargeSubmitting = false;
+          renderRecharge();
+        }
+      }
+
+      async function handleRechargeCancel() {
+        if (!state.rechargeOrder || state.rechargeBusy) return;
+        if (!window.confirm('确定取消这笔充值订单吗？如果已经转账，请勿取消，否则可能无法自动匹配。')) return;
+        state.rechargeBusy = true;
+        renderRecharge();
+        try {
+          await fetchDappJson('/api/dapp/recharge/orders/' + encodeURIComponent(state.rechargeOrder.orderNo) + '/cancel', { method: 'POST' });
+          state.rechargeOrder = Object.assign({}, state.rechargeOrder, { status: 'cancelled' });
+          storeRechargeOrderNo('');
+          showToast('充值订单已取消');
+          renderRecharge();
+        } catch (error) {
+          setRechargeStatus('error', '取消失败', error.message || '请稍后重试');
+          showToast(error.message || '取消失败');
+        } finally {
+          state.rechargeBusy = false;
+          renderRecharge();
+        }
+      }
+
+      function resetRechargeOrder() {
+        clearRechargeTimers();
+        state.rechargeOrder = null;
+        state.rechargeQrKey = '';
+        storeRechargeOrderNo('');
+        const txInput = $('#recharge-txid');
+        if (txInput) txInput.value = '';
+        const result = $('#recharge-result');
+        if (result) {
+          result.classList.add('hidden');
+          result.innerHTML = '';
+        }
+        setRechargeStatus('', '');
+        renderRecharge();
+      }
+
       async function handleBind(event) {
         event.preventDefault();
         const address = $('#bind-address').value.trim();
@@ -3173,6 +4564,8 @@
         bindWalletTabs();
         $('#connect-btn').addEventListener('click', handleConnectButton);
         $('#walletconnect-btn').addEventListener('click', connectWalletConnect);
+        const rechargeBindConnect = $('#recharge-bind-connect');
+        if (rechargeBindConnect) rechargeBindConnect.addEventListener('click', connectWalletConnect);
         $('#wc-settings-btn').addEventListener('click', openWalletConnectDialog);
         $('#wc-close').addEventListener('click', closeWalletConnectDialog);
         $('#wc-cancel').addEventListener('click', closeWalletConnectDialog);
@@ -3187,7 +4580,60 @@
         ['#token-name', '#token-symbol', '#token-supply'].forEach((selector) => {
           $(selector).addEventListener('input', updateDeployPreview);
         });
+        $('#recharge-chain').addEventListener('change', renderRecharge);
+        $('#recharge-amount').addEventListener('input', renderRecharge);
+        document.querySelectorAll('[data-recharge-amount]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            $('#recharge-amount').value = button.getAttribute('data-recharge-amount') || '';
+            renderRecharge();
+          });
+        });
+        $('#recharge-create-btn').addEventListener('click', createRechargeOrder);
+        $('#recharge-pay-btn').addEventListener('click', handleRechargePay);
+        $('#recharge-copy-btn').addEventListener('click', function () {
+          if (state.rechargeOrder && state.rechargeOrder.walletAddress) copyText(state.rechargeOrder.walletAddress);
+        });
+        $('#recharge-copy-amount-btn').addEventListener('click', function () {
+          if (state.rechargeOrder) copyText(String(state.rechargeOrder.amount));
+        });
+        $('#recharge-address').addEventListener('click', function () {
+          if (state.rechargeOrder && state.rechargeOrder.walletAddress) copyText(state.rechargeOrder.walletAddress);
+        });
+        $('#recharge-submit-btn').addEventListener('click', handleRechargeSubmit);
+        $('#recharge-cancel-btn').addEventListener('click', handleRechargeCancel);
+        $('#recharge-new-btn').addEventListener('click', resetRechargeOrder);
+        $('#recharge-result').addEventListener('click', handleCopyClick);
         $('#bind-form').addEventListener('submit', handleBind);
+        $('#wallet-bind-btn').addEventListener('click', handleBindClick);
+        $('#wallet-binding-list').addEventListener('click', function (event) {
+          const button = event.target.closest('[data-unbind]');
+          if (!button) return;
+          unbindBinding(button.getAttribute('data-unbind'));
+        });
+        $('#receive-chain').addEventListener('change', function () {
+          syncPaymentTokenOptions('receive');
+          renderReceive();
+        });
+        $('#receive-token').addEventListener('change', renderReceive);
+        $('#receive-copy-btn').addEventListener('click', function () {
+          if (state.account) copyText(state.account);
+        });
+        $('#receive-address').addEventListener('keydown', function (event) {
+          if (!state.account || (event.key !== 'Enter' && event.key !== ' ')) return;
+          event.preventDefault();
+          openAddressDialog(state.account);
+        });
+        $('#transfer-chain').addEventListener('change', function () {
+          syncPaymentTokenOptions('transfer');
+          refreshPaymentBalance(true);
+        });
+        $('#transfer-token').addEventListener('change', function () {
+          refreshPaymentBalance(true);
+        });
+        $('#transfer-to').addEventListener('input', renderTransferSummary);
+        $('#transfer-amount').addEventListener('input', renderTransferSummary);
+        $('#transfer-form').addEventListener('submit', handleTransfer);
+        $('#transfer-result').addEventListener('click', handleCopyClick);
         $('#add-token-btn').addEventListener('click', focusWalletInput);
         $('#wallet-form').addEventListener('submit', handleAddWallet);
         $('#wallet-list').addEventListener('click', handleWalletListClick);
@@ -3270,7 +4716,7 @@
       function init() {
         document.body.classList.toggle('ordinary-mode', !CAN_DEPLOY);
         document.body.classList.remove('role-pending');
-        document.title = CAN_DEPLOY ? 'BEP-20 代币工具' : '钱包资产 · 脉动网';
+        document.title = '脉动钱包 · BSC + Ethereum';
         const walletPageHead = $('#wallet-page-head');
         if (walletPageHead) walletPageHead.classList.toggle('hidden', CAN_DEPLOY);
         const safetyNotice = $('#safety-notice');
@@ -3321,6 +4767,31 @@
         state.tokenData = loadTokenCache();
         setWalletUI();
         bindEvents();
+        initPaymentSelectors();
+        if (DAPP_RECHARGE_LEDGER_ID && $('#recharge-title')) {
+          $('#recharge-title').textContent = '充值到 52 号账本';
+        }
+        if (DAPP_RECHARGE_RETURN_TO) {
+          const returnWrap = $('#recharge-return');
+          const returnLink = $('#recharge-return-link');
+          if (returnWrap && returnLink) {
+            returnLink.href = DAPP_RECHARGE_RETURN_TO;
+            returnWrap.classList.remove('hidden');
+          }
+        }
+        if (DAPP_RECHARGE_PREFILL_CHAIN_ID != null && $('#recharge-chain')) {
+          $('#recharge-chain').value = String(DAPP_RECHARGE_PREFILL_CHAIN_ID);
+        }
+        if (DAPP_RECHARGE_PREFILL_AMOUNT && $('#recharge-amount')) {
+          $('#recharge-amount').value = DAPP_RECHARGE_PREFILL_AMOUNT;
+        }
+        const requestedWalletTab = new URLSearchParams(window.location.search).get('tab');
+        if (requestedWalletTab) setWalletTab(requestedWalletTab);
+        renderRecharge();
+        loadRechargeConfig().then(function () {
+          restoreRechargeOrder();
+        });
+        loadBindings();
         updateDeployPreview();
         renderTokens();
         updateSyncStatus();

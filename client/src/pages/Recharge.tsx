@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useLocation, useSearch } from "wouter";
-import { ArrowLeft, Copy, Check, Clock, AlertCircle, CheckCircle2, History, ChevronDown, ChevronUp, FileImage, Link2, X } from "lucide-react";
+import { ArrowLeft, Copy, Check, Clock, AlertCircle, CheckCircle2, History, ChevronDown, ChevronUp, FileImage, Link2, Wallet, X } from "lucide-react";
 import { trpc } from "../lib/trpc";
 import { autoCompressImage } from "../utils/imageUtils";
 import QRCode from "qrcode";
@@ -16,6 +16,13 @@ const RECHARGE_NETWORKS = [
 
 type RechargeNetwork = (typeof RECHARGE_NETWORKS)[number]["code"];
 const MIN_RECHARGE_AMOUNT = 500;
+
+interface DappWalletConnection {
+  connected?: boolean;
+  address?: string;
+  chainId?: number;
+  connectedAt?: string | null;
+}
 
 function formatRechargeAmount(value: unknown): string {
   const raw = String(value ?? "").trim();
@@ -68,6 +75,7 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
   };
   const [amount, setAmount] = useState<string>("");
   const [network, setNetwork] = useState<RechargeNetwork>("TRC20");
+  const [rechargeMethod, setRechargeMethod] = useState<"manual" | "dapp">("manual");
   const [order, setOrder] = useState<any>(null);
   const [qrCode, setQrCode] = useState<string>("");
   const [copied, setCopied] = useState(false);
@@ -80,6 +88,77 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
   const [paymentProofPreview, setPaymentProofPreview] = useState("");
   const [compressingProofImage, setCompressingProofImage] = useState(false);
   const [showLedgerHistory, setShowLedgerHistory] = useState(false);
+  const [walletConnection, setWalletConnection] = useState<DappWalletConnection | null>(null);
+  const [walletConnectionLoading, setWalletConnectionLoading] = useState(true);
+
+  const directRechargeNetworkSupported = network === "BEP20" || network === "ERC20";
+  const directRechargeLedgerSupported = !effectiveLedgerId || effectiveLedgerId === 52;
+  const directRechargeSupported = directRechargeNetworkSupported && directRechargeLedgerSupported;
+  const directRechargeParams = new URLSearchParams({ tab: "recharge" });
+  if (Number(amount) > 0) directRechargeParams.set("amount", amount);
+  if (directRechargeNetworkSupported) directRechargeParams.set("network", network);
+  if (effectiveLedgerId === 52) directRechargeParams.set("ledgerId", "52");
+  const directRechargeReturnTo = fromLedgerId
+    ? `/recharge?from=ledger&ledgerId=${fromLedgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ""}`
+    : `${window.location.pathname}${window.location.search}`;
+  directRechargeParams.set("returnTo", directRechargeReturnTo);
+  const directRechargeUrl = `/dapp?${directRechargeParams.toString()}`;
+  const directRechargeBindUrl = `/dapp?tab=addresses&ledgerId=52&bind=1&returnTo=${encodeURIComponent(directRechargeReturnTo)}`;
+  const walletConnected = Boolean(walletConnection?.connected && walletConnection.address);
+  const shortWalletAddress = walletConnection?.address
+    ? `${walletConnection.address.slice(0, 6)}...${walletConnection.address.slice(-4)}`
+    : "";
+
+  const refreshWalletConnection = useCallback(async (): Promise<DappWalletConnection | null> => {
+    let nextConnection: DappWalletConnection | null = null;
+    try {
+      const response = await fetch("/api/dapp/wallet-connections/status", {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        setWalletConnection(null);
+        return null;
+      }
+      const data = await response.json();
+      nextConnection = data?.connected && data?.address ? data : null;
+      setWalletConnection(nextConnection);
+      return nextConnection;
+    } catch {
+      setWalletConnection(null);
+      return null;
+    } finally {
+      setWalletConnectionLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshWalletConnection();
+    const handleWindowFocus = () => { void refreshWalletConnection(); };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refreshWalletConnection();
+    };
+    window.addEventListener("focus", handleWindowFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", handleWindowFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [refreshWalletConnection]);
+
+  const handleSelectDappRecharge = async () => {
+    if (!directRechargeLedgerSupported) {
+      setRechargeMethod("dapp");
+      return;
+    }
+    const connection = walletConnectionLoading ? await refreshWalletConnection() : walletConnection;
+    if (connection?.connected && connection.address) {
+      setRechargeMethod("dapp");
+      return;
+    }
+    const shouldBind = window.confirm("尚未绑定钱包。是否前往 DApp 连接并绑定钱包？绑定一次后，以后进入充值页会自动亮起。");
+    if (shouldBind) window.location.href = directRechargeBindUrl;
+  };
 
   const { data: ledgerHistoryData, isLoading: ledgerHistoryLoading } = trpc.ledger.afGetMyRechargeHistory.useQuery(
     { ledgerId: Number(fromLedgerId), ...(viewAsUserId ? { viewAsUserId: Number(viewAsUserId) } : {}) },
@@ -298,6 +377,75 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const renderRechargeMethod = (mode: "light" | "dark") => {
+    const dark = mode === "dark";
+    const accent = dark ? "#CBA471" : "#1E88D6";
+    const activeBackground = dark ? "rgba(203,164,113,0.14)" : "#EAF4FE";
+    const idleBackground = dark ? "rgba(255,255,255,0.04)" : "#F7FAFC";
+    const idleBorder = dark ? "#333333" : "#E1ECF5";
+    const idleText = dark ? "#888888" : "#5A7A92";
+    const cardStyle = dark
+      ? { background: "linear-gradient(135deg,#1e1e1e,#252525)", border: "1px solid #2a2a2a", boxShadow: "0 4px 20px rgba(0,0,0,0.4)" }
+      : { background: "#ffffff", border: "1px solid #E1ECF5", boxShadow: "0 4px 16px rgba(33,150,200,0.1)" };
+
+    const optionStyle = (active: boolean) => active
+      ? { background: activeBackground, border: `1px solid ${accent}`, color: accent }
+      : { background: idleBackground, border: `1px solid ${idleBorder}`, color: idleText };
+
+    return (
+      <div className="rounded-2xl p-4" style={cardStyle}>
+        <div className="mb-3">
+          <div className={`text-sm font-medium ${dark ? "text-gray-300" : "text-gray-600"}`}>充值方式</div>
+          <div className={`mt-0.5 text-[11px] ${dark ? "text-gray-500" : "text-gray-400"}`}>选择适合你的付款方式</div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setRechargeMethod("manual")} className="rounded-xl p-3 text-left transition-all" style={optionStyle(rechargeMethod === "manual")}>
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              <Link2 className="h-4 w-4 shrink-0" />
+              复制地址 / 扫码
+            </span>
+            <span className={`mt-1 block text-[11px] leading-snug ${dark ? "text-gray-500" : "text-gray-400"}`}>交易所或其他钱包转账</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSelectDappRecharge}
+            className="rounded-xl p-3 text-left transition-all"
+            style={{
+              ...optionStyle(rechargeMethod === "dapp"),
+              ...(walletConnected && rechargeMethod !== "dapp"
+                ? {
+                    border: `1px solid ${dark ? "rgba(203,164,113,0.55)" : "rgba(30,136,214,0.45)"}`,
+                    background: dark ? "rgba(203,164,113,0.07)" : "#F2F9FF",
+                  }
+                : {}),
+              opacity: walletConnected ? 1 : 0.58,
+            }}
+            title={walletConnected ? "已绑定钱包，点击选择连接钱包支付" : "尚未绑定钱包，点击前往 DApp 连接并绑定"}
+          >
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              <Wallet className="h-4 w-4 shrink-0" />
+              连接钱包支付
+            </span>
+            <span className={`mt-1 flex items-center gap-1.5 text-[11px] leading-snug ${dark ? "text-gray-500" : "text-gray-400"}`} style={walletConnected ? { color: accent } : undefined}>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: walletConnected ? "#16A34A" : "#9CA3AF" }} />
+              {walletConnectionLoading ? "读取钱包状态…" : walletConnected ? `已绑定 ${shortWalletAddress}` : "尚未绑定，点击前往 DApp"}
+            </span>
+          </button>
+        </div>
+        {!walletConnectionLoading && !walletConnected && rechargeMethod !== "dapp" && (
+          <div className={`mt-3 rounded-xl px-3 py-2 text-[11px] leading-relaxed ${dark ? "text-gray-400" : "text-[#5A7A92]"}`} style={{ background: dark ? "rgba(0,0,0,0.22)" : "#F5FAFE", border: `1px solid ${idleBorder}` }}>
+            尚未绑定钱包。点击“连接钱包支付”会先带你去 DApp 连接并绑定，绑定一次后以后进入本页会自动亮起。
+          </div>
+        )}
+        {rechargeMethod === "dapp" && (
+          <div className={`mt-3 rounded-xl p-3 text-[11px] leading-relaxed ${dark ? "text-gray-400" : "text-gray-500"}`} style={{ background: dark ? "rgba(0,0,0,0.22)" : "#F5FAFE", border: `1px solid ${idleBorder}` }}>
+            打开 DApp 充值页后，金额和网络会自动带入；连接钱包并确认 USDT 转账即可。首次连接后，同一钱包浏览器下次会自动恢复，不会自动扣款。
+          </div>
+        )}
+      </div>
+    );
   };
 
   const renderPaymentProofEntry = (mode: "light" | "dark") => {
@@ -543,6 +691,7 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
               </div>
             </div>
           )}
+          {renderRechargeMethod("light")}
           <div className="rounded-2xl p-4 bg-white" style={{ boxShadow: "0 4px 16px rgba(33,150,200,0.1)" }}>
             <div className="text-sm text-gray-400 mb-3">选择网络</div>
             <div className="flex flex-wrap gap-2">
@@ -586,9 +735,36 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
               <span className="ml-2 font-semibold text-[#1E88D6]">前往处理</span>
             </button>
           )}
-          <button onClick={handleCreateOrder} disabled={createOrderMutation.isPending || Number(amount) < MIN_RECHARGE_AMOUNT || !!activeRechargeOrder} className={blueBtn + " disabled:opacity-50"} style={blueBtnStyle}>
-            {createOrderMutation.isPending ? '创建中...' : activeRechargeOrder ? '已有处理中订单' : '立即充值'}
-          </button>
+          {rechargeMethod === "dapp" ? (
+            <div className="rounded-2xl p-4 bg-white" style={{ boxShadow: "0 4px 16px rgba(33,150,200,0.1)" }}>
+              <div className="text-sm font-semibold text-[#0E5A9E]">DApp 钱包直接充值</div>
+              <p className="mt-1 text-xs leading-relaxed text-gray-500">
+                将跳转到 DApp 充值页，金额和网络会自动带入。连接钱包后，在钱包里确认 USDT 转账即可。
+              </p>
+              {!directRechargeLedgerSupported ? (
+                <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                  DApp 直接充值目前仅支持 52 号账本，当前账本请使用复制地址 / 扫码。
+                </div>
+              ) : !directRechargeNetworkSupported ? (
+                <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                  DApp 直接支付目前仅支持 BSC / Ethereum USDT，请先在上方切换到 BEP20 或 ERC20。
+                </div>
+              ) : null}
+              <button
+                onClick={() => { window.location.href = walletConnected ? directRechargeUrl : directRechargeBindUrl; }}
+                disabled={!directRechargeSupported || !!activeRechargeOrder}
+                className={blueBtn + " mt-3 disabled:opacity-50"}
+                style={blueBtnStyle}
+              >
+                {activeRechargeOrder ? '先处理当前订单' : !directRechargeLedgerSupported ? '当前账本暂不支持' : !directRechargeNetworkSupported ? '请先切换网络' : walletConnected ? '打开 DApp 钱包充值' : '前往 DApp 连接钱包'}
+              </button>
+              <p className="mt-2 text-center text-[11px] text-gray-400">首次连接后，同一钱包浏览器下次会自动恢复；每笔转账仍需在钱包确认。</p>
+            </div>
+          ) : (
+            <button onClick={handleCreateOrder} disabled={createOrderMutation.isPending || Number(amount) < MIN_RECHARGE_AMOUNT || !!activeRechargeOrder} className={blueBtn + " disabled:opacity-50"} style={blueBtnStyle}>
+              {createOrderMutation.isPending ? '创建中...' : activeRechargeOrder ? '已有处理中订单' : '立即充值'}
+            </button>
+          )}
           <div className="rounded-2xl p-4" style={{ background: "#EAF4FE" }}>
             <div className="text-sm font-medium text-[#1E88D6] mb-2">充值说明</div>
             <ul className="text-xs text-gray-500 space-y-1.5">
@@ -829,6 +1005,7 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
             </div>
           </div>
         )}
+        {renderRechargeMethod("dark")}
         <div className="rounded-2xl p-4" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)',border:'1px solid #2a2a2a',boxShadow:'0 4px 20px rgba(0,0,0,0.4)'}}>
           <div className="text-sm text-gray-400 mb-3">选择网络</div>
           <div className="flex flex-wrap gap-2">
@@ -893,14 +1070,41 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
             <span className="ml-2 font-semibold text-[#CBA471]">前往处理</span>
           </button>
         )}
-        <button
-          onClick={handleCreateOrder}
-          disabled={createOrderMutation.isPending || Number(amount) < MIN_RECHARGE_AMOUNT || !!activeRechargeOrder}
-          className="w-full py-4 rounded-xl font-semibold text-black tracking-widest disabled:opacity-50"
-          style={{background:'linear-gradient(135deg,#CBA471,#e8c98a,#CBA471)',boxShadow:'0 4px 20px rgba(203,164,113,0.4)'}}
-        >
-          {createOrderMutation.isPending ? '创建中...' : activeRechargeOrder ? '已有处理中订单' : '立即充值'}
-        </button>
+        {rechargeMethod === "dapp" ? (
+          <div className="rounded-2xl p-4" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)',border:'1px solid #2a2a2a',boxShadow:'0 4px 20px rgba(0,0,0,0.4)'}}>
+            <div className="text-sm font-semibold text-[#E8C98A]">DApp 钱包直接充值</div>
+            <p className="mt-1 text-xs leading-relaxed text-gray-400">
+              将跳转到 DApp 充值页，金额和网络会自动带入。连接钱包后，在钱包里确认 USDT 转账即可。
+            </p>
+            {!directRechargeLedgerSupported ? (
+              <div className="mt-2 rounded-lg px-3 py-2 text-xs text-amber-300" style={{background:'rgba(245,158,11,0.08)',border:'1px solid rgba(245,158,11,0.25)'}}>
+                DApp 直接充值目前仅支持 52 号账本，当前账本请使用复制地址 / 扫码。
+              </div>
+            ) : !directRechargeNetworkSupported ? (
+              <div className="mt-2 rounded-lg px-3 py-2 text-xs text-amber-300" style={{background:'rgba(245,158,11,0.08)',border:'1px solid rgba(245,158,11,0.25)'}}>
+                DApp 直接支付目前仅支持 BSC / Ethereum USDT，请先在上方切换到 BEP20 或 ERC20。
+              </div>
+            ) : null}
+            <button
+              onClick={() => { window.location.href = walletConnected ? directRechargeUrl : directRechargeBindUrl; }}
+              disabled={!directRechargeSupported || !!activeRechargeOrder}
+              className="mt-3 w-full py-4 rounded-xl font-semibold text-black tracking-widest disabled:opacity-50"
+              style={{background:'linear-gradient(135deg,#CBA471,#e8c98a,#CBA471)',boxShadow:'0 4px 20px rgba(203,164,113,0.4)'}}
+            >
+              {activeRechargeOrder ? '先处理当前订单' : !directRechargeLedgerSupported ? '当前账本暂不支持' : !directRechargeNetworkSupported ? '请先切换网络' : walletConnected ? '打开 DApp 钱包充值' : '前往 DApp 连接钱包'}
+            </button>
+            <p className="mt-2 text-center text-[11px] text-gray-500">首次连接后，同一钱包浏览器下次会自动恢复；每笔转账仍需在钱包确认。</p>
+          </div>
+        ) : (
+          <button
+            onClick={handleCreateOrder}
+            disabled={createOrderMutation.isPending || Number(amount) < MIN_RECHARGE_AMOUNT || !!activeRechargeOrder}
+            className="w-full py-4 rounded-xl font-semibold text-black tracking-widest disabled:opacity-50"
+            style={{background:'linear-gradient(135deg,#CBA471,#e8c98a,#CBA471)',boxShadow:'0 4px 20px rgba(203,164,113,0.4)'}}
+          >
+            {createOrderMutation.isPending ? '创建中...' : activeRechargeOrder ? '已有处理中订单' : '立即充值'}
+          </button>
+        )}
         <div className="rounded-2xl p-4" style={{background:'rgba(203,164,113,0.06)',border:'1px solid rgba(203,164,113,0.15)'}}>
           <div className="text-sm font-medium text-[#CBA471] mb-2">充值说明</div>
           <ul className="text-xs text-gray-500 space-y-1.5">

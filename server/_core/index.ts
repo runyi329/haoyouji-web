@@ -10,7 +10,10 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerDappAccess } from "../dapp-access";
 import { ensureDappWalletBookTable, registerDappWalletBook } from "../dapp-wallet-book";
+import { ensureDappWalletBindingTable, registerDappWalletBindings } from "../dapp-wallet-bindings";
+import { ensureDappWalletConnectionTable, registerDappWalletConnections } from "../dapp-wallet-connections";
 import { registerDappTokenPrices } from "../dapp-token-prices";
+import { registerDappRecharge } from "../dapp-recharge";
 import { registerStorageProxy } from "./storageProxy";
 import versionApi from "../version-api";
 import { getDb } from "../db";
@@ -260,6 +263,18 @@ async function startServer() {
   } catch (error) {
     // 地址簿是 DApp 的附加功能，建表失败不能阻断登录和主站启动；接口会在首次访问时重试。
     console.warn("[DApp钱包簿] 启动时检查表失败:", error instanceof Error ? error.message : error);
+  }
+  try {
+    await ensureDappWalletBindingTable();
+  } catch (error) {
+    // 钱包签名绑定同样是附加功能，建表失败不能阻断主站启动；接口会在首次访问时重试。
+    console.warn("[DApp钱包绑定] 启动时检查表失败:", error instanceof Error ? error.message : error);
+  }
+  try {
+    await ensureDappWalletConnectionTable();
+  } catch (error) {
+    // 钱包连接状态是充值页的附加状态，建表失败不能阻断登录和主站启动；接口会在首次访问时重试。
+    console.warn("[DApp钱包连接] 启动时检查表失败:", error instanceof Error ? error.message : error);
   }
   // read only: migration is an explicit preflight, never a GET side effect
   const isFastPreview = process.env.FAST_PREVIEW === 'true';
@@ -845,7 +860,10 @@ async function startServer() {
   );
   // DApp 页面由服务端注入管理员标记；普通访客只拿到只读查询页。
   registerDappWalletBook(app);
+  registerDappWalletBindings(app);
+  registerDappWalletConnections(app);
   registerDappTokenPrices(app);
+  registerDappRecharge(app);
   registerDappAccess(app);
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {

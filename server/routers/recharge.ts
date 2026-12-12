@@ -12,9 +12,10 @@ export const rechargeRouter = router({
     .input(z.object({
       amount: z.number().min(dbRecharge.MIN_RECHARGE_AMOUNT, `最低充值金额为 ${dbRecharge.MIN_RECHARGE_AMOUNT} USDT`).max(100000),
       network: z.enum(["TRC20", "ERC20", "BEP20", "APTOS", "SOLANA"]).default("TRC20"),
+      ledgerId: z.number().int().positive().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      return await dbRecharge.createRechargeOrder(ctx.user.id, input.amount, input.network);
+      return await dbRecharge.createRechargeOrder(ctx.user.id, input.amount, input.network, input.ledgerId);
     }),
 
   // 用户提交转账确认

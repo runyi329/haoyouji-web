@@ -16,25 +16,26 @@ type DappPageUser = {
   avatar: string;
 };
 
-function injectDappContext(html: string, canDeploy: boolean, user: DappPageUser) {
+function injectDappContext(html: string, canDeploy: boolean, authenticated: boolean, user: DappPageUser) {
   const payload = JSON.stringify(user)
     .replace(/</g, "\u003c")
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
-  const flag = `<script>window.__DAPP_CAN_DEPLOY__=${canDeploy ? "true" : "false"};window.__DAPP_USER__=${payload};</script>`;
+  const flag = `<script>window.__DAPP_CAN_DEPLOY__=${canDeploy ? "true" : "false"};window.__DAPP_AUTHENTICATED__=${authenticated ? "true" : "false"};window.__DAPP_USER__=${payload};</script>`;
   return html.includes("</head>") ? html.replace("</head>", `${flag}</head>`) : `${flag}${html}`;
 }
 
-async function currentDappUser(req: Request): Promise<{ canDeploy: boolean; user: DappPageUser }> {
+async function currentDappUser(req: Request): Promise<{ canDeploy: boolean; authenticated: boolean; user: DappPageUser }> {
   // 身份代入/只读支持会话不应获得发币权限；也不展示被代入用户的资料。
   if (req.headers["x-view-as-user-id"]) {
-    return { canDeploy: false, user: { name: "", avatar: "" } };
+    return { canDeploy: false, authenticated: false, user: { name: "", avatar: "" } };
   }
 
   try {
     const user = await sdk.authenticateRequest(req);
     return {
       canDeploy: user?.role === "admin" || user?.role === "super_admin",
+      authenticated: true,
       user: {
         name: String(user?.name || "").trim(),
         avatar: String(user?.avatar || "").trim(),
@@ -42,7 +43,7 @@ async function currentDappUser(req: Request): Promise<{ canDeploy: boolean; user
     };
   } catch {
     // 未登录或会话失效时按普通访客处理，仍然返回只读查询页。
-    return { canDeploy: false, user: { name: "", avatar: "" } };
+    return { canDeploy: false, authenticated: false, user: { name: "", avatar: "" } };
   }
 }
 
@@ -61,7 +62,7 @@ export function registerDappAccess(app: Express) {
       res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
-      res.type("html").send(injectDappContext(html, context.canDeploy, context.user));
+      res.type("html").send(injectDappContext(html, context.canDeploy, context.authenticated, context.user));
     } catch (error) {
       next(error);
     }
