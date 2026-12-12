@@ -33,6 +33,8 @@
   var messageTimer = null;
   var profiles = Object.create(null);
   var profilesReady = false;
+  var metaReady = false;
+  var connectingWallet = false;
 
   function $(id) {
     return document.getElementById(id);
@@ -281,8 +283,10 @@
     if (!ABI.length) return;
     try {
       arbiterAddress = await read().arbiter();
+      metaReady = true;
       renderMetaText();
       if ($('sk-arbiter-panel')) $('sk-arbiter-panel').classList.toggle('hidden', !isArbiter());
+      await refreshWallet();
     } catch (error) {
       showMessage('读取合约参数失败：' + friendly(error), 'error');
     }
@@ -599,10 +603,13 @@
       if (connectBox) connectBox.classList.remove('hidden');
       if (summary) summary.classList.add('hidden');
       if (stateEl) stateEl.textContent = '未连接钱包';
-      if (connectButton) connectButton.classList.remove('hidden');
+      if (connectButton) {
+        connectButton.classList.remove('hidden');
+        connectButton.disabled = connectingWallet;
+        connectButton.textContent = connectingWallet ? '等待钱包确认…' : '连接钱包';
+      }
       if (connectTitle) connectTitle.textContent = '连接钱包，查看我的轮次';
       if (connectNote) connectNote.textContent = '连接钱包后查看角色、保证金和可提现余额。';
-      if (connectButton) connectButton.textContent = '连接钱包';
       if (switchButton) switchButton.classList.add('hidden');
       if (roleEl) roleEl.textContent = '—';
       if (depositEl) depositEl.textContent = '— USDT';
@@ -623,7 +630,8 @@
     }
     if (connectButton) {
       connectButton.classList.toggle('hidden', signedIn);
-      connectButton.textContent = signedIn ? '连接钱包' : '连接钱包进行交易';
+      connectButton.disabled = connectingWallet;
+      connectButton.textContent = connectingWallet ? '等待钱包确认…' : (signedIn ? '连接钱包' : '连接钱包进行交易');
     }
     if (connectTitle) connectTitle.textContent = signedIn ? '连接钱包，查看我的轮次' : '已绑定钱包，当前为只读查看';
     if (connectNote) connectNote.textContent = signedIn
@@ -647,6 +655,7 @@
   function myRoles() {
     var current = viewAccount();
     if (!current) return [];
+    if (!metaReady) return ['识别中…'];
     var roles = [];
     if (isArbiterView()) roles.push('仲裁者');
     var isBuyer = rounds.some(function (round) { return lower(round.buyer) === lower(current); });
@@ -790,15 +799,22 @@
   }
 
   async function connectWallet() {
-    if (window.ethereum && deps.connectWallet) {
-      await deps.connectWallet();
-    } else if (deps.connectWalletConnect) {
-      await deps.connectWalletConnect();
-    } else if (deps.connectWallet) {
-      await deps.connectWallet();
-    }
+    if (connectingWallet) return;
+    connectingWallet = true;
     await refreshWallet();
-    if (account()) await refresh();
+    try {
+      if (window.ethereum && deps.connectWallet) {
+        await deps.connectWallet();
+      } else if (deps.connectWalletConnect) {
+        await deps.connectWalletConnect();
+      } else if (deps.connectWallet) {
+        await deps.connectWallet();
+      }
+      if (account()) await refresh();
+    } finally {
+      connectingWallet = false;
+      await refreshWallet();
+    }
   }
 
   function bindEvents() {
