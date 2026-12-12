@@ -46,6 +46,27 @@
     return state().account || '';
   }
 
+  function boundAccount() {
+    var current = state();
+    if (current.account) return current.account;
+    if (current.linkedWallet) return current.linkedWallet;
+    var bindings = current.bindings;
+    if (bindings && typeof bindings.values === 'function') {
+      var first = bindings.values().next().value;
+      if (first && first.address) return first.address;
+    }
+    return '';
+  }
+
+  function viewAccount() {
+    return account() || boundAccount();
+  }
+
+  function isSignedIn() {
+    var current = state();
+    return Boolean(current.account && current.signer);
+  }
+
   function lower(value) {
     return String(value || '').toLowerCase();
   }
@@ -145,6 +166,10 @@
 
   function isArbiter() {
     return Boolean(account() && arbiterAddress && lower(account()) === lower(arbiterAddress));
+  }
+
+  function isArbiterView() {
+    return Boolean(viewAccount() && arbiterAddress && lower(viewAccount()) === lower(arbiterAddress));
   }
 
   function statusInfo(status) {
@@ -331,10 +356,11 @@
     }
 
     var info = statusInfo(round.status);
-    var isBuyer = lower(account()) === lower(round.buyer);
-    var isSeller = lower(account()) === lower(round.seller);
+    var viewing = viewAccount();
+    var isBuyer = lower(viewing) === lower(round.buyer);
+    var isSeller = lower(viewing) === lower(round.seller);
     var isParty = isBuyer || isSeller;
-    var isArb = isArbiter();
+    var isArb = isArbiterView();
     var role = isArb ? '你是本轮仲裁者' : (isBuyer ? '你是本轮买家' : (isSeller ? '你是本轮卖家' : '当前钱包不是本轮参与方'));
     var total = round.buyerDeposit + round.sellerDeposit;
 
@@ -554,8 +580,11 @@
   }
 
   async function refreshWallet() {
-    var current = state();
+    var viewing = viewAccount();
+    var signedIn = isSignedIn();
     var connectBox = $('sk-connect-box');
+    var connectTitle = $('sk-connect-title');
+    var connectNote = $('sk-connect-note');
     var summary = $('sk-my-summary');
     var stateEl = $('sk-wallet-state');
     var connectButton = $('sk-connect-wallet');
@@ -566,11 +595,14 @@
     var arbiterPanel = $('sk-arbiter-panel');
     var withdrawButton = $('sk-withdraw');
 
-    if (!current.account) {
+    if (!viewing) {
       if (connectBox) connectBox.classList.remove('hidden');
       if (summary) summary.classList.add('hidden');
       if (stateEl) stateEl.textContent = '未连接钱包';
       if (connectButton) connectButton.classList.remove('hidden');
+      if (connectTitle) connectTitle.textContent = '连接钱包，查看我的轮次';
+      if (connectNote) connectNote.textContent = '连接钱包后查看角色、保证金和可提现余额。';
+      if (connectButton) connectButton.textContent = '连接钱包';
       if (switchButton) switchButton.classList.add('hidden');
       if (roleEl) roleEl.textContent = '—';
       if (depositEl) depositEl.textContent = '— USDT';
@@ -580,22 +612,32 @@
       return;
     }
 
-    if (connectBox) connectBox.classList.add('hidden');
+    if (connectBox) connectBox.classList.toggle('hidden', signedIn);
     if (summary) summary.classList.remove('hidden');
     if (stateEl) {
-      var myProfile = profileFor(current.account);
-      stateEl.textContent = '已连接 ' + (myProfile && myProfile.name ? myProfile.name + ' · ' : '') + short(current.account) + (isBsc() ? ' · BSC 主网' : ' · 请切换到 BSC');
+      var myProfile = profileFor(viewing);
+      var identity = (myProfile && myProfile.name ? myProfile.name + ' · ' : '') + short(viewing);
+      stateEl.textContent = signedIn
+        ? '已连接 ' + identity + (isBsc() ? ' · BSC 主网' : ' · 请切换到 BSC')
+        : '只读查看 ' + identity + ' · 未连接签名钱包';
     }
-    if (connectButton) connectButton.classList.add('hidden');
-    if (switchButton) switchButton.classList.toggle('hidden', isBsc());
+    if (connectButton) {
+      connectButton.classList.toggle('hidden', signedIn);
+      connectButton.textContent = signedIn ? '连接钱包' : '连接钱包进行交易';
+    }
+    if (connectTitle) connectTitle.textContent = signedIn ? '连接钱包，查看我的轮次' : '已绑定钱包，当前为只读查看';
+    if (connectNote) connectNote.textContent = signedIn
+      ? '连接钱包后查看角色、保证金和可提现余额。'
+      : '上方身份绑定已生效；连接签名钱包后才能充值、提现和结算。';
+    if (switchButton) switchButton.classList.toggle('hidden', !signedIn || isBsc());
     if (roleEl) roleEl.textContent = myRoles().join(' / ');
     if (depositEl) depositEl.textContent = amount(lockedDeposit()) + ' USDT';
     if (arbiterPanel) arbiterPanel.classList.toggle('hidden', !isArbiter());
 
     try {
-      var balance = await read().balance(current.account);
+      var balance = await read().balance(viewing);
       if (balanceEl) balanceEl.textContent = amount(balance) + ' USDT';
-      if (withdrawButton) withdrawButton.disabled = balance <= 0n;
+      if (withdrawButton) withdrawButton.disabled = !signedIn || balance <= 0n;
     } catch (error) {
       if (balanceEl) balanceEl.textContent = '— USDT';
       if (withdrawButton) withdrawButton.disabled = true;
@@ -603,10 +645,10 @@
   }
 
   function myRoles() {
-    var current = account();
+    var current = viewAccount();
     if (!current) return [];
     var roles = [];
-    if (isArbiter()) roles.push('仲裁者');
+    if (isArbiterView()) roles.push('仲裁者');
     var isBuyer = rounds.some(function (round) { return lower(round.buyer) === lower(current); });
     var isSeller = rounds.some(function (round) { return lower(round.seller) === lower(current); });
     if (isBuyer) roles.push('买家');
@@ -616,7 +658,7 @@
   }
 
   function lockedDeposit() {
-    var current = account();
+    var current = viewAccount();
     var total = 0n;
     if (!current) return total;
     rounds.forEach(function (round) {
@@ -649,7 +691,7 @@
       loaded.reverse();
       rounds = loaded;
       if (selectedId && !rounds.some(function (item) { return item.id === selectedId; })) selectedId = 0;
-      var lookupAddresses = [arbiterAddress, account()];
+      var lookupAddresses = [arbiterAddress, viewAccount()];
       rounds.forEach(function (round) {
         lookupAddresses.push(round.buyer, round.seller);
       });
