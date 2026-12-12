@@ -865,6 +865,23 @@
   font-weight: 900;
 }
 
+.sk-party-label {
+  display: inline-block;
+  max-width: 92px;
+  margin-right: 4px;
+  padding: 1px 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eef5ff;
+  color: #0b4fc0;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
 .sk-party-address {
   color: #8a9bb0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

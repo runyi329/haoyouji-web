@@ -10,6 +10,8 @@ const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
 const NONCE_PATTERN = /^[a-f0-9]{32}$/;
 const NONCE_TTL_MS = 10 * 60 * 1000;
 const CHAIN_LABELS: Record<number, string> = { 1: "Ethereum", 56: "BSC" };
+const MAX_WALLETS_PER_USER = 5;
+const MAX_LABEL_LENGTH = 24;
 
 type PendingBinding = {
   userId: number;
@@ -22,6 +24,7 @@ type PendingBinding = {
 type BindingRow = {
   address: string;
   chain_id?: number;
+  label?: string | null;
   bound_at?: Date | string;
   chainId?: number;
   boundAt?: Date | string;
@@ -47,6 +50,14 @@ function normalizeChainId(value: unknown): number | null {
   return chainId === 1 || chainId === 56 ? chainId : null;
 }
 
+function normalizeLabel(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const label = value.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  if (Array.from(label).length > MAX_LABEL_LENGTH) return null;
+  if (!/^[\p{Script=Han}A-Za-z0-9 ]*$/u.test(label)) return null;
+  return label;
+}
+
 function pendingKey(userId: number, address: string, nonce: string): string {
   return `${userId}:${address}:${nonce}`;
 }
@@ -70,6 +81,7 @@ export async function ensureDappWalletBindingTable(): Promise<void> {
           user_id INT NOT NULL,
           address VARCHAR(42) NOT NULL,
           chain_id INT NOT NULL,
+          label VARCHAR(64) NULL,
           bound_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           verified_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY (id),
@@ -77,6 +89,16 @@ export async function ensureDappWalletBindingTable(): Promise<void> {
           KEY idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
       `);
+      const [labelColumns] = await connection.execute(
+        `SHOW COLUMNS FROM ${TABLE_NAME} LIKE 'label'`,
+      );
+      if (!(labelColumns as any[]).length) {
+        try {
+          await connection.execute(`ALTER TABLE ${TABLE_NAME} ADD COLUMN label VARCHAR(64) NULL AFTER chain_id`);
+        } catch (error: any) {
+          if (error?.code !== "ER_DUP_FIELDNAME") throw error;
+        }
+      }
       tableReady = true;
     })().catch((error) => {
       tablePromise = null;
@@ -105,12 +127,12 @@ async function requireNativeUser(req: Request, res: Response) {
   }
 }
 
-async function findBindingByAddress(address: string): Promise<{ address: string; userId: number; chainId: number; boundAt: Date | string } | null> {
+async function findBindingByAddress(address: string): Promise<{ address: string; userId: number; chainId: number; label: string | null; boundAt: Date | string } | null> {
   await ensureDappWalletBindingTable();
   const connection = await getDbConnection();
   if (!connection) throw new Error("数据库不可用");
   const [rows] = await connection.execute(
-    `SELECT address, user_id, chain_id, bound_at FROM ${TABLE_NAME} WHERE address=? LIMIT 1`,
+    `SELECT address, user_id, chain_id, label, bound_at FROM ${TABLE_NAME} WHERE address=? LIMIT 1`,
     [address],
   );
   const row = (rows as any[])[0];
@@ -119,20 +141,41 @@ async function findBindingByAddress(address: string): Promise<{ address: string;
     address: String(row.address || address).toLowerCase(),
     userId: Number(row.user_id),
     chainId: Number(row.chain_id),
+    label: row.label == null ? null : String(row.label),
     boundAt: row.bound_at,
   };
+}
+
+async function assertCanAddBinding(userId: number, address: string) {
+  const existing = await findBindingByAddress(address);
+  if (existing) {
+    if (existing.userId !== userId) {
+      const error = new Error("这个钱包已经绑定其他脉动账号");
+      (error as any).statusCode = 409;
+      throw error;
+    }
+    return existing;
+  }
+  const connection = await getDbConnection();
+  if (!connection) throw new Error("数据库不可用");
+  const [rows] = await connection.execute(
+    `SELECT COUNT(*) AS count FROM ${TABLE_NAME} WHERE user_id=?`,
+    [userId],
+  );
+  const count = Number((rows as any[])[0]?.count || 0);
+  if (count >= MAX_WALLETS_PER_USER) {
+    const error = new Error(`每个脉动账号最多绑定 ${MAX_WALLETS_PER_USER} 个钱包`);
+    (error as any).statusCode = 409;
+    throw error;
+  }
+  return null;
 }
 
 async function upsertBinding(userId: number, address: string, chainId: number) {
   await ensureDappWalletBindingTable();
   const connection = await getDbConnection();
   if (!connection) throw new Error("数据库不可用");
-  const existing = await findBindingByAddress(address);
-  if (existing && existing.userId !== userId) {
-    const error = new Error("这个钱包已经绑定其他脉动账号");
-    (error as any).statusCode = 409;
-    throw error;
-  }
+  await assertCanAddBinding(userId, address);
   await connection.execute(
     `INSERT INTO ${TABLE_NAME} (user_id, address, chain_id)
      VALUES (?, ?, ?)
@@ -153,6 +196,7 @@ function serializeBinding(row: BindingRow) {
   return {
     address,
     chainId: Number(row.chain_id != null ? row.chain_id : row.chainId),
+    label: row.label == null ? "" : String(row.label),
     boundAt: (row.bound_at || row.boundAt) ? new Date(row.bound_at || row.boundAt).toISOString() : null,
   };
 }
@@ -169,11 +213,7 @@ export function registerDappWalletBindings(app: Express) {
       return;
     }
     try {
-      const existing = await findBindingByAddress(address);
-      if (existing && existing.userId !== user.id) {
-        res.status(409).json({ error: "这个钱包已经绑定其他脉动账号" });
-        return;
-      }
+      await assertCanAddBinding(user.id, address);
       cleanupPendingBindings();
       const nonce = crypto.randomBytes(16).toString("hex");
       const expiresAt = Date.now() + NONCE_TTL_MS;
@@ -199,7 +239,11 @@ export function registerDappWalletBindings(app: Express) {
         expiresAt,
       });
       res.json({ message, nonce, expiresAt: expiresAtText });
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.statusCode === 409) {
+        res.status(409).json({ error: error.message });
+        return;
+      }
       console.error("[DApp钱包绑定] 生成签名消息失败:", error instanceof Error ? error.message : error);
       res.status(500).json({ error: "生成签名消息失败，请稍后重试" });
     }
@@ -262,7 +306,7 @@ export function registerDappWalletBindings(app: Express) {
       const connection = await getDbConnection();
       if (!connection) throw new Error("数据库不可用");
       const [rows] = await connection.execute(
-        `SELECT address, chain_id, bound_at FROM ${TABLE_NAME} WHERE user_id=? ORDER BY bound_at DESC`,
+        `SELECT address, chain_id, label, bound_at FROM ${TABLE_NAME} WHERE user_id=? ORDER BY bound_at DESC`,
         [user.id],
       );
       res.json({ authenticated: true, bindings: (rows as any[]).map((row) => serializeBinding(row as BindingRow)) });
@@ -302,28 +346,66 @@ export function registerDappWalletBindings(app: Express) {
       if (!connection) throw new Error("数据库不可用");
       const placeholders = addresses.map(() => "?").join(",");
       const [rows] = await connection.execute(
-        `SELECT b.address,
+        `SELECT b.address, b.label AS wallet_label,
                 COALESCE(NULLIF(TRIM(u.name), ''), NULLIF(TRIM(u.username), ''), '已绑定用户') AS display_name
            FROM ${TABLE_NAME} b
            INNER JOIN users u ON u.id = b.user_id
           WHERE b.address IN (${placeholders})`,
         addresses,
       );
-      const found = new Map<string, string>();
-      for (const row of rows as Array<{ address?: string; display_name?: string | null }>) {
+      const found = new Map<string, { name: string; label: string }>();
+      for (const row of rows as Array<{ address?: string; display_name?: string | null; wallet_label?: string | null }>) {
         const address = normalizeAddress(row.address);
         if (!address) continue;
-        found.set(address, String(row.display_name || "已绑定用户").trim() || "已绑定用户");
+        found.set(address, {
+          name: String(row.display_name || "已绑定用户").trim() || "已绑定用户",
+          label: row.wallet_label == null ? "" : String(row.wallet_label).trim(),
+        });
       }
       res.json({
         authenticated: true,
         profiles: addresses
           .filter((address) => found.has(address))
-          .map((address) => ({ address, name: found.get(address) })),
+          .map((address) => ({ address, ...found.get(address)! })),
       });
     } catch (error) {
       console.error("[DApp钱包绑定] 批量解析失败:", error instanceof Error ? error.message : error);
       res.status(500).json({ error: "读取钱包账号信息失败，请稍后重试" });
+    }
+  });
+
+  app.patch("/api/dapp/wallet-bindings/:address", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    const user = await requireNativeUser(req, res);
+    if (!user) return;
+    const address = normalizeAddress(req.params.address);
+    if (!address) {
+      res.status(400).json({ error: "钱包地址不正确" });
+      return;
+    }
+    const label = normalizeLabel(req.body?.label);
+    if (label == null) {
+      res.status(400).json({ error: `钱包名称仅支持中文、英文、数字和空格，最多 ${MAX_LABEL_LENGTH} 个字符` });
+      return;
+    }
+    try {
+      await ensureDappWalletBindingTable();
+      const connection = await getDbConnection();
+      if (!connection) throw new Error("数据库不可用");
+      const existing = await findBindingByAddress(address);
+      if (!existing || existing.userId !== user.id) {
+        res.status(404).json({ error: "没有找到这个钱包绑定" });
+        return;
+      }
+      await connection.execute(
+        `UPDATE ${TABLE_NAME} SET label=? WHERE user_id=? AND address=?`,
+        [label, user.id, address],
+      );
+      const binding = await findBindingByAddress(address);
+      res.json({ ok: true, binding: binding ? serializeBinding(binding) : null });
+    } catch (error) {
+      console.error("[DApp钱包绑定] 保存名称失败:", error instanceof Error ? error.message : error);
+      res.status(500).json({ error: "保存钱包名称失败，请稍后重试" });
     }
   });
 

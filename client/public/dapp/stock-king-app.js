@@ -74,7 +74,8 @@
   function partyLabel(address) {
     var profile = profileFor(address);
     if (profile && profile.name) {
-      return '<span class="sk-party-name">' + escapeHtml(profile.name) + '</span><span class="sk-party-address">' + escapeHtml(short(address)) + '</span>';
+      var label = profile.label ? '<span class="sk-party-label">' + escapeHtml(profile.label) + '</span>' : '';
+      return '<span class="sk-party-name">' + escapeHtml(profile.name) + '</span>' + label + '<span class="sk-party-address">' + escapeHtml(short(address)) + '</span>';
     }
     var addressText = '<span class="sk-party-address">' + escapeHtml(short(address)) + '</span>';
     return profilesReady ? '<span class="sk-party-unbound">未绑定账号</span>' + addressText : addressText;
@@ -82,7 +83,7 @@
 
   function metaLabel(address) {
     var profile = profileFor(address);
-    if (profile && profile.name) return profile.name + ' · ' + short(address);
+    if (profile && profile.name) return profile.name + (profile.label ? ' · ' + profile.label : '') + ' · ' + short(address);
     return short(address) + (profilesReady ? '（未绑定账号）' : '');
   }
 
@@ -231,7 +232,7 @@
       var next = Object.create(null);
       (Array.isArray(data.profiles) ? data.profiles : []).forEach(function (profile) {
         if (!profile || !profile.address || !profile.name) return;
-        next[lower(profile.address)] = { name: String(profile.name) };
+        next[lower(profile.address)] = { name: String(profile.name), label: String(profile.label || '').trim() };
       });
       profiles = next;
       profilesReady = true;

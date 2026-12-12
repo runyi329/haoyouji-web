@@ -263,6 +263,14 @@
     .app-hero-card img { display: block; width: 100%; height: auto; border-radius: 18px; }
     .app-hero-card:active { transform: translateY(1px); }
     .app-hero-card:focus-visible { outline: 3px solid rgba(59,91,219,.35); outline-offset: 3px; }
+    .apps-lock-note { display: grid; gap: 6px; padding: 14px; border: 1px solid #e2e8f0; border-radius: 16px; background: #f8fafc; }
+    .apps-lock-note strong { color: #334155; font-size: 13px; font-weight: 900; }
+    .apps-lock-note span { color: #64748b; font-size: 10px; line-height: 1.7; }
+    .apps-lock-note .mini-btn { justify-self: start; margin-top: 2px; }
+    #app-list-view.apps-locked .app-hero-card,
+    #app-list-view.apps-locked .app-card,
+    #app-list-view.apps-locked [data-app-open] { filter: grayscale(1); opacity: .38; pointer-events: none; }
+    #app-list-view.apps-locked .app-hero-card img { border-radius: 18px; }
     body:not(.dapp-tab-assets) #admin-menu-wrap { display: none !important; }
     .app-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 14px; border: 1px solid #dce5ef; border-radius: 16px; background: #fff; text-align: left; box-shadow: 0 6px 18px rgba(15,35,58,.04); }
     button.app-card { cursor: pointer; }
@@ -678,8 +686,12 @@
     .wallet-verify-btn:disabled { opacity: .55; cursor: default; }
     .wallet-verify-note { color: #8494a7; font-size: 10px; line-height: 1.6; }
     .binding-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .binding-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid #e2e8f0; border-radius: 999px; background: #f8fafc; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 9px; }
+    .binding-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 8px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; color: #64748b; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 9px; }
+    .binding-chip-main { display: grid; gap: 1px; min-width: 0; }
+    .binding-chip-name { max-width: 150px; overflow: hidden; color: #334155; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 10px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+    .binding-chip-name.muted { color: #94a3b8; font-weight: 600; }
     .binding-chip button { padding: 0; border: 0; background: transparent; color: var(--red); font-size: 9px; font-weight: 800; cursor: pointer; }
+    .binding-chip button[data-edit-label] { color: var(--blue); }
     .wallet-details .binding-list { margin-top: 0; }
     #wallet-binding-status.verified { color: var(--green); }
     .asset-current-badge.verified { background: var(--green-bg); color: var(--green); }
@@ -905,6 +917,7 @@
         <div class="wallet-detail-row"><span>钱包验证</span><strong id="wallet-binding-status">未验证</strong></div>
         <div id="wallet-binding-desc" class="wallet-verify-note hidden"></div>
         <div id="wallet-binding-list" class="binding-list"></div>
+        <div id="wallet-binding-count" class="wallet-verify-note hidden"></div>
         <div class="wallet-detail-actions">
           <button id="wallet-disconnect-btn" class="link-btn" type="button">断开连接</button>
         </div>
@@ -1004,6 +1017,11 @@
 
       <div id="wallet-tab-apps" class="wallet-tab-panel" role="tabpanel">
         <div id="app-list-view" class="apps-grid">
+          <div id="apps-lock-note" class="apps-lock-note hidden">
+            <strong>绑定钱包后开放应用</strong>
+            <span>请先在页面上方连接钱包并完成签名验证，至少绑定 1 个钱包后，应用入口才会激活。</span>
+            <button id="apps-lock-action" class="mini-btn" type="button">去绑定钱包</button>
+          </div>
           <button id="stock-king-app-card" type="button" class="app-hero-card" aria-label="打开链上股王">
             <img src="/web3/stock-king-entry.webp" alt="链上股王" loading="eager" decoding="async">
           </button>
@@ -3746,6 +3764,7 @@
         });
         if (active !== 'apps') setAppView('');
         if (active === 'apps' && window.StockKingApp) window.StockKingApp.showApps();
+        if (active === 'apps') updateAppsAccess();
         if (active === 'wallet') {
           const currentTool = document.querySelector('.wallet-tool-tab.active');
           setWalletTool(requestedTool || (currentTool ? currentTool.getAttribute('data-wallet-tool') : 'recharge'));
@@ -3759,6 +3778,48 @@
         if (!showDetail && window.StockKingApp) window.StockKingApp.close();
         if (list) list.classList.toggle('hidden', showDetail);
         if (detail) detail.classList.toggle('hidden', !showDetail);
+      }
+
+      function appsUnlocked() {
+        return Boolean(AUTHENTICATED && state.bindingsAuth !== false && state.bindingsLoaded && state.bindings.size > 0);
+      }
+
+      function updateAppsAccess() {
+        const list = $('#app-list-view');
+        if (!list) return;
+        const unlocked = appsUnlocked();
+        list.classList.toggle('apps-locked', !unlocked);
+        const note = $('#apps-lock-note');
+        if (note) note.classList.toggle('hidden', unlocked);
+        list.querySelectorAll('.app-hero-card, .app-card, [data-app-open]').forEach(function (button) {
+          button.disabled = !unlocked;
+          if (unlocked) button.removeAttribute('aria-disabled');
+          else button.setAttribute('aria-disabled', 'true');
+        });
+        const action = $('#apps-lock-action');
+        if (action) {
+          action.textContent = AUTHENTICATED ? (state.bindingsLoaded ? '去绑定钱包' : '检查绑定状态') : '登录脉动网';
+        }
+      }
+
+      function openAppsBindGuide() {
+        if (!AUTHENTICATED) {
+          window.location.href = '/login?from=%2Fdapp';
+          return;
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        const bindButton = $('#wallet-bind-btn');
+        if (bindButton && !bindButton.classList.contains('hidden')) {
+          bindButton.click();
+          return;
+        }
+        const manageButton = $('#wallet-menu-manage');
+        if (manageButton && !manageButton.classList.contains('hidden')) {
+          manageButton.click();
+          return;
+        }
+        const connectButton = $('#connect-btn');
+        if (connectButton && !connectButton.classList.contains('hidden')) connectButton.click();
       }
 
       function bindWalletTabs() {
@@ -3779,15 +3840,27 @@
         });
         document.querySelectorAll('[data-app-open]').forEach(function (button) {
           button.addEventListener('click', function () {
+            if (!appsUnlocked()) {
+              showToast('请先在页面上方绑定并验证钱包');
+              updateAppsAccess();
+              return;
+            }
             setAppView(button.getAttribute('data-app-open'));
           });
         });
         const stockKingCard = $('#stock-king-app-card');
         if (stockKingCard) {
           stockKingCard.addEventListener('click', function () {
+            if (!appsUnlocked()) {
+              showToast('请先在页面上方绑定并验证钱包');
+              updateAppsAccess();
+              return;
+            }
             if (window.StockKingApp) window.StockKingApp.openDetail();
           });
         }
+        const appsLockAction = $('#apps-lock-action');
+        if (appsLockAction) appsLockAction.addEventListener('click', openAppsBindGuide);
         const appBack = $('#app-back-btn');
         if (appBack) appBack.addEventListener('click', function () { setAppView(''); });
       }
@@ -3979,6 +4052,7 @@
         }
         renderBindingCard();
         setWalletUI();
+        updateAppsAccess();
         if (linkedChanged) {
           renderWallets();
           if (state.linkedWallet) requestWalletRefresh();
@@ -3991,6 +4065,7 @@
         const status = $('#wallet-binding-status');
         const desc = $('#wallet-binding-desc');
         const list = $('#wallet-binding-list');
+        const countEl = $('#wallet-binding-count');
         const menuReverify = $('#wallet-menu-reverify');
         const hasWallet = Boolean(state.account || state.linkedWallet);
         const binding = bindingFor(state.account);
@@ -4023,6 +4098,10 @@
           desc.classList.add('hidden');
         }
         if (list) list.innerHTML = '';
+        if (countEl) {
+          countEl.textContent = '';
+          countEl.classList.add('hidden');
+        }
         if (!showVerification) return;
 
         let label = '未验证';
@@ -4083,12 +4162,21 @@
         }
         if (list) {
           list.innerHTML = Array.from(state.bindings.values()).map(function (item) {
-            return '<span class="binding-chip" title="' + escapeHtml(bindingChainLabel(item.chainId)) + '">' +
-              escapeHtml(shortAddress(item.address)) +
+            const label = String(item.label || '').trim();
+            return '<span class="binding-chip" title="' + escapeHtml(label || shortAddress(item.address)) + ' · ' + escapeHtml(bindingChainLabel(item.chainId)) + '">' +
+              '<span class="binding-chip-main">' +
+              '<span class="binding-chip-name' + (label ? '' : ' muted') + '">' + escapeHtml(label || '未命名钱包') + '</span>' +
+              '<span>' + escapeHtml(shortAddress(item.address)) + '</span>' +
+              '</span>' +
               '<span>' + escapeHtml(bindingChainLabel(item.chainId)) + '</span>' +
+              '<button type="button" data-edit-label="' + escapeHtml(item.address) + '" aria-label="编辑钱包名称"' + (state.bindingBusy ? ' disabled' : '') + '>改名</button>' +
               '<button type="button" data-unbind="' + escapeHtml(item.address) + '" aria-label="解除钱包验证"' + (state.bindingBusy ? ' disabled' : '') + '>解除</button>' +
             '</span>';
           }).join('');
+        }
+        if (countEl && state.bindingsLoaded) {
+          countEl.textContent = '已绑定 ' + state.bindings.size + ' / 5 个钱包';
+          countEl.classList.remove('hidden');
         }
       }
 
@@ -4140,6 +4228,7 @@
           state.bindingBusy = false;
           renderBindingCard();
           renderWallets();
+          updateAppsAccess();
         }
       }
 
@@ -4162,6 +4251,47 @@
           state.bindingBusy = false;
           renderBindingCard();
           renderWallets();
+          updateAppsAccess();
+        }
+      }
+
+      async function renameBinding(address) {
+        if (!address || state.bindingBusy) return;
+        const binding = state.bindings.get(String(address).toLowerCase());
+        if (!binding) return;
+        const current = String(binding.label || '').trim();
+        const input = window.prompt('给这个钱包起一个名字（仅支持中文、英文、数字和空格，最多 24 个字符）', current);
+        if (input === null) return;
+        const label = input.trim();
+        if (Array.from(label).length > 24) {
+          showToast('钱包名称最多 24 个字符');
+          return;
+        }
+        if (!/^[\p{Script=Han}A-Za-z0-9 ]*$/u.test(label)) {
+          showToast('钱包名称仅支持中文、英文、数字和空格');
+          return;
+        }
+        state.bindingBusy = true;
+        renderBindingCard();
+        try {
+          const data = await fetchDappJson('/api/dapp/wallet-bindings/' + encodeURIComponent(address), {
+            method: 'PATCH',
+            body: JSON.stringify({ label: label })
+          });
+          if (data.binding && data.binding.address) {
+            state.bindings.set(String(data.binding.address).toLowerCase(), data.binding);
+          }
+          state.bindingsVersion += 1;
+          showToast(label ? '钱包名称已保存' : '已清除钱包名称');
+          if (window.StockKingApp) window.StockKingApp.refresh().catch(function () { /* ignore */ });
+        } catch (error) {
+          if (error.status === 401 || error.status === 403) state.bindingsAuth = false;
+          showToast(friendlyError(error));
+        } finally {
+          state.bindingBusy = false;
+          renderBindingCard();
+          renderWallets();
+          updateAppsAccess();
         }
       }
 
@@ -5045,9 +5175,14 @@
         $('#bind-form').addEventListener('submit', handleBind);
         $('#wallet-bind-btn').addEventListener('click', handleBindClick);
         $('#wallet-binding-list').addEventListener('click', function (event) {
-          const button = event.target.closest('[data-unbind]');
-          if (!button) return;
-          unbindBinding(button.getAttribute('data-unbind'));
+          const editButton = event.target.closest('[data-edit-label]');
+          if (editButton) {
+            renameBinding(editButton.getAttribute('data-edit-label'));
+            return;
+          }
+          const unbindButton = event.target.closest('[data-unbind]');
+          if (!unbindButton) return;
+          unbindBinding(unbindButton.getAttribute('data-unbind'));
         });
         $('#receive-chain').addEventListener('change', function () {
           syncPaymentTokenOptions('receive');
@@ -5238,6 +5373,7 @@
         loadRechargeConfig().then(function () {
           restoreRechargeOrder();
         });
+        updateAppsAccess();
         loadBindings();
         updateDeployPreview();
         renderTokens();
