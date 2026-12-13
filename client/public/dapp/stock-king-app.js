@@ -181,6 +181,14 @@
     return Boolean(viewAccount() && arbiterAddress && lower(viewAccount()) === lower(arbiterAddress));
   }
 
+  function applyRoleCopy() {
+    var arb = isArbiterView();
+    if ($('sk-tagline')) $('sk-tagline').textContent = arb ? '单人仲裁 · 双边 USDT 保证金 · 只做结算' : '双方 USDT 保证金 · 链上托管 · 结算后到账';
+    if ($('sk-my-title')) $('sk-my-title').textContent = arb ? '我的状态' : '我的轮次';
+    if ($('sk-my-note')) $('sk-my-note').textContent = arb ? '连接钱包后查看角色、保证金和可提现余额。' : '查看你参与的轮次、保证金和可提现余额。';
+    if ($('sk-contract-arbiter-row')) $('sk-contract-arbiter-row').classList.toggle('hidden', !arb);
+  }
+
   function statusInfo(status) {
     return STATUS[status] || { label: '未知', className: 'refunded' };
   }
@@ -241,6 +249,7 @@
   function openContract() {
     showOnly('contract');
     loadWalletDirectory(true).catch(function () { /* 目录读取失败时保留手动输入 */ });
+    applyRoleCopy();
     refresh();
   }
 
@@ -556,6 +565,7 @@
       arbiterAddress = await read().arbiter();
       metaReady = true;
       renderMetaText();
+      applyRoleCopy();
       if ($('sk-arbiter-panel')) $('sk-arbiter-panel').classList.toggle('hidden', !isArbiter());
       await refreshWallet();
     } catch (error) {
@@ -596,7 +606,7 @@
     var container = $('sk-round-list');
     if (!container) return;
     if (!rounds.length) {
-      container.innerHTML = '<div class="sk-empty">还没有轮次。仲裁者创建后，买家、卖家在这里充值。</div>';
+      container.innerHTML = '<div class="sk-empty">还没有轮次。轮次创建后，买家、卖家会在这里充值。</div>';
       return;
     }
     container.innerHTML = rounds.map(function (round) {
@@ -669,11 +679,11 @@
       if (isArb) {
         html += '<div class="sk-action-box"><h4>激活轮次</h4><p>激活后开始计时。超过激活窗口未激活，任何人可以退款。</p><button id="sk-activate-btn" class="sk-btn sk-btn-primary" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>激活开始</button></div>';
       } else {
-        html += '<div class="sk-action-box"><h4>等待仲裁者激活</h4><p>双方保证金已存够，激活后这一轮才开始。</p></div>';
+        html += '<div class="sk-action-box"><h4>等待激活</h4><p>双方保证金已存够，激活后这一轮才开始。</p></div>';
       }
     } else if (round.status === 3) {
       var timeoutReady = Math.floor(Date.now() / 1000) >= Number(round.activatedAt) + Number(round.maxDuration);
-      html += '<div class="sk-action-box"><h4>进行中</h4><p>仲裁者可以随时结束；到期后任何人可以结束。结束只是停止这一轮，还需要在结算窗口内分配。</p><div class="sk-actions">';
+      html += '<div class="sk-action-box"><h4>进行中</h4><p>' + (isArb ? '仲裁者可以随时结束；' : '') + '到期后任何人可以结束。结束只是停止这一轮，还需要在结算窗口内分配。</p><div class="sk-actions">';
       if (isArb) html += '<button id="sk-end-btn" class="sk-btn sk-btn-primary" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>结束轮次</button>';
       if (timeoutReady) html += '<button id="sk-end-timeout-btn" class="sk-btn sk-btn-secondary" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>到期结束</button>';
       html += '</div></div>';
@@ -685,9 +695,9 @@
           '<div class="sk-actions"><button class="sk-btn sk-btn-small" type="button" data-settle-fill="buyer">全给买家</button><button class="sk-btn sk-btn-small" type="button" data-settle-fill="seller">全给卖家</button><button class="sk-btn sk-btn-small" type="button" data-settle-fill="refund">按充值退回</button></div>' +
           '<button id="sk-settle-btn" class="sk-btn sk-btn-primary" type="button" style="width:100%;margin-top:9px;" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>确认分配</button></div>';
       } else if (!settlementOpen) {
-        html += '<div class="sk-action-box"><h4>结算窗口已过</h4><p>仲裁者不能再分配，任何人可以触发退款，保证金直接退回双方钱包。</p></div>';
+        html += '<div class="sk-action-box"><h4>结算窗口已过</h4><p>窗口已关闭，不能再分配，任何人可以触发退款，保证金直接退回双方钱包。</p></div>';
       } else {
-        html += '<div class="sk-action-box"><h4>等待仲裁者分配</h4><p>结算窗口内由仲裁者决定双方各拿多少。</p></div>';
+        html += '<div class="sk-action-box"><h4>等待分配</h4><p>结算窗口内会完成双方分配，分配后进入双方可提现余额。</p></div>';
       }
     } else if (round.status === 5) {
       html += '<div class="sk-action-box"><h4>已分配</h4><p>资金已经进入双方的可提现余额。</p></div>';
@@ -861,6 +871,7 @@
   }
 
   async function refreshWallet() {
+    applyRoleCopy();
     var viewing = viewAccount();
     var signedIn = isSignedIn();
     var connectBox = $('sk-connect-box');
@@ -896,7 +907,7 @@
         connectButton.textContent = connectingWallet ? '等待钱包确认…' : '连接钱包';
       }
       if (connectTitle) connectTitle.textContent = '连接钱包，查看我的轮次';
-      if (connectNote) connectNote.textContent = '连接钱包后查看角色、保证金和可提现余额。';
+      if (connectNote) connectNote.textContent = '连接钱包后自动读取链上数据。';
       if (switchButton) switchButton.classList.add('hidden');
       if (roleEl) roleEl.textContent = '—';
       if (depositEl) depositEl.textContent = '— USDT';
@@ -933,7 +944,7 @@
     }
     if (connectTitle) connectTitle.textContent = signedIn ? '连接钱包，查看我的轮次' : '已绑定钱包，当前为只读查看';
     if (connectNote) connectNote.textContent = signedIn
-      ? '连接钱包后查看角色、保证金和可提现余额。'
+      ? '连接钱包后自动读取链上数据。'
       : '上方身份绑定已生效；连接签名钱包后才能充值、提现和结算。';
     if (switchButton) switchButton.classList.toggle('hidden', !signedIn || onBsc);
     if (roleEl) roleEl.textContent = myRoles().join(' / ');
