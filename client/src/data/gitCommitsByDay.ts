@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-12
+// 生成时间：2026-12-13
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10324,5 +10324,38 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-12-12T06:36:31Z", type: "other", cleanMessage: "调整DApp应用页：移除顶部容器并低调化安全提示" },
     { date: "2026-12-12T06:53:17Z", type: "other", cleanMessage: "调整DApp标签栏上下间距" },
     { date: "2026-12-12T07:29:12Z", type: "chore", cleanMessage: "重新触发 DApp 标签间距部署" },
+    { date: "2026-12-12T08:58:07Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-12T09:57:57Z", type: "other", cleanMessage: "更新链上股王卡片：标签右移与文案调整" },
+    { date: "2026-12-12T11:01:53Z", type: "feat", cleanMessage: "接入链上股王测试版 1.0 结算工作台" },
+    { date: "2026-12-12T11:09:32Z", type: "style", cleanMessage: "应用页改为桌面式小图标入口" },
+    { date: "2026-12-12T11:11:39Z", type: "style", cleanMessage: "链上股王测试版本改为小图标入口" },
+    { date: "2026-12-12T11:13:29Z", type: "style", cleanMessage: "移除链上股王详情横向卡片" },
+    { date: "2026-12-12T11:15:17Z", type: "other", cleanMessage: "Refine stock king version tiles" },
+    { date: "2026-12-12T11:16:18Z", type: "other", cleanMessage: "Remove DApp safety notice" },
+    { date: "2026-12-12T11:17:05Z", type: "other", cleanMessage: "Remove DApp footer note" },
+    { date: "2026-12-12T11:18:59Z", type: "other", cleanMessage: "Move stock king version labels into icons" },
+    { date: "2026-12-12T11:22:19Z", type: "other", cleanMessage: "Add official contract badge and BscScan link" },
+    { date: "2026-12-12T11:52:03Z", type: "other", cleanMessage: "Reorganize stock king workbench around user status" },
+    { date: "2026-12-12T11:54:49Z", type: "other", cleanMessage: "Translate stock king round labels to Chinese" },
+    { date: "2026-12-12T12:18:53Z", type: "other", cleanMessage: "Show bound usernames in stock king workbench" },
+    { date: "2026-12-12T12:40:34Z", type: "other", cleanMessage: "Lock DApp apps until wallet binding and add wallet labels" },
+    { date: "2026-12-12T13:01:27Z", type: "other", cleanMessage: "Add connect wallet entry to stock king workbench" },
+    { date: "2026-12-12T13:03:16Z", type: "other", cleanMessage: "Show bound wallet as read-only stock king identity" },
+    { date: "2026-12-12T14:46:33Z", type: "other", cleanMessage: "Add multi-chain wallet networks and auto stablecoin tokens" },
+    { date: "2026-12-12T13:31:35Z", type: "other", cleanMessage: "Fix arbiter role timing in stock king workbench" },
+    { date: "2026-12-12T15:57:39Z", type: "other", cleanMessage: "Group wallet assets by chain and fix wallet page details" },
+  ],
+  "2026-12-13": [
+    { date: "2026-12-12T17:12:38Z", type: "other", cleanMessage: "Add searchable bound wallet selector to stock king rounds" },
+    { date: "2026-12-13T03:12:48Z", type: "other", cleanMessage: "Block Stock King transactions outside BSC" },
+    { date: "2026-12-13T03:54:11Z", type: "other", cleanMessage: "Force Stock King writes onto BSC" },
+    { date: "2026-12-13T05:05:54Z", type: "feat", cleanMessage: "合并档案图片设置并完善相册视频与最近删除" },
+    { date: "2026-12-13T05:11:15Z", type: "fix", cleanMessage: "统一钱包页面旺咔主题并修正店铺提现币种" },
+    { date: "2026-12-12T16:50:35Z", type: "other", cleanMessage: "Group wallet assets by token across chains" },
+    { date: "2026-12-13T03:57:18Z", type: "other", cleanMessage: "Prevent mobile input focus zoom in DApp" },
+    { date: "2026-12-13T04:02:02Z", type: "other", cleanMessage: "Rework stock king view for non-arbiter participants" },
+    { date: "2026-12-13T04:43:17Z", type: "other", cleanMessage: "Use reachable BSC RPC endpoint for stock king reads" },
+    { date: "2026-12-13T05:58:50Z", type: "fix", cleanMessage: "允许普通旺咔管理员管理代理商家与分佣" },
+    { date: "2026-12-13T06:48:16Z", type: "feat", cleanMessage: "补齐普通会员头像与个人资料编辑" },
   ],
 };
