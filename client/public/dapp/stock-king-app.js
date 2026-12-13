@@ -129,6 +129,7 @@
   function write() {
     var current = state();
     if (!current.account || !current.signer) throw new Error('请先连接钱包');
+    if (Number(current.chainId) !== BSC_CHAIN_ID) throw new Error('当前钱包不在 BSC，已阻止交易。');
     return new deps.ethers.Contract(CONTRACT_ADDRESS, ABI, current.signer);
   }
 
@@ -286,6 +287,15 @@
 
   function walletDisplayName(wallet) {
     return wallet.name || wallet.username || wallet.label || short(wallet.address);
+  }
+
+  function walletForAddress(address) {
+    var key = lower(address);
+    if (!key) return null;
+    for (var i = 0; i < walletDirectory.length; i += 1) {
+      if (lower(walletDirectory[i].address) === key) return walletDirectory[i];
+    }
+    return null;
   }
 
   function walletMetaText(wallet) {
@@ -454,7 +464,11 @@
     input.dataset.walletSelected = wallet.address;
     var picked = $('sk-' + side + '-picked');
     if (picked) {
-      picked.textContent = '已选：' + walletDisplayName(wallet) + ' · ' + walletMetaText(wallet) + ' · ' + walletChainLabel(wallet.chainId);
+      var chainText = walletChainLabel(wallet.chainId);
+      if (wallet.chainId && Number(wallet.chainId) !== BSC_CHAIN_ID) {
+        chainText += '（不是 BSC，请确认对方有 BSC USDT）';
+      }
+      picked.textContent = '已选：' + walletDisplayName(wallet) + ' · ' + walletMetaText(wallet) + ' · ' + chainText;
       picked.classList.remove('hidden');
     }
     closeWalletMenus();
@@ -708,10 +722,10 @@
           var allowance = await usdt.allowance(current.account, CONTRACT_ADDRESS);
           if (allowance < parsed) {
             showMessage('请在钱包中确认 USDT 授权。', '');
-            var approveTx = await usdt.approve(CONTRACT_ADDRESS, parsed);
+            var approveTx = await usdt.approve(CONTRACT_ADDRESS, parsed, { chainId: BSC_CHAIN_ID });
             await approveTx.wait();
           }
-          var tx = await write().deposit(round.id, parsed);
+          var tx = await write().deposit(round.id, parsed, { chainId: BSC_CHAIN_ID });
           await tx.wait();
           showMessage('充值成功。', 'success');
           deps.showToast('保证金充值成功');
@@ -725,7 +739,7 @@
       activateButton.addEventListener('click', function () {
         runButton(activateButton, '激活中…', async function () {
           await ensureBsc();
-          var tx = await write().activate(round.id);
+          var tx = await write().activate(round.id, { chainId: BSC_CHAIN_ID });
           await tx.wait();
           showMessage('轮次已激活。', 'success');
           await refresh();
@@ -738,7 +752,7 @@
       endButton.addEventListener('click', function () {
         runButton(endButton, '结束中…', async function () {
           await ensureBsc();
-          var tx = await write().endRound(round.id);
+          var tx = await write().endRound(round.id, { chainId: BSC_CHAIN_ID });
           await tx.wait();
           showMessage('轮次已结束，请在结算窗口内分配。', 'success');
           await refresh();
@@ -751,7 +765,7 @@
       timeoutButton.addEventListener('click', function () {
         runButton(timeoutButton, '结束中…', async function () {
           await ensureBsc();
-          var tx = await write().endRound(round.id);
+          var tx = await write().endRound(round.id, { chainId: BSC_CHAIN_ID });
           await tx.wait();
           showMessage('轮次已到期结束。', 'success');
           await refresh();
@@ -789,7 +803,7 @@
           if (buyerPayout + sellerPayout !== total) throw new Error('两边分配合计必须等于资金池');
           if (!window.confirm('确认分配：买家 ' + amount(buyerPayout) + ' USDT，卖家 ' + amount(sellerPayout) + ' USDT？')) return;
           await ensureBsc();
-          var tx = await write().settle(round.id, buyerPayout, sellerPayout);
+          var tx = await write().settle(round.id, buyerPayout, sellerPayout, { chainId: BSC_CHAIN_ID });
           await tx.wait();
           showMessage('资金已分配，双方可以在下方提现。', 'success');
           await refresh();
@@ -802,7 +816,7 @@
       refundButton.addEventListener('click', function () {
         runButton(refundButton, '退款中…', async function () {
           await ensureBsc();
-          var tx = await write().refund(round.id);
+          var tx = await write().refund(round.id, { chainId: BSC_CHAIN_ID });
           await tx.wait();
           showMessage('已退款，保证金直接退回双方钱包。', 'success');
           await refresh();
@@ -816,7 +830,7 @@
         if (!window.confirm('确定取消这一轮并把保证金退回双方钱包吗？')) return;
         runButton(cancelButton, '取消中…', async function () {
           await ensureBsc();
-          var tx = await write().cancelRound(round.id, deps.ethers.id('arbiter cancel'));
+          var tx = await write().cancelRound(round.id, deps.ethers.id('arbiter cancel'), { chainId: BSC_CHAIN_ID });
           await tx.wait();
           showMessage('轮次已取消，保证金已退回双方钱包。', 'success');
           await refresh();
@@ -1014,6 +1028,15 @@
       if (!deps.ethers.isAddress(buyer) || !deps.ethers.isAddress(seller)) throw new Error('买家、卖家地址格式不正确');
       if (lower(buyer) === lower(seller)) throw new Error('买家和卖家不能是同一个地址');
 
+      var offBscParties = [];
+      [[buyer, '买家'], [seller, '卖家']].forEach(function (item) {
+        var wallet = walletForAddress(item[0]);
+        if (wallet && wallet.chainId && Number(wallet.chainId) !== BSC_CHAIN_ID) {
+          offBscParties.push(item[1] + '（' + walletChainLabel(wallet.chainId) + '）');
+        }
+      });
+      if (offBscParties.length && !window.confirm(offBscParties.join('、') + ' 绑定的不是 BSC 网络。本轮次只能收 BSC USDT，请确认对方有 BSC 钱包和 BSC USDT。仍要继续创建吗？')) return;
+
       var buyerTarget = deps.ethers.parseUnits($('sk-buyer-target').value.trim(), 18);
       var sellerTarget = deps.ethers.parseUnits($('sk-seller-target').value.trim(), 18);
       if (buyerTarget <= 0n || sellerTarget <= 0n) throw new Error('保证金目标必须大于 0');
@@ -1044,7 +1067,8 @@
         now + Math.ceil(fundingMinutes * 60),
         Math.ceil(activationMinutes * 60),
         Math.ceil(maxMinutes * 60),
-        Math.ceil(settleHours * 3600)
+        Math.ceil(settleHours * 3600),
+        { chainId: BSC_CHAIN_ID }
       );
       await tx.wait();
       var next = Number(await read().nextRoundId());
@@ -1064,7 +1088,7 @@
       await ensureBsc();
       var balance = await read().balance(current.account);
       if (balance <= 0n) throw new Error('当前没有可提现余额');
-      var tx = await write().withdraw(balance);
+      var tx = await write().withdraw(balance, { chainId: BSC_CHAIN_ID });
       await tx.wait();
       showMessage('提现成功。', 'success');
       deps.showToast('提现成功');
