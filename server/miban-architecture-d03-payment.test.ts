@@ -3,7 +3,7 @@ const harness = vi.hoisted(() => ({ db: null as any }));
 // SQL-only isolation: all identity/transaction/money safety guards remain the real implementation.
 vi.mock("./db", () => ({ getDbTransactionConnection: async () => harness.db, getDbConnection: async () => harness.db }));
 import { withGlobalWalletTransaction, rememberMibanTransactionFailureProof } from "./wallet-funding-guard";
-import { runMibanD03Payment, readMibanD03PaymentResult, d03PaymentInputHash, d03FailureDisposition } from "./miban-architecture-d03-payment";
+import { runMibanD03Payment, readMibanD03PaymentResult, d03PaymentInputHash, d03FailureDisposition, D03_ROLLED_BACK_RELEASE_MS } from "./miban-architecture-d03-payment";
 import { createD03ClientStore } from "../client/src/pages/miban/miban-architecture-d03-client";
 import { d03Unconfirmed } from "../shared/miban-architecture-d03-command";
 const UUID = "8b4e7d73-0c13-4cbd-8cfe-12f43af33111";
@@ -29,10 +29,13 @@ function sqlFixture() {
         const rows = (r: any) => [r, []];
         if (sql.startsWith("CREATE TABLE")) { if (inTransaction) throw new Error("DDL inside transaction"); return rows({}); }
         if (sql.includes("FROM users")) return rows(state.current ? [{ id: 7, role: "user", balance: "1", cny_balance: "0" }] : []);
-        if (sql.startsWith("SELECT a.request_id FROM miban_d03_payment_attempts")) return rows(Object.entries(state.attempts).filter(([k, v]: any) => k !== values[1] && v.user_id === values[0] && ["pending", "rolled_back"].includes(v.state) && !state.requests[k]?.response_json).map(([k]) => ({ request_id: k })));
+        if (sql.startsWith("SELECT a.request_id FROM miban_d03_payment_attempts")) {
+          const cutoff = Number(values[2] ?? 0);
+          return rows(Object.entries(state.attempts).filter(([k, v]: any) => k !== values[1] && v.user_id === values[0] && (v.state === "pending" || v.state === "rolled_back" && Number(v.updated_at_ms) >= cutoff) && !state.requests[k]?.response_json).map(([k]) => ({ request_id: k })));
+        }
         if (sql.startsWith("SELECT * FROM miban_d03_payment_requests")) return rows(state.requests[values[0]] ? [state.requests[values[0]]] : []);
         if (sql.startsWith("SELECT * FROM miban_d03_payment_attempts")) return rows(state.attempts[values[0]] ? [state.attempts[values[0]]] : []);
-        if (sql.startsWith("SELECT request_id FROM miban_d03_payment_attempts")) return rows(state.attempts[values[0]] ? [{ request_id: values[0] }] : []);
+        if (sql.startsWith("SELECT request_id,state,updated_at_ms FROM miban_d03_payment_attempts")) return rows(state.attempts[values[0]] ? [state.attempts[values[0]]] : []);
         if (sql.startsWith("SELECT order_id,order_no FROM miban_d03_payment_orders")) return rows(state.links.filter((l: any) => l.request_id === values[0]));
         if (sql.includes("FROM af_manual_balances")) return rows([{ id: values[0], user_id: 7, amount: state.entryAmount, note: state.entryNote, created_at: "2026-11-28T00:00:00Z" }]);
         if (sql.includes("WHERE payment_entry_id=?")) return rows(state.payments.filter((p: any) => p.payment_entry_id === values[0] && p.asset_code === values[1]));
@@ -42,6 +45,16 @@ function sqlFixture() {
           if (failures.duplicateAdmission || state.attempts[values[0]]) throw Object.assign(new Error("duplicate"), { code: "ER_DUP_ENTRY" });
           const [request_id, user_id, kind, input_hash, updated_at_ms] = values;
           state.attempts[request_id] = { request_id, user_id, kind, input_hash, state: "pending", updated_at_ms }; return rows({ affectedRows: 1 });
+        }
+        if (sql.includes("SET state='resolved'")) {
+          const [now, user_id, current_request_id, cutoff] = values;
+          let changed = 0;
+          for (const [rid, a] of Object.entries(state.attempts) as Array<[string, any]>) {
+            if (rid !== current_request_id && a.user_id === user_id && a.state === "rolled_back" && Number(a.updated_at_ms) < Number(cutoff) && !state.requests[rid]?.response_json) {
+              a.state = "resolved"; a.updated_at_ms = now; changed++;
+            }
+          }
+          return rows({ affectedRows: changed });
         }
         if (sql.startsWith("UPDATE miban_d03_payment_attempts")) {
           const r = state.attempts[values[1]];
@@ -211,6 +224,28 @@ describe("D03 atomic request receipt and honest outcome recovery", () => {
       const e = new Error("test"); rememberMibanTransactionFailureProof(e, proof); expect(d03FailureDisposition(e)).toBe("unconfirmed");
     }
     expect(d03FailureDisposition(new Error("no proof"))).toBe("unconfirmed");
+  });
+  it("stale rolled-back attempt without receipt is released so a new UUID can pay", async () => {
+    const f = sqlFixture(); const oldId = "1b4e7d73-0c13-4cbd-8cfe-12f43af33111";
+    f.state().attempts[oldId] = { request_id: oldId, user_id: 7, kind: "single", input_hash: "old", state: "rolled_back", updated_at_ms: Date.now() - D03_ROLLED_BACK_RELEASE_MS - 1 };
+    const operation = vi.fn(async () => ({ ok: true }));
+    await runMibanD03Payment(owner, { ...payload(), requestId: "2b4e7d73-0c13-4cbd-8cfe-12f43af33111" }, "single", operation, f.factory);
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(f.state().attempts[oldId].state).toBe("resolved");
+  });
+  it("recent rolled-back attempt still reserves the original retry window", async () => {
+    const f = sqlFixture(); const oldId = "1b4e7d73-0c13-4cbd-8cfe-12f43af33111";
+    f.state().attempts[oldId] = { request_id: oldId, user_id: 7, kind: "single", input_hash: "old", state: "rolled_back", updated_at_ms: Date.now() };
+    const operation = vi.fn();
+    await expect(runMibanD03Payment(owner, { ...payload(), requestId: "2b4e7d73-0c13-4cbd-8cfe-12f43af33111" }, "single", operation, f.factory)).rejects.toThrow("尚未确认");
+    expect(operation).not.toHaveBeenCalled(); expect(f.state().attempts[oldId].state).toBe("rolled_back");
+  });
+  it("only stale rolled-back attempts are dismissible; recent retry windows remain locked", async () => {
+    const f = sqlFixture(); const oldId = "1b4e7d73-0c13-4cbd-8cfe-12f43af33111";
+    f.state().attempts[oldId] = { request_id: oldId, user_id: 7, kind: "single", input_hash: "old", state: "rolled_back", updated_at_ms: Date.now() - D03_ROLLED_BACK_RELEASE_MS - 1 };
+    expect(await readMibanD03PaymentResult(owner, { requestId: oldId }, f.factory)).toMatchObject({ status: "unconfirmed", canDismiss: true });
+    f.state().attempts[oldId].updated_at_ms = Date.now();
+    expect(await readMibanD03PaymentResult(owner, { requestId: oldId }, f.factory)).toMatchObject({ status: "unconfirmed", canDismiss: false });
   });
 });
 describe("D03 stable client request across quotes, lost response and reload", () => {

@@ -76,8 +76,11 @@ function fixture() {
         if (q.includes("FROM miban_suppliers")) return out([]);
         if (q.startsWith("SELECT * FROM miban_d03_payment_requests")) return out(state.requests[p[0]] ? [state.requests[p[0]]] : []);
         if (q.startsWith("SELECT * FROM miban_d03_payment_attempts")) return out(state.attempts[p[0]] ? [state.attempts[p[0]]] : []);
-        if (q.startsWith("SELECT request_id FROM miban_d03_payment_attempts")) return out(state.attempts[p[0]] ? [{ request_id: p[0] }] : []);
-        if (q.startsWith("SELECT a.request_id")) return out(Object.values(state.attempts).filter((a: any) => a.user_id === p[0] && a.request_id !== p[1] && ["pending", "rolled_back"].includes(a.state) && !state.requests[a.request_id]?.response_json).map((a: any) => ({ request_id: a.request_id })));
+        if (q.startsWith("SELECT request_id,state,updated_at_ms FROM miban_d03_payment_attempts")) return out(state.attempts[p[0]] ? [state.attempts[p[0]]] : []);
+        if (q.startsWith("SELECT a.request_id")) {
+          const cutoff = Number(p[2] ?? 0);
+          return out(Object.values(state.attempts).filter((a: any) => a.user_id === p[0] && a.request_id !== p[1] && (a.state === "pending" || a.state === "rolled_back" && Number(a.updated_at_ms) >= cutoff) && !state.requests[a.request_id]?.response_json).map((a: any) => ({ request_id: a.request_id })));
+        }
         if (q.startsWith("SELECT order_id,order_no")) return out(state.links.filter((l: any) => l.request_id === p[0]));
         if (q.includes("FROM miban_orders")) return out(state.orders.filter((o: any) => p.includes(o.id)));
         if (q.includes("FROM ai_wallet_asset_entries")) return out(state.entries[p[0]] ? [state.entries[p[0]]] : []);
@@ -87,12 +90,22 @@ function fixture() {
         if (q.includes("FROM miban_product_basics")) return out(mibanLimitedProducts.filter(v => v.key === ITEM.productKey).map(v => ({ product_key: v.key, version: 1, override_json: JSON.stringify({ skus: v.skus.map(s => ({ ...toProductBasicsSku(s), physicalQuota: { mode: "independent_packaging", allocationKey: "QA_SYNTHETIC_ONLY:" + s.id, sourceReference: "QA_SYNTHETIC_ONLY", sourceConfirmed: true, sourceConfirmation: { actorId: "1", confirmedAtMs: 1 }, platformConfirmation: { actorId: "2", confirmedAtMs: 1, reference: "QA_SYNTHETIC_ONLY" } } })) }) })));
         if (q.includes("FROM miban_limited_sku_state")) return out(mibanLimitedProducts.flatMap(v => v.skus.map(s => ({ product_key: v.key, sku_id: s.id, is_active: 1, stock_qty: 100 }))));
         if (q.startsWith("CREATE TABLE")) return out({ affectedRows: 0 });
-        if (q.startsWith("INSERT INTO miban_d03_payment_attempts")) { const [request_id, user_id, kind, input_hash] = p; state.attempts[request_id] = { request_id, user_id, kind, input_hash, state: "pending" }; return out({ affectedRows: 1 }); }
+        if (q.startsWith("INSERT INTO miban_d03_payment_attempts")) { const [request_id, user_id, kind, input_hash, updated_at_ms] = p; state.attempts[request_id] = { request_id, user_id, kind, input_hash, state: "pending", updated_at_ms }; return out({ affectedRows: 1 }); }
         if (q.startsWith("INSERT INTO miban_d03_payment_requests")) { business = true; const [request_id, user_id, kind, input_hash] = p; state.requests[request_id] = { request_id, user_id, kind, input_hash, response_json: null }; return out({ affectedRows: 1 }); }
         if (q === "QAS02_SYNTHETIC_DEBIT") { business = true; state.debits++; return out({ affectedRows: 1 }); }
         if (q.startsWith("INSERT INTO miban_d03_payment_orders")) { state.links.push({ request_id: p[0], order_id: p[1], order_no: p[2] }); return out({ affectedRows: 1 }); }
         if (q.startsWith("UPDATE miban_d03_payment_requests")) { Object.assign(state.requests[p[2]], { response_hash: p[0], response_json: p[1] }); return out({ affectedRows: 1 }); }
-        if (q.startsWith("UPDATE miban_d03_payment_attempts")) { const a = state.attempts[p[1]]; if (!a) return out({ affectedRows: 0 }); a.state = q.includes("SET state='rolled_back'") ? "rolled_back" : "pending"; return out({ affectedRows: 1 }); }
+        if (q.includes("SET state='resolved'")) {
+          const [now, user_id, current_request_id, cutoff] = p;
+          let changed = 0;
+          for (const a of Object.values(state.attempts) as any[]) {
+            if (a.request_id !== current_request_id && a.user_id === user_id && a.state === "rolled_back" && Number(a.updated_at_ms) < Number(cutoff) && !state.requests[a.request_id]?.response_json) {
+              a.state = "resolved"; a.updated_at_ms = now; changed++;
+            }
+          }
+          return out({ affectedRows: changed });
+        }
+        if (q.startsWith("UPDATE miban_d03_payment_attempts")) { const a = state.attempts[p[1]]; if (!a) return out({ affectedRows: 0 }); a.state = q.includes("SET state='rolled_back'") ? "rolled_back" : "pending"; a.updated_at_ms = p[0]; return out({ affectedRows: 1 }); }
         throw new Error("QAS02_UNHANDLED_SQL:" + q);
       },
     };

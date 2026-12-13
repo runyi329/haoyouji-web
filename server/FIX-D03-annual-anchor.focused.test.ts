@@ -72,16 +72,20 @@ function fixture(ids: string[], asset: Coin = "CNY") {
         if (sql.includes("FROM users")) return out([{ id: 7, role: "user", balance: "100000", cny_balance: "100000" }]);
         if (sql.startsWith("SELECT * FROM miban_d03_payment_requests")) return out(state.requests[values[0]] ? [state.requests[values[0]]] : []);
         if (sql.startsWith("SELECT * FROM miban_d03_payment_attempts")) return out(state.attempts[values[0]] ? [state.attempts[values[0]]] : []);
-        if (sql.startsWith("SELECT a.request_id")) return out(Object.entries(state.attempts).filter(([key, a]) => key !== values[1] && a.user_id === values[0] && ["pending", "rolled_back"].includes(a.state) && !state.requests[key]?.response_json).map(([request_id]) => ({ request_id })));
+        if (sql.startsWith("SELECT request_id,state,updated_at_ms FROM miban_d03_payment_attempts")) return out(state.attempts[values[0]] ? [state.attempts[values[0]]] : []);
+        if (sql.startsWith("SELECT a.request_id")) {
+          const cutoff = Number(values[2] ?? 0);
+          return out(Object.entries(state.attempts).filter(([key, a]) => key !== values[1] && a.user_id === values[0] && (a.state === "pending" || a.state === "rolled_back" && Number(a.updated_at_ms) >= cutoff) && !state.requests[key]?.response_json).map(([request_id]) => ({ request_id })));
+        }
         if (sql.startsWith("SELECT order_id,order_no FROM miban_d03_payment_orders")) return out(state.links.filter(l => l.request_id === values[0]));
         if (sql.includes("FROM miban_orders")) return out(state.orders.filter(o => values.includes(o.id)).sort((a, b) => lex(a.id, b.id)));
         if (sql.includes("FROM miban_order_wallet_payments")) return out(paymentSelect(sql, values, state.payments));
         if (sql.includes("FROM af_manual_balances") || sql.includes("FROM ai_wallet_asset_entries")) return out(state.entries[values[0]] ? [state.entries[values[0]]] : []);
         if (!snapshot) throw new Error("write outside transaction:" + sql);
         if (sql.startsWith("INSERT INTO miban_d03_payment_attempts")) {
-          const [request_id, user_id, kind, input_hash] = values;
+          const [request_id, user_id, kind, input_hash, updated_at_ms] = values;
           if (state.attempts[request_id]) throw Object.assign(new Error("duplicate"), { code: "ER_DUP_ENTRY" });
-          state.attempts[request_id] = { request_id, user_id, kind, input_hash, state: "pending" }; return out({ affectedRows: 1 });
+          state.attempts[request_id] = { request_id, user_id, kind, input_hash, state: "pending", updated_at_ms }; return out({ affectedRows: 1 });
         }
         if (sql.startsWith("INSERT INTO miban_d03_payment_requests")) {
           const [request_id, user_id, kind, input_hash] = values;
@@ -94,10 +98,20 @@ function fixture(ids: string[], asset: Coin = "CNY") {
           if (!r || r.user_id !== user_id || r.input_hash !== input_hash || r.response_json !== null) return out({ affectedRows: 0 });
           Object.assign(r, { response_hash, response_json }); return out({ affectedRows: 1 });
         }
+        if (sql.includes("SET state='resolved'")) {
+          const [now, user_id, current_request_id, cutoff] = values;
+          let changed = 0;
+          for (const [rid, a] of Object.entries(state.attempts) as Array<[string, any]>) {
+            if (rid !== current_request_id && a.user_id === user_id && a.state === "rolled_back" && Number(a.updated_at_ms) < Number(cutoff) && !state.requests[rid]?.response_json) {
+              a.state = "resolved"; a.updated_at_ms = now; changed++;
+            }
+          }
+          return out({ affectedRows: changed });
+        }
         if (sql.startsWith("UPDATE miban_d03_payment_attempts SET state='rolled_back'")) {
           const r = state.attempts[values[1]];
           if (!r || r.user_id !== values[2] || r.input_hash !== values[3] || r.state !== "pending") return out({ affectedRows: 0 });
-          r.state = "rolled_back"; return out({ affectedRows: 1 });
+          r.state = "rolled_back"; r.updated_at_ms = values[0]; return out({ affectedRows: 1 });
         }
         if (sql === "D03_ANCHOR_SYNTHETIC_DEBIT") { state.debits++; return out({ affectedRows: 1 }); }
         throw new Error("D03_ANCHOR_UNMODELLED_SQL:" + sql);

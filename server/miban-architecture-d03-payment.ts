@@ -16,6 +16,8 @@ type Identity = { user: { id: number } | null; realUser?: { id: number } | null;
 type PaymentInput = { requestId: string; d03RetryToken?: string; [key: string]: unknown };
 export type D03Result = { requestId: string; status: "confirmed"; kind: D03PaymentKind; inputHash: string; receipt: any; observedAtMs: number } | { requestId: string; status: "unconfirmed"; retryAllowed: false; canDismiss: boolean; observedAtMs: number; message: string };
 const pendingMessage = "付款结果尚未确认；缺记录不代表失败。请保留原请求号查询，勿换号再次付款";
+/** 已证明回滚的请求可凭原令牌重试15分钟；超过窗口后它不可能成为付款，不能再阻挡下一次购买。 */
+export const D03_ROLLED_BACK_RELEASE_MS = 16 * 60 * 1000;
 const fail = (message: string): never => { throw new TRPCError({ code: "PRECONDITION_FAILED", message }); };
 const parse = (v: any) => typeof v === "string" ? JSON.parse(v) : v;
 export function d03Canonical(value: unknown): string {
@@ -41,6 +43,22 @@ async function rows(db: Executor, sql: string, p: any[] = []): Promise<any[]> {
   const [r] = await db.execute(sql, p);
   if (!Array.isArray(r)) fail("请求记录读取异常，待核对");
   return r;
+}
+function rolledBackCutoff(nowMs = Date.now()): number {
+  return nowMs - D03_ROLLED_BACK_RELEASE_MS;
+}
+/** Only called inside the admission write transaction, after DDL preparation.
+ * A rolled_back row was written only after pre-COMMIT rollback and release were both proven.
+ * It has no request receipt and can never become a payment; retire it after the retry window. */
+async function releaseStaleRolledBackAttempts(db: Executor, userId: number, currentRequestId: string, nowMs: number): Promise<void> {
+  await db.execute(
+    `UPDATE miban_d03_payment_attempts
+     SET state='resolved', updated_at_ms=?
+     WHERE user_id=? AND request_id<>? AND state='rolled_back' AND updated_at_ms<?
+       AND NOT EXISTS (SELECT 1 FROM miban_d03_payment_requests r
+         WHERE r.request_id=miban_d03_payment_attempts.request_id AND r.user_id=miban_d03_payment_attempts.user_id AND r.response_json IS NOT NULL)`,
+    [nowMs, userId, currentRequestId, rolledBackCutoff(nowMs)]
+  );
 }
 async function connection(): Promise<Connection> {
   if (process.env.NETWORK_FAIL_CLOSED === "1") fail("D03数据库访问已关闭，未执行操作");
@@ -138,8 +156,12 @@ export async function readMibanD03PaymentResult(ctx: Identity, raw: { requestId:
     let canDismiss = false;
     if (!prior) {
       try {
-        const attempts = await rows(db, "SELECT request_id FROM miban_d03_payment_attempts WHERE request_id=? LIMIT 1", [requestId]);
-        canDismiss = attempts.length === 0;
+        const attempts = await rows(db, "SELECT request_id,state,updated_at_ms FROM miban_d03_payment_attempts WHERE request_id=? LIMIT 1", [requestId]);
+        const attempt = attempts[0];
+        canDismiss = attempts.length === 0 || !!attempt && (
+          attempt.state === "resolved" ||
+          attempt.state === "rolled_back" && Number(attempt.updated_at_ms) < rolledBackCutoff()
+        );
       } catch (error: any) {
         if (error?.code === "ER_NO_SUCH_TABLE") canDismiss = true;
         else throw error;
@@ -211,7 +233,7 @@ export async function runMibanD03Payment(ctx: Identity, input: PaymentInput, kin
         if (a[0].kind !== kind || a[0].input_hash !== inputHash) throw new TRPCError({ code: "CONFLICT", message: "原请求号已绑定其他参数，不可换号重付" });
         if (!input.d03RetryToken || a[0].state !== "rolled_back") fail(pendingMessage);
       }
-      unresolved = await rows(db, "SELECT a.request_id FROM miban_d03_payment_attempts a WHERE a.user_id=? AND a.request_id<>? AND a.state IN ('pending','rolled_back') AND NOT EXISTS (SELECT 1 FROM miban_d03_payment_requests r WHERE r.request_id=a.request_id AND r.user_id=a.user_id AND r.response_json IS NOT NULL) FOR SHARE", [userId, input.requestId]);
+      unresolved = await rows(db, "SELECT a.request_id FROM miban_d03_payment_attempts a WHERE a.user_id=? AND a.request_id<>? AND (a.state='pending' OR (a.state='rolled_back' AND a.updated_at_ms>=?)) AND NOT EXISTS (SELECT 1 FROM miban_d03_payment_requests r WHERE r.request_id=a.request_id AND r.user_id=a.user_id AND r.response_json IS NOT NULL) FOR SHARE", [userId, input.requestId, rolledBackCutoff()]);
     } catch (error: any) {
       // 首次付款时三张 D03 表尚未创建；准入阶段会在独立连接上幂等建表。
       if (error?.code !== "ER_NO_SUCH_TABLE") throw error;
@@ -233,7 +255,9 @@ export async function runMibanD03Payment(ctx: Identity, input: PaymentInput, kin
     const lockedOwner = await rows(db, "SELECT id FROM users WHERE id=? LIMIT 1 FOR UPDATE", [userId]);
     if (lockedOwner.length !== 1) fail("当前本人账户不可用");
     await readCurrentMibanActor(db, { id: userId });
-    const unresolved = await rows(db, "SELECT a.request_id FROM miban_d03_payment_attempts a WHERE a.user_id=? AND a.request_id<>? AND a.state IN ('pending','rolled_back') AND NOT EXISTS (SELECT 1 FROM miban_d03_payment_requests r WHERE r.request_id=a.request_id AND r.user_id=a.user_id AND r.response_json IS NOT NULL) FOR UPDATE", [userId, input.requestId]);
+    const nowMs = Date.now();
+    await releaseStaleRolledBackAttempts(db, userId, input.requestId, nowMs);
+    const unresolved = await rows(db, "SELECT a.request_id FROM miban_d03_payment_attempts a WHERE a.user_id=? AND a.request_id<>? AND (a.state='pending' OR (a.state='rolled_back' AND a.updated_at_ms>=?)) AND NOT EXISTS (SELECT 1 FROM miban_d03_payment_requests r WHERE r.request_id=a.request_id AND r.user_id=a.user_id AND r.response_json IS NOT NULL) FOR UPDATE", [userId, input.requestId, rolledBackCutoff(nowMs)]);
     if (unresolved.length) fail(pendingMessage);
     const a = await rows(db, "SELECT * FROM miban_d03_payment_attempts WHERE request_id=? FOR UPDATE", [input.requestId]);
     if (a.length) {
