@@ -6,8 +6,8 @@ import {
   Images,
   LogOut,
   MapPin,
+  PencilLine,
   ShieldCheck,
-  UserRound,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { clearToken } from "@/lib/tokenStorage";
 import { BottomNav, Button, Loading, PageShell, TopBar } from "./WangkaUi";
 import { WK, WK_BRAND, WK_BRAND_LOGO, wkPath } from "./wangka-theme";
 import { useWangkaPreviewMode } from "./wangka-preview";
+import { WangkaAvatarUploader } from "./WangkaAvatarUploader";
 
 function maskedPhone(phone: string) {
   if (!phone) return "未绑定手机号";
@@ -26,6 +27,7 @@ function maskedPhone(phone: string) {
 export function WangkaMePage() {
   const [, navigate] = useLocation();
   const context = trpc.wangka.myContext.useQuery(undefined, { retry: 1 });
+  const me = trpc.auth.me.useQuery(undefined, { retry: 1, staleTime: 0 });
   const cnyBalance = trpc.recharge.getCnyBalance.useQuery(undefined, { retry: 1 });
   const usdtBalance = trpc.recharge.getUsdtBalanceSummary.useQuery(undefined, { retry: 1 });
   const multiAssetBalances = trpc.recharge.getMultiAssetBalances.useQuery(undefined, { retry: 1, staleTime: 60_000 });
@@ -62,6 +64,9 @@ export function WangkaMePage() {
 
   const data = context.data;
   const isAdmin = Boolean(data?.member.isAdmin);
+  const displayAvatar = me.data?.avatar || data?.user.avatar || "";
+  const displayName = me.data?.name || data?.user.name || "旺咔会员";
+  const displayPhone = me.data?.phone || data?.user.phone || "";
   const cnyAmount = Number(cnyBalance.data || 0);
   const usdtAmount = Number(usdtBalance.data?.total || 0);
   const cryptoAssets = multiAssetBalances.data ?? [];
@@ -99,23 +104,22 @@ export function WangkaMePage() {
           <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/10" />
           <div className="pointer-events-none absolute -bottom-14 left-10 h-32 w-32 rounded-full bg-white/5" />
           <div className="relative flex items-center gap-3">
-            {data?.user.avatar ? (
-              <img src={data.user.avatar} alt={data.user.name} className="h-14 w-14 shrink-0 rounded-full border-2 border-white/70 object-cover" />
-            ) : (
-              <div className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-white/50 bg-white/15">
-                <UserRound size={26} />
-              </div>
-            )}
+            <WangkaAvatarUploader
+              avatarUrl={displayAvatar}
+              name={displayName}
+              size={56}
+              className="border-2 border-white/70"
+            />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="truncate text-[17px] font-bold">{data?.user.name || "旺咔会员"}</span>
+                <span className="truncate text-[17px] font-bold">{displayName}</span>
                 {isAdmin ? (
                   <span className="inline-flex items-center gap-0.5 rounded-full bg-white/20 px-1.5 py-0.5 text-[9px] font-semibold max-[360px]:hidden">
                     <ShieldCheck size={10} /> 管理员
                   </span>
                 ) : null}
               </div>
-              <div className="mt-1 text-[11px] tracking-wide text-white/70">{maskedPhone(data?.user.phone || "")}</div>
+              <div className="mt-1 text-[11px] tracking-wide text-white/70">{maskedPhone(displayPhone)}</div>
             </div>
           </div>
           <div className="relative mt-4 grid grid-cols-2 divide-x divide-white/15 border-t border-white/15 pt-3.5">
@@ -136,6 +140,12 @@ export function WangkaMePage() {
         </section>
 
         <section className="mt-3 overflow-hidden rounded-[22px]" style={{ background: WK.paper }}>
+          <MenuRow
+            icon={<PencilLine size={17} />}
+            label="编辑个人信息"
+            hint={displayPhone ? `已绑定 ${maskedPhone(displayPhone)} · 头像、昵称与手机号` : "绑定手机号、头像和昵称"}
+            onClick={() => navigate(wkPath("/me/edit"))}
+          />
           <MenuRow
             icon={<Wallet size={17} />}
             label="旺卡账本"

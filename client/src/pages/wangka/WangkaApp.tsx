@@ -11,6 +11,7 @@ import { WangkaPetsPage, WangkaPetDetailPage, WangkaPetEditorPage, WangkaPetProf
 import { WangkaLedgerPage } from "./WangkaLedger";
 import { WangkaLedgerAddPage } from "./WangkaLedgerAdd";
 import { WangkaMePage } from "./WangkaMe";
+import { WangkaProfileEditPage } from "./WangkaProfileEdit";
 import { WangkaHomeAlbumPage } from "./WangkaHomeAlbum";
 import { WangkaAdminPage, WangkaAgentCommissionPage, WangkaAgentProductsPage } from "./WangkaAdmin";
 import { WangkaBarcodeAdminPage } from "./WangkaBarcodeAdmin";
@@ -92,6 +93,7 @@ export default function WangkaApp() {
   if (segments[0] === "ledger" && segments[1] === "new") return <WangkaLedgerAddPage />;
   if (segments[0] === "ledger") return <WangkaLedgerPage />;
   if (segments[0] === "addresses") return <WangkaAddressesPage />;
+  if (segments[0] === "me" && segments[1] === "edit") return <WangkaProfileEditPage />;
   if (segments[0] === "me") return <WangkaMePage />;
   if (segments[0] === "wallet") return (
     <Suspense fallback={<div className="grid min-h-screen place-items-center text-[12px]" style={{ background: WK.canvas, color: WK.muted }}>正在读取本人钱包…</div>}>
