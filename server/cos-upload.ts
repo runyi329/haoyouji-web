@@ -1,5 +1,7 @@
 import COS from 'cos-nodejs-sdk-v5';
 import crypto from 'crypto';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import sharp from 'sharp';
 
 const COS_SECRET_ID = process.env.COS_SECRET_ID!;
@@ -229,6 +231,39 @@ export async function uploadFileToCOS(
     return url;
   } catch (error) {
     console.error('[COS] 文件上传失败:', error);
+    throw new Error(`文件上传失败: ${error instanceof Error ? error.message : '未知错误'}`);
+  }
+}
+
+/**
+ * 大文件回退通道：直接从磁盘流式上传，避免把整个视频读进内存。
+ */
+export async function uploadFileToCOSFromPath(
+  filePath: string,
+  folder: string,
+  filename: string,
+  contentType: string
+): Promise<string> {
+  try {
+    const { size } = await stat(filePath);
+    const timestamp = Date.now();
+    const key = `${folder}/${timestamp}-${filename}`;
+    await cos.putObject({
+      Bucket: BUCKET,
+      Region: REGION,
+      Key: key,
+      Body: createReadStream(filePath),
+      ContentLength: size,
+      ...(folder === 'assets/miban'
+        ? { CacheControl: 'public, max-age=31536000, immutable' }
+        : {}),
+      ContentType: contentType,
+    });
+    const url = `https://${BUCKET}.cos.${REGION}.myqcloud.com/${key}`;
+    console.log('[COS] 文件流上传成功:', url);
+    return url;
+  } catch (error) {
+    console.error('[COS] 文件流上传失败:', error);
     throw new Error(`文件上传失败: ${error instanceof Error ? error.message : '未知错误'}`);
   }
 }

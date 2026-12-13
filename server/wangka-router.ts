@@ -267,6 +267,7 @@ async function ensureWangkaSchema(): Promise<void> {
         vaccine_date DATE NULL,
         deworm_date DATE NULL,
         avatar_url VARCHAR(1024) NULL,
+        cover_url VARCHAR(1024) NULL,
         photos_json JSON NULL,
         notes VARCHAR(1000) NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -300,6 +301,7 @@ async function ensureWangkaSchema(): Promise<void> {
         await ensurePetColumn("coat_color", "coat_color VARCHAR(60) NULL AFTER weight_range");
         await ensurePetColumn("personality", "personality VARCHAR(500) NULL AFTER coat_color");
         await ensurePetColumn("medical_history", "medical_history VARCHAR(1000) NULL AFTER offspring_count");
+        await ensurePetColumn("cover_url", "cover_url VARCHAR(1024) NULL AFTER avatar_url");
       }
       await conn.execute(`CREATE TABLE IF NOT EXISTS wangka_pet_moments (
         id INT NOT NULL AUTO_INCREMENT,
@@ -309,6 +311,7 @@ async function ensureWangkaSchema(): Promise<void> {
         photos_json JSON NULL,
         video_url VARCHAR(1024) NULL,
         video_duration_seconds INT NULL,
+        videos_json JSON NULL,
         happened_at DATE NULL,
         location VARCHAR(120) NULL,
         pet_ids_json JSON NULL,
@@ -316,6 +319,7 @@ async function ensureWangkaSchema(): Promise<void> {
         recognition_status VARCHAR(16) NOT NULL DEFAULT 'done',
         recognition_error VARCHAR(255) NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        deleted_at DATETIME NULL,
         PRIMARY KEY (id),
         KEY idx_wangka_pet_moments (pet_id, happened_at, id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
@@ -347,10 +351,12 @@ async function ensureWangkaSchema(): Promise<void> {
         await ensureMomentColumn("location", "location VARCHAR(120) NULL AFTER happened_at");
         await ensureMomentColumn("video_url", "video_url VARCHAR(1024) NULL AFTER photos_json");
         await ensureMomentColumn("video_duration_seconds", "video_duration_seconds INT NULL AFTER video_url");
+        await ensureMomentColumn("videos_json", "videos_json JSON NULL AFTER video_duration_seconds");
         await ensureMomentColumn("pet_ids_json", "pet_ids_json JSON NULL AFTER location");
         await ensureMomentColumn("photo_pet_tags_json", "photo_pet_tags_json JSON NULL AFTER pet_ids_json");
         await ensureMomentColumn("recognition_status", "recognition_status VARCHAR(16) NOT NULL DEFAULT 'done' AFTER photo_pet_tags_json");
         await ensureMomentColumn("recognition_error", "recognition_error VARCHAR(255) NULL AFTER recognition_status");
+        await ensureMomentColumn("deleted_at", "deleted_at DATETIME NULL AFTER created_at");
         // 自动识别已停用：历史队列里的待处理记录统一收口，避免前端继续轮询。
         await conn.execute(
           `UPDATE wangka_pet_moments
@@ -1569,6 +1575,7 @@ export const wangkaRouter = router({
           vaccineDate: dateOnly(row.vaccine_date),
           dewormDate: dateOnly(row.deworm_date),
           avatarUrl: row.avatar_url || "",
+          coverUrl: row.cover_url || "",
           photos: parsePhotos(row.photos_json),
           notes: row.notes || "",
           createdAt: row.created_at,
@@ -1647,6 +1654,7 @@ export const wangkaRouter = router({
           vaccineDate: z.string().trim().max(10).optional().default(""),
           dewormDate: z.string().trim().max(10).optional().default(""),
           avatarUrl: z.string().trim().max(1024).optional().default(""),
+          coverUrl: z.string().trim().max(1024).optional().default(""),
           photos: z.array(z.string().trim().max(1024)).max(6).default([]),
           notes: z.string().trim().max(1000).optional().default(""),
         })
@@ -1665,7 +1673,7 @@ export const wangkaRouter = router({
             await conn.execute(
               `UPDATE wangka_pets SET name=?, species=?, breed=?, gender=?, birthday=?, weight_kg=?,
                  weight_range=?, coat_color=?, personality=?, birthplace=?, sterilized=?, sterilized_date=?, had_offspring=?, offspring_date=?, offspring_years=?, offspring_count=?,
-                 medical_history=?, vaccine_date=?, deworm_date=?, avatar_url=?, photos_json=?, notes=?
+                 medical_history=?, vaccine_date=?, deworm_date=?, avatar_url=?, cover_url=?, photos_json=?, notes=?
                WHERE id=?`,
               [
                 displayName,
@@ -1688,6 +1696,7 @@ export const wangkaRouter = router({
                 dateOrNull(input.vaccineDate),
                 dateOrNull(input.dewormDate),
                 input.avatarUrl || null,
+                input.coverUrl || null,
                 JSON.stringify(input.photos || []),
                 input.notes || null,
                 input.id,
@@ -1698,8 +1707,8 @@ export const wangkaRouter = router({
           const [result] = await conn.execute(
             `INSERT INTO wangka_pets
                (user_id, name, species, breed, gender, birthday, birthplace, weight_kg, weight_range, coat_color, personality, sterilized, sterilized_date,
-                had_offspring, offspring_date, offspring_years, offspring_count, medical_history, vaccine_date, deworm_date, avatar_url, photos_json, notes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                had_offspring, offspring_date, offspring_years, offspring_count, medical_history, vaccine_date, deworm_date, avatar_url, cover_url, photos_json, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               userId,
               displayName,
@@ -1722,6 +1731,7 @@ export const wangkaRouter = router({
               dateOrNull(input.vaccineDate),
               dateOrNull(input.dewormDate),
               input.avatarUrl || null,
+              input.coverUrl || null,
               JSON.stringify(input.photos || []),
               input.notes || null,
             ]
@@ -1737,14 +1747,15 @@ export const wangkaRouter = router({
     remove: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
       const userId = actorId(ctx);
       const result = await withWangkaTx(async (conn) => {
-        const [rows] = await conn.execute(`SELECT user_id, avatar_url, photos_json FROM wangka_pets WHERE id=? LIMIT 1`, [input.id]);
+        const [rows] = await conn.execute(`SELECT user_id, avatar_url, cover_url, photos_json FROM wangka_pets WHERE id=? LIMIT 1`, [input.id]);
         const row = (rows as any[])[0];
         if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "档案不存在" });
         if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权删除该档案" });
         const photos = new Set<string>(parsePhotos(row.photos_json));
         if (row.avatar_url) photos.add(String(row.avatar_url));
+        if (row.cover_url) photos.add(String(row.cover_url));
         const [momentRows] = await conn.execute(
-          `SELECT id, pet_id, photos_json, video_url, pet_ids_json, photo_pet_tags_json
+          `SELECT id, pet_id, photos_json, video_url, video_duration_seconds, videos_json, pet_ids_json, photo_pet_tags_json
            FROM wangka_pet_moments WHERE user_id=?`,
           [userId]
         );
@@ -1755,7 +1766,9 @@ export const wangkaRouter = router({
           if (!remaining.length) {
             // 只属于这只宠物的记录随档案一起删除；共享记录只摘掉这只宠物。
             for (const photo of parsePhotos(moment.photos_json)) photos.add(photo);
-            if (moment.video_url) photos.add(String(moment.video_url));
+            for (const video of parseMomentVideos(moment.videos_json, moment.video_url, moment.video_duration_seconds)) {
+              photos.add(video.url);
+            }
             await conn.execute(`DELETE FROM wangka_pet_moments WHERE id=?`, [toInt(moment.id)]);
             continue;
           }
@@ -1811,9 +1824,9 @@ export const wangkaRouter = router({
           );
           const [rows] = await conn.execute(
             `SELECT id, pet_id, content, photos_json, video_url, video_duration_seconds, happened_at, location, created_at,
-                    pet_ids_json, photo_pet_tags_json, recognition_status, recognition_error
+                    videos_json, pet_ids_json, photo_pet_tags_json, recognition_status, recognition_error
              FROM wangka_pet_moments
-             WHERE user_id=?
+             WHERE user_id=? AND deleted_at IS NULL
              ORDER BY happened_at DESC, id DESC LIMIT 300`,
             [userId]
           );
@@ -1831,6 +1844,7 @@ export const wangkaRouter = router({
               photos: parsePhotos(row.photos_json),
               videoUrl: row.video_url || "",
               videoDurationSeconds: row.video_duration_seconds == null ? 0 : Number(row.video_duration_seconds),
+              videos: parseMomentVideos(row.videos_json, row.video_url, row.video_duration_seconds),
               photoPetTags: parsePhotoPetTags(row.photo_pet_tags_json),
               happenedAt: dateOnly(row.happened_at),
               location: row.location || "",
@@ -1853,7 +1867,7 @@ export const wangkaRouter = router({
             if (!pet) throw new TRPCError({ code: "NOT_FOUND", message: "档案不存在" });
             if (toInt(pet.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权查看该档案" });
             const [rows] = await conn.execute(
-              `SELECT * FROM wangka_pet_moments WHERE user_id=? ORDER BY happened_at DESC, id DESC LIMIT 200`,
+              `SELECT * FROM wangka_pet_moments WHERE user_id=? AND deleted_at IS NULL ORDER BY happened_at DESC, id DESC LIMIT 200`,
               [userId]
             );
             return (rows as any[])
@@ -1871,6 +1885,7 @@ export const wangkaRouter = router({
                 photos: parsePhotos(row.photos_json),
                 videoUrl: row.video_url || "",
                 videoDurationSeconds: row.video_duration_seconds == null ? 0 : Number(row.video_duration_seconds),
+                videos: parseMomentVideos(row.videos_json, row.video_url, row.video_duration_seconds),
                 photoPetTags: parsePhotoPetTags(row.photo_pet_tags_json),
                 happenedAt: dateOnly(row.happened_at),
                 location: row.location || "",
@@ -1886,32 +1901,55 @@ export const wangkaRouter = router({
           z.object({
             petId: z.number().int().positive().optional(),
             petIds: z.array(z.number().int().positive()).max(8).optional().default([]),
+            videoPetIds: z.array(z.number().int().positive()).max(8).optional(),
             photoPetIds: z.array(z.array(z.number().int().positive()).max(8)).max(9).optional(),
             content: z.string().trim().max(1000).optional().default(""),
             photos: z.array(z.string().trim().max(1024)).max(9).default([]),
             videoUrl: z.string().trim().max(1024).optional().default(""),
             videoDurationSeconds: z.number().int().min(0).max(300).optional().default(0),
+            videos: z.array(z.object({
+              url: z.string().trim().min(1).max(1024),
+              durationSeconds: z.number().int().min(0).max(300).optional().default(0),
+              startSeconds: z.number().int().min(0).max(86400).optional().default(0),
+            })).max(1).optional().default([]),
             happenedAt: z.string().trim().max(10).optional().default(""),
             location: z.string().trim().max(120).optional().default(""),
           })
         )
         .mutation(async ({ ctx, input }) => {
           const userId = actorId(ctx);
-          if (!input.content && input.photos.length === 0 && !input.videoUrl) {
+          const inputVideos = input.videos.length
+            ? input.videos
+            : input.videoUrl
+              ? [{ url: input.videoUrl, durationSeconds: input.videoDurationSeconds || 0, startSeconds: 0 }]
+              : [];
+          if (!input.content && input.photos.length === 0 && inputVideos.length === 0) {
             throw new TRPCError({ code: "BAD_REQUEST", message: "写点什么或放张照片、视频吧" });
           }
-          if (input.videoUrl && !input.videoUrl.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/wangka-pet-moments/")) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "视频地址无效" });
+          for (const video of inputVideos) {
+            if (!video.url.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/wangka-pet-moments/")) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "视频地址无效" });
+            }
           }
           const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+          const explicitVideoPetIds = input.videoPetIds !== undefined
+            ? uniquePetIds(input.videoPetIds)
+            : uniquePetIds(input.petIds || []);
           const requestedIds = uniquePetIds([
             ...(input.petIds || []),
             ...(input.petId ? [input.petId] : []),
+            ...explicitVideoPetIds,
           ]);
           const result = await withWangkaTx(async (conn) => {
             const photos = input.photos || [];
             const photoPetIds = normalizePhotoPetIds(photos.length, input.photoPetIds, requestedIds);
             const taggedIds = uniquePetIds(photoPetIds.flat());
+            if (photos.length && photoPetIds.some((ids) => ids.length === 0)) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "请给每张照片至少标记一只宠物" });
+            }
+            if (inputVideos.length && explicitVideoPetIds.length === 0) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "请给视频至少标记一只宠物" });
+            }
             const allPetIds = uniquePetIds([...requestedIds, ...taggedIds]);
             if (allPetIds.length) {
               const [petRows] = await conn.execute(
@@ -1923,19 +1961,20 @@ export const wangkaRouter = router({
               }
             }
             const manualTags = photos.length ? photoTagsFromIds(photoPetIds) : null;
-            const aggregateIds = taggedIds.length ? taggedIds : requestedIds;
+            const aggregateIds = allPetIds;
             const recognitionStatus = photos.length ? "manual" : "done";
             const [result] = await conn.execute(
               `INSERT INTO wangka_pet_moments
-               (pet_id, user_id, content, photos_json, video_url, video_duration_seconds, happened_at, location, pet_ids_json, photo_pet_tags_json, recognition_status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               (pet_id, user_id, content, photos_json, video_url, video_duration_seconds, videos_json, happened_at, location, pet_ids_json, photo_pet_tags_json, recognition_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
                 aggregateIds[0] ?? null,
                 userId,
                 input.content || null,
                 JSON.stringify(photos),
-                input.videoUrl || null,
-                input.videoUrl ? input.videoDurationSeconds || null : null,
+                inputVideos[0]?.url || null,
+                inputVideos[0] ? inputVideos[0].durationSeconds || null : null,
+                inputVideos.length ? JSON.stringify(inputVideos) : null,
                 dateOrNull(input.happenedAt),
                 input.location || null,
                 JSON.stringify(aggregateIds),
@@ -1952,28 +1991,45 @@ export const wangkaRouter = router({
         .input(
           z.object({
             id: z.number().int().positive(),
+            petIds: z.array(z.number().int().positive()).max(8).optional().default([]),
+            videoPetIds: z.array(z.number().int().positive()).max(8).optional(),
             content: z.string().trim().max(1000).optional().default(""),
             photos: z.array(z.string().trim().max(1024)).max(9).default([]),
             photoPetIds: z.array(z.array(z.number().int().positive()).max(8)).max(9).optional(),
             videoUrl: z.string().trim().max(1024).optional().default(""),
             videoDurationSeconds: z.number().int().min(0).max(300).optional().default(0),
+            videos: z.array(z.object({
+              url: z.string().trim().min(1).max(1024),
+              durationSeconds: z.number().int().min(0).max(300).optional().default(0),
+              startSeconds: z.number().int().min(0).max(86400).optional().default(0),
+            })).max(1).optional().default([]),
             happenedAt: z.string().trim().max(10).optional().default(""),
             location: z.string().trim().max(120).optional().default(""),
           })
         )
         .mutation(async ({ ctx, input }) => {
           const userId = actorId(ctx);
-          if (!input.content && input.photos.length === 0 && !input.videoUrl) {
+          const inputVideos = input.videos.length
+            ? input.videos
+            : input.videoUrl
+              ? [{ url: input.videoUrl, durationSeconds: input.videoDurationSeconds || 0, startSeconds: 0 }]
+              : [];
+          if (!input.content && input.photos.length === 0 && inputVideos.length === 0) {
             throw new TRPCError({ code: "BAD_REQUEST", message: "写点什么或放张照片、视频吧" });
           }
-          if (input.videoUrl && !input.videoUrl.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/wangka-pet-moments/")) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "视频地址无效" });
+          for (const video of inputVideos) {
+            if (!video.url.startsWith("https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/wangka-pet-moments/")) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "视频地址无效" });
+            }
           }
           const dateOrNull = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+          const explicitVideoPetIds = input.videoPetIds !== undefined
+            ? uniquePetIds(input.videoPetIds)
+            : uniquePetIds(input.petIds || []);
           const result = await withWangkaTx(async (conn) => {
             const [rows] = await conn.execute(
-              `SELECT user_id, photos_json, video_url, pet_id, pet_ids_json, photo_pet_tags_json, recognition_status
-               FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              `SELECT user_id, photos_json, video_url, video_duration_seconds, videos_json, pet_id, pet_ids_json, photo_pet_tags_json, recognition_status
+               FROM wangka_pet_moments WHERE id=? AND deleted_at IS NULL LIMIT 1`,
               [input.id]
             );
             const row = (rows as any[])[0];
@@ -1981,7 +2037,7 @@ export const wangkaRouter = router({
             if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权修改该记录" });
 
             const oldPhotos = parsePhotos(row.photos_json);
-            const oldVideo = String(row.video_url || "");
+            const oldVideos = parseMomentVideos(row.videos_json, row.video_url, row.video_duration_seconds);
             const petIds = parsePetIds(row.pet_ids_json, row.pet_id);
             const photosChanged = oldPhotos.length !== input.photos.length
               || oldPhotos.some((photo, index) => photo !== input.photos[index]);
@@ -2002,29 +2058,40 @@ export const wangkaRouter = router({
                 );
             const photoPetTags = photoTagsFromIds(photoPetIds);
             const taggedIds = uniquePetIds(photoPetIds.flat());
-            const nextPetIds = input.photos.length ? taggedIds : (photosChanged ? [] : petIds);
+            if (input.photos.length && photoPetIds.some((ids) => ids.length === 0)) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "请给每张照片至少标记一只宠物" });
+            }
+            if (inputVideos.length && explicitVideoPetIds.length === 0) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "请给视频至少标记一只宠物" });
+            }
+            // 照片标签和视频标签合并；纯视频记录不能因为“照片从有变无”就清空归属。
+            const hasMedia = input.photos.length > 0 || inputVideos.length > 0;
+            const nextPetIds = hasMedia
+              ? uniquePetIds([...explicitVideoPetIds, ...taggedIds])
+              : petIds;
             const recognitionStatus = input.photos.length ? "manual" : "done";
 
-            if (taggedIds.length) {
+            if (nextPetIds.length) {
               const [petRows] = await conn.execute(
-                `SELECT id FROM wangka_pets WHERE user_id=? AND id IN (${taggedIds.map(() => "?").join(",")})`,
-                [userId, ...taggedIds]
+                `SELECT id FROM wangka_pets WHERE user_id=? AND id IN (${nextPetIds.map(() => "?").join(",")})`,
+                [userId, ...nextPetIds]
               );
-              if ((petRows as any[]).length !== taggedIds.length) {
+              if ((petRows as any[]).length !== nextPetIds.length) {
                 throw new TRPCError({ code: "FORBIDDEN", message: "宠物档案不属于当前用户" });
               }
             }
 
             await conn.execute(
               `UPDATE wangka_pet_moments
-               SET content=?, photos_json=?, video_url=?, video_duration_seconds=?, happened_at=?, location=?,
+               SET content=?, photos_json=?, video_url=?, video_duration_seconds=?, videos_json=?, happened_at=?, location=?,
                    pet_id=?, pet_ids_json=?, photo_pet_tags_json=?, recognition_status=?, recognition_error=NULL
                WHERE id=?`,
               [
                 input.content || null,
                 JSON.stringify(input.photos),
-                input.videoUrl || null,
-                input.videoUrl ? input.videoDurationSeconds || null : null,
+                inputVideos[0]?.url || null,
+                inputVideos[0] ? inputVideos[0].durationSeconds || null : null,
+                inputVideos.length ? JSON.stringify(inputVideos) : null,
                 dateOrNull(input.happenedAt),
                 input.location || null,
                 nextPetIds[0] ?? null,
@@ -2037,13 +2104,15 @@ export const wangkaRouter = router({
 
             return {
               removedPhotos: oldPhotos.filter((photo) => !input.photos.includes(photo)),
-              removedVideo: oldVideo && oldVideo !== input.videoUrl ? oldVideo : "",
+              removedVideos: oldVideos
+                .map((video) => video.url)
+                .filter((url) => !inputVideos.some((video) => video.url === url)),
             };
           });
 
           const removed = [
             ...result.removedPhotos,
-            ...(result.removedVideo ? [result.removedVideo] : []),
+            ...result.removedVideos,
           ];
           await Promise.allSettled(removed.map((photo) => deleteImageFromCOS(photo)));
           return { ok: true };
@@ -2061,7 +2130,8 @@ export const wangkaRouter = router({
           const userId = actorId(ctx);
           return withWangkaTx(async (conn) => {
             const [rows] = await conn.execute(
-              `SELECT user_id, photos_json FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              `SELECT user_id, photos_json, video_url, video_duration_seconds, videos_json, pet_id, pet_ids_json, photo_pet_tags_json
+               FROM wangka_pet_moments WHERE id=? AND deleted_at IS NULL LIMIT 1`,
               [input.id]
             );
             const moment = (rows as any[])[0];
@@ -2073,7 +2143,22 @@ export const wangkaRouter = router({
               input.photoPetIds,
               uniquePetIds(input.petIds)
             );
-            const petIds = uniquePetIds(photoPetIds.flat());
+            if (photos.length && photoPetIds.some((ids) => ids.length === 0)) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "请给每张照片至少标记一只宠物" });
+            }
+            const hasVideo = parseMomentVideos(
+              moment.videos_json,
+              moment.video_url,
+              moment.video_duration_seconds
+            ).length > 0;
+            const existingPetIds = parsePetIds(moment.pet_ids_json, moment.pet_id);
+            const oldPhotoTagIds = uniquePetIds(
+              parsePhotoPetTags(moment.photo_pet_tags_json).flatMap((tag) => tag.petIds)
+            );
+            const videoOnlyIds = hasVideo
+              ? existingPetIds.filter((id) => !oldPhotoTagIds.includes(id))
+              : [];
+            const petIds = uniquePetIds([...photoPetIds.flat(), ...videoOnlyIds]);
             if (petIds.length) {
               const [petRows] = await conn.execute(
                 `SELECT id FROM wangka_pets WHERE user_id=? AND id IN (${petIds.map(() => "?").join(",")})`,
@@ -2100,20 +2185,124 @@ export const wangkaRouter = router({
           });
         }),
 
+      deleted: protectedProcedure.query(async ({ ctx }) => {
+        const userId = actorId(ctx);
+        const result = await withWangkaConn(async (conn) => {
+          // 到期记录在用户打开“最近删除”时清理，连同 COS 原图一起删除。
+          const [expiredRows] = await conn.execute(
+            `SELECT id, photos_json, video_url, video_duration_seconds, videos_json
+             FROM wangka_pet_moments
+             WHERE user_id=? AND deleted_at IS NOT NULL
+               AND deleted_at < DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+            [userId]
+          );
+          const expiredMedia = (expiredRows as any[]).flatMap((row) => [
+            ...parsePhotos(row.photos_json),
+            ...parseMomentVideos(row.videos_json, row.video_url, row.video_duration_seconds).map((video) => video.url),
+          ]);
+          if ((expiredRows as any[]).length) {
+            await conn.execute(
+              `DELETE FROM wangka_pet_moments
+               WHERE user_id=? AND deleted_at IS NOT NULL
+                 AND deleted_at < DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+              [userId]
+            );
+          }
+
+          const [petRows] = await conn.execute(
+            `SELECT id, name, avatar_url, species FROM wangka_pets WHERE user_id=? ORDER BY id ASC`,
+            [userId]
+          );
+          const pets = new Map<number, any>(
+            (petRows as any[]).map((pet) => [toInt(pet.id), pet])
+          );
+          const [rows] = await conn.execute(
+            `SELECT id, pet_id, content, photos_json, video_url, video_duration_seconds,
+                    videos_json, happened_at, location, pet_ids_json, photo_pet_tags_json,
+                    recognition_status, recognition_error, created_at, deleted_at
+             FROM wangka_pet_moments
+             WHERE user_id=? AND deleted_at IS NOT NULL
+               AND deleted_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+             ORDER BY deleted_at DESC, id DESC LIMIT 50`,
+            [userId]
+          );
+          const moments = (rows as any[]).map((row) => {
+            const petIds = parsePetIds(row.pet_ids_json, row.pet_id);
+            const firstPet = petIds.length ? pets.get(petIds[0]) : null;
+            return {
+              id: toInt(row.id),
+              petId: petIds[0] || 0,
+              petIds,
+              petName: firstPet?.name || "",
+              petAvatarUrl: firstPet?.avatar_url || "",
+              petSpecies: firstPet?.species || "",
+              content: row.content || "",
+              photos: parsePhotos(row.photos_json),
+              videoUrl: row.video_url || "",
+              videoDurationSeconds: row.video_duration_seconds == null ? 0 : Number(row.video_duration_seconds),
+              videos: parseMomentVideos(row.videos_json, row.video_url, row.video_duration_seconds),
+              photoPetTags: parsePhotoPetTags(row.photo_pet_tags_json),
+              happenedAt: dateOnly(row.happened_at),
+              location: row.location || "",
+              recognitionStatus: row.recognition_status || "done",
+              recognitionError: row.recognition_error || "",
+              createdAt: row.created_at,
+              deletedAt: row.deleted_at ? new Date(row.deleted_at).toISOString() : null,
+            };
+          });
+          return { moments, expiredMedia };
+        });
+        await Promise.allSettled(result.expiredMedia.map((url) => deleteImageFromCOS(url)));
+        return result.moments;
+      }),
+
+      restore: protectedProcedure
+        .input(z.object({ id: z.number().int().positive() }))
+        .mutation(async ({ ctx, input }) => {
+          const userId = actorId(ctx);
+          return withWangkaTx(async (conn) => {
+            const [rows] = await conn.execute(
+              `SELECT user_id, deleted_at FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              [input.id]
+            );
+            const row = (rows as any[])[0];
+            if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
+            if (toInt(row.user_id) !== userId) {
+              throw new TRPCError({ code: "FORBIDDEN", message: "无权恢复该记录" });
+            }
+            if (!row.deleted_at) return { ok: true };
+            const deletedAt = new Date(row.deleted_at).getTime();
+            if (!Number.isFinite(deletedAt) || Date.now() - deletedAt > 24 * 60 * 60 * 1000) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "已超过 24 小时，无法恢复" });
+            }
+            await conn.execute(
+              `UPDATE wangka_pet_moments SET deleted_at=NULL WHERE id=?`,
+              [input.id]
+            );
+            return { ok: true };
+          });
+        }),
+
       remove: protectedProcedure
         .input(z.object({ id: z.number().int().positive() }))
         .mutation(async ({ ctx, input }) => {
           const userId = actorId(ctx);
-          const result = await withWangkaTx(async (conn) => {
-            const [rows] = await conn.execute(`SELECT user_id, photos_json, video_url FROM wangka_pet_moments WHERE id=? LIMIT 1`, [input.id]);
+          return withWangkaTx(async (conn) => {
+            const [rows] = await conn.execute(
+              `SELECT user_id
+               FROM wangka_pet_moments WHERE id=? LIMIT 1`,
+              [input.id]
+            );
             const row = (rows as any[])[0];
             if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "记录不存在" });
             if (toInt(row.user_id) !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "无权删除该记录" });
-            await conn.execute(`DELETE FROM wangka_pet_moments WHERE id=?`, [input.id]);
-            return { photos: [...parsePhotos(row.photos_json), ...(row.video_url ? [String(row.video_url)] : [])] };
+            // 先软删除，保留 24 小时供用户撤销/恢复；COS 原图到期后再清理。
+            await conn.execute(
+              `UPDATE wangka_pet_moments SET deleted_at=NOW() WHERE id=? AND deleted_at IS NULL`,
+              [input.id]
+            );
+            return { ok: true };
           });
-          await Promise.allSettled(result.photos.map((photo) => deleteImageFromCOS(photo)));
-          return { ok: true };
         }),
     }),
 
@@ -3232,4 +3421,31 @@ function parsePhotos(raw: unknown): string[] {
   } catch {
     return [];
   }
+}
+
+type StoredMomentVideo = {
+  url: string;
+  durationSeconds: number;
+  startSeconds: number;
+};
+
+function parseMomentVideos(
+  raw: unknown,
+  fallbackUrl?: unknown,
+  fallbackDuration?: unknown
+): StoredMomentVideo[] {
+  const value = parseJsonValue(raw);
+  const videos = Array.isArray(value)
+    ? value
+        .map((item: any) => ({
+          url: String(item?.url || "").trim(),
+          durationSeconds: Math.max(0, Math.min(300, toInt(item?.durationSeconds))),
+          startSeconds: Math.max(0, Math.min(86400, toInt(item?.startSeconds))),
+        }))
+        .filter((item) => item.url)
+    : [];
+  if (videos.length) return videos.slice(0, 1);
+  const url = String(fallbackUrl || "").trim();
+  if (!url) return [];
+  return [{ url, durationSeconds: Math.max(0, Math.min(300, toInt(fallbackDuration))), startSeconds: 0 }];
 }
