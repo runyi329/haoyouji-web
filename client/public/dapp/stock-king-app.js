@@ -117,7 +117,7 @@
   }
 
   function getReadProvider() {
-    if (!readProvider) readProvider = new deps.ethers.JsonRpcProvider('https://bsc-dataseed.binance.org/');
+    if (!readProvider) readProvider = new deps.ethers.JsonRpcProvider('https://bsc-dataseed1.binance.org/');
     return readProvider;
   }
 
