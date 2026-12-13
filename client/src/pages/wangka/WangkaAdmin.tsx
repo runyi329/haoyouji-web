@@ -153,7 +153,12 @@ export function WangkaAdminPage() {
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: WK.primary }} />
           {TABS.find((item) => item.key === tab)?.desc}
         </div>
-        {tab === "products" ? <ProductsTab isSuperAdmin={Boolean(context.data?.member.isSuperAdmin)} /> : null}
+        {tab === "products" ? (
+          <ProductsTab
+            isSuperAdmin={Boolean(context.data?.member.isSuperAdmin)}
+            canManageAgents={Boolean(context.data?.member.canManageAgents)}
+          />
+        ) : null}
         {tab === "orders" ? <OrdersTab initialOrderId={initialOrderId} /> : null}
         {tab === "inventory" ? <InventoryTab /> : null}
         {tab === "members" ? <MembersTab canManageRoles={Boolean(context.data?.member.isSuperAdmin)} /> : null}
@@ -1211,7 +1216,7 @@ export function WangkaAgentProductsPage() {
   return <AgentAdminPage view="products" onBack={() => navigate(wkPath("/admin?tab=products"))} />;
 }
 
-function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+function ProductsTab({ isSuperAdmin, canManageAgents }: { isSuperAdmin: boolean; canManageAgents: boolean }) {
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const products = trpc.wangka.admin.products.useQuery(undefined, { retry: 1 });
@@ -1256,7 +1261,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     onSuccess: () => { toast.success("审核结果已保存"); utils.wangka.admin.products.invalidate(); },
     onError: (error) => toast.error(error.message || "审核失败"),
   });
-  const agentStores = trpc.wangka.admin.agentStores.useQuery(undefined, { enabled: isSuperAdmin, retry: 1 });
+  const agentStores = trpc.wangka.admin.agentStores.useQuery(undefined, { enabled: canManageAgents, retry: 1 });
   const primaryAgentStore = useMemo(
     () => (agentStores.data || []).find((store: any) => store.storeKey === "miban") || agentStores.data?.[0],
     [agentStores.data]
@@ -1264,7 +1269,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const primaryAgentStoreId = primaryAgentStore?.id ?? 0;
   const agentCommission = trpc.wangka.admin.agentCommission.useQuery(
     { storeId: primaryAgentStoreId || 1 },
-    { enabled: isSuperAdmin, retry: 1 }
+    { enabled: canManageAgents, retry: 1 }
   );
   const agentManualMap = useMemo(
     () => new Map((agentCommission.data?.manual || []).map((item: any) => [String(item.productKey), Number(item.commissionRateBps)])),
@@ -1445,7 +1450,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 </>
               ) : null}
             </div>
-            {isSuperAdmin ? (
+            {canManageAgents ? (
               <div className="relative">
                 <button
                   type="button"
@@ -1499,7 +1504,7 @@ function ProductsTab({ isSuperAdmin }: { isSuperAdmin: boolean }) {
         const statusLabel = isPending ? "待总店确认" : product.master?.status === "on_sale" ? "在售" : "已下架";
         const quickManualBps = agentManualMap.get(String(product.key));
         const quickRateBps = quickManualBps !== undefined ? Number(quickManualBps) : agentDefaultBps;
-        const quickRateText = isSuperAdmin
+        const quickRateText = canManageAgents
           ? (agentCommission.isLoading ? "分佣…" : `分佣 ${commissionPctText(quickRateBps)}%`)
           : "分佣 —";
         return (

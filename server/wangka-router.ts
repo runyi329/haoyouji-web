@@ -602,6 +602,12 @@ async function requireWangkaAdmin(ctx: any): Promise<void> {
   if (!ok) throw new TRPCError({ code: "FORBIDDEN", message: "仅旺咔管理员可操作" });
 }
 
+/** 代理商家与分佣设置：超级管理员或旺咔后台管理员可管理。 */
+async function requireWangkaAgentManager(ctx: any): Promise<void> {
+  if (isSystemSuperAdmin(ctx) || (await isWangkaAdmin(actorId(ctx)))) return;
+  throw new TRPCError({ code: "FORBIDDEN", message: "仅旺咔管理员可管理代理商家" });
+}
+
 // ─── 商品与库存 ───────────────────────────────────────────────────
 async function readCatalog(conn?: DbConn): Promise<LimitedProduct[]> {
   const catalog = await getMibanProductBasicsCatalog(WANGKA_STORE, conn);
@@ -1075,6 +1081,7 @@ export const wangkaRouter = router({
           tier: String(member?.tier || "member"),
           isAdmin: isSystemSuperAdmin(ctx) || String(member?.role || "") === "admin" || (await isWangkaMerchant(userId, conn)),
           isSuperAdmin: isSystemSuperAdmin(ctx),
+          canManageAgents: isSystemSuperAdmin(ctx) || String(member?.role || "") === "admin",
           since: member?.created_at || null,
         },
         petCount: toInt((petRows as any[])[0]?.total),
@@ -2596,7 +2603,7 @@ export const wangkaRouter = router({
       }),
 
     agentStores: wangkaAdminProcedure.query(async ({ ctx }) => {
-      if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+      await requireWangkaAgentManager(ctx);
       return withWangkaConn(async (conn) => {
         const [rows] = await conn.execute(
           `SELECT id, store_key, name AS store_name FROM commerce_stores
@@ -2610,14 +2617,14 @@ export const wangkaRouter = router({
     agentProducts: wangkaAdminProcedure
       .input(z.object({ storeId: z.number().int().positive() }))
       .query(async ({ ctx, input }) => {
-        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+        await requireWangkaAgentManager(ctx);
         return withWangkaConn(async (conn) => listAgentProducts(conn, input.storeId));
       }),
 
     setAgentListing: wangkaAdminProcedure
       .input(z.object({ storeId: z.number().int().positive(), productKey: z.string().min(1).max(80), active: z.boolean() }))
       .mutation(async ({ ctx, input }) => {
-        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理" });
+        await requireWangkaAgentManager(ctx);
         return withWangkaTx(async (conn) =>
           setAgentListing(conn, { id: actorId(ctx), isSuperAdmin: true, canManageWangka: true }, input)
         );
@@ -2626,7 +2633,7 @@ export const wangkaRouter = router({
     agentCommission: wangkaAdminProcedure
       .input(z.object({ storeId: z.number().int().positive() }))
       .query(async ({ ctx, input }) => {
-        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理分佣" });
+        await requireWangkaAgentManager(ctx);
         return listCommerceAgentCommissionSettings(input.storeId);
       }),
 
@@ -2636,7 +2643,7 @@ export const wangkaRouter = router({
         commissionRateBps: z.number().int().min(0).max(10_000),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理分佣" });
+        await requireWangkaAgentManager(ctx);
         return setCommerceAgentCommissionDefaultRateBps({
           agentStoreId: input.storeId,
           commissionRateBps: input.commissionRateBps,
@@ -2655,7 +2662,7 @@ export const wangkaRouter = router({
         path: ["commissionRateBps"],
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理分佣" });
+        await requireWangkaAgentManager(ctx);
         return setCommerceAgentProductCommission({
           agentStoreId: input.storeId,
           productKey: input.productKey,
@@ -2671,7 +2678,7 @@ export const wangkaRouter = router({
         resetManual: z.boolean(),
       }))
       .mutation(async ({ ctx, input }) => {
-        if (!isSystemSuperAdmin(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "仅米伴总店超级管理员可管理代理分佣" });
+        await requireWangkaAgentManager(ctx);
         return batchSetCommerceAgentCommissions({
           agentStoreId: input.storeId,
           commissionRateBps: input.commissionRateBps,
