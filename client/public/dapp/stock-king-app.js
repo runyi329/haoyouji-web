@@ -133,9 +133,9 @@
   }
 
   async function ensureBsc() {
-    if (isBsc()) return;
     if (!deps.ensureBsc) throw new Error('请先在钱包中切换到 BSC 主网');
     await deps.ensureBsc();
+    if (!isBsc()) throw new Error('钱包尚未切换到 BSC，已阻止交易。');
   }
 
   function friendly(error) {
@@ -624,6 +624,7 @@
     var isArb = isArbiterView();
     var role = isArb ? '你是本轮仲裁者' : (isBuyer ? '你是本轮买家' : (isSeller ? '你是本轮卖家' : '当前钱包不是本轮参与方'));
     var total = round.buyerDeposit + round.sellerDeposit;
+    var transactReady = isSignedIn() && isBsc();
 
     var html = '<div class="sk-detail-head"><div><h3>轮次 #' + round.id + '</h3><p class="sk-note">' + role + '</p></div><span class="sk-status ' + info.className + '">' + info.label + '</span></div>';
     html += '<div class="sk-detail-grid">' +
@@ -640,8 +641,11 @@
     if (round.status === 1) {
       if (isParty) {
         var remaining = isBuyer ? round.buyerTarget - round.buyerDeposit : round.sellerTarget - round.sellerDeposit;
-        html += '<div class="sk-action-box"><h4>充值保证金</h4><p>当前钱包是' + (isBuyer ? '买家' : '卖家') + '，还需 ' + amount(remaining) + ' USDT。充值前需要先在钱包确认 USDT 授权。</p>' +
-          '<div class="sk-inline"><input id="sk-deposit-amount" class="sk-input" inputmode="decimal" value="' + amountInput(remaining) + '" /><button id="sk-deposit-btn" class="sk-btn sk-btn-primary" type="button">授权并充值</button></div></div>';
+        var fundingNote = !isSignedIn()
+          ? '当前是只读查看，连接签名钱包后才能充值。'
+          : (!isBsc() ? '当前钱包不在 BSC，充值按钮已禁用。请先在钱包中切换到 BNB Smart Chain。' : '充值前需要先在钱包确认 USDT 授权。');
+        html += '<div class="sk-action-box"><h4>充值保证金</h4><p>当前钱包是' + (isBuyer ? '买家' : '卖家') + '，还需 ' + amount(remaining) + ' USDT。' + fundingNote + '</p>' +
+          '<div class="sk-inline"><input id="sk-deposit-amount" class="sk-input" inputmode="decimal" value="' + amountInput(remaining) + '" /><button id="sk-deposit-btn" class="sk-btn sk-btn-primary" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>授权并充值</button></div></div>';
       } else if (isArb) {
         html += '<div class="sk-action-box"><h4>等待双方充值</h4><p>双方都达到目标后，状态会变成待激活。到期未存够，可以退款。</p></div>';
       } else {
@@ -649,15 +653,15 @@
       }
     } else if (round.status === 2) {
       if (isArb) {
-        html += '<div class="sk-action-box"><h4>激活轮次</h4><p>激活后开始计时。超过激活窗口未激活，任何人可以退款。</p><button id="sk-activate-btn" class="sk-btn sk-btn-primary" type="button">激活开始</button></div>';
+        html += '<div class="sk-action-box"><h4>激活轮次</h4><p>激活后开始计时。超过激活窗口未激活，任何人可以退款。</p><button id="sk-activate-btn" class="sk-btn sk-btn-primary" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>激活开始</button></div>';
       } else {
         html += '<div class="sk-action-box"><h4>等待仲裁者激活</h4><p>双方保证金已存够，激活后这一轮才开始。</p></div>';
       }
     } else if (round.status === 3) {
       var timeoutReady = Math.floor(Date.now() / 1000) >= Number(round.activatedAt) + Number(round.maxDuration);
       html += '<div class="sk-action-box"><h4>进行中</h4><p>仲裁者可以随时结束；到期后任何人可以结束。结束只是停止这一轮，还需要在结算窗口内分配。</p><div class="sk-actions">';
-      if (isArb) html += '<button id="sk-end-btn" class="sk-btn sk-btn-primary" type="button">结束轮次</button>';
-      if (timeoutReady) html += '<button id="sk-end-timeout-btn" class="sk-btn sk-btn-secondary" type="button">到期结束</button>';
+      if (isArb) html += '<button id="sk-end-btn" class="sk-btn sk-btn-primary" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>结束轮次</button>';
+      if (timeoutReady) html += '<button id="sk-end-timeout-btn" class="sk-btn sk-btn-secondary" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>到期结束</button>';
       html += '</div></div>';
     } else if (round.status === 4) {
       var settlementOpen = Math.floor(Date.now() / 1000) <= Number(round.endedAt) + Number(round.settlementWindow);
@@ -665,7 +669,7 @@
         html += '<div class="sk-action-box"><h4>分配资金</h4><p>两边分配合计必须等于资金池 ' + amount(total) + ' USDT。分配后进入双方可提现余额。</p>' +
           '<div class="sk-form-grid"><label>买家分得<input id="sk-buyer-payout" class="sk-input" inputmode="decimal" value="' + amountInput(round.buyerDeposit) + '" /></label><label>卖家分得<input id="sk-seller-payout" class="sk-input" inputmode="decimal" value="' + amountInput(round.sellerDeposit) + '" /></label></div>' +
           '<div class="sk-actions"><button class="sk-btn sk-btn-small" type="button" data-settle-fill="buyer">全给买家</button><button class="sk-btn sk-btn-small" type="button" data-settle-fill="seller">全给卖家</button><button class="sk-btn sk-btn-small" type="button" data-settle-fill="refund">按充值退回</button></div>' +
-          '<button id="sk-settle-btn" class="sk-btn sk-btn-primary" type="button" style="width:100%;margin-top:9px;">确认分配</button></div>';
+          '<button id="sk-settle-btn" class="sk-btn sk-btn-primary" type="button" style="width:100%;margin-top:9px;" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>确认分配</button></div>';
       } else if (!settlementOpen) {
         html += '<div class="sk-action-box"><h4>结算窗口已过</h4><p>仲裁者不能再分配，任何人可以触发退款，保证金直接退回双方钱包。</p></div>';
       } else {
@@ -678,11 +682,11 @@
     }
 
     if (canRefundLocal(round) && round.status !== 5 && round.status !== 6) {
-      html += '<div class="sk-action-box"><h4>退款</h4><p>当前已满足退款条件，任何人都可以触发。保证金直接退回双方钱包，不经过内部余额。</p><button id="sk-refund-btn" class="sk-btn sk-btn-secondary" type="button">退款到双方钱包</button></div>';
+      html += '<div class="sk-action-box"><h4>退款</h4><p>当前已满足退款条件，任何人都可以触发。保证金直接退回双方钱包，不经过内部余额。</p><button id="sk-refund-btn" class="sk-btn sk-btn-secondary" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>退款到双方钱包</button></div>';
     }
 
     if (isArb && round.status !== 5 && round.status !== 6) {
-      html += '<div class="sk-actions"><button id="sk-cancel-btn" class="sk-btn sk-btn-danger" type="button">取消并退款</button></div>';
+      html += '<div class="sk-actions"><button id="sk-cancel-btn" class="sk-btn sk-btn-danger" type="button" data-requires-bsc="true"' + (transactReady ? '' : ' disabled') + '>取消并退款</button></div>';
     }
 
     container.innerHTML = html;
@@ -834,7 +838,9 @@
     } finally {
       busy = false;
       if (button.isConnected) {
-        button.disabled = false;
+        button.disabled = button.getAttribute('data-requires-bsc') === 'true'
+          ? (!isSignedIn() || !isBsc())
+          : false;
         button.textContent = oldText;
       }
     }
@@ -855,11 +861,21 @@
     var balanceEl = $('sk-balance');
     var arbiterPanel = $('sk-arbiter-panel');
     var withdrawButton = $('sk-withdraw');
+    var networkBadge = $('sk-network-status');
+    var networkWarning = $('sk-network-warning');
+    var networkWarningText = $('sk-network-warning-text');
+    var createButton = $('sk-create-submit');
 
     if (!viewing) {
       if (connectBox) connectBox.classList.remove('hidden');
       if (summary) summary.classList.add('hidden');
       if (stateEl) stateEl.textContent = '未连接钱包';
+      if (networkBadge) {
+        networkBadge.textContent = 'BSC 主网';
+        networkBadge.classList.remove('sk-network-wrong');
+      }
+      if (networkWarning) networkWarning.classList.add('hidden');
+      if (createButton) createButton.disabled = true;
       if (connectButton) {
         connectButton.classList.remove('hidden');
         connectButton.disabled = connectingWallet;
@@ -878,11 +894,22 @@
 
     if (connectBox) connectBox.classList.toggle('hidden', signedIn);
     if (summary) summary.classList.remove('hidden');
+    var currentChain = Number(state().chainId);
+    var onBsc = isBsc();
+    if (networkBadge) {
+      networkBadge.textContent = onBsc ? 'BSC 主网' : '钱包：' + walletChainLabel(currentChain) + ' · 不可用';
+      networkBadge.classList.toggle('sk-network-wrong', !onBsc);
+    }
+    if (networkWarning) networkWarning.classList.toggle('hidden', !signedIn || onBsc);
+    if (networkWarningText && !onBsc) {
+      networkWarningText.textContent = '当前钱包在 ' + walletChainLabel(currentChain) + '。请先在钱包中切换到 BNB Smart Chain（BSC），DApp 才会允许发起交易。';
+    }
+    if (createButton) createButton.disabled = !signedIn || !onBsc;
     if (stateEl) {
       var myProfile = profileFor(viewing);
       var identity = (myProfile && myProfile.name ? myProfile.name + ' · ' : '') + short(viewing);
       stateEl.textContent = signedIn
-        ? '已连接 ' + identity + (isBsc() ? ' · BSC 主网' : ' · 请切换到 BSC')
+        ? '已连接 ' + identity + (onBsc ? ' · BSC 主网' : ' · 当前 ' + walletChainLabel(currentChain) + '，请切换 BSC')
         : '只读查看 ' + identity + ' · 未连接签名钱包';
     }
     if (connectButton) {
@@ -894,7 +921,7 @@
     if (connectNote) connectNote.textContent = signedIn
       ? '连接钱包后查看角色、保证金和可提现余额。'
       : '上方身份绑定已生效；连接签名钱包后才能充值、提现和结算。';
-    if (switchButton) switchButton.classList.toggle('hidden', !signedIn || isBsc());
+    if (switchButton) switchButton.classList.toggle('hidden', !signedIn || onBsc);
     if (roleEl) roleEl.textContent = myRoles().join(' / ');
     if (depositEl) depositEl.textContent = amount(lockedDeposit()) + ' USDT';
     if (arbiterPanel) arbiterPanel.classList.toggle('hidden', !isArbiter());
@@ -902,7 +929,7 @@
     try {
       var balance = await read().balance(viewing);
       if (balanceEl) balanceEl.textContent = amount(balance) + ' USDT';
-      if (withdrawButton) withdrawButton.disabled = !signedIn || balance <= 0n;
+      if (withdrawButton) withdrawButton.disabled = !signedIn || !onBsc || balance <= 0n;
     } catch (error) {
       if (balanceEl) balanceEl.textContent = '— USDT';
       if (withdrawButton) withdrawButton.disabled = true;
@@ -1045,8 +1072,8 @@
     });
   }
 
-  async function switchBsc() {
-    var button = $('sk-switch-bsc');
+  async function switchBsc(event) {
+    var button = event && event.currentTarget ? event.currentTarget : $('sk-switch-bsc');
     if (!button) return;
     await runButton(button, '切换中…', async function () {
       await ensureBsc();
@@ -1083,6 +1110,9 @@
 
     var switchButton = $('sk-switch-bsc');
     if (switchButton) switchButton.addEventListener('click', switchBsc);
+
+    var networkWarningSwitch = $('sk-network-warning-switch');
+    if (networkWarningSwitch) networkWarningSwitch.addEventListener('click', switchBsc);
 
     var refreshButton = $('sk-refresh');
     if (refreshButton) refreshButton.addEventListener('click', function () { refresh(); });

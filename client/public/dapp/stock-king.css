@@ -110,6 +110,58 @@
   background: #f1f5f9;
 }
 
+.sk-contract-title .sk-status.sk-network-wrong {
+  color: #912018;
+  background: #fff0ee;
+}
+
+.sk-network-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 13px 14px;
+  border: 1px solid #f5c2c0;
+  border-radius: 16px;
+  background: #fff7f6;
+  color: #912018;
+}
+
+.sk-network-warning > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sk-network-warning strong {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.5;
+}
+
+.sk-network-warning span {
+  font-size: 10px;
+  line-height: 1.65;
+}
+
+.sk-network-warning .sk-btn {
+  flex: 0 0 auto;
+  border-color: #f5c2c0;
+  background: #fff;
+  color: #912018;
+}
+
+@media (max-width: 520px) {
+  .sk-network-warning {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .sk-network-warning .sk-btn {
+    align-self: flex-start;
+  }
+}
+
 .sk-hero {
   position: relative;
   overflow: hidden;

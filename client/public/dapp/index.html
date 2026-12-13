@@ -1073,10 +1073,18 @@
               <h2>链上股王</h2>
               <div class="sk-title-badges">
                 <span class="sk-status sk-version-status">测试版 1.0</span>
-                <span class="sk-status sk-network-status">BSC 主网</span>
+                <span id="sk-network-status" class="sk-status sk-network-status">BSC 主网</span>
               </div>
             </div>
             <p>单人仲裁 · 双边 USDT 保证金 · 只做结算</p>
+          </div>
+
+          <div id="sk-network-warning" class="sk-network-warning hidden" role="alert">
+            <div>
+              <strong>当前钱包不在 BSC，交易已被阻止</strong>
+              <span id="sk-network-warning-text">请先在钱包中切换到 BNB Smart Chain（BSC）。DApp 不会向 Ethereum 发起合约交易。</span>
+            </div>
+            <button id="sk-network-warning-switch" class="sk-btn sk-btn-small" type="button">切换到 BSC</button>
           </div>
 
           <section class="sk-card sk-my-panel">
@@ -1103,7 +1111,7 @@
                 <div class="sk-my-item"><span>我的保证金</span><strong id="sk-deposit">— USDT</strong></div>
                 <div class="sk-my-item"><span>可提现余额</span><strong id="sk-balance">— USDT</strong></div>
               </div>
-              <button id="sk-withdraw" class="sk-btn sk-btn-secondary sk-my-withdraw" type="button" disabled>全部提现</button>
+              <button id="sk-withdraw" class="sk-btn sk-btn-secondary sk-my-withdraw" type="button" data-requires-bsc="true" disabled>全部提现</button>
             </div>
           </section>
 
@@ -1145,7 +1153,7 @@
                 <label>最长运行（分钟）<input id="sk-max-minutes" class="sk-input" inputmode="numeric" value="10" /></label>
                 <label>结算窗口（小时）<input id="sk-settle-hours" class="sk-input" inputmode="numeric" value="24" /></label>
               </div>
-              <button id="sk-create-submit" class="sk-btn sk-btn-primary" type="submit">创建轮次</button>
+              <button id="sk-create-submit" class="sk-btn sk-btn-primary" type="submit" data-requires-bsc="true">创建轮次</button>
             </form>
           </section>
 
@@ -1780,6 +1788,7 @@
       const MULTICALL3_ADDRESS = CHAINS[56].multicall;
       const WBNB_ADDRESS = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
       const USDT_BSC_ADDRESS = '0x55d398326f99059fF775485246999027B3197955';
+      const STOCK_KING_CONTRACT_ADDRESS = '0x3c0339f6759E91990B8d4E74b55DF79C110694Bd';
       const R8_BSC_ADDRESS = '0xfCEdAFF614980fA45c2Be39d3E2cF9FD8FA23DEA';
       const VBT_BSC_ADDRESS = '0xa40dEA9da281A39a96b650beFE4d21766D309261';
       const WETH_ADDRESS = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
@@ -2288,36 +2297,65 @@
         await waitForChain(BSC_CHAIN_HEX);
       }
 
-      async function ensureBscForDeploy() {
-        if (state.chainId === 56) return;
+      function chainLabel(chainId) {
+        const chain = CHAINS[Number(chainId)];
+        return chain ? chain.label : (chainId ? 'Chain ' + chainId : '未识别网络');
+      }
+
+      async function activeWalletProvider() {
         const eip1193 = state.walletType === 'walletconnect' ? walletConnectProvider : window.ethereum;
-        if (!eip1193) throw new Error('未检测到钱包');
-        try {
-          await eip1193.request({
-            method: 'wallet_switchEthereumChain',
-            params: [{ chainId: BSC_CHAIN_HEX }]
-          });
-        } catch (error) {
-          if (error && (error.code === 4902 || error.code === -32603)) {
+        if (!eip1193) throw new Error('未检测到钱包，请先连接钱包。');
+        return eip1193;
+      }
+
+      async function assertContractCode(eip1193, address, label) {
+        const code = await eip1193.request({ method: 'eth_getCode', params: [address, 'latest'] });
+        if (!code || code === '0x' || code === '0x0') {
+          throw new Error('当前网络没有' + label + '合约，已阻止交易。请确认钱包在 BNB Smart Chain（BSC）。');
+        }
+      }
+
+      async function ensureBscForDeploy() {
+        const eip1193 = await activeWalletProvider();
+        let chainId = Number(await eip1193.request({ method: 'eth_chainId' }));
+        state.chainId = chainId;
+
+        if (chainId !== 56) {
+          try {
             await eip1193.request({
-              method: 'wallet_addEthereumChain',
-              params: [BSC_PARAMS]
+              method: 'wallet_switchEthereumChain',
+              params: [{ chainId: BSC_CHAIN_HEX }]
             });
-          } else {
-            throw error;
+          } catch (error) {
+            if (error && (error.code === 4902 || error.code === -32603)) {
+              await eip1193.request({
+                method: 'wallet_addEthereumChain',
+                params: [BSC_PARAMS]
+              });
+            } else {
+              throw new Error('当前钱包在 ' + chainLabel(chainId) + '，不是 BSC。已阻止交易，请在钱包中切换到 BNB Smart Chain 后重试。');
+            }
+          }
+          for (let i = 0; i < 20; i += 1) {
+            chainId = Number(await eip1193.request({ method: 'eth_chainId' }));
+            if (chainId === 56) break;
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          }
+          state.chainId = chainId;
+          if (chainId !== 56) {
+            throw new Error('当前钱包仍在 ' + chainLabel(chainId) + '。已阻止交易，请手动切换到 BNB Smart Chain 后重试。');
           }
         }
-        for (let i = 0; i < 20; i += 1) {
-          const chainId = await eip1193.request({ method: 'eth_chainId' });
-          if (String(chainId).toLowerCase() === BSC_CHAIN_HEX) {
-            state.chainId = 56;
-            state.provider = new ethers.BrowserProvider(eip1193);
-            state.signer = await state.provider.getSigner(state.account);
-            return;
-          }
-          await new Promise((resolve) => setTimeout(resolve, 250));
+
+        state.chainId = 56;
+        state.provider = new ethers.BrowserProvider(eip1193);
+        state.signer = await state.provider.getSigner(state.account);
+        await assertContractCode(eip1193, STOCK_KING_CONTRACT_ADDRESS, '链上股王');
+        await assertContractCode(eip1193, USDT_BSC_ADDRESS, 'BSC USDT');
+        if (window.StockKingApp && window.StockKingApp.onWalletChanged) {
+          window.StockKingApp.onWalletChanged();
         }
-        throw new Error('请先在钱包中切换到 BNB Smart Chain 主网');
+        return true;
       }
 
       async function connectWallet(options) {
