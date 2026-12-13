@@ -10,11 +10,10 @@ const TABLE_NAME = "dapp_wallet_bindings";
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
 const NONCE_PATTERN = /^[a-f0-9]{32}$/;
 const NONCE_TTL_MS = 10 * 60 * 1000;
-// 链上股王测试版 1.0 的仲裁者地址。管理员或已绑定该地址的账号可以读取钱包目录。
+// 链上股王测试版 1.0 的仲裁者地址。管理员或已关联该地址的账号可以读取钱包目录。
 const STOCK_KING_ARBITER_ADDRESS = String(
   process.env.STOCK_KING_ARBITER_ADDRESS || "0x988020506256952ee8b97c4c5649204b9093ce0e",
 ).toLowerCase();
-const MAX_WALLETS_PER_USER = 5;
 const MAX_LABEL_LENGTH = 24;
 
 type PendingBinding = {
@@ -126,14 +125,14 @@ export async function ensureDappWalletBindingTable(): Promise<void> {
 
 async function requireNativeUser(req: Request, res: Response) {
   if (req.headers["x-view-as-user-id"]) {
-    res.status(403).json({ error: "身份代入模式下不能绑定钱包" });
+    res.status(403).json({ error: "身份代入模式下不能关联钱包" });
     return null;
   }
   try {
     const user = await sdk.authenticateRequest(req);
     const session = d07RequireRequestSession(req);
     if (session.mode !== "native") {
-      res.status(403).json({ error: "只读支持会话不能绑定钱包" });
+      res.status(403).json({ error: "只读支持会话不能关联钱包" });
       return null;
     }
     return user;
@@ -166,23 +165,11 @@ async function assertCanAddBinding(userId: number, address: string) {
   const existing = await findBindingByAddress(address);
   if (existing) {
     if (existing.userId !== userId) {
-      const error = new Error("这个钱包已经绑定其他脉动账号");
+      const error = new Error("这个钱包已经关联其他脉动账号");
       (error as any).statusCode = 409;
       throw error;
     }
     return existing;
-  }
-  const connection = await getDbConnection();
-  if (!connection) throw new Error("数据库不可用");
-  const [rows] = await connection.execute(
-    `SELECT COUNT(*) AS count FROM ${TABLE_NAME} WHERE user_id=?`,
-    [userId],
-  );
-  const count = Number((rows as any[])[0]?.count || 0);
-  if (count >= MAX_WALLETS_PER_USER) {
-    const error = new Error(`每个脉动账号最多绑定 ${MAX_WALLETS_PER_USER} 个钱包`);
-    (error as any).statusCode = 409;
-    throw error;
   }
   return null;
 }
@@ -237,7 +224,7 @@ export function registerDappWalletBindings(app: Express) {
       const expiresAtText = new Date(expiresAt).toISOString();
       const chainLabel = CHAIN_LABELS[chainId] || String(chainId);
       const message = [
-        "脉动网钱包绑定",
+        "脉动网钱包关联",
         "域名：jiangyuchen.cn",
         `账号：${user.id}`,
         `钱包：${ethers.getAddress(address)}`,
@@ -260,7 +247,7 @@ export function registerDappWalletBindings(app: Express) {
         res.status(409).json({ error: error.message });
         return;
       }
-      console.error("[DApp钱包绑定] 生成签名消息失败:", error instanceof Error ? error.message : error);
+      console.error("[DApp钱包关联] 生成签名消息失败:", error instanceof Error ? error.message : error);
       res.status(500).json({ error: "生成签名消息失败，请稍后重试" });
     }
   });
@@ -308,8 +295,8 @@ export function registerDappWalletBindings(app: Express) {
         res.status(409).json({ error: error.message });
         return;
       }
-      console.error("[DApp钱包绑定] 保存失败:", error instanceof Error ? error.message : error);
-      res.status(500).json({ error: "保存钱包绑定失败，请稍后重试" });
+      console.error("[DApp钱包关联] 保存失败:", error instanceof Error ? error.message : error);
+      res.status(500).json({ error: "保存钱包关联失败，请稍后重试" });
     }
   });
 
@@ -327,13 +314,13 @@ export function registerDappWalletBindings(app: Express) {
       );
       res.json({ authenticated: true, bindings: (rows as any[]).map((row) => serializeBinding(row as BindingRow)) });
     } catch (error) {
-      console.error("[DApp钱包绑定] 读取失败:", error instanceof Error ? error.message : error);
-      res.status(500).json({ error: "读取钱包绑定失败，请稍后重试" });
+      console.error("[DApp钱包关联] 读取失败:", error instanceof Error ? error.message : error);
+      res.status(500).json({ error: "读取钱包关联失败，请稍后重试" });
     }
   });
 
-  // 创建轮次时，仲裁者需要从已绑定钱包中选择买卖双方。
-  // 只返回公开资料：脉动用户名、钱包名称、地址，不返回手机号、账号 ID 等。
+  // 创建轮次时，仲裁者需要从已关联钱包中选择买卖双方。
+  // 只返回公开资料：脉动用户名、钱包备注名、地址，不返回手机号、账号 ID 等。
   app.get("/api/dapp/wallet-bindings/directory", async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
     const user = await requireNativeUser(req, res);
@@ -341,7 +328,7 @@ export function registerDappWalletBindings(app: Express) {
     try {
       await ensureDappWalletBindingTable();
       if (!(await canReadWalletDirectory(user))) {
-        res.status(403).json({ error: "只有仲裁者或管理员可以查看已绑定钱包目录" });
+        res.status(403).json({ error: "只有仲裁者或管理员可以查看已关联钱包目录" });
         return;
       }
       const connection = await getDbConnection();
@@ -372,11 +359,11 @@ export function registerDappWalletBindings(app: Express) {
       res.json({ authenticated: true, wallets });
     } catch (error) {
       console.error("[DApp钱包目录] 读取失败:", error instanceof Error ? error.message : error);
-      res.status(500).json({ error: "读取已绑定钱包目录失败，请稍后重试" });
+      res.status(500).json({ error: "读取已关联钱包目录失败，请稍后重试" });
     }
   });
 
-  // 工作台只展示已绑定账号的昵称，不返回用户 ID、账号、手机号等可枚举信息。
+  // 工作台只展示已关联账号的昵称，不返回用户 ID、账号、手机号等可枚举信息。
   // 需要原生登录会话，未登录访客无法把钱包地址批量解析成账号。
   app.get("/api/dapp/wallet-bindings/lookup", async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
@@ -407,7 +394,7 @@ export function registerDappWalletBindings(app: Express) {
       const placeholders = addresses.map(() => "?").join(",");
       const [rows] = await connection.execute(
         `SELECT b.address, b.label AS wallet_label,
-                COALESCE(NULLIF(TRIM(u.name), ''), NULLIF(TRIM(u.username), ''), '已绑定用户') AS display_name
+                COALESCE(NULLIF(TRIM(u.name), ''), NULLIF(TRIM(u.username), ''), '已关联用户') AS display_name
            FROM ${TABLE_NAME} b
            INNER JOIN users u ON u.id = b.user_id
           WHERE b.address IN (${placeholders})`,
@@ -418,7 +405,7 @@ export function registerDappWalletBindings(app: Express) {
         const address = normalizeAddress(row.address);
         if (!address) continue;
         found.set(address, {
-          name: String(row.display_name || "已绑定用户").trim() || "已绑定用户",
+          name: String(row.display_name || "已关联用户").trim() || "已关联用户",
           label: row.wallet_label == null ? "" : String(row.wallet_label).trim(),
         });
       }
@@ -429,7 +416,7 @@ export function registerDappWalletBindings(app: Express) {
           .map((address) => ({ address, ...found.get(address)! })),
       });
     } catch (error) {
-      console.error("[DApp钱包绑定] 批量解析失败:", error instanceof Error ? error.message : error);
+      console.error("[DApp钱包关联] 批量解析失败:", error instanceof Error ? error.message : error);
       res.status(500).json({ error: "读取钱包账号信息失败，请稍后重试" });
     }
   });
@@ -445,7 +432,7 @@ export function registerDappWalletBindings(app: Express) {
     }
     const label = normalizeLabel(req.body?.label);
     if (label == null) {
-      res.status(400).json({ error: `钱包名称仅支持中文、英文、数字和空格，最多 ${MAX_LABEL_LENGTH} 个字符` });
+      res.status(400).json({ error: `备注名仅支持中文、英文、数字和空格，最多 ${MAX_LABEL_LENGTH} 个字符` });
       return;
     }
     try {
@@ -454,7 +441,7 @@ export function registerDappWalletBindings(app: Express) {
       if (!connection) throw new Error("数据库不可用");
       const existing = await findBindingByAddress(address);
       if (!existing || existing.userId !== user.id) {
-        res.status(404).json({ error: "没有找到这个钱包绑定" });
+        res.status(404).json({ error: "没有找到这个钱包关联" });
         return;
       }
       await connection.execute(
@@ -464,8 +451,8 @@ export function registerDappWalletBindings(app: Express) {
       const binding = await findBindingByAddress(address);
       res.json({ ok: true, binding: binding ? serializeBinding(binding) : null });
     } catch (error) {
-      console.error("[DApp钱包绑定] 保存名称失败:", error instanceof Error ? error.message : error);
-      res.status(500).json({ error: "保存钱包名称失败，请稍后重试" });
+      console.error("[DApp钱包关联] 保存名称失败:", error instanceof Error ? error.message : error);
+      res.status(500).json({ error: "保存备注名失败，请稍后重试" });
     }
   });
 
@@ -489,8 +476,8 @@ export function registerDappWalletBindings(app: Express) {
       const affected = Number((result as any)?.affectedRows || 0);
       res.json({ ok: true, deleted: affected > 0 });
     } catch (error) {
-      console.error("[DApp钱包绑定] 解除失败:", error instanceof Error ? error.message : error);
-      res.status(500).json({ error: "解除钱包绑定失败，请稍后重试" });
+      console.error("[DApp钱包关联] 解除失败:", error instanceof Error ? error.message : error);
+      res.status(500).json({ error: "解除钱包关联失败，请稍后重试" });
     }
   });
 }

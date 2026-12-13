@@ -41,6 +41,9 @@
   var walletMenuLists = { buyer: [], seller: [] };
   var activeWalletSide = '';
   var activeWalletIndex = -1;
+  var appWallet = '';
+  var appWalletPickerOpen = false;
+  var APP_WALLET_STORAGE_KEY = 'dapp.stockking.appWallet.v1';
 
   function $(id) {
     return document.getElementById(id);
@@ -54,25 +57,65 @@
     return state().account || '';
   }
 
-  function boundAccount() {
-    var current = state();
-    if (current.account) return current.account;
-    if (current.linkedWallet) return current.linkedWallet;
-    var bindings = current.bindings;
-    if (bindings && typeof bindings.values === 'function') {
-      var first = bindings.values().next().value;
-      if (first && first.address) return first.address;
-    }
-    return '';
+  function viewAccount() {
+    return appWallet || account();
   }
 
-  function viewAccount() {
-    return account() || boundAccount();
+  function normalizeAddress(value) {
+    try {
+      return deps.ethers.getAddress(String(value));
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function appWalletReady() {
+    var current = state();
+    return Boolean(appWallet && current.account && current.signer && lower(current.account) === lower(appWallet));
+  }
+
+  function appWalletMismatch() {
+    return Boolean(appWallet && account() && lower(account()) !== lower(appWallet));
+  }
+
+  function appWalletIsKnown(address) {
+    var key = lower(address);
+    if (!key) return false;
+    if (!state().bindingsLoaded || state().bindingsAuth === false) return true;
+    return Boolean(state().bindings && typeof state().bindings.has === 'function' && state().bindings.has(key));
+  }
+
+  function validateAppWallet() {
+    if (!appWallet || !state().bindingsLoaded || state().bindingsAuth === false) return false;
+    if (appWalletIsKnown(appWallet)) return false;
+    appWallet = '';
+    saveAppWallet('');
+    appWalletPickerOpen = true;
+    renderAppWallet();
+    showMessage('本应用关联的钱包已不在全局钱包中，请重新选择。', 'error');
+    return true;
+  }
+
+  function loadStoredAppWallet() {
+    try {
+      var stored = normalizeAddress(localStorage.getItem(APP_WALLET_STORAGE_KEY) || '');
+      if (stored) appWallet = stored;
+    } catch (error) {
+      /* localStorage 不可用时只保留当前会话 */
+    }
+  }
+
+  function saveAppWallet(address) {
+    try {
+      if (address) localStorage.setItem(APP_WALLET_STORAGE_KEY, address);
+      else localStorage.removeItem(APP_WALLET_STORAGE_KEY);
+    } catch (error) {
+      /* localStorage 不可用时只保留当前会话 */
+    }
   }
 
   function isSignedIn() {
-    var current = state();
-    return Boolean(current.account && current.signer);
+    return appWalletReady();
   }
 
   function lower(value) {
@@ -107,13 +150,13 @@
       return '<span class="sk-party-name">' + escapeHtml(profile.name) + '</span>' + label + '<span class="sk-party-address">' + escapeHtml(short(address)) + '</span>';
     }
     var addressText = '<span class="sk-party-address">' + escapeHtml(short(address)) + '</span>';
-    return profilesReady ? '<span class="sk-party-unbound">未绑定账号</span>' + addressText : addressText;
+    return profilesReady ? '<span class="sk-party-unbound">未关联账号</span>' + addressText : addressText;
   }
 
   function metaLabel(address) {
     var profile = profileFor(address);
     if (profile && profile.name) return profile.name + (profile.label ? ' · ' + profile.label : '') + ' · ' + short(address);
-    return short(address) + (profilesReady ? '（未绑定账号）' : '');
+    return short(address) + (profilesReady ? '（未关联账号）' : '');
   }
 
   function getReadProvider() {
@@ -126,9 +169,18 @@
     return readContract;
   }
 
-  function write() {
+  function requireAppWallet() {
     var current = state();
-    if (!current.account || !current.signer) throw new Error('请先连接钱包');
+    if (!appWallet) throw new Error('请先选择本应用钱包');
+    if (!current.account || !current.signer) throw new Error('请先连接本应用钱包');
+    if (lower(current.account) !== lower(appWallet)) {
+      throw new Error('当前全局钱包与本应用钱包不一致，请先切换回 ' + short(appWallet));
+    }
+    return current;
+  }
+
+  function write() {
+    var current = requireAppWallet();
     if (Number(current.chainId) !== BSC_CHAIN_ID) throw new Error('当前钱包不在 BSC，已阻止交易。');
     return new deps.ethers.Contract(CONTRACT_ADDRESS, ABI, current.signer);
   }
@@ -174,11 +226,11 @@
   }
 
   function isArbiter() {
-    return Boolean(account() && arbiterAddress && lower(account()) === lower(arbiterAddress));
+    return Boolean(isSignedIn() && arbiterAddress && lower(appWallet) === lower(arbiterAddress));
   }
 
   function isArbiterView() {
-    return Boolean(viewAccount() && arbiterAddress && lower(viewAccount()) === lower(arbiterAddress));
+    return Boolean(isSignedIn() && arbiterAddress && lower(appWallet) === lower(arbiterAddress));
   }
 
   function applyRoleCopy() {
@@ -231,6 +283,7 @@
     var contract = $('stock-king-contract-view');
     if (detail) detail.classList.add('hidden');
     if (contract) contract.classList.add('hidden');
+    appWalletPickerOpen = false;
   }
 
   function showApps() {
@@ -238,6 +291,7 @@
       close();
       return;
     }
+    appWalletPickerOpen = false;
     showOnly('apps');
   }
 
@@ -247,9 +301,20 @@
   }
 
   function openContract() {
+    loadStoredAppWallet();
+    if (appWallet && state().bindingsLoaded && !appWalletIsKnown(appWallet)) {
+      appWallet = '';
+      saveAppWallet('');
+      showMessage('本应用引用的钱包已不在全局钱包中，请重新关联。', 'error');
+    }
+    appWalletPickerOpen = !appWallet;
     showOnly('contract');
-    loadWalletDirectory(true).catch(function () { /* 目录读取失败时保留手动输入 */ });
     applyRoleCopy();
+    renderAppWallet();
+    loadWalletDirectory(true).then(function () {
+      renderAppWallet();
+      applyRoleCopy();
+    }).catch(function () { /* 目录读取失败时保留手动输入 */ });
     refresh();
   }
 
@@ -315,6 +380,188 @@
     return parts.join(' · ');
   }
 
+  function appWalletName(address) {
+    var wallet = walletForAddress(address);
+    if (wallet) return walletDisplayName(wallet);
+    var profile = profileFor(address);
+    if (profile && profile.name) return profile.name;
+    return '签名钱包';
+  }
+
+  function appWalletEntries() {
+    var list = [];
+    var seen = Object.create(null);
+    function add(address, authorized) {
+      var normalized = normalizeAddress(address);
+      if (!normalized) return;
+      var key = lower(normalized);
+      if (seen[key]) return;
+      seen[key] = true;
+      var wallet = walletForAddress(normalized);
+      var chainId = wallet && wallet.chainId ? Number(wallet.chainId) : (lower(account()) === key ? Number(state().chainId) : 0);
+      var connected = lower(account()) === key;
+      list.push({
+        address: normalized,
+        name: appWalletName(normalized),
+        chainId: chainId,
+        authorized: Boolean(authorized || connected),
+        connected: connected,
+        current: lower(appWallet) === key
+      });
+    }
+    if (appWallet) add(appWallet, lower(account()) === lower(appWallet));
+    if (state().bindingsLoaded && state().bindings) {
+      state().bindings.forEach(function (binding) {
+        if (binding && binding.address) add(binding.address, false);
+      });
+    }
+    return list;
+  }
+
+  function renderAppWalletOptions() {
+    var host = $('sk-app-wallet-options');
+    if (!host) return;
+    var entries = appWalletEntries();
+    if (!entries.length) {
+      host.innerHTML = '<div class="sk-wallet-menu-empty">'
+        + (state().bindingsLoaded
+          ? '还没有全局已关联并验证的钱包，请先在钱包管理里关联。'
+          : '正在读取全局已关联钱包…')
+        + '</div>';
+      return;
+    }
+    host.innerHTML = entries.map(function (entry) {
+      var status = entry.current ? '本应用' : (entry.connected ? '当前全局' : (entry.authorized ? '已连接' : '未连接'));
+      var tone = entry.current ? 'current' : (entry.authorized ? 'online' : 'offline');
+      var detail = short(entry.address) + (entry.chainId ? ' · ' + walletChainLabel(entry.chainId) : '') + (entry.authorized ? '' : ' · 需重新授权');
+      return '<button type="button" class="sk-app-wallet-option' + (entry.current ? ' is-current' : '') + '" data-app-wallet="' + escapeHtml(entry.address) + '">'
+        + '<span class="sk-app-wallet-option-main"><strong>' + escapeHtml(entry.name) + '</strong><span>' + escapeHtml(detail) + '</span></span>'
+        + '<span class="sk-app-wallet-option-status ' + tone + '">' + status + '</span>'
+        + '</button>';
+    }).join('');
+  }
+
+  function renderAppWallet() {
+    var bar = $('sk-app-wallet');
+    if (!bar) return;
+    var selected = appWallet;
+    var active = account();
+    var ready = isSignedIn();
+    var mismatch = appWalletMismatch();
+    var nameEl = $('sk-app-wallet-name');
+    var metaEl = $('sk-app-wallet-meta');
+    var button = $('sk-app-wallet-change');
+    var picker = $('sk-app-wallet-picker');
+    if (nameEl) nameEl.textContent = selected ? appWalletName(selected) : '未选择';
+    if (metaEl) {
+      var meta = '独立关联，不跟随全局钱包切换';
+      if (selected) {
+        meta = short(selected);
+        if (!state().bindingsLoaded) meta += ' · 正在读取全局钱包';
+        else if (!appWalletIsKnown(selected)) meta += ' · 不在全局已关联钱包';
+        else if (!active) meta += ' · 已断开，需重新连接';
+        else if (mismatch) meta += ' · 当前全局 ' + short(active);
+        else if (!isBsc()) meta += ' · 当前不在 BSC';
+        else meta += ' · 本应用只使用此钱包';
+      }
+      metaEl.textContent = meta;
+    }
+    bar.classList.toggle('is-ready', ready);
+    bar.classList.toggle('is-warn', Boolean(selected) && !ready);
+    if (button) button.textContent = appWalletPickerOpen ? '收起选择' : (selected ? '更换钱包' : '选择钱包');
+    if (picker) picker.classList.toggle('hidden', !appWalletPickerOpen);
+    if (appWalletPickerOpen) renderAppWalletOptions();
+  }
+
+  function toggleAppWalletPicker(force) {
+    appWalletPickerOpen = typeof force === 'boolean' ? force : !appWalletPickerOpen;
+    renderAppWallet();
+  }
+
+  async function chooseAppWallet(address) {
+    var target = normalizeAddress(address);
+    if (!target) return;
+    if (!state().bindingsLoaded) {
+      showMessage('正在读取全局已关联钱包，请稍后再试。', 'error');
+      return;
+    }
+    if (!appWalletIsKnown(target)) {
+      showMessage('这个钱包不在全局已关联钱包中，请先在钱包管理里关联。', 'error');
+      return;
+    }
+    appWallet = target;
+    saveAppWallet(target);
+    appWalletPickerOpen = false;
+    renderAppWallet();
+    await refresh();
+    showMessage(
+      lower(account()) === lower(target)
+        ? '本应用已关联 ' + short(target) + '。'
+        : '本应用已关联 ' + short(target) + '；当前全局签名钱包不同，签名前请切换到应用钱包。',
+      lower(account()) === lower(target) ? 'success' : ''
+    );
+  }
+
+  function handleAppWalletPick(event) {
+    var button = event.target.closest('[data-app-wallet]');
+    if (!button) return;
+    event.stopPropagation();
+    chooseAppWallet(button.getAttribute('data-app-wallet'));
+  }
+
+  async function handleAppConnectClick() {
+    if (appWallet && state().bindingsLoaded && !appWalletIsKnown(appWallet)) {
+      appWallet = '';
+      saveAppWallet('');
+      appWalletPickerOpen = true;
+      renderAppWallet();
+      await refreshWallet();
+      return;
+    }
+    if (appWallet && appWalletMismatch()) {
+      try {
+        if (!deps.switchWallet) throw new Error('当前环境不支持切换签名钱包');
+        await deps.switchWallet(appWallet);
+      } catch (error) {
+        showMessage(friendly(error), 'error');
+      }
+      if (lower(account()) === lower(appWallet)) {
+        renderAppWallet();
+        await refresh();
+      } else {
+        showMessage('请在钱包中切换到 ' + short(appWallet) + ' 后重试。', 'error');
+      }
+      return;
+    }
+    if (appWallet && !account()) {
+      try {
+        if (deps.switchWallet) await deps.switchWallet(appWallet);
+      } catch (error) {
+        showMessage(friendly(error), 'error');
+      }
+      if (lower(account()) === lower(appWallet)) {
+        renderAppWallet();
+        await refresh();
+      } else {
+        showMessage('请在钱包中连接 ' + short(appWallet) + ' 后重试。', 'error');
+      }
+      return;
+    }
+    if (!appWallet) {
+      if (!account()) {
+        await connectWallet();
+      }
+      appWalletPickerOpen = true;
+      renderAppWallet();
+      await refreshWallet();
+      return;
+    }
+    await connectWallet();
+    appWalletPickerOpen = false;
+    renderAppWallet();
+    await refresh();
+  }
+
   function setWalletDirectoryStatus(text, isError) {
     var element = $('sk-wallet-directory-status');
     if (!element) return;
@@ -327,7 +574,7 @@
     if (walletDirectoryStatus === 'ready' && !force) return;
     walletDirectoryStatus = 'loading';
     walletDirectoryError = '';
-    setWalletDirectoryStatus('正在读取已绑定钱包目录…', false);
+    setWalletDirectoryStatus('正在读取已关联钱包目录…', false);
     try {
       var response = await fetch('/api/dapp/wallet-bindings/directory', {
         method: 'GET',
@@ -336,7 +583,7 @@
       });
       if (response.status === 403) {
         walletDirectoryStatus = 'forbidden';
-        walletDirectoryError = '当前账号没有查看已绑定钱包目录的权限，可直接输入 0x 地址。';
+        walletDirectoryError = '当前账号没有查看已关联钱包目录的权限，可直接输入 0x 地址。';
         setWalletDirectoryStatus(walletDirectoryError, true);
         if (activeWalletSide) renderWalletMenu(activeWalletSide);
         return;
@@ -362,14 +609,14 @@
       walletDirectoryStatus = 'ready';
       setWalletDirectoryStatus(
         list.length
-          ? '已读取 ' + list.length + ' 个已绑定钱包，可按脉动用户名、钱包名称或地址筛选。'
-          : '还没有已绑定钱包，可直接输入 0x 地址。',
+          ? '已读取 ' + list.length + ' 个已关联钱包，可按脉动用户名、备注名或地址筛选。'
+          : '还没有已关联钱包，可直接输入 0x 地址。',
         false
       );
       if (activeWalletSide) renderWalletMenu(activeWalletSide);
     } catch (error) {
       walletDirectoryStatus = 'error';
-      walletDirectoryError = '读取已绑定钱包目录失败，可直接输入 0x 地址。';
+      walletDirectoryError = '读取已关联钱包目录失败，可直接输入 0x 地址。';
       setWalletDirectoryStatus(walletDirectoryError, true);
       if (activeWalletSide) renderWalletMenu(activeWalletSide);
     }
@@ -412,7 +659,7 @@
     activeWalletSide = side;
     var html = '';
     if (walletDirectoryStatus === 'loading' || walletDirectoryStatus === 'idle') {
-      html = '<div class="sk-wallet-menu-empty">正在读取已绑定钱包目录…</div>';
+      html = '<div class="sk-wallet-menu-empty">正在读取已关联钱包目录…</div>';
       walletMenuLists[side] = [];
     } else if (walletDirectoryStatus === 'forbidden' || walletDirectoryStatus === 'error') {
       html = '<div class="sk-wallet-menu-empty">' + escapeHtml(walletDirectoryError) + '</div>';
@@ -421,7 +668,7 @@
       var list = filteredWallets(side);
       walletMenuLists[side] = list;
       if (!list.length) {
-        html = '<div class="sk-wallet-menu-empty">没有匹配的已绑定钱包，可直接输入 0x 地址。</div>';
+        html = '<div class="sk-wallet-menu-empty">没有匹配的已关联钱包，可直接输入 0x 地址。</div>';
       } else {
         list.forEach(function (wallet, index) {
           html += '<button type="button" role="option" class="sk-wallet-option' + (index === activeWalletIndex ? ' is-active' : '') + '" data-wallet-index="' + index + '">'
@@ -641,12 +888,14 @@
     }
 
     var info = statusInfo(round.status);
-    var viewing = viewAccount();
-    var isBuyer = lower(viewing) === lower(round.buyer);
-    var isSeller = lower(viewing) === lower(round.seller);
+    var viewing = isSignedIn() ? appWallet : '';
+    var isBuyer = Boolean(viewing) && lower(viewing) === lower(round.buyer);
+    var isSeller = Boolean(viewing) && lower(viewing) === lower(round.seller);
     var isParty = isBuyer || isSeller;
     var isArb = isArbiterView();
-    var role = isArb ? '你是本轮仲裁者' : (isBuyer ? '你是本轮买家' : (isSeller ? '你是本轮卖家' : '当前钱包不是本轮参与方'));
+    var role = !viewing
+      ? '未连接本应用签名钱包'
+      : (isArb ? '你是本轮仲裁者' : (isBuyer ? '你是本轮买家' : (isSeller ? '你是本轮卖家' : '当前钱包不是本轮参与方')));
     var total = round.buyerDeposit + round.sellerDeposit;
     var transactReady = isSignedIn() && isBsc();
 
@@ -726,8 +975,8 @@
           var value = $('sk-deposit-amount').value.trim();
           var parsed = deps.ethers.parseUnits(value, 18);
           if (parsed <= 0n) throw new Error('充值金额必须大于 0');
+          var current = requireAppWallet();
           await ensureBsc();
-          var current = state();
           var usdt = new deps.ethers.Contract(USDT_ADDRESS, USDT_ABI, current.signer);
           var allowance = await usdt.allowance(current.account, CONTRACT_ADDRESS);
           if (allowance < parsed) {
@@ -748,6 +997,7 @@
     if (activateButton) {
       activateButton.addEventListener('click', function () {
         runButton(activateButton, '激活中…', async function () {
+          requireAppWallet();
           await ensureBsc();
           var tx = await write().activate(round.id, { chainId: BSC_CHAIN_ID });
           await tx.wait();
@@ -761,6 +1011,7 @@
     if (endButton) {
       endButton.addEventListener('click', function () {
         runButton(endButton, '结束中…', async function () {
+          requireAppWallet();
           await ensureBsc();
           var tx = await write().endRound(round.id, { chainId: BSC_CHAIN_ID });
           await tx.wait();
@@ -774,6 +1025,7 @@
     if (timeoutButton) {
       timeoutButton.addEventListener('click', function () {
         runButton(timeoutButton, '结束中…', async function () {
+          requireAppWallet();
           await ensureBsc();
           var tx = await write().endRound(round.id, { chainId: BSC_CHAIN_ID });
           await tx.wait();
@@ -812,6 +1064,7 @@
           var total = round.buyerDeposit + round.sellerDeposit;
           if (buyerPayout + sellerPayout !== total) throw new Error('两边分配合计必须等于资金池');
           if (!window.confirm('确认分配：买家 ' + amount(buyerPayout) + ' USDT，卖家 ' + amount(sellerPayout) + ' USDT？')) return;
+          requireAppWallet();
           await ensureBsc();
           var tx = await write().settle(round.id, buyerPayout, sellerPayout, { chainId: BSC_CHAIN_ID });
           await tx.wait();
@@ -825,6 +1078,7 @@
     if (refundButton) {
       refundButton.addEventListener('click', function () {
         runButton(refundButton, '退款中…', async function () {
+          requireAppWallet();
           await ensureBsc();
           var tx = await write().refund(round.id, { chainId: BSC_CHAIN_ID });
           await tx.wait();
@@ -839,6 +1093,7 @@
       cancelButton.addEventListener('click', function () {
         if (!window.confirm('确定取消这一轮并把保证金退回双方钱包吗？')) return;
         runButton(cancelButton, '取消中…', async function () {
+          requireAppWallet();
           await ensureBsc();
           var tx = await write().cancelRound(round.id, deps.ethers.id('arbiter cancel'), { chainId: BSC_CHAIN_ID });
           await tx.wait();
@@ -872,7 +1127,7 @@
 
   async function refreshWallet() {
     applyRoleCopy();
-    var viewing = viewAccount();
+    var viewing = appWallet;
     var signedIn = isSignedIn();
     var connectBox = $('sk-connect-box');
     var connectTitle = $('sk-connect-title');
@@ -891,10 +1146,12 @@
     var networkWarningText = $('sk-network-warning-text');
     var createButton = $('sk-create-submit');
 
-    if (!viewing) {
+    renderAppWallet();
+
+    if (!signedIn) {
       if (connectBox) connectBox.classList.remove('hidden');
       if (summary) summary.classList.add('hidden');
-      if (stateEl) stateEl.textContent = '未连接钱包';
+      if (stateEl) stateEl.textContent = '未连接本应用钱包';
       if (networkBadge) {
         networkBadge.textContent = 'BSC 主网';
         networkBadge.classList.remove('sk-network-wrong');
@@ -904,10 +1161,23 @@
       if (connectButton) {
         connectButton.classList.remove('hidden');
         connectButton.disabled = connectingWallet;
-        connectButton.textContent = connectingWallet ? '等待钱包确认…' : '连接钱包';
+        connectButton.textContent = connectingWallet ? '等待钱包确认…' : (viewing ? '连接钱包' : '选择钱包');
       }
-      if (connectTitle) connectTitle.textContent = '连接钱包，查看我的轮次';
-      if (connectNote) connectNote.textContent = '连接钱包后自动读取链上数据。';
+      if (connectTitle) connectTitle.textContent = '选择本应用钱包';
+      if (connectNote) connectNote.textContent = '只能从全局已关联并验证的钱包中选择；选定后还要连接它才能签名。';
+      if (viewing && !account()) {
+        if (connectTitle) connectTitle.textContent = '本应用钱包已断开';
+        if (connectNote) connectNote.textContent = '本应用锁定 ' + short(viewing) + '，重新连接后才能签名和交易；也可以点上方“更换钱包”重新关联。';
+        if (connectButton) connectButton.textContent = connectingWallet ? '等待钱包确认…' : '重新连接';
+      } else if (viewing && state().bindingsLoaded && !appWalletIsKnown(viewing)) {
+        if (connectTitle) connectTitle.textContent = '应用钱包已不在全局钱包中';
+        if (connectNote) connectNote.textContent = '本应用引用的 ' + short(viewing) + ' 已被全局移除或替换，请重新选择应用钱包。';
+        if (connectButton) connectButton.textContent = '重新选择';
+      } else if (viewing && appWalletMismatch()) {
+        if (connectTitle) connectTitle.textContent = '应用钱包与当前签名钱包不同';
+        if (connectNote) connectNote.textContent = '本应用关联 ' + short(viewing) + '，当前全局签名钱包是 ' + short(account()) + '；应用钱包不会跟随全局切换。';
+        if (connectButton) connectButton.textContent = '切换到应用钱包';
+      }
       if (switchButton) switchButton.classList.add('hidden');
       if (roleEl) roleEl.textContent = '—';
       if (depositEl) depositEl.textContent = '— USDT';
@@ -917,7 +1187,7 @@
       return;
     }
 
-    if (connectBox) connectBox.classList.toggle('hidden', signedIn);
+    if (connectBox) connectBox.classList.add('hidden');
     if (summary) summary.classList.remove('hidden');
     var currentChain = Number(state().chainId);
     var onBsc = isBsc();
@@ -933,19 +1203,17 @@
     if (stateEl) {
       var myProfile = profileFor(viewing);
       var identity = (myProfile && myProfile.name ? myProfile.name + ' · ' : '') + short(viewing);
-      stateEl.textContent = signedIn
-        ? '已连接 ' + identity + (onBsc ? ' · BSC 主网' : ' · 当前 ' + walletChainLabel(currentChain) + '，请切换 BSC')
-        : '只读查看 ' + identity + ' · 未连接签名钱包';
+      stateEl.textContent = '本应用 ' + identity + (onBsc ? ' · BSC 主网' : ' · 当前 ' + walletChainLabel(currentChain) + '，请切换 BSC');
     }
     if (connectButton) {
-      connectButton.classList.toggle('hidden', signedIn);
+      connectButton.classList.add('hidden');
       connectButton.disabled = connectingWallet;
-      connectButton.textContent = connectingWallet ? '等待钱包确认…' : (signedIn ? '连接钱包' : '连接钱包进行交易');
+      connectButton.textContent = '连接钱包';
     }
-    if (connectTitle) connectTitle.textContent = signedIn ? '连接钱包，查看我的轮次' : '已绑定钱包，当前为只读查看';
+    if (connectTitle) connectTitle.textContent = signedIn ? '连接钱包，查看我的轮次' : '已关联钱包，当前为只读查看';
     if (connectNote) connectNote.textContent = signedIn
       ? '连接钱包后自动读取链上数据。'
-      : '上方身份绑定已生效；连接签名钱包后才能充值、提现和结算。';
+      : '上方身份关联已生效；连接签名钱包后才能充值、提现和结算。';
     if (switchButton) switchButton.classList.toggle('hidden', !signedIn || onBsc);
     if (roleEl) roleEl.textContent = myRoles().join(' / ');
     if (depositEl) depositEl.textContent = amount(lockedDeposit()) + ' USDT';
@@ -959,9 +1227,11 @@
       if (balanceEl) balanceEl.textContent = '— USDT';
       if (withdrawButton) withdrawButton.disabled = true;
     }
+    renderAppWallet();
   }
 
   function myRoles() {
+    if (!isSignedIn()) return [];
     var current = viewAccount();
     if (!current) return [];
     if (!metaReady) return ['识别中…'];
@@ -976,6 +1246,7 @@
   }
 
   function lockedDeposit() {
+    if (!isSignedIn()) return 0n;
     var current = viewAccount();
     var total = 0n;
     if (!current) return total;
@@ -1009,7 +1280,7 @@
       loaded.reverse();
       rounds = loaded;
       if (selectedId && !rounds.some(function (item) { return item.id === selectedId; })) selectedId = 0;
-      var lookupAddresses = [arbiterAddress, viewAccount()];
+      var lookupAddresses = [arbiterAddress, appWallet, account()];
       rounds.forEach(function (round) {
         lookupAddresses.push(round.buyer, round.seller);
       });
@@ -1033,6 +1304,7 @@
     var button = $('sk-create-submit');
     if (!button) return;
     await runButton(button, '创建中…', async function () {
+      requireAppWallet();
       await ensureBsc();
       var buyer = $('sk-buyer').value.trim();
       var seller = $('sk-seller').value.trim();
@@ -1046,7 +1318,7 @@
           offBscParties.push(item[1] + '（' + walletChainLabel(wallet.chainId) + '）');
         }
       });
-      if (offBscParties.length && !window.confirm(offBscParties.join('、') + ' 绑定的不是 BSC 网络。本轮次只能收 BSC USDT，请确认对方有 BSC 钱包和 BSC USDT。仍要继续创建吗？')) return;
+      if (offBscParties.length && !window.confirm(offBscParties.join('、') + ' 关联的不是 BSC 网络。本轮次只能收 BSC USDT，请确认对方有 BSC 钱包和 BSC USDT。仍要继续创建吗？')) return;
 
       var buyerTarget = deps.ethers.parseUnits($('sk-buyer-target').value.trim(), 18);
       var sellerTarget = deps.ethers.parseUnits($('sk-seller-target').value.trim(), 18);
@@ -1065,7 +1337,7 @@
         var unbound = [];
         if (!profileFor(buyer)) unbound.push('买家');
         if (!profileFor(seller)) unbound.push('卖家');
-        if (unbound.length && !window.confirm(unbound.join('、') + '钱包还没有绑定脉动账号，创建后只能显示缩写地址。仍要继续创建这一轮吗？')) return;
+        if (unbound.length && !window.confirm(unbound.join('、') + '钱包还没有关联脉动账号，创建后只能显示缩写地址。仍要继续创建这一轮吗？')) return;
       }
 
       var latestBlock = await getReadProvider().getBlock('latest');
@@ -1094,10 +1366,9 @@
     var button = $('sk-withdraw');
     if (!button) return;
     await runButton(button, '提现中…', async function () {
-      var current = state();
-      if (!current.account) throw new Error('请先连接钱包');
+      var current = requireAppWallet();
       await ensureBsc();
-      var balance = await read().balance(current.account);
+      var balance = await read().balance(appWallet);
       if (balance <= 0n) throw new Error('当前没有可提现余额');
       var tx = await write().withdraw(balance, { chainId: BSC_CHAIN_ID });
       await tx.wait();
@@ -1111,6 +1382,7 @@
     var button = event && event.currentTarget ? event.currentTarget : $('sk-switch-bsc');
     if (!button) return;
     await runButton(button, '切换中…', async function () {
+      requireAppWallet();
       await ensureBsc();
       showMessage('已切换到 BSC 主网。', 'success');
       await refresh();
@@ -1141,7 +1413,13 @@
     if (enter) enter.addEventListener('click', openContract);
 
     var connect = $('sk-connect-wallet');
-    if (connect) connect.addEventListener('click', function () { connectWallet().catch(function (error) { showMessage(friendly(error), 'error'); }); });
+    if (connect) connect.addEventListener('click', function () { handleAppConnectClick().catch(function (error) { showMessage(friendly(error), 'error'); }); });
+
+    var appWalletChange = $('sk-app-wallet-change');
+    if (appWalletChange) appWalletChange.addEventListener('click', function () { toggleAppWalletPicker(); });
+
+    var appWalletOptions = $('sk-app-wallet-options');
+    if (appWalletOptions) appWalletOptions.addEventListener('click', handleAppWalletPick);
 
     var switchButton = $('sk-switch-bsc');
     if (switchButton) switchButton.addEventListener('click', switchBsc);
@@ -1198,6 +1476,8 @@
     if (!initialized) return;
     var contractView = $('stock-king-contract-view');
     if (contractView && !contractView.classList.contains('hidden')) {
+      validateAppWallet();
+      renderAppWallet();
       refreshWallet().catch(function () { /* ignore */ });
       renderList();
       if (selectedId) renderDetail(selectedId);
