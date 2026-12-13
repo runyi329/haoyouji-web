@@ -28,7 +28,7 @@ export function WalletDigitalAssetList({ assets, usdtCnyRate, mask = value => va
       const assetAccent = assetCode === "USDT" ? "#26A17B" : assetCode === "ETH" ? "#627EEA" : assetCode === "BTC" ? "#F7931A" : assetCode === "SOL" ? "#A55CFF" : assetCode === "BNB" ? "#F3BA2F" : assetCode === "SUI" ? "#4DA2FF" : "#8AA0B8";
       const assetIconSrc = getCryptoAssetIconSrc(assetCode);
       return <div key={assetCode} className="relative px-3 py-3" style={{ background: hasCollateral ? "linear-gradient(90deg, rgba(var(--wallet-accent-rgb,201,168,76),0.075) 0%, rgba(var(--wallet-accent-rgb,201,168,76),0.018) 42%, transparent 72%)" : "transparent", borderBottom: index < assets.length - 1 ? "1px solid rgba(var(--wallet-neutral-rgb,255,255,255),0.10)" : "none" }}>
-        {hasCollateral && <div className="absolute inset-y-3 left-0 w-px rounded-full" style={{ background: "linear-gradient(180deg, transparent, rgba(245,215,142,0.82), transparent)" }} />}
+        {hasCollateral && <div className="absolute inset-y-3 left-0 w-px rounded-full" style={{ background: "linear-gradient(180deg, transparent, rgba(var(--wallet-accent-rgb,201,168,76),0.82), transparent)" }} />}
         <div className="grid w-full min-w-0 grid-cols-[2.25rem_minmax(0,1fr)_auto] grid-rows-[1.25rem_1rem_1rem] items-start gap-x-2.5 text-left">
           <div className="row-span-3 flex h-9 w-9 shrink-0 items-center justify-center self-start overflow-hidden rounded-full text-xs font-bold" style={{ background: `${assetAccent}25`, color: assetAccent, border: `1px solid ${assetAccent}55` }}>
             {assetIconSrc ? <img src={assetIconSrc} alt={`${assetCode} 币种图标`} className="h-full w-full object-contain" /> : assetCode.slice(0, 1)}

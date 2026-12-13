@@ -2673,6 +2673,56 @@ export async function getUserCnyBalanceBreakdown(userId: number) {
 }
 
 /**
+ * 在调用方已有的事务内给人民币钱包入账。
+ * 店铺账户提现等 CNY 资金必须走这里，不能复用 USDT 的 addUserBalance。
+ * 只写 [CNY] 手工流水，余额口径与 getUserCnyBalance / getWalletFundingBalanceSummary 保持一致。
+ */
+export async function creditUserCnyBalanceInTransaction(
+  userId: number,
+  amount: number,
+  description: string,
+  ledgerId: number,
+  transaction: any,
+): Promise<number> {
+  const normalizedAmount = Number(amount);
+  if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+    throw new Error('人民币入账金额必须大于 0');
+  }
+  if (!Number.isSafeInteger(ledgerId) || ledgerId <= 0) {
+    throw new Error('人民币入账账本无效');
+  }
+  if (!transaction || typeof transaction.execute !== 'function') {
+    throw new Error('人民币入账事务不可用');
+  }
+
+  // 先锁用户，再读人民币手工流水，避免同一收款人并发入账时丢失余额快照。
+  const [userRows] = await transaction.execute(
+    `SELECT id, COALESCE(cny_balance, 0) AS cny_balance FROM users WHERE id = ? LIMIT 1 FOR UPDATE`,
+    [userId]
+  );
+  const user = (Array.isArray(userRows) ? userRows : [])[0];
+  if (!user) throw new Error('收款人钱包账户不存在');
+
+  const [manualRows] = await transaction.execute(
+    `SELECT COALESCE(SUM(amount), 0) AS total FROM af_manual_balances
+      WHERE user_id = ? AND note LIKE '[CNY]%'`,
+    [userId]
+  );
+  const manualTotal = Number((Array.isArray(manualRows) ? manualRows[0] : null)?.total ?? 0);
+  const currentTotal = Number(user.cny_balance || 0) + manualTotal;
+  if (!Number.isFinite(currentTotal)) throw new Error('人民币余额异常');
+
+  const newBalance = currentTotal + normalizedAmount;
+  const noteText = description.startsWith('[CNY]') ? description : `[CNY]${description}`;
+  await transaction.execute(
+    `INSERT INTO af_manual_balances (ledger_id, user_id, amount, note, created_at, updated_at)
+     VALUES (?, ?, ?, ?, NOW(), NOW())`,
+    [ledgerId, userId, fundingAmountText(normalizedAmount), noteText]
+  );
+  return Number(newBalance.toFixed(2));
+}
+
+/**
  * 获取用户 CNY 流水记录。
  *
  * 每条记录同时返回 balance_after：新统一账本直接使用写入时的余额快照；早期

@@ -7,7 +7,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import { getDbConnection, getDbTransactionConnection } from "./db";
-import { addUserBalance } from "./db-recharge";
+import { creditUserCnyBalanceInTransaction } from "./db-recharge";
 
 type DbConn = any;
 
@@ -497,14 +497,22 @@ export async function withdrawCommerceStoreAccount(input: {
         `SELECT available_balance FROM commerce_store_accounts WHERE store_id=? AND asset_code=? LIMIT 1`,
         [input.storeId, COMMERCE_STORE_ACCOUNT_ASSET]
       );
-      const [userRows] = await conn.execute(`SELECT name, balance FROM users WHERE id=? LIMIT 1`, [recipientUserId]);
+      const [userRows] = await conn.execute(
+        `SELECT u.name,
+                COALESCE(u.cny_balance, 0) + COALESCE((
+                  SELECT SUM(m.amount) FROM af_manual_balances m
+                   WHERE m.user_id = u.id AND m.note LIKE '[CNY]%'
+                ), 0) AS cny_balance
+           FROM users u WHERE u.id=? LIMIT 1`,
+        [recipientUserId]
+      );
       const existingUser = (userRows as any[])[0];
       await conn.commit();
       return {
         withdrawalId: toInt(existing.id),
         amount: moneyText(existing.amount),
         storeBalance: moneyText((accountRows as any[])[0]?.available_balance),
-        personalBalance: moneyText(existingUser?.balance),
+        personalBalance: moneyText(existingUser?.cny_balance),
         recipientUserId,
         recipientName: String(existingUser?.name || ""),
         operatorUserId: input.actorUserId,
@@ -548,7 +556,7 @@ export async function withdrawCommerceStoreAccount(input: {
          (store_id, asset_code, amount, balance_after, event_type, request_id, operator_user_id, note)
        VALUES (?, ?, ?, ?, 'withdraw', ?, ?, ?)`,
       [input.storeId, COMMERCE_STORE_ACCOUNT_ASSET, `-${amount}`, storeBalance, requestId, input.actorUserId,
-        `提现到 ${recipientName} 的个人钱包（操作人 ${actorName}）`]
+        `提现到 ${recipientName} 的人民币钱包（操作人 ${actorName}）`]
     );
     const storeEntryId = toInt((entry as any).insertId);
     const [withdrawal] = await conn.execute(
@@ -558,11 +566,9 @@ export async function withdrawCommerceStoreAccount(input: {
       [input.storeId, recipientUserId, input.actorUserId, recipientUserId, COMMERCE_STORE_ACCOUNT_ASSET, amount, requestId, storeEntryId]
     );
     const withdrawalId = toInt((withdrawal as any).insertId);
-    const personalBalance = await addUserBalance(
+    const personalBalance = await creditUserCnyBalanceInTransaction(
       recipientUserId,
       Number(amount),
-      "commission",
-      withdrawalId,
       `店铺账户提现：${String(store.name || "")} #${withdrawalId}（操作人 ${actorName}）`,
       52,
       conn

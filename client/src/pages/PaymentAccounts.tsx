@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { isWangkaWalletSearch, WANGKA_WALLET_PAGE_THEME } from "@/lib/walletPageTheme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -88,6 +89,14 @@ interface PaymentAccountsProps {
 
 export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsProps = {}) {
   const [, navigate] = useLocation();
+  const search = useSearch();
+  const isWangka = isWangkaWalletSearch(search);
+  const wk = WANGKA_WALLET_PAGE_THEME;
+  const tabClass = (tab: TabType) => `flex-1 py-3 text-center text-sm font-medium transition-colors ${
+    activeTab === tab
+      ? isWangka ? "text-[#B83367] border-b-2 border-[#B83367]" : "text-[#D32F2F] border-b-2 border-[#D32F2F]"
+      : isWangka ? "text-[#8A6472]" : "text-gray-500"
+  }`;
   const [activeTab, setActiveTab] = useState<TabType>("bank");
   
   // 银行卡相关状态
@@ -403,10 +412,10 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
+    <div className={`min-h-screen pb-20 ${isWangka ? "bg-[#FFF9F3]" : "bg-gray-50"}`}>
       {/* 顶部导航栏 */}
       {!hideHeader && (
-        <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
+        <div className={`sticky top-0 z-10 border-b ${isWangka ? "border-[#F0DFE6] bg-[#FFF9F3]" : "border-gray-200 bg-white"}`}>
           <div className="flex items-center justify-between px-4 py-3">
             <button
               onClick={() => {
@@ -414,57 +423,41 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                 sessionStorage.removeItem("payment_accounts_back");
                 navigate(back || "/parent/profile");
               }}
-              className="p-2 -ml-2 hover:bg-gray-100 rounded-full transition-colors"
+              className={`p-2 -ml-2 rounded-full transition-colors ${isWangka ? "hover:bg-[#FBEAF1]" : "hover:bg-gray-100"}`}
             >
-              <ArrowLeft className="w-5 h-5 text-gray-700" />
+              <ArrowLeft className="w-5 h-5" style={isWangka ? { color: wk.text } : undefined} />
             </button>
-            <h1 className="text-lg font-semibold text-gray-900">支付账户管理</h1>
+            <h1 className={`text-lg font-semibold ${isWangka ? "" : "text-gray-900"}`} style={isWangka ? { color: wk.text } : undefined}>支付账户管理</h1>
             <div className="w-9" />
           </div>
         </div>
       )}
 
       {/* 标签页切换 */}
-      <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="flex border-t border-gray-200">
+      <div className={`sticky top-0 z-10 border-b ${isWangka ? "border-[#F0DFE6] bg-white" : "border-gray-200 bg-white"}`}>
+        <div className={`flex border-t ${isWangka ? "border-[#F1E3E8]" : "border-gray-200"}`}>
           <button
             onClick={() => setActiveTab("bank")}
-            className={`flex-1 py-3 text-center text-sm font-medium transition-colors ${
-              activeTab === "bank"
-                ? "text-[#D32F2F] border-b-2 border-[#D32F2F]"
-                : "text-gray-500"
-            }`}
+            className={tabClass("bank")}
           >
             <CreditCard className="w-4 h-4 inline-block mr-1" />
             银行卡
           </button>
           <button
             onClick={() => setActiveTab("wechat")}
-            className={`flex-1 py-3 text-center text-sm font-medium transition-colors ${
-              activeTab === "wechat"
-                ? "text-[#D32F2F] border-b-2 border-[#D32F2F]"
-                : "text-gray-500"
-            }`}
+            className={tabClass("wechat")}
           >
             微信
           </button>
           <button
             onClick={() => setActiveTab("alipay")}
-            className={`flex-1 py-3 text-center text-sm font-medium transition-colors ${
-              activeTab === "alipay"
-                ? "text-[#D32F2F] border-b-2 border-[#D32F2F]"
-                : "text-gray-500"
-            }`}
+            className={tabClass("alipay")}
           >
             支付宝
           </button>
           <button
             onClick={() => setActiveTab("blockchain")}
-            className={`flex-1 py-3 text-center text-sm font-medium transition-colors ${
-              activeTab === "blockchain"
-                ? "text-[#D32F2F] border-b-2 border-[#D32F2F]"
-                : "text-gray-500"
-            }`}
+            className={tabClass("blockchain")}
           >
             区块链
           </button>
@@ -476,7 +469,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
       {activeTab === "bank" && (
         <div className="p-4 space-y-3">
           {bankCards.length === 0 ? (
-            <div className="text-center py-12 text-gray-400">
+            <div className={`text-center py-12 ${isWangka ? "text-[#B79AA5]" : "text-gray-400"}`}>
               <CreditCard className="w-16 h-16 mx-auto mb-3 opacity-30" />
               <p>暂无银行卡</p>
             </div>
@@ -489,7 +482,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                 className="relative overflow-hidden rounded-xl shadow-lg"
               >
                 {/* 渐变背景 */}
-                <div className={`bg-gradient-to-br ${bankConfig.gradient} p-5`}>
+                <div className={`bg-gradient-to-br ${isWangka ? "from-[#C94A7A] to-[#8E2B57]" : bankConfig.gradient} p-5`}>
                   {/* 顶部：银行名和默认标记 */}
                   <div className="flex items-start justify-between mb-6">
                     <div>
@@ -537,9 +530,9 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                 </div>
 
                 {/* 底部操作栏（白色背景） */}
-                <div className="bg-white p-4">
+                <div className={`p-4 ${isWangka ? "bg-[#FFFCF8]" : "bg-white"}`}>
                   {card.notes && (
-                    <div className="text-sm text-gray-500 mb-3 pb-3 border-b">
+                    <div className={`text-sm mb-3 pb-3 border-b ${isWangka ? "" : "text-gray-500"}`} style={isWangka ? { color: wk.textMuted, borderColor: wk.divider } : undefined}>
                       备注: {card.notes}
                     </div>
                   )}
@@ -566,7 +559,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                       variant="outline"
                       size="sm"
                       onClick={() => handleDeleteBankCard(card.id)}
-                      className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                      className={isWangka ? "text-[#D64545] hover:text-[#B83367] hover:bg-[#FBEAF1]" : "text-red-600 hover:text-red-700 hover:bg-red-50"}
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
@@ -579,7 +572,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
 
           <Button
             onClick={handleAddBankCard}
-            className="w-full bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+            className={isWangka ? "w-full bg-[#B83367] hover:bg-[#8E2B57] text-white" : "w-full bg-[#D32F2F] hover:bg-[#B71C1C] text-white"}
           >
             <Plus className="w-5 h-5 mr-1" />
             添加银行卡
@@ -591,7 +584,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
       {activeTab === "wechat" && (
         <div className="p-4 space-y-3">
           {digitalWallets.filter(w => w.walletType === "wechat").length === 0 ? (
-            <div className="text-center py-12 text-gray-400">
+            <div className={`text-center py-12 ${isWangka ? "text-[#B79AA5]" : "text-gray-400"}`}>
               <Wallet className="w-16 h-16 mx-auto mb-3 opacity-30" />
               <p>暂无微信收款账号</p>
             </div>
@@ -599,14 +592,14 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             digitalWallets.filter(w => w.walletType === "wechat").map((wallet) => (
               <div
                 key={wallet.id}
-                className="bg-white rounded-lg p-4 shadow-sm border border-gray-200"
+                className={`rounded-lg p-4 shadow-sm border ${isWangka ? "bg-white border-[#F0DFE6]" : "bg-white border-gray-200"}`}
               >
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <h3 className="font-semibold text-gray-900">微信支付</h3>
+                      <h3 className={`font-semibold ${isWangka ? "text-[#653A49]" : "text-gray-900"}`}>微信支付</h3>
                       {wallet.isDefault === 1 && (
-                        <span className="flex items-center gap-1 text-xs bg-[#D32F2F] text-white px-2 py-0.5 rounded">
+                        <span className={`flex items-center gap-1 text-xs text-white px-2 py-0.5 rounded ${isWangka ? "bg-[#B83367]" : "bg-[#D32F2F]"}`}>
                           <Star className="w-3 h-3 fill-current" />
                           默认
                         </span>
@@ -618,8 +611,8 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                     disabled={wallet.isDefault === 1}
                     className={`p-1.5 rounded ${
                       wallet.isDefault === 1
-                        ? "text-[#D32F2F]"
-                        : "text-gray-400 hover:text-[#D32F2F] hover:bg-gray-100"
+                        ? (isWangka ? "text-[#B83367]" : "text-[#D32F2F]")
+                        : (isWangka ? "text-[#8A6472] hover:text-[#B83367] hover:bg-[#FBEAF1]" : "text-gray-400 hover:text-[#D32F2F] hover:bg-gray-100")
                     }`}
                   >
                     <Star className={`w-5 h-5 ${wallet.isDefault === 1 ? "fill-current" : ""}`} />
@@ -628,30 +621,30 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                 <div className="space-y-2 mb-3">
                   {wallet.account && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-600">微信号</span>
+                      <span className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-600"}`}>微信号</span>
                       <span className="text-sm font-medium">{wallet.account}</span>
                     </div>
                   )}
                   {wallet.accountName && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-600">姓名</span>
+                      <span className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-600"}`}>姓名</span>
                       <span className="text-sm font-medium">{wallet.accountName}</span>
                     </div>
                   )}
                   {wallet.notes && (
-                    <div className="text-sm text-gray-500 pt-1 border-t">备注: {wallet.notes}</div>
+                    <div className={`text-sm pt-1 border-t ${isWangka ? "" : "text-gray-500"}`} style={isWangka ? { color: wk.textMuted, borderColor: wk.divider } : undefined}>备注: {wallet.notes}</div>
                   )}
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => handleEditWallet(wallet)} className="flex-1">编辑</Button>
-                  <Button variant="outline" size="sm" onClick={() => handleDeleteWallet(wallet.id)} className="text-red-600 hover:text-red-700 hover:bg-red-50"><Trash2 className="w-4 h-4" /></Button>
+                  <Button variant="outline" size="sm" onClick={() => handleDeleteWallet(wallet.id)} className={isWangka ? "text-[#D64545] hover:text-[#B83367] hover:bg-[#FBEAF1]" : "text-red-600 hover:text-red-700 hover:bg-red-50"}><Trash2 className="w-4 h-4" /></Button>
                 </div>
               </div>
             ))
           )}
           <Button
             onClick={() => { resetWalletForm(); setWalletForm({ ...walletForm, walletType: "wechat" }); setIsWalletDialogOpen(true); }}
-            className="w-full bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+            className={isWangka ? "w-full bg-[#B83367] hover:bg-[#8E2B57] text-white" : "w-full bg-[#D32F2F] hover:bg-[#B71C1C] text-white"}
           >
             <Plus className="w-5 h-5 mr-1" />
             添加微信收款
@@ -663,7 +656,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
       {activeTab === "alipay" && (
         <div className="p-4 space-y-3">
           {digitalWallets.filter(w => w.walletType === "alipay").length === 0 ? (
-            <div className="text-center py-12 text-gray-400">
+            <div className={`text-center py-12 ${isWangka ? "text-[#B79AA5]" : "text-gray-400"}`}>
               <Wallet className="w-16 h-16 mx-auto mb-3 opacity-30" />
               <p>暂无支付宝收款账号</p>
             </div>
@@ -671,14 +664,14 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             digitalWallets.filter(w => w.walletType === "alipay").map((wallet) => (
               <div
                 key={wallet.id}
-                className="bg-white rounded-lg p-4 shadow-sm border border-gray-200"
+                className={`rounded-lg p-4 shadow-sm border ${isWangka ? "bg-white border-[#F0DFE6]" : "bg-white border-gray-200"}`}
               >
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <h3 className="font-semibold text-gray-900">支付宝</h3>
+                      <h3 className={`font-semibold ${isWangka ? "text-[#653A49]" : "text-gray-900"}`}>支付宝</h3>
                       {wallet.isDefault === 1 && (
-                        <span className="flex items-center gap-1 text-xs bg-[#D32F2F] text-white px-2 py-0.5 rounded">
+                        <span className={`flex items-center gap-1 text-xs text-white px-2 py-0.5 rounded ${isWangka ? "bg-[#B83367]" : "bg-[#D32F2F]"}`}>
                           <Star className="w-3 h-3 fill-current" />
                           默认
                         </span>
@@ -690,8 +683,8 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                     disabled={wallet.isDefault === 1}
                     className={`p-1.5 rounded ${
                       wallet.isDefault === 1
-                        ? "text-[#D32F2F]"
-                        : "text-gray-400 hover:text-[#D32F2F] hover:bg-gray-100"
+                        ? (isWangka ? "text-[#B83367]" : "text-[#D32F2F]")
+                        : (isWangka ? "text-[#8A6472] hover:text-[#B83367] hover:bg-[#FBEAF1]" : "text-gray-400 hover:text-[#D32F2F] hover:bg-gray-100")
                     }`}
                   >
                     <Star className={`w-5 h-5 ${wallet.isDefault === 1 ? "fill-current" : ""}`} />
@@ -700,30 +693,30 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                 <div className="space-y-2 mb-3">
                   {wallet.account && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-600">支付宝账号</span>
+                      <span className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-600"}`}>支付宝账号</span>
                       <span className="text-sm font-medium">{wallet.account}</span>
                     </div>
                   )}
                   {wallet.accountName && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-600">姓名</span>
+                      <span className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-600"}`}>姓名</span>
                       <span className="text-sm font-medium">{wallet.accountName}</span>
                     </div>
                   )}
                   {wallet.notes && (
-                    <div className="text-sm text-gray-500 pt-1 border-t">备注: {wallet.notes}</div>
+                    <div className={`text-sm pt-1 border-t ${isWangka ? "" : "text-gray-500"}`} style={isWangka ? { color: wk.textMuted, borderColor: wk.divider } : undefined}>备注: {wallet.notes}</div>
                   )}
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => handleEditWallet(wallet)} className="flex-1">编辑</Button>
-                  <Button variant="outline" size="sm" onClick={() => handleDeleteWallet(wallet.id)} className="text-red-600 hover:text-red-700 hover:bg-red-50"><Trash2 className="w-4 h-4" /></Button>
+                  <Button variant="outline" size="sm" onClick={() => handleDeleteWallet(wallet.id)} className={isWangka ? "text-[#D64545] hover:text-[#B83367] hover:bg-[#FBEAF1]" : "text-red-600 hover:text-red-700 hover:bg-red-50"}><Trash2 className="w-4 h-4" /></Button>
                 </div>
               </div>
             ))
           )}
           <Button
             onClick={() => { resetWalletForm(); setWalletForm({ ...walletForm, walletType: "alipay" }); setIsWalletDialogOpen(true); }}
-            className="w-full bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+            className={isWangka ? "w-full bg-[#B83367] hover:bg-[#8E2B57] text-white" : "w-full bg-[#D32F2F] hover:bg-[#B71C1C] text-white"}
           >
             <Plus className="w-5 h-5 mr-1" />
             添加支付宝收款
@@ -735,7 +728,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
       {activeTab === "blockchain" && (
         <div className="p-4 space-y-3">
           {digitalWallets.filter(w => w.walletType === "blockchain" || w.walletType === "binance" || w.walletType === "okx").length === 0 ? (
-            <div className="text-center py-12 text-gray-400">
+            <div className={`text-center py-12 ${isWangka ? "text-[#B79AA5]" : "text-gray-400"}`}>
               <Wallet className="w-16 h-16 mx-auto mb-3 opacity-30" />
               <p>暂无区块链钱包</p>
             </div>
@@ -743,7 +736,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             digitalWallets.filter(w => w.walletType === "blockchain" || w.walletType === "binance" || w.walletType === "okx").map((wallet) => (
               <div
                 key={wallet.id}
-                className="bg-white rounded-lg p-4 shadow-sm border border-gray-200"
+                className={`rounded-lg p-4 shadow-sm border ${isWangka ? "bg-white border-[#F0DFE6]" : "bg-white border-gray-200"}`}
               >
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex-1">
@@ -754,18 +747,18 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                       {wallet.walletType === "okx" && (
                         <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/logos/okx-circle-icon.png" alt="OKX" className="w-5 h-5 rounded" />
                       )}
-                      <h3 className="font-semibold text-gray-900">
+                      <h3 className={`font-semibold ${isWangka ? "text-[#653A49]" : "text-gray-900"}`}>
                         {wallet.walletType === "binance" ? "币安账户" : wallet.walletType === "okx" ? "欧易账户" : "区块链钱包"}
                       </h3>
                       {wallet.isDefault === 1 && (
-                        <span className="flex items-center gap-1 text-xs bg-[#D32F2F] text-white px-2 py-0.5 rounded">
+                        <span className={`flex items-center gap-1 text-xs text-white px-2 py-0.5 rounded ${isWangka ? "bg-[#B83367]" : "bg-[#D32F2F]"}`}>
                           <Star className="w-3 h-3 fill-current" />
                           默认
                         </span>
                       )}
                     </div>
                     {wallet.walletType === "blockchain" && wallet.network && (
-                      <p className="text-sm text-gray-500">{wallet.network}</p>
+                      <p className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-500"}`}>{wallet.network}</p>
                     )}
                   </div>
                   <button
@@ -773,8 +766,8 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                     disabled={wallet.isDefault === 1}
                     className={`p-1.5 rounded ${
                       wallet.isDefault === 1
-                        ? "text-[#D32F2F]"
-                        : "text-gray-400 hover:text-[#D32F2F] hover:bg-gray-100"
+                        ? (isWangka ? "text-[#B83367]" : "text-[#D32F2F]")
+                        : (isWangka ? "text-[#8A6472] hover:text-[#B83367] hover:bg-[#FBEAF1]" : "text-gray-400 hover:text-[#D32F2F] hover:bg-gray-100")
                     }`}
                   >
                     <Star className={`w-5 h-5 ${wallet.isDefault === 1 ? "fill-current" : ""}`} />
@@ -786,13 +779,13 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                     <>
                       {wallet.currency && (
                         <div className="flex items-center justify-between">
-                          <span className="text-sm text-gray-600">币种</span>
+                          <span className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-600"}`}>币种</span>
                           <span className="text-sm font-medium">{wallet.currency}</span>
                         </div>
                       )}
                       {wallet.walletAddress && (
                         <div className="flex items-center justify-between">
-                          <span className="text-sm text-gray-600">地址</span>
+                          <span className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-600"}`}>地址</span>
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-mono text-right max-w-[200px] truncate">
                               {maskWalletAddress(wallet.walletAddress, showWalletAddress[wallet.id])}
@@ -819,18 +812,18 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                   )}
                   {(wallet.walletType === "binance" || wallet.walletType === "okx") && wallet.account && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-600">{wallet.walletType === "binance" ? "币安 UID" : "欧易 UID"}</span>
+                      <span className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-600"}`}>{wallet.walletType === "binance" ? "币安 UID" : "欧易 UID"}</span>
                       <span className="text-sm font-mono">{wallet.account}</span>
                     </div>
                   )}
                   {wallet.accountName && (wallet.walletType === "binance" || wallet.walletType === "okx") && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-600">备注名</span>
+                      <span className={`text-sm ${isWangka ? "text-[#8A6472]" : "text-gray-600"}`}>备注名</span>
                       <span className="text-sm">{wallet.accountName}</span>
                     </div>
                   )}
                   {wallet.notes && (
-                    <div className="text-sm text-gray-500 pt-1 border-t">
+                    <div className={`text-sm pt-1 border-t ${isWangka ? "" : "text-gray-500"}`} style={isWangka ? { color: wk.textMuted, borderColor: wk.divider } : undefined}>
                       备注: {wallet.notes}
                     </div>
                   )}
@@ -849,7 +842,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
                     variant="outline"
                     size="sm"
                     onClick={() => handleDeleteWallet(wallet.id)}
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                    className={isWangka ? "text-[#D64545] hover:text-[#B83367] hover:bg-[#FBEAF1]" : "text-red-600 hover:text-red-700 hover:bg-red-50"}
                   >
                     <Trash2 className="w-4 h-4" />
                   </Button>
@@ -864,7 +857,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
               setWalletForm({ ...walletForm, walletType: "blockchain" });
               setIsWalletDialogOpen(true);
             }}
-            className="w-full bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+            className={isWangka ? "w-full bg-[#B83367] hover:bg-[#8E2B57] text-white" : "w-full bg-[#D32F2F] hover:bg-[#B71C1C] text-white"}
           >
             <Plus className="w-5 h-5 mr-1" />
             添加区块链钱包
@@ -959,7 +952,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             <Button
               onClick={handleSubmitBankCard}
               disabled={addBankCardMutation.isPending || updateBankCardMutation.isPending}
-              className="bg-[#D32F2F] hover:bg-[#B71C1C]"
+              className={isWangka ? "bg-[#B83367] hover:bg-[#8E2B57]" : "bg-[#D32F2F] hover:bg-[#B71C1C]"}
             >
               {(addBankCardMutation.isPending || updateBankCardMutation.isPending) && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -1209,7 +1202,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             <Button
               onClick={handleSubmitWallet}
               disabled={addWalletMutation.isPending || updateWalletMutation.isPending}
-              className="bg-[#D32F2F] hover:bg-[#B71C1C]"
+              className={isWangka ? "bg-[#B83367] hover:bg-[#8E2B57]" : "bg-[#D32F2F] hover:bg-[#B71C1C]"}
             >
               {(addWalletMutation.isPending || updateWalletMutation.isPending) && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -1224,32 +1217,32 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
       <Dialog open={isBankCardConfirmOpen} onOpenChange={setIsBankCardConfirmOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-orange-600">⚠️ 温馨提示</DialogTitle>
+            <DialogTitle className={isWangka ? "" : "text-orange-600"} style={isWangka ? { color: wk.accent } : undefined}>温馨提示</DialogTitle>
             <DialogDescription>
               请仔细核对以下信息，一旦填写错误，可能会造成财物损失！
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 py-4 bg-gray-50 rounded-lg p-4">
+          <div className={`space-y-3 py-4 rounded-lg p-4 ${isWangka ? "bg-[#FBF1F5]" : "bg-gray-50"}`} style={isWangka ? { color: wk.text } : undefined}>
             <div className="flex justify-between">
-              <span className="text-gray-600">开户行：</span>
+              <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>开户行：</span>
               <span className="font-medium">{bankCardForm.bankName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-600">持卡人：</span>
+              <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>持卡人：</span>
               <span className="font-medium">{bankCardForm.cardHolder}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-600">卡号：</span>
+              <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>卡号：</span>
               <span className="font-medium font-mono">{bankCardForm.cardNumber}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-600">卡类型：</span>
+              <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>卡类型：</span>
               <span className="font-medium">{bankCardForm.cardType === "debit" ? "借记卡" : "信用卡"}</span>
             </div>
             {bankCardForm.notes && (
               <div className="flex justify-between">
-                <span className="text-gray-600">备注：</span>
+                <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>备注：</span>
                 <span className="font-medium">{bankCardForm.notes}</span>
               </div>
             )}
@@ -1265,7 +1258,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             <Button
               onClick={handleConfirmBankCard}
               disabled={addBankCardMutation.isPending || updateBankCardMutation.isPending}
-              className="bg-[#D32F2F] hover:bg-[#B71C1C]"
+              className={isWangka ? "bg-[#B83367] hover:bg-[#8E2B57]" : "bg-[#D32F2F] hover:bg-[#B71C1C]"}
             >
               {(addBankCardMutation.isPending || updateBankCardMutation.isPending) && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -1280,15 +1273,15 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
       <Dialog open={isWalletConfirmOpen} onOpenChange={setIsWalletConfirmOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-orange-600">⚠️ 温馨提示</DialogTitle>
+            <DialogTitle className={isWangka ? "" : "text-orange-600"} style={isWangka ? { color: wk.accent } : undefined}>温馨提示</DialogTitle>
             <DialogDescription>
               请仔细核对以下信息，一旦填写错误，可能会造成财物损失！
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 py-4 bg-gray-50 rounded-lg p-4">
+          <div className={`space-y-3 py-4 rounded-lg p-4 ${isWangka ? "bg-[#FBF1F5]" : "bg-gray-50"}`} style={isWangka ? { color: wk.text } : undefined}>
             <div className="flex justify-between">
-              <span className="text-gray-600">钱包类型：</span>
+              <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>钱包类型：</span>
               <span className="font-medium">
                 {walletForm.walletType === "blockchain" && "区块链钱包"}
                 {walletForm.walletType === "binance" && "币安账户"}
@@ -1299,15 +1292,15 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             {walletForm.walletType === "blockchain" && (
               <>
                 <div className="flex justify-between">
-                  <span className="text-gray-600">网络：</span>
+                  <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>网络：</span>
                   <span className="font-medium">{walletForm.network}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-600">币种：</span>
+                  <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>币种：</span>
                   <span className="font-medium">{walletForm.currency}</span>
                 </div>
                 <div className="flex justify-between items-start">
-                  <span className="text-gray-600">钱包地址：</span>
+                  <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>钱包地址：</span>
                   <span className="font-medium font-mono text-right break-all max-w-[200px]">{walletForm.walletAddress}</span>
                 </div>
               </>
@@ -1316,12 +1309,12 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             {walletForm.walletType === "binance" && (
               <>
                 <div className="flex justify-between">
-                  <span className="text-gray-600">交易所 ID：</span>
+                  <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>交易所 ID：</span>
                   <span className="font-medium font-mono">{walletForm.account}</span>
                 </div>
                 {walletForm.accountName && (
                   <div className="flex justify-between">
-                    <span className="text-gray-600">备注名：</span>
+                    <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>备注名：</span>
                     <span className="font-medium">{walletForm.accountName}</span>
                   </div>
                 )}
@@ -1331,12 +1324,12 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             {walletForm.walletType === "okx" && (
               <>
                 <div className="flex justify-between">
-                  <span className="text-gray-600">UID 账号：</span>
+                  <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>UID 账号：</span>
                   <span className="font-medium font-mono">{walletForm.account}</span>
                 </div>
                 {walletForm.accountName && (
                   <div className="flex justify-between">
-                    <span className="text-gray-600">备注名：</span>
+                    <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>备注名：</span>
                     <span className="font-medium">{walletForm.accountName}</span>
                   </div>
                 )}
@@ -1345,7 +1338,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             
             {walletForm.notes && (
               <div className="flex justify-between">
-                <span className="text-gray-600">备注：</span>
+                <span className={isWangka ? "" : "text-gray-600"} style={isWangka ? { color: wk.textMuted } : undefined}>备注：</span>
                 <span className="font-medium">{walletForm.notes}</span>
               </div>
             )}
@@ -1361,7 +1354,7 @@ export default function PaymentAccounts({ hideHeader = false }: PaymentAccountsP
             <Button
               onClick={handleConfirmWallet}
               disabled={addWalletMutation.isPending || updateWalletMutation.isPending}
-              className="bg-[#D32F2F] hover:bg-[#B71C1C]"
+              className={isWangka ? "bg-[#B83367] hover:bg-[#8E2B57]" : "bg-[#D32F2F] hover:bg-[#B71C1C]"}
             >
               {(addWalletMutation.isPending || updateWalletMutation.isPending) && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />

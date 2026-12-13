@@ -5,6 +5,7 @@ import { trpc } from "../lib/trpc";
 import { autoCompressImage } from "../utils/imageUtils";
 import QRCode from "qrcode";
 import { isWalletFlowCurrency } from "@shared/wallet-flow-currency";
+import { WANGKA_WALLET_PAGE_THEME, walletPageThemeForSearch } from "../lib/walletPageTheme";
 
 const RECHARGE_NETWORKS = [
   { code: "TRC20", label: "TRC20", enabled: true },
@@ -35,7 +36,7 @@ function formatRechargeAmount(value: unknown): string {
 interface RechargeProps {
   hideHeader?: boolean;
   hideBalance?: boolean;
-  theme?: "yaban";
+  theme?: "yaban" | "wangka";
   onClose?: () => void;
   onOperationSubmitted?: (operation: { amount: number; currency: "USDT"; referenceNo: string }) => void;
   ledgerId?: number;
@@ -46,6 +47,42 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
   const [, setLocation] = useLocation();
   const search = useSearch();
   const searchParams = new URLSearchParams(search);
+  const isWangka = theme === "wangka" || (!theme && walletPageThemeForSearch(search) === WANGKA_WALLET_PAGE_THEME);
+  const wc = isWangka ? {
+    pageBg: WANGKA_WALLET_PAGE_THEME.bgGradient,
+    headerBg: WANGKA_WALLET_PAGE_THEME.bg,
+    headerLine: `linear-gradient(90deg,transparent,${WANGKA_WALLET_PAGE_THEME.accent},${WANGKA_WALLET_PAGE_THEME.accentLight},${WANGKA_WALLET_PAGE_THEME.accent},transparent)`,
+    accent: WANGKA_WALLET_PAGE_THEME.accent,
+    cardBg: WANGKA_WALLET_PAGE_THEME.card,
+    border: WANGKA_WALLET_PAGE_THEME.border,
+    softBg: WANGKA_WALLET_PAGE_THEME.accentSoft,
+    softBorder: WANGKA_WALLET_PAGE_THEME.border,
+    inputBg: WANGKA_WALLET_PAGE_THEME.subtle,
+    text: WANGKA_WALLET_PAGE_THEME.text,
+    muted: WANGKA_WALLET_PAGE_THEME.textMuted,
+    subtle: WANGKA_WALLET_PAGE_THEME.subtle,
+    primaryGradient: WANGKA_WALLET_PAGE_THEME.primaryGradient,
+    buttonText: "#FFFFFF",
+    divider: WANGKA_WALLET_PAGE_THEME.divider,
+    cardShadow: "0 4px 20px rgba(184,51,103,0.08)",
+  } : {
+    pageBg: "linear-gradient(160deg,#111111 0%,#1a1a1a 100%)",
+    headerBg: "#111111",
+    headerLine: "linear-gradient(90deg,transparent,#CBA471,#e8c98a,#CBA471,transparent)",
+    accent: "#CBA471",
+    cardBg: "linear-gradient(135deg,#1e1e1e,#252525)",
+    border: "#2a2a2a",
+    softBg: "rgba(203,164,113,0.06)",
+    softBorder: "rgba(203,164,113,0.22)",
+    inputBg: "rgba(0,0,0,0.3)",
+    text: "#ffffff",
+    muted: "#888888",
+    subtle: "rgba(255,255,255,0.05)",
+    primaryGradient: "linear-gradient(135deg,#CBA471,#e8c98a,#CBA471)",
+    buttonText: "#000000",
+    divider: "#2a2a2a",
+    cardShadow: "0 4px 20px rgba(0,0,0,0.4)",
+  };
   const fromLedger = searchParams.get('from') === 'ledger';
   const fromLedgerId = searchParams.get('ledgerId');
   const effectiveLedgerId = ledgerId ?? (fromLedgerId ? Number(fromLedgerId) : undefined);
@@ -64,6 +101,8 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
       setLocation(rechargeHistoryPath);
     } else if (fromLedger && fromLedgerId) {
       setLocation(`/ledger/${fromLedgerId}${viewAsUserId ? `?viewAs=${viewAsUserId}` : ''}`);
+    } else if (isWangka) {
+      setLocation("/p/proj_cg22u3/wallet?from=wangka");
     } else {
       window.history.back();
     }
@@ -71,6 +110,11 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
   // 充值记录入口：牙伴下走 onClose 回钱包再让用户从明细查看；否则原逻辑
   const goHistory = () => {
     if (isYaban && onClose) { onClose(); return; }
+    if (isWangka) {
+      if (onClose) { onClose(); return; }
+      setLocation("/p/proj_cg22u3/wallet?from=wangka");
+      return;
+    }
     setLocation(rechargeHistoryPath);
   };
   const [amount, setAmount] = useState<string>("");
@@ -379,96 +423,28 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const renderRechargeMethod = (mode: "light" | "dark") => {
+  const renderPaymentProofEntry = (mode: "light" | "dark" | "wangka") => {
     const dark = mode === "dark";
-    const accent = dark ? "#CBA471" : "#1E88D6";
-    const activeBackground = dark ? "rgba(203,164,113,0.14)" : "#EAF4FE";
-    const idleBackground = dark ? "rgba(255,255,255,0.04)" : "#F7FAFC";
-    const idleBorder = dark ? "#333333" : "#E1ECF5";
-    const idleText = dark ? "#888888" : "#5A7A92";
-    const cardStyle = dark
-      ? { background: "linear-gradient(135deg,#1e1e1e,#252525)", border: "1px solid #2a2a2a", boxShadow: "0 4px 20px rgba(0,0,0,0.4)" }
-      : { background: "#ffffff", border: "1px solid #E1ECF5", boxShadow: "0 4px 16px rgba(33,150,200,0.1)" };
-
-    const optionStyle = (active: boolean) => active
-      ? { background: activeBackground, border: `1px solid ${accent}`, color: accent }
-      : { background: idleBackground, border: `1px solid ${idleBorder}`, color: idleText };
-
-    return (
-      <div className="rounded-2xl p-4" style={cardStyle}>
-        <div className="mb-3">
-          <div className={`text-sm font-medium ${dark ? "text-gray-300" : "text-gray-600"}`}>充值方式</div>
-          <div className={`mt-0.5 text-[11px] ${dark ? "text-gray-500" : "text-gray-400"}`}>选择适合你的付款方式</div>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setRechargeMethod("manual")} className="rounded-xl p-3 text-left transition-all" style={optionStyle(rechargeMethod === "manual")}>
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <Link2 className="h-4 w-4 shrink-0" />
-              复制地址 / 扫码
-            </span>
-            <span className={`mt-1 block text-[11px] leading-snug ${dark ? "text-gray-500" : "text-gray-400"}`}>交易所或其他钱包转账</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleSelectDappRecharge}
-            className="rounded-xl p-3 text-left transition-all"
-            style={{
-              ...optionStyle(rechargeMethod === "dapp"),
-              ...(walletConnected && rechargeMethod !== "dapp"
-                ? {
-                    border: `1px solid ${dark ? "rgba(203,164,113,0.55)" : "rgba(30,136,214,0.45)"}`,
-                    background: dark ? "rgba(203,164,113,0.07)" : "#F2F9FF",
-                  }
-                : {}),
-              opacity: walletConnected ? 1 : 0.58,
-            }}
-            title={walletConnected ? "已绑定钱包，点击选择连接钱包支付" : "尚未绑定钱包，点击前往 DApp 连接并绑定"}
-          >
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <Wallet className="h-4 w-4 shrink-0" />
-              连接钱包支付
-            </span>
-            <span className={`mt-1 flex items-center gap-1.5 text-[11px] leading-snug ${dark ? "text-gray-500" : "text-gray-400"}`} style={walletConnected ? { color: accent } : undefined}>
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: walletConnected ? "#16A34A" : "#9CA3AF" }} />
-              {walletConnectionLoading ? "读取钱包状态…" : walletConnected ? `已绑定 ${shortWalletAddress}` : "尚未绑定，点击前往 DApp"}
-            </span>
-          </button>
-        </div>
-        {!walletConnectionLoading && !walletConnected && rechargeMethod !== "dapp" && (
-          <div className={`mt-3 rounded-xl px-3 py-2 text-[11px] leading-relaxed ${dark ? "text-gray-400" : "text-[#5A7A92]"}`} style={{ background: dark ? "rgba(0,0,0,0.22)" : "#F5FAFE", border: `1px solid ${idleBorder}` }}>
-            尚未绑定钱包。点击“连接钱包支付”会先带你去 DApp 连接并绑定，绑定一次后以后进入本页会自动亮起。
-          </div>
-        )}
-        {rechargeMethod === "dapp" && (
-          <div className={`mt-3 rounded-xl p-3 text-[11px] leading-relaxed ${dark ? "text-gray-400" : "text-gray-500"}`} style={{ background: dark ? "rgba(0,0,0,0.22)" : "#F5FAFE", border: `1px solid ${idleBorder}` }}>
-            打开 DApp 充值页后，金额和网络会自动带入；连接钱包并确认 USDT 转账即可。首次连接后，同一钱包浏览器下次会自动恢复，不会自动扣款。
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderPaymentProofEntry = (mode: "light" | "dark") => {
-    const dark = mode === "dark";
-    const accent = dark ? "#CBA471" : "#1E88D6";
-    const border = dark ? "#333" : "#E1ECF5";
-    const panel = dark ? "rgba(0,0,0,0.22)" : "#F8FCFF";
+    const wangka = mode === "wangka";
+    const accent = wangka ? wc.accent : dark ? "#CBA471" : "#1E88D6";
+    const border = wangka ? wc.border : dark ? "#333" : "#E1ECF5";
+    const panel = wangka ? wc.softBg : dark ? "rgba(0,0,0,0.22)" : "#F8FCFF";
     const muted = dark ? "text-gray-500" : "text-[#7190A5]";
 
     return (
-      <div className="border-t p-3" style={{ borderColor: dark ? "#2a2a2a" : "#edf2f7" }}>
+      <div className="border-t p-3" style={{ borderColor: wangka ? wc.divider : dark ? "#2a2a2a" : "#edf2f7" }}>
         <button
           type="button"
           onClick={() => setShowPaymentProof((value) => !value)}
           className="flex w-full items-center justify-between gap-3 text-left"
         >
           <span className="flex min-w-0 items-center gap-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: dark ? "rgba(203,164,113,0.12)" : "#EAF4FE" }}>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: wangka ? wc.softBg : dark ? "rgba(203,164,113,0.12)" : "#EAF4FE" }}>
               <Link2 className="h-4 w-4" style={{ color: accent }} />
             </span>
             <span className="min-w-0">
-              <span className={`block text-sm font-medium ${dark ? "text-gray-200" : "text-gray-600"}`}>提交链上 TxID <span className="font-normal text-xs text-red-500">（必填）</span></span>
-              <span className={`block text-[11px] ${muted}`}>地址可能同时服务其他订单；截图仅作异常协助材料</span>
+              <span className={`block text-sm font-medium ${wangka ? "" : dark ? "text-gray-200" : "text-gray-600"}`} style={wangka ? {color:wc.text} : undefined}>提交链上 TxID <span className="font-normal text-xs text-red-500">（必填）</span></span>
+              <span className={`block text-[11px] ${wangka ? "" : muted}`} style={wangka ? {color:wc.muted} : undefined}>地址可能同时服务其他订单；截图仅作异常协助材料</span>
             </span>
           </span>
           {showPaymentProof ? <ChevronUp className="h-4 w-4 shrink-0" style={{ color: accent }} /> : <ChevronDown className="h-4 w-4 shrink-0" style={{ color: accent }} />}
@@ -477,18 +453,18 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
         {showPaymentProof && (
           <div className="mt-3 space-y-2.5">
             <div>
-              <label className={`mb-1 block text-xs font-medium ${dark ? "text-gray-300" : "text-gray-600"}`}>交易哈希（TxID）或 Aptos 交易版本号 <span className="text-red-500">*</span></label>
+              <label className={`mb-1 block text-xs font-medium ${wangka ? "" : dark ? "text-gray-300" : "text-gray-600"}`} style={wangka ? {color:wc.text} : undefined}>交易哈希（TxID）或 Aptos 交易版本号 <span className="text-red-500">*</span></label>
               <input
                 value={userTxnHash}
                 onChange={(event) => setUserTxnHash(event.target.value)}
                 placeholder="从提币记录复制后粘贴"
                 maxLength={100}
-                className={`w-full rounded-xl border px-3 py-2.5 font-mono text-xs outline-none placeholder:font-sans ${dark ? "bg-black/30 text-gray-100 placeholder:text-gray-600" : "bg-white text-gray-700 placeholder:text-gray-400"}`}
-                style={{ borderColor: border }}
+                className={`w-full rounded-xl border px-3 py-2.5 font-mono text-xs outline-none placeholder:font-sans ${wangka ? "bg-transparent placeholder:text-[#B79AA5]" : dark ? "bg-black/30 text-gray-100 placeholder:text-gray-600" : "bg-white text-gray-700 placeholder:text-gray-400"}`}
+                style={{ borderColor: border, ...(wangka ? {background:wc.inputBg,color:wc.text} : {}) }}
               />
             </div>
             <div className="flex items-center gap-2">
-              <label className={`flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed px-3 py-2.5 text-xs font-medium ${dark ? "text-gray-300" : "text-gray-600"}`} style={{ borderColor: accent, background: panel }}>
+              <label className={`flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed px-3 py-2.5 text-xs font-medium ${wangka ? "" : dark ? "text-gray-300" : "text-gray-600"}`} style={{ borderColor: accent, background: panel, ...(wangka ? {color:wc.text} : {}) }}>
                 <FileImage className="h-4 w-4" style={{ color: accent }} />
                 <span>{compressingProofImage ? "图片处理中…" : paymentProofPreview ? "更换付款截图" : "上传付款截图"}</span>
                 <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={compressingProofImage} onChange={(event) => handlePaymentProofImage(event.target.files?.[0])} />
@@ -502,7 +478,7 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
                 </div>
               )}
             </div>
-            <p className={`text-[10px] leading-4 ${muted}`}>付款倒计时为30分钟；提交TxID后，系统还会保留72小时受限链上核对期。截图仅用于异常协助，最终以链上交易为准。</p>
+            <p className={`text-[10px] leading-4 ${wangka ? "" : muted}`} style={wangka ? {color:wc.muted} : undefined}>付款倒计时为30分钟；提交TxID后，系统还会保留72小时受限链上核对期。截图仅用于异常协助，最终以链上交易为准。</p>
           </div>
         )}
       </div>
@@ -787,52 +763,52 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
 
   if (submitted && order) {
     return (
-      <div className={darkBg} style={{background:'linear-gradient(160deg,#111111 0%,#1a1a1a 100%)'}}>
-        <div className={darkNavBar} style={{background:'#111111'}}>
+      <div className={darkBg} style={{background:wc.pageBg}}>
+        <div className={darkNavBar} style={{background:wc.headerBg,borderColor:wc.divider}}>
           <div className="flex items-center px-4 py-3">
-            <button onClick={() => setLocation(fromLedgerId ? `/recharge/history?ledgerId=${fromLedgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ''}` : '/recharge/history')} className="mr-3">
-              <ArrowLeft className="w-6 h-6 text-[#CBA471]" />
+            <button onClick={goHistory} className="mr-3">
+              <ArrowLeft className="w-6 h-6" style={{color:wc.accent}} />
             </button>
-            <h1 className="text-lg font-semibold text-[#CBA471] tracking-widest">提交成功</h1>
+            <h1 className="text-lg font-semibold tracking-widest" style={{color:wc.accent}}>提交成功</h1>
           </div>
         </div>
         <div className="p-4 space-y-4">
-          <div className="rounded-2xl p-6 text-center" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)',border:'1px solid #2a2a2a',boxShadow:'0 8px 32px rgba(0,0,0,0.5)'}}>
-            <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{background:'linear-gradient(135deg,#1a3a1a,#2d5a2d)'}}>
-              <CheckCircle2 className="w-9 h-9 text-green-400" />
+          <div className="rounded-2xl p-6 text-center" style={{background:wc.cardBg,border:`1px solid ${wc.border}`,boxShadow:wc.cardShadow}}>
+            <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{background:isWangka?wc.softBg:'linear-gradient(135deg,#1a3a1a,#2d5a2d)'}}>
+              <CheckCircle2 className="w-9 h-9" style={{color:isWangka?wc.accent:'#4ade80'}} />
             </div>
-            <h2 className="text-lg font-bold text-white mb-2">{order.status === 'completed' ? '充值已到账' : '链上凭证已提交'}</h2>
-            <p className="text-sm text-gray-400">{order.status === 'completed' ? '余额已自动更新，您可以继续创建下一笔充值。' : '正在按TxID、网络和收款地址核对；提交凭证后可受限补偿核对72小时。'}</p>
+            <h2 className="text-lg font-bold mb-2" style={{color:wc.text}}>{order.status === 'completed' ? '充值已到账' : '链上凭证已提交'}</h2>
+            <p className="text-sm" style={{color:wc.muted}}>{order.status === 'completed' ? '余额已自动更新，您可以继续创建下一笔充值。' : '正在按TxID、网络和收款地址核对；提交凭证后可受限补偿核对72小时。'}</p>
           </div>
-          <div className="rounded-2xl p-4 space-y-3" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)',border:'1px solid #2a2a2a',boxShadow:'0 4px 20px rgba(0,0,0,0.4)'}}>
-            <div className="flex justify-between items-center py-2 border-b border-[#2a2a2a]">
-              <span className="text-gray-400 text-sm">订单号</span>
-              <span className="font-mono text-sm text-white">{order.orderNo}</span>
+          <div className="rounded-2xl p-4 space-y-3" style={{background:wc.cardBg,border:`1px solid ${wc.border}`,boxShadow:wc.cardShadow}}>
+            <div className="flex justify-between items-center py-2 border-b" style={{borderColor:wc.divider}}>
+              <span className="text-sm" style={{color:wc.muted}}>订单号</span>
+              <span className="font-mono text-sm" style={{color:wc.text}}>{order.orderNo}</span>
             </div>
-            <div className="flex justify-between items-center py-2 border-b border-[#2a2a2a]">
-              <span className="text-gray-400 text-sm">充值金额</span>
-              <span className="font-bold tabular-nums text-[#CBA471]">{formatRechargeAmount(order.amount)} USDT</span>
+            <div className="flex justify-between items-center py-2 border-b" style={{borderColor:wc.divider}}>
+              <span className="text-sm" style={{color:wc.muted}}>充值金额</span>
+              <span className="font-bold tabular-nums" style={{color:wc.accent}}>{formatRechargeAmount(order.amount)} USDT</span>
             </div>
-            <div className="flex justify-between items-center py-2 border-b border-[#2a2a2a]">
-              <span className="text-gray-400 text-sm">网络</span>
-              <span className="text-white">{order.network}</span>
+            <div className="flex justify-between items-center py-2 border-b" style={{borderColor:wc.divider}}>
+              <span className="text-sm" style={{color:wc.muted}}>网络</span>
+              <span style={{color:wc.text}}>{order.network}</span>
             </div>
             {(order.userTxnHash || order.paymentProofUrl) && (
-              <div className="flex justify-between items-center py-2 border-b border-[#2a2a2a]">
-                <span className="text-gray-400 text-sm">付款凭证</span>
-                <span className="text-xs font-medium text-green-400">{order.userTxnHash ? 'TxID 已提交' : '截图已提交'}</span>
+              <div className="flex justify-between items-center py-2 border-b" style={{borderColor:wc.divider}}>
+                <span className="text-sm" style={{color:wc.muted}}>付款凭证</span>
+                <span className="text-xs font-medium" style={{color:isWangka?wc.income:'#4ade80'}}>{order.userTxnHash ? 'TxID 已提交' : '截图已提交'}</span>
               </div>
             )}
             <div className="flex justify-between items-center py-2">
-              <span className="text-gray-400 text-sm">状态</span>
-              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border ${order.status === 'completed' ? 'bg-green-900/30 text-green-300 border-green-700/50' : 'bg-blue-900/40 text-blue-300 border-blue-700/50'}`}>
+              <span className="text-sm" style={{color:wc.muted}}>状态</span>
+              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border ${order.status === 'completed' ? (isWangka?'bg-[#EAF7F0] text-[#2E9E6B] border-[#CFEBDD]':'bg-green-900/30 text-green-300 border-green-700/50') : (isWangka?'bg-[#FBEAF1] text-[#B83367] border-[#F0D5E1]':'bg-blue-900/40 text-blue-300 border-blue-700/50')}`}>
                 {order.status === 'completed' ? <CheckCircle2 className="w-3 h-3 mr-1" /> : <Clock className="w-3 h-3 mr-1" />}{order.status === 'completed' ? '已到账' : '确认中'}
               </span>
             </div>
           </div>
-          <div className="rounded-2xl p-4" style={{background:'rgba(203,164,113,0.08)',border:'1px solid rgba(203,164,113,0.2)'}}>
-            <div className="text-sm font-medium text-[#CBA471] mb-2">温馨提示</div>
-            <ul className="text-xs text-gray-400 space-y-1.5">
+          <div className="rounded-2xl p-4" style={{background:wc.softBg,border:`1px solid ${wc.softBorder}`}}>
+            <div className="text-sm font-medium mb-2" style={{color:wc.accent}}>温馨提示</div>
+            <ul className="text-xs space-y-1.5" style={{color:wc.muted}}>
               <li>• 通常1-3分钟内即可确认到账</li>
               <li>• 您可以在充值记录中查看订单状态</li>
               <li>• 订单创建满30分钟后将停止自动扫描，后续到账需人工核验</li>
@@ -840,19 +816,16 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
           </div>
           <div className="space-y-3">
             <button
-              onClick={() => {
-                if (onClose) { onClose(); return; }
-                setLocation(fromLedgerId ? `/recharge/history?ledgerId=${fromLedgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ''}` : '/recharge/history');
-              }}
-              className="w-full py-4 rounded-xl font-semibold text-black tracking-widest"
-              style={{background:'linear-gradient(135deg,#CBA471,#e8c98a,#CBA471)',boxShadow:'0 4px 20px rgba(203,164,113,0.4)'}}
+              onClick={goHistory}
+              className="w-full py-4 rounded-xl font-semibold tracking-widest"
+              style={{background:wc.primaryGradient,color:wc.buttonText,boxShadow:isWangka?'0 4px 20px rgba(184,51,103,0.22)':'0 4px 20px rgba(203,164,113,0.4)'}}
             >
-              {onClose ? '返回钱包' : '查看充值记录'}
+              {onClose || isWangka ? '返回钱包' : '查看充值记录'}
             </button>
             <button
               onClick={() => { setOrder(null); setSubmitted(false); }}
-              className="w-full py-4 rounded-xl font-semibold text-[#CBA471]"
-              style={{background:'transparent',border:'1px solid #CBA471'}}
+              className="w-full py-4 rounded-xl font-semibold"
+              style={{background:'transparent',border:`1px solid ${wc.accent}`,color:wc.accent}}
             >
               继续充值
             </button>
@@ -864,32 +837,32 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
 
   if (order) {
     return (
-      <div className={darkBg} style={{background:'linear-gradient(160deg,#111111 0%,#1a1a1a 100%)'}}>
-        <div className={darkNavBar} style={{background:'#111111'}}>
+      <div className={darkBg} style={{background:wc.pageBg}}>
+        <div className={darkNavBar} style={{background:wc.headerBg,borderColor:wc.divider}}>
           <div className="flex items-center px-4 py-3">
             <button onClick={leaveConfirmation} className="mr-3">
-              <ArrowLeft className="w-6 h-6 text-[#CBA471]" />
+              <ArrowLeft className="w-6 h-6" style={{color:wc.accent}} />
             </button>
-            <h1 className="text-lg font-semibold text-[#CBA471] tracking-widest">确认支付</h1>
+            <h1 className="text-lg font-semibold tracking-widest" style={{color:wc.accent}}>确认支付</h1>
           </div>
         </div>
         <div className="p-3 space-y-3">
-          <div className="overflow-hidden rounded-2xl p-[1px]" style={{background:timeLeft > 0 ? 'linear-gradient(135deg,rgba(203,164,113,0.9),rgba(232,201,138,0.55),rgba(203,164,113,0.9))' : 'rgba(244,67,54,0.45)',boxShadow:'0 8px 32px rgba(0,0,0,0.5)'}}>
-            <div className="overflow-hidden rounded-[15px]" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)'}}>
+          <div className="overflow-hidden rounded-2xl p-[1px]" style={{background:timeLeft > 0 ? (isWangka?wc.headerLine:'linear-gradient(135deg,rgba(203,164,113,0.9),rgba(232,201,138,0.55),rgba(203,164,113,0.9))') : 'rgba(214,69,69,0.35)',boxShadow:wc.cardShadow}}>
+            <div className="overflow-hidden rounded-[15px]" style={{background:wc.cardBg}}>
             {timeLeft > 0 ? (
-              <div className="flex items-center justify-between px-4 py-3" style={{background:'linear-gradient(135deg,#1b1b1b,#232323)'}}>
+              <div className="flex items-center justify-between px-4 py-3" style={{background:isWangka?wc.softBg:'linear-gradient(135deg,#1b1b1b,#232323)'}}>
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{background:'rgba(203,164,113,0.14)',border:'1px solid rgba(203,164,113,0.24)'}}>
-                    <Clock className="h-5 w-5 text-[#CBA471]" />
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{background:isWangka?wc.card:'rgba(203,164,113,0.14)',border:`1px solid ${isWangka?wc.border:'rgba(203,164,113,0.24)'}`}}>
+                    <Clock className="h-5 w-5" style={{color:wc.accent}} />
                   </div>
                   <div>
-                    <div className="text-sm font-semibold text-[#E8C98A]">订单待支付</div>
-                    <div className="mt-0.5 text-xs text-gray-500">请在有效期内完成链上转账</div>
+                    <div className="text-sm font-semibold" style={{color:wc.accentLight}}>订单待支付</div>
+                    <div className="mt-0.5 text-xs" style={{color:wc.muted}}>请在有效期内完成链上转账</div>
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[11px] text-gray-500">剩余时间</div>
-                  <div className="mt-0.5 text-xl font-bold tabular-nums tracking-wide text-[#E8C98A]" style={{textShadow:'0 0 16px rgba(203,164,113,0.25)'}}>{formatTime(timeLeft)}</div>
+                  <div className="text-[11px]" style={{color:wc.muted}}>剩余时间</div>
+                  <div className="mt-0.5 text-xl font-bold tabular-nums tracking-wide" style={{color:wc.accentLight,textShadow:isWangka?'none':'0 0 16px rgba(203,164,113,0.25)'}}>{formatTime(timeLeft)}</div>
                 </div>
               </div>
             ) : (
@@ -902,57 +875,57 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
               </div>
             )}
             <div className="p-3 text-center">
-              <div className="mb-1 text-sm text-gray-400">应付金额</div>
-              <div className="mb-1 whitespace-nowrap text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none tabular-nums text-[#CBA471]" style={{textShadow:'0 0 20px rgba(203,164,113,0.4)'}}>
+              <div className="mb-1 text-sm" style={{color:wc.muted}}>应付金额</div>
+              <div className="mb-1 whitespace-nowrap text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none tabular-nums" style={{color:wc.accent,textShadow:isWangka?'none':'0 0 20px rgba(203,164,113,0.4)'}}>
                 {formatRechargeAmount(order.amount)}
               </div>
-              <div className="text-gray-400 text-sm">USDT</div>
+              <div className="text-sm" style={{color:wc.muted}}>USDT</div>
             </div>
-            <div className="border-t border-[#2a2a2a] p-3">
-              <div className="mb-2 text-base font-medium text-gray-300">付款信息</div>
-              <div className="mb-2 flex items-center justify-between rounded-xl px-3 py-2.5" style={{background:'rgba(0,0,0,0.3)',border:'1px solid #333'}}>
-                <span className="text-sm text-gray-400">支付网络</span>
-                <span className="font-bold tabular-nums text-[#CBA471]">{order.network}</span>
+            <div className="border-t p-3" style={{borderColor:wc.divider}}>
+              <div className="mb-2 text-base font-medium" style={{color:wc.text}}>付款信息</div>
+              <div className="mb-2 flex items-center justify-between rounded-xl px-3 py-2.5" style={{background:wc.inputBg,border:`1px solid ${wc.border}`}}>
+                <span className="text-sm" style={{color:wc.muted}}>支付网络</span>
+                <span className="font-bold tabular-nums" style={{color:wc.accent}}>{order.network}</span>
               </div>
-              <div className="mb-1.5 text-sm font-medium text-gray-300">付款地址</div>
-              <div className="flex items-center rounded-xl p-3" style={{background:'rgba(0,0,0,0.3)',border:'1px solid #333'}}>
-                <div className="mr-3 flex-1 break-all font-mono text-base leading-relaxed text-gray-100">
+              <div className="mb-1.5 text-sm font-medium" style={{color:wc.text}}>付款地址</div>
+              <div className="flex items-center rounded-xl p-3" style={{background:wc.inputBg,border:`1px solid ${wc.border}`}}>
+                <div className="mr-3 flex-1 break-all font-mono text-base leading-relaxed" style={{color:wc.text}}>
                   {order.walletAddress}
                 </div>
                 <button
                   onClick={() => copyToClipboard(order.walletAddress)}
                   className="flex-shrink-0 rounded-lg p-2.5 transition-colors"
-                  style={{background: copied ? 'rgba(76,175,80,0.2)' : 'rgba(203,164,113,0.15)',border:`1px solid ${copied ? '#4CAF50' : '#CBA471'}`}}
+                  style={{background: copied ? (isWangka?'#EAF7F0':'rgba(76,175,80,0.2)') : wc.softBg,border:`1px solid ${copied ? (isWangka?wc.income:'#4CAF50') : wc.accent}`}}
                 >
-                  {copied ? <Check className="h-5 w-5 text-green-400" /> : <Copy className="h-5 w-5 text-[#CBA471]" />}
+                  {copied ? <Check className="h-5 w-5" style={{color:isWangka?wc.income:'#4ade80'}} /> : <Copy className="h-5 w-5" style={{color:wc.accent}} />}
                 </button>
               </div>
             </div>
-            <div className="border-t border-[#2a2a2a] p-3 text-center">
-              <div className="mb-2 text-sm text-gray-400">扫码支付</div>
+            <div className="border-t p-3 text-center" style={{borderColor:wc.divider}}>
+              <div className="mb-2 text-sm" style={{color:wc.muted}}>扫码支付</div>
               {qrCode && (
                 <div className="inline-block rounded-xl bg-white p-1.5">
                   <img src={qrCode} alt="QR Code" className="h-32 w-32" />
                 </div>
               )}
             </div>
-            {renderPaymentProofEntry("dark")}
+            {renderPaymentProofEntry(isWangka ? "wangka" : "dark")}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <button
               onClick={handleCancelOrder}
               disabled={cancelPendingOrderMutation.isPending || timeLeft === 0}
-              className="rounded-xl py-3.5 font-semibold tracking-wide text-gray-400 disabled:opacity-50"
-              style={{background:'rgba(255,255,255,0.03)',border:'1px solid #3a3a3a'}}
+              className="rounded-xl py-3.5 font-semibold tracking-wide disabled:opacity-50"
+              style={{background:wc.subtle,border:`1px solid ${wc.border}`,color:wc.muted}}
             >
               {cancelPendingOrderMutation.isPending ? '取消中...' : '取消订单'}
             </button>
             <button
               onClick={handleSubmitTransfer}
               disabled={submitting || timeLeft === 0}
-              className="rounded-xl py-3.5 font-semibold text-black tracking-widest disabled:opacity-50"
-              style={{background:'linear-gradient(135deg,#CBA471,#e8c98a,#CBA471)',boxShadow:'0 4px 20px rgba(203,164,113,0.4)'}}
+              className="rounded-xl py-3.5 font-semibold tracking-widest disabled:opacity-50"
+              style={{background:wc.primaryGradient,color:wc.buttonText,boxShadow:isWangka?'0 4px 20px rgba(184,51,103,0.22)':'0 4px 20px rgba(203,164,113,0.4)'}}
             >
               {submitting ? '提交中...' : '提交 TxID 并核验'}
             </button>
@@ -974,20 +947,20 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
 
   return (
     <>
-    <div className={darkBg} style={{background:'linear-gradient(160deg,#111111 0%,#1a1a1a 100%)'}}>
+    <div className={darkBg} style={{background:wc.pageBg}}>
       {!hideHeader && (
-        <div className={darkNavBar} style={{background:'#111111'}}>
-          <div style={{height:'2px',background:'linear-gradient(90deg,transparent,#CBA471,#e8c98a,#CBA471,transparent)'}} />
+        <div className={darkNavBar} style={{background:wc.headerBg}}>
+          <div style={{height:'2px',background:wc.headerLine}} />
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center">
               <button onClick={handleBack} className="mr-3">
-                <ArrowLeft className="w-6 h-6 text-[#CBA471]" />
+                <ArrowLeft className="w-6 h-6" style={{color:wc.accent}} />
               </button>
-              <h1 className="text-lg font-semibold text-[#CBA471] tracking-widest">充值</h1>
+              <h1 className="text-lg font-semibold tracking-widest" style={{color:wc.accent}}>充值</h1>
             </div>
             <button
-              onClick={() => setLocation(fromLedgerId ? `/recharge/history?ledgerId=${fromLedgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ''}` : '/recharge/history')}
-              className="flex items-center text-sm text-[#CBA471] opacity-80"
+              onClick={goHistory}
+              className="flex items-center text-sm opacity-80" style={{color:wc.accent}}
             >
               <History className="w-4 h-4 mr-1" />记录
             </button>
@@ -996,18 +969,17 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
       )}
       <div className="p-4 space-y-4">
         {!hideBalance && (
-          <div className="rounded-2xl p-5 relative overflow-hidden" style={{background:'linear-gradient(135deg,#1a1a1a 0%,#222222 50%,#1a1a1a 100%)',border:'1px solid #2a2a2a',boxShadow:'0 8px 32px rgba(0,0,0,0.6), inset 0 1px 0 rgba(203,164,113,0.15)'}}>
-            <div style={{position:'absolute',top:0,left:0,right:0,height:'2px',background:'linear-gradient(90deg,transparent,#CBA471,#e8c98a,#CBA471,transparent)'}} />
-            <div className="text-gray-400 text-sm mb-1">当前余额</div>
-            <div className="text-3xl font-bold text-[#CBA471]" style={{textShadow:'0 0 20px rgba(203,164,113,0.4)'}}>
+          <div className="rounded-2xl p-5 relative overflow-hidden" style={{background:wc.cardBg,border:`1px solid ${wc.border}`,boxShadow:wc.cardShadow}}>
+            <div style={{position:'absolute',top:0,left:0,right:0,height:'2px',background:wc.headerLine}} />
+            <div className="text-sm mb-1" style={{color:wc.muted}}>当前余额</div>
+            <div className="text-3xl font-bold" style={{color:wc.accent,textShadow:isWangka?'none':'0 0 20px rgba(203,164,113,0.4)'}}>
               {displayBalance != null ? parseFloat(String(displayBalance)).toFixed(2) : '0.00'}
-              <span className="text-base font-normal text-gray-400 ml-2">USDT</span>
+              <span className="text-base font-normal ml-2" style={{color:wc.muted}}>USDT</span>
             </div>
           </div>
         )}
-        {renderRechargeMethod("dark")}
-        <div className="rounded-2xl p-4" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)',border:'1px solid #2a2a2a',boxShadow:'0 4px 20px rgba(0,0,0,0.4)'}}>
-          <div className="text-sm text-gray-400 mb-3">选择网络</div>
+        <div className="rounded-2xl p-4" style={{background:wc.cardBg,border:`1px solid ${wc.border}`,boxShadow:wc.cardShadow}}>
+          <div className="text-sm mb-3" style={{color:wc.muted}}>选择网络</div>
           <div className="flex flex-wrap gap-2">
             {RECHARGE_NETWORKS.filter((item) => item.enabled).map((item) => (
               <button
@@ -1015,38 +987,39 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
                 onClick={() => setNetwork(item.code)}
                 className="px-4 py-2 rounded-xl text-sm font-medium transition-all"
                 style={network === item.code
-                  ? {background:'linear-gradient(135deg,#CBA471,#e8c98a)',color:'#111',boxShadow:'0 4px 12px rgba(203,164,113,0.4)'}
-                  : {background:'rgba(255,255,255,0.05)',color:'#888',border:'1px solid #333'}
+                  ? {background:wc.primaryGradient,color:wc.buttonText,boxShadow:isWangka?'0 4px 12px rgba(184,51,103,0.22)':'0 4px 12px rgba(203,164,113,0.4)'}
+                  : {background:wc.subtle,color:wc.muted,border:`1px solid ${wc.border}`}
                 }
               >
                 {item.label}
               </button>
             ))}
           </div>
-          <div className="mt-3 border-t border-[#2a2a2a] pt-3">
-            <div className="mb-2 text-[11px] text-gray-500">暂未开放</div>
+          <div className="mt-3 border-t pt-3" style={{borderColor:wc.divider}}>
+            <div className="mb-2 text-[11px]" style={{color:wc.muted}}>暂未开放</div>
             <div className="flex flex-wrap gap-2">
               {RECHARGE_NETWORKS.filter((item) => !item.enabled).map((item) => (
-                <button key={item.code} type="button" disabled className="cursor-not-allowed rounded-xl border border-[#303030] bg-[#171717] px-4 py-2 text-sm font-medium text-[#555]">
+                <button key={item.code} type="button" disabled className="cursor-not-allowed rounded-xl px-4 py-2 text-sm font-medium" style={{border:`1px solid ${wc.border}`,background:wc.subtle,color:wc.muted,opacity:0.6}}>
                   {item.label}
                 </button>
               ))}
             </div>
           </div>
         </div>
-        <div className="rounded-2xl p-4" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)',border:'1px solid #2a2a2a',boxShadow:'0 4px 20px rgba(0,0,0,0.4)'}}>
-          <div className="text-sm text-gray-400 mb-3">充值金额</div>
-          <div className="flex items-center rounded-xl px-4 py-3 mb-3" style={{background:'rgba(0,0,0,0.3)',border:'1px solid #333'}}>
+        <div className="rounded-2xl p-4" style={{background:wc.cardBg,border:`1px solid ${wc.border}`,boxShadow:wc.cardShadow}}>
+          <div className="text-sm mb-3" style={{color:wc.muted}}>充值金额</div>
+          <div className="flex items-center rounded-xl px-4 py-3 mb-3" style={{background:wc.inputBg,border:`1px solid ${wc.border}`}}>
             <input
               type="number"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder={`请输入金额（≥ ${MIN_RECHARGE_AMOUNT} USDT）`}
-              className="flex-1 min-w-0 text-xl font-bold outline-none bg-transparent text-white placeholder:text-sm placeholder:font-normal placeholder-gray-600"
+              className={`flex-1 min-w-0 text-xl font-bold outline-none bg-transparent placeholder:text-sm placeholder:font-normal ${isWangka ? 'placeholder:text-[#B79AA5]' : 'text-white placeholder-gray-600'}`}
+              style={isWangka ? {color:wc.text} : undefined}
               step="0.01"
               min={MIN_RECHARGE_AMOUNT}
             />
-            <span className="text-[#CBA471] text-sm font-medium ml-2">USDT</span>
+            <span className="text-sm font-medium ml-2" style={{color:wc.accent}}>USDT</span>
           </div>
           <div className="flex gap-2">
             {quickAmounts.map(q => (
@@ -1055,8 +1028,8 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
                 onClick={() => setAmount(String(q))}
                 className="flex-1 py-2 rounded-lg text-xs font-medium transition-all"
                 style={amount === String(q)
-                  ? {background:'rgba(203,164,113,0.2)',color:'#CBA471',border:'1px solid #CBA471'}
-                  : {background:'rgba(255,255,255,0.05)',color:'#888',border:'1px solid #333'}
+                  ? {background:isWangka?wc.softBg:'rgba(203,164,113,0.2)',color:wc.accent,border:`1px solid ${isWangka?wc.softBorder:wc.accent}`}
+                  : {background:wc.subtle,color:wc.muted,border:`1px solid ${wc.border}`}
                 }
               >
                 {q}
@@ -1065,49 +1038,22 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
           </div>
         </div>
         {activeRechargeOrder && (
-          <button onClick={goHistory} className="w-full rounded-xl px-4 py-3 text-left text-xs text-gray-400" style={{background:'rgba(203,164,113,0.06)',border:'1px solid rgba(203,164,113,0.22)'}}>
+          <button onClick={goHistory} className="w-full rounded-xl px-4 py-3 text-left text-xs" style={{background:wc.softBg,border:`1px solid ${wc.softBorder}`,color:wc.muted}}>
             <span>{activeOrderHint}</span>
-            <span className="ml-2 font-semibold text-[#CBA471]">前往处理</span>
+            <span className="ml-2 font-semibold" style={{color:wc.accent}}>前往处理</span>
           </button>
         )}
-        {rechargeMethod === "dapp" ? (
-          <div className="rounded-2xl p-4" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)',border:'1px solid #2a2a2a',boxShadow:'0 4px 20px rgba(0,0,0,0.4)'}}>
-            <div className="text-sm font-semibold text-[#E8C98A]">DApp 钱包直接充值</div>
-            <p className="mt-1 text-xs leading-relaxed text-gray-400">
-              将跳转到 DApp 充值页，金额和网络会自动带入。连接钱包后，在钱包里确认 USDT 转账即可。
-            </p>
-            {!directRechargeLedgerSupported ? (
-              <div className="mt-2 rounded-lg px-3 py-2 text-xs text-amber-300" style={{background:'rgba(245,158,11,0.08)',border:'1px solid rgba(245,158,11,0.25)'}}>
-                DApp 直接充值目前仅支持 52 号账本，当前账本请使用复制地址 / 扫码。
-              </div>
-            ) : !directRechargeNetworkSupported ? (
-              <div className="mt-2 rounded-lg px-3 py-2 text-xs text-amber-300" style={{background:'rgba(245,158,11,0.08)',border:'1px solid rgba(245,158,11,0.25)'}}>
-                DApp 直接支付目前仅支持 BSC / Ethereum USDT，请先在上方切换到 BEP20 或 ERC20。
-              </div>
-            ) : null}
-            <button
-              onClick={() => { window.location.href = walletConnected ? directRechargeUrl : directRechargeBindUrl; }}
-              disabled={!directRechargeSupported || !!activeRechargeOrder}
-              className="mt-3 w-full py-4 rounded-xl font-semibold text-black tracking-widest disabled:opacity-50"
-              style={{background:'linear-gradient(135deg,#CBA471,#e8c98a,#CBA471)',boxShadow:'0 4px 20px rgba(203,164,113,0.4)'}}
-            >
-              {activeRechargeOrder ? '先处理当前订单' : !directRechargeLedgerSupported ? '当前账本暂不支持' : !directRechargeNetworkSupported ? '请先切换网络' : walletConnected ? '打开 DApp 钱包充值' : '前往 DApp 连接钱包'}
-            </button>
-            <p className="mt-2 text-center text-[11px] text-gray-500">首次连接后，同一钱包浏览器下次会自动恢复；每笔转账仍需在钱包确认。</p>
-          </div>
-        ) : (
-          <button
-            onClick={handleCreateOrder}
-            disabled={createOrderMutation.isPending || Number(amount) < MIN_RECHARGE_AMOUNT || !!activeRechargeOrder}
-            className="w-full py-4 rounded-xl font-semibold text-black tracking-widest disabled:opacity-50"
-            style={{background:'linear-gradient(135deg,#CBA471,#e8c98a,#CBA471)',boxShadow:'0 4px 20px rgba(203,164,113,0.4)'}}
-          >
-            {createOrderMutation.isPending ? '创建中...' : activeRechargeOrder ? '已有处理中订单' : '立即充值'}
-          </button>
-        )}
-        <div className="rounded-2xl p-4" style={{background:'rgba(203,164,113,0.06)',border:'1px solid rgba(203,164,113,0.15)'}}>
-          <div className="text-sm font-medium text-[#CBA471] mb-2">充值说明</div>
-          <ul className="text-xs text-gray-500 space-y-1.5">
+        <button
+          onClick={handleCreateOrder}
+          disabled={createOrderMutation.isPending || Number(amount) < MIN_RECHARGE_AMOUNT || !!activeRechargeOrder}
+          className="w-full py-4 rounded-xl font-semibold tracking-widest disabled:opacity-50"
+          style={{background:wc.primaryGradient,color:wc.buttonText,boxShadow:isWangka?'0 4px 20px rgba(184,51,103,0.22)':'0 4px 20px rgba(203,164,113,0.4)'}}
+        >
+          {createOrderMutation.isPending ? '创建中...' : activeRechargeOrder ? '已有处理中订单' : '立即充值'}
+        </button>
+        <div className="rounded-2xl p-4" style={{background:wc.softBg,border:`1px solid ${wc.softBorder}`}}>
+          <div className="text-sm font-medium mb-2" style={{color:wc.accent}}>充值说明</div>
+          <ul className="text-xs space-y-1.5" style={{color:wc.muted}}>
             <li>• 请确认选择正确的网络，转错网络资产无法找回</li>
             <li>• 最低充值金额为 {MIN_RECHARGE_AMOUNT} USDT</li>
             <li>• 充值到账时间通常为1-3分钟</li>
@@ -1115,22 +1061,22 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
           </ul>
         </div>
         {fromLedgerId && (
-          <div className="rounded-2xl overflow-hidden" style={{background:'linear-gradient(135deg,#1e1e1e,#252525)',border:'1px solid #2a2a2a'}}>
+          <div className="rounded-2xl overflow-hidden" style={{background:wc.cardBg,border:`1px solid ${wc.border}`}}>
             <button
               className="w-full flex items-center justify-between px-4 py-3"
               onClick={() => setShowLedgerHistory(v => !v)}
             >
-              <span className="text-sm font-medium text-[#CBA471]">账本充值记录</span>
-              {showLedgerHistory ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
+              <span className="text-sm font-medium" style={{color:wc.accent}}>账本充值记录</span>
+              {showLedgerHistory ? <ChevronUp className="w-4 h-4" style={{color:wc.muted}} /> : <ChevronDown className="w-4 h-4" style={{color:wc.muted}} />}
             </button>
             {showLedgerHistory && (
-              <div className="border-t border-[#2a2a2a]">
+              <div className="border-t" style={{borderColor:wc.divider}}>
                 {ledgerHistoryLoading ? (
-                  <div className="p-6 text-center text-gray-500 text-sm">加载中...</div>
+                  <div className="p-6 text-center text-sm" style={{color:wc.muted}}>加载中...</div>
                 ) : ledgerHistoryList.length === 0 ? (
-                  <div className="p-6 text-center text-gray-500 text-sm">暂无记录</div>
+                  <div className="p-6 text-center text-sm" style={{color:wc.muted}}>暂无记录</div>
                 ) : (
-                  <div className="divide-y divide-[#2a2a2a]">
+                  <div className={`divide-y ${isWangka ? 'divide-[#F1E3E8]' : 'divide-[#2a2a2a]'}`}>
                     {(() => {
                       const sorted = [...ledgerHistoryList].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
                       return sorted.slice().reverse().map((item, i) => {
@@ -1150,15 +1096,15 @@ export default function Recharge({ hideHeader = false, hideBalance = false, them
                         return (
                           <div key={item.id || i} className="flex items-start justify-between px-4 py-3">
                             <div className="flex-1 min-w-0 mr-3">
-                              <div className="text-gray-300 text-xs leading-snug" style={{wordBreak:'break-all',whiteSpace:'normal',overflowWrap:'anywhere'}}>{typeLabel}</div>
-                              <div className="text-gray-600 text-xs mt-0.5">{dateStr}{orderNo && <span className="ml-1">{orderNo}</span>}</div>
+                              <div className="text-xs leading-snug" style={{color:wc.text,wordBreak:'break-all',whiteSpace:'normal',overflowWrap:'anywhere'}}>{typeLabel}</div>
+                              <div className="text-xs mt-0.5" style={{color:wc.muted}}>{dateStr}{orderNo && <span className="ml-1">{orderNo}</span>}</div>
                             </div>
                             <div className="flex flex-col items-end">
                               <div className={`text-sm font-semibold whitespace-nowrap ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
                                 {isPositive ? '+' : ''}{amt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} U
                               </div>
                               {showBalance && (
-                                <div className="text-gray-600 text-xs mt-0.5 whitespace-nowrap">余额 {balanceAfter!.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} U</div>
+                                <div className="text-xs mt-0.5 whitespace-nowrap" style={{color:wc.muted}}>余额 {balanceAfter!.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} U</div>
                               )}
                             </div>
                           </div>

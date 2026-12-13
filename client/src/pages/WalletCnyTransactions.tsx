@@ -5,6 +5,7 @@ import { trpc } from "../lib/trpc";
 import { restoreLedgerViewAsState } from "../lib/authIdentity";
 import { getCryptoAssetIconSrc } from "../lib/cryptoAssetIcons";
 import { getInternalTransferPresentation } from "../lib/walletTransferPresentation";
+import { DEFAULT_WALLET_PAGE_THEME, walletPageThemeForSearch, type WalletPageTheme } from "../lib/walletPageTheme";
 import { AI_WALLET_SETTLEMENT_ASSETS } from "@shared/ai-wallet-assets";
 
 function formatTime(dateStr: string) {
@@ -81,23 +82,24 @@ type CnyHistoryPagination = {
   hasNext: boolean;
 };
 
-function HistoryPagination({ data, pageSize, isFetching, isError, isYaban, onPageChange, onPageSizeChange }: {
+function HistoryPagination({ data, pageSize, isFetching, isError, isYaban, theme = DEFAULT_WALLET_PAGE_THEME, onPageChange, onPageSizeChange }: {
   data?: CnyHistoryPagination;
   pageSize: number;
   isFetching: boolean;
   isError: boolean;
   isYaban: boolean;
+  theme?: WalletPageTheme;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
 }) {
-  const textColor = isYaban ? "#5A7A92" : "rgba(255,255,255,.65)";
+  const textColor = isYaban ? "#5A7A92" : theme.textMuted;
   const controlStyle = {
-    background: isYaban ? "#fff" : "#171717",
-    color: isYaban ? "#0E5A9E" : "#F5D78E",
-    border: isYaban ? "1px solid #D3E7F5" : "1px solid rgba(201,168,76,.25)",
+    background: isYaban ? "#fff" : theme.card,
+    color: isYaban ? "#0E5A9E" : theme.accentLight,
+    border: isYaban ? "1px solid #D3E7F5" : `1px solid ${theme.border}`,
   };
   return (
-    <nav aria-label="人民币流水分页" aria-busy={isFetching} className="space-y-2.5 rounded-xl p-3" style={{ background: isYaban ? "#E8F3FA" : "#171717", color: textColor }}>
+    <nav aria-label="人民币流水分页" aria-busy={isFetching} className="space-y-2.5 rounded-xl p-3" style={{ background: isYaban ? "#E8F3FA" : theme.card, color: textColor }}>
       <div className="flex items-center justify-between gap-2 text-xs">
         <span>{isError ? "总笔数暂不可用" : data ? `共${data.total.toLocaleString("zh-CN")}笔记录` : "总笔数加载中…"}</span>
         <label className="flex shrink-0 items-center gap-1.5">
@@ -119,12 +121,12 @@ function HistoryPagination({ data, pageSize, isFetching, isError, isYaban, onPag
   );
 }
 
-function TransactionNote({ note, isYaban }: { note: string; isYaban: boolean }) {
+function TransactionNote({ note, isYaban, theme = DEFAULT_WALLET_PAGE_THEME }: { note: string; isYaban: boolean; theme?: WalletPageTheme }) {
   if (!note.trim()) return null;
   return (
-    <details className="mt-2 text-[11px]" style={{ color: isYaban ? "#5A7A92" : "rgba(255,255,255,.65)" }}>
-      <summary className="w-fit cursor-pointer select-none rounded py-1 focus-visible:outline focus-visible:outline-2" style={{ color: isYaban ? "#1E88D6" : "#C9A84C" }}>查看备注</summary>
-      <div className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-lg p-2.5 leading-5 [overflow-wrap:anywhere]" style={{ background: isYaban ? "#F4F8FB" : "rgba(255,255,255,.04)" }}>
+    <details className="mt-2 text-[11px]" style={{ color: isYaban ? "#5A7A92" : theme.textMuted }}>
+      <summary className="w-fit cursor-pointer select-none rounded py-1 focus-visible:outline focus-visible:outline-2" style={{ color: isYaban ? "#1E88D6" : theme.accent }}>查看备注</summary>
+      <div className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-lg p-2.5 leading-5 [overflow-wrap:anywhere]" style={{ background: isYaban ? "#F4F8FB" : theme.subtle }}>
         {note}
       </div>
     </details>
@@ -137,19 +139,32 @@ export default function WalletCnyTransactions() {
   const params = new URLSearchParams(search);
   const isYaban = params.get("from") === "yaban";
   const isMiban = params.get("from") === "miban";
-  const viewAsUserId = isMiban ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
-  const sourceLedgerId = isMiban ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
-  const walletQuery = isMiban ? `?from=miban&account=${params.get("account") === "CRYPTO" ? "CRYPTO" : "CNY"}` : viewAsUserId ? `?fromLedger=${sourceLedgerId}&account=CNY&viewAs=${viewAsUserId}` : `?fromLedger=${sourceLedgerId}&account=CNY`;
-  const backTo = `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
-  const walletQueryForAccount = (account: "USDT" | "CNY" | "CRYPTO") => isMiban
-    ? `?from=miban&account=${account === "USDT" ? "CRYPTO" : account}`
+  const isWangka = params.get("from") === "wangka";
+  const theme = walletPageThemeForSearch(search);
+  const viewAsUserId = isMiban || isWangka ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
+  const walletQuery = isMiban
+    ? `?from=miban&account=${params.get("account") === "CRYPTO" ? "CRYPTO" : "CNY"}`
+    : isWangka
+    ? `?from=wangka&account=${params.get("account") === "CRYPTO" ? "CRYPTO" : "CNY"}`
     : viewAsUserId
-    ? `?fromLedger=${sourceLedgerId}&account=${account}&viewAs=${viewAsUserId}`
-    : `?fromLedger=${sourceLedgerId}&account=${account}`;
+    ? `?fromLedger=${sourceLedgerId}&account=CNY&viewAs=${viewAsUserId}`
+    : `?fromLedger=${sourceLedgerId}&account=CNY`;
+  const backTo = isWangka
+    ? `/p/proj_cg22u3/wallet${walletQuery}`
+    : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
+  const walletQueryForAccount = (account: "USDT" | "CNY" | "CRYPTO") => {
+    if (isMiban) return `?from=miban&account=${account === "USDT" ? "CRYPTO" : account}`;
+    if (isWangka) return `?from=wangka&account=${account === "USDT" ? "CRYPTO" : account}`;
+    return viewAsUserId
+      ? `?fromLedger=${sourceLedgerId}&account=${account}&viewAs=${viewAsUserId}`
+      : `?fromLedger=${sourceLedgerId}&account=${account}`;
+  };
   const switchAsset = (asset: string) => {
     if (asset === "CNY") return;
     if (asset === "USDT") return setLocation(`/wallet/transactions${walletQueryForAccount("USDT")}`);
     if (isMiban) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=miban&account=CRYPTO`);
+    if (isWangka) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=wangka&account=CRYPTO`);
     setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&fromLedger=${sourceLedgerId}&account=CRYPTO${viewAsUserId ? `&viewAs=${viewAsUserId}` : ""}`);
   };
   const [historyParams, setHistoryParams] = useState<{ page: number; pageSize: number; filter: "all" | "in" | "out" }>({ page: 1, pageSize: 50, filter: "all" });
@@ -183,8 +198,8 @@ export default function WalletCnyTransactions() {
     void cnyBalanceSummaryQuery.refetch();
     void cnyHistoryQuery.refetch();
   };
-  const pagination = <HistoryPagination data={cnyHistoryQuery.data} pageSize={pageSize} isFetching={cnyHistoryQuery.isFetching} isError={cnyHistoryQuery.isError} isYaban={isYaban} onPageChange={changePage} onPageSizeChange={changePageSize} />;
-  const historyDisclaimer = <p className="px-1 text-center text-[10px] leading-4" style={{ color: isYaban ? "#5A7A92" : "rgba(255,255,255,.48)" }}>明细按日期分页；历史补录仅还原已含迁入资金，不重复计入余额。</p>;
+  const pagination = <HistoryPagination data={cnyHistoryQuery.data} pageSize={pageSize} isFetching={cnyHistoryQuery.isFetching} isError={cnyHistoryQuery.isError} isYaban={isYaban} theme={theme} onPageChange={changePage} onPageSizeChange={changePageSize} />;
+  const historyDisclaimer = <p className="px-1 text-center text-[10px] leading-4" style={{ color: isYaban ? "#5A7A92" : theme.textMuted }}>明细按日期分页；历史补录仅还原已含迁入资金，不重复计入余额。</p>;
 
   const cnyBalance = typeof cnyBalanceQuery.data === "number" ? cnyBalanceQuery.data : 0;
   const cnySummary = cnyBalanceSummaryQuery.data ?? { total: cnyBalance, frozen: 0, available: cnyBalance };
@@ -353,97 +368,90 @@ export default function WalletCnyTransactions() {
     );
   }
 
-  // ============ 全局钱包黑金主题 ============
+  // ============ 全局钱包主题（旺咔为粉米白，其他保持黑金） ============
   return (
-    <div
-      className="min-h-screen"
-      style={{ background: "#0d0d0d" }}
-    >
+    <div className="min-h-screen" style={{ background: theme.bg }}>
       <div
         className="sticky top-0 z-20 flex items-center justify-between px-4 py-3"
-        style={{
-          background: "rgba(13,13,13,0.95)",
-          borderBottom: "1px solid rgba(201,168,76,0.22)",
-          backdropFilter: "blur(10px)",
-        }}
+        style={{ background: theme.headerBg, borderBottom: `1px solid ${theme.border}`, backdropFilter: "blur(10px)" }}
       >
         <button
           onClick={() => setLocation(backTo)}
           className="flex items-center justify-center w-9 h-9 rounded-full"
-          style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(201,168,76,0.22)" }}
+          style={{ background: theme.subtle, border: `1px solid ${theme.border}` }}
         >
-          <ArrowLeft className="w-5 h-5" style={{ color: "#F5D78E" }} />
+          <ArrowLeft className="w-5 h-5" style={{ color: theme.accentLight }} />
         </button>
         <div className="min-w-0 flex-1 text-center">
-          <p className="text-base font-semibold tracking-wide" style={{ color: "#F5D78E" }}>资金明细</p>
-          <p className="mt-0.5 text-[10px]" style={{ color: "rgba(255,255,255,0.48)" }}>人民币账户 · 资金明细</p>
+          <p className="text-base font-semibold tracking-wide" style={{ color: theme.accentLight }}>资金明细</p>
+          <p className="mt-0.5 text-[10px]" style={{ color: theme.textMuted }}>人民币账户 · 资金明细</p>
         </div>
         <button
           onClick={refresh}
           disabled={isRefreshing}
           aria-label="刷新人民币流水"
           className="flex items-center justify-center w-9 h-9 rounded-full disabled:opacity-40"
-          style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(201,168,76,0.22)" }}
+          style={{ background: theme.subtle, border: `1px solid ${theme.border}` }}
         >
-          <RefreshCw className="w-4 h-4" style={{ color: "#C9A84C" }} />
+          <RefreshCw className="w-4 h-4" style={{ color: theme.accent }} />
         </button>
       </div>
 
       <main className="space-y-3 px-4 pb-12 pt-4">
-        <section className="rounded-2xl p-3.5" style={{ background: "#171717", border: "1px solid rgba(201,168,76,0.22)" }}>
+        <section className="rounded-2xl p-3.5" style={{ background: theme.card, border: `1px solid ${theme.border}`, boxShadow: theme.shadow }}>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,.9)" }}>筛选明细</p>
-              <p className="mt-0.5 text-[10px]" style={{ color: "rgba(255,255,255,.48)" }}>查看全部、收入或支出记录</p>
+              <p className="text-sm font-semibold" style={{ color: theme.text }}>筛选明细</p>
+              <p className="mt-0.5 text-[10px]" style={{ color: theme.textMuted }}>查看全部、收入或支出记录</p>
             </div>
-            <span className="shrink-0 rounded-full px-2 py-1 text-[10px]" style={{ background: "rgba(201,168,76,.12)", color: "#F5D78E" }}>{cnyHistoryQuery.isError ? "读取失败" : cnyHistoryQuery.data ? `共${cnyHistoryQuery.data.total.toLocaleString("zh-CN")}笔记录` : "加载中…"}</span>
+            <span className="shrink-0 rounded-full px-2 py-1 text-[10px]" style={{ background: theme.accentSoft, color: theme.accentLight }}>{cnyHistoryQuery.isError ? "读取失败" : cnyHistoryQuery.data ? `共${cnyHistoryQuery.data.total.toLocaleString("zh-CN")}笔记录` : "加载中…"}</span>
           </div>
           <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
             {(["all", "in", "out"] as const).map((f) => {
               const selected = filter === f;
-              return <button key={f} type="button" onClick={() => changeFilter(f)} disabled={cnyHistoryQuery.isFetching} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold disabled:opacity-40" style={{ background: selected ? "linear-gradient(135deg, #F5D78E 0%, #C9A84C 100%)" : "rgba(255,255,255,.06)", color: selected ? "#15110A" : "rgba(255,255,255,.48)", border: selected ? "1px solid transparent" : "1px solid rgba(201,168,76,0.22)" }}>{f === "all" ? "全部类型" : f === "in" ? "收入" : "支出"}</button>;
+              return <button key={f} type="button" onClick={() => changeFilter(f)} disabled={cnyHistoryQuery.isFetching} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold disabled:opacity-40" style={{ background: selected ? theme.primaryGradient : theme.subtle, color: selected ? theme.buttonText : theme.textMuted, border: selected ? "1px solid transparent" : `1px solid ${theme.border}` }}>{f === "all" ? "全部类型" : f === "in" ? "收入" : "支出"}</button>;
             })}
           </div>
         </section>
 
-        <section className="overflow-hidden rounded-2xl" style={{ background: "#171717", border: "1px solid rgba(201,168,76,0.22)" }}>
+        <section className="overflow-hidden rounded-2xl" style={{ background: theme.card, border: `1px solid ${theme.border}`, boxShadow: theme.shadow }}>
           {cnyHistoryQuery.isError ? (
-            <div role="alert" className="px-5 py-16 text-center" style={{ color: "rgba(255,255,255,.78)" }}>
+            <div role="alert" className="px-5 py-16 text-center" style={{ color: theme.text }}>
               <p className="text-sm font-medium">流水读取失败，请重试</p>
-              <button type="button" disabled={cnyHistoryQuery.isFetching} onClick={() => { if (!cnyHistoryQuery.isFetching) void cnyHistoryQuery.refetch(); }} className="mt-3 rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-40" style={{ background: "rgba(201,168,76,.12)", color: "#F5D78E" }}>{cnyHistoryQuery.isFetching ? "重试中…" : "重试"}</button>
+              <button type="button" disabled={cnyHistoryQuery.isFetching} onClick={() => { if (!cnyHistoryQuery.isFetching) void cnyHistoryQuery.refetch(); }} className="mt-3 rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-40" style={{ background: theme.accentSoft, color: theme.accentLight }}>{cnyHistoryQuery.isFetching ? "重试中…" : "重试"}</button>
             </div>
           ) : cnyHistoryQuery.isLoading || cnyHistoryQuery.isFetching ? (
-            <div role="status" className="py-20 text-center text-xs" style={{ color: "rgba(255,255,255,.48)" }}>加载中...</div>
+            <div role="status" className="py-20 text-center text-xs" style={{ color: theme.textMuted }}>加载中...</div>
           ) : transactions.length === 0 ? (
             <div className="px-5 py-16 text-center">
-              <p className="text-sm font-medium" style={{ color: "rgba(255,255,255,.78)" }}>此筛选条件下暂无资金明细</p>
-              <p className="mt-1 text-xs" style={{ color: "rgba(255,255,255,.48)" }}>可调整筛选条件后再查看</p>
+              <p className="text-sm font-medium" style={{ color: theme.text }}>此筛选条件下暂无资金明细</p>
+              <p className="mt-1 text-xs" style={{ color: theme.textMuted }}>可调整筛选条件后再查看</p>
             </div>
           ) : (
             <div>
               {transactions.map((tx, index) => {
                 const iconSrc = tx.wcCode ? `/flags/${tx.wcCode}.png` : getCryptoAssetIconSrc("CNY");
-                return <div key={tx.id} className="px-4 py-3.5" style={{ borderBottom: index < transactions.length - 1 ? "1px solid rgba(255,255,255,.07)" : "none" }}>
+                return <div key={tx.id} className="px-4 py-3.5" style={{ borderBottom: index < transactions.length - 1 ? `1px solid ${theme.divider}` : "none" }}>
                   <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-2.5">
-                    <span className="relative mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(201,168,76,0.22)" }}>
-                      {iconSrc ? <img src={iconSrc} alt={tx.wcCode ? tx.wcCode : "人民币图标"} className="h-full w-full object-cover" /> : <span className="text-xs font-bold" style={{ color: "#F5D78E" }}>¥</span>}
-                      <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full border-2" style={{ background: tx.isIn ? "#34d399" : "#f87171", borderColor: "#171717" }} />
+                    <span className="relative mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: theme.subtle, border: `1px solid ${theme.border}` }}>
+                      {iconSrc ? <img src={iconSrc} alt={tx.wcCode ? tx.wcCode : "人民币图标"} className="h-full w-full object-cover" /> : <span className="text-xs font-bold" style={{ color: theme.accentLight }}>¥</span>}
+                      <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full border-2" style={{ background: tx.isIn ? theme.income : theme.expense, borderColor: theme.card }} />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium" style={{ color: "rgba(255,255,255,.9)" }}>{tx.primaryLabel} <span className="font-normal" style={{ color: "rgba(255,255,255,.48)" }}>· CNY</span></p>
-                      <p className="mt-0.5 text-[11px]" style={{ color: "rgba(255,255,255,.48)" }}>{tx.historicalSource ? tx.createdAt.slice(0, 10) : formatTime(tx.createdAt)}</p>
-                      {tx.secondaryLabel && <p className="mt-1 max-w-52 truncate text-[10px]" style={{ color: "rgba(255,255,255,.48)" }}>{tx.secondaryLabel}</p>}
-                      <p className="mt-1 text-[10px]" style={{ color: "rgba(255,255,255,.48)" }}>{tx.status}</p>
+                      <p className="truncate text-sm font-medium" style={{ color: theme.text }}>{tx.primaryLabel} <span className="font-normal" style={{ color: theme.textMuted }}>· CNY</span></p>
+                      <p className="mt-0.5 text-[11px]" style={{ color: theme.textMuted }}>{tx.historicalSource ? tx.createdAt.slice(0, 10) : formatTime(tx.createdAt)}</p>
+                      {tx.secondaryLabel && <p className="mt-1 max-w-52 truncate text-[10px]" style={{ color: theme.textMuted }}>{tx.secondaryLabel}</p>}
+                      <p className="mt-1 text-[10px]" style={{ color: theme.textMuted }}>{tx.status}</p>
                     </div>
                   </div>
                   <div className="w-[108px] shrink-0 text-right">
-                    <p className="whitespace-nowrap text-sm font-bold tabular-nums" style={{ color: tx.isIn ? "#34d399" : "#f87171" }}>{tx.isIn ? "+" : "-"}¥{tx.amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                    {Number.isFinite(tx.balanceAfter) && <p className="mt-0.5 text-[10px] tabular-nums" style={{ color: "rgba(255,255,255,.48)" }}>余额 ¥{tx.balanceAfter.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
-                    {Number.isFinite(tx.availableAfter) && <p className="mt-0.5 text-[10px] tabular-nums" style={{ color: "rgba(255,255,255,.48)" }}>可用 ¥{tx.availableAfter.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
+                    <p className="whitespace-nowrap text-sm font-bold tabular-nums" style={{ color: tx.isIn ? theme.income : theme.expense }}>{tx.isIn ? "+" : "-"}¥{tx.amount.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    {Number.isFinite(tx.balanceAfter) && <p className="mt-0.5 text-[10px] tabular-nums" style={{ color: theme.textMuted }}>余额 ¥{tx.balanceAfter.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
+                    {Number.isFinite(tx.availableAfter) && <p className="mt-0.5 text-[10px] tabular-nums" style={{ color: theme.textMuted }}>可用 ¥{tx.availableAfter.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
                   </div>
                   </div>
-                  <TransactionNote note={tx.rawNote} isYaban={false} />
+                  <TransactionNote note={tx.rawNote} isYaban={false} theme={theme} />
                 </div>;
               })}
             </div>

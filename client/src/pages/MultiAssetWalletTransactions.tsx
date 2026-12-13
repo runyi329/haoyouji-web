@@ -5,20 +5,10 @@ import { trpc } from "@/lib/trpc";
 import { restoreLedgerViewAsState } from "@/lib/authIdentity";
 import { getInternalTransferPresentation } from "@/lib/walletTransferPresentation";
 import { getCryptoAssetIconSrc } from "@/lib/cryptoAssetIcons";
+import { walletPageThemeForSearch } from "@/lib/walletPageTheme";
 import { AI_WALLET_ASSET_CATALOG, AI_WALLET_SETTLEMENT_ASSETS, type AiWalletSettlementAsset } from "@shared/ai-wallet-assets";
 
 type FlowFilter = "all" | "in" | "out";
-
-const theme = {
-  bg: "#0d0d0d",
-  panel: "#171717",
-  border: "rgba(201,168,76,0.22)",
-  gold: "#C9A84C",
-  goldLight: "#F5D78E",
-  muted: "rgba(255,255,255,0.45)",
-  green: "#34d399",
-  red: "#f87171",
-};
 
 function formatTime(value: string) {
   const date = new Date(value);
@@ -62,16 +52,44 @@ export default function MultiAssetWalletTransactions() {
   const search = useSearch();
   const query = new URLSearchParams(search);
   const isMiban = query.get("from") === "miban";
-  const viewAsUserId = isMiban ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
-  const sourceLedgerId = isMiban ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
+  const isWangka = query.get("from") === "wangka";
+  const T = walletPageThemeForSearch(search);
+  const theme = {
+    bg: T.bg,
+    panel: T.card,
+    border: T.border,
+    divider: T.divider,
+    gold: T.accent,
+    goldLight: T.accentLight,
+    muted: T.textMuted,
+    green: T.income,
+    red: T.expense,
+    text: T.text,
+    subtle: T.subtle,
+    accentSoft: T.accentSoft,
+    primaryGradient: T.primaryGradient,
+    buttonText: T.buttonText,
+  };
+  const viewAsUserId = isMiban || isWangka ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
   // 从单币种明细返回时保持数字币账户选中，不回退到默认稳定币账户。
-  const walletQuery = isMiban ? `?from=miban&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}` : viewAsUserId ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}` : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
-  const backTo = `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
-  const walletQueryForAccount = (account: "USDT" | "CNY" | "CRYPTO") => isMiban
-    ? `?from=miban&account=${account === "USDT" ? "CRYPTO" : account}`
+  const walletQuery = isMiban
+    ? `?from=miban&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : isWangka
+    ? `?from=wangka&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : viewAsUserId
-    ? `?fromLedger=${sourceLedgerId}&account=${account}&viewAs=${viewAsUserId}`
-    : `?fromLedger=${sourceLedgerId}&account=${account}`;
+    ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}`
+    : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
+  const backTo = isWangka
+    ? `/p/proj_cg22u3/wallet${walletQuery}`
+    : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
+  const walletQueryForAccount = (account: "USDT" | "CNY" | "CRYPTO") => {
+    if (isMiban) return `?from=miban&account=${account === "USDT" ? "CRYPTO" : account}`;
+    if (isWangka) return `?from=wangka&account=${account === "USDT" ? "CRYPTO" : account}`;
+    return viewAsUserId
+      ? `?fromLedger=${sourceLedgerId}&account=${account}&viewAs=${viewAsUserId}`
+      : `?fromLedger=${sourceLedgerId}&account=${account}`;
+  };
   const requestedAsset = String(query.get("asset") || "BTC").toUpperCase();
   const assetCode = (AI_WALLET_SETTLEMENT_ASSETS as readonly string[]).includes(requestedAsset)
     ? requestedAsset as AiWalletSettlementAsset
@@ -99,12 +117,13 @@ export default function MultiAssetWalletTransactions() {
     if (nextAsset === "USDT") return setLocation(`/wallet/transactions${walletQueryForAccount("USDT")}`);
     if (nextAsset === "CNY") return setLocation(`/wallet/cny-transactions${walletQueryForAccount("CNY")}`);
     if (isMiban) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(nextAsset)}&from=miban&account=CRYPTO`);
+    if (isWangka) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(nextAsset)}&from=wangka&account=CRYPTO`);
     setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(nextAsset)}&fromLedger=${sourceLedgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ""}`);
   };
 
   return (
     <div className="min-h-screen pb-12" style={{ background: theme.bg }}>
-      <header className="sticky top-0 z-10 border-b px-4 py-3" style={{ background: "rgba(13,13,13,.97)", borderColor: theme.border }}>
+      <header className="sticky top-0 z-10 border-b px-4 py-3" style={{ background: theme.panel, borderColor: theme.border }}>
         <div className="flex items-center justify-between gap-3">
           <button onClick={() => setLocation(backTo)} className="rounded-full p-1.5" aria-label="返回钱包">
             <ArrowLeft className="h-6 w-6" style={{ color: theme.goldLight }} />
@@ -120,8 +139,8 @@ export default function MultiAssetWalletTransactions() {
         <select
           value={assetCode}
           onChange={(event) => handleAssetChange(event.target.value)}
-          className="mt-3 h-10 w-full rounded-xl border bg-[#1b1b1b] px-3 text-sm font-semibold outline-none"
-          style={{ borderColor: theme.border, color: theme.goldLight }}
+          className="mt-3 h-10 w-full rounded-xl border px-3 text-sm font-semibold outline-none"
+          style={{ background: theme.bg, borderColor: theme.border, color: theme.goldLight }}
           aria-label="切换明细币种"
         >
           <option value="USDT">USDT · 泰达币</option>
@@ -136,7 +155,7 @@ export default function MultiAssetWalletTransactions() {
       <main className="space-y-3 px-4 pt-4">
         <section className="rounded-2xl p-4" style={{ background: theme.panel, border: `1px solid ${theme.border}` }}>
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: "rgba(255,255,255,.06)", border: `1px solid ${theme.border}` }}>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: theme.subtle, border: `1px solid ${theme.border}` }}>
               {assetIconSrc ? <img src={assetIconSrc} alt={`${assetCode} 币种图标`} className="h-full w-full object-contain" /> : <span className="text-xs font-bold" style={{ color: theme.goldLight }}>{assetCode.slice(0, 1)}</span>}
             </div>
             <p className="text-xs" style={{ color: theme.muted }}>当前 {assetCode} 余额</p>
@@ -151,9 +170,9 @@ export default function MultiAssetWalletTransactions() {
           {frozenAmount > 0 && <p className="mt-1 text-xs" style={{ color: theme.gold }}>可用 {availableAmount.toLocaleString("zh-CN", { maximumFractionDigits: 8 })} · 担保冻结 {frozenAmount.toLocaleString("zh-CN", { maximumFractionDigits: 8 })} {assetCode}</p>}
         </section>
 
-        <div className="flex rounded-xl p-1" style={{ background: "rgba(255,255,255,.05)", border: `1px solid ${theme.border}` }}>
+        <div className="flex rounded-xl p-1" style={{ background: theme.subtle, border: `1px solid ${theme.border}` }}>
           {(["all", "in", "out"] as FlowFilter[]).map((item) => (
-            <button key={item} onClick={() => setFilter(item)} className="flex-1 rounded-lg py-2 text-xs font-semibold" style={{ background: filter === item ? "rgba(201,168,76,.22)" : "transparent", color: filter === item ? theme.goldLight : theme.muted }}>
+            <button key={item} onClick={() => setFilter(item)} className="flex-1 rounded-lg py-2 text-xs font-semibold" style={{ background: filter === item ? theme.accentSoft : "transparent", color: filter === item ? theme.goldLight : theme.muted }}>
               {item === "all" ? "全部" : item === "in" ? "收入" : "支出"}
             </button>
           ))}
@@ -165,7 +184,7 @@ export default function MultiAssetWalletTransactions() {
           ) : history.length === 0 ? (
             <p className="py-16 text-center text-sm" style={{ color: theme.muted }}>暂无 {assetCode} 资金明细</p>
           ) : (
-            <div className="divide-y" style={{ borderColor: "rgba(255,255,255,.06)" }}>
+            <div className="divide-y" style={{ borderColor: theme.divider }}>
               {history.map((entry: any) => {
                 const change = Number(entry.amount ?? 0);
                 const presentation = getDigitalFlowPresentation(entry);
@@ -173,12 +192,12 @@ export default function MultiAssetWalletTransactions() {
                 return (
                   <div key={entry.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: "rgba(255,255,255,.06)", border: `1px solid ${theme.border}` }}>
+                      <span className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: theme.subtle, border: `1px solid ${theme.border}` }}>
                         {assetIconSrc ? <img src={assetIconSrc} alt={`${assetCode} 币种图标`} className="h-full w-full object-contain" /> : <span className="text-xs font-bold" style={{ color: theme.goldLight }}>{assetCode.slice(0, 1)}</span>}
                         <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full border-2" style={{ background: presentation.incoming ? theme.green : theme.red, borderColor: theme.panel }} />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium" style={{ color: "rgba(255,255,255,.88)" }}>{presentation.label}</p>
+                        <p className="truncate text-sm font-medium" style={{ color: theme.text }}>{presentation.label}</p>
                         <p className="mt-0.5 truncate text-[11px]" style={{ color: theme.muted }}>{formatTime(entry.createdAt)}{previewNote ? ` · ${previewNote}` : ""}</p>
                         <p className="mt-1 text-[10px]" style={{ color: theme.muted }}>{presentation.state}</p>
                         <p className="mt-1 text-[10px]" style={{ color: theme.muted }}>该笔后余额 {Number(entry.balanceAfter ?? 0).toLocaleString("zh-CN", { maximumFractionDigits: 8 })} {assetCode}</p>

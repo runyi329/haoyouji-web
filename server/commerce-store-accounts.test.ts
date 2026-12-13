@@ -8,6 +8,7 @@ import {
   normalizeCommerceStoreAccountAmount,
   normalizeCommerceStoreAccountRequestId,
 } from "./commerce-store-accounts";
+import { creditUserCnyBalanceInTransaction } from "./db-recharge";
 
 type Handler = (sql: string, params: any[]) => any;
 
@@ -188,5 +189,48 @@ describe("commerce store account ledger", () => {
       amount: "6.00",
       requestId: "debit-0002",
     })).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+});
+
+describe("commerce store withdrawal personal wallet currency", () => {
+  it("credits the store withdrawal to the CNY wallet, never to USDT", async () => {
+    const calls: Array<{ sql: string; params: any[] }> = [];
+    const conn = fakeConn((sql, params) => {
+      calls.push({ sql, params });
+      if (sql.includes("FROM users WHERE id = ? LIMIT 1 FOR UPDATE")) {
+        return [[{ id: 4958143, cny_balance: "3950.00" }]];
+      }
+      if (sql.includes("FROM af_manual_balances")) {
+        return [[{ total: "0.00" }]];
+      }
+      if (sql.includes("INSERT INTO af_manual_balances")) {
+        return [{ insertId: 3000 }];
+      }
+      throw new Error(`unexpected SQL: ${sql}`);
+    });
+
+    await expect(creditUserCnyBalanceInTransaction(
+      4958143,
+      45,
+      "店铺账户提现：旺咔宠物 #1（操作人 章）",
+      52,
+      conn,
+    )).resolves.toBe(3995);
+
+    expect(calls.some(({ sql }) => sql.includes("UPDATE users SET balance"))).toBe(false);
+    const insert = calls.find(({ sql }) => sql.includes("INSERT INTO af_manual_balances"));
+    expect(insert?.params).toEqual([
+      52,
+      4958143,
+      "45.00000000",
+      "[CNY]店铺账户提现：旺咔宠物 #1（操作人 章）",
+    ]);
+  });
+
+  it("rejects non-positive CNY credits", async () => {
+    const conn = fakeConn(() => {
+      throw new Error("invalid amount must not reach SQL");
+    });
+    await expect(creditUserCnyBalanceInTransaction(1, 0, "测试", 52, conn)).rejects.toThrow("人民币入账金额必须大于 0");
   });
 });

@@ -11,7 +11,7 @@ export const STORE_ACCOUNT_EVENT_LABEL: Record<string, string> = {
   refund: "退款冲回",
   refund_commission: "佣金冲回",
   refund_commission_clawback: "让利退回",
-  withdraw: "提现到个人钱包",
+  withdraw: "提现到人民币钱包",
   credit: "入账",
   debit: "扣款",
 };
@@ -38,7 +38,7 @@ export function WangkaStoreAccountCard({ onChanged }: { onChanged?: () => void }
   });
   const withdraw = trpc.commerce.withdrawStoreAccount.useMutation({
     onSuccess: (result) => {
-      toast.success(`已提现 ¥${result.amount} 到 ${result.recipientName || "所选管理员"} 的个人钱包`);
+      toast.success(`已提现 ¥${result.amount} 到 ${result.recipientName || "所选管理员"} 的人民币钱包`);
       setAmount("");
       requestId.current = null;
       void utils.commerce.storeAccount.invalidate();

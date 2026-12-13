@@ -5,6 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { restoreLedgerViewAsState } from "@/lib/authIdentity";
 import { getCryptoAssetIconSrc } from "@/lib/cryptoAssetIcons";
 import { getInternalTransferPresentation } from "@/lib/walletTransferPresentation";
+import { walletPageThemeForSearch } from "@/lib/walletPageTheme";
 import { AI_WALLET_SETTLEMENT_ASSETS } from "@shared/ai-wallet-assets";
 import { isWalletFlowCurrency } from "@shared/wallet-flow-currency";
 
@@ -23,18 +24,6 @@ type HistoryEntry = {
   type: Exclude<TypeFilter, "all">;
   isFrozen?: boolean;
   isRelease?: boolean;
-};
-
-const theme = {
-  bg: "#0d0d0d",
-  panel: "#171717",
-  border: "rgba(201,168,76,0.22)",
-  divider: "rgba(255,255,255,.07)",
-  gold: "#C9A84C",
-  goldLight: "#F5D78E",
-  muted: "rgba(255,255,255,0.48)",
-  green: "#34d399",
-  red: "#f87171",
 };
 
 const periodOptions: Array<{ value: PeriodFilter; label: string }> = [
@@ -201,14 +190,36 @@ export default function CryptoWalletTransactions() {
   const search = useSearch();
   const query = new URLSearchParams(search);
   const isMiban = query.get("from") === "miban";
-  const viewAsUserId = isMiban ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
-  const sourceLedgerId = isMiban ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
+  const isWangka = query.get("from") === "wangka";
+  const T = walletPageThemeForSearch(search);
+  const theme = {
+    bg: T.bg,
+    panel: T.card,
+    border: T.border,
+    divider: T.divider,
+    gold: T.accent,
+    goldLight: T.accentLight,
+    muted: T.textMuted,
+    green: T.income,
+    red: T.expense,
+    text: T.text,
+    subtle: T.subtle,
+    accentSoft: T.accentSoft,
+    primaryGradient: T.primaryGradient,
+    buttonText: T.buttonText,
+  };
+  const viewAsUserId = isMiban || isWangka ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
   const walletQuery = isMiban
     ? `?from=miban&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : isWangka
+    ? `?from=wangka&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : viewAsUserId
     ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}`
     : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
-  const backTo = `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
+  const backTo = isWangka
+    ? `/p/proj_cg22u3/wallet${walletQuery}`
+    : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
   const queryInput = viewAsUserId ? { viewAsUserId } : undefined;
   const [period, setPeriod] = useState<PeriodFilter>("all");
   const [assetFilter, setAssetFilter] = useState("ALL");
@@ -281,7 +292,7 @@ export default function CryptoWalletTransactions() {
 
   return (
     <div className="min-h-screen pb-12" style={{ background: theme.bg }}>
-      <header className="sticky top-0 z-20 border-b px-4 py-3" style={{ background: "rgba(13,13,13,.98)", borderColor: theme.border }}>
+      <header className="sticky top-0 z-20 border-b px-4 py-3" style={{ background: theme.panel, borderColor: theme.border }}>
         <div className="flex items-center justify-between gap-3">
           <button onClick={() => setLocation(backTo)} className="rounded-full p-1.5" aria-label="返回数字币账户">
             <ArrowLeft className="h-6 w-6" style={{ color: theme.goldLight }} />
@@ -300,10 +311,10 @@ export default function CryptoWalletTransactions() {
         <section className="rounded-2xl p-3.5" style={{ background: theme.panel, border: `1px solid ${theme.border}` }}>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,.9)" }}>筛选明细</p>
+              <p className="text-sm font-semibold" style={{ color: theme.text }}>筛选明细</p>
               <p className="mt-0.5 text-[10px]" style={{ color: theme.muted }}>时段、币种和资金类型可组合筛选</p>
             </div>
-            <span className="rounded-full px-2 py-1 text-[10px]" style={{ background: "rgba(201,168,76,.12)", color: theme.goldLight }}>{entries.length} 笔</span>
+            <span className="rounded-full px-2 py-1 text-[10px]" style={{ background: theme.accentSoft, color: theme.goldLight }}>{entries.length} 笔</span>
           </div>
 
           <div className="mt-3">
@@ -311,11 +322,11 @@ export default function CryptoWalletTransactions() {
             <div className="-mx-0.5 flex gap-1.5 overflow-x-auto px-0.5 pb-1">
               {periodOptions.map((option) => {
                 const selected = period === option.value;
-                return <button key={option.value} type="button" onClick={() => setPeriod(option.value)} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold" style={{ background: selected ? "linear-gradient(135deg, #F5D78E 0%, #C9A84C 100%)" : "rgba(255,255,255,.06)", color: selected ? "#15110A" : theme.muted, border: selected ? "1px solid transparent" : `1px solid ${theme.border}` }}>{option.label}</button>;
+                return <button key={option.value} type="button" onClick={() => setPeriod(option.value)} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold" style={{ background: selected ? theme.primaryGradient : theme.subtle, color: selected ? theme.buttonText : theme.muted, border: selected ? "1px solid transparent" : `1px solid ${theme.border}` }}>{option.label}</button>;
               })}
             </div>
             {period === "custom" && (
-              <div className="mt-2.5 rounded-xl p-2.5" style={{ background: "rgba(255,255,255,.035)", border: `1px solid ${theme.border}` }}>
+              <div className="mt-2.5 rounded-xl p-2.5" style={{ background: theme.subtle, border: `1px solid ${theme.border}` }}>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="min-w-0">
                     <span className="mb-1 block text-[10px]" style={{ color: theme.muted }}>开始日期</span>
@@ -324,8 +335,8 @@ export default function CryptoWalletTransactions() {
                       value={customStartDate}
                       max={customEndDate || undefined}
                       onChange={(event) => setCustomStartDate(event.target.value)}
-                      className="h-8 w-full min-w-0 rounded-lg border bg-[#111] px-2 text-[11px] outline-none"
-                      style={{ color: "rgba(255,255,255,.86)", borderColor: theme.border, colorScheme: "dark" }}
+                      className="h-8 w-full min-w-0 rounded-lg border px-2 text-[11px] outline-none"
+                      style={{ background: theme.bg, color: theme.text, borderColor: theme.border, colorScheme: "light" }}
                       aria-label="自定义开始日期"
                     />
                   </label>
@@ -336,8 +347,8 @@ export default function CryptoWalletTransactions() {
                       value={customEndDate}
                       min={customStartDate || undefined}
                       onChange={(event) => setCustomEndDate(event.target.value)}
-                      className="h-8 w-full min-w-0 rounded-lg border bg-[#111] px-2 text-[11px] outline-none"
-                      style={{ color: "rgba(255,255,255,.86)", borderColor: theme.border, colorScheme: "dark" }}
+                      className="h-8 w-full min-w-0 rounded-lg border px-2 text-[11px] outline-none"
+                      style={{ background: theme.bg, color: theme.text, borderColor: theme.border, colorScheme: "light" }}
                       aria-label="自定义结束日期"
                     />
                   </label>
@@ -356,7 +367,7 @@ export default function CryptoWalletTransactions() {
               {["ALL", ...availableAssetCodes].map((assetCode) => {
                 const selected = assetFilter === assetCode;
                 const iconSrc = assetCode === "ALL" ? null : getCryptoAssetIconSrc(assetCode);
-                return <button key={assetCode} type="button" onClick={() => setAssetFilter(assetCode)} className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold" style={{ background: selected ? "linear-gradient(135deg, #F5D78E 0%, #C9A84C 100%)" : "rgba(255,255,255,.06)", color: selected ? "#15110A" : theme.muted, border: selected ? "1px solid transparent" : `1px solid ${theme.border}` }}>
+                return <button key={assetCode} type="button" onClick={() => setAssetFilter(assetCode)} className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold" style={{ background: selected ? theme.primaryGradient : theme.subtle, color: selected ? theme.buttonText : theme.muted, border: selected ? "1px solid transparent" : `1px solid ${theme.border}` }}>
                   {iconSrc && <img src={iconSrc} alt="" aria-hidden="true" className="h-3.5 w-3.5 rounded-full object-contain" />}
                   {assetCode === "ALL" ? "全部币种" : assetCode}
                 </button>;
@@ -369,7 +380,7 @@ export default function CryptoWalletTransactions() {
             <div className="-mx-0.5 flex gap-1.5 overflow-x-auto px-0.5 pb-1">
               {typeOptions.map((option) => {
                 const selected = typeFilter === option.value;
-                return <button key={option.value} type="button" onClick={() => setTypeFilter(option.value)} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold" style={{ background: selected ? "rgba(201,168,76,.22)" : "rgba(255,255,255,.06)", color: selected ? theme.goldLight : theme.muted, border: `1px solid ${selected ? "rgba(201,168,76,.52)" : theme.border}` }}>{option.label}</button>;
+                return <button key={option.value} type="button" onClick={() => setTypeFilter(option.value)} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold" style={{ background: selected ? theme.accentSoft : theme.subtle, color: selected ? theme.goldLight : theme.muted, border: `1px solid ${selected ? theme.accent : theme.border}` }}>{option.label}</button>;
               })}
             </div>
           </div>
@@ -380,12 +391,12 @@ export default function CryptoWalletTransactions() {
             <div className="flex items-center justify-center py-20"><Loader2 className="h-7 w-7 animate-spin" style={{ color: theme.gold }} /></div>
           ) : historyError ? (
             <div className="px-5 py-16 text-center">
-              <p className="text-sm font-medium" style={{ color: "rgba(255,255,255,.78)" }}>资金明细加载失败</p>
+              <p className="text-sm font-medium" style={{ color: theme.text }}>资金明细加载失败</p>
               <p className="mt-1 text-xs" style={{ color: theme.muted }}>请点击右上角“刷新”重试；余额与流水不会因此被更改。</p>
             </div>
           ) : entries.length === 0 ? (
             <div className="px-5 py-16 text-center">
-              <p className="text-sm font-medium" style={{ color: "rgba(255,255,255,.78)" }}>此筛选条件下暂无资金明细</p>
+              <p className="text-sm font-medium" style={{ color: theme.text }}>此筛选条件下暂无资金明细</p>
               <p className="mt-1 text-xs" style={{ color: theme.muted }}>可调整时段、币种或类型后再查看</p>
             </div>
           ) : (
@@ -398,12 +409,12 @@ export default function CryptoWalletTransactions() {
                 const markerColor = frozen ? (entry.isRelease ? theme.green : theme.gold) : (incoming ? theme.green : theme.red);
                 return <div key={entry.id} className="flex items-start justify-between gap-3 px-4 py-3.5" style={{ borderBottom: index < entries.length - 1 ? `1px solid ${theme.divider}` : "none" }}>
                   <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                    <span className="relative mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: "rgba(255,255,255,.06)", border: `1px solid ${theme.border}` }}>
+                    <span className="relative mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ background: theme.subtle, border: `1px solid ${theme.border}` }}>
                       {iconSrc ? <img src={iconSrc} alt={`${entry.assetCode} 币种图标`} className="h-full w-full object-contain" /> : <span className="text-xs font-bold" style={{ color: theme.goldLight }}>{entry.assetCode.slice(0, 1)}</span>}
                       <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full border-2" style={{ background: markerColor, borderColor: theme.panel }} />
                     </span>
                     <div className="min-w-0">
-                      <p className="text-sm font-medium" style={{ color: "rgba(255,255,255,.9)" }}>{entry.primary} <span className="font-normal" style={{ color: theme.muted }}>· {entry.assetCode}</span></p>
+                      <p className="text-sm font-medium" style={{ color: theme.text }}>{entry.primary} <span className="font-normal" style={{ color: theme.muted }}>· {entry.assetCode}</span></p>
                       <p className="mt-0.5 whitespace-nowrap text-[11px]" style={{ color: theme.muted }}>{formatTime(entry.createdAt)}</p>
                       <p className="mt-1 break-words text-[10px] leading-4" style={{ color: theme.muted }}>{entry.secondary}</p>
                       <p className="mt-1 text-[10px]" style={{ color: theme.muted }}>{entry.status}{entry.balanceAfter != null ? ` · 该笔后余额 ${entry.balanceAfter.toLocaleString("zh-CN", { maximumFractionDigits: amountDigits(entry.assetCode) })} ${entry.assetCode}` : ""}</p>

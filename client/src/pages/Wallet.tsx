@@ -100,6 +100,7 @@ const MIBAN_WALLET_THEME = {
   "--wallet-shadow": "0 4px 24px rgba(0,0,0,0.06)",
   "--wallet-asset-surface": "#FAFAFA",
   "--wallet-sheet-background": "#FFFFFF",
+  "--wallet-overlay": "rgba(0,0,0,0.45)",
 } as CSSProperties;
 
 // 旺咔：粉 + 米白，沿用商城主色，只替换钱包色调，资金与流水逻辑完全复用。
@@ -124,6 +125,7 @@ const WANGKA_WALLET_THEME = {
   "--wallet-shadow": "0 4px 24px rgba(142,43,87,0.08)",
   "--wallet-asset-surface": "#FFFCF8",
   "--wallet-sheet-background": "#FFFFFF",
+  "--wallet-overlay": "rgba(101,58,73,0.38)",
 } as CSSProperties;
 
 type WalletAppearance = "default" | "miban" | "wangka";
@@ -401,7 +403,7 @@ function getWalletFlowBadge(label: string, note: string | undefined, isIn: boole
   if (/分红回填|分红冲正/.test(context)) return { label: "分红回填", color: "#FCA5A5", background: "rgba(248,113,113,0.12)", border: "rgba(252,165,165,0.20)" };
   if (/股票分红|分红/.test(context)) return { label: "分红", color: "#D8B4FE", background: "rgba(168,85,247,0.13)", border: "rgba(216,180,254,0.22)" };
   if (/解担保|保证金解冻|担保解冻|解冻|释放/.test(context)) return { label: "解担保", color: "#7DD3FC", background: "rgba(56,189,248,0.12)", border: "rgba(125,211,252,0.22)" };
-  if (/担保|保证金/.test(context)) return { label: "担保", color: G.goldLight, background: "rgba(var(--wallet-accent-rgb,201,168,76),0.12)", border: "rgba(245,215,142,0.20)" };
+  if (/担保|保证金/.test(context)) return { label: "担保", color: G.goldLight, background: "rgba(var(--wallet-accent-rgb,201,168,76),0.12)", border: "rgba(var(--wallet-accent-rgb,201,168,76),0.20)" };
   if (/提现/.test(context)) return { label: "提现", color: "#FCA5A5", background: "rgba(248,113,113,0.12)", border: "rgba(252,165,165,0.20)" };
   if (/充值/.test(context)) return { label: "充值", color: "#86EFAC", background: "rgba(52,211,153,0.12)", border: "rgba(134,239,172,0.20)" };
   if (/转账|汇款|收款|站内/.test(context)) return { label: "转账", color: "#93C5FD", background: "rgba(96,165,250,0.12)", border: "rgba(147,197,253,0.20)" };
@@ -467,7 +469,7 @@ function BottomSheet({ title, onClose, children }: {
   title: string; onClose: () => void; children: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex flex-col" style={{ background: "rgba(0,0,0,0.75)" }}>
+    <div className="fixed inset-0 z-50 flex flex-col" style={{ background: "var(--wallet-overlay, rgba(0,0,0,0.75))" }}>
       <div
         className="rounded-t-3xl mt-auto overflow-hidden"
         style={{
@@ -802,10 +804,10 @@ function WalletTransferContent({
             <div className="flex justify-between gap-4"><span>转账金额</span><span className="text-right font-bold" style={{ color: G.goldLight }}>{amountDisplay} {currency}</span></div>
           </div>
         </div>
-        <div className="rounded-xl px-3 py-2.5 text-xs leading-5" style={{ background: 'rgba(248,113,113,0.1)', color: '#fca5a5', border: '1px solid rgba(248,113,113,0.22)' }}>
+        <div className="rounded-xl px-3 py-2.5 text-xs leading-5" style={{ background: G.whiteFaint, color: G.red, border: `1px solid ${G.cardBorder}` }}>
           转账一经确认将立即从您的钱包扣除并存入对方钱包，<strong>不可撤回</strong>。请确认收款人和金额无误。
         </div>
-        {(transferMutation.error || multiAssetTransferMutation.error) && <p className="text-center text-xs text-red-300">{transferMutation.error?.message || multiAssetTransferMutation.error?.message || '转账失败，请稍后重试'}</p>}
+        {(transferMutation.error || multiAssetTransferMutation.error) && <p className="text-center text-xs" style={{ color: G.red }}>{transferMutation.error?.message || multiAssetTransferMutation.error?.message || '转账失败，请稍后重试'}</p>}
         <GoldBtn onClick={submitTransfer} disabled={transferMutation.isPending || multiAssetTransferMutation.isPending}>
           {transferMutation.isPending || multiAssetTransferMutation.isPending ? "正在转账…" : `确认并立即转账 ${amountDisplay} ${currency}`}
         </GoldBtn>
@@ -879,23 +881,23 @@ function WalletTransferContent({
       </div>
 
       {lookupIdentifier && !recipientQuery.isFetching && recipientResult?.status === "not_found" && (
-        <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: 'rgba(248,113,113,0.1)', color: '#fca5a5' }}>未找到该用户，请核对六码收款码、完整用户名、昵称或手机号。</div>
+        <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: G.whiteFaint, color: G.red, border: `1px solid ${G.cardBorder}` }}>未找到该用户，请核对六码收款码、完整用户名、昵称或手机号。</div>
       )}
       {lookupIdentifier && !recipientQuery.isFetching && recipientResult?.status === "self" && (
-        <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: 'rgba(248,113,113,0.1)', color: '#fca5a5' }}>不能转账给自己，请输入其他用户。</div>
+        <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: G.whiteFaint, color: G.red, border: `1px solid ${G.cardBorder}` }}>不能转账给自己，请输入其他用户。</div>
       )}
       {lookupIdentifier && !recipientQuery.isFetching && recipientResult?.status === "ambiguous" && (
-        <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: 'rgba(251,191,36,0.1)', color: '#fde68a' }}>该昵称存在多个用户，请改用六码收款 ID 或完整用户名核验。</div>
+        <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: G.goldFaint, color: G.goldLight, border: `1px solid ${G.cardBorder}` }}>该昵称存在多个用户，请改用六码收款 ID 或完整用户名核验。</div>
       )}
       {recipient && (
-        <div className="rounded-2xl p-4" style={{ background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.25)' }}>
+        <div className="rounded-2xl p-4" style={{ background: G.whiteFaint, border: `1px solid ${G.cardBorder}` }}>
           <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: G.green }}><UserRound className="w-4 h-4" />已确认收款用户</div>
           <div className="mt-2 grid grid-cols-[56px_1fr] gap-y-1.5 text-xs">
             <span style={{ color: G.whiteDim }}>收款码</span><span className="font-mono tracking-[0.14em]" style={{ color: G.goldLight }}>{recipient.paymentId}</span>
             <span style={{ color: G.whiteDim }}>昵称</span><span style={{ color: G.white }}>{recipient.nickname || recipient.name}</span>
             <span style={{ color: G.whiteDim }}>用户名</span><span style={{ color: G.white }}>{recipient.username}</span>
           </div>
-          <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3" style={{ borderColor: 'rgba(52,211,153,0.18)' }}>
+          <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3" style={{ borderColor: G.divider }}>
             <span className="text-[11px] leading-4" style={{ color: G.whiteDim }}>白名单仅用于下次快速带入收款人，仍需再次确认。</span>
             {recipientIsFavorite ? (
               <span className="shrink-0 text-xs font-medium" style={{ color: G.green }}>已在白名单</span>
@@ -905,11 +907,11 @@ function WalletTransferContent({
                 onClick={() => addFavoriteMutation.mutate({ recipientUserId: Number(recipient.id) })}
                 disabled={addFavoriteMutation.isPending}
                 className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50"
-                style={{ background: 'rgba(52,211,153,0.14)', border: '1px solid rgba(52,211,153,0.35)', color: G.green }}
+                style={{ background: G.goldFaint, border: `1px solid ${G.cardBorder}`, color: G.green }}
               >{addFavoriteMutation.isPending ? '添加中…' : '加入白名单'}</button>
             )}
           </div>
-          {addFavoriteMutation.error && <p className="mt-2 text-xs text-red-300">{addFavoriteMutation.error.message || '添加白名单失败，请稍后重试'}</p>}
+          {addFavoriteMutation.error && <p className="mt-2 text-xs" style={{ color: G.red }}>{addFavoriteMutation.error.message || '添加白名单失败，请稍后重试'}</p>}
         </div>
       )}
 
@@ -931,13 +933,13 @@ function WalletTransferContent({
           />
           <span className="ml-2 text-sm font-semibold" style={{ color: G.goldDim }}>{currency}</span>
         </div>
-        {amount && !amountValid && <p className="mt-1.5 text-[11px] text-red-300">金额应大于 0 且不超过当前可转余额。</p>}
+        {amount && !amountValid && <p className="mt-1.5 text-[11px]" style={{ color: G.red }}>金额应大于 0 且不超过当前可转余额。</p>}
       </div>
 
-      <div className="rounded-xl px-3 py-2.5 text-[11px] leading-5" style={{ background: 'rgba(248,113,113,0.08)', color: '#fca5a5', border: '1px solid rgba(248,113,113,0.18)' }}>
+      <div className="rounded-xl px-3 py-2.5 text-[11px] leading-5" style={{ background: G.whiteFaint, color: G.whiteDim, border: `1px solid ${G.cardBorder}` }}>
         此为站内内部转账。确认后即时到账、不可撤回；双方资金明细都会显示汇款人、收款人和转账编号。
       </div>
-      {recipientQuery.error && <p className="text-center text-xs text-red-300">{recipientQuery.error.message || '用户核验失败，请稍后重试'}</p>}
+      {recipientQuery.error && <p className="text-center text-xs" style={{ color: G.red }}>{recipientQuery.error.message || '用户核验失败，请稍后重试'}</p>}
       <GoldBtn onClick={beginConfirm} disabled={!recipient || !amountValid}>确认转账信息</GoldBtn>
     </div>
   );
@@ -1396,7 +1398,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
                 {isAccountMenuOpen && (
                   <div
                     className="absolute left-0 top-10 z-30 w-[218px] overflow-hidden rounded-xl p-1.5 shadow-2xl"
-                    style={{ background: "linear-gradient(160deg, #202020 0%, #121212 100%)", border: `1px solid ${G.cardBorder}`, boxShadow: "0 12px 28px rgba(0,0,0,0.58)" }}
+                    style={{ background: G.card, border: `1px solid ${G.cardBorder}`, boxShadow: "var(--wallet-shadow, 0 12px 28px rgba(0,0,0,0.58))" }}
                   >
                     <div className="px-2.5 pb-1.5 pt-1 text-[10px] font-medium tracking-wide" style={{ color: G.goldDim }}>切换账户</div>
                     {accountMenuItems.map((item) => {
@@ -1577,7 +1579,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
                 {usdtToCny !== null && `≈ ¥${usdtToCny.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 人民币 · `}
                 可用 {usdtAvailableBalance.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
-              {Number(usdtSummary.frozen) > 0 && <span className="text-xs" style={{ color: '#B0BEC5' }}>· 冻结 {Number(usdtSummary.frozen).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}
+              {Number(usdtSummary.frozen) > 0 && <span className="text-xs" style={{ color: G.whiteDim }}>· 冻结 {Number(usdtSummary.frozen).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}
             </div>
           )}
           txPath="/wallet/transactions"
@@ -1807,6 +1809,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
         <div className="fixed inset-0 z-50">
           <Recharge
             ledgerId={isGlobalWalletLedgerEntry ? 52 : undefined}
+            theme={walletAppearance === "wangka" ? "wangka" : undefined}
             onClose={() => setModal(null)}
             onOperationSubmitted={({ amount, currency, referenceNo }) => recordOperationReceipt({
               account: "DIGITAL", operation: "充值", amount, currency, referenceNo,
@@ -1819,6 +1822,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
         <div className="fixed inset-0 z-50">
           <Withdraw
             ledgerId={isGlobalWalletLedgerEntry ? 52 : undefined}
+            theme={walletAppearance === "wangka" ? "wangka" : undefined}
             onClose={() => setModal(null)}
             onOperationSubmitted={({ amount, currency, referenceNo }) => recordOperationReceipt({
               account: "DIGITAL", operation: "提现", amount, currency, referenceNo,

@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowDownCircle, ArrowUpCircle, Loader2 } from "lucide-react
 import { trpc } from "../lib/trpc";
 import { restoreLedgerViewAsState } from "../lib/authIdentity";
 import { getInternalTransferPresentation } from "../lib/walletTransferPresentation";
+import { walletPageThemeForSearch } from "../lib/walletPageTheme";
 import { AI_WALLET_SETTLEMENT_ASSETS } from "@shared/ai-wallet-assets";
 import { isWalletFlowCurrency } from "@shared/wallet-flow-currency";
 
@@ -67,21 +68,35 @@ export default function WalletTransactions() {
   const params = new URLSearchParams(search);
   const isYaban = params.get("from") === "yaban";
   const isMiban = params.get("from") === "miban";
-  const viewAsUserId = isMiban ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
-  const sourceLedgerId = isMiban ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
-  const walletQuery = isMiban ? `?from=miban&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}` : viewAsUserId ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}` : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
+  const isWangka = params.get("from") === "wangka";
+  const theme = walletPageThemeForSearch(search);
+  const viewAsUserId = isMiban || isWangka ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
+  const walletQuery = isMiban
+    ? `?from=miban&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : isWangka
+    ? `?from=wangka&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : viewAsUserId
+    ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}`
+    : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
   const walletQueryForAccount = (account: "USDT" | "CNY" | "CRYPTO") => {
     const walletAccount = account === "USDT" ? "CRYPTO" : account;
     if (isMiban) return `?from=miban&account=${walletAccount}`;
+    if (isWangka) return `?from=wangka&account=${walletAccount}`;
     return viewAsUserId
       ? `?fromLedger=${sourceLedgerId}&account=${walletAccount}&viewAs=${viewAsUserId}`
       : `?fromLedger=${sourceLedgerId}&account=${walletAccount}`;
   };
-  const backTo = isYaban ? "/yaban/wallet" : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
+  const backTo = isYaban
+    ? "/yaban/wallet"
+    : isWangka
+    ? `/p/proj_cg22u3/wallet${walletQuery}`
+    : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
   const switchAsset = (asset: string) => {
     if (asset === "USDT") return;
     if (asset === "CNY") return setLocation(`/wallet/cny-transactions${walletQueryForAccount("CNY")}`);
     if (isMiban) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=miban&account=CRYPTO`);
+    if (isWangka) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=wangka&account=CRYPTO`);
     setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&fromLedger=${sourceLedgerId}&account=CRYPTO${viewAsUserId ? `&viewAs=${viewAsUserId}` : ""}`);
   };
 
@@ -213,25 +228,25 @@ export default function WalletTransactions() {
     );
   }
 
-  // ============ 原黑金主题 ============
+  // ============ 全局钱包主题（旺咔为粉米白，其他保持黑金） ============
   return (
-    <div className="min-h-screen pb-20" style={{ background: 'linear-gradient(160deg,#111111 0%,#1a1a1a 100%)' }}>
+    <div className="min-h-screen pb-20" style={{ background: theme.bgGradient }}>
       {/* 顶部导航 */}
-      <div className="sticky top-0 z-10 border-b border-[#2a2a2a]" style={{ background: '#111111' }}>
-        <div style={{ height: '2px', background: 'linear-gradient(90deg,transparent,#CBA471,#e8c98a,#CBA471,transparent)' }} />
+      <div className="sticky top-0 z-10 border-b" style={{ background: theme.headerBg, borderColor: theme.divider }}>
+        <div style={{ height: '2px', background: theme.topLine }} />
         <div className="flex items-center px-4 py-3">
           <button onClick={() => setLocation(backTo)} className="mr-3">
-            <ArrowLeft className="w-6 h-6 text-[#CBA471]" />
+            <ArrowLeft className="w-6 h-6" style={{ color: theme.accentLight }} />
           </button>
-          <h1 className="text-lg font-semibold text-[#CBA471] tracking-widest">交易明细</h1>
-          <select value="USDT" onChange={(event) => switchAsset(event.target.value)} className="ml-auto max-w-[118px] rounded-lg border border-[#5d4723] bg-[#1b1b1b] px-2 py-1 text-xs font-semibold text-[#e8c98a] outline-none" aria-label="切换明细币种">
+          <h1 className="text-lg font-semibold tracking-widest" style={{ color: theme.accentLight }}>交易明细</h1>
+          <select value="USDT" onChange={(event) => switchAsset(event.target.value)} className="ml-auto max-w-[118px] rounded-lg border px-2 py-1 text-xs font-semibold outline-none" style={{ background: theme.card, borderColor: theme.border, color: theme.accentLight }} aria-label="切换明细币种">
             <option value="USDT">USDT</option><option value="CNY">CNY</option>{AI_WALLET_SETTLEMENT_ASSETS.map((asset) => <option key={asset} value={asset}>{asset}</option>)}
           </select>
         </div>
       </div>
 
       {/* 类型筛选 */}
-      <div className="sticky top-[57px] z-10 border-b border-[#2a2a2a]" style={{ background: '#111111' }}>
+      <div className="sticky top-[57px] z-10 border-b" style={{ background: theme.headerBg, borderColor: theme.divider }}>
         <div className="flex px-4">
           {(['all', 'recharge', 'withdraw', 'manual'] as FilterType[]).map(type => {
             const labels: Record<FilterType, string> = { all: '全部', recharge: '充值', withdraw: '提现', manual: '调账' };
@@ -241,8 +256,8 @@ export default function WalletTransactions() {
                 onClick={() => setActiveType(type)}
                 className="flex-1 py-3 text-center font-medium transition-colors text-sm"
                 style={activeType === type
-                  ? { color: '#CBA471', borderBottom: '2px solid #CBA471' }
-                  : { color: '#666', borderBottom: '2px solid transparent' }
+                  ? { color: theme.accent, borderBottom: `2px solid ${theme.accent}` }
+                  : { color: theme.textMuted, borderBottom: '2px solid transparent' }
                 }
               >
                 {labels[type]}
@@ -256,10 +271,10 @@ export default function WalletTransactions() {
       <div className="p-4">
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-[#CBA471]" />
+            <Loader2 className="w-8 h-8 animate-spin" style={{ color: theme.accent }} />
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="text-center py-20 text-gray-500">暂无交易记录</div>
+          <div className="text-center py-20" style={{ color: theme.textMuted }}>暂无交易记录</div>
         ) : (
           <div className="space-y-3">
             {filteredItems.map((item: any) => {
@@ -274,12 +289,12 @@ export default function WalletTransactions() {
                 <div
                   key={item.id}
                   className="rounded-2xl p-4"
-                  style={{ background: 'linear-gradient(135deg,#1e1e1e,#252525)', border: '1px solid #2a2a2a', boxShadow: '0 4px 16px rgba(0,0,0,0.4)' }}
+                  style={{ background: theme.cardGradient, border: `1px solid ${theme.border}`, boxShadow: theme.shadow }}
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex items-center">
                       <div className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center mr-2 flex-shrink-0"
-                        style={{ background: isPositive ? 'rgba(74,222,128,0.12)' : 'rgba(248,113,113,0.12)' }}
+                        style={{ background: isPositive ? 'rgba(46,158,107,0.12)' : 'rgba(214,69,69,0.10)' }}
                       >
                         {wcCode ? (
                           <img
@@ -290,19 +305,19 @@ export default function WalletTransactions() {
                           />
                         ) : (
                           isPositive
-                            ? <ArrowDownCircle className="w-5 h-5 text-green-400" />
-                            : <ArrowUpCircle className="w-5 h-5 text-red-400" />
+                            ? <ArrowDownCircle className="w-5 h-5" style={{ color: theme.income }} />
+                            : <ArrowUpCircle className="w-5 h-5" style={{ color: theme.expense }} />
                         )}
                       </div>
                       <div>
                         {!wcCode && (
-                          <div className="font-medium text-white text-sm">{label}</div>
+                          <div className="font-medium text-sm" style={{ color: theme.text }}>{label}</div>
                         )}
-                        <div className="text-xs text-gray-500 mt-0.5">{formatDate(item.createdAt)} <span className="text-gray-600">UTC+8</span></div>
+                        <div className="text-xs mt-0.5" style={{ color: theme.textMuted }}>{formatDate(item.createdAt)} <span style={{ color: theme.textMuted }}>UTC+8</span></div>
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className={`text-lg font-bold ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
+                      <div className="text-lg font-bold" style={{ color: isPositive ? theme.income : theme.expense }}>
                         {isPositive ? '+' : ''}{amt.toFixed(4)} USDT
                       </div>
                     </div>
@@ -310,14 +325,14 @@ export default function WalletTransactions() {
 
                   {/* 非世界杯才显示备注文字 */}
                   {!wcCode && detail && (
-                    <div className="text-xs text-gray-500 mt-1 ml-10">{detail}</div>
+                    <div className="text-xs mt-1 ml-10" style={{ color: theme.textMuted }}>{detail}</div>
                   )}
 
                   {/* 余额快照 */}
                   {item.balanceAfter != null && (
-                    <div className="text-xs mt-2 pt-2 border-t border-[#2a2a2a] flex justify-between items-center">
-                      <span className="text-gray-600">余额</span>
-                      <span className="text-gray-400 font-medium">{parseFloat(String(item.balanceAfter)).toFixed(2)} USDT</span>
+                    <div className="text-xs mt-2 pt-2 border-t flex justify-between items-center" style={{ borderColor: theme.divider }}>
+                      <span style={{ color: theme.textMuted }}>余额</span>
+                      <span className="font-medium" style={{ color: theme.textMuted }}>{parseFloat(String(item.balanceAfter)).toFixed(2)} USDT</span>
                     </div>
                   )}
                 </div>

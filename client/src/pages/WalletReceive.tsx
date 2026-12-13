@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "../lib/trpc";
+import { walletPageThemeForSearch } from "../lib/walletPageTheme";
 
 const G = {
   bg: "#0d0d0d",
@@ -47,6 +48,21 @@ export default function WalletReceive() {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
+  const isWangka = searchParams.get("from") === "wangka";
+  const T = walletPageThemeForSearch(search);
+  const G = {
+    bg: T.bg,
+    card: T.card,
+    cardBorder: T.border,
+    gold: T.accent,
+    goldLight: T.accentLight,
+    goldDim: T.accentLight,
+    goldFaint: T.accentSoft,
+    white: T.text,
+    whiteDim: T.textMuted,
+    whiteFaint: T.subtle,
+    divider: T.divider,
+  };
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const identityQuery = trpc.recharge.getMyWalletPaymentIdentity.useQuery(undefined, {
     staleTime: 0,
@@ -66,6 +82,10 @@ export default function WalletReceive() {
     const account = searchParams.get("account");
     if (searchParams.get("from") === "miban") {
       setLocation(`/p/proj_hzxm2t/wallet?from=miban&account=${account === "CNY" ? "CNY" : "CRYPTO"}`);
+      return;
+    }
+    if (isWangka) {
+      setLocation(`/p/proj_cg22u3/wallet?from=wangka&account=${account === "CNY" ? "CNY" : "CRYPTO"}`);
       return;
     }
     const fromLedger = searchParams.get("fromLedger");
@@ -161,7 +181,7 @@ export default function WalletReceive() {
                       <div className="text-[10px]" style={{ color: G.whiteDim }}>{label}</div>
                       <div className={`mt-0.5 truncate text-sm font-medium ${mono ? "font-mono tracking-[0.12em]" : ""}`} style={{ color: G.white }}>{value}</div>
                     </div>
-                    {copyable && <button type="button" onClick={() => void copy(copyTarget, key, copyLabel)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: G.whiteFaint, color: copiedField === key ? "#34d399" : G.goldLight, border: `1px solid ${G.cardBorder}` }} aria-label={`复制${label}`}>
+                    {copyable && <button type="button" onClick={() => void copy(copyTarget, key, copyLabel)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: G.whiteFaint, color: copiedField === key ? T.income : G.goldLight, border: `1px solid ${G.cardBorder}` }} aria-label={`复制${label}`}>
                       {copiedField === key ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                     </button>}
                   </div>
