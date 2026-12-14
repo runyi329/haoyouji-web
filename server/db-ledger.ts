@@ -883,6 +883,89 @@ export async function getLedgerCategories(
 /**
  * 添加自定义分类
  */
+async function insertLedgerCategoryRow(
+  db: any,
+  data: {
+    ledgerId: number;
+    name: string;
+    type: "income" | "expense" | "branch";
+    parentId: number | null;
+    accountingMode: "manual_balance" | "stock_portfolio";
+    icon: string;
+    color: string;
+    sortOrder: number;
+    createdBy: number;
+  }
+): Promise<number> {
+  // ledger_categories.id 在 Drizzle schema 中未声明 primaryKey，$returningId() 会返回空数组。
+  // 直接读取 mysql2 的 insertId，确保“复制到另一端”能拿到新分类 ID。
+  const [result] = await db.execute(sql`
+    INSERT INTO ledger_categories
+      (ledgerId, name, type, parentId, accounting_mode, icon, color, sortOrder, isDefault, createdBy)
+    VALUES
+      (${data.ledgerId}, ${data.name}, ${data.type}, ${data.parentId}, ${data.accountingMode},
+       ${data.icon}, ${data.color}, ${data.sortOrder}, 0, ${data.createdBy})
+  `);
+  const insertId = Number((result as any)?.insertId);
+  if (!insertId) throw new Error("分类创建失败：数据库未返回分类ID");
+  return insertId;
+}
+
+async function ensureMirroredLedgerCategory(
+  db: any,
+  sourceCategoryId: number,
+  targetType: "income" | "expense",
+  createdBy: number,
+  rootLedgerId: number,
+  depth = 0
+): Promise<number> {
+  if (depth > 10) throw new Error("分类层级异常，无法复制到另一端");
+  const [source] = await db
+    .select()
+    .from(ledgerCategories)
+    .where(eq(ledgerCategories.id, sourceCategoryId))
+    .limit(1);
+  if (!source) throw new Error("待复制的分类不存在");
+  if (source.accountingMode === "stock_portfolio") {
+    throw new Error("股票持仓标签不可复制到另一端");
+  }
+
+  // 先确保父级在目标端存在，再复制当前层级，保持原有分类树结构。
+  const mirroredParentId = source.parentId
+    ? await ensureMirroredLedgerCategory(db, source.parentId, targetType, createdBy, rootLedgerId, depth + 1)
+    : null;
+  // 预设分类的 ledgerId=0；复制时必须落到当前账本，不能写入全局预设分类。
+  const targetLedgerId = source.ledgerId === 0 ? rootLedgerId : source.ledgerId;
+  const parentCondition = mirroredParentId
+    ? eq(ledgerCategories.parentId, mirroredParentId)
+    : isNull(ledgerCategories.parentId);
+  const [existing] = await db
+    .select({ id: ledgerCategories.id })
+    .from(ledgerCategories)
+    .where(
+      and(
+        eq(ledgerCategories.ledgerId, targetLedgerId),
+        eq(ledgerCategories.type, targetType),
+        eq(ledgerCategories.name, source.name),
+        parentCondition
+      )
+    )
+    .limit(1);
+  if (existing) return existing.id;
+
+  return await insertLedgerCategoryRow(db, {
+    ledgerId: targetLedgerId,
+    name: source.name,
+    type: targetType,
+    parentId: mirroredParentId,
+    accountingMode: "manual_balance",
+    icon: source.icon || "📝",
+    color: targetType === "income" ? "#10b981" : "#ef4444",
+    sortOrder: source.sortOrder,
+    createdBy,
+  });
+}
+
 export async function addLedgerCategory(data: {
   ledgerId: number;
   name: string;
@@ -893,6 +976,8 @@ export async function addLedgerCategory(data: {
   color?: string;
   sortOrder?: number;
   createdBy: number;
+  // 用户明确确认后，才把新分类同步复制到另一端；默认不复制。
+  mirrorType?: "income" | "expense";
 }) {
   await assertLedger37Owner({ user: { id: data.createdBy } }, data.ledgerId);
   const db = await getLedgerDb();
@@ -949,7 +1034,7 @@ export async function addLedgerCategory(data: {
     sortOrder = maxSortOrder + 1;
   }
   
-  const [newCategory] = await db.insert(ledgerCategories).values({
+  const newCategoryId = await insertLedgerCategoryRow(db, {
     ledgerId: data.ledgerId,
     name: data.name,
     type: data.type,
@@ -957,12 +1042,35 @@ export async function addLedgerCategory(data: {
     accountingMode: data.accountingMode || "manual_balance",
     icon: data.icon || "📝",
     color: data.color || (data.type === "income" ? "#10b981" : "#ef4444"),
-    sortOrder,
-    isDefault: 0,
+    sortOrder: sortOrder ?? 0,
     createdBy: data.createdBy,
-  }).$returningId();
-  
-  return newCategory;
+  });
+
+  if (data.mirrorType && data.mirrorType !== data.type) {
+    if (data.type !== "income" && data.type !== "expense") {
+      throw new Error("仅收入或支出分类可以复制到另一端");
+    }
+    if (data.accountingMode === "stock_portfolio") {
+      throw new Error("股票持仓标签不可复制到另一端");
+    }
+    let mirroredId: number;
+    try {
+      mirroredId = await ensureMirroredLedgerCategory(
+        db,
+        newCategoryId,
+        data.mirrorType,
+        data.createdBy,
+        data.ledgerId
+      );
+    } catch (error) {
+      // 复制失败时不要留下只存在于一端的半成品分类。
+      await db.execute(sql`DELETE FROM ledger_categories WHERE id = ${newCategoryId}`);
+      throw error;
+    }
+    return { id: newCategoryId, mirroredId };
+  }
+
+  return { id: newCategoryId };
 }
 
 // 52号账本的分类、设置等全局结构只能由不可变的账本创建人维护。

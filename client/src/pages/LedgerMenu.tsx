@@ -852,7 +852,11 @@ export default function LedgerMenu() {
     <div className="min-h-screen bg-[#F6F1E8]">
       <VenueLedgerHeader
         ledgerName={menu.ledgerName}
-        periodLabel=""
+        statsPeriod="month"
+        onStatsPeriodChange={() => {}}
+        customStartDate=""
+        customEndDate=""
+        onCustomRangeApply={() => {}}
         income={0}
         balance={0}
         expense={0}

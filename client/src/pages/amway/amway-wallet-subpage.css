@@ -1,0 +1,4 @@
+/* 链上安利钱包子页面：容器、按钮、筛选器与表单统一为直角，仅保留图片自身圆形。 */
+[data-amway-wallet-page="true"] :where(section, article, nav, header, details, button, select, input, textarea, [class*="rounded-"]):not(img) {
+  border-radius: 0 !important;
+}

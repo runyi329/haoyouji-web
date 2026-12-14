@@ -38,7 +38,11 @@ const LedgerCategories = () => {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategorySortOrder, setNewCategorySortOrder] = useState("1");
   const [selectedParentId, setSelectedParentId] = useState<number | null>(null);
-  const [selectedType, setSelectedType] = useState<CategoryType>("expense");
+  const [selectedType, setSelectedType] = useState<CategoryType>(() =>
+    new URLSearchParams(window.location.search).get("type") === "income" ? "income" : "expense"
+  );
+  // 新增分类时默认不复制到另一端，必须由用户主动勾选确认。
+  const [copyToOtherType, setCopyToOtherType] = useState(false);
   // 仅37号账本的一级标签在创建时可选择，保存后没有切换入口。
   const [newAccountingMode, setNewAccountingMode] = useState<'manual_balance' | 'stock_portfolio'>('manual_balance');
   
@@ -104,16 +108,28 @@ const LedgerCategories = () => {
     { enabled: Number(id) > 0 }
   );
   const isOpinionBook = (ledgerInfo as any)?.type === 'opinion_book';
+  const ledgerType = (ledgerInfo as any)?.type;
+  // 普通账本才区分收入/支出分类；分店账本和 AA/AJ 等特殊账本沿用原有分类体系。
+  const usesIsolatedTypes = ledgerType !== 'opinion_book' && ledgerType !== 'custom_aa' && ledgerType !== 'custom_aj';
 
-  // 从后端API获取分类数据（收入和支出共享同一套分类）
+  // 从后端API获取当前收支类型的分类数据
   const { data: categoriesData, isLoading: categoriesLoading, refetch: refetchCategories } = trpc.ledger.getCategories.useQuery({
     ledgerId: Number(id),
+    ...(usesIsolatedTypes ? { type: selectedType } : {}),
   });
+
+  useEffect(() => {
+    setExpandedCategories(new Set());
+    setExpandedSubCategories(new Set());
+  }, [selectedType]);
 
   // 添加分类的mutation
   const addCategoryMutation = trpc.ledger.addCategory.useMutation({
     onSuccess: () => {
       toast.success("分类添加成功");
+      setCopyToOtherType(false);
+      // 勾选复制时另一端也新增了分类，必须同时失效两端的查询缓存。
+      void utils.ledger.getCategories.invalidate();
       refetchCategories();
     },
     onError: (error) => {
@@ -248,7 +264,6 @@ const LedgerCategories = () => {
 
   const handleAddSubCategory = (parentId: number, parentName: string) => {
     setSelectedParentId(parentId);
-    setSelectedType("expense"); // 子分类继承父分类的类型
     setIsAddDialogOpen(true);
   };
 
@@ -293,6 +308,32 @@ const LedgerCategories = () => {
         </button>
       </div>
 
+      {/* 收入/支出分类切换：两端的分类完全独立，新增时再询问是否复制 */}
+      {usesIsolatedTypes && (
+        <div className="px-4 pt-3">
+          <div className="bg-white rounded-xl border border-gray-100 p-1 flex shadow-sm">
+            {(["expense", "income"] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                aria-pressed={selectedType === type}
+                onClick={() => setSelectedType(type)}
+                className={`flex-1 py-2 text-sm text-center rounded-lg transition-colors ${
+                  selectedType === type
+                    ? "bg-[#1976D2] text-white font-semibold"
+                    : "text-gray-600 bg-white"
+                }`}
+              >
+                {type === "expense" ? "支出分类" : "收入分类"}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-gray-400">
+            收入与支出分类相互独立，新增时可选择是否复制到另一端。
+          </p>
+        </div>
+      )}
+
       {/* 分类列表 */}
       <div className="p-4 space-y-4">
         {categoriesLoading && (
@@ -303,7 +344,13 @@ const LedgerCategories = () => {
             <div className="w-12 h-12 rounded-full bg-blue-50 text-[#1976D2] flex items-center justify-center mb-3">
               <Plus className="w-6 h-6" />
             </div>
-            <p className="text-base font-medium text-gray-800">{isOpinionBook ? '还没有分店' : '这个账本还没有分类'}</p>
+            <p className="text-base font-medium text-gray-800">
+              {isOpinionBook
+                ? '还没有分店'
+                : usesIsolatedTypes
+                  ? `这个账本还没有${selectedType === 'income' ? '收入' : '支出'}分类`
+                  : '这个账本还没有分类'}
+            </p>
             <p className="text-sm text-gray-500 mt-1 mb-5">{isOpinionBook ? '添加第一个分店后，就可以继续设置桌号。' : '先添加一级分类，记账时就能直接选择。'}</p>
             <Button
               onClick={() => {
@@ -522,6 +569,7 @@ const LedgerCategories = () => {
           setSelectedAction(null);
           setNewCategoryName("");
           setNewAccountingMode('manual_balance');
+          setCopyToOtherType(false);
           setShowSubCategorySelect(false);
           setSelectedParentId(null);
         }
@@ -582,12 +630,31 @@ const LedgerCategories = () => {
                   </label>
                 </div>
               )}
+              {usesIsolatedTypes && !(selectedAction === 'level1' && Number(id) === 37 && newAccountingMode === 'stock_portfolio') && (
+                <label className="flex items-start gap-3 rounded-lg border border-[#E0E0E0] bg-[#FAF3ED] px-3 py-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={copyToOtherType}
+                    onChange={(event) => setCopyToOtherType(event.target.checked)}
+                    className="mt-1 accent-[#D32F2F]"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-[#222222]">
+                      同时复制到{selectedType === "expense" ? "收入" : "支出"}端
+                    </span>
+                    <span className="block text-xs text-gray-500 mt-0.5">
+                      不勾选时只在当前端新增，另一端不会出现这个分类。
+                    </span>
+                  </span>
+                </label>
+              )}
               <div className="flex gap-2">
                 <Button
                   onClick={() => {
                     setIsAddDialogOpen(false);
                     setSelectedAction(null);
                     setNewCategoryName("");
+                    setCopyToOtherType(false);
                   }}
                   variant="outline"
                   className="flex-1"
@@ -607,30 +674,33 @@ const LedgerCategories = () => {
                       await addCategoryMutation.mutateAsync({
                         ledgerId: Number(id),
                         name: newCategoryName.trim(),
-                        type: "expense",
+                        type: selectedType,
+                        ...(usesIsolatedTypes && copyToOtherType ? { copyToOtherType: true } : {}),
                         ...(Number(id) === 37 ? { accountingMode: newAccountingMode } : {}),
                         icon: "📝",
-                        color: "#ef4444",
+                        color: selectedType === "income" ? "#10b981" : "#ef4444",
                       });
                     } else if (selectedAction === 'level2') {
                       // 添加二级分类
                       await addCategoryMutation.mutateAsync({
                         ledgerId: Number(id),
                         name: newCategoryName.trim(),
-                        type: "expense",
+                        type: selectedType,
+                        ...(usesIsolatedTypes && copyToOtherType ? { copyToOtherType: true } : {}),
                         parentId: currentCategoryId!,
                         icon: "📝",
-                        color: "#ef4444",
+                        color: selectedType === "income" ? "#10b981" : "#ef4444",
                       });
                     } else if (selectedAction === 'level3') {
                       // 添加三级分类
                       await addCategoryMutation.mutateAsync({
                         ledgerId: Number(id),
                         name: newCategoryName.trim(),
-                        type: "expense",
+                        type: selectedType,
+                        ...(usesIsolatedTypes && copyToOtherType ? { copyToOtherType: true } : {}),
                         parentId: selectedParentId!,
                         icon: "📝",
-                        color: "#ef4444",
+                        color: selectedType === "income" ? "#10b981" : "#ef4444",
                       });
                     }
                     
@@ -638,6 +708,7 @@ const LedgerCategories = () => {
                     setSelectedAction(null);
                     setNewCategoryName("");
                     setNewAccountingMode('manual_balance');
+                    setCopyToOtherType(false);
                     setShowSubCategorySelect(false);
                     setSelectedParentId(null);
                   }}
@@ -682,6 +753,24 @@ const LedgerCategories = () => {
                   placeholder={label.inputPlaceholder}
                 />
               </div>
+              {usesIsolatedTypes && (
+                <label className="flex items-start gap-3 rounded-lg border border-[#E0E0E0] bg-[#FAF3ED] px-3 py-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={copyToOtherType}
+                    onChange={(event) => setCopyToOtherType(event.target.checked)}
+                    className="mt-1 accent-[#D32F2F]"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-[#222222]">
+                      同时复制到{selectedType === "expense" ? "收入" : "支出"}端
+                    </span>
+                    <span className="block text-xs text-gray-500 mt-0.5">
+                      不勾选时只在当前端新增，另一端不会出现这个分类。
+                    </span>
+                  </span>
+                </label>
+              )}
               <div className="flex gap-2">
                 <Button
                   onClick={() => {
@@ -689,6 +778,7 @@ const LedgerCategories = () => {
                     setSelectedAction(null);
                     setShowSubCategorySelect(false);
                     setNewCategoryName("");
+                    setCopyToOtherType(false);
                   }}
                   variant="outline"
                   className="flex-1"
@@ -707,6 +797,7 @@ const LedgerCategories = () => {
                       ledgerId: Number(id),
                       name: newCategoryName.trim(),
                       type: selectedType,
+                      ...(usesIsolatedTypes && copyToOtherType ? { copyToOtherType: true } : {}),
                       parentId: selectedParentId!,
                       sortOrder: Number(newCategorySortOrder),
                     });
@@ -715,6 +806,7 @@ const LedgerCategories = () => {
                     setSelectedAction(null);
                     setShowSubCategorySelect(false);
                     setNewCategoryName("");
+                    setCopyToOtherType(false);
                     setSelectedParentId(null);
                   }}
                   className="flex-1"

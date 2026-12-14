@@ -1,0 +1,196 @@
+.amway-favorites-page {
+  background: var(--amway-cream);
+}
+
+.amway-fav-top-count {
+  text-align: right;
+  color: var(--amway-muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.amway-fav-main {
+  padding-top: 15px;
+}
+
+.amway-fav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.amway-fav-card {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 11px;
+  overflow: hidden;
+  border: 1px solid rgba(20, 53, 92, 0.08);
+  border-radius: 0;
+  background: var(--amway-paper);
+  box-shadow: 0 8px 24px rgba(20, 53, 92, 0.045);
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.amway-fav-card:active {
+  transform: scale(0.995);
+  background: #fbfcfe;
+}
+
+.amway-fav-image {
+  display: grid;
+  width: 88px;
+  aspect-ratio: 4 / 5;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0;
+  background: #edf2f5;
+  color: #b9c9d8;
+}
+
+.amway-fav-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.amway-fav-image > svg {
+  width: 24px;
+  height: 24px;
+}
+
+.amway-fav-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 1px 30px 1px 0;
+}
+
+.amway-fav-category {
+  color: var(--amway-green);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.amway-fav-body h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 4px 0;
+  color: var(--amway-ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.amway-fav-body p {
+  overflow: hidden;
+  margin: 0;
+  color: var(--amway-muted);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.amway-fav-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 7px;
+}
+
+.amway-fav-price {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  color: var(--amway-forest);
+  white-space: nowrap;
+}
+
+.amway-fav-price strong {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.amway-fav-price small {
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.amway-fav-price em {
+  margin-left: 3px;
+  color: var(--amway-muted);
+  font-size: 8px;
+  font-style: normal;
+}
+
+.amway-fav-foot > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-bottom: 2px;
+  color: #a9bacb;
+}
+
+.amway-fav-off {
+  color: var(--amway-muted);
+  font-size: 10px;
+}
+
+.amway-fav-heart {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+}
+
+.amway-fav-empty {
+  padding: 34px 22px 30px;
+  text-align: center;
+}
+
+.amway-fav-empty > svg {
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 12px;
+  color: var(--amway-green);
+}
+
+.amway-fav-empty p {
+  margin: 0;
+  color: var(--amway-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.amway-fav-empty > span {
+  display: block;
+  max-width: 260px;
+  margin: 7px auto 0;
+  color: var(--amway-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.amway-fav-empty button {
+  margin-top: 18px;
+  border: 0;
+  border-radius: 0;
+  padding: 9px 22px;
+  background: var(--amway-forest);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}

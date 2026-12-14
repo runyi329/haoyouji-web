@@ -80,14 +80,14 @@ const AddTransaction = () => {
   // 监听页面进入，刷新分类数据
   useEffect(() => {
     // 每次组件挂载或ledgerId变化时，使分类缓存失效
-    utils.ledger.getCategories.invalidate({ ledgerId });
+    utils.ledger.getCategories.invalidate();
   }, [ledgerId, utils]);
   
   // 监听路由变化，当返回到添加账目页面时刷新分类数据
   useEffect(() => {
     // 当路由包含 /add 时，说明在添加账目页面，刷新分类数据
     if (location.includes('/add')) {
-      utils.ledger.getCategories.invalidate({ ledgerId });
+      utils.ledger.getCategories.invalidate();
     }
   }, [location, ledgerId, utils]);
   
@@ -96,7 +96,7 @@ const AddTransaction = () => {
     const handleVisibilityChange = () => {
       if (!document.hidden) {
         // 页面重新可见时，刷新分类数据
-        utils.ledger.getCategories.invalidate({ ledgerId });
+        utils.ledger.getCategories.invalidate();
       }
     };
     
@@ -204,6 +204,16 @@ const AddTransaction = () => {
   // 分类选择状态：存储选中的分类路径 [一级分类ID, 二级分类ID, 三级分类ID, ...]
   // 初始为空，待真实分类加载后自动选中第一项，避免空账本引用不存在的分类。
   const [selectedCategoryPath, setSelectedCategoryPath] = useState<number[]>([]);
+  const categoryManagePath = `/ledger/${id}/categories?type=${transactionType === "income" ? "income" : "expense"}`;
+  // 用户主动切换收支类型后，等待新类型的分类加载完成，再选中该类型的第一项。
+  // 编辑模式首次载入不能走这里，否则会覆盖原账目的分类路径。
+  const categoryTypeChangeRef = useRef(false);
+  const handleTransactionTypeChange = (nextType: "expense" | "income") => {
+    if (nextType === transactionType) return;
+    categoryTypeChangeRef.current = true;
+    setTransactionType(nextType);
+    setSelectedCategoryPath([]);
+  };
   
   const [selectedAccounts, setSelectedAccounts] = useState<string[]>(["微信"]);
   const [reimbursementStatus, setReimbursementStatus] = useState<'none' | 'pending'>('none');
@@ -534,9 +544,19 @@ const AddTransaction = () => {
     { id: 3, name: "M", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=m" },
   ];
 
-  // 获取顶级分类（parentId = null）- 收入和支出共享同一套分类
-  const { data: topCategories = [], isLoading: isLoadingTop } = trpc.ledger.getCategories.useQuery({
+  // 普通账本：收入与支出分类完全隔离。AA/AJ 等特殊账本仍沿用原有分类体系。
+  const categoryType = (!ledger || isCustomAA || isCustomAJ)
+    ? undefined
+    : transactionType === "income"
+      ? "income"
+      : transactionType === "expense"
+        ? "expense"
+        : undefined;
+
+  // 获取顶级分类（parentId = null），普通账本按当前收支类型过滤
+  const { data: topCategories = [], isLoading: isLoadingTop, isFetching: isFetchingTop } = trpc.ledger.getCategories.useQuery({
     ledgerId,
+    ...(categoryType ? { type: categoryType } : {}),
     parentId: null,
   }, {
     // 禁用缓存，每次都重新获取
@@ -551,6 +571,31 @@ const AddTransaction = () => {
   // 因而不会渲染余额、图片、提现或本金增减等手工余额功能。
   const selectedCategory = topCategories.find((category: any) => Number(category.id) === Number(currentCategoryId));
   const isStockPortfolioTag = isCustomAA && selectedCategory?.accountingMode === 'stock_portfolio';
+
+  // 历史兼容：分类独立之前创建的账目可能仍引用另一端的旧分类。
+  // 编辑这类账目时展示原分类名称，保存时继续保留原路径，不做静默改写。
+  const hasLegacyCategory =
+    isEditMode &&
+    !!categoryType &&
+    selectedCategoryPath.length > 0 &&
+    !topCategories.some((category: any) => Number(category.id) === Number(selectedCategoryPath[0]));
+  const { data: allCategoriesForLegacy = [] } = trpc.ledger.getCategories.useQuery(
+    { ledgerId },
+    { enabled: hasLegacyCategory, staleTime: 0 }
+  );
+  const legacyCategoryLabel = useMemo(() => {
+    if (!hasLegacyCategory) return "";
+    const byId = new Map((allCategoriesForLegacy as any[]).map((category) => [Number(category.id), category]));
+    const names: string[] = [];
+    const visited = new Set<number>();
+    let current = byId.get(Number(selectedCategoryPath[selectedCategoryPath.length - 1]));
+    while (current && !visited.has(Number(current.id))) {
+      visited.add(Number(current.id));
+      names.unshift(String(current.name || ""));
+      current = current.parentId ? byId.get(Number(current.parentId)) : undefined;
+    }
+    return names.filter(Boolean).join(" / ");
+  }, [allCategoriesForLegacy, hasLegacyCategory, selectedCategoryPath]);
   
   // 当真实分类加载完成后，更新选中状态
   useEffect(() => {
@@ -579,10 +624,43 @@ const AddTransaction = () => {
     }
   }, [isEditMode, topCategories.length > 0 ? topCategories[0]?.id : null]);
 
-  // 动态加载子分类 - 使用固定的3个查询(最多支持3级分类) - 收入和支出共享分类
+  // 用户切换收支后，等新类型分类请求结束再选中第一项；没有分类时保持空选择。
+  useEffect(() => {
+    if (!categoryTypeChangeRef.current || isFetchingTop) return;
+    categoryTypeChangeRef.current = false;
+    if (topCategories.length === 0) {
+      setSelectedCategoryPath([]);
+      return;
+    }
+    const urlCategoryId = urlParams.get('categoryId');
+    const parsedUrlCategoryId = urlCategoryId ? parseInt(urlCategoryId) : null;
+    const found = parsedUrlCategoryId
+      ? topCategories.find((category: any) => Number(category.id) === parsedUrlCategoryId)
+      : null;
+    setSelectedCategoryPath([found ? found.id : topCategories[0].id]);
+  }, [isFetchingTop, topCategories]);
+
+  // 防止账本信息加载完成、收支类型查询切换时残留上一端的分类ID。
+  // 编辑模式除外：历史账目可能仍引用旧版共用分类，需要保留原路径。
+  useEffect(() => {
+    if (isEditMode || isFetchingTop) return;
+    if (topCategories.length === 0) {
+      if (selectedCategoryPath.length > 0) setSelectedCategoryPath([]);
+      return;
+    }
+    if (
+      selectedCategoryPath.length === 0 ||
+      !topCategories.some((category: any) => Number(category.id) === Number(selectedCategoryPath[0]))
+    ) {
+      setSelectedCategoryPath([topCategories[0].id]);
+    }
+  }, [isEditMode, isFetchingTop, topCategories]);
+
+  // 动态加载子分类 - 使用固定的3个查询(最多支持3级分类)，普通账本同样按收支类型隔离
   const level1Query = trpc.ledger.getCategories.useQuery(
     {
       ledgerId,
+      ...(categoryType ? { type: categoryType } : {}),
       parentId: selectedCategoryPath[0] || null,
     },
     { 
@@ -596,6 +674,7 @@ const AddTransaction = () => {
   const level2Query = trpc.ledger.getCategories.useQuery(
     {
       ledgerId,
+      ...(categoryType ? { type: categoryType } : {}),
       parentId: selectedCategoryPath[1] || null,
     },
     { 
@@ -1230,7 +1309,7 @@ const AddTransaction = () => {
                 ? "bg-[#D32F2F] text-white font-semibold"
                 : "text-[#757575] bg-white"
             }`}
-            onClick={() => setTransactionType("expense")}
+            onClick={() => handleTransactionTypeChange("expense")}
           >
             支出
           </button>
@@ -1240,7 +1319,7 @@ const AddTransaction = () => {
                 ? "bg-[#D32F2F] text-white font-semibold"
                 : "text-[#757575] bg-white"
             }`}
-            onClick={() => setTransactionType("income")}
+            onClick={() => handleTransactionTypeChange("income")}
           >
             收入
           </button>
@@ -1984,6 +2063,14 @@ const AddTransaction = () => {
             {/* 分类选择区 */}
             <div className="px-5 py-4" style={{ borderBottom: '1px solid #F5F5F5' }}>
               <div className="text-xs text-gray-400 mb-3 font-medium tracking-widest uppercase">分类</div>
+              {legacyCategoryLabel && (
+                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+                  <div className="text-xs font-medium text-amber-800">历史分类：{legacyCategoryLabel}</div>
+                  <div className="mt-1 text-[11px] leading-4 text-amber-700">
+                    该账目创建于收支分类独立之前，保存时会保留原分类。
+                  </div>
+                </div>
+              )}
               {categoryLevels.map((cats, level) => {
                 // custom_aa管理员模式：URL中有categoryId时，只显示该单个标签（不显示其他用户标签）
                 const urlCategoryId = urlParams.get('categoryId') ? parseInt(urlParams.get('categoryId')!) : null;
@@ -2018,7 +2105,7 @@ const AddTransaction = () => {
                     {level === 0 && canManageCategories && (
                       <button
                         className="px-4 py-2.5 rounded-xl text-sm bg-white border border-dashed border-[#1A2B4A] text-[#1A2B4A] flex items-center gap-1"
-                        onClick={() => setLocation(`/ledger/${id}/categories`)}
+                        onClick={() => setLocation(categoryManagePath)}
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -2029,7 +2116,7 @@ const AddTransaction = () => {
               {isCustomAA && canManageCategories && (categoryLevels[0] || []).filter((c: any) => !c.isDefault && c.id > 10).length === 0 && (
                 <button
                   className="w-full mt-3 py-3 rounded-xl border border-dashed border-[#1A2B4A]/30 text-[#1A2B4A] flex items-center justify-center gap-2 text-sm active:bg-gray-50"
-                  onClick={() => setLocation(`/ledger/${id}/categories`)}
+                  onClick={() => setLocation(categoryManagePath)}
                 >
                   <Plus className="w-4 h-4" />
                   还没有分类，添加分类
@@ -2260,7 +2347,15 @@ const AddTransaction = () => {
         <div className="bg-white mt-1">
           {/* 一级分类标题 */}
           <div className="bg-[#FFF5F5] px-3 py-2 text-xs text-gray-500">选择分类</div>
-          
+          {legacyCategoryLabel && (
+            <div className="mx-3 mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+              <div className="text-xs font-medium text-amber-800">历史分类：{legacyCategoryLabel}</div>
+              <div className="mt-1 text-[11px] leading-4 text-amber-700">
+                该账目创建于收支分类独立之前，保存时会保留原分类。
+              </div>
+            </div>
+          )}
+
           {/* 渲染每一级分类 - 每级单独一行 */}
           {categoryLevels.map((cats, level) => {
             const filteredCats = (isCustomAA && level === 0)
@@ -2295,7 +2390,7 @@ const AddTransaction = () => {
                     {level === 0 && canManageCategories && (
                       <button
                         className="px-3 py-1.5 rounded text-xs bg-white border border-dashed border-[#D32F2F] text-[#D32F2F] flex items-center gap-1 hover:bg-red-50"
-                        onClick={() => setLocation(`/ledger/${id}/categories`)}
+                        onClick={() => setLocation(categoryManagePath)}
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -2310,11 +2405,13 @@ const AddTransaction = () => {
             <div className="p-4">
               <button
                 className="w-full py-4 rounded-xl border border-dashed border-[#D32F2F]/30 text-[#D32F2F] flex flex-col items-center justify-center gap-2 active:bg-red-50"
-                onClick={() => setLocation(`/ledger/${id}/categories`)}
+                onClick={() => setLocation(categoryManagePath)}
               >
                 <Plus className="w-5 h-5" />
-                <span className="text-sm font-medium">这个账本还没有分类</span>
-                <span className="text-xs text-gray-400">添加分类后即可开始记账</span>
+                <span className="text-sm font-medium">
+                  这个账本还没有{transactionType === "income" ? "收入" : "支出"}分类
+                </span>
+                <span className="text-xs text-gray-400">添加后即可继续记账</span>
               </button>
             </div>
           )}
