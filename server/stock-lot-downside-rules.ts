@@ -81,14 +81,17 @@ export async function readAllStockLotDownsideRules(conn: any, ledgerId: number):
     return rows.map(decode);
   } catch (e) { if (missingTable(e)) return []; throw e; }
 }
-/** SELECT-only, one query per category, including negative cache. No startup/read DDL. */
-export async function readStockLotDownsideRules(conn: any, ledgerId: number, categoryId: number, fresh = false): Promise<StockLotDownsideRule[]> {
+/** SELECT-only, one query per category/lot, including negative cache. No startup/read DDL. */
+export async function readStockLotDownsideRules(conn: any, ledgerId: number, categoryId: number, fresh = false, lotId?: number): Promise<StockLotDownsideRule[]> {
+  if (lotId !== undefined && (!Number.isSafeInteger(lotId) || lotId <= 0)) throw new Error('持仓编号无效');
   let cache = caches.get(conn); if (!cache) { cache = new Map(); caches.set(conn, cache); }
-  const key = `${ledgerId}:${categoryId}`, saved = cache.get(key);
+  const key = `${ledgerId}:${categoryId}:${lotId ?? 'all'}`, saved = cache.get(key);
   if (!fresh && saved && saved.until > Date.now()) return saved.promise;
   const promise = (async () => {
     try {
-      const [rows] = await selectRules(conn, `WHERE ledger_id=? AND category_id=? ORDER BY lot_id,version`, [ledgerId, categoryId]);
+      const [rows] = lotId === undefined
+        ? await selectRules(conn, `WHERE ledger_id=? AND category_id=? ORDER BY lot_id,version`, [ledgerId, categoryId])
+        : await selectRules(conn, `WHERE ledger_id=? AND category_id=? AND lot_id=? ORDER BY version`, [ledgerId, categoryId, lotId]);
       return rows.map(decode);
     } catch (e) { if (missingTable(e)) return []; throw e; }
   })();
@@ -98,6 +101,9 @@ export async function readStockLotDownsideRules(conn: any, ledgerId: number, cat
 }
 export function invalidateStockLotDownsideRuleCache(conn: any, ledgerId: number, categoryId: number) {
   caches.get(conn)?.delete(`${ledgerId}:${categoryId}`);
+  for (const key of caches.get(conn)?.keys() ?? []) {
+    if (key.startsWith(`${ledgerId}:${categoryId}:`)) caches.get(conn)!.delete(key);
+  }
 }
 /** ONLY call after the formal save handler has passed actual-owner authorization. */
 export async function ensureStockLotDownsideRulesTables(conn: any): Promise<void> {

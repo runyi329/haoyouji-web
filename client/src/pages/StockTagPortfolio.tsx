@@ -423,13 +423,16 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
       {showUsd && <div className={subClassName}>{hasExactUsdValue ? '' : '≈ '}{renderAmount(displayUsdValue, nativeCurrency, true)}</div>}
     </>;
   };
+  // 打开成员分配面板时，股票页仍在组件树中；暂停全量组合、日快照和全量矩阵，
+  // 让保存事务独占数据库与事件循环，关闭面板后再统一刷新。
+  const [stockAllocationTarget, setStockAllocationTarget] = useState<{ ledgerId: number; categoryId: number; lotId: number } | null>(null);
   const globalPortfolioQuery = trpc.ledger.getStockTagPortfolio.useQuery(
     { ledgerId, categoryId, ...identityInput },
-    { enabled: !participantView, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : false, refetchIntervalInBackground: false },
+    { enabled: !participantView && !stockAllocationTarget, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : false, refetchIntervalInBackground: false },
   );
   const dailySnapshotsQuery = trpc.ledger.getStockTagDailySnapshots.useQuery(
     { ledgerId, categoryId, ...identityInput },
-    { enabled: !participantView && Boolean(categoryId), placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000 },
+    { enabled: !participantView && Boolean(categoryId) && !stockAllocationTarget, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000 },
   );
   const publicPortfolioQuery = trpc.ledger.getStockTagPublicPortfolio.useQuery(
     { ledgerId: 37, categoryId, ...identityInput },
@@ -439,7 +442,7 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
     { ledgerId: 37, categoryId, ...identityInput },
     // 管理员同时是成员时，也需要读取自己的已平仓份额。总账户接口仍只负责
     // 维护用的全量数据；个人部分严格复用成员端同一份只读口径。
-    { enabled: ledgerId === 37 && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
+    { enabled: ledgerId === 37 && !stockAllocationTarget && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
   );
 
   const usdtCnyRate = portfolioCashMultiplier('USDT', null, (participantView ? (publicPortfolioQuery.data as any)?.summary?.usdtCnyRate : (globalPortfolioQuery.data as any)?.summary?.usdtCnyRate) ?? (memberPortfolioQuery.data as any)?.summary?.usdtCnyRate);
@@ -507,7 +510,7 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   // ordinary member route deliberately stays limited to its own allocation.
   const allocationMatrixQuery = trpc.ledger.getStockLotParticipationMatrix.useQuery(
     { ledgerId: 37, categoryId },
-    { enabled: canEdit, refetchOnWindowFocus: true, staleTime: 10_000 },
+    { enabled: canEdit && !stockAllocationTarget, refetchOnWindowFocus: false, staleTime: 30_000 },
   );
   const tagData = (participantView ? publicPortfolioQuery.data : globalPortfolioQuery.data) as any;
   const tagSummary = tagData?.summary;
@@ -565,7 +568,6 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   const [expandedAdminLotIds, setExpandedAdminLotIds] = useState<Set<number>>(new Set());
   const [adminHoldingPerspective, setAdminHoldingPerspective] = useState<"position" | "member">("position");
   const [expandedAdminMemberId, setExpandedAdminMemberId] = useState<number | null>(null);
-  const [stockAllocationTarget, setStockAllocationTarget] = useState<{ ledgerId: number; categoryId: number; lotId: number } | null>(null);
   const openStockAllocation = (lotId: number) => {
     if (!canEdit || participantView || ledgerId !== 37 || !Number.isInteger(lotId) || lotId <= 0) return;
     setStockAllocationTarget({ ledgerId, categoryId, lotId });

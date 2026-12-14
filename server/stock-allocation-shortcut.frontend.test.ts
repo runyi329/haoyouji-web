@@ -60,18 +60,24 @@ function renderer(focusLotId: number | null = 22) {
   const matrix = { canEdit: true, members: [{ userId: 901, name: "成员甲" }, { userId: 902, name: "成员乙" }], lots: [fixtureLot(11, "000001.SZ"), fixtureLot(22, "AAPL")] };
   const scope: Record<string, any> = {
     stockParticipationMatrix: matrix, stockParticipationError: null, stockAllocationFocus: focusLotId === null ? undefined : { categoryId: 222, lotId: focusLotId },
-    usdCnyRate: 7, expandedStockLots: new Set([22]), editingStockLots: new Set([22]), savingStockLots: new Set(),
+    usdCnyRate: 7, quotedUsdCnyRate: 7, expandedStockLots: new Set([22]), editingStockLots: new Set([22]), savingStockLots: new Set(),
+    portfolioCurrency: (symbol: string) => symbol.includes('USDT') ? 'USDT' : /\.(SZ|SH)$/.test(symbol) ? 'CNY' : 'USD',
     stockParticipationDrafts: {}, stockObservationDrafts: {}, activeStockParticipationCategoryId: 222,
     stockLotMemberEditOrders: {}, getStockLotSavedMemberOrder: expression(baseSource, "getStockLotSavedMemberOrder", {}),
     categories: [{ id: 222, name: "目标标签", accountingMode: "stock_portfolio" }], editState: {}, getSavedTagVisible: () => true,
-    setMutation: { isPending: false }, isLocalHotPreview: false, toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
+    setMutation: { isPending: false }, isLocalHotPreview: false, isLedger37AiReadonlyView: () => false,
+    toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
     refetchStockParticipationMatrix: vi.fn().mockResolvedValue({}), onStockAllocationSaved: vi.fn().mockResolvedValue(undefined),
-    setStockParticipationMutation: { mutateAsync: vi.fn().mockResolvedValue({}) }, setStockObservationMutation: { mutateAsync: vi.fn().mockResolvedValue({}) },
+    setStockParticipationsMutation: { mutateAsync: vi.fn().mockResolvedValue({}) }, setStockObservationMutation: { mutateAsync: vi.fn().mockResolvedValue({}) },
     setSavingStockLots: vi.fn(), discardStockLotDrafts: vi.fn(), finishStockLotEditing: vi.fn(), startStockLotEditing: vi.fn(), toggleStockLotExpanded: vi.fn(), saveStockTagVisibility: vi.fn(),
+    queryClient: { invalidateQueries: vi.fn().mockResolvedValue(undefined) },
+    StockParticipationTransfer: () => null,
     Fragment: React.Fragment,
     renderLedger37AiBadge: () => null, // 原股票回归场景全局AI关闭；开启图标由独立真实渲染回归覆盖。
     useCallback: (fn: any) => fn,
   };
+  // 旧断言统一查看批量 mutation；生产代码只调用 setStockParticipationsMutation。
+  scope.setStockParticipationMutation = scope.setStockParticipationsMutation;
   for (const name of ["Switch", "Eye", "EyeOff", "Minus", "Plus", "X", "ChevronDown", "Save"]) scope[name] = () => null;
   scope.setStockParticipationDraft = vi.fn((key, patch, fallback) => { scope.stockParticipationDrafts[key] = { ...(scope.stockParticipationDrafts[key] ?? fallback), ...patch }; });
   scope.setStockObservationDraft = vi.fn((key, patch, fallback) => { scope.stockObservationDrafts[key] = { ...(scope.stockObservationDrafts[key] ?? fallback), ...patch }; });
@@ -421,7 +427,7 @@ describe("股票维护快捷分配：真实前端复用（离线）", () => {
       expect(s.scope.stockParticipationDrafts["11:902"]).toBe(otherRealDraft);
       expect(s.scope.stockObservationDrafts["11:901"]).toBe(otherObservationDraft);
     });
-    it.each(["失败", "部分成功"])("%s仍保留editing、草稿和快照，真正成功后才按新保存量重排", async mode => {
+    it("批量失败仍保留editing、草稿和快照，真正成功后才按新保存量重排", async () => {
       const s = renderer();
       s.matrix.lots[1].participations = [{ userId: 901, remainingQuantity: 10, entryPrice: 10 }, { userId: 902, remainingQuantity: 20, entryPrice: 10 }];
       s.runInitialEditOrderEffect();
@@ -429,14 +435,15 @@ describe("股票维护快捷分配：真实前端复用（离线）", () => {
       s.field("分配比例", 902).props.onChange({ target: { value: "5" } });
       const snapshot = s.scope.stockLotMemberEditOrders[22];
       const drafts = structuredClone(s.scope.stockParticipationDrafts);
-      const persist = async (row: any) => {
-        s.matrix.lots[1].participations.find(item => item.userId === row.targetUserId)!.remainingQuantity = row.quantity;
+      const persist = async (payload: any) => {
+        for (const row of payload.participations) {
+          s.matrix.lots[1].participations.find(item => item.userId === row.targetUserId)!.remainingQuantity = row.quantity;
+        }
         return {};
       };
-      if (mode === "部分成功") s.scope.setStockParticipationMutation.mutateAsync.mockImplementationOnce(persist);
       s.scope.setStockParticipationMutation.mutateAsync.mockRejectedValueOnce(new Error("离线模拟保存失败"));
       await s.save();
-      expect(s.scope.setStockParticipationMutation.mutateAsync).toHaveBeenCalledTimes(mode === "部分成功" ? 2 : 1);
+      expect(s.scope.setStockParticipationMutation.mutateAsync).toHaveBeenCalledTimes(1);
       expect(s.scope.editingStockLots.has(22)).toBe(true);
       expect(s.scope.stockLotMemberEditOrders[22]).toBe(snapshot);
       expect(s.scope.stockParticipationDrafts).toEqual(drafts);
@@ -484,7 +491,7 @@ describe("股票维护快捷分配：真实前端复用（离线）", () => {
       expect(input.props.placeholder).not.toContain("%");
       expect(input.props.inputMode).toBe(observation ? "decimal" : "numeric");
       expect(input.props.disabled).toBe(false);
-      expect(input.props.className.split(" ")).toEqual(expect.arrayContaining(["w-full", "pr-2.5", "text-right"]));
+      expect(input.props.className.split(" ")).toEqual(expect.arrayContaining(["h-full", "min-w-0", "bg-transparent", "px-0", "text-center"]));
       expect(wrapper).toBeTruthy();
       expect(wrapper.props.className.split(" ")).toContain("relative");
       expect(wrapper.props.contentEditable).not.toBe(true);
@@ -493,7 +500,7 @@ describe("股票维护快捷分配：真实前端复用（离线）", () => {
       const suffix = suffixes[0];
       expect(Array.isArray(wrapper.props.children) ? wrapper.props.children : [wrapper.props.children]).toContain(suffix);
       expect(suffix.props["aria-hidden"]).toBe("true");
-      expect(suffix.props.className.split(" ")).toEqual(expect.arrayContaining(["pointer-events-none", "select-none", "absolute", "right-0.5", "text-gray-400"]));
+      expect(suffix.props.className.split(" ")).toEqual(expect.arrayContaining(["pointer-events-none", "select-none", "text-xs", "text-gray-400"]));
       expect(suffix.props.contentEditable).not.toBe(true);
       expect(suffix.props.onChange).toBeUndefined();
       expect(suffix.props.onClick).toBeUndefined();
@@ -637,7 +644,10 @@ describe("股票维护快捷分配：真实前端复用（离线）", () => {
     expect(s.scope.setStockParticipationMutation.mutateAsync).not.toHaveBeenCalled();
     await s.save();
     expect(s.scope.setStockParticipationMutation.mutateAsync).toHaveBeenCalledOnce();
-    expect(s.scope.setStockParticipationMutation.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ ledgerId: 37, categoryId: 222, lotId: 22, targetUserId: 901, quantity: 25, entryPrice: 10, startDate: "2026-11-12" }));
+    expect(s.scope.setStockParticipationMutation.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({
+      ledgerId: 37, categoryId: 222, lotId: 22,
+      participations: expect.arrayContaining([expect.objectContaining({ targetUserId: 901, quantity: 25, entryPrice: 10 })]),
+    }));
     expect(s.scope.refetchStockParticipationMatrix).toHaveBeenCalledOnce();
     expect(s.scope.onStockAllocationSaved).toHaveBeenCalledOnce();
   });
@@ -690,8 +700,10 @@ describe("股票维护快捷分配：真实前端复用（离线）", () => {
   it("保存后四个维护/成员查询只刷新当前标签，不混入其他账本", async () => {
     const queryNames = ["getStockTagPortfolio", "getStockLotParticipationMatrix", "getMyStockTagParticipantPortfolio", "getStockTagPublicPortfolio"];
     const ledger = Object.fromEntries(queryNames.map(name => [name, { invalidate: vi.fn().mockResolvedValue(undefined) }]));
+    ledger.getMyLedger37AiStockPool = { invalidate: vi.fn().mockResolvedValue(undefined) };
     await expression(portfolioSource, "refreshStockAllocation", { ledgerId: 37, categoryId: 222, utils: { ledger } })();
-    for (const query of Object.values(ledger)) expect(query.invalidate).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 222 });
+    for (const name of queryNames) expect(ledger[name].invalidate).toHaveBeenCalledWith({ ledgerId: 37, categoryId: 222 });
+    expect(ledger.getMyLedger37AiStockPool.invalidate).toHaveBeenCalledWith();
   });
   it("未保存时返回需确认，取消保留编辑；保存中和隐藏确认中不能关闭", () => {
     const scope = { savingStockLots: new Set<number>(), visibilitySavingScopes: new Set<string>(), savingUsers: new Set<number>(), hideConfirmation: null as any, stockParticipationDrafts: {}, stockObservationDrafts: {}, window: { confirm: vi.fn().mockReturnValue(false) }, toast: { info: vi.fn() }, onCloseStockAllocation: vi.fn() };

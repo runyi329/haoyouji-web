@@ -10,7 +10,7 @@ import { readWithinDisplayBudget } from './read-only-display-budget';
 import { fetchCryptoPortfolioQuotes, fetchDirectCryptoPortfolioQuotes, getCachedCryptoPortfolioQuote, searchCryptoPortfolio } from './crypto-portfolio-quotes';
 import { VBT_ASSET_CODE, VBT_DEX_SOURCE } from '../shared/crypto-dex-assets';
 import { VBT_LIVE_QUOTE_TTL_MS } from './bsc-vbt-quote';
-import { readStockTransferClosures, assertStockTransferAllocationMutable, hasStockLotTransfers } from './stock-participation-transfer';
+import { readStockTransferClosures, assertStockTransferAllocationMutable, assertStockTransferAllocationMutableForUsers, hasStockLotTransfers } from './stock-participation-transfer';
 import type { StockTransferClosure } from '../shared/stock-participation-transfer';
 import { aggregateTransferClosuresByParticipation, frozenTransferredParticipationAmounts, groupStockParticipationSegments } from './shared/stock-transfer-portfolio';
 import { stockTransferRecipientEntryProof } from './shared/stock-transfer-history';
@@ -1529,11 +1529,11 @@ async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) 
 
 type StockLotDownsideAccessInput = { ledgerId: number; categoryId: number; lotId: number; userId: number; systemRole?: string; isViewingAs?: boolean };
 /** Optional historical evidence only. No live quote fetch, DDL or raw UPDATE on a read. */
-async function readStockLotDownsideHistoricalEvidence(conn: any, ledgerId: number, categoryId: number) {
-  return downsideEvidenceReadCache.read(conn, `${ledgerId}:${categoryId}`, '',
-    () => loadStockLotDownsideHistoricalEvidence(conn, ledgerId, categoryId));
+async function readStockLotDownsideHistoricalEvidence(conn: any, ledgerId: number, categoryId: number, lotId?: number) {
+  return downsideEvidenceReadCache.read(conn, `${ledgerId}:${categoryId}:${lotId ?? 'all'}`, '',
+    () => loadStockLotDownsideHistoricalEvidence(conn, ledgerId, categoryId, lotId));
 }
-async function loadStockLotDownsideHistoricalEvidence(conn: any, ledgerId: number, categoryId: number) {
+async function loadStockLotDownsideHistoricalEvidence(conn: any, ledgerId: number, categoryId: number, lotId?: number) {
   const optional = async (sql: string) => {
     try { const [rows] = await conn.execute(sql, [ledgerId, categoryId]); return rows as any[]; }
     catch (e: any) { if (e?.errno === 1146 || e?.code === 'ER_NO_SUCH_TABLE') return []; throw e; }
@@ -1542,17 +1542,31 @@ async function loadStockLotDownsideHistoricalEvidence(conn: any, ledgerId: numbe
     DATE_FORMAT(e.actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at
     FROM ledger_stock_lots l INNER JOIN ledger_stock_events e ON e.id=l.opened_event_id
       AND e.ledger_id=l.ledger_id AND e.category_id=l.category_id AND e.status='active'
-    WHERE l.ledger_id=? AND l.category_id=?`, [ledgerId, categoryId]);
+    WHERE l.ledger_id=? AND l.category_id=?${lotId === undefined ? '' : ' AND l.id=?'}`,
+    lotId === undefined ? [ledgerId, categoryId] : [ledgerId, categoryId, lotId]);
   const lots: Parameters<typeof resolveStockLotDownsideHistoricalRules>[0]['lots'] = lotRows.map((r: any) => ({ lotId: Number(r.id), symbol: String(r.symbol),
     openedAt: toBeijingWallClockIso(r.actual_traded_at), unitCost: calendarSourceNumber(r.unit_cost) }));
+  const symbols = Array.from(new Set(lots.map((lot) => lot.symbol)));
+  if (lotId !== undefined && symbols.length === 0) return { lots, quotes: [] };
+  const symbolFilter = lotId === undefined ? '' : ` AND symbol IN (${symbols.map(() => '?').join(',')})`;
+  const symbolParams = lotId === undefined ? [] : symbols;
+  const optionalForSymbols = async (sql: string) => {
+    try {
+      const [rows] = await conn.execute(sql, [ledgerId, categoryId, ...symbolParams]);
+      return rows as any[];
+    } catch (e: any) { if (e?.errno === 1146 || e?.code === 'ER_NO_SUCH_TABLE') return []; throw e; }
+  };
+  const needsCryptoPayload = lotId === undefined || symbols.some(isCryptoPortfolioSymbol);
   const [closeRows, legacyRows, payloadRows] = await Promise.all([
-    optional(`SELECT symbol,price,source,DATE_FORMAT(session_date,'%Y-%m-%d') AS price_date,
+    optionalForSymbols(`SELECT symbol,price,source,DATE_FORMAT(session_date,'%Y-%m-%d') AS price_date,
       DATE_FORMAT(captured_at,'%Y-%m-%d %H:%i:%s') AS captured_at
-      FROM ledger_stock_unified_close_prices WHERE ledger_id=? AND category_id=?`),
-    optional(`SELECT symbol,price,DATE_FORMAT(price_date,'%Y-%m-%d') AS price_date,
+      FROM ledger_stock_unified_close_prices WHERE ledger_id=? AND category_id=?${symbolFilter}`),
+    optionalForSymbols(`SELECT symbol,price,DATE_FORMAT(price_date,'%Y-%m-%d') AS price_date,
       DATE_FORMAT(captured_at,'%Y-%m-%d %H:%i:%s') AS captured_at
-      FROM ledger_stock_price_snapshots WHERE ledger_id=? AND category_id=?`),
-    optional(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots WHERE ledger_id=? AND category_id=?`),
+      FROM ledger_stock_price_snapshots WHERE ledger_id=? AND category_id=?${symbolFilter}`),
+    needsCryptoPayload
+      ? optional(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots WHERE ledger_id=? AND category_id=?`)
+      : Promise.resolve([]),
   ]);
   const quotes: StockLotDownsideHistoricalQuote[] = [...closeRows, ...legacyRows.map(r => ({ ...r, source: 'price_snapshot' }))]
     .map(r => ({ symbol: String(r.symbol), price: calendarSourceNumber(r.price), priceDate: String(r.price_date),
@@ -1571,18 +1585,18 @@ async function loadStockLotDownsideHistoricalEvidence(conn: any, ledgerId: numbe
 }
 const historicalDownsideEvidence = new WeakMap<StockLotDownsideRule[], Awaited<ReturnType<typeof readStockLotDownsideHistoricalEvidence>>>();
 /** All stock valuation callers resolve pending/date baselines from immutable history, not the save-time live price. */
-async function readStockLotDownsideRules(conn: any, ledgerId: number, categoryId: number, fresh = false): Promise<StockLotDownsideRule[]> {
-  const rules = await readStoredStockLotDownsideRules(conn, ledgerId, categoryId, fresh);
+async function readStockLotDownsideRules(conn: any, ledgerId: number, categoryId: number, fresh = false, lotId?: number): Promise<StockLotDownsideRule[]> {
+  const rules = await readStoredStockLotDownsideRules(conn, ledgerId, categoryId, fresh, lotId);
   if (!rules.some(r => r.startDate)) return rules;
   const load = async () => {
-    const evidence = fresh ? await loadStockLotDownsideHistoricalEvidence(conn, ledgerId, categoryId)
-      : await readStockLotDownsideHistoricalEvidence(conn, ledgerId, categoryId);
+    const evidence = fresh ? await loadStockLotDownsideHistoricalEvidence(conn, ledgerId, categoryId, lotId)
+      : await readStockLotDownsideHistoricalEvidence(conn, ledgerId, categoryId, lotId);
     const resolved = resolveStockLotDownsideHistoricalRules({ rules, ...evidence, now: new Date() });
     historicalDownsideEvidence.set(resolved, evidence);
     return resolved;
   };
   // Save/trade validation must retain fresh evidence; presentation reads share immutable reconstruction.
-  return fresh ? load() : downsideResolvedReadCache.read(conn, `${ledgerId}:${categoryId}`,
+  return fresh ? load() : downsideResolvedReadCache.read(conn, `${ledgerId}:${categoryId}:${lotId ?? 'all'}`,
     `${beijingDate()}:${JSON.stringify(rules)}`, load);
 }
 /** New revisions use actual execution price/time. Frozen counted evidence remains an audit only. */
@@ -5360,10 +5374,11 @@ export async function refreshLedgerStockTagIntradaySnapshots(): Promise<{ catego
   }
 }
 
-async function getStockLotParticipationMatrixInternal(categoryId: number) {
+async function getStockLotParticipationMatrixInternal(categoryId: number, lotId?: number) {
+  if (lotId !== undefined && (!Number.isSafeInteger(lotId) || lotId <= 0)) throw new Error("持仓编号无效");
   const conn = await getDbConnection();
   if (!conn) throw new Error("数据库连接不可用");
-  const downsideRules = await readStockLotDownsideRules(conn, STOCK_LEDGER_ID, categoryId);
+  const downsideRules = await readStockLotDownsideRules(conn, STOCK_LEDGER_ID, categoryId, false, lotId);
   const overrides = await readUserTagDownsideOverrides(conn, STOCK_LEDGER_ID);
   const userRuleCache = new Map<number, StockLotDownsideRule[]>();
   const userRulesFor = (userId: number) => {
@@ -5371,11 +5386,13 @@ async function getStockLotParticipationMatrixInternal(categoryId: number) {
     return userRuleCache.get(userId)!;
   };
   const valuationAt = new Date();
-  const transferClosures = await readStockTransferClosures(conn, STOCK_LEDGER_ID, categoryId);
+  let transferClosures = await readStockTransferClosures(conn, STOCK_LEDGER_ID, categoryId);
+  if (lotId !== undefined) transferClosures = transferClosures.filter((closure) => closure.lotId === lotId);
   const transferAmounts = aggregateTransferClosuresByParticipation(transferClosures);
   const countedNativeAmounts = await readCountedNativeParticipationAmounts(conn, categoryId, undefined, downsideRules, overrides, transferClosures);
   const countedFrozenAmounts = downsideRules.length || transferClosures.length ? await readFrozenParticipationAmounts(conn, categoryId, undefined, true, downsideRules, overrides, transferClosures) : new Map();
-  const memberEpochs = downsideRules.length ? await readStockLotDownsideMemberEpochs(conn, STOCK_LEDGER_ID, categoryId) : [];
+  let memberEpochs = downsideRules.length ? await readStockLotDownsideMemberEpochs(conn, STOCK_LEDGER_ID, categoryId) : [];
+  if (lotId !== undefined) memberEpochs = memberEpochs.filter((epoch) => epoch.lotId === lotId);
   const [lotRows] = await (conn as any).execute(
     `SELECT l.id, l.symbol, l.stock_name, l.opened_at, l.initial_quantity, l.unit_cost,
             COALESCE(l.note, opening_event.note, '') AS note,
@@ -5394,9 +5411,10 @@ async function getStockLotParticipationMatrixInternal(categoryId: number) {
      LEFT JOIN ledger_stock_event_lot_allocations a ON a.lot_id = l.id
      LEFT JOIN ledger_stock_events e ON e.id = a.event_id
      WHERE l.category_id = ? AND opening_event.status = 'active'
+       ${lotId === undefined ? '' : 'AND l.id = ?'}
      GROUP BY l.id
      ORDER BY l.opened_at ASC, l.id ASC`,
-    [categoryId],
+    lotId === undefined ? [categoryId] : [categoryId, lotId],
   );
   const [members] = await (conn as any).execute(
     `SELECT lm.userId, lm.role, u.username, u.name
@@ -5420,9 +5438,10 @@ async function getStockLotParticipationMatrixInternal(categoryId: number) {
      LEFT JOIN ledger_stock_participation_closures c ON c.participation_id = p.id
      LEFT JOIN ledger_stock_events closed_event ON closed_event.id = c.sell_event_id AND closed_event.ledger_id = p.ledger_id AND closed_event.category_id = p.category_id AND closed_event.event_type IN ('sell','reduce')
      WHERE p.ledger_id = 37 AND p.category_id = ?
+       ${lotId === undefined ? '' : 'AND p.lot_id = ?'}
      GROUP BY p.id
      ORDER BY p.assigned_at ASC, p.id ASC`,
-    [categoryId],
+    lotId === undefined ? [categoryId] : [categoryId, lotId],
   );
   const symbols = (lotRows as any[]).map((row) => String(row.symbol));
   // 初始标签管理必须与主组合共用同一报价优先级：盘中最新价 → 盘尾价 → 登记参考价。
@@ -5434,7 +5453,8 @@ async function getStockLotParticipationMatrixInternal(categoryId: number) {
     getLiveCryptoQuotes(symbols, { directFallback: true }),
   ]);
   const quoteMap = mergeLivePortfolioQuoteMaps(cryptoQuotes, referenceQuotes, storedQuotes, intradayQuotes);
-  const observationRows = await getStockLotObservations(STOCK_LEDGER_ID, categoryId);
+  let observationRows = await getStockLotObservations(STOCK_LEDGER_ID, categoryId);
+  if (lotId !== undefined) observationRows = observationRows.filter((observation) => observation.lotId === lotId);
   const today = beijingDate();
   const pauseContexts = await getStockObservationPauseContexts(observationRows, today);
   const observationsByLot = new Map<number, typeof observationRows>();
@@ -5567,13 +5587,13 @@ async function getStockLotParticipationMatrixInternal(categoryId: number) {
   };
 }
 
-export async function getStockLotParticipationMatrix(input: { ledgerId: number; categoryId: number; userId: number; systemRole?: string; isViewingAs?: boolean }) {
+export async function getStockLotParticipationMatrix(input: { ledgerId: number; categoryId: number; userId: number; systemRole?: string; isViewingAs?: boolean; lotId?: number }) {
   const access = await assertStockPresentationReadAccess(input, false);
   // The matrix names every participant and their allocated quantities.  It is an
   // administrator maintenance view only; ordinary members keep the separate
   // read-only endpoint that returns only their own allocations.
   if (!access.canEdit) throw new Error("仅37号账本所有者可查看全员股票份额");
-  return { ...await getStockLotParticipationMatrixInternal(access.categoryId), canEdit: access.canEdit };
+  return { ...await getStockLotParticipationMatrixInternal(access.categoryId, input.lotId), canEdit: access.canEdit };
 }
 
 /**
@@ -5840,7 +5860,7 @@ export async function setStockLotParticipation(input: {
       symbol: String(lot.symbol), hasExistingConfiguration: !!existing || hasObservationConfiguration,
       willDeleteParticipation: !!existing && portfolioQuantityIsEmpty(lot.symbol, quantity),
     });
-    const rules = await readStockLotDownsideRules(tx, access.ledgerId, access.categoryId, true);
+    const rules = await readStockLotDownsideRules(tx, access.ledgerId, access.categoryId, true, input.lotId);
     const activeRule = selectStockLotDownsideRule(rules, input.lotId, new Date());
     // Mutable entry/quantity/date cannot reconstruct an earlier personal epoch. Preserve accrued returns.
     if (activeRule && existing) throw new Error('欠保证金已生效，此参与份额不能回填或重配；请先结清原参与记录');
@@ -5894,6 +5914,255 @@ export async function setStockLotParticipation(input: {
     await (tx as any).commit();
     invalidateMemberStockReadCaches();
     return { success: true };
+  } catch (error) {
+    await (tx as any).rollback();
+    throw error;
+  } finally {
+    if (typeof (tx as any).release === "function") (tx as any).release();
+  }
+}
+
+type StockLotParticipationBatchInputRow = {
+  targetUserId: number;
+  quantity: number;
+  entryPrice?: number;
+  startDate?: string;
+  pauseDate?: string;
+};
+
+/**
+ * Saves all changed members of one lot in a single transaction.  The legacy
+ * per-member endpoint remains for callers that only change one row; the
+ * allocation editor uses this batch path so a 12-member edit is one HTTP
+ * request, one lot lock and one downside-rule read instead of twelve.
+ */
+export async function setStockLotParticipations(input: {
+  ledgerId: number;
+  categoryId: number;
+  lotId: number;
+  participations: StockLotParticipationBatchInputRow[];
+  userId: number;
+  systemRole?: string;
+  isViewingAs?: boolean;
+}) {
+  if (!Number.isSafeInteger(input.categoryId) || input.categoryId <= 0) throw new Error("标签编号无效");
+  if (!Number.isSafeInteger(input.userId) || input.userId <= 0) throw new Error("操作用户编号无效");
+  if (!Number.isSafeInteger(input.lotId) || input.lotId <= 0) throw new Error("持仓编号无效");
+  if (!Array.isArray(input.participations) || input.participations.length === 0) throw new Error("请至少提交一个成员的分配");
+  if (input.participations.length > 200) throw new Error("单次最多保存200个成员的分配");
+
+  const seenUserIds = new Set<number>();
+  const rows = input.participations.map((row) => {
+    if (!row || typeof row !== 'object') throw new Error("成员分配数据格式无效");
+    if (!Number.isSafeInteger(row.targetUserId) || row.targetUserId <= 0) throw new Error("参与成员编号无效");
+    if (seenUserIds.has(row.targetUserId)) throw new Error("同一成员不能重复提交");
+    seenUserIds.add(row.targetUserId);
+    if (typeof row.quantity !== 'number' || !Number.isFinite(row.quantity) || row.quantity < 0 || row.quantity > 1_000_000_000) {
+      throw new Error("参与股数必须是 0 到10亿之间的有限数字");
+    }
+    const specifiedEntryPrice = row.entryPrice;
+    if (specifiedEntryPrice !== undefined && (typeof specifiedEntryPrice !== 'number' || !Number.isFinite(specifiedEntryPrice)
+      || specifiedEntryPrice <= 0 || specifiedEntryPrice > 1_000_000_000)) {
+      throw new Error("成员入场参考价必须是大于0且不超过10亿的有限数字");
+    }
+    const specifiedStartDate = row.startDate === undefined ? undefined : row.startDate === '' ? null : validateStockObservationStartDate(row.startDate);
+    const specifiedPauseDate = row.pauseDate === undefined ? undefined : row.pauseDate === '' ? null : validateStockObservationStartDate(row.pauseDate);
+    return { targetUserId: row.targetUserId, quantity: row.quantity, specifiedEntryPrice, specifiedStartDate, specifiedPauseDate };
+  });
+
+  const access = await assertStockTagAccess(input.ledgerId, input.categoryId, input.userId, input.systemRole, true, true, input.isViewingAs);
+  const tx = await getDbTransactionConnection();
+  if (!tx) throw new Error("数据库连接不可用");
+  try {
+    await (tx as any).beginTransaction();
+    const placeholders = rows.map(() => '?').join(',');
+    const [memberRows] = await (tx as any).execute(
+      `SELECT userId FROM ledger_members WHERE ledgerId = ? AND userId IN (${placeholders})`,
+      [access.ledgerId, ...rows.map((row) => row.targetUserId)],
+    );
+    const memberIds = new Set((memberRows as any[]).map((row) => Number(row.userId)));
+    for (const row of rows) {
+      if (!memberIds.has(row.targetUserId)) throw new Error("该用户不是37号账本成员");
+    }
+
+    // Lock the lot once.  All member rows then share the same remaining-quantity
+    // snapshot, so the batch can validate the final total atomically.
+    const [lotRows] = await (tx as any).execute(
+      `SELECT l.id, l.symbol, l.initial_quantity, l.unit_cost, l.opened_at, opening_event.market_reference_price
+       FROM ledger_stock_lots l
+       INNER JOIN ledger_stock_events opening_event ON opening_event.id = l.opened_event_id
+       WHERE l.id = ? AND l.category_id = ? AND opening_event.status = 'active'
+       FOR UPDATE`,
+      [input.lotId, access.categoryId],
+    );
+    const lot = (lotRows as any[])[0];
+    if (!lot) throw new Error("股票批次不存在或已作废");
+    const symbol = String(lot.symbol);
+    for (const row of rows) validateCryptoQuantity(symbol, row.quantity, true);
+
+    const [soldRows] = await (tx as any).execute(
+      `SELECT COALESCE(SUM(a.quantity), 0) AS globally_sold_quantity
+       FROM ledger_stock_event_lot_allocations a
+       INNER JOIN ledger_stock_events e ON e.id = a.event_id
+       WHERE a.lot_id = ? AND e.status = 'active'`,
+      [input.lotId],
+    );
+
+    const [existingRows] = await (tx as any).execute(
+      `SELECT p.id, p.user_id, p.remaining_quantity, p.entry_price,
+              DATE_FORMAT(p.start_date, '%Y-%m-%d') AS start_date,
+              DATE_FORMAT(p.pause_date, '%Y-%m-%d') AS pause_date,
+              (SELECT COUNT(*) FROM ledger_stock_participation_closures c WHERE c.participation_id = p.id) AS closure_count
+       FROM ledger_stock_lot_participations p
+       WHERE p.ledger_id = ? AND p.category_id = ? AND p.lot_id = ?
+       FOR UPDATE`,
+      [access.ledgerId, access.categoryId, input.lotId],
+    );
+    const existingByUser = new Map<number, any[]>();
+    for (const existing of existingRows as any[]) {
+      const userId = Number(existing.user_id);
+      const list = existingByUser.get(userId) || [];
+      list.push(existing);
+      existingByUser.set(userId, list);
+    }
+    for (const row of rows) {
+      const existing = existingByUser.get(row.targetUserId);
+      if (existing && existing.length > 1) throw new Error("该成员在此批次存在多段参与记录，请单独处理");
+      if (existing?.[0] && Number(existing[0].closure_count) > 0) {
+        throw new Error("该用户的此股票已发生卖出结算，分配记录仅可查看，不能再修改");
+      }
+    }
+
+    const observationTableExists = await stockObservationTableExists(tx);
+    const observationUsers = new Set<number>();
+    if (observationTableExists) {
+      const [observationRows] = await (tx as any).execute(
+        `SELECT user_id, enabled FROM ledger_stock_lot_observations
+         WHERE ledger_id = ? AND category_id = ? AND lot_id = ? AND user_id IN (${placeholders})
+         FOR UPDATE`,
+        [access.ledgerId, access.categoryId, input.lotId, ...rows.map((row) => row.targetUserId)],
+      );
+      for (const observation of observationRows as any[]) {
+        observationUsers.add(Number(observation.user_id));
+        if (Number(observation.enabled) === 1) {
+          const row = rows.find((item) => item.targetUserId === Number(observation.user_id));
+          if (row && row.quantity > 0) throw new Error("该用户已开启此批次观察，请先关闭观察后再分配真实股数");
+        }
+      }
+    }
+
+    await assertStockTransferAllocationMutableForUsers(tx, access.ledgerId, access.categoryId, input.lotId, rows.map((row) => row.targetUserId));
+
+    const rules = await readStockLotDownsideRules(tx, access.ledgerId, access.categoryId, true, input.lotId);
+    const activeRule = selectStockLotDownsideRule(rules, input.lotId, new Date());
+    const defaultStartDate = normalizeStoredDate(lot.opened_at) || beijingDate();
+    const preparedRows = rows.map((row) => {
+      const existing = existingByUser.get(row.targetUserId)?.[0];
+      const storedStartDate = normalizeStoredDate(existing?.start_date);
+      const effectiveStartDate = row.specifiedStartDate ?? storedStartDate ?? defaultStartDate;
+      // 与单成员保存保持一致：显式空字符串会把已有开始日期清成 NULL；
+      // 未提交开始日期时保留原值，新成员才回落到开仓日。
+      const writeStartDate = existing
+        ? (row.specifiedStartDate === undefined ? storedStartDate : row.specifiedStartDate)
+        : (row.specifiedStartDate ?? defaultStartDate);
+      const effectivePauseDate = row.specifiedPauseDate === undefined ? normalizeStoredDate(existing?.pause_date) : row.specifiedPauseDate;
+      if (effectivePauseDate && effectiveStartDate && effectivePauseDate < effectiveStartDate) {
+        throw new Error("暂停日期不能早于开始日期");
+      }
+      if (activeRule && existing) throw new Error('欠保证金已生效，此参与份额不能回填或重配；请先结清原参与记录');
+      return { ...row, existing, effectiveStartDate, writeStartDate, effectivePauseDate };
+    });
+
+    const remainingGlobal = portfolioRemainingQuantity(symbol, numberValue(lot.initial_quantity), numberValue((soldRows as any[])[0]?.globally_sold_quantity));
+    const existingTotal = (existingRows as any[]).reduce((total, existing) => total + numberValue(existing.remaining_quantity), 0);
+    const existingTargetTotal = preparedRows.reduce((total, row) => total + (row.existing ? numberValue(row.existing.remaining_quantity) : 0), 0);
+    const maxAvailable = Math.max(0, remainingGlobal - (existingTotal - existingTargetTotal));
+    let finalTotal = existingTotal;
+    for (const row of preparedRows) {
+      finalTotal += row.quantity - (row.existing ? numberValue(row.existing.remaining_quantity) : 0);
+    }
+    if (portfolioQuantityExceeds(symbol, finalTotal - remainingGlobal)) {
+      throw new Error(`可分配股数不足：当前最多可分配 ${maxAvailable}`);
+    }
+
+    let epochQuote: StoredQuote | null = null;
+    if (activeRule && preparedRows.some((row) => !row.existing && row.quantity > 0)) {
+      const [reference, stored, intraday, crypto] = await Promise.all([getLatestReferenceQuotes(access.categoryId),
+        getLatestQuotes(access.categoryId, [symbol]), getLatestIntradayQuotes(access.categoryId, [symbol]), getLiveCryptoQuotes([symbol])]);
+      epochQuote = mergeLivePortfolioQuoteMaps(crypto, reference, stored, intraday)[symbol] ?? null;
+      if (!epochQuote || !isStockLotDownsideBaselineQuoteValid({ price: epochQuote.price, quoteAsOf: epochQuote.updatedAt,
+        priceDate: epochQuote.priceDate, now: new Date(),
+        kind: epochQuote === reference[symbol] ? 'reference' : epochQuote === stored[symbol] ? 'close' : 'live',
+        ...stockLotDownsideBaselineMarketContext(symbol, new Date()) })) {
+        throw new Error('新增参与缺少可核验当前价，无法建立欠保证金前瞻基准');
+      }
+      for (const row of preparedRows) {
+        if (!row.existing && row.quantity > 0 && row.effectiveStartDate > beijingDate()) {
+          throw new Error('欠保证金启用后不能预设未来参与基准，请在生效日登记');
+        }
+      }
+    }
+
+    // The crypto history guard is lot-scoped, so one call covers the whole batch.
+    // If any row deletes a participation, use the stricter delete semantics for all.
+    const recheckCryptoHistory = await guardCryptoPortfolioAllocationWrite(tx, {
+      ledgerId: access.ledgerId, categoryId: access.categoryId, lotId: input.lotId, symbol,
+      hasExistingConfiguration: existingRows.length > 0 || observationUsers.size > 0,
+      willDeleteParticipation: preparedRows.some((row) => !!row.existing && portfolioQuantityIsEmpty(symbol, row.quantity)),
+    });
+
+    const deleteRows = preparedRows.filter((row) => !!row.existing && portfolioQuantityIsEmpty(symbol, row.quantity));
+    const upsertRows = preparedRows.filter((row) => !portfolioQuantityIsEmpty(symbol, row.quantity));
+    if (deleteRows.length > 0) {
+      await (tx as any).execute(
+        `DELETE FROM ledger_stock_lot_participations WHERE id IN (${deleteRows.map(() => '?').join(',')})`,
+        deleteRows.map((row) => row.existing.id),
+      );
+    }
+    if (upsertRows.length > 0) {
+      const values = upsertRows.map((row) => {
+        const entryPrice = row.specifiedEntryPrice ?? (row.existing
+          ? row.existing.entry_price
+          : (numberValue(lot.unit_cost) || numberValue(lot.market_reference_price)));
+        return [
+          row.existing?.id ?? null,
+          access.ledgerId, access.categoryId, input.lotId, row.targetUserId,
+          row.quantity, row.quantity, entryPrice, row.writeStartDate, row.effectivePauseDate, input.userId,
+        ];
+      });
+      await (tx as any).execute(
+        `INSERT INTO ledger_stock_lot_participations
+         (id, ledger_id, category_id, lot_id, user_id, allocated_quantity, remaining_quantity, entry_price, start_date, pause_date, assigned_by)
+         VALUES ${values.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}
+         ON DUPLICATE KEY UPDATE
+           allocated_quantity = VALUES(allocated_quantity), remaining_quantity = VALUES(remaining_quantity),
+           entry_price = VALUES(entry_price), start_date = VALUES(start_date), pause_date = VALUES(pause_date),
+           assigned_by = VALUES(assigned_by)`,
+        values.flat(),
+      );
+    }
+    if (activeRule && epochQuote && upsertRows.some((row) => !row.existing)) {
+      const newUserIds = upsertRows.filter((row) => !row.existing).map((row) => row.targetUserId);
+      const [participationRows] = await (tx as any).execute(
+        `SELECT id, user_id FROM ledger_stock_lot_participations
+         WHERE ledger_id = ? AND category_id = ? AND lot_id = ? AND user_id IN (${newUserIds.map(() => '?').join(',')})`,
+        [access.ledgerId, access.categoryId, input.lotId, ...newUserIds],
+      );
+      const participationIdByUser = new Map((participationRows as any[]).map((row) => [Number(row.user_id), Number(row.id)]));
+      for (const row of upsertRows.filter((item) => !item.existing)) {
+        const participationId = participationIdByUser.get(row.targetUserId);
+        if (!participationId) throw new Error("新增参与记录未落库，无法建立欠保证金基准");
+        const rawPrice = epochQuote.price, countedPrice = countedStockLotPrice(rawPrice, activeRule)!;
+        await appendStockLotDownsideMemberEpoch(tx, { ledgerId: access.ledgerId, categoryId: access.categoryId,
+          lotId: input.lotId, participationId, userId: row.targetUserId,
+          effectiveAt: new Date().toISOString(), rawPrice, countedPrice, entryCountedOffset: countedPrice - rawPrice });
+      }
+    }
+
+    await recheckCryptoHistory();
+    await (tx as any).commit();
+    invalidateMemberStockReadCaches();
+    return { success: true as const, updated: preparedRows.length };
   } catch (error) {
     await (tx as any).rollback();
     throw error;

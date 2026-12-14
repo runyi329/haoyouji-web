@@ -2661,18 +2661,22 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
                 });
                 savedObservationUsers.add(row.targetUserId);
               }
-              for (const row of proposedRows.sort((left, right) => (left.quantity - left.previousQuantity) - (right.quantity - right.previousQuantity))) {
-                await setStockParticipationMutation.mutateAsync({
+              if (proposedRows.length > 0) {
+                // 一次事务提交整批成员：后端只锁一次批次、只读一次欠保证金规则，
+                // 任一成员校验失败时全部回滚，不再出现逐人保存的中途部分成功。
+                await setStockParticipationsMutation.mutateAsync({
                   ledgerId: 37,
                   categoryId: Number(activeStockParticipationCategoryId),
                   lotId,
-                  targetUserId: row.targetUserId,
-                  quantity: row.quantity,
-                  entryPrice: row.entryPrice,
-                  startDate: row.startDate,
-                  pauseDate: row.pauseDate,
+                  participations: proposedRows.map((row) => ({
+                    targetUserId: row.targetUserId,
+                    quantity: row.quantity,
+                    entryPrice: row.entryPrice,
+                    startDate: row.startDate,
+                    pauseDate: row.pauseDate,
+                  })),
                 });
-                savedRealUsers.add(row.targetUserId);
+                for (const row of proposedRows) savedRealUsers.add(row.targetUserId);
               }
               allWritesSucceeded = true;
             } catch {
@@ -3260,24 +3264,28 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
     if (ledgerId !== 37 || activeStockParticipationCategoryId || !defaultStockParticipationCategoryId) return;
     setActiveStockParticipationCategoryId(defaultStockParticipationCategoryId);
   }, [ledgerId, activeStockParticipationCategoryId, defaultStockParticipationCategoryId]);
+  const [savingStockLots, setSavingStockLots] = useState<Set<number>>(new Set());
   const { data: stockParticipationMatrix, error: stockParticipationError, refetch: refetchStockParticipationMatrix } = trpc.ledger.getStockLotParticipationMatrix.useQuery(
-    { ledgerId: 37, categoryId: Number(activeStockParticipationCategoryId || 0) },
+    {
+      ledgerId: 37,
+      categoryId: Number(activeStockParticipationCategoryId || 0),
+      ...(stockAllocationFocus?.lotId ? { lotId: stockAllocationFocus.lotId } : {}),
+    },
     {
       enabled: ledgerId === 37 && managementQueriesEnabled && !!activeStockParticipationCategoryId,
       // 盘中报价由服务端每五分钟落库；管理页同步按此节拍读取，不直接请求第三方行情。
-      refetchInterval: 300_000,
+      refetchInterval: savingStockLots.size > 0 ? false : 300_000,
       refetchIntervalInBackground: false,
-      refetchOnWindowFocus: true,
+      refetchOnWindowFocus: false,
+      staleTime: 30_000,
     },
   );
-  const stockCashFxQuery = trpc.ledger.getStockTagPortfolio.useQuery(
-    { ledgerId: 37, categoryId: Number(activeStockParticipationCategoryId) || 0 },
-    { enabled: ledgerId === 37 && managementQueriesEnabled && Number(activeStockParticipationCategoryId) > 0, staleTime: 30_000, refetchInterval: 30_000, refetchIntervalInBackground: false },
-  );
-  const usdtCnyRate = portfolioCashMultiplier('USDT', null, (stockCashFxQuery.data as any)?.summary?.usdtCnyRate);
+  // 分配页只需要实时 USDT/CNY 汇率；getCryptoPrices 已在页面中每 3 秒刷新，
+  // 不再为了一个汇率字段拉取 60 秒级的股票组合总览。
+  const usdtCnyRate = portfolioCashMultiplier('USDT', null, (cryptoPricesRaw as any)?.usdtCnyRate ?? CNY_RATE_FALLBACK);
 
-  const setStockParticipationMutation = trpc.ledger.setStockLotParticipation.useMutation({
-    // 同批次顺序提交后统一刷新；部分成功也刷新已保存数据，失败行草稿继续保留。
+  const setStockParticipationsMutation = trpc.ledger.setStockLotParticipations.useMutation({
+    // 批量事务要么全部成功，要么全部回滚；错误由调用处统一提示并保留草稿。
     onError: (error) => toast.error(error.message || '保存股票参与分配失败'),
   });
   const setStockObservationMutation = trpc.ledger.setStockLotObservation.useMutation({
@@ -3287,7 +3295,6 @@ function LedgerAAInitialBalanceEditor({ ledgerIdOverride, stockAllocationFocus, 
   // 默认只展示每个持仓编号的摘要；成员份额在展开后才显示，编辑与保存也严格按单个批次隔离。
   const [expandedStockLots, setExpandedStockLots] = useState<Set<number>>(new Set(stockAllocationFocus ? [stockAllocationFocus.lotId] : []));
   const [editingStockLots, setEditingStockLots] = useState<Set<number>>(new Set(stockAllocationFocus ? [stockAllocationFocus.lotId] : []));
-  const [savingStockLots, setSavingStockLots] = useState<Set<number>>(new Set());
   const stockEntryPriceInputsRef = useRef<Record<string, HTMLInputElement | null>>({});
   const [stockEntryPriceFocusKey, setStockEntryPriceFocusKey] = useState<string | null>(null);
   useEffect(() => {

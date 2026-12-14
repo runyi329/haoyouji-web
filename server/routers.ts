@@ -14213,7 +14213,7 @@ ${klinesSummary}
         return getStockTagDailySnapshots({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
       }),
     getStockLotParticipationMatrix: protectedProcedure
-      .input(z.object({ ledgerId: z.literal(37), categoryId: z.number() }))
+      .input(z.object({ ledgerId: z.literal(37), categoryId: z.number(), lotId: z.number().int().positive().optional() }))
       .query(async ({ ctx, input }) => {
         const { getStockLotParticipationMatrix } = await import('./ledger-stock-portfolio');
         return getStockLotParticipationMatrix({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
@@ -14318,6 +14318,24 @@ ${klinesSummary}
         await assertLedger37Owner(ctx, input.ledgerId);
         const { setStockLotParticipation } = await import('./ledger-stock-portfolio');
         return setStockLotParticipation({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role });
+      }),
+    setStockLotParticipations: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(37),
+        categoryId: z.number().int().positive(),
+        lotId: z.number().int().positive(),
+        participations: z.array(z.object({
+          targetUserId: z.number().int().positive(),
+          quantity: z.number().min(0).max(1_000_000_000),
+          entryPrice: z.number().positive().max(1_000_000_000).optional(),
+          startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal('')).optional(),
+          pauseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal('')).optional(),
+        })).min(1).max(200),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { setStockLotParticipations } = await import('./ledger-stock-portfolio');
+        return setStockLotParticipations({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role });
       }),
     addStockTagEvent: protectedProcedure
       .input(z.object({

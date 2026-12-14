@@ -180,6 +180,21 @@ export async function assertStockTransferAllocationMutable(conn: any, ledgerId: 
   } catch (e) { if (missing(e)) return; throw e; }
 }
 
+/** Batch form: one transfer-protection query covers all members in the same lot. */
+export async function assertStockTransferAllocationMutableForUsers(conn: any, ledgerId: number, categoryId: number, lotId: number, userIds: number[]): Promise<void> {
+  if (ledgerId !== 37) return;
+  const unique = Array.from(new Set(userIds));
+  if (!positiveId(categoryId) || !positiveId(lotId) || unique.some((userId) => !positiveId(userId))) fail('转让分配防护范围无效', 'BAD_REQUEST');
+  if (unique.length === 0) return;
+  const placeholders = unique.map(() => '?').join(',');
+  try {
+    const found = await rows(conn, `SELECT id FROM ${MASTER} WHERE ledger_id=? AND category_id=? AND lot_id=?
+      AND (from_user_id IN (${placeholders}) OR to_user_id IN (${placeholders})) LIMIT 1`,
+    [ledgerId, categoryId, lotId, ...unique, ...unique]);
+    if (found.length) fail('已有份额转让，请通过转让调整，历史参与记录不能直接覆盖', 'CONFLICT');
+  } catch (e) { if (missing(e)) return; throw e; }
+}
+
 export type StockTransferFxQuote = { rate: number; asOf: string; pair: string; source: string; stale: boolean; [key: string]: any };
 export type StockTransferDependencies = {
   connection(): Promise<any>; now(): Date; fx(currency: PortfolioCurrency): Promise<StockTransferFxQuote | null>;
