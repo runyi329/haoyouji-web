@@ -106,7 +106,7 @@ const LedgerCategories = () => {
   const isOpinionBook = (ledgerInfo as any)?.type === 'opinion_book';
 
   // 从后端API获取分类数据（收入和支出共享同一套分类）
-  const { data: categoriesData, refetch: refetchCategories } = trpc.ledger.getCategories.useQuery({
+  const { data: categoriesData, isLoading: categoriesLoading, refetch: refetchCategories } = trpc.ledger.getCategories.useQuery({
     ledgerId: Number(id),
   });
 
@@ -275,16 +275,49 @@ const LedgerCategories = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* 顶部导航 */}
-      <div className="bg-white p-4 flex items-center justify-between border-b sticky top-0 z-10">
-        <button onClick={() => setLocation(backPath)}>
+      <div className="bg-white p-4 flex items-center justify-center relative border-b sticky top-0 z-10">
+        <button className="absolute left-4" onClick={() => setLocation(backPath)}>
           <ArrowLeft className="w-5 h-5" />
         </button>
         <h1 className="text-lg font-semibold">{label.pageTitle}</h1>
-        <div className="w-5" />
+        <button
+          onClick={() => {
+            setCurrentCategoryId(null);
+            setSelectedAction('level1');
+            setIsAddDialogOpen(true);
+          }}
+          className="absolute right-4 w-8 h-8 flex items-center justify-center border border-[#1976D2] text-[#1976D2] rounded active:bg-blue-50"
+          aria-label={label.addLevel1}
+        >
+          <Plus className="w-4 h-4" />
+        </button>
       </div>
 
       {/* 分类列表 */}
       <div className="p-4 space-y-4">
+        {categoriesLoading && (
+          <div className="py-10 text-center text-sm text-gray-400">加载分类中...</div>
+        )}
+        {!categoriesLoading && categories.length === 0 && (
+          <div className="bg-white rounded-xl border border-dashed border-gray-200 px-6 py-10 flex flex-col items-center text-center">
+            <div className="w-12 h-12 rounded-full bg-blue-50 text-[#1976D2] flex items-center justify-center mb-3">
+              <Plus className="w-6 h-6" />
+            </div>
+            <p className="text-base font-medium text-gray-800">{isOpinionBook ? '还没有分店' : '这个账本还没有分类'}</p>
+            <p className="text-sm text-gray-500 mt-1 mb-5">{isOpinionBook ? '添加第一个分店后，就可以继续设置桌号。' : '先添加一级分类，记账时就能直接选择。'}</p>
+            <Button
+              onClick={() => {
+                setCurrentCategoryId(null);
+                setSelectedAction('level1');
+                setIsAddDialogOpen(true);
+              }}
+              className="bg-[#1976D2] hover:bg-[#1565C0]"
+            >
+              <Plus className="w-4 h-4 mr-1" />
+              {label.addLevel1}
+            </Button>
+          </div>
+        )}
         {categories.map((category) => (
           <div key={category.id}>
             <div>

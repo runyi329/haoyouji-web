@@ -202,8 +202,8 @@ const AddTransaction = () => {
   // AJ 实际报销用途复用 note，并原样写入 description；未知保留空白。
 
   // 分类选择状态：存储选中的分类路径 [一级分类ID, 二级分类ID, 三级分类ID, ...]
-  // 默认选中第一个预设分类（ID为2）
-  const [selectedCategoryPath, setSelectedCategoryPath] = useState<number[]>([2]);
+  // 初始为空，待真实分类加载后自动选中第一项，避免空账本引用不存在的分类。
+  const [selectedCategoryPath, setSelectedCategoryPath] = useState<number[]>([]);
   
   const [selectedAccounts, setSelectedAccounts] = useState<string[]>(["微信"]);
   const [reimbursementStatus, setReimbursementStatus] = useState<'none' | 'pending'>('none');
@@ -534,21 +534,6 @@ const AddTransaction = () => {
     { id: 3, name: "M", avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=m" },
   ];
 
-  // 预设分类（当数据库中没有分类时显示）
-  const defaultCategories = [
-    { id: 2, name: "购物", icon: "🛍️", color: "bg-[#D32F2F]-light0" },
-  ];
-
-  // 预设子分类（包括三级分类）
-  const defaultSubCategories: Record<number, any[]> = {
-    "2": [{ id: 25, name: "淘宝", icon: "🛍️", color: "bg-red-400", parentId: 2 }],
-    "25": [
-      { id: 251, name: "服饰", icon: "👔", color: "bg-[#D32F2F]", parentId: 25 },
-      { id: 252, name: "数码", icon: "📱", color: "bg-[#D32F2F]", parentId: 25 },
-      { id: 253, name: "食品", icon: "🍞", color: "bg-[#D32F2F]", parentId: 25 },
-    ],
-  };
-
   // 获取顶级分类（parentId = null）- 收入和支出共享同一套分类
   const { data: topCategories = [], isLoading: isLoadingTop } = trpc.ledger.getCategories.useQuery({
     ledgerId,
@@ -560,8 +545,8 @@ const AddTransaction = () => {
     staleTime: 0,
   });
 
-  // 如果没有分类，使用预设分类
-  const displayCategories = topCategories.length > 0 ? topCategories : defaultCategories;
+  // 只展示真实分类；空账本由下方的新增入口引导创建，避免用不存在的占位分类保存账目。
+  const displayCategories = topCategories;
   // 股票模式只能是37号账本的一级标签。进入原有 /add 路由时切换到统一的股票账户页，
   // 因而不会渲染余额、图片、提现或本金增减等手工余额功能。
   const selectedCategory = topCategories.find((category: any) => Number(category.id) === Number(currentCategoryId));
@@ -628,9 +613,7 @@ const AddTransaction = () => {
     // 添加一级子分类
     if (selectedCategoryPath.length >= 1) {
       const parentId = selectedCategoryPath[0];
-      const subCategories = level1Query.data && level1Query.data.length > 0 
-        ? level1Query.data 
-        : defaultSubCategories[parentId.toString()] || [];
+      const subCategories = level1Query.data || [];
       if (subCategories.length > 0) {
         levels.push(subCategories);
       }
@@ -639,9 +622,7 @@ const AddTransaction = () => {
     // 添加二级子分类
     if (selectedCategoryPath.length >= 2) {
       const parentId = selectedCategoryPath[1];
-      const subCategories = level2Query.data && level2Query.data.length > 0
-        ? level2Query.data
-        : defaultSubCategories[parentId.toString()] || [];
+      const subCategories = level2Query.data || [];
       if (subCategories.length > 0) {
         levels.push(subCategories);
       }
@@ -2030,6 +2011,15 @@ const AddTransaction = () => {
                   </div>
                 );
               })}
+              {isCustomAA && canManageCategories && (categoryLevels[0] || []).filter((c: any) => !c.isDefault && c.id > 10).length === 0 && (
+                <button
+                  className="w-full mt-3 py-3 rounded-xl border border-dashed border-[#1A2B4A]/30 text-[#1A2B4A] flex items-center justify-center gap-2 text-sm active:bg-gray-50"
+                  onClick={() => setLocation(`/ledger/${id}/categories`)}
+                >
+                  <Plus className="w-4 h-4" />
+                  还没有分类，添加分类
+                </button>
+              )}
               {isLoadingTop && <div className="text-xs text-gray-400 mt-2">加载分类中...</div>}
             </div>
 
@@ -2300,7 +2290,20 @@ const AddTransaction = () => {
               </div>
             );
           })}
-          
+
+          {!isCustomAA && topCategories.length === 0 && !isLoadingTop && (
+            <div className="p-4">
+              <button
+                className="w-full py-4 rounded-xl border border-dashed border-[#D32F2F]/30 text-[#D32F2F] flex flex-col items-center justify-center gap-2 active:bg-red-50"
+                onClick={() => setLocation(`/ledger/${id}/categories`)}
+              >
+                <Plus className="w-5 h-5" />
+                <span className="text-sm font-medium">这个账本还没有分类</span>
+                <span className="text-xs text-gray-400">添加分类后即可开始记账</span>
+              </button>
+            </div>
+          )}
+
           {isLoadingTop && (
             <div className="text-xs text-gray-400 p-3">加载分类中...</div>
           )}
