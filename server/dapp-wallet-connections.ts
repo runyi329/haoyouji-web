@@ -4,6 +4,7 @@ import { getDbConnection } from "./db";
 import { sdk } from "./_core/sdk";
 import { d07RequireRequestSession } from "./miban-architecture-d07-sessions";
 import { normalizeDappChainId } from "./dapp-chains";
+import { ensureDappWalletBindingTable } from "./dapp-wallet-bindings";
 
 const TABLE_NAME = "dapp_wallet_connections";
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
@@ -79,6 +80,7 @@ async function requireNativeUser(req: Request, res: Response) {
 
 async function readConnection(userId: number) {
   await ensureDappWalletConnectionTable();
+  await ensureDappWalletBindingTable();
   const connection = await getDbConnection();
   if (!connection) throw new Error("数据库不可用");
   const [rows] = await connection.execute(
@@ -87,6 +89,13 @@ async function readConnection(userId: number) {
   );
   const row = (rows as any[])[0];
   if (!row) return { connected: false, address: null, chainId: null, connectedAt: null };
+  const [bindingRows] = await connection.execute(
+    `SELECT 1 FROM dapp_wallet_bindings WHERE user_id=? AND LOWER(address)=? LIMIT 1`,
+    [userId, String(row.address || "").toLowerCase()],
+  );
+  if (!(bindingRows as any[]).length) {
+    return { connected: false, address: null, chainId: null, connectedAt: null };
+  }
   return {
     connected: true,
     address: checksumAddress(row.address),
@@ -120,8 +129,18 @@ export function registerDappWalletConnections(app: Express) {
     }
     try {
       await ensureDappWalletConnectionTable();
+      await ensureDappWalletBindingTable();
       const connection = await getDbConnection();
       if (!connection) throw new Error("数据库不可用");
+      const [bindingRows] = await connection.execute(
+        `SELECT user_id FROM dapp_wallet_bindings WHERE LOWER(address)=? LIMIT 1`,
+        [address],
+      );
+      const boundUserId = Number((bindingRows as any[])[0]?.user_id || 0);
+      if (boundUserId && boundUserId !== user.id) {
+        res.status(409).json({ error: "这个钱包已关联其他脉动账号，不能保存为当前账号的连接钱包" });
+        return;
+      }
       await connection.execute(
         `INSERT INTO ${TABLE_NAME} (user_id, address, chain_id)
          VALUES (?, ?, ?)

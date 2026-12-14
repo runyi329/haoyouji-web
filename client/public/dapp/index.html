@@ -2879,6 +2879,17 @@
           const network = await provider.getNetwork();
           const signer = await provider.getSigner();
           const account = await signer.getAddress();
+          if (silent && !isWalletBoundToCurrentUser(account)) {
+            state.provider = null;
+            state.signer = null;
+            state.account = '';
+            state.walletType = null;
+            state.chainId = null;
+            state.connectedAccounts = [];
+            clearWalletConnection();
+            setWalletUI();
+            return false;
+          }
           state.provider = provider;
           state.signer = signer;
           state.linkedDismissed = false;
@@ -3113,6 +3124,12 @@
           attachWalletConnectEvents(provider);
           const accounts = await provider.request({ method: 'eth_accounts' });
           if (!accounts || !accounts.length) {
+            walletConnectProvider = null;
+            try { await provider.disconnect(); } catch (error) { /* ignore */ }
+            try { localStorage.removeItem(WALLETCONNECT_CONNECTED_KEY); } catch (error) { /* ignore */ }
+            return;
+          }
+          if (!isWalletBoundToCurrentUser(accounts[0])) {
             walletConnectProvider = null;
             try { await provider.disconnect(); } catch (error) { /* ignore */ }
             try { localStorage.removeItem(WALLETCONNECT_CONNECTED_KEY); } catch (error) { /* ignore */ }
@@ -7201,6 +7218,11 @@
         return state.bindings.get(String(address).toLowerCase()) || null;
       }
 
+      function isWalletBoundToCurrentUser(address) {
+        const normalized = String(address || '').toLowerCase();
+        return Boolean(normalized && state.bindingsLoaded && state.bindings.has(normalized));
+      }
+
       function syncLinkedWallet() {
         const binding = (state.account || state.linkedDismissed) ? null : (state.bindings.values().next().value || null);
         const nextAddress = binding && binding.address ? String(binding.address) : '';
@@ -8909,7 +8931,6 @@
           restoreRechargeOrder();
         });
         updateAppsAccess();
-        loadBindings();
         updateDeployPreview();
         renderTokens();
         updateSyncStatus();
@@ -8918,7 +8939,9 @@
           if (seeded) persistWalletBook();
           if (changed || seeded) requestWalletRefresh();
         });
-        connectWallet({ silent: true }).then(async (connected) => {
+        loadBindings().then(function () {
+          return connectWallet({ silent: true });
+        }).then(async (connected) => {
           if (!connected) await restoreWalletConnect();
           if (!state.refreshingWallets) refreshWalletBalances();
         });
