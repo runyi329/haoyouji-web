@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { pinyin } from "pinyin-pro";
 import BottomNav from "@/components/BottomNav";
 import { isInformationCollectionOwner } from "@shared/informationCollection";
+import { VenueLedgerCard } from "@/components/LedgerCover";
 
 
 export default function Ledger() {
@@ -123,6 +124,7 @@ export default function Ledger() {
   // 获取当前用户信息
   const { data: user } = trpc.auth.me.useQuery();
   const canViewInformationCollection = isInformationCollectionOwner(user?.id);
+  const canViewLedgerNumber = user?.role === "super_admin" || user?.role === "admin";
 
   // 获取账本分组数据
   const { data: groupData, refetch: refetchGroups } = trpc.ledgerGroup.list.useQuery();
@@ -783,7 +785,7 @@ export default function Ledger() {
                       <div className="flex items-center gap-2 flex-1 min-w-0">
                         {(['custom_aa', 'custom_ab', 'custom_ac', 'custom_ad', 'custom_ae', 'custom_af', 'custom_ag', 'custom_ah', 'custom_ai', 'custom_aj', 'diet', 'opinion_book', 'opinion_book_demo'].includes((ledger as any).type)) ? <Gem className="w-5 h-5 flex-shrink-0 text-[#CBA471]" strokeWidth={2} /> : <Notebook className="w-5 h-5 flex-shrink-0 text-[#D32F2F]" strokeWidth={2.5} />}
                         <h3 className="font-bold text-lg text-[#222222] truncate">{ledger.name}</h3>
-                        <span className="text-[10px] text-gray-400 flex-shrink-0 font-normal">#{ledger.id}</span>
+                        {!(Number(ledger.id) === 105 && !canViewLedgerNumber) && <span className="text-[10px] text-gray-400 flex-shrink-0 font-normal">#{ledger.id}</span>}
                         {(ledger as any).userRole === 'owner' && (['custom_aa','custom_ab','custom_ac','custom_ad','custom_ae','custom_af','custom_ag','custom_ah','custom_ai','custom_aj'].includes((ledger as any).type)) && <span className="text-[10px] font-medium flex-shrink-0 px-1 py-0.5 rounded" style={{backgroundColor:'rgba(203,164,113,0.15)',color:'#9B7A3A'}}>{(ledger as any).type.replace('custom_','').toUpperCase()}</span>}
                         {(ledger as any).userRole === 'owner' && (ledger as any).type === 'diet' && <span className="text-[10px] font-medium flex-shrink-0 px-1 py-0.5 rounded" style={{backgroundColor:'rgba(203,164,113,0.15)',color:'#9B7A3A'}}>减肥</span>}
                         {(ledger as any).userRole === 'owner' && (ledger as any).type === 'opinion_book' && <span className="text-[10px] font-medium flex-shrink-0 px-1 py-0.5 rounded" style={{backgroundColor:'rgba(203,164,113,0.15)',color:'#9B7A3A'}}>意见本</span>}
@@ -1019,6 +1021,21 @@ export default function Ledger() {
                     <div className="space-y-3">
                       {groupLedgers.map(ledger => {
                         const isPinned = pinnedLedgerIds.has(ledger.id);
+                        if (Number(ledger.id) === 105) {
+                          return (
+                            <VenueLedgerCard
+                              key={ledger.id}
+                              ledger={ledger as any}
+                              isPinned={isPinned}
+                              showNumber={canViewLedgerNumber}
+                              onClick={() => {
+                                handleLedgerClick(ledger.id, (ledger as any).type);
+                                setLocation(`/ledger/${ledger.id}`);
+                              }}
+                              onTogglePin={(event) => togglePin(ledger.id, event)}
+                            />
+                          );
+                        }
                         return (
                         <div key={ledger.id} className="cursor-pointer" onClick={() => { if ((ledger as any).type === 'opinion_book_demo') { setLocation(`/demo/opinion/${ledger.id}`); return; } if ((ledger as any).type === 'opinion_book') { setLocation(`/opinion/${ledger.id}`); return; } handleLedgerClick(ledger.id, (ledger as any).type); setLocation(`/ledger/${ledger.id}`); }}>
                           <div className="rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow border-l-4 border-[#D32F2F]" style={{ backgroundColor: isPinned ? '#FFFBF0' : '#FFFFFF', outline: isPinned ? '1px solid #F5E6C0' : 'none' }}>
@@ -1101,6 +1118,21 @@ export default function Ledger() {
                   <div className="space-y-3">
                     {ungrouped.map(ledger => {
                       const isPinned = pinnedLedgerIds.has(ledger.id);
+                      if (Number(ledger.id) === 105) {
+                        return (
+                          <VenueLedgerCard
+                            key={ledger.id}
+                            ledger={ledger as any}
+                            isPinned={isPinned}
+                            showNumber={canViewLedgerNumber}
+                            onClick={() => {
+                              handleLedgerClick(ledger.id, (ledger as any).type);
+                              setLocation(`/ledger/${ledger.id}`);
+                            }}
+                            onTogglePin={(event) => togglePin(ledger.id, event)}
+                          />
+                        );
+                      }
                       return (
                       <div key={ledger.id} className="cursor-pointer" onClick={() => { if ((ledger as any).type === 'opinion_book_demo') { setLocation(`/demo/opinion/${ledger.id}`); return; } if ((ledger as any).type === 'opinion_book') { setLocation(`/opinion/${ledger.id}`); return; } handleLedgerClick(ledger.id, (ledger as any).type); setLocation(`/ledger/${ledger.id}`); }}>
                         <div className="rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow" style={{ backgroundColor: isPinned ? '#FFFBF0' : '#FFFFFF', border: isPinned ? '1px solid #F5E6C0' : 'none' }}>
