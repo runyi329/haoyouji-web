@@ -121,7 +121,7 @@ export function LimitedCategoryGate({ slug, children }: { slug?: string; childre
   const categoryPreview = isMibanCategoryPreview() || wangkaAdminPreview || (
     import.meta.env.DEV &&
     Boolean(slug) &&
-    (slug === "provinces" || MIBAN_PROVINCE_ROUTE_SLUGS.includes(slug!))
+    (slug === "provinces" || slug === "amway" || (MIBAN_PROVINCE_ROUTE_SLUGS as readonly string[]).includes(slug as string))
   );
   if (!slug) return <>{children}</>;
   if (!categoryPreview && (query.isLoading || query.isFetchedAfterMount === false)) {

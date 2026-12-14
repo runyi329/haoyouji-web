@@ -18,6 +18,7 @@ export const VERSION_ICONS: Record<string, string> = {
   proj_75estu: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/8a33ea8d21d4134c4f260a460f3fa6017d084b1c-192w-q94.webp",
   proj_stn4q7: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/c1fdb112780bb11b7fa3f35e0c7097b163e37bf8-192w-q94.webp",
   proj_cg22u3: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/all-images-20261206/icons/82f6f500e0475f7c7d7453f389fb4cf3d3283e99-96w-q94.webp",
+  proj_6nbd4c: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-amway/amway-a-badge-192.webp",
 };
 
 const FALLBACK_BG = "#FFF1F5";

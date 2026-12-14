@@ -1,0 +1,24 @@
+/* 链上安利钱包：与首页一致的深蓝主题，容器与操作控件统一为直角。 */
+[data-wallet-appearance="amway"] .rounded-sm,
+[data-wallet-appearance="amway"] .rounded,
+[data-wallet-appearance="amway"] .rounded-md,
+[data-wallet-appearance="amway"] .rounded-lg,
+[data-wallet-appearance="amway"] .rounded-xl,
+[data-wallet-appearance="amway"] .rounded-2xl,
+[data-wallet-appearance="amway"] .rounded-3xl,
+[data-wallet-appearance="amway"] .rounded-t-lg,
+[data-wallet-appearance="amway"] .rounded-t-xl,
+[data-wallet-appearance="amway"] .rounded-t-2xl,
+[data-wallet-appearance="amway"] .rounded-b-lg,
+[data-wallet-appearance="amway"] .rounded-b-xl,
+[data-wallet-appearance="amway"] .rounded-b-2xl,
+[data-wallet-appearance="amway"] [class*="rounded-["],
+[data-wallet-appearance="amway"] button.rounded-full,
+[data-wallet-appearance="amway"] div.rounded-full {
+  border-radius: 0 !important;
+}
+
+/* 币种图标、头像等图片仍保持圆形，避免失去资产识别度。 */
+[data-wallet-appearance="amway"] img.rounded-full {
+  border-radius: 9999px !important;
+}

@@ -379,6 +379,15 @@ const JiangSmsManage = lazy(() => import("./pages/jiang/JiangSmsManage"));
 // 组件，会在“限时 → 康宝莱系列”等站内跳转时卸载整个米伴应用，重复发起顶栏鉴权查询。
 const MibanApp = lazy(() => import("./pages/miban/MibanApp"));
 const WangkaApp = lazy(() => import("./pages/wangka/WangkaApp"));
+const AmwayApp = lazy(() => import("./pages/amway/AmwayApp"));
+const AmwayProductDetail = lazy(() => import("./pages/amway/AmwayProductDetail"));
+const AmwayMe = lazy(() => import("./pages/amway/AmwayMe"));
+const AmwayProfileEdit = lazy(() => import("./pages/amway/AmwayProfileEdit"));
+const AmwayWallet = lazy(() => import("./pages/amway/AmwayWallet"));
+const AmwayCheckout = lazy(() => import("./pages/amway/AmwayCheckout"));
+const AmwayOrders = lazy(() => import("./pages/amway/AmwayOrders"));
+const AmwayFavorites = lazy(() => import("./pages/amway/AmwayFavorites"));
+const AmwayAddress = lazy(() => import("./pages/amway/AmwayAddress"));
 // AB 共享意见本 - 游客扫码页面
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
 // AB 意见本 - 管理者查看页面
@@ -591,6 +600,22 @@ function Router() {
         {/* wouter 3 的 :rest* 仅匹配一级路径，使用 * 才能覆盖 /ledger/new 等多级页面 */}
         <Route path="/p/proj_cg22u3/*" component={WangkaApp} />
         <Route path="/p/proj_cg22u3" component={WangkaApp} />
+        {/* 链上安利：独立门面，后续接米伴商品、库存与 D03 支付 */}
+        <Route path="/p/proj_6nbd4c/product/:skuCode" component={AmwayProductDetail} />
+        <Route path="/p/proj_6nbd4c/me/edit" component={AmwayProfileEdit} />
+        <Route path="/p/proj_6nbd4c/me" component={AmwayMe} />
+        <Route path="/p/proj_6nbd4c/wallet" component={AmwayWallet} />
+        <Route path="/p/proj_6nbd4c/wallet/receive" component={lazy(() => import("./pages/WalletReceive"))} />
+        <Route path="/p/proj_6nbd4c/wallet/transactions" component={WalletTransactions} />
+        <Route path="/p/proj_6nbd4c/wallet/cny-transactions" component={WalletCnyTransactions} />
+        <Route path="/p/proj_6nbd4c/wallet/crypto-transactions" component={CryptoWalletTransactions} />
+        <Route path="/p/proj_6nbd4c/wallet/asset-transactions" component={MultiAssetWalletTransactions} />
+        <Route path="/p/proj_6nbd4c/checkout" component={AmwayCheckout} />
+        <Route path="/p/proj_6nbd4c/orders" component={AmwayOrders} />
+        <Route path="/p/proj_6nbd4c/favorites" component={AmwayFavorites} />
+        <Route path="/p/proj_6nbd4c/address" component={AmwayAddress} />
+        <Route path="/p/proj_6nbd4c/*" component={AmwayApp} />
+        <Route path="/p/proj_6nbd4c" component={AmwayApp} />
         <Route path="/p/:slug" component={lazy(() => import("./pages/admin/ProjectLanding"))} />
         <Route path="/payment/result" component={PaymentResult} />
 
