@@ -11,7 +11,6 @@ import {
   Loader2,
   Pencil,
   Plus,
-  Settings2,
   Sparkles,
   Trash2,
   UtensilsCrossed,
@@ -84,7 +83,7 @@ function PriceLabel({ value, large = false }: { value: string | null; large?: bo
     return <span className="text-xs text-gray-400">价格待定</span>;
   }
   return (
-    <span className={`font-bold tabular-nums text-[#C62828] ${large ? "text-lg" : "text-[15px]"}`}>
+    <span className={`whitespace-nowrap font-bold tabular-nums text-[#C62828] ${large ? "text-lg" : "text-[15px]"}`}>
       {value}
     </span>
   );
@@ -113,7 +112,7 @@ function ManageIconButton({
         event.stopPropagation();
         onClick();
       }}
-      className={`flex h-8 w-8 items-center justify-center rounded-full border shadow-sm transition active:scale-95 disabled:opacity-35 ${
+      className={`flex h-6 w-6 items-center justify-center rounded-full border shadow-sm transition active:scale-95 disabled:opacity-35 ${
         danger
           ? "border-red-100 bg-white text-red-500"
           : "border-[#EADFCF] bg-white text-[#6B4A2D]"
@@ -146,7 +145,7 @@ function MenuCard({
   onDelete: () => void;
 }) {
   const controls = canManage ? (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-0.5">
       <ManageIconButton label="上移" disabled={isFirst || moving} onClick={() => onMove(-1)}>
         <ArrowUp className="h-3.5 w-3.5" />
       </ManageIconButton>
@@ -197,8 +196,8 @@ function MenuCard({
   }
 
   return (
-    <article className="flex gap-3 rounded-[18px] border border-[#EADFCF] bg-white p-3 shadow-[0_6px_18px_rgba(105,66,32,0.06)]">
-      <div className="relative h-[108px] w-[108px] flex-shrink-0 overflow-hidden rounded-2xl bg-[#F8E7D2]">
+    <article className="flex gap-2.5 rounded-2xl border border-[#EADFCF] bg-white p-2.5 shadow-[0_6px_18px_rgba(105,66,32,0.06)]">
+      <div className="relative h-[88px] w-[88px] flex-shrink-0 overflow-hidden rounded-xl bg-[#F8E7D2]">
         <MenuImage item={item} />
         {!item.isActive && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/45">
@@ -210,18 +209,18 @@ function MenuCard({
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 flex-1 text-[15px] font-bold leading-snug text-[#2E1B10]">{item.name}</h3>
+          <h3 className="min-w-0 flex-1 text-[14px] font-bold leading-snug text-[#2E1B10]">{item.name}</h3>
         </div>
         {item.subtitle && (
           <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-[#9A6A3E]">{item.subtitle}</p>
         )}
         {item.description && (
-          <p className="mt-1 line-clamp-2 text-[11px] leading-[18px] text-gray-500">{item.description}</p>
+          <p className="mt-1 line-clamp-1 text-[11px] leading-[18px] text-gray-500">{item.description}</p>
         )}
-        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+        <div className="mt-auto pt-1.5">
           <PriceLabel value={item.priceText} />
-          {canManage && <div className="flex flex-wrap justify-end gap-1">{controls}</div>}
         </div>
+        {canManage && <div className="mt-1 flex justify-end">{controls}</div>}
       </div>
     </article>
   );
@@ -715,7 +714,6 @@ export default function LedgerMenu() {
   const menu = data as MenuPayload | undefined;
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | "all">("all");
-  const [manageMode, setManageMode] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [editorCategoryId, setEditorCategoryId] = useState<number | undefined>(undefined);
@@ -731,12 +729,9 @@ export default function LedgerMenu() {
     }
   }, [menu, selectedCategoryId]);
 
-  const visibleCategories = useMemo(() => {
-    if (!menu) return [];
-    if (selectedCategoryId === "all") {
-      return menu.categories.filter((category) => menu.canManage || category.items.length > 0);
-    }
-    return menu.categories.filter((category) => category.id === selectedCategoryId);
+  const activeCategory = useMemo(() => {
+    if (!menu || menu.categories.length === 0) return undefined;
+    return menu.categories.find((category) => category.id === selectedCategoryId) || menu.categories[0];
   }, [menu, selectedCategoryId]);
 
   const openNewItem = (categoryId?: number) => {
@@ -850,231 +845,162 @@ export default function LedgerMenu() {
     );
   }
 
-  const hasVisibleItems = visibleCategories.some((category) => category.items.length > 0);
   const canManage = menu.canManage;
+  const currentCategory = activeCategory!;
 
   return (
-    <div className="min-h-screen bg-[#F6F1E8] pb-28">
+    <div className="min-h-screen bg-[#F6F1E8]">
       <header
-        className="relative overflow-hidden bg-gradient-to-br from-[#B71C1C] via-[#C62828] to-[#8E1414] text-white"
-        style={{ paddingTop: "calc(10px + env(safe-area-inset-top))" }}
+        className="sticky top-0 z-30 border-b border-[#EADFCF] bg-[#FFFDF8]/95 backdrop-blur-md"
+        style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full border-[28px] border-white/5" />
-        <div className="pointer-events-none absolute -bottom-24 -left-10 h-48 w-48 rounded-full bg-black/10 blur-2xl" />
-        <div className="pointer-events-none absolute bottom-5 right-8 h-20 w-20 rounded-full border border-[#F6D7A9]/20" />
-
-        <div className="relative mx-auto max-w-[620px] px-4 pb-5">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setLocation(`/ledger/${ledgerId}`)}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm active:scale-95"
-              aria-label="返回账本"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
+        <div className="mx-auto flex max-w-[620px] items-center gap-2.5 px-3 py-2.5">
+          <button
+            type="button"
+            onClick={() => setLocation(`/ledger/${ledgerId}`)}
+            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#F5EDE1] text-[#6B4A2D] active:scale-95"
+            aria-label="返回账本"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              {canManage && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setManageMode((value) => !value)}
-                    className={`flex h-9 items-center gap-1 rounded-full px-3 text-xs font-semibold backdrop-blur-sm transition ${
-                      manageMode ? "bg-white text-[#B71C1C]" : "bg-white/15 text-white"
-                    }`}
-                  >
-                    <Settings2 className="h-3.5 w-3.5" />
-                    {manageMode ? "完成" : "管理"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openNewItem()}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#B71C1C] shadow-sm active:scale-95"
-                    aria-label="新增菜品"
-                  >
-                    <Plus className="h-5 w-5" strokeWidth={2.4} />
-                  </button>
-                </>
-              )}
+              <h1 className="truncate text-[17px] font-bold text-[#2E1B10]">{menu.ledgerName}</h1>
+              <span className="flex-shrink-0 rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[9px] font-semibold text-[#B71C1C]">
+                饭店菜单
+              </span>
             </div>
+            <p className="mt-0.5 truncate text-[10px] text-[#9B8064]">商家实时维护 · 价格以店内为准</p>
           </div>
-
-          <div className="mt-5 flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="flex h-5 items-center rounded-full bg-[#F6D7A9]/20 px-2 text-[9px] font-semibold tracking-[0.18em] text-[#FBE4BF]">
-                  饭店菜单
-                </span>
-                <span className="text-[10px] text-white/55">MENU</span>
-              </div>
-              <h1 className="mt-2 truncate text-[28px] font-bold leading-tight tracking-tight">{menu.ledgerName}</h1>
-              <p className="mt-1 text-xs font-medium text-white/75">{menu.subtitle}</p>
-            </div>
-            <div className="flex flex-shrink-0 flex-col items-end pb-1 text-right">
-              <span className="text-[10px] text-white/55">共</span>
-              <span className="text-2xl font-bold leading-none text-[#FBE4BF]">{menu.activeItemCount}</span>
-              <span className="mt-1 text-[10px] text-white/65">道菜品</span>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center gap-2 text-[10px] text-white/60">
-            <span className="flex items-center gap-1">
-              <UtensilsCrossed className="h-3 w-3" />
-              {menu.categories.length} 个分类
-            </span>
-            <span className="h-3 w-px bg-white/20" />
-            <span>商家实时维护 · 价格以店内为准</span>
-          </div>
+          <span className="flex-shrink-0 text-[10px] text-[#B98952]">{menu.activeItemCount} 道</span>
         </div>
       </header>
 
-      <div className="sticky top-0 z-30 border-b border-[#EADFCF]/80 bg-[#F6F1E8]/95 backdrop-blur-md">
-        <div className="mx-auto max-w-[620px] px-4 py-2.5">
-          <div className="flex gap-2 overflow-x-auto pb-0.5" style={{ scrollbarWidth: "none" }}>
-            <button
-              type="button"
-              onClick={() => setSelectedCategoryId("all")}
-              className={`flex h-9 flex-shrink-0 items-center rounded-full px-4 text-xs font-semibold transition ${
-                selectedCategoryId === "all"
-                  ? "bg-[#B71C1C] text-white shadow-sm"
-                  : "border border-[#E2D3BF] bg-white text-[#6B4A2D]"
-              }`}
-            >
-              全部
-            </button>
-            {menu.categories.map((category) => (
-              <button
-                key={category.id}
-                type="button"
-                onClick={() => setSelectedCategoryId(category.id)}
-                className={`flex h-9 flex-shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition ${
-                  selectedCategoryId === category.id
-                    ? "bg-[#B71C1C] text-white shadow-sm"
-                    : "border border-[#E2D3BF] bg-white text-[#6B4A2D]"
-                }`}
-              >
-                {category.name}
-                <span className={`text-[10px] ${selectedCategoryId === category.id ? "text-white/65" : "text-[#B98952]"}`}>
-                  {category.items.length}
-                </span>
-              </button>
-            ))}
-            {canManage && (
-              <button
-                type="button"
-                onClick={() => setCategorySheetOpen(true)}
-                className="flex h-9 flex-shrink-0 items-center gap-1 rounded-full border border-dashed border-[#C9AF8E] bg-[#FFF8EE] px-3 text-xs font-semibold text-[#9A6A3E]"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-                分类
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <main className="mx-auto max-w-[620px] px-4 pt-4">
-        {!hasVisibleItems && (
-          <div className="rounded-[24px] border border-dashed border-[#D9C7AE] bg-white/70 px-6 py-12 text-center shadow-sm">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#FFEBEE] text-[#B71C1C]">
-              <ChefHat className="h-8 w-8" strokeWidth={1.5} />
+      <main className="mx-auto max-w-[620px] px-3 pb-8 pt-3">
+        {menu.categories.length === 0 ? (
+          <div className="rounded-[22px] border border-dashed border-[#D9C7AE] bg-white/70 px-6 py-12 text-center shadow-sm">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#FFEBEE] text-[#B71C1C]">
+              <ChefHat className="h-7 w-7" strokeWidth={1.5} />
             </div>
-            <h2 className="mt-4 text-base font-bold text-[#2E1B10]">
-              {selectedCategoryId === "all" ? "菜单正在准备中" : "这个分类还没有菜品"}
-            </h2>
+            <h2 className="mt-4 text-base font-bold text-[#2E1B10]">菜单正在准备中</h2>
             <p className="mx-auto mt-1 max-w-xs text-xs leading-6 text-[#8B6B4F]">
-              {canManage
-                ? "点击右上角或右下角的加号，把第一道招牌菜放上来。图片、副标题和价格都可以一起设置。"
-                : "商家正在整理菜单，稍后再来看看。"}
+              {canManage ? "先添加一个分类，例如活动、主菜、饮料，再往里面放菜品。" : "商家正在整理菜单，稍后再来看看。"}
             </p>
             {canManage && (
               <button
                 type="button"
-                onClick={() => openNewItem(selectedCategoryId === "all" ? undefined : selectedCategoryId)}
+                onClick={() => setCategorySheetOpen(true)}
                 className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#B71C1C] px-5 py-2.5 text-sm font-semibold text-white shadow-sm"
               >
                 <Plus className="h-4 w-4" />
-                新增菜品
+                添加第一个分类
               </button>
             )}
           </div>
-        )}
-
-        <div className="space-y-7">
-          {visibleCategories.map((category) => {
-            const featured = category.name.includes("活动");
-            return (
-              <section key={category.id}>
-                <div className="mb-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="h-5 w-1 rounded-full bg-[#B71C1C]" />
-                    <h2 className="text-[17px] font-bold text-[#2E1B10]">{category.name}</h2>
-                    <span className="rounded-full bg-[#EADFCF]/70 px-2 py-0.5 text-[10px] font-medium text-[#9A6A3E]">
-                      {category.items.length} 道
-                    </span>
-                  </div>
+        ) : (
+          <div className="flex items-start gap-2.5">
+            <aside
+              className="sticky w-[82px] flex-shrink-0"
+              style={{ top: "calc(60px + env(safe-area-inset-top))" }}
+            >
+              <div className="overflow-hidden rounded-2xl border border-[#EADFCF] bg-white shadow-sm">
+                <div className="flex items-center justify-between border-b border-[#F0E5D6] px-2 py-2">
+                  <span className="text-[11px] font-bold text-[#2E1B10]">分类</span>
                   {canManage && (
                     <button
                       type="button"
-                      onClick={() => openNewItem(category.id)}
-                      className="flex items-center gap-0.5 text-[11px] font-semibold text-[#B98952]"
+                      onClick={() => setCategorySheetOpen(true)}
+                      aria-label="添加或管理分类"
+                      className="flex h-5 w-5 items-center justify-center rounded-full bg-[#B71C1C] text-white active:scale-95"
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      添加
+                      <Plus className="h-3 w-3" strokeWidth={2.4} />
                     </button>
                   )}
                 </div>
+                <div className="max-h-[calc(100dvh-150px)] overflow-y-auto">
+                  {menu.categories.map((category) => {
+                    const active = currentCategory.id === category.id;
+                    return (
+                      <button
+                        key={category.id}
+                        type="button"
+                        onClick={() => setSelectedCategoryId(category.id)}
+                        className={`relative flex w-full flex-col items-start px-2 py-3 text-left transition ${
+                          active ? "bg-[#FFF1E8]" : "bg-white"
+                        }`}
+                      >
+                        {active && (
+                          <span className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-r-full bg-[#B71C1C]" />
+                        )}
+                        <span className={`w-full truncate text-[12px] ${active ? "font-bold text-[#B71C1C]" : "font-medium text-[#5B4634]"}`}>
+                          {category.name}
+                        </span>
+                        <span className="mt-0.5 text-[9px] text-[#B7A38C]">{category.items.length} 道</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </aside>
 
-                {category.items.length > 0 ? (
-                  <div className={featured ? "space-y-3" : "grid grid-cols-1 gap-3"}>
-                    {category.items.map((item, index) => (
-                      <MenuCard
-                        key={item.id}
-                        item={item}
-                        featured={featured}
-                        canManage={canManage && manageMode}
-                        isFirst={index === 0}
-                        isLast={index === category.items.length - 1}
-                        moving={reorderItems.isPending}
-                        onEdit={() => openEditItem(item)}
-                        onMove={(direction) => handleMoveItem(category, item, direction)}
-                        onDelete={() => handleDeleteItem(item)}
-                      />
-                    ))}
-                  </div>
-                ) : (
+            <section className="min-w-0 flex-1">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="truncate text-[16px] font-bold text-[#2E1B10]">{currentCategory.name}</h2>
+                  <p className="mt-0.5 text-[10px] text-[#9B8064]">{currentCategory.items.length} 道菜品</p>
+                </div>
+                {canManage && (
                   <button
                     type="button"
-                    disabled={!canManage}
-                    onClick={() => openNewItem(category.id)}
-                    className="flex w-full items-center justify-center gap-2 rounded-[18px] border border-dashed border-[#D9C7AE] bg-white/55 px-4 py-6 text-xs font-medium text-[#9A6A3E] disabled:cursor-default"
+                    onClick={() => openNewItem(currentCategory.id)}
+                    aria-label="新增菜品"
+                    className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#B71C1C] text-white shadow-sm active:scale-95"
                   >
-                    <Plus className="h-4 w-4" />
-                    {canManage ? `在“${category.name}”里添加菜品` : "这个分类还没有菜品"}
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2.4} />
                   </button>
                 )}
-              </section>
-            );
-          })}
-        </div>
+              </div>
 
-        <div className="mt-8 flex items-center justify-center gap-2 pb-2 text-[10px] text-[#B7A38C]">
+              {currentCategory.items.length > 0 ? (
+                <div className="space-y-2.5">
+                  {currentCategory.items.map((item, index) => (
+                    <MenuCard
+                      key={item.id}
+                      item={item}
+                      featured={currentCategory.name.includes("活动")}
+                      canManage={canManage}
+                      isFirst={index === 0}
+                      isLast={index === currentCategory.items.length - 1}
+                      moving={reorderItems.isPending}
+                      onEdit={() => openEditItem(item)}
+                      onMove={(direction) => handleMoveItem(currentCategory, item, direction)}
+                      onDelete={() => handleDeleteItem(item)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canManage}
+                  onClick={() => openNewItem(currentCategory.id)}
+                  className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#D9C7AE] bg-white/60 px-3 py-10 text-center text-[11px] font-medium text-[#9A6A3E] disabled:cursor-default"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FFF1E8]">
+                    <Plus className="h-3.5 w-3.5" />
+                  </span>
+                  {canManage ? `在“${currentCategory.name}”里添加菜品` : "这个分类还没有菜品"}
+                </button>
+              )}
+            </section>
+          </div>
+        )}
+
+        <div className="mt-7 flex items-center justify-center gap-2 pb-2 text-[10px] text-[#B7A38C]">
           <span className="h-px w-8 bg-[#DCCDBA]" />
           <span>菜单由商家维护 · 图片仅供参考</span>
           <span className="h-px w-8 bg-[#DCCDBA]" />
         </div>
       </main>
-
-      {canManage && (
-        <button
-          type="button"
-          onClick={() => openNewItem()}
-          className="fixed bottom-[max(22px,env(safe-area-inset-bottom))] right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#B71C1C] text-white shadow-[0_10px_28px_rgba(183,28,28,0.35)] transition active:scale-95"
-          aria-label="新增菜品"
-        >
-          <Plus className="h-7 w-7" strokeWidth={2.2} />
-        </button>
-      )}
 
       {editorOpen && (
         <ItemEditor
