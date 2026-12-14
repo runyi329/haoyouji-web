@@ -106,8 +106,10 @@ export const ledgerRewardCampaignRouter = router({
       rewardKind: z.enum(["fixed", "percentage"]).optional(),
       fixedAmountUsdt: z.number().positive().max(1000000).optional().nullable(),
       percentage: z.number().positive().max(100).optional().nullable(),
+      recipientKind: z.enum(["recorder", "designated", "random"]).optional(),
+      designatedUserId: z.number().int().positive().optional().nullable(),
+      triggerType: z.enum(["income", "all"]).optional(),
       backfillReward: z.boolean().optional(),
-      applyToPast: z.boolean().optional().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
       assertCampaignSuperAdmin(ctx.user.role);

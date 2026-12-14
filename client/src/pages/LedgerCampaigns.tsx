@@ -161,8 +161,10 @@ export default function LedgerCampaigns() {
   const [adjustKind, setAdjustKind] = useState<RewardKind>("fixed");
   const [adjustFixed, setAdjustFixed] = useState("1");
   const [adjustPercentage, setAdjustPercentage] = useState("10");
+  const [adjustRecipientKind, setAdjustRecipientKind] = useState<RecipientKind>("recorder");
+  const [adjustDesignatedUserId, setAdjustDesignatedUserId] = useState<number | null>(null);
+  const [adjustTriggerType, setAdjustTriggerType] = useState<TriggerType>("income");
   const [adjustBackfill, setAdjustBackfill] = useState(false);
-  const [applyToPast, setApplyToPast] = useState(false);
 
   const ledgerQuery = trpc.ledgerCampaign.listLedgers.useQuery(
     { query: query.trim() || undefined },
@@ -183,6 +185,11 @@ export default function LedgerCampaigns() {
     { enabled: isSuperAdmin && !!createLedger && recipientKind === "designated" },
   );
   const members = (membersQuery.data || []) as unknown as LedgerMember[];
+  const adjustMembersQuery = trpc.ledgerCampaign.members.useQuery(
+    { ledgerId: adjustCampaign?.ledger.ledgerId || 0 },
+    { enabled: isSuperAdmin && !!adjustCampaign && adjustRecipientKind === "designated" },
+  );
+  const adjustMembers = (adjustMembersQuery.data || []) as unknown as LedgerMember[];
 
   const grantsQuery = trpc.ledgerCampaign.listGrants.useQuery(
     { campaignId: grantsCampaign?.campaign.id || 0, limit: 200 },
@@ -221,16 +228,8 @@ export default function LedgerCampaigns() {
   });
 
   const updateMutation = trpc.ledgerCampaign.update.useMutation({
-    onSuccess: (result: any) => {
-      const adjusted = Number(result?.appliedToPast || 0);
-      toast.success(
-        adjusted > 0
-          ? `奖励设置已更新，已追溯调整 ${adjusted} 笔历史奖励`
-          : "奖励设置已更新，之后的新账目按新规则计算",
-      );
-      if (Array.isArray(result?.errors) && result.errors.length > 0) {
-        toast.error(result.errors.slice(0, 2).join("；"));
-      }
+    onSuccess: () => {
+      toast.success("奖励设置已更新，只影响保存之后的新账目");
       setAdjustCampaign(null);
       invalidate();
     },
@@ -288,8 +287,10 @@ export default function LedgerCampaigns() {
     setAdjustKind(campaign.rewardKind);
     setAdjustFixed(campaign.fixedAmountUsdt ? String(campaign.fixedAmountUsdt) : "1");
     setAdjustPercentage(campaign.percentage ? String(campaign.percentage) : "10");
+    setAdjustRecipientKind(campaign.recipientKind);
+    setAdjustDesignatedUserId(campaign.designatedUserId);
+    setAdjustTriggerType(campaign.triggerType);
     setAdjustBackfill(campaign.backfillReward);
-    setApplyToPast(false);
   };
 
   const submitAdjust = () => {
@@ -300,14 +301,18 @@ export default function LedgerCampaigns() {
     if (adjustKind === "percentage" && (!Number.isFinite(pct) || pct <= 0 || pct > 100)) {
       return toast.error("百分比必须在0到100之间");
     }
-    if (applyToPast && !window.confirm("同时调整历史奖励会逐笔补发或扣回。余额不足的部分会记为待抵扣欠款，确定继续吗？")) return;
+    if (adjustRecipientKind === "designated" && !adjustDesignatedUserId) {
+      return toast.error("请选择指定收款成员");
+    }
     updateMutation.mutate({
       campaignId: adjustCampaign.campaign.id,
       rewardKind: adjustKind,
       fixedAmountUsdt: adjustKind === "fixed" ? fixed : null,
       percentage: adjustKind === "percentage" ? pct : null,
+      recipientKind: adjustRecipientKind,
+      designatedUserId: adjustRecipientKind === "designated" ? adjustDesignatedUserId : null,
+      triggerType: adjustTriggerType,
       backfillReward: adjustBackfill,
-      applyToPast,
     });
   };
 
@@ -396,6 +401,7 @@ export default function LedgerCampaigns() {
               <p className="font-semibold text-[#5C4312] mb-1">活动规则</p>
               <p>每个账本同一时间只能有一个进行中的活动。新账目保存后立即计算奖励并写入收款人的全局钱包可用余额；待审批账目在全部审批通过后发放。</p>
               <p className="mt-1">同一账目只奖励一次；编辑账目不会再次发奖。删除账目或编辑时覆盖旧账目会扣回原奖励；钱包余额不足时只扣现有余额，剩余记待抵扣欠款，后续奖励优先抵扣。</p>
+              <p className="mt-1">活动进行中可以调整金额、收款人、触发规则或暂停、结束；所有参数修改只影响保存之后的新账目，历史奖励不会重算。</p>
             </div>
           </div>
         </div>
@@ -711,6 +717,62 @@ export default function LedgerCampaigns() {
               </div>
             )}
 
+            <div>
+              <label className="text-xs font-medium text-gray-600 mb-1.5 block">发放给谁</label>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ["recorder", "记账人"],
+                  ["designated", "指定成员"],
+                  ["random", "随机成员"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    className={`h-9 rounded-xl text-[11px] font-medium border ${adjustRecipientKind === value ? "border-[#D32F2F] bg-[#FFF5F5] text-[#D32F2F]" : "border-gray-200 text-gray-500"}`}
+                    onClick={() => setAdjustRecipientKind(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {adjustRecipientKind === "designated" && (
+              <div>
+                <label className="text-xs font-medium text-gray-600 mb-1.5 block">指定收款成员</label>
+                <select
+                  className="w-full h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm"
+                  value={adjustDesignatedUserId || ""}
+                  onChange={(event) => setAdjustDesignatedUserId(event.target.value ? Number(event.target.value) : null)}
+                >
+                  <option value="">请选择账本真实成员</option>
+                  {adjustMembers.map((member) => (
+                    <option key={member.userId} value={member.userId}>
+                      {member.name || member.nickname || member.username || `用户#${member.userId}`}
+                    </option>
+                  ))}
+                </select>
+                {adjustMembersQuery.isLoading && <p className="text-[10px] text-gray-400 mt-1">加载成员...</p>}
+              </div>
+            )}
+
+            <div>
+              <label className="text-xs font-medium text-gray-600 mb-1.5 block">触发账目</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  className={`h-9 rounded-xl text-[11px] font-medium border ${adjustTriggerType === "income" ? "border-[#D32F2F] bg-[#FFF5F5] text-[#D32F2F]" : "border-gray-200 text-gray-500"}`}
+                  onClick={() => setAdjustTriggerType("income")}
+                >
+                  仅收入账目
+                </button>
+                <button
+                  className={`h-9 rounded-xl text-[11px] font-medium border ${adjustTriggerType === "all" ? "border-[#D32F2F] bg-[#FFF5F5] text-[#D32F2F]" : "border-gray-200 text-gray-500"}`}
+                  onClick={() => setAdjustTriggerType("all")}
+                >
+                  所有新账目
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={() => setAdjustBackfill((value) => !value)}
@@ -727,23 +789,10 @@ export default function LedgerCampaigns() {
               </div>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setApplyToPast((value) => !value)}
-              className={`w-full rounded-xl border p-3 text-left ${applyToPast ? "border-[#D32F2F] bg-[#FFF5F5]" : "border-gray-200 bg-white"}`}
-            >
-              <div className="flex items-start gap-2.5">
-                <span className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${applyToPast ? "bg-[#D32F2F] border-[#D32F2F]" : "border-gray-300"}`}>
-                  {applyToPast && <Check className="w-3 h-3 text-white" />}
-                </span>
-                <div>
-                  <p className="text-xs font-medium text-gray-700">同时调整历史奖励</p>
-                  <p className="text-[10px] text-gray-400 mt-1 leading-relaxed">
-                    勾选后按原账目金额重算历史奖励：调高会补发，调低会扣回；钱包余额不足的部分记为待抵扣欠款。不勾选则只影响之后的新账目。
-                  </p>
-                </div>
-              </div>
-            </button>
+            <div className="rounded-xl border border-[#F0D9A8] bg-[#FFF8E8] p-3 text-[11px] text-[#7A5B20] leading-relaxed">
+              <p className="font-semibold text-[#5C4312]">修改只影响之后</p>
+              <p className="mt-1">保存后，新账目按新规则计算；已经发放的历史奖励不会重算、补发或扣回。需要停止发放时可直接暂停或结束活动。</p>
+            </div>
 
             <Button
               className="w-full h-11 rounded-xl bg-[#D32F2F] hover:bg-[#B71C1C]"

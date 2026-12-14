@@ -448,18 +448,21 @@ export default function Ledger() {
     <div className="min-h-screen bg-[#FAF3ED] pb-20 max-w-md mx-auto relative shadow-2xl">
       {/* 顶部导航栏 */}
       <div className="bg-white shadow-sm sticky top-0 z-40">
-        <div className="px-4 py-3 flex items-center">
+        <div className="px-4 pt-3 pb-1 flex items-center">
           <Link href="/">
             <button className="p-2 -ml-2 hover:bg-gray-100 rounded-lg transition-colors">
               <ChevronLeft className="w-6 h-6 text-[#222222]" />
             </button>
           </Link>
-          <h1 className="flex-1 text-lg font-medium text-center text-[#222222]">共享账本</h1>
-          <div className="flex items-center gap-1">
+          <h1 className="flex-1 min-w-0 text-lg font-medium text-center whitespace-nowrap text-[#222222]">共享账本</h1>
+          <div className="w-10 flex-shrink-0" aria-hidden="true" />
+        </div>
+        <div className="px-3 pb-2">
+          <div className="flex items-center justify-around rounded-xl bg-[#FAF7F4] px-0.5 py-0.5">
             {/* 私人定制按钮 */}
             <Link href="/custom-showcase">
               <button
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                className="p-2 hover:bg-white rounded-lg transition-colors"
                 title="私人定制账本"
               >
                 <Gem className="w-5 h-5 text-[#CBA471]" strokeWidth={2} />
@@ -468,7 +471,7 @@ export default function Ledger() {
             {/* 汇率计算器按钮 */}
             <Link href="/exchange-rate">
               <button
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                className="p-2 hover:bg-white rounded-lg transition-colors"
                 title="汇率计算器"
               >
                 <Calculator className="w-5 h-5 text-[#222222]" strokeWidth={2} />
@@ -477,7 +480,7 @@ export default function Ledger() {
             {user?.role === 'super_admin' && (
               <Link href="/ledger/campaigns">
                 <button
-                  className="p-2 hover:bg-amber-50 rounded-lg transition-colors"
+                  className="p-2 hover:bg-white rounded-lg transition-colors"
                   title="账本奖励活动"
                 >
                   <Gift className="w-5 h-5 text-[#D4A017]" strokeWidth={2} />
@@ -488,7 +491,7 @@ export default function Ledger() {
               <button
                 type="button"
                 onClick={() => setLocation("/admin/information-collection")}
-                className="p-1.5 hover:bg-blue-50 rounded-lg transition-colors"
+                className="p-2 hover:bg-white rounded-lg transition-colors"
                 title="信息采集"
                 aria-label="信息采集"
               >
@@ -497,13 +500,13 @@ export default function Ledger() {
             )}
             {/* 说明书按钮 */}
             <Link href="/ledger/guide">
-              <button className="p-2 hover:bg-gray-100 rounded-lg transition-colors" title="功能说明书">
+              <button className="p-2 hover:bg-white rounded-lg transition-colors" title="功能说明书">
                 <BookOpen className="w-5 h-5 text-[#222222]" strokeWidth={2} />
               </button>
             </Link>
             <div className="relative">
               <button 
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                className="p-2 hover:bg-white rounded-lg transition-colors"
                 onClick={() => setShowSearchDialog(!showSearchDialog)}
               >
                 <Search className="w-5 h-5 text-[#222222]" strokeWidth={2} />
@@ -511,7 +514,7 @@ export default function Ledger() {
               
               {/* 搜索下拉菜单 */}
               {showSearchDialog && (
-                <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-4">
+                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-[calc(100vw-2rem)] max-w-72 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-4">
                   <div className="space-y-3">
                     <div>
                       <label className="text-sm font-medium text-gray-700 mb-1.5 block">账本名称</label>
@@ -576,7 +579,7 @@ export default function Ledger() {
             </div>
             <div className="relative">
               <button 
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                className="p-2 hover:bg-white rounded-lg transition-colors"
                 onClick={() => setShowSortDialog(!showSortDialog)}
               >
                 <ArrowUpDown className="w-5 h-5 text-[#222222]" strokeWidth={2} />
@@ -675,7 +678,7 @@ export default function Ledger() {
             {/* 待结算按钮（仅当有待结账目时显示） */}
             {hasPendingTransactions && (
               <button 
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                className="p-2 hover:bg-white rounded-lg transition-colors"
                 onClick={() => setLocation("/pending-overview")}
               >
                 <Hourglass className="w-5 h-5 text-[#222222]" strokeWidth={2} />

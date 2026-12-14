@@ -1048,97 +1048,9 @@ export async function clawbackLedgerRewardForRecord(input: {
   };
 }
 
-async function applyRetroIncrease(input: {
-  campaign: CampaignRow;
-  grantId: number;
-  ledgerId: number;
-  recordId: number;
-  recipientUserId: number;
-  amount: number;
-  createdBy?: number | null;
-}): Promise<void> {
-  const amountText = fundingAmountText(input.amount);
-  const note = `[活动奖励追溯补发] ${input.campaign.name} · 账本#${input.ledgerId} · 账目#${input.recordId}`;
-  await withGlobalWalletTransaction(input.recipientUserId, async (transaction: any) => {
-    const consumed = await consumeRewardAgainstDebts(transaction, {
-      campaignId: input.campaign.id,
-      grantId: input.grantId,
-      ledgerId: input.ledgerId,
-      recordId: input.recordId,
-      recipientUserId: input.recipientUserId,
-      grossAmount: input.amount,
-      note,
-      createdBy: input.createdBy ?? input.campaign.createdBy,
-    });
-    if (consumed.netUnits > 0n) {
-      await insertWalletFlow(transaction, input.ledgerId, input.recipientUserId, consumed.netText, note);
-    }
-    await transaction.execute(
-      `INSERT INTO ledger_reward_adjustments
-        (campaign_id, grant_id, ledger_id, record_id, recipient_user_id,
-         direction, kind, amount_usdt, wallet_amount_usdt, outstanding_usdt,
-         related_adjustment_id, note, created_by)
-       VALUES (?, ?, ?, ?, ?, 'in', 'retro_increase', ?, ?, 0, NULL, ?, ?)`,
-      [
-        input.campaign.id,
-        input.grantId,
-        input.ledgerId,
-        input.recordId,
-        input.recipientUserId,
-        amountText,
-        consumed.netText,
-        note,
-        input.createdBy ?? null,
-      ],
-    );
-  });
-}
-
-async function applyRetroDecrease(input: {
-  campaign: CampaignRow;
-  grantId: number;
-  ledgerId: number;
-  recordId: number;
-  recipientUserId: number;
-  amount: number;
-  createdBy?: number | null;
-}): Promise<void> {
-  const amountText = fundingAmountText(input.amount);
-  const amountUnits = fundingUnits(amountText);
-  const note = `[活动奖励追溯扣减] ${input.campaign.name} · 账本#${input.ledgerId} · 账目#${input.recordId}`;
-  await withGlobalWalletTransaction(input.recipientUserId, async (transaction: any) => {
-    const available = await getGlobalWalletAvailableUnits(transaction, input.recipientUserId);
-    const deduct = available > 0n ? (amountUnits < available ? amountUnits : available) : 0n;
-    const deductText = fundingUnitsToText(deduct);
-    const outstandingText = fundingUnitsToText(amountUnits - deduct);
-    if (deduct > 0n) {
-      await insertWalletFlow(transaction, input.ledgerId, input.recipientUserId, `-${deductText}`, note);
-    }
-    await transaction.execute(
-      `INSERT INTO ledger_reward_adjustments
-        (campaign_id, grant_id, ledger_id, record_id, recipient_user_id,
-         direction, kind, amount_usdt, wallet_amount_usdt, outstanding_usdt,
-         related_adjustment_id, note, created_by)
-       VALUES (?, ?, ?, ?, ?, 'out', 'retro_decrease', ?, ?, ?, NULL, ?, ?)`,
-      [
-        input.campaign.id,
-        input.grantId,
-        input.ledgerId,
-        input.recordId,
-        input.recipientUserId,
-        amountText,
-        `-${deductText}`,
-        outstandingText,
-        note,
-        input.createdBy ?? null,
-      ],
-    );
-  });
-}
-
 /**
- * 管理员调整奖励金额。applyToPast=false 只影响之后的新账目；
- * applyToPast=true 会按原账目金额重算历史奖励，差额补发或扣回。
+ * 管理员修改活动参数。所有修改只影响保存之后的新账目，历史奖励一律不重算。
+ * 支持中途修改金额、收款人、触发类型和补登记规则；暂停/继续/结束另行处理。
  */
 export async function updateLedgerRewardCampaign(input: {
   campaignId: number;
@@ -1146,8 +1058,10 @@ export async function updateLedgerRewardCampaign(input: {
   rewardKind?: RewardKind;
   fixedAmountUsdt?: number | null;
   percentage?: number | null;
+  recipientKind?: RecipientKind;
+  designatedUserId?: number | null;
+  triggerType?: TriggerType;
   backfillReward?: boolean;
-  applyToPast?: boolean;
   createdBy?: number | null;
 }): Promise<{
   campaign: CampaignRow;
@@ -1189,78 +1103,43 @@ export async function updateLedgerRewardCampaign(input: {
     if (percentage <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "奖励百分比至少为0.000001%" });
   }
 
+  const recipientKind = input.recipientKind ?? existing.recipientKind;
+  let designatedUserId: number | null = null;
+  if (recipientKind === "designated") {
+    designatedUserId = Number(input.designatedUserId ?? existing.designatedUserId);
+    if (!Number.isSafeInteger(designatedUserId) || designatedUserId <= 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "请选择指定收款人" });
+    }
+    if (!(await isRealLedgerMember(conn, existing.ledgerId, designatedUserId))) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "指定收款人必须是该账本的真实成员" });
+    }
+  }
+
+  const triggerType = input.triggerType ?? existing.triggerType;
   const backfillReward = input.backfillReward ?? existing.backfillReward;
   await conn.execute(
     `UPDATE ledger_reward_campaigns
      SET name = ?, reward_kind = ?, fixed_amount_usdt = ?, percentage = ?,
+         recipient_kind = ?, designated_user_id = ?, trigger_type = ?,
          backfill_reward = ?, reward_version = reward_version + 1, updated_at = NOW()
      WHERE id = ?`,
-    [name, rewardKind, fixedAmount, percentage, backfillReward ? 1 : 0, input.campaignId],
+    [
+      name,
+      rewardKind,
+      fixedAmount,
+      percentage,
+      recipientKind,
+      designatedUserId,
+      triggerType,
+      backfillReward ? 1 : 0,
+      input.campaignId,
+    ],
   );
 
   const campaign = await getLedgerRewardCampaign(input.campaignId);
   if (!campaign) throw new Error("活动更新后读取失败");
 
-  let appliedToPast = 0;
-  let skipped = 0;
-  const errors: string[] = [];
-  if (input.applyToPast) {
-    const grants = await conn.execute(
-      `SELECT id, ledger_id, record_id, recipient_user_id, record_amount_usdt, adjusted_reward_usdt
-       FROM ledger_reward_grants
-       WHERE campaign_id = ? AND status = 'active' AND reward_version < ?
-       ORDER BY id ASC`,
-      [campaign.id, campaign.rewardVersion],
-    );
-    for (const grant of rowsOf(grants)) {
-      const recordAmount = Number(grant.record_amount_usdt || 0);
-      const oldReward = Number(grant.adjusted_reward_usdt || 0);
-      const newReward = calculateReward(campaign, Math.abs(recordAmount));
-      const diff = Number((newReward - oldReward).toFixed(8));
-      if (Math.abs(diff) < 1e-8) {
-        skipped += 1;
-        await conn.execute(`UPDATE ledger_reward_grants SET reward_version = ? WHERE id = ?`, [
-          campaign.rewardVersion,
-          grant.id,
-        ]);
-        continue;
-      }
-      try {
-        if (diff > 0) {
-          await applyRetroIncrease({
-            campaign,
-            grantId: Number(grant.id),
-            ledgerId: Number(grant.ledger_id),
-            recordId: Number(grant.record_id),
-            recipientUserId: Number(grant.recipient_user_id),
-            amount: diff,
-            createdBy: input.createdBy,
-          });
-        } else {
-          await applyRetroDecrease({
-            campaign,
-            grantId: Number(grant.id),
-            ledgerId: Number(grant.ledger_id),
-            recordId: Number(grant.record_id),
-            recipientUserId: Number(grant.recipient_user_id),
-            amount: Math.abs(diff),
-            createdBy: input.createdBy,
-          });
-        }
-        await conn.execute(
-          `UPDATE ledger_reward_grants
-           SET adjusted_reward_usdt = ?, reward_version = ?
-           WHERE id = ?`,
-          [fundingAmountText(newReward), campaign.rewardVersion, grant.id],
-        );
-        appliedToPast += 1;
-      } catch (error: any) {
-        errors.push(`奖励#${grant.id} 追溯调整失败：${error?.message || "未知错误"}`);
-      }
-    }
-  }
-
-  return { campaign, appliedToPast, skipped, errors };
+  return { campaign, appliedToPast: 0, skipped: 0, errors: [] };
 }
 
 function mergePeriodRows(

@@ -37,6 +37,7 @@ import {
   listCampaignLedgers,
   listCampaignRewardGrants,
   setLedgerRewardCampaignStatus,
+  updateLedgerRewardCampaign,
 } from "./ledger-reward-campaigns";
 
 const campaignRow = (overrides: Record<string, any> = {}) => ({
@@ -425,5 +426,75 @@ describe("ledger reward campaigns", () => {
     expect(walletInsert?.[1]?.[2]).toBe("0.60000000");
     const offsetInsert = txExecute.mock.calls.find(([sql]) => /INSERT INTO ledger_reward_adjustments/.test(sql));
     expect(offsetInsert?.[1]?.slice(0, 6)).toEqual([9, 1, 37, 107, 870413, "0.40000000"]);
+  });
+
+  it("修改活动参数只影响之后，支持中途换人且不查询或改动历史奖励", async () => {
+    let current = campaignRow();
+    const executed: Array<[string, any[]]> = [];
+    const conn = {
+      execute: vi.fn(async (sql: string, params: any[] = []) => {
+        executed.push([sql, params]);
+        if (/FROM ledger_reward_campaigns WHERE id/.test(sql)) return [[current]];
+        if (/FROM ledger_members[\s\S]*member_type = 'real'/.test(sql)) return [[{ id: 1 }]];
+        if (/UPDATE ledger_reward_campaigns/.test(sql)) {
+          current = {
+            ...current,
+            name: params[0],
+            reward_kind: params[1],
+            fixed_amount_usdt: params[2],
+            percentage: params[3],
+            recipient_kind: params[4],
+            designated_user_id: params[5],
+            trigger_type: params[6],
+            backfill_reward: params[7],
+            reward_version: Number(current.reward_version) + 1,
+          };
+          return [{ affectedRows: 1 }];
+        }
+        throw new Error(`Unexpected SQL: ${sql}`);
+      }),
+    };
+    mocks.getDbConnection.mockResolvedValue(conn);
+
+    const result = await updateLedgerRewardCampaign({
+      campaignId: 9,
+      rewardKind: "fixed",
+      fixedAmountUsdt: 2,
+      recipientKind: "designated",
+      designatedUserId: 99,
+      triggerType: "all",
+      backfillReward: true,
+      createdBy: 870413,
+    });
+
+    expect(result.campaign).toMatchObject({
+      fixedAmountUsdt: 2,
+      recipientKind: "designated",
+      designatedUserId: 99,
+      triggerType: "all",
+      backfillReward: true,
+      rewardVersion: 2,
+    });
+    expect(result.appliedToPast).toBe(0);
+    const update = executed.find(([sql]) => /UPDATE ledger_reward_campaigns/.test(sql));
+    expect(update?.[1]).toEqual(["记账奖励", "fixed", 2, null, "designated", 99, "all", 1, 9]);
+    expect(executed.some(([sql]) => /ledger_reward_grants|ledger_reward_adjustments/.test(sql))).toBe(false);
+  });
+
+  it("修改活动时指定收款人仍必须是账本真实成员", async () => {
+    const conn = {
+      execute: vi.fn(async (sql: string) => {
+        if (/FROM ledger_reward_campaigns WHERE id/.test(sql)) return [[campaignRow()]];
+        if (/FROM ledger_members[\s\S]*member_type = 'real'/.test(sql)) return [[]];
+        throw new Error(`Unexpected SQL: ${sql}`);
+      }),
+    };
+    mocks.getDbConnection.mockResolvedValue(conn);
+
+    await expect(updateLedgerRewardCampaign({
+      campaignId: 9,
+      recipientKind: "designated",
+      designatedUserId: 123,
+    })).rejects.toThrow("指定收款人必须是该账本的真实成员");
   });
 });
