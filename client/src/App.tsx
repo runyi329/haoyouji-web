@@ -126,6 +126,7 @@ const InvoiceManagement = lazy(() => import("./pages/InvoiceManagement"));
 const Moments = lazy(() => import("./pages/Moments"));
 const AIChat = lazy(() => import("./pages/AIChat"));
 const Ledger = lazy(() => import("./pages/Ledger"));
+const LedgerCampaigns = lazy(() => import("./pages/LedgerCampaigns"));
 const LedgerOverview = lazy(() => import("./pages/LedgerOverview"));
 const LedgerDetail = lazy(() => import("./pages/LedgerDetail"));
 const AddTransaction = lazy(() => import("./pages/AddTransaction"));
@@ -661,6 +662,7 @@ function Router() {
         <Route path="/ledger" component={LedgerOverview} />
         <Route path="/ledger/list" component={Ledger} />
         <Route path="/ledger/guide" component={LedgerGuide} />
+        <Route path="/ledger/campaigns" component={LedgerCampaigns} />
         <Route path="/pending-overview" component={PendingOverview} />
         <Route path="/ledger/create-type" component={CreateLedgerType} />
         <Route path="/ledger/create" component={CreateLedger} />

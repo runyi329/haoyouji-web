@@ -105,6 +105,7 @@ import * as dbPoints from "./db-points";
 import * as dbTagAnalytics from "./db-tag-analytics";
 import { addPointsForAction } from "./db-point-system";
 import * as dbLedger from "./db-ledger";
+import { ledgerRewardCampaignRouter } from "./ledger-reward-campaigns-router";
 import { assertLedger37Owner, assertLedger37ResourceOwner, assertLedger37SelfRead,
   getLedger37Access, calendarNumberCategoriesSchema, calendarNumberSchema, saveCalendarNumberSchema,
   getCalendarNumberCategories, getCalendarNumber, saveCalendarNumber, prepareLedger37PersonalConfigPatch } from './ledger37-calendar-recorder';
@@ -3358,6 +3359,7 @@ async function ensureLedger37PauseSettlementActionTable() {
 const mibanD12ApplicationEntries = createMibanD12ApplicationEntries();
 
 export const appRouter = router({
+  ledgerCampaign: ledgerRewardCampaignRouter,
   workLog: router({
     getWorkLogs: publicProcedure
       .query(async () => {
@@ -12195,7 +12197,15 @@ ${klinesSummary}
           console.error('[52号账本自动准入] 检查失败:', error);
         }
         // opinion_book类型账本已在ledgers表中，getUserLedgers会自然包含，无需手动合并
-        return await dbLedger.getUserLedgers(ctx.user.id, input.isArchived, Boolean(ctx.isViewingAs));
+        const ledgers = await dbLedger.getUserLedgers(ctx.user.id, input.isArchived, Boolean(ctx.isViewingAs));
+        try {
+          const { attachCampaignSummaries } = await import('./ledger-reward-campaigns');
+          return await attachCampaignSummaries(ledgers);
+        } catch (error) {
+          // 活动表尚未初始化时不能阻断账本主列表。
+          console.error('[账本活动] 列表活动状态附加失败:', error);
+          return ledgers;
+        }
       }),
 
 

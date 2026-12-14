@@ -833,6 +833,13 @@ async function startServer() {
 
   // 37号股票标签的模式列必须先完成迁移，避免分类读取先于默认值列创建。
   await ensureLedgerStockPortfolioTables();
+  // 全局账本活动：活动表与奖励流水表在启动时预热，避免首次记账时才建表。
+  try {
+    const { ensureLedgerRewardCampaignTables } = await import("../ledger-reward-campaigns");
+    await ensureLedgerRewardCampaignTables();
+  } catch (error) {
+    console.error("[账本活动] 初始化失败，活动功能暂不可用:", error instanceof Error ? error.message : error);
+  }
   // 紫鼎商业联盟使用项目独立表；在热预览和生产启动时均确保结构可用。
   await ensureZidingCommerceTables();
   // 旺咔商品主档是米伴、旺咔与代理店的唯一名称/售价来源；启动时完成建表与静态商品播种。

@@ -6,6 +6,7 @@ import { getLedgerRecordDateError } from '../shared/ledger-record-date';
 import { isLedger37FullManager, canRecordLedger37Calendar } from '../shared/ledger37-permissions';
 import { assertLedger37Owner, assertLedger37ResourceOwner, getLedger37Access } from './ledger37-calendar-recorder';
 import { reviewAJInvoice, editAJInvoice, withdrawAJInvoice, assertAJCompanyAccess } from './aj-invoice-review';
+import type { CampaignRewardResult } from './ledger-reward-campaigns';
 
 /**
  * 从公司名提取拼音首字母缩写
@@ -2785,7 +2786,15 @@ export async function addTransaction(data: {
   stockCodes?: Array<{code: string; name: string}>; // 股票代码
   overwriteExisting?: boolean; // 37号账本重复日期+标签时，仅在用户明确确认后覆盖
   aaLockHeld?: boolean; // 内部标记：同日同标签命名锁已持有
-}): Promise<{ id: number; success: boolean; needApproval: boolean; approverIds: number[]; overwritten: boolean }> {
+}): Promise<{
+  id: number;
+  success: boolean;
+  needApproval: boolean;
+  approverIds: number[];
+  overwritten: boolean;
+  campaignReward?: CampaignRewardResult | null;
+  campaignRewardError?: string | null;
+}> {
   await assertLedger37Owner({ user: { id: data.userId } }, data.ledgerId);
   // 仅限制37号实际账目；必须在加锁、覆盖旧记录及其他写入前拒绝未来日期。
   const dateError = getLedgerRecordDateError(data.ledgerId, data.transactionDate);
@@ -2956,20 +2965,51 @@ export async function addTransaction(data: {
     overwritten = true;
   } else {
     // 不存在，正常插入
-    result = await db.insert(ledgerRecords).values(encryptedRecordData as any);
+    const insertResult: any = await db.insert(ledgerRecords).values(encryptedRecordData as any);
+    // Drizzle/mysql2 在不同连接实现下可能返回 { insertId } 或 [ResultSetHeader, fields]。
+    // 活动奖励必须关联真实账目 ID，不能把 undefined/NaN 写进奖励流水。
+    const insertedId = Number(insertResult?.insertId ?? insertResult?.[0]?.insertId ?? 0);
+    if (!Number.isSafeInteger(insertedId) || insertedId <= 0) {
+      throw new Error('账目保存失败：数据库未返回有效的账目ID');
+    }
+    result = { insertId: insertedId };
   }
   
   // 如果需要审批，创建审批记录
   if (approvalStatus === 'pending' && approverIds.length > 0) {
     await createApprovalRecords(data.ledgerId, result.insertId, approverIds);
   }
-  
+
+  // 活动奖励：仅对新插入、且不处于待审批的账目发放；覆盖旧记录不重复奖励。
+  // 奖励失败不回滚账目，但把明确错误返回给前端，避免静默丢失。
+  let campaignReward: CampaignRewardResult | null = null;
+  let campaignRewardError: string | null = null;
+  if (!overwritten && approvalStatus !== 'pending') {
+    try {
+      const { grantLedgerRewardForRecord } = await import('./ledger-reward-campaigns');
+      const granted = await grantLedgerRewardForRecord({
+        ledgerId: data.ledgerId,
+        recordId: Number(result.insertId),
+        sourceUserId: data.userId,
+        recordType: data.type,
+        recordAmount: Math.abs(Number(data.amount)),
+      });
+      campaignReward = granted.reward;
+      campaignRewardError = granted.error;
+    } catch (error: any) {
+      campaignRewardError = `活动奖励发放失败：${error?.message || '未知错误'}`;
+      console.error('[addTransaction] 活动奖励发放异常:', campaignRewardError);
+    }
+  }
+
   return {
     id: result.insertId,
     success: true,
     needApproval: approvalStatus === 'pending',
     approverIds,
     overwritten,
+    campaignReward,
+    campaignRewardError,
   };
 }
 
@@ -4390,10 +4430,44 @@ export async function approveTransaction(
   
   const allApproved = allRecords.every(r => r.status === 'approved');
   const anyRejected = allRecords.some(r => r.status === 'rejected');
-  
+
   // transactions表已废弃，不再更新（普通账本审批状态通过ledgerApprovalRecords管理）
-  
-  return { success: true, allApproved, anyRejected };
+
+  // 待审批账目在全部审批通过后补发活动奖励；重复调用由奖励唯一键保证幂等。
+  let campaignReward: CampaignRewardResult | null = null;
+  let campaignRewardError: string | null = null;
+  if (allApproved && action === 'approved') {
+    try {
+      const recordRows = await db
+        .select({
+          ledgerId: ledgerRecords.ledgerId,
+          type: ledgerRecords.type,
+          amount: ledgerRecords.amount,
+          createdBy: ledgerRecords.createdBy,
+        })
+        .from(ledgerRecords)
+        .where(and(eq(ledgerRecords.id, transactionId), isNull(ledgerRecords.deletedAt)))
+        .limit(1);
+      const record = recordRows[0];
+      if (record) {
+        const { grantLedgerRewardForRecord } = await import('./ledger-reward-campaigns');
+        const granted = await grantLedgerRewardForRecord({
+          ledgerId: Number(record.ledgerId),
+          recordId: transactionId,
+          sourceUserId: Number(record.createdBy),
+          recordType: record.type,
+          recordAmount: Math.abs(Number(record.amount)),
+        });
+        campaignReward = granted.reward;
+        campaignRewardError = granted.error;
+      }
+    } catch (error: any) {
+      campaignRewardError = `活动奖励发放失败：${error?.message || '未知错误'}`;
+      console.error('[approveTransaction] 活动奖励发放异常:', campaignRewardError);
+    }
+  }
+
+  return { success: true, allApproved, anyRejected, campaignReward, campaignRewardError };
 }
 
 /**

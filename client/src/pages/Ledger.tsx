@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Crown, Notebook, Gem, MessageSquare, ChevronLeft, Search, UserPlus, ChevronDown, ArrowUpDown, X, Hourglass, BookOpen, FolderPlus, Folder, FolderOpen, Pencil, Trash2, FolderInput, Calculator, Pin, BarChart3 } from "lucide-react";
+import { Crown, Notebook, Gem, MessageSquare, ChevronLeft, Search, UserPlus, ChevronDown, ArrowUpDown, X, Hourglass, BookOpen, FolderPlus, Folder, FolderOpen, Pencil, Trash2, FolderInput, Calculator, Pin, BarChart3, Gift } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { trpc } from "@/lib/trpc";
@@ -474,6 +474,16 @@ export default function Ledger() {
                 <Calculator className="w-5 h-5 text-[#222222]" strokeWidth={2} />
               </button>
             </Link>
+            {user?.role === 'super_admin' && (
+              <Link href="/ledger/campaigns">
+                <button
+                  className="p-2 hover:bg-amber-50 rounded-lg transition-colors"
+                  title="账本奖励活动"
+                >
+                  <Gift className="w-5 h-5 text-[#D4A017]" strokeWidth={2} />
+                </button>
+              </Link>
+            )}
             {canViewInformationCollection && (
               <button
                 type="button"
@@ -812,7 +822,7 @@ export default function Ledger() {
                     </div>
                     {/* 信息行：小头像 + 开账天数 + 账目条数 */}
                     {!((ledger as any).type === 'custom_aa' && user?.role !== 'super_admin') && !((ledger as any).type === 'custom_af' && ((ledger as any).userRole === 'member' || (ledger as any).userRole === 'funder')) && (
-                    <div className="flex items-center gap-3 text-sm text-gray-400 font-medium">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400 font-medium">
                       <div className="flex items-center gap-1.5">
                         <div className="flex -space-x-1">
                           {(ledger.members || []).slice(0, 3).map((member, index) => (
@@ -869,6 +879,15 @@ export default function Ledger() {
                           ? <>{(ledger as any).activeLotteryCount || 0}个抽奖进行中</>
                           : <>{ledger.recordCount || 0}条账目</>}
                       </span>
+                      {(ledger as any).campaign && (
+                        <>
+                          <span className="text-gray-300">|</span>
+                          <span className="flex items-center gap-1 text-[#D4A017] font-medium">
+                            <Gift className="w-3 h-3" />
+                            活动中 · 已发 {Number((ledger as any).campaign.totalRewardedUsdt || 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U
+                          </span>
+                        </>
+                      )}
                     </div>
                     )}
                   </div>
@@ -1027,12 +1046,18 @@ export default function Ledger() {
                                 </button>
                               </div>
                               {!((ledger as any).type === 'custom_aa' && user?.role !== 'super_admin') && !((ledger as any).type === 'custom_af' && ((ledger as any).userRole === 'member' || (ledger as any).userRole === 'funder')) && (
-                              <div className="flex items-center gap-3 text-sm text-gray-400 font-medium">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400 font-medium">
                                 <span className="flex items-center gap-1"><span className="text-[#D32F2F] font-semibold">{ledger.memberCount}</span><span className="text-gray-500">人共享</span></span>
                                 <span className="text-gray-300">|</span>
                                 <span>{(ledger as any).type === 'custom_ae' ? <>开笱 {Math.floor((Date.now() - new Date(ledger.createdAt).getTime()) / (1000 * 60 * 60 * 24))}天</> : <>开账 {Math.floor((Date.now() - new Date(ledger.createdAt).getTime()) / (1000 * 60 * 60 * 24))}天</>}</span>
                                 <span className="text-gray-300">|</span>
                                 <span>{(ledger as any).type === 'custom_ae' ? <>{(ledger as any).activeLotteryCount || 0}个抽奖进行中</> : <>{ledger.recordCount || 0}条账目</>}</span>
+                                {(ledger as any).campaign && (
+                                  <span className="flex items-center gap-1 text-[#D4A017] font-medium">
+                                    <Gift className="w-3 h-3" />
+                                    活动中 · 已发 {Number((ledger as any).campaign.totalRewardedUsdt || 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U
+                                  </span>
+                                )}
                               </div>
                               )}
                               </div>
@@ -1103,12 +1128,18 @@ export default function Ledger() {
                                 </button>
                               </div>
                               {!((ledger as any).type === 'custom_aa' && user?.role !== 'super_admin') && !((ledger as any).type === 'custom_af' && ((ledger as any).userRole === 'member' || (ledger as any).userRole === 'funder')) && (
-                              <div className="flex items-center gap-3 text-sm text-gray-400 font-medium">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-400 font-medium">
                                 <span className="flex items-center gap-1"><span className="text-[#D32F2F] font-semibold">{ledger.memberCount}</span><span className="text-gray-500">人共享</span></span>
                                 <span className="text-gray-300">|</span>
                                 <span>{(ledger as any).type === 'custom_ae' ? <>开箱 {Math.floor((Date.now() - new Date(ledger.createdAt).getTime()) / (1000 * 60 * 60 * 24))}天</> : <>开账 {Math.floor((Date.now() - new Date(ledger.createdAt).getTime()) / (1000 * 60 * 60 * 24))}天</>}</span>
                                 <span className="text-gray-300">|</span>
                                 <span>{(ledger as any).type === 'custom_ae' ? <>{(ledger as any).activeLotteryCount || 0}个抽奖进行中</> : <>{ledger.recordCount || 0}条账目</>}</span>
+                                {(ledger as any).campaign && (
+                                  <span className="flex items-center gap-1 text-[#D4A017] font-medium">
+                                    <Gift className="w-3 h-3" />
+                                    活动中 · 已发 {Number((ledger as any).campaign.totalRewardedUsdt || 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U
+                                  </span>
+                                )}
                               </div>
                               )}
                             </div>

@@ -865,6 +865,16 @@ const AddTransaction = () => {
     onSuccess: (result) => {
       ajNewSubmitLock.current = false;
       toast.success(result?.overwritten ? "已覆盖原记录，只保留一条数据" : "记账成功！");
+      if ((result as any)?.campaignReward) {
+        const reward = (result as any).campaignReward;
+        toast.success(
+          `活动奖励 ${Number(reward.rewardUsdt).toFixed(8).replace(/\.?0+$/, '')} U 已到账${reward.recipientName ? `（${reward.recipientName}的钱包）` : ''}`,
+          { duration: 5000 },
+        );
+      }
+      if ((result as any)?.campaignRewardError) {
+        toast.error((result as any).campaignRewardError, { duration: 8000 });
+      }
       setShowDuplicateConfirm(false);
       setPendingDuplicatePayload(null);
       setPendingDuplicateMode('add');
