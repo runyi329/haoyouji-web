@@ -2496,6 +2496,11 @@ export default function LedgerDetail() {
   // 成员弹窗状态
   // 图片全屏预览
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  // 105号账本首页：账本内搜索
+  const [venueSearch, setVenueSearch] = useState('');
+  useEffect(() => {
+    setVenueSearch('');
+  }, [ledgerId]);
   const [showMembersDialog, setShowMembersDialog] = useState(false);
   const [showInviteTree, setShowInviteTree] = useState(false);
   const [editingNoteUserId, setEditingNoteUserId] = useState<number | null>(null);
@@ -2647,6 +2652,53 @@ export default function LedgerDetail() {
   });
   const isOwner = (ledgerData as any)?.userRole === 'owner';
   const isAdmin = (ledgerData as any)?.userRole === 'admin';
+  const venueDisplayTransactions = useMemo(() => {
+    if (!isVenue105 || !transactionsData) return transactionsData as any[] | undefined;
+    const keyword = venueSearch.trim().toLowerCase();
+    const filtered = (transactionsData as any[])
+      .map((day: any) => {
+        const records = (day.records || []).filter((record: any) => {
+          if (!keyword) return true;
+          const searchable = [
+            day.date,
+            record.category,
+            record.description,
+            record.amount,
+            record.type === 'expense' ? '支出' : record.type === 'income' ? '收入' : record.type,
+            record.member?.nickname,
+            record.member?.username,
+            record.member?.realName,
+            record.pendingType === 'receivable' ? '代收' : record.pendingType === 'payable' ? '代付' : '',
+            record.approvalStatus === 'pending' ? '待审批' : '',
+            record.reimbursementStatus === 'pending' ? '待报销' : '',
+            record.note,
+            record.remark,
+            Array.isArray(record.tags) ? record.tags.join(' ') : record.tags,
+          ];
+          return searchable
+            .filter((value) => value !== null && value !== undefined && value !== '')
+            .join(' ')
+            .toLowerCase()
+            .includes(keyword);
+        });
+        const income = records
+          .filter((record: any) => record.type === 'income')
+          .reduce((sum: number, record: any) => sum + (Number(record.amount) || 0), 0);
+        const expense = records
+          .filter((record: any) => record.type === 'expense')
+          .reduce((sum: number, record: any) => sum + (Number(record.amount) || 0), 0);
+        return {
+          ...day,
+          records,
+          income,
+          expense,
+          balance: income - expense,
+        };
+      })
+      .filter((day: any) => day.records.length > 0);
+
+    return filtered;
+  }, [isVenue105, transactionsData, venueSearch]);
   const isFunder = (ledgerData as any)?.userRole === 'funder';
   const isClient = (ledgerData as any)?.userRole === 'client';
   const isEmployee = (ledgerData as any)?.userRole === 'employee';
@@ -5275,32 +5327,41 @@ export default function LedgerDetail() {
           </div>
         )}
       </div>
-      {/* 105号羊肉炉：饭店菜单入口。页面与后端按账本隔离，未来其他账本开通后可直接复用。 */}
-      {Number(ledgerId) === 105 && (
-        <div className="px-4 pt-3">
-          <button
-            type="button"
-            onClick={() => setLocation(`/ledger/${ledgerId}/menu`)}
-            className="relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-[#EADFCF] bg-gradient-to-r from-[#FFF8EE] via-[#FFFDF8] to-white px-4 py-3.5 text-left shadow-[0_4px_16px_rgba(105,66,32,0.08)] transition active:scale-[0.99]"
-          >
-            <span className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full border-[14px] border-[#B71C1C]/5" />
-            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-[#B71C1C] text-white shadow-sm">
-              <UtensilsCrossed className="h-5 w-5" strokeWidth={1.8} />
+      {/* 105号羊肉炉：账本搜索框，菜单入口在搜索框后面。 */}
+      {isVenue105 && (
+        <div className="px-4 pb-2">
+          <div className="flex items-center gap-1.5">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A58B72]" />
+              <input
+                value={venueSearch}
+                onChange={(event) => setVenueSearch(event.target.value)}
+                placeholder="搜索账本内容"
+                inputMode="search"
+                enterKeyHint="search"
+                className="h-8 w-full rounded-full border border-[#E7D8C6] bg-[#FFFDF9] pl-8 pr-8 text-[11px] text-[#3A2418] outline-none placeholder:text-[#B9A58C] focus:border-[#C9A471]"
+              />
+              {venueSearch && (
+                <button
+                  type="button"
+                  aria-label="清空搜索"
+                  onClick={() => setVenueSearch('')}
+                  className="absolute right-2 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center text-[#B9A58C]"
+                >
+                  <XCircle className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-[15px] font-bold text-[#2E1B10]">饭店菜单</span>
-                <span className="rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[9px] font-semibold text-[#B71C1C]">NEW</span>
-              </div>
-              <p className="mt-0.5 truncate text-[11px] text-[#8B6B4F]">招牌菜、活动与饮品，点击查看完整菜单</p>
-            </div>
-            <div className="flex flex-shrink-0 flex-col items-end gap-0.5">
-              <ChevronRight className="h-4 w-4 text-[#B98952]" />
-              <span className="text-[9px] text-[#B98952]">
-                {isOwner || isAdmin || (user as any)?.role === 'super_admin' ? '可编辑' : '查看'}
-              </span>
-            </div>
-          </button>
+            <button
+              type="button"
+              aria-label="打开饭店菜单"
+              onClick={() => setLocation(`/ledger/${ledgerId}/menu`)}
+              className="flex h-8 flex-shrink-0 items-center gap-1 rounded-full border border-[#B71C1C]/20 bg-[#FCEBEA] px-2.5 text-[10px] font-semibold text-[#B71C1C] transition active:scale-[0.97]"
+            >
+              <UtensilsCrossed className="h-3 w-3" strokeWidth={1.9} />
+              <span>菜单</span>
+            </button>
+          </div>
         </div>
       )}
       {/* 待审批提示：AJ账本只有owner能看，其他账本owner/admin都能看 */}
@@ -6762,7 +6823,7 @@ export default function LedgerDetail() {
       )}
 
       {/* 记账记录列表 —— 非 custom_ae / custom_af / custom_ah / custom_ai 账本显示；AJ账本切换到资方视角时也隐藏 */}
-      {!isCustomAE && !isCustomAF && !isCustomAH && !isCustomAI && !(isCustomAJ && (((isAdmin || isOwner) && ajViewMode === 'owner') || isFunder) && !viewAsUserId) && <div className={`flex-1 pb-20 space-y-3`}>
+      {!isCustomAE && !isCustomAF && !isCustomAH && !isCustomAI && !(isCustomAJ && (((isAdmin || isOwner) && ajViewMode === 'owner') || isFunder) && !viewAsUserId) && <div className={`flex-1 pb-20 space-y-3${isVenue105 ? ' px-3' : ''}`}>
         {/* 搜索结果汇总卡片：仅在有搜索条件时显示 */}
         {(() => {
           const isSearchActive = !!(urlParams.has('startDate') || urlParams.has('endDate') || urlParams.has('note') || urlParams.has('type') || urlParams.has('amountMin') || urlParams.has('amountMax') || urlParams.has('categoryIds') || urlParams.has('memberIds') || urlParams.has('allTime'));
@@ -6894,8 +6955,13 @@ export default function LedgerDetail() {
             <div className="text-gray-400 text-base mb-1">{ledgerData?.type === 'diet' ? '还没有减肥记录' : '还没有记账记录'}</div>
             <div className="text-gray-400 text-sm">{ledgerData?.type === 'diet' ? '点击下方按鈕，添加减肥记录' : '点击下方“+”按鈕开始记账'}</div>
           </div>
+        ) : !venueDisplayTransactions || venueDisplayTransactions.length === 0 ? (
+          <div className="text-center py-12">
+            <div className="text-gray-400 text-base mb-1">没有找到匹配的账目</div>
+            <div className="text-gray-400 text-sm">换个关键词试试</div>
+          </div>
         ) : (
-          transactionsData.map((dayRecord: any) => {
+          venueDisplayTransactions.map((dayRecord: any) => {
             // 计算星期
             const date = new Date(dayRecord.date);
             const weekDays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
