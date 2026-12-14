@@ -2993,6 +2993,7 @@ export async function addTransaction(data: {
         sourceUserId: data.userId,
         recordType: data.type,
         recordAmount: Math.abs(Number(data.amount)),
+        recordDate: data.transactionDate,
       });
       campaignReward = granted.reward;
       campaignRewardError = granted.error;
@@ -3676,8 +3677,28 @@ export async function deleteTransaction(
     action: 'delete',
     note: '删除账目',
   });
-  
-  return { success: true };
+
+  // 删除账目必须扣回该账目已发的活动奖励。奖励扣回失败不回滚删除，
+  // 但把结果返回给前端，避免账目删了、奖励却静默留在钱包里。
+  let campaignClawback: any = null;
+  let campaignClawbackError: string | null = null;
+  try {
+    const { clawbackLedgerRewardForRecord } = await import('./ledger-reward-campaigns');
+    campaignClawback = await clawbackLedgerRewardForRecord({
+      ledgerId,
+      recordId,
+      reason: '删除账目',
+      createdBy: userId,
+    });
+    if (campaignClawback.errors.length > 0) {
+      campaignClawbackError = campaignClawback.errors.join('；');
+    }
+  } catch (error: any) {
+    campaignClawbackError = `活动奖励扣回失败：${error?.message || '未知错误'}`;
+    console.error('[deleteTransaction] 活动奖励扣回异常:', campaignClawbackError);
+  }
+
+  return { success: true, campaignClawback, campaignClawbackError };
 }
 
 /**
@@ -3929,7 +3950,7 @@ export async function updateTransaction(
     overwriteExisting?: boolean; // 37号账本：编辑冲突时用户确认覆盖
     aaLockHeld?: boolean; // 内部标记：同日同标签命名锁已持有
   }
-): Promise<{ success: boolean; overwritten: boolean }> {
+): Promise<{ success: boolean; overwritten: boolean; campaignClawbacks?: Array<{ recordId: number; result: any; error: string | null }> }> {
   await assertLedger37ResourceOwner({ user: { id: userId } }, 'record', recordId);
   const db = await getLedgerDb();
   if (!db) throw new Error("Ledger database connection failed");
@@ -4148,6 +4169,34 @@ export async function updateTransaction(
       .set({ deletedAt: new Date(), deletedBy: userId })
       .where(inArray(ledgerRecords.id, duplicateRecordIds));
   }
+
+  // 编辑账目本身不重新发奖；但覆盖操作会软删除同日同标签的其他账目，
+  // 这些账目的活动奖励必须逐条扣回，否则旧奖励会永久留在钱包。
+  const campaignClawbacks: Array<{ recordId: number; result: any; error: string | null }> = [];
+  if (duplicateRecordIds.length > 0 && data.overwriteExisting) {
+    const { clawbackLedgerRewardForRecord } = await import('./ledger-reward-campaigns');
+    for (const duplicateId of duplicateRecordIds) {
+      try {
+        const result = await clawbackLedgerRewardForRecord({
+          ledgerId: oldRecord.ledgerId,
+          recordId: duplicateId,
+          reason: '编辑账目覆盖旧记录',
+          createdBy: userId,
+        });
+        campaignClawbacks.push({
+          recordId: duplicateId,
+          result,
+          error: result.errors.length > 0 ? result.errors.join('；') : null,
+        });
+      } catch (error: any) {
+        campaignClawbacks.push({
+          recordId: duplicateId,
+          result: null,
+          error: `活动奖励扣回失败：${error?.message || '未知错误'}`,
+        });
+      }
+    }
+  }
   
   // 只有真正有变化的字段才写入修改日志
   if (logChanges.length > 0) {
@@ -4167,7 +4216,11 @@ export async function updateTransaction(
     console.log('[updateTransaction] 没有字段变化，不写入日志');
   }
   
-  return { success: true, overwritten: duplicateRecordIds.length > 0 && !!data.overwriteExisting };
+  return {
+    success: true,
+    overwritten: duplicateRecordIds.length > 0 && !!data.overwriteExisting,
+    campaignClawbacks,
+  };
 }
 
 // ==================== 审批相关函数 ====================
@@ -4444,6 +4497,7 @@ export async function approveTransaction(
           type: ledgerRecords.type,
           amount: ledgerRecords.amount,
           createdBy: ledgerRecords.createdBy,
+          recordDate: ledgerRecords.recordDate,
         })
         .from(ledgerRecords)
         .where(and(eq(ledgerRecords.id, transactionId), isNull(ledgerRecords.deletedAt)))
@@ -4457,6 +4511,7 @@ export async function approveTransaction(
           sourceUserId: Number(record.createdBy),
           recordType: record.type,
           recordAmount: Math.abs(Number(record.amount)),
+          recordDate: record.recordDate,
         });
         campaignReward = granted.reward;
         campaignRewardError = granted.error;

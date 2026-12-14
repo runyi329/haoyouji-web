@@ -21,6 +21,15 @@ export function fundingAmountText(amount: number): string {
   return text;
 }
 
+/** 将最小单位安全转回最多8位小数的文本，正数向下截断，避免扣款超过可用余额。 */
+export function fundingUnitsToText(units: bigint): string {
+  const negative = units < 0n;
+  const absolute = negative ? -units : units;
+  const whole = absolute / SCALE;
+  const fraction = (absolute % SCALE).toString().padStart(18, "0").slice(0, 8);
+  return `${negative ? "-" : ""}${whole}.${fraction}`;
+}
+
 function rowsOf(result: any): any[] {
   return Array.isArray(result) ? result : [];
 }
@@ -38,6 +47,32 @@ async function lockUser(transaction: any, userId: number) {
   const user = rowsOf(rows)[0];
   if (!user) throw new Error("钱包用户不存在");
   return user;
+}
+
+async function readAvailableUnits(transaction: any, user: any, assetCode: WalletFundingAsset): Promise<bigint> {
+  const condition = assetCode === "CNY"
+    ? "COALESCE(note, '') LIKE '[CNY]%'"
+    : "COALESCE(note, '') NOT LIKE '[CNY]%' AND COALESCE(note, '') NOT LIKE '[BALANCE_BASE]%'";
+  // Current locking reads, not a stale aggregate from an earlier transaction snapshot.
+  const [manualRows] = await transaction.execute(
+    `SELECT amount FROM af_manual_balances WHERE user_id = ? AND ${condition} ORDER BY id FOR UPDATE`,
+    [user.id],
+  );
+  const [holdRows] = await transaction.execute(
+    "SELECT amount, COALESCE(released_amount, 0) AS released_amount FROM ai_wallet_project_holds WHERE user_id = ? AND asset_code = ? AND status = 'active' ORDER BY id FOR UPDATE",
+    [user.id, assetCode],
+  );
+  const manual = rowsOf(manualRows).reduce((sum, row) => sum + fundingUnits(row.amount), 0n);
+  const frozen = rowsOf(holdRows).reduce((sum, row) => {
+    const amount = fundingUnits(row.amount);
+    const released = fundingUnits(row.released_amount);
+    if (amount < 0n || released < 0n || released > amount) {
+      throw new Error("钱包冻结台账异常，已停止扣款，请联系管理员核对");
+    }
+    return sum + amount - released;
+  }, 0n);
+  const total = fundingUnits(assetCode === "CNY" ? user.cny_balance : user.balance) + manual;
+  return total - frozen;
 }
 
 export type MibanTransactionFailureProof = { rollbackConfirmed:boolean; releaseConfirmed:boolean; commitAttempted:boolean };
@@ -86,29 +121,7 @@ export async function assertGlobalWalletDebit(
   const debit = fundingUnits(amountText);
   if (debit <= BigInt(0)) throw new Error("钱包扣款金额必须大于0");
   const user = await lockUser(transaction, userId);
-  const condition = assetCode === "CNY"
-    ? "COALESCE(note, '') LIKE '[CNY]%'"
-    : "COALESCE(note, '') NOT LIKE '[CNY]%' AND COALESCE(note, '') NOT LIKE '[BALANCE_BASE]%'";
-  // Current locking reads, not a stale aggregate from an earlier transaction snapshot.
-  const [manualRows] = await transaction.execute(
-    `SELECT amount FROM af_manual_balances WHERE user_id = ? AND ${condition} ORDER BY id FOR UPDATE`,
-    [userId],
-  );
-  const [holdRows] = await transaction.execute(
-    "SELECT amount, COALESCE(released_amount, 0) AS released_amount FROM ai_wallet_project_holds WHERE user_id = ? AND asset_code = ? AND status = 'active' ORDER BY id FOR UPDATE",
-    [userId, assetCode],
-  );
-  const manual = rowsOf(manualRows).reduce((sum, row) => sum + fundingUnits(row.amount), 0n);
-  const frozen = rowsOf(holdRows).reduce((sum, row) => {
-    const amount = fundingUnits(row.amount);
-    const released = fundingUnits(row.released_amount);
-    if (amount < 0n || released < 0n || released > amount) {
-      throw new Error("钱包冻结台账异常，已停止扣款，请联系管理员核对");
-    }
-    return sum + amount - released;
-  }, 0n);
-  const total = fundingUnits(assetCode === "CNY" ? user.cny_balance : user.balance) + manual;
-  const available = total - frozen;
+  const available = await readAvailableUnits(transaction, user, assetCode);
   if (debit > available) {
     const availableNumber = Math.max(0, Number(available) / Number(SCALE));
     throw new TRPCError({
@@ -116,6 +129,13 @@ export async function assertGlobalWalletDebit(
       message: `${assetCode === "CNY" ? "人民币" : "USDT"}钱包可用余额不足；可用 ${availableNumber.toFixed(assetCode === "CNY" ? 2 : 8)} ${assetCode}，冻结资金不可用于扣款`,
     });
   }
+}
+
+/** 返回当前事务中可实际扣除的 USDT 最小单位，余额为负时按 0 处理。 */
+export async function getGlobalWalletAvailableUnits(transaction: any, userId: number): Promise<bigint> {
+  const user = await lockUser(transaction, userId);
+  const available = await readAvailableUnits(transaction, user, "USDT");
+  return available > 0n ? available : 0n;
 }
 
 /** UI/preflight only. Actual debit MUST recheck under withGlobalWalletTransaction. Missing schema fails closed. */

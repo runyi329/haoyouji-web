@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
-import { ChevronLeft, ChevronRight, ChevronDown, Calendar, List, BarChart3 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronDown, Calendar, List, BarChart3, Award } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList
 } from 'recharts';
@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-type TabType = "calendar" | "list" | "chart";
+type TabType = "calendar" | "list" | "chart" | "reward";
 
 export default function LedgerReport() {
   const { id } = useParams<{ id: string }>();
@@ -33,6 +33,18 @@ export default function LedgerReport() {
     ledgerId, 
     year: selectedYear 
   });
+
+  // 奖励统计：只有参加过活动的账本才显示独立标签
+  const { data: rewardStats } = trpc.ledger.getRewardStats.useQuery(
+    { ledgerId },
+    { enabled: ledgerId > 0 },
+  );
+
+  useEffect(() => {
+    if (activeTab === "reward" && rewardStats && !rewardStats.enabled) {
+      setActiveTab("chart");
+    }
+  }, [activeTab, rewardStats]);
 
   // 生成年份选项（最近5年）
   const yearOptions = useMemo(() => {
@@ -115,6 +127,19 @@ export default function LedgerReport() {
             >
               列表
             </button>
+            {rewardStats?.enabled && (
+              <button
+                onClick={() => setActiveTab("reward")}
+                className={`px-2.5 py-1 text-sm flex items-center gap-1 ${
+                  activeTab === "reward"
+                    ? "bg-white text-[var(--status-link)]"
+                    : "text-white"
+                }`}
+              >
+                <Award className="w-3.5 h-3.5" />
+                奖励
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -144,6 +169,151 @@ export default function LedgerReport() {
             ledgerId={ledgerId}
           />
         )}
+        {activeTab === "reward" && rewardStats?.enabled && (
+          <RewardStatsContent stats={rewardStats} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RewardStatsContent({ stats }: { stats: any }) {
+  const [periodMode, setPeriodMode] = useState<"month" | "week">("month");
+  const totals = stats?.totals;
+  const rows = periodMode === "month" ? stats?.months || [] : stats?.weeks || [];
+  const format = (value: unknown) => {
+    const number = Number(value || 0);
+    if (!Number.isFinite(number)) return "0";
+    return number.toFixed(8).replace(/\.?0+$/, "") || "0";
+  };
+  const formatPeriod = (period: string) => {
+    if (periodMode === "month") {
+      const [year, month] = period.split("-");
+      return `${year}年${Number(month)}月`;
+    }
+    return period.replace("-W", "年第") + "周";
+  };
+
+  if (!totals) {
+    return (
+      <div className="p-6 text-center text-sm text-gray-400">
+        当前账号还没有奖励记录
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 space-y-4">
+      <div className="bg-[var(--brand-red-light)] rounded-lg p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs text-gray-500 mb-1">当前活动</div>
+            <div className="text-sm font-medium text-gray-800">
+              {stats.campaignName || "活动已结束"}
+            </div>
+            <div className="text-[11px] text-gray-500 mt-1">
+              {stats.backfillReward ? "补登记账目也发奖励" : "仅登记当天账目有奖励"}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-xs text-gray-500 mb-1">实际进入钱包</div>
+            <div className="text-xl font-semibold text-[var(--status-success)]">
+              {format(totals.walletUsdt)} U
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="bg-white rounded-lg p-3">
+          <div className="text-xs text-gray-500 mb-1">累计奖励</div>
+          <div className="text-lg font-semibold text-[var(--status-success)]">{format(totals.inUsdt)} U</div>
+          <div className="text-[11px] text-gray-400 mt-1">进 {totals.inCount} 笔</div>
+        </div>
+        <div className="bg-white rounded-lg p-3">
+          <div className="text-xs text-gray-500 mb-1">累计扣回</div>
+          <div className="text-lg font-semibold text-[var(--brand-red)]">{format(totals.outUsdt)} U</div>
+          <div className="text-[11px] text-gray-400 mt-1">出 {totals.outCount} 笔</div>
+        </div>
+        <div className="bg-white rounded-lg p-3">
+          <div className="text-xs text-gray-500 mb-1">奖励净额</div>
+          <div className="text-lg font-semibold text-gray-800">{format(totals.netUsdt)} U</div>
+          <div className="text-[11px] text-gray-400 mt-1">累计奖励减累计扣回</div>
+        </div>
+        <div className="bg-white rounded-lg p-3">
+          <div className="text-xs text-gray-500 mb-1">待抵扣欠款</div>
+          <div className={`text-lg font-semibold ${Number(totals.outstandingUsdt) > 0 ? "text-[var(--brand-red)]" : "text-gray-800"}`}>
+            {format(totals.outstandingUsdt)} U
+          </div>
+          <div className="text-[11px] text-gray-400 mt-1">后续奖励优先抵扣</div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg p-3">
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <div className="text-xs text-gray-500 mb-1">已抵扣欠款</div>
+            <div className="font-medium text-gray-800">{format(totals.offsetUsdt)} U</div>
+          </div>
+          <div>
+            <div className="text-xs text-gray-500 mb-1">抵扣笔数</div>
+            <div className="font-medium text-gray-800">{totals.offsetCount || 0} 笔</div>
+          </div>
+        </div>
+        <div className="text-[11px] text-gray-400 mt-2 leading-relaxed">
+          本页仅统计当前登录账号。删除账目或追溯调低奖励时，钱包余额不足的部分会记为待抵扣欠款，之后的新奖励先抵扣欠款，剩余才进入钱包。
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg p-3">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center">
+            <div className="w-1 h-5 bg-[var(--status-link)] rounded mr-2"></div>
+            <h3 className="text-sm font-medium">奖励明细统计</h3>
+          </div>
+          <div className="flex bg-gray-100 rounded-lg overflow-hidden">
+            <button
+              onClick={() => setPeriodMode("month")}
+              className={`px-3 py-1 text-xs ${periodMode === "month" ? "bg-white text-[var(--status-link)] shadow-sm" : "text-gray-500"}`}
+            >
+              按月
+            </button>
+            <button
+              onClick={() => setPeriodMode("week")}
+              className={`px-3 py-1 text-xs ${periodMode === "week" ? "bg-white text-[var(--status-link)] shadow-sm" : "text-gray-500"}`}
+            >
+              按周
+            </button>
+          </div>
+        </div>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs text-gray-500">
+              <th className="text-left py-1.5">周期</th>
+              <th className="text-right py-1.5">进</th>
+              <th className="text-right py-1.5">出</th>
+              <th className="text-right py-1.5">净额</th>
+              <th className="text-right py-1.5">笔数</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length > 0 ? rows.map((row: any) => (
+              <tr key={row.period} className="border-t border-gray-100">
+                <td className="py-2 text-gray-700">{formatPeriod(row.period)}</td>
+                <td className="py-2 text-right text-[var(--status-success)]">{format(row.inUsdt)}</td>
+                <td className="py-2 text-right text-[var(--brand-red)]">{format(row.outUsdt)}</td>
+                <td className="py-2 text-right text-gray-700">{format(row.netUsdt)}</td>
+                <td className="py-2 text-right text-gray-500">
+                  {row.inCount + row.outCount}
+                </td>
+              </tr>
+            )) : (
+              <tr className="border-t border-gray-100">
+                <td colSpan={5} className="py-4 text-center text-xs text-gray-400">暂无数据</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

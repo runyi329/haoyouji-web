@@ -4,15 +4,34 @@ const mocks = vi.hoisted(() => ({
   getDbConnection: vi.fn(),
   withGlobalWalletTransaction: vi.fn(),
   fundingAmountText: vi.fn((value: number) => value.toFixed(8)),
+  fundingUnits: vi.fn((value: unknown) => {
+    const text = String(value ?? "0").trim();
+    const negative = text.startsWith("-");
+    const [whole, fraction = ""] = (negative ? text.slice(1) : text).split(".");
+    const units = BigInt(whole || "0") * 10n ** 18n + BigInt((fraction || "").padEnd(18, "0").slice(0, 18));
+    return negative ? -units : units;
+  }),
+  fundingUnitsToText: vi.fn((units: bigint) => {
+    const negative = units < 0n;
+    const absolute = negative ? -units : units;
+    const whole = absolute / 10n ** 18n;
+    const fraction = (absolute % 10n ** 18n).toString().padStart(18, "0").slice(0, 8);
+    return `${negative ? "-" : ""}${whole}.${fraction}`;
+  }),
+  getGlobalWalletAvailableUnits: vi.fn(async () => 0n),
 }));
 
 vi.mock("./db", () => ({ getDbConnection: mocks.getDbConnection }));
 vi.mock("./wallet-funding-guard", () => ({
   withGlobalWalletTransaction: mocks.withGlobalWalletTransaction,
   fundingAmountText: mocks.fundingAmountText,
+  fundingUnits: mocks.fundingUnits,
+  fundingUnitsToText: mocks.fundingUnitsToText,
+  getGlobalWalletAvailableUnits: mocks.getGlobalWalletAvailableUnits,
 }));
 
 import {
+  clawbackLedgerRewardForRecord,
   createLedgerRewardCampaign,
   grantLedgerRewardForRecord,
   listCampaignLedgers,
@@ -30,6 +49,8 @@ const campaignRow = (overrides: Record<string, any> = {}) => ({
   percentage: null,
   designated_user_id: null,
   trigger_type: "income",
+  backfill_reward: 0,
+  reward_version: 1,
   status: "active",
   created_by: 870413,
   created_at: "2026-12-14 12:00:00",
@@ -84,7 +105,7 @@ describe("ledger reward campaigns", () => {
     expect(campaign.id).toBe(9);
     expect(campaign.fixedAmountUsdt).toBe(1);
     const insert = conn.execute.mock.calls.find(([sql]) => /INSERT INTO ledger_reward_campaigns/.test(sql));
-    expect(insert?.[1]).toEqual([37, "记账奖励", "fixed", "recorder", 1, null, null, "income", 870413]);
+    expect(insert?.[1]).toEqual([37, "记账奖励", "fixed", "recorder", 1, null, null, "income", 0, 870413]);
   });
 
   it("同一账本已有进行中活动时返回冲突，不重复创建", async () => {
@@ -135,8 +156,10 @@ describe("ledger reward campaigns", () => {
     mocks.getDbConnection.mockResolvedValue(conn);
     const txExecute = vi.fn(async (sql: string, params: any[] = []) => {
       if (/SELECT id FROM ledger_reward_grants/.test(sql)) return [[]];
+      if (/FROM ledger_reward_adjustments/.test(sql)) return [[]];
       if (/INSERT INTO ledger_reward_grants/.test(sql)) return [{ insertId: 1 }];
       if (/INSERT INTO af_manual_balances/.test(sql)) return [{ insertId: 2 }];
+      if (/UPDATE ledger_reward_grants/.test(sql)) return [{ affectedRows: 1 }];
       throw new Error(`Unexpected tx SQL: ${sql} ${JSON.stringify(params)}`);
     });
     mocks.withGlobalWalletTransaction.mockImplementation(async (_userId: number, work: any) => work({ execute: txExecute }));
@@ -158,7 +181,7 @@ describe("ledger reward campaigns", () => {
     });
     expect(mocks.withGlobalWalletTransaction).toHaveBeenCalledWith(870413, expect.any(Function));
     const grantInsert = txExecute.mock.calls.find(([sql]) => /INSERT INTO ledger_reward_grants/.test(sql));
-    expect(grantInsert?.[1]?.slice(0, 6)).toEqual([9, 37, 100, 870413, 870413, "1.00000000"]);
+    expect(grantInsert?.[1]?.slice(0, 7)).toEqual([9, 37, 100, 870413, 870413, "1.00000000", "1.00000000"]);
     const walletInsert = txExecute.mock.calls.find(([sql]) => /INSERT INTO af_manual_balances/.test(sql));
     expect(walletInsert?.[1]).toEqual([37, 870413, "1.00000000", "[活动奖励] 记账奖励 · 账本#37 · 账目#100"]);
   });
@@ -172,6 +195,7 @@ describe("ledger reward campaigns", () => {
     mocks.getDbConnection.mockResolvedValue(conn);
     const txExecute = vi.fn(async (sql: string) => {
       if (/SELECT id FROM ledger_reward_grants/.test(sql)) return [[]];
+      if (/FROM ledger_reward_adjustments/.test(sql)) return [[]];
       return [{ insertId: 1 }];
     });
     mocks.withGlobalWalletTransaction.mockImplementation(async (_userId: number, work: any) => work({ execute: txExecute }));
@@ -208,6 +232,7 @@ describe("ledger reward campaigns", () => {
     mocks.getDbConnection.mockResolvedValue(conn);
     const txExecute = vi.fn(async (sql: string) => {
       if (/SELECT id FROM ledger_reward_grants/.test(sql)) return [[{ id: 1 }]];
+      if (/FROM ledger_reward_adjustments/.test(sql)) return [[]];
       return [{ insertId: 1 }];
     });
     mocks.withGlobalWalletTransaction.mockImplementation(async (_userId: number, work: any) => work({ execute: txExecute }));
@@ -228,7 +253,11 @@ describe("ledger reward campaigns", () => {
     const conn = campaignConn(campaignRow({ recipient_kind: "random" }));
     mocks.getDbConnection.mockResolvedValue(conn);
     mocks.withGlobalWalletTransaction.mockImplementation(async (_userId: number, work: any) => work({
-      execute: vi.fn(async (sql: string) => /SELECT id FROM ledger_reward_grants/.test(sql) ? [[]] : [{ insertId: 1 }]),
+      execute: vi.fn(async (sql: string) => {
+        if (/SELECT id FROM ledger_reward_grants/.test(sql)) return [[]];
+        if (/FROM ledger_reward_adjustments/.test(sql)) return [[]];
+        return [{ insertId: 1 }];
+      }),
     }));
 
     const result = await grantLedgerRewardForRecord({
@@ -290,5 +319,111 @@ describe("ledger reward campaigns", () => {
       recipientUserName: "胡大叔",
       rewardUsdt: 1,
     });
+  });
+
+  it("关闭补登记奖励时，历史日期账目不发奖；开启后才发奖", async () => {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
+    const yesterday = new Date(`${today}T00:00:00+08:00`);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const oldDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(yesterday);
+
+    const closedConn = campaignConn(campaignRow({ backfill_reward: 0 }));
+    mocks.getDbConnection.mockResolvedValue(closedConn);
+    const closed = await grantLedgerRewardForRecord({
+      ledgerId: 37, recordId: 105, sourceUserId: 870413,
+      recordType: "income", recordAmount: 500, recordDate: oldDate,
+    });
+    expect(closed).toEqual({ reward: null, error: null });
+    expect(mocks.withGlobalWalletTransaction).not.toHaveBeenCalled();
+
+    const openConn = campaignConn(campaignRow({ backfill_reward: 1 }));
+    mocks.getDbConnection.mockResolvedValue(openConn);
+    mocks.withGlobalWalletTransaction.mockImplementation(async (_userId: number, work: any) => work({
+      execute: vi.fn(async (sql: string) => {
+        if (/SELECT id FROM ledger_reward_grants/.test(sql)) return [[]];
+        if (/FROM ledger_reward_adjustments/.test(sql)) return [[]];
+        if (/UPDATE ledger_reward_grants/.test(sql)) return [{ affectedRows: 1 }];
+        return [{ insertId: 1 }];
+      }),
+    }));
+    const opened = await grantLedgerRewardForRecord({
+      ledgerId: 37, recordId: 106, sourceUserId: 870413,
+      recordType: "income", recordAmount: 500, recordDate: oldDate,
+    });
+    expect(opened.reward?.rewardUsdt).toBe(1);
+  });
+
+  it("删除账目扣回奖励时，余额不足只扣现有余额并登记待抵扣欠款", async () => {
+    const conn = {
+      execute: vi.fn(async (sql: string) => {
+        if (/FROM ledger_reward_grants[\s\S]*WHERE ledger_id = \?/.test(sql)) {
+          return [[{
+            id: 1, campaign_id: 9, recipient_user_id: 870413,
+            adjusted_reward_usdt: "1.00000000", clawed_back_usdt: "0.00000000", status: "active",
+          }]];
+        }
+        throw new Error(`Unexpected SQL: ${sql}`);
+      }),
+    };
+    mocks.getDbConnection.mockResolvedValue(conn);
+    mocks.getGlobalWalletAvailableUnits.mockResolvedValue(500000000000000000n);
+    const txExecute = vi.fn(async (sql: string) => {
+      if (/SELECT id, campaign_id, ledger_id, record_id, recipient_user_id/.test(sql)) {
+        return [[{
+          id: 1, campaign_id: 9, ledger_id: 37, record_id: 100, recipient_user_id: 870413,
+          adjusted_reward_usdt: "1.00000000", clawed_back_usdt: "0.00000000", status: "active",
+        }]];
+      }
+      if (/INSERT INTO af_manual_balances/.test(sql)) return [{ insertId: 2 }];
+      if (/INSERT INTO ledger_reward_adjustments/.test(sql)) return [{ insertId: 3 }];
+      if (/UPDATE ledger_reward_grants/.test(sql)) return [{ affectedRows: 1 }];
+      throw new Error(`Unexpected tx SQL: ${sql}`);
+    });
+    mocks.withGlobalWalletTransaction.mockImplementation(async (_userId: number, work: any) => work({ execute: txExecute }));
+
+    const result = await clawbackLedgerRewardForRecord({
+      ledgerId: 37, recordId: 100, reason: "删除账目", createdBy: 870413,
+    });
+
+    expect(result).toMatchObject({
+      totalUsdt: 1, walletUsdt: 0.5, outstandingUsdt: 0.5, grantCount: 1,
+    });
+    const walletInsert = txExecute.mock.calls.find(([sql]) => /INSERT INTO af_manual_balances/.test(sql));
+    expect(walletInsert?.[1]).toEqual([37, 870413, "-0.50000000", expect.stringContaining("扣回")]);
+    const adjustmentInsert = txExecute.mock.calls.find(([sql]) => /INSERT INTO ledger_reward_adjustments/.test(sql));
+    expect(adjustmentInsert?.[1]?.slice(0, 8)).toEqual([9, 1, 37, 100, 870413, "1.00000000", "-0.50000000", "0.50000000"]);
+  });
+
+  it("新奖励先抵扣旧欠款，剩余部分才进入钱包", async () => {
+    const conn = campaignConn();
+    mocks.getDbConnection.mockResolvedValue(conn);
+    const txExecute = vi.fn(async (sql: string) => {
+      if (/SELECT id FROM ledger_reward_grants/.test(sql)) return [[]];
+      if (/FROM ledger_reward_adjustments/.test(sql)) {
+        return [[{ id: 77, outstanding_usdt: "0.40000000" }]];
+      }
+      if (/INSERT INTO ledger_reward_grants/.test(sql)) return [{ insertId: 1 }];
+      if (/UPDATE ledger_reward_grants/.test(sql)) return [{ affectedRows: 1 }];
+      if (/INSERT INTO ledger_reward_adjustments/.test(sql)) return [{ insertId: 2 }];
+      if (/UPDATE ledger_reward_adjustments/.test(sql)) return [{ affectedRows: 1 }];
+      if (/INSERT INTO af_manual_balances/.test(sql)) return [{ insertId: 3 }];
+      throw new Error(`Unexpected tx SQL: ${sql}`);
+    });
+    mocks.withGlobalWalletTransaction.mockImplementation(async (_userId: number, work: any) => work({ execute: txExecute }));
+
+    const result = await grantLedgerRewardForRecord({
+      ledgerId: 37, recordId: 107, sourceUserId: 870413,
+      recordType: "income", recordAmount: 500, recordDate: new Date(),
+    });
+
+    expect(result.reward).toMatchObject({ rewardUsdt: 1, walletCreditUsdt: 0.6, offsetUsdt: 0.4 });
+    const walletInsert = txExecute.mock.calls.find(([sql]) => /INSERT INTO af_manual_balances/.test(sql));
+    expect(walletInsert?.[1]?.[2]).toBe("0.60000000");
+    const offsetInsert = txExecute.mock.calls.find(([sql]) => /INSERT INTO ledger_reward_adjustments/.test(sql));
+    expect(offsetInsert?.[1]?.slice(0, 6)).toEqual([9, 1, 37, 107, 870413, "0.40000000"]);
   });
 });

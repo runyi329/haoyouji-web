@@ -9,6 +9,7 @@ import {
   History,
   Play,
   Search,
+  Settings2,
   Sparkles,
   Users,
   Wallet,
@@ -33,8 +34,13 @@ interface CampaignSummary {
   percentage: number | null;
   designatedUserId: number | null;
   triggerType: TriggerType;
+  backfillReward: boolean;
+  rewardVersion: number;
   status: CampaignStatus;
   totalRewardedUsdt: number;
+  totalClawedBackUsdt: number;
+  outstandingDebtUsdt: number;
+  netRewardedUsdt: number;
   grantCount: number;
   lastRewardAt: string | null;
 }
@@ -66,6 +72,12 @@ interface RewardGrant {
   sourceUserName: string;
   recipientUserName: string;
   rewardUsdt: number;
+  adjustedRewardUsdt: number;
+  walletCreditUsdt: number;
+  offsetUsdt: number;
+  clawedBackUsdt: number;
+  status: string;
+  rewardVersion: number;
   note: string;
   createdAt: string;
 }
@@ -98,7 +110,8 @@ function rewardRuleText(campaign: CampaignSummary): string {
         ? "发给指定成员"
         : "随机发给一名账本成员";
   const trigger = campaign.triggerType === "income" ? "仅收入账目" : "所有新账目";
-  return `${base}，${recipient}，${trigger}`;
+  const backfill = campaign.backfillReward ? "补登记历史账目也有奖励" : "仅登记当天账目有奖励";
+  return `${base}，${recipient}，${trigger}，${backfill}`;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -143,6 +156,13 @@ export default function LedgerCampaigns() {
   const [percentage, setPercentage] = useState("10");
   const [designatedUserId, setDesignatedUserId] = useState<number | null>(null);
   const [triggerType, setTriggerType] = useState<TriggerType>("income");
+  const [backfillReward, setBackfillReward] = useState(false);
+  const [adjustCampaign, setAdjustCampaign] = useState<{ campaign: CampaignSummary; ledger: CampaignLedger } | null>(null);
+  const [adjustKind, setAdjustKind] = useState<RewardKind>("fixed");
+  const [adjustFixed, setAdjustFixed] = useState("1");
+  const [adjustPercentage, setAdjustPercentage] = useState("10");
+  const [adjustBackfill, setAdjustBackfill] = useState(false);
+  const [applyToPast, setApplyToPast] = useState(false);
 
   const ledgerQuery = trpc.ledgerCampaign.listLedgers.useQuery(
     { query: query.trim() || undefined },
@@ -200,6 +220,23 @@ export default function LedgerCampaigns() {
     onError: (error) => toast.error(error.message),
   });
 
+  const updateMutation = trpc.ledgerCampaign.update.useMutation({
+    onSuccess: (result: any) => {
+      const adjusted = Number(result?.appliedToPast || 0);
+      toast.success(
+        adjusted > 0
+          ? `奖励设置已更新，已追溯调整 ${adjusted} 笔历史奖励`
+          : "奖励设置已更新，之后的新账目按新规则计算",
+      );
+      if (Array.isArray(result?.errors) && result.errors.length > 0) {
+        toast.error(result.errors.slice(0, 2).join("；"));
+      }
+      setAdjustCampaign(null);
+      invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
   const summaryText = useMemo(() => {
     const base =
       rewardKind === "fixed"
@@ -207,8 +244,9 @@ export default function LedgerCampaigns() {
         : `每笔奖励账目金额的 ${percentage || "0"}%`;
     const recipient =
       recipientKind === "recorder" ? "记账人" : recipientKind === "designated" ? "指定成员" : "随机一名成员";
-    return `${base}，发给${recipient}；${triggerType === "income" ? "仅收入账目" : "所有新账目"}触发。奖励实时进入全局钱包。`;
-  }, [rewardKind, fixedAmount, percentage, recipientKind, triggerType]);
+    const backfill = backfillReward ? "补登记历史日期也发奖励" : "仅登记当天有奖励，补登记旧日期不发";
+    return `${base}，发给${recipient}；${triggerType === "income" ? "仅收入账目" : "所有新账目"}触发；${backfill}。奖励实时进入全局钱包。`;
+  }, [rewardKind, fixedAmount, percentage, recipientKind, triggerType, backfillReward]);
 
   const openCreate = (ledger: CampaignLedger) => {
     setCreateLedger(ledger);
@@ -219,6 +257,7 @@ export default function LedgerCampaigns() {
     setPercentage("10");
     setDesignatedUserId(null);
     setTriggerType("income");
+    setBackfillReward(false);
   };
 
   const submitCreate = () => {
@@ -240,6 +279,35 @@ export default function LedgerCampaigns() {
       percentage: rewardKind === "percentage" ? pct : null,
       designatedUserId: recipientKind === "designated" ? designatedUserId : null,
       triggerType,
+      backfillReward,
+    });
+  };
+
+  const openAdjust = (campaign: CampaignSummary, ledger: CampaignLedger) => {
+    setAdjustCampaign({ campaign, ledger });
+    setAdjustKind(campaign.rewardKind);
+    setAdjustFixed(campaign.fixedAmountUsdt ? String(campaign.fixedAmountUsdt) : "1");
+    setAdjustPercentage(campaign.percentage ? String(campaign.percentage) : "10");
+    setAdjustBackfill(campaign.backfillReward);
+    setApplyToPast(false);
+  };
+
+  const submitAdjust = () => {
+    if (!adjustCampaign) return;
+    const fixed = Number(adjustFixed);
+    const pct = Number(adjustPercentage);
+    if (adjustKind === "fixed" && (!Number.isFinite(fixed) || fixed <= 0)) return toast.error("固定奖励必须大于0 U");
+    if (adjustKind === "percentage" && (!Number.isFinite(pct) || pct <= 0 || pct > 100)) {
+      return toast.error("百分比必须在0到100之间");
+    }
+    if (applyToPast && !window.confirm("同时调整历史奖励会逐笔补发或扣回。余额不足的部分会记为待抵扣欠款，确定继续吗？")) return;
+    updateMutation.mutate({
+      campaignId: adjustCampaign.campaign.id,
+      rewardKind: adjustKind,
+      fixedAmountUsdt: adjustKind === "fixed" ? fixed : null,
+      percentage: adjustKind === "percentage" ? pct : null,
+      backfillReward: adjustBackfill,
+      applyToPast,
     });
   };
 
@@ -310,13 +378,24 @@ export default function LedgerCampaigns() {
           </div>
         </div>
 
+        <div className="grid grid-cols-2 gap-2">
+          <div className="bg-white rounded-2xl p-3 shadow-sm">
+            <p className="text-[10px] text-gray-400">累计扣回</p>
+            <p className="text-lg font-bold text-[#D32F2F] mt-1">{formatU(overview?.totalClawedBackUsdt)} U</p>
+          </div>
+          <div className="bg-white rounded-2xl p-3 shadow-sm">
+            <p className="text-[10px] text-gray-400">待抵扣欠款</p>
+            <p className="text-lg font-bold text-[#9B7A3A] mt-1">{formatU(overview?.outstandingDebtUsdt)} U</p>
+          </div>
+        </div>
+
         <div className="bg-gradient-to-r from-[#FFF8E8] to-[#FFFDF7] border border-[#F0D9A8] rounded-2xl p-4">
           <div className="flex items-start gap-2.5">
             <Sparkles className="w-4 h-4 text-[#D4A017] mt-0.5 flex-shrink-0" />
             <div className="text-xs text-[#7A5B20] leading-relaxed">
               <p className="font-semibold text-[#5C4312] mb-1">活动规则</p>
               <p>每个账本同一时间只能有一个进行中的活动。新账目保存后立即计算奖励并写入收款人的全局钱包可用余额；待审批账目在全部审批通过后发放。</p>
-              <p className="mt-1">同一账目只奖励一次；覆盖旧账目、暂停或结束活动不会触发新奖励。</p>
+              <p className="mt-1">同一账目只奖励一次；编辑账目不会再次发奖。删除账目或编辑时覆盖旧账目会扣回原奖励；钱包余额不足时只扣现有余额，剩余记待抵扣欠款，后续奖励优先抵扣。</p>
             </div>
           </div>
         </div>
@@ -386,7 +465,16 @@ export default function LedgerCampaigns() {
                         </div>
                         <p className="text-sm font-medium text-[#5C4312] mt-1.5 truncate">{campaign.name}</p>
                         <p className="text-[11px] text-[#7A5B20] mt-0.5 leading-relaxed">{rewardRuleText(campaign)}</p>
-                        <div className="flex items-center gap-2 mt-3">
+                        {(Number(campaign.totalClawedBackUsdt) > 0 || Number(campaign.outstandingDebtUsdt) > 0) && (
+                          <p className="text-[10px] text-gray-500 mt-1">
+                            已扣回 {formatU(campaign.totalClawedBackUsdt)} U
+                            {Number(campaign.outstandingDebtUsdt) > 0
+                              ? ` · 待抵扣 ${formatU(campaign.outstandingDebtUsdt)} U`
+                              : ""}
+                            {" · "}净奖励 {formatU(campaign.netRewardedUsdt)} U
+                          </p>
+                        )}
+                        <div className="grid grid-cols-2 gap-2 mt-3">
                           {campaignActive ? (
                             <button
                               className="flex-1 h-8 rounded-lg bg-white/80 text-[#7A5B20] text-xs font-medium flex items-center justify-center gap-1"
@@ -409,6 +497,12 @@ export default function LedgerCampaigns() {
                             onClick={() => setGrantsCampaign({ campaign, ledger })}
                           >
                             <History className="w-3.5 h-3.5" />奖励记录
+                          </button>
+                          <button
+                            className="flex-1 h-8 rounded-lg bg-white/80 text-[#7A5B20] text-xs font-medium flex items-center justify-center gap-1"
+                            onClick={() => openAdjust(campaign, ledger)}
+                          >
+                            <Settings2 className="w-3.5 h-3.5" />调整
                           </button>
                           <button
                             className="flex-1 h-8 rounded-lg bg-[#D4A017] text-white text-xs font-medium flex items-center justify-center gap-1"
@@ -541,6 +635,24 @@ export default function LedgerCampaigns() {
               </div>
             </div>
 
+            <button
+              type="button"
+              onClick={() => setBackfillReward((value) => !value)}
+              className={`w-full rounded-xl border p-3 text-left ${backfillReward ? "border-[#D4A017] bg-[#FFF8E8]" : "border-gray-200 bg-white"}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-gray-700">补登记账目也发奖励</p>
+                  <p className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                    关闭时只有登记日期为今天的账目有奖励，补登记旧日期不发；未来日期始终不发。
+                  </p>
+                </div>
+                <span className={`mt-0.5 w-9 h-5 rounded-full p-0.5 flex-shrink-0 transition-colors ${backfillReward ? "bg-[#D4A017]" : "bg-gray-300"}`}>
+                  <span className={`block w-4 h-4 rounded-full bg-white transition-transform ${backfillReward ? "translate-x-4" : ""}`} />
+                </span>
+              </div>
+            </button>
+
             <div className="rounded-xl bg-[#FAF7F4] p-3 text-[11px] text-gray-500 leading-relaxed">
               {summaryText}
               {recipientKind === "random" && <p className="mt-1 text-[#D4A017]">随机发放包含记账人本人；每次只随机选一名真实成员。</p>}
@@ -552,6 +664,93 @@ export default function LedgerCampaigns() {
               disabled={createMutation.isPending}
             >
               {createMutation.isPending ? "创建中..." : "创建活动"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 调整奖励 */}
+      <Dialog open={!!adjustCampaign} onOpenChange={(open) => { if (!open) setAdjustCampaign(null); }}>
+        <DialogContent className="max-w-md max-h-[92vh] overflow-y-auto p-0 gap-0">
+          <DialogHeader className="px-4 pt-4 pb-3 border-b border-gray-100">
+            <DialogTitle className="text-base">调整「{adjustCampaign?.campaign.name}」</DialogTitle>
+          </DialogHeader>
+          <div className="px-4 py-4 space-y-4">
+            <div className="rounded-xl bg-[#FAF7F4] p-3 text-[11px] text-gray-500 leading-relaxed">
+              <p>已发 {formatU(adjustCampaign?.campaign.totalRewardedUsdt)} U · 已扣回 {formatU(adjustCampaign?.campaign.totalClawedBackUsdt)} U</p>
+              <p className="mt-1">待抵扣欠款 {formatU(adjustCampaign?.campaign.outstandingDebtUsdt)} U · 净奖励 {formatU(adjustCampaign?.campaign.netRewardedUsdt)} U</p>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-gray-600 mb-1.5 block">奖励方式</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  className={`h-10 rounded-xl text-xs font-medium border ${adjustKind === "fixed" ? "border-[#D32F2F] bg-[#FFF5F5] text-[#D32F2F]" : "border-gray-200 text-gray-500"}`}
+                  onClick={() => setAdjustKind("fixed")}
+                >
+                  固定 U
+                </button>
+                <button
+                  className={`h-10 rounded-xl text-xs font-medium border ${adjustKind === "percentage" ? "border-[#D32F2F] bg-[#FFF5F5] text-[#D32F2F]" : "border-gray-200 text-gray-500"}`}
+                  onClick={() => setAdjustKind("percentage")}
+                >
+                  收入金额百分比
+                </button>
+              </div>
+            </div>
+
+            {adjustKind === "fixed" ? (
+              <div>
+                <label className="text-xs font-medium text-gray-600 mb-1.5 block">每笔固定奖励（U）</label>
+                <Input type="number" min="0" step="0.00000001" value={adjustFixed} onChange={(event) => setAdjustFixed(event.target.value)} />
+              </div>
+            ) : (
+              <div>
+                <label className="text-xs font-medium text-gray-600 mb-1.5 block">奖励比例（账目金额的 %）</label>
+                <Input type="number" min="0" max="100" step="0.0001" value={adjustPercentage} onChange={(event) => setAdjustPercentage(event.target.value)} />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAdjustBackfill((value) => !value)}
+              className={`w-full rounded-xl border p-3 text-left ${adjustBackfill ? "border-[#D4A017] bg-[#FFF8E8]" : "border-gray-200 bg-white"}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-gray-700">补登记账目也发奖励</p>
+                  <p className="text-[10px] text-gray-400 mt-1">关闭时只有登记当天的账目有奖励。</p>
+                </div>
+                <span className={`mt-0.5 w-9 h-5 rounded-full p-0.5 flex-shrink-0 transition-colors ${adjustBackfill ? "bg-[#D4A017]" : "bg-gray-300"}`}>
+                  <span className={`block w-4 h-4 rounded-full bg-white transition-transform ${adjustBackfill ? "translate-x-4" : ""}`} />
+                </span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setApplyToPast((value) => !value)}
+              className={`w-full rounded-xl border p-3 text-left ${applyToPast ? "border-[#D32F2F] bg-[#FFF5F5]" : "border-gray-200 bg-white"}`}
+            >
+              <div className="flex items-start gap-2.5">
+                <span className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${applyToPast ? "bg-[#D32F2F] border-[#D32F2F]" : "border-gray-300"}`}>
+                  {applyToPast && <Check className="w-3 h-3 text-white" />}
+                </span>
+                <div>
+                  <p className="text-xs font-medium text-gray-700">同时调整历史奖励</p>
+                  <p className="text-[10px] text-gray-400 mt-1 leading-relaxed">
+                    勾选后按原账目金额重算历史奖励：调高会补发，调低会扣回；钱包余额不足的部分记为待抵扣欠款。不勾选则只影响之后的新账目。
+                  </p>
+                </div>
+              </div>
+            </button>
+
+            <Button
+              className="w-full h-11 rounded-xl bg-[#D32F2F] hover:bg-[#B71C1C]"
+              onClick={submitAdjust}
+              disabled={updateMutation.isPending}
+            >
+              {updateMutation.isPending ? "保存中..." : "保存奖励设置"}
             </Button>
           </div>
         </DialogContent>
@@ -590,9 +789,18 @@ export default function LedgerCampaigns() {
                       {campaign.status !== "ended" && (
                         <button className="text-[11px] text-gray-400" onClick={() => changeStatus(campaign, "ended")}>结束</button>
                       )}
+                      {campaign.status !== "ended" && (
+                        <button className="text-[11px] text-[#7A5B20]" onClick={() => openAdjust(campaign, detailLedger!)}>调整</button>
+                      )}
                       <button className="text-[11px] text-[#D4A017]" onClick={() => setGrantsCampaign({ campaign, ledger: detailLedger! })}>明细</button>
                     </div>
                   </div>
+                  {(Number(campaign.totalClawedBackUsdt) > 0 || Number(campaign.outstandingDebtUsdt) > 0) && (
+                    <p className="text-[10px] text-gray-400 mt-1">
+                      已扣回 {formatU(campaign.totalClawedBackUsdt)} U
+                      {Number(campaign.outstandingDebtUsdt) > 0 ? ` · 待抵扣 ${formatU(campaign.outstandingDebtUsdt)} U` : ""}
+                    </p>
+                  )}
                 </div>
               ))
             )}
@@ -623,9 +831,18 @@ export default function LedgerCampaigns() {
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-[#222222]">账目 #{grant.recordId} · 记账人 {grant.sourceUserName}</p>
                       <p className="text-[10px] text-gray-400 mt-0.5">发给 {grant.recipientUserName}</p>
+                      <p className="text-[10px] text-gray-500 mt-0.5">
+                        应得 {formatU(grant.adjustedRewardUsdt)} U · 入钱包 {formatU(grant.walletCreditUsdt)} U
+                        {Number(grant.offsetUsdt) > 0 ? ` · 抵扣 ${formatU(grant.offsetUsdt)} U` : ""}
+                      </p>
+                      {Number(grant.clawedBackUsdt) > 0 && (
+                        <p className="text-[10px] text-[var(--brand-red)] mt-0.5">
+                          已扣回 {formatU(grant.clawedBackUsdt)} U{grant.status === "reversed" ? " · 已全部扣回" : " · 部分扣回"}
+                        </p>
+                      )}
                       <p className="text-[10px] text-gray-300 mt-0.5">{formatDateTime(grant.createdAt)}</p>
                     </div>
-                    <span className="text-sm font-semibold text-[#D4A017] flex-shrink-0">+{formatU(grant.rewardUsdt)} U</span>
+                    <span className="text-sm font-semibold text-[#D4A017] flex-shrink-0">+{formatU(grant.walletCreditUsdt)} U</span>
                   </div>
                 ))}
               </div>

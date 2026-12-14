@@ -1,6 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import { getDbConnection } from "./db";
-import { fundingAmountText, withGlobalWalletTransaction } from "./wallet-funding-guard";
+import {
+  fundingAmountText,
+  fundingUnits,
+  fundingUnitsToText,
+  getGlobalWalletAvailableUnits,
+  withGlobalWalletTransaction,
+} from "./wallet-funding-guard";
 
 /**
  * 全局账本奖励活动。
@@ -29,6 +35,8 @@ export interface CampaignRow {
   percentage: number | null;
   designatedUserId: number | null;
   triggerType: TriggerType;
+  backfillReward: boolean;
+  rewardVersion: number;
   status: CampaignStatus;
   createdBy: number;
   createdAt: string;
@@ -41,6 +49,8 @@ export interface CampaignRewardResult {
   recipientUserId: number;
   recipientName: string | null;
   rewardUsdt: number;
+  walletCreditUsdt: number;
+  offsetUsdt: number;
   ledgerId: number;
   recordId: number;
 }
@@ -54,8 +64,13 @@ export interface CampaignSummary {
   percentage: number | null;
   designatedUserId: number | null;
   triggerType: TriggerType;
+  backfillReward: boolean;
+  rewardVersion: number;
   status: CampaignStatus;
   totalRewardedUsdt: number;
+  totalClawedBackUsdt: number;
+  outstandingDebtUsdt: number;
+  netRewardedUsdt: number;
   grantCount: number;
   lastRewardAt: string | null;
 }
@@ -104,6 +119,8 @@ function mapCampaign(row: any): CampaignRow {
     percentage: toNullableNumber(row.percentage),
     designatedUserId: toNullableNumber(row.designated_user_id),
     triggerType: row.trigger_type === "all" ? "all" : "income",
+    backfillReward: Number(row.backfill_reward) === 1,
+    rewardVersion: Math.max(1, Number(row.reward_version || 1)),
     status: row.status === "paused" ? "paused" : row.status === "ended" ? "ended" : "active",
     createdBy: Number(row.created_by),
     createdAt: String(row.created_at || ""),
@@ -122,8 +139,16 @@ function mapSummary(row: any): CampaignSummary {
     percentage: campaign.percentage,
     designatedUserId: campaign.designatedUserId,
     triggerType: campaign.triggerType,
+    backfillReward: campaign.backfillReward,
+    rewardVersion: campaign.rewardVersion,
     status: campaign.status,
     totalRewardedUsdt: toNumber(row.total_rewarded_usdt, 0),
+    totalClawedBackUsdt: toNumber(row.total_clawed_back_usdt, 0),
+    outstandingDebtUsdt: toNumber(row.outstanding_debt_usdt, 0),
+    netRewardedUsdt:
+      toNumber(row.total_rewarded_usdt, 0) +
+      toNumber(row.total_adjustment_in_usdt, 0) -
+      toNumber(row.total_adjustment_out_usdt, 0),
     grantCount: Number(row.grant_count || 0),
     lastRewardAt: row.last_reward_at ? String(row.last_reward_at) : null,
   };
@@ -132,6 +157,16 @@ function mapSummary(row: any): CampaignSummary {
 export function assertCampaignSuperAdmin(role: string | null | undefined): void {
   if (role !== "super_admin") {
     throw new TRPCError({ code: "FORBIDDEN", message: "仅超级管理员可以管理账本活动" });
+  }
+}
+
+async function ensureColumn(conn: any, table: string, column: string, definition: string): Promise<void> {
+  // SHOW COLUMNS 不支持预处理占位符；表名/列名全部来自本文件硬编码常量。
+  const safeTable = table.replace(/[^a-zA-Z0-9_]/g, "");
+  const safeColumn = column.replace(/'/g, "''");
+  const result = await conn.execute(`SHOW COLUMNS FROM ${safeTable} LIKE '${safeColumn}'`);
+  if (rowsOf(result).length === 0) {
+    await conn.execute(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
   }
 }
 
@@ -150,6 +185,8 @@ export async function ensureLedgerRewardCampaignTables(): Promise<void> {
       percentage DECIMAL(9,6) NULL,
       designated_user_id INT NULL,
       trigger_type ENUM('income','all') NOT NULL DEFAULT 'income',
+      backfill_reward TINYINT(1) NOT NULL DEFAULT 0,
+      reward_version INT NOT NULL DEFAULT 1,
       status ENUM('active','paused','ended') NOT NULL DEFAULT 'active',
       active_guard TINYINT NULL,
       created_by INT NOT NULL,
@@ -171,6 +208,13 @@ export async function ensureLedgerRewardCampaignTables(): Promise<void> {
       source_user_id INT NOT NULL,
       recipient_user_id INT NOT NULL,
       reward_usdt DECIMAL(36,18) NOT NULL,
+      adjusted_reward_usdt DECIMAL(36,18) NOT NULL DEFAULT 0,
+      wallet_credit_usdt DECIMAL(36,18) NOT NULL DEFAULT 0,
+      offset_usdt DECIMAL(36,18) NOT NULL DEFAULT 0,
+      clawed_back_usdt DECIMAL(36,18) NOT NULL DEFAULT 0,
+      record_amount_usdt DECIMAL(36,18) NOT NULL DEFAULT 0,
+      reward_version INT NOT NULL DEFAULT 1,
+      status ENUM('active','partial','reversed') NOT NULL DEFAULT 'active',
       reward_kind ENUM('fixed','percentage') NOT NULL,
       recipient_kind ENUM('recorder','designated','random') NOT NULL,
       note VARCHAR(255) NOT NULL,
@@ -182,6 +226,67 @@ export async function ensureLedgerRewardCampaignTables(): Promise<void> {
       KEY idx_ledger_reward_grant_ledger_created (ledger_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
+
+  await ensureColumn(conn, "ledger_reward_campaigns", "backfill_reward", "backfill_reward TINYINT(1) NOT NULL DEFAULT 0 AFTER trigger_type");
+  await ensureColumn(conn, "ledger_reward_campaigns", "reward_version", "reward_version INT NOT NULL DEFAULT 1 AFTER backfill_reward");
+  await ensureColumn(conn, "ledger_reward_grants", "adjusted_reward_usdt", "adjusted_reward_usdt DECIMAL(36,18) NOT NULL DEFAULT 0 AFTER reward_usdt");
+  await ensureColumn(conn, "ledger_reward_grants", "wallet_credit_usdt", "wallet_credit_usdt DECIMAL(36,18) NOT NULL DEFAULT 0 AFTER adjusted_reward_usdt");
+  await ensureColumn(conn, "ledger_reward_grants", "offset_usdt", "offset_usdt DECIMAL(36,18) NOT NULL DEFAULT 0 AFTER wallet_credit_usdt");
+  await ensureColumn(conn, "ledger_reward_grants", "clawed_back_usdt", "clawed_back_usdt DECIMAL(36,18) NOT NULL DEFAULT 0 AFTER offset_usdt");
+  await ensureColumn(conn, "ledger_reward_grants", "record_amount_usdt", "record_amount_usdt DECIMAL(36,18) NOT NULL DEFAULT 0 AFTER clawed_back_usdt");
+  await ensureColumn(conn, "ledger_reward_grants", "reward_version", "reward_version INT NOT NULL DEFAULT 1 AFTER record_amount_usdt");
+  await ensureColumn(conn, "ledger_reward_grants", "status", "status ENUM('active','partial','reversed') NOT NULL DEFAULT 'active' AFTER reward_version");
+
+  await conn.execute(`
+    CREATE TABLE IF NOT EXISTS ledger_reward_adjustments (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      campaign_id BIGINT UNSIGNED NOT NULL,
+      grant_id BIGINT UNSIGNED NOT NULL,
+      ledger_id INT NOT NULL,
+      record_id INT NOT NULL,
+      recipient_user_id INT NOT NULL,
+      direction ENUM('in','out') NOT NULL,
+      kind ENUM('clawback','offset','retro_increase','retro_decrease','restore') NOT NULL,
+      amount_usdt DECIMAL(36,18) NOT NULL,
+      wallet_amount_usdt DECIMAL(36,18) NOT NULL DEFAULT 0,
+      outstanding_usdt DECIMAL(36,18) NOT NULL DEFAULT 0,
+      related_adjustment_id BIGINT UNSIGNED NULL,
+      note VARCHAR(255) NOT NULL,
+      created_by INT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_ledger_reward_adjustment_recipient (recipient_user_id, direction, outstanding_usdt),
+      KEY idx_ledger_reward_adjustment_ledger_created (ledger_id, created_at),
+      KEY idx_ledger_reward_adjustment_campaign_created (campaign_id, created_at),
+      KEY idx_ledger_reward_adjustment_grant_created (grant_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await conn.execute(`
+    UPDATE ledger_reward_grants
+    SET adjusted_reward_usdt = reward_usdt,
+        wallet_credit_usdt = reward_usdt
+    WHERE reward_usdt > 0
+      AND adjusted_reward_usdt = 0
+      AND offset_usdt = 0
+      AND clawed_back_usdt = 0
+      AND NOT EXISTS (
+        SELECT 1 FROM ledger_reward_adjustments a
+        WHERE a.grant_id = ledger_reward_grants.id
+      )
+  `);
+
+  // 旧版本奖励没有记录账目金额；历史百分比调额需要用它重算，能从账目表回填就回填。
+  const recordTable = await conn.execute("SHOW TABLES LIKE 'ledger_records'");
+  if (rowsOf(recordTable).length > 0) {
+    await conn.execute(`
+      UPDATE ledger_reward_grants g
+      INNER JOIN ledger_records r ON r.id = g.record_id
+      SET g.record_amount_usdt = ABS(r.amount)
+      WHERE g.record_amount_usdt = 0
+        AND r.amount IS NOT NULL
+    `);
+  }
 }
 
 async function findLedger(conn: any, ledgerId: number) {
@@ -211,6 +316,7 @@ export async function createLedgerRewardCampaign(input: {
   percentage?: number | null;
   designatedUserId?: number | null;
   triggerType?: TriggerType;
+  backfillReward?: boolean;
   createdBy: number;
 }): Promise<CampaignRow> {
   const conn = await getDbConnection();
@@ -266,8 +372,8 @@ export async function createLedgerRewardCampaign(input: {
     const result = await conn.execute(
       `INSERT INTO ledger_reward_campaigns
         (ledger_id, name, reward_kind, recipient_kind, fixed_amount_usdt, percentage,
-         designated_user_id, trigger_type, status, active_guard, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?)`,
+         designated_user_id, trigger_type, backfill_reward, status, active_guard, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?)`,
       [
         input.ledgerId,
         name,
@@ -277,6 +383,7 @@ export async function createLedgerRewardCampaign(input: {
         percentage,
         designatedUserId,
         input.triggerType || "income",
+        input.backfillReward ? 1 : 0,
         input.createdBy,
       ],
     );
@@ -311,7 +418,11 @@ export async function listLedgerRewardCampaigns(ledgerId: number): Promise<Campa
     `SELECT c.*,
             COALESCE(g.total_rewarded_usdt, 0) AS total_rewarded_usdt,
             COALESCE(g.grant_count, 0) AS grant_count,
-            g.last_reward_at
+            g.last_reward_at,
+            COALESCE(a.total_clawed_back_usdt, 0) AS total_clawed_back_usdt,
+            COALESCE(a.outstanding_debt_usdt, 0) AS outstanding_debt_usdt,
+            COALESCE(a.total_adjustment_in_usdt, 0) AS total_adjustment_in_usdt,
+            COALESCE(a.total_adjustment_out_usdt, 0) AS total_adjustment_out_usdt
      FROM ledger_reward_campaigns c
      LEFT JOIN (
        SELECT campaign_id, SUM(reward_usdt) AS total_rewarded_usdt,
@@ -319,6 +430,15 @@ export async function listLedgerRewardCampaigns(ledgerId: number): Promise<Campa
        FROM ledger_reward_grants
        GROUP BY campaign_id
      ) g ON g.campaign_id = c.id
+     LEFT JOIN (
+       SELECT campaign_id,
+              SUM(CASE WHEN kind IN ('clawback', 'retro_decrease') THEN amount_usdt ELSE 0 END) AS total_clawed_back_usdt,
+              SUM(CASE WHEN direction = 'out' AND outstanding_usdt > 0 THEN outstanding_usdt ELSE 0 END) AS outstanding_debt_usdt,
+              SUM(CASE WHEN direction = 'in' THEN amount_usdt ELSE 0 END) AS total_adjustment_in_usdt,
+              SUM(CASE WHEN direction = 'out' AND kind <> 'offset' THEN amount_usdt ELSE 0 END) AS total_adjustment_out_usdt
+       FROM ledger_reward_adjustments
+       GROUP BY campaign_id
+     ) a ON a.campaign_id = c.id
      WHERE c.ledger_id = ?
      ORDER BY FIELD(c.status, 'active', 'paused', 'ended'), c.created_at DESC`,
     [ledgerId],
@@ -380,9 +500,14 @@ export async function listCampaignLedgers(query?: string): Promise<CampaignLedge
             c.id AS campaign_id, c.name AS campaign_name,
             c.reward_kind, c.recipient_kind, c.fixed_amount_usdt, c.percentage,
             c.designated_user_id, c.trigger_type, c.status,
+            c.backfill_reward, c.reward_version,
             COALESCE(g.total_rewarded_usdt, 0) AS total_rewarded_usdt,
             COALESCE(g.grant_count, 0) AS grant_count,
-            g.last_reward_at
+            g.last_reward_at,
+            COALESCE(a.total_clawed_back_usdt, 0) AS total_clawed_back_usdt,
+            COALESCE(a.outstanding_debt_usdt, 0) AS outstanding_debt_usdt,
+            COALESCE(a.total_adjustment_in_usdt, 0) AS total_adjustment_in_usdt,
+            COALESCE(a.total_adjustment_out_usdt, 0) AS total_adjustment_out_usdt
      FROM ledgers l
      LEFT JOIN users u ON u.id = l.ownerId
      LEFT JOIN ledger_reward_campaigns c
@@ -399,6 +524,15 @@ export async function listCampaignLedgers(query?: string): Promise<CampaignLedge
        FROM ledger_reward_grants
        GROUP BY campaign_id
      ) g ON g.campaign_id = c.id
+     LEFT JOIN (
+       SELECT campaign_id,
+              SUM(CASE WHEN kind IN ('clawback', 'retro_decrease') THEN amount_usdt ELSE 0 END) AS total_clawed_back_usdt,
+              SUM(CASE WHEN direction = 'out' AND outstanding_usdt > 0 THEN outstanding_usdt ELSE 0 END) AS outstanding_debt_usdt,
+              SUM(CASE WHEN direction = 'in' THEN amount_usdt ELSE 0 END) AS total_adjustment_in_usdt,
+              SUM(CASE WHEN direction = 'out' AND kind <> 'offset' THEN amount_usdt ELSE 0 END) AS total_adjustment_out_usdt
+       FROM ledger_reward_adjustments
+       GROUP BY campaign_id
+     ) a ON a.campaign_id = c.id
      ${where}
      ORDER BY (c.id IS NOT NULL) DESC, l.updatedAt DESC
      LIMIT 500`,
@@ -424,8 +558,14 @@ export async function listCampaignLedgers(query?: string): Promise<CampaignLedge
           percentage: row.percentage,
           designated_user_id: row.designated_user_id,
           trigger_type: row.trigger_type,
+          backfill_reward: row.backfill_reward,
+          reward_version: row.reward_version,
           status: row.status,
           total_rewarded_usdt: row.total_rewarded_usdt,
+          total_clawed_back_usdt: row.total_clawed_back_usdt,
+          outstanding_debt_usdt: row.outstanding_debt_usdt,
+          total_adjustment_in_usdt: row.total_adjustment_in_usdt,
+          total_adjustment_out_usdt: row.total_adjustment_out_usdt,
           grant_count: row.grant_count,
           last_reward_at: row.last_reward_at,
         })
@@ -441,15 +581,23 @@ export async function getCampaignSummaryMap(ledgerIds: number[]): Promise<Map<nu
   if (!conn) throw new Error("Database not available");
   const placeholders = ids.map(() => "?").join(",");
   const result = await conn.execute(
-    `SELECT c.ledger_id, c.id, c.name, c.reward_kind, c.recipient_kind,
-            c.fixed_amount_usdt, c.percentage, c.designated_user_id, c.trigger_type, c.status,
-            COALESCE(SUM(g.reward_usdt), 0) AS total_rewarded_usdt,
-            COUNT(g.id) AS grant_count,
-            MAX(g.created_at) AS last_reward_at
+    `SELECT c.*,
+            (SELECT COALESCE(SUM(g.reward_usdt), 0) FROM ledger_reward_grants g
+              WHERE g.campaign_id = c.id) AS total_rewarded_usdt,
+            (SELECT COUNT(*) FROM ledger_reward_grants g
+              WHERE g.campaign_id = c.id) AS grant_count,
+            (SELECT MAX(g.created_at) FROM ledger_reward_grants g
+              WHERE g.campaign_id = c.id) AS last_reward_at,
+            (SELECT COALESCE(SUM(a.amount_usdt), 0) FROM ledger_reward_adjustments a
+              WHERE a.campaign_id = c.id AND a.kind IN ('clawback', 'retro_decrease')) AS total_clawed_back_usdt,
+            (SELECT COALESCE(SUM(a.outstanding_usdt), 0) FROM ledger_reward_adjustments a
+              WHERE a.campaign_id = c.id AND a.direction = 'out' AND a.outstanding_usdt > 0) AS outstanding_debt_usdt,
+            (SELECT COALESCE(SUM(a.amount_usdt), 0) FROM ledger_reward_adjustments a
+              WHERE a.campaign_id = c.id AND a.direction = 'in') AS total_adjustment_in_usdt,
+            (SELECT COALESCE(SUM(a.amount_usdt), 0) FROM ledger_reward_adjustments a
+              WHERE a.campaign_id = c.id AND a.direction = 'out' AND a.kind <> 'offset') AS total_adjustment_out_usdt
      FROM ledger_reward_campaigns c
-     LEFT JOIN ledger_reward_grants g ON g.campaign_id = c.id
-     WHERE c.ledger_id IN (${placeholders}) AND c.status = 'active'
-     GROUP BY c.id`,
+     WHERE c.ledger_id IN (${placeholders}) AND c.status = 'active'`,
     ids,
   );
   for (const row of rowsOf(result)) {
@@ -511,6 +659,132 @@ function calculateReward(campaign: CampaignRow, recordAmount: number): number {
   return Math.floor(raw * 1e8) / 1e8;
 }
 
+function shanghaiDateKey(value: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(value);
+}
+
+function recordDateKey(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    return shanghaiDateKey(value);
+  }
+  const text = String(value).trim();
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(text);
+  return match ? match[1] : null;
+}
+
+/**
+ * 奖励日期规则：
+ * - 关闭补登记奖励时，只奖励登记日期为北京时间的今天。
+ * - 开启补登记奖励时，允许历史日期，但未来日期永远不发。
+ * - 未传日期时保持旧调用兼容。
+ */
+function isRewardDateEligible(campaign: CampaignRow, value: string | Date | null | undefined): boolean {
+  const key = recordDateKey(value);
+  if (!key) return true;
+  const today = shanghaiDateKey();
+  if (key > today) return false;
+  return campaign.backfillReward || key === today;
+}
+
+async function insertWalletFlow(
+  transaction: any,
+  ledgerId: number,
+  userId: number,
+  amountText: string,
+  note: string,
+): Promise<void> {
+  await transaction.execute(
+    `INSERT INTO af_manual_balances
+      (ledger_id, user_id, amount, note, created_at, updated_at)
+     VALUES (?, ?, ?, ?, NOW(), NOW())`,
+    [ledgerId, userId, amountText, note],
+  );
+}
+
+/**
+ * 新奖励先抵扣该收款人尚未补扣的欠款，剩余部分才进入钱包。
+ * 抵扣本身也写一条 direction=out 的明细，并回写原欠款余额。
+ */
+async function consumeRewardAgainstDebts(
+  transaction: any,
+  input: {
+    campaignId: number;
+    grantId: number;
+    ledgerId: number;
+    recordId: number;
+    recipientUserId: number;
+    grossAmount: number;
+    note: string;
+    createdBy?: number | null;
+  },
+): Promise<{ offsetText: string; netText: string; offsetUnits: bigint; netUnits: bigint }> {
+  const grossText = fundingAmountText(input.grossAmount);
+  let remaining = fundingUnits(grossText);
+  let offsetUnits = 0n;
+  if (remaining <= 0n) {
+    return { offsetText: "0.00000000", netText: "0.00000000", offsetUnits: 0n, netUnits: 0n };
+  }
+
+  const debts = await transaction.execute(
+    `SELECT id, outstanding_usdt
+     FROM ledger_reward_adjustments
+     WHERE recipient_user_id = ?
+       AND direction = 'out'
+       AND outstanding_usdt > 0
+     ORDER BY created_at ASC, id ASC
+     FOR UPDATE`,
+    [input.recipientUserId],
+  );
+
+  for (const debt of rowsOf(debts)) {
+    if (remaining <= 0n) break;
+    const outstanding = fundingUnits(debt.outstanding_usdt);
+    if (outstanding <= 0n) continue;
+    const used = remaining < outstanding ? remaining : outstanding;
+    const usedText = fundingUnitsToText(used);
+    const newOutstandingText = fundingUnitsToText(outstanding - used);
+
+    await transaction.execute(
+      `INSERT INTO ledger_reward_adjustments
+        (campaign_id, grant_id, ledger_id, record_id, recipient_user_id,
+         direction, kind, amount_usdt, wallet_amount_usdt, outstanding_usdt,
+         related_adjustment_id, note, created_by)
+       VALUES (?, ?, ?, ?, ?, 'out', 'offset', ?, 0, 0, ?, ?, ?)`,
+      [
+        input.campaignId,
+        input.grantId,
+        input.ledgerId,
+        input.recordId,
+        input.recipientUserId,
+        usedText,
+        debt.id,
+        `${input.note} · 抵扣欠款#${debt.id}`,
+        input.createdBy ?? null,
+      ],
+    );
+    await transaction.execute(
+      `UPDATE ledger_reward_adjustments SET outstanding_usdt = ? WHERE id = ?`,
+      [newOutstandingText, debt.id],
+    );
+    remaining -= used;
+    offsetUnits += used;
+  }
+
+  return {
+    offsetText: fundingUnitsToText(offsetUnits),
+    netText: fundingUnitsToText(remaining),
+    offsetUnits,
+    netUnits: remaining,
+  };
+}
+
 /**
  * 为一条新账目发放活动奖励。
  *
@@ -523,6 +797,7 @@ export async function grantLedgerRewardForRecord(input: {
   sourceUserId: number;
   recordType: "income" | "expense" | "transfer";
   recordAmount: number;
+  recordDate?: string | Date | null;
 }): Promise<{ reward: CampaignRewardResult | null; error: string | null }> {
   const conn = await getDbConnection();
   if (!conn) return { reward: null, error: "数据库连接失败，活动奖励未发放" };
@@ -538,6 +813,10 @@ export async function grantLedgerRewardForRecord(input: {
   const campaign = mapCampaign(campaignRow);
 
   if (campaign.triggerType === "income" && input.recordType !== "income") {
+    return { reward: null, error: null };
+  }
+
+  if (!isRewardDateEligible(campaign, input.recordDate)) {
     return { reward: null, error: null };
   }
 
@@ -561,13 +840,14 @@ export async function grantLedgerRewardForRecord(input: {
          LIMIT 1 FOR UPDATE`,
         [campaign.id, input.recordId],
       );
-      if (rowsOf(existing).length > 0) return false;
+      if (rowsOf(existing).length > 0) return null;
 
-      await transaction.execute(
+      const inserted = await transaction.execute(
         `INSERT INTO ledger_reward_grants
           (campaign_id, ledger_id, record_id, source_user_id, recipient_user_id,
-           reward_usdt, reward_kind, recipient_kind, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           reward_usdt, adjusted_reward_usdt, wallet_credit_usdt, offset_usdt,
+           record_amount_usdt, reward_version, status, reward_kind, recipient_kind, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?)`,
         [
           campaign.id,
           input.ledgerId,
@@ -575,19 +855,43 @@ export async function grantLedgerRewardForRecord(input: {
           input.sourceUserId,
           recipient.userId,
           rewardText,
+          rewardText,
+          fundingAmountText(amount),
+          campaign.rewardVersion,
           campaign.rewardKind,
           campaign.recipientKind,
           note,
         ],
       );
+      const grantId = Number(headerOf(inserted)?.insertId || 0);
+      if (!grantId) throw new Error("奖励流水写入失败：数据库未返回记录ID");
 
+      const consumed = await consumeRewardAgainstDebts(transaction, {
+        campaignId: campaign.id,
+        grantId,
+        ledgerId: input.ledgerId,
+        recordId: input.recordId,
+        recipientUserId: recipient.userId,
+        grossAmount: rewardAmount,
+        note,
+        createdBy: campaign.createdBy,
+      });
+
+      if (consumed.netUnits > 0n) {
+        await insertWalletFlow(transaction, input.ledgerId, recipient.userId, consumed.netText, note);
+      }
       await transaction.execute(
-        `INSERT INTO af_manual_balances
-          (ledger_id, user_id, amount, note, created_at, updated_at)
-         VALUES (?, ?, ?, ?, NOW(), NOW())`,
-        [input.ledgerId, recipient.userId, rewardText, note],
+        `UPDATE ledger_reward_grants
+         SET wallet_credit_usdt = ?, offset_usdt = ?
+         WHERE id = ?`,
+        [consumed.netText, consumed.offsetText, grantId],
       );
-      return true;
+
+      return {
+        grantId,
+        walletCreditText: consumed.netText,
+        offsetText: consumed.offsetText,
+      };
     });
 
     if (!paid) return { reward: null, error: null };
@@ -599,6 +903,8 @@ export async function grantLedgerRewardForRecord(input: {
         recipientUserId: recipient.userId,
         recipientName: recipient.name,
         rewardUsdt: Number(rewardText),
+        walletCreditUsdt: Number(paid.walletCreditText),
+        offsetUsdt: Number(paid.offsetText),
         ledgerId: input.ledgerId,
         recordId: input.recordId,
       },
@@ -622,12 +928,527 @@ export async function grantLedgerRewardForRecord(input: {
   }
 }
 
+/**
+ * 删除账目时扣回该账目已发的全部奖励。
+ * 钱包余额不足时只扣现有余额，剩余金额写入 outstanding_usdt，等后续奖励抵扣。
+ * 同一账目重复删除时，已扣回部分不会再次扣款。
+ */
+export async function clawbackLedgerRewardForRecord(input: {
+  ledgerId: number;
+  recordId: number;
+  reason?: string;
+  createdBy?: number | null;
+}): Promise<{
+  totalUsdt: number;
+  walletUsdt: number;
+  outstandingUsdt: number;
+  grantCount: number;
+  errors: string[];
+}> {
+  const conn = await getDbConnection();
+  if (!conn) return { totalUsdt: 0, walletUsdt: 0, outstandingUsdt: 0, grantCount: 0, errors: ["数据库连接失败"] };
+
+  const result = await conn.execute(
+    `SELECT id, campaign_id, recipient_user_id, adjusted_reward_usdt, clawed_back_usdt, status
+     FROM ledger_reward_grants
+     WHERE ledger_id = ? AND record_id = ?
+     ORDER BY id ASC`,
+    [input.ledgerId, input.recordId],
+  );
+
+  let totalUnits = 0n;
+  let walletUnits = 0n;
+  let outstandingUnits = 0n;
+  let grantCount = 0;
+  const errors: string[] = [];
+
+  for (const grant of rowsOf(result)) {
+    const adjusted = fundingUnits(grant.adjusted_reward_usdt);
+    const clawed = fundingUnits(grant.clawed_back_usdt);
+    const remaining = adjusted - clawed;
+    if (remaining <= 0n) continue;
+
+    try {
+      const outcome = await withGlobalWalletTransaction(Number(grant.recipient_user_id), async (transaction: any) => {
+        const lockedResult = await transaction.execute(
+          `SELECT id, campaign_id, ledger_id, record_id, recipient_user_id,
+                  adjusted_reward_usdt, clawed_back_usdt, status
+           FROM ledger_reward_grants
+           WHERE id = ? LIMIT 1 FOR UPDATE`,
+          [grant.id],
+        );
+        const locked = rowsOf(lockedResult)[0];
+        if (!locked) return null;
+
+        const currentAdjusted = fundingUnits(locked.adjusted_reward_usdt);
+        const currentClawed = fundingUnits(locked.clawed_back_usdt);
+        const currentRemaining = currentAdjusted - currentClawed;
+        if (currentRemaining <= 0n) return null;
+
+        const available = await getGlobalWalletAvailableUnits(transaction, Number(locked.recipient_user_id));
+        const deduct = available > 0n ? (currentRemaining < available ? currentRemaining : available) : 0n;
+        const deductText = fundingUnitsToText(deduct);
+        const remainingText = fundingUnitsToText(currentRemaining);
+        const outstandingText = fundingUnitsToText(currentRemaining - deduct);
+        const note = `[活动奖励扣回] ${input.reason || "账目删除"} · 账本#${input.ledgerId} · 账目#${input.recordId}`;
+
+        if (deduct > 0n) {
+          await insertWalletFlow(transaction, input.ledgerId, Number(locked.recipient_user_id), `-${deductText}`, note);
+        }
+        await transaction.execute(
+          `INSERT INTO ledger_reward_adjustments
+            (campaign_id, grant_id, ledger_id, record_id, recipient_user_id,
+             direction, kind, amount_usdt, wallet_amount_usdt, outstanding_usdt,
+             related_adjustment_id, note, created_by)
+           VALUES (?, ?, ?, ?, ?, 'out', 'clawback', ?, ?, ?, NULL, ?, ?)`,
+          [
+            locked.campaign_id,
+            locked.id,
+            input.ledgerId,
+            input.recordId,
+            locked.recipient_user_id,
+            remainingText,
+            `-${deductText}`,
+            outstandingText,
+            note,
+            input.createdBy ?? null,
+          ],
+        );
+        const nextClawed = currentClawed + currentRemaining;
+        await transaction.execute(
+          `UPDATE ledger_reward_grants
+           SET clawed_back_usdt = ?, status = ?
+           WHERE id = ?`,
+          [
+            fundingUnitsToText(nextClawed),
+            nextClawed >= currentAdjusted ? "reversed" : "partial",
+            locked.id,
+          ],
+        );
+        return { remaining: currentRemaining, wallet: deduct };
+      });
+
+      if (outcome) {
+        grantCount += 1;
+        totalUnits += outcome.remaining;
+        walletUnits += outcome.wallet;
+        outstandingUnits += outcome.remaining - outcome.wallet;
+      }
+    } catch (error: any) {
+      errors.push(`奖励#${grant.id} 扣回失败：${error?.message || "未知错误"}`);
+    }
+  }
+
+  return {
+    totalUsdt: Number(fundingUnitsToText(totalUnits)),
+    walletUsdt: Number(fundingUnitsToText(walletUnits)),
+    outstandingUsdt: Number(fundingUnitsToText(outstandingUnits)),
+    grantCount,
+    errors,
+  };
+}
+
+async function applyRetroIncrease(input: {
+  campaign: CampaignRow;
+  grantId: number;
+  ledgerId: number;
+  recordId: number;
+  recipientUserId: number;
+  amount: number;
+  createdBy?: number | null;
+}): Promise<void> {
+  const amountText = fundingAmountText(input.amount);
+  const note = `[活动奖励追溯补发] ${input.campaign.name} · 账本#${input.ledgerId} · 账目#${input.recordId}`;
+  await withGlobalWalletTransaction(input.recipientUserId, async (transaction: any) => {
+    const consumed = await consumeRewardAgainstDebts(transaction, {
+      campaignId: input.campaign.id,
+      grantId: input.grantId,
+      ledgerId: input.ledgerId,
+      recordId: input.recordId,
+      recipientUserId: input.recipientUserId,
+      grossAmount: input.amount,
+      note,
+      createdBy: input.createdBy ?? input.campaign.createdBy,
+    });
+    if (consumed.netUnits > 0n) {
+      await insertWalletFlow(transaction, input.ledgerId, input.recipientUserId, consumed.netText, note);
+    }
+    await transaction.execute(
+      `INSERT INTO ledger_reward_adjustments
+        (campaign_id, grant_id, ledger_id, record_id, recipient_user_id,
+         direction, kind, amount_usdt, wallet_amount_usdt, outstanding_usdt,
+         related_adjustment_id, note, created_by)
+       VALUES (?, ?, ?, ?, ?, 'in', 'retro_increase', ?, ?, 0, NULL, ?, ?)`,
+      [
+        input.campaign.id,
+        input.grantId,
+        input.ledgerId,
+        input.recordId,
+        input.recipientUserId,
+        amountText,
+        consumed.netText,
+        note,
+        input.createdBy ?? null,
+      ],
+    );
+  });
+}
+
+async function applyRetroDecrease(input: {
+  campaign: CampaignRow;
+  grantId: number;
+  ledgerId: number;
+  recordId: number;
+  recipientUserId: number;
+  amount: number;
+  createdBy?: number | null;
+}): Promise<void> {
+  const amountText = fundingAmountText(input.amount);
+  const amountUnits = fundingUnits(amountText);
+  const note = `[活动奖励追溯扣减] ${input.campaign.name} · 账本#${input.ledgerId} · 账目#${input.recordId}`;
+  await withGlobalWalletTransaction(input.recipientUserId, async (transaction: any) => {
+    const available = await getGlobalWalletAvailableUnits(transaction, input.recipientUserId);
+    const deduct = available > 0n ? (amountUnits < available ? amountUnits : available) : 0n;
+    const deductText = fundingUnitsToText(deduct);
+    const outstandingText = fundingUnitsToText(amountUnits - deduct);
+    if (deduct > 0n) {
+      await insertWalletFlow(transaction, input.ledgerId, input.recipientUserId, `-${deductText}`, note);
+    }
+    await transaction.execute(
+      `INSERT INTO ledger_reward_adjustments
+        (campaign_id, grant_id, ledger_id, record_id, recipient_user_id,
+         direction, kind, amount_usdt, wallet_amount_usdt, outstanding_usdt,
+         related_adjustment_id, note, created_by)
+       VALUES (?, ?, ?, ?, ?, 'out', 'retro_decrease', ?, ?, ?, NULL, ?, ?)`,
+      [
+        input.campaign.id,
+        input.grantId,
+        input.ledgerId,
+        input.recordId,
+        input.recipientUserId,
+        amountText,
+        `-${deductText}`,
+        outstandingText,
+        note,
+        input.createdBy ?? null,
+      ],
+    );
+  });
+}
+
+/**
+ * 管理员调整奖励金额。applyToPast=false 只影响之后的新账目；
+ * applyToPast=true 会按原账目金额重算历史奖励，差额补发或扣回。
+ */
+export async function updateLedgerRewardCampaign(input: {
+  campaignId: number;
+  name?: string;
+  rewardKind?: RewardKind;
+  fixedAmountUsdt?: number | null;
+  percentage?: number | null;
+  backfillReward?: boolean;
+  applyToPast?: boolean;
+  createdBy?: number | null;
+}): Promise<{
+  campaign: CampaignRow;
+  appliedToPast: number;
+  skipped: number;
+  errors: string[];
+}> {
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("Database not available");
+  const existing = await getLedgerRewardCampaign(input.campaignId);
+  if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "活动不存在" });
+  if (existing.status === "ended") {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "已结束的活动不能再修改" });
+  }
+
+  const name = (input.name ?? existing.name).trim();
+  if (!name) throw new TRPCError({ code: "BAD_REQUEST", message: "请填写活动名称" });
+  if (name.length > 80) throw new TRPCError({ code: "BAD_REQUEST", message: "活动名称不能超过80个字" });
+
+  const rewardKind = input.rewardKind ?? existing.rewardKind;
+  let fixedAmount: number | null = null;
+  let percentage: number | null = null;
+  if (rewardKind === "fixed") {
+    fixedAmount = Number(input.fixedAmountUsdt ?? existing.fixedAmountUsdt);
+    if (!Number.isFinite(fixedAmount) || fixedAmount <= 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "固定奖励必须大于0 U" });
+    }
+    if (fixedAmount > 1000000) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "单笔固定奖励不能超过1000000 U" });
+    }
+    fixedAmount = Number(fixedAmount.toFixed(8));
+    if (fixedAmount <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "固定奖励至少为0.00000001 U" });
+  } else {
+    percentage = Number(input.percentage ?? existing.percentage);
+    if (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "奖励百分比必须在0到100之间" });
+    }
+    percentage = Number(percentage.toFixed(6));
+    if (percentage <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "奖励百分比至少为0.000001%" });
+  }
+
+  const backfillReward = input.backfillReward ?? existing.backfillReward;
+  await conn.execute(
+    `UPDATE ledger_reward_campaigns
+     SET name = ?, reward_kind = ?, fixed_amount_usdt = ?, percentage = ?,
+         backfill_reward = ?, reward_version = reward_version + 1, updated_at = NOW()
+     WHERE id = ?`,
+    [name, rewardKind, fixedAmount, percentage, backfillReward ? 1 : 0, input.campaignId],
+  );
+
+  const campaign = await getLedgerRewardCampaign(input.campaignId);
+  if (!campaign) throw new Error("活动更新后读取失败");
+
+  let appliedToPast = 0;
+  let skipped = 0;
+  const errors: string[] = [];
+  if (input.applyToPast) {
+    const grants = await conn.execute(
+      `SELECT id, ledger_id, record_id, recipient_user_id, record_amount_usdt, adjusted_reward_usdt
+       FROM ledger_reward_grants
+       WHERE campaign_id = ? AND status = 'active' AND reward_version < ?
+       ORDER BY id ASC`,
+      [campaign.id, campaign.rewardVersion],
+    );
+    for (const grant of rowsOf(grants)) {
+      const recordAmount = Number(grant.record_amount_usdt || 0);
+      const oldReward = Number(grant.adjusted_reward_usdt || 0);
+      const newReward = calculateReward(campaign, Math.abs(recordAmount));
+      const diff = Number((newReward - oldReward).toFixed(8));
+      if (Math.abs(diff) < 1e-8) {
+        skipped += 1;
+        await conn.execute(`UPDATE ledger_reward_grants SET reward_version = ? WHERE id = ?`, [
+          campaign.rewardVersion,
+          grant.id,
+        ]);
+        continue;
+      }
+      try {
+        if (diff > 0) {
+          await applyRetroIncrease({
+            campaign,
+            grantId: Number(grant.id),
+            ledgerId: Number(grant.ledger_id),
+            recordId: Number(grant.record_id),
+            recipientUserId: Number(grant.recipient_user_id),
+            amount: diff,
+            createdBy: input.createdBy,
+          });
+        } else {
+          await applyRetroDecrease({
+            campaign,
+            grantId: Number(grant.id),
+            ledgerId: Number(grant.ledger_id),
+            recordId: Number(grant.record_id),
+            recipientUserId: Number(grant.recipient_user_id),
+            amount: Math.abs(diff),
+            createdBy: input.createdBy,
+          });
+        }
+        await conn.execute(
+          `UPDATE ledger_reward_grants
+           SET adjusted_reward_usdt = ?, reward_version = ?
+           WHERE id = ?`,
+          [fundingAmountText(newReward), campaign.rewardVersion, grant.id],
+        );
+        appliedToPast += 1;
+      } catch (error: any) {
+        errors.push(`奖励#${grant.id} 追溯调整失败：${error?.message || "未知错误"}`);
+      }
+    }
+  }
+
+  return { campaign, appliedToPast, skipped, errors };
+}
+
+function mergePeriodRows(
+  grants: any[],
+  adjustments: any[],
+): Array<{ period: string; inUsdt: number; outUsdt: number; offsetUsdt: number; netUsdt: number; inCount: number; outCount: number }> {
+  const map = new Map<string, { inUsdt: number; outUsdt: number; offsetUsdt: number; inCount: number; outCount: number }>();
+  const get = (period: string) => {
+    const current = map.get(period) || { inUsdt: 0, outUsdt: 0, offsetUsdt: 0, inCount: 0, outCount: 0 };
+    map.set(period, current);
+    return current;
+  };
+  for (const row of grants) {
+    const item = get(String(row.period));
+    item.inUsdt += toNumber(row.amount_usdt, 0);
+    item.inCount += Number(row.row_count || 0);
+  }
+  for (const row of adjustments) {
+    const item = get(String(row.period));
+    const amount = toNumber(row.amount_usdt, 0);
+    if (row.direction === "in") {
+      item.inUsdt += amount;
+      item.inCount += Number(row.row_count || 0);
+    } else if (row.kind === "offset") {
+      item.offsetUsdt += amount;
+    } else {
+      item.outUsdt += amount;
+      item.outCount += Number(row.row_count || 0);
+    }
+  }
+  return [...map.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([period, item]) => ({
+      period,
+      inUsdt: Number(item.inUsdt.toFixed(8)),
+      outUsdt: Number(item.outUsdt.toFixed(8)),
+      offsetUsdt: Number(item.offsetUsdt.toFixed(8)),
+      netUsdt: Number((item.inUsdt - item.outUsdt).toFixed(8)),
+      inCount: item.inCount,
+      outCount: item.outCount,
+    }));
+}
+
+/**
+ * 账本奖励统计：只统计当前登录用户，不返回逐条奖励明细。
+ * “进”=活动毛奖励+追溯补发；“出”=删除扣回+追溯扣减；
+ * 欠款抵扣单独展示，避免把同一笔扣回重复计入“出”。
+ */
+export async function getLedgerRewardStats(input: {
+  ledgerId: number;
+  userId: number;
+  role?: string | null;
+}) {
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("Database not available");
+  const ledger = await findLedger(conn, input.ledgerId);
+  if (!ledger) throw new TRPCError({ code: "NOT_FOUND", message: "账本不存在" });
+  const isMember = Number(ledger.ownerId) === input.userId || (await isRealLedgerMember(conn, input.ledgerId, input.userId));
+  if (!isMember && input.role !== "super_admin") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "只有账本成员可以查看奖励统计" });
+  }
+
+  const campaignResult = await conn.execute(
+    `SELECT COUNT(*) AS campaign_count
+     FROM ledger_reward_campaigns WHERE ledger_id = ?`,
+    [input.ledgerId],
+  );
+  const enabled = Number(rowsOf(campaignResult)[0]?.campaign_count || 0) > 0;
+  if (!enabled) {
+    return {
+      enabled: false,
+      ledgerId: input.ledgerId,
+      campaignName: null,
+      backfillReward: false,
+      totals: null,
+      months: [],
+      weeks: [],
+    };
+  }
+
+  const activeCampaignResult = await conn.execute(
+    `SELECT name, backfill_reward FROM ledger_reward_campaigns
+     WHERE ledger_id = ? AND status IN ('active', 'paused')
+     ORDER BY (status = 'active') DESC, created_at DESC LIMIT 1`,
+    [input.ledgerId],
+  );
+  const activeCampaign = rowsOf(activeCampaignResult)[0] || null;
+
+  const [grantTotals, adjustmentTotals, monthsGrants, monthsAdjustments, weeksGrants, weeksAdjustments] =
+    await Promise.all([
+      conn.execute(
+        `SELECT COALESCE(SUM(reward_usdt), 0) AS gross_usdt,
+                COALESCE(SUM(wallet_credit_usdt), 0) AS wallet_usdt,
+                COALESCE(SUM(offset_usdt), 0) AS offset_usdt,
+                COUNT(*) AS row_count
+         FROM ledger_reward_grants
+         WHERE ledger_id = ? AND recipient_user_id = ?`,
+        [input.ledgerId, input.userId],
+      ),
+      conn.execute(
+        `SELECT COALESCE(SUM(CASE WHEN direction = 'in' THEN amount_usdt ELSE 0 END), 0) AS in_usdt,
+                COALESCE(SUM(CASE WHEN direction = 'in' THEN wallet_amount_usdt ELSE 0 END), 0) AS in_wallet_usdt,
+                COALESCE(SUM(CASE WHEN direction = 'in' THEN 1 ELSE 0 END), 0) AS in_count,
+                COALESCE(SUM(CASE WHEN direction = 'out' AND kind <> 'offset' THEN amount_usdt ELSE 0 END), 0) AS out_usdt,
+                COALESCE(SUM(CASE WHEN direction = 'out' AND kind <> 'offset' THEN wallet_amount_usdt ELSE 0 END), 0) AS out_wallet_usdt,
+                COALESCE(SUM(CASE WHEN direction = 'out' AND kind <> 'offset' THEN 1 ELSE 0 END), 0) AS out_count,
+                COALESCE(SUM(CASE WHEN direction = 'out' AND kind = 'offset' THEN amount_usdt ELSE 0 END), 0) AS offset_usdt,
+                COALESCE(SUM(CASE WHEN direction = 'out' AND kind = 'offset' THEN 1 ELSE 0 END), 0) AS offset_count,
+                COALESCE(SUM(outstanding_usdt), 0) AS outstanding_usdt
+         FROM ledger_reward_adjustments
+         WHERE ledger_id = ? AND recipient_user_id = ?`,
+        [input.ledgerId, input.userId],
+      ),
+      conn.execute(
+        `SELECT DATE_FORMAT(created_at, '%Y-%m') AS period,
+                COALESCE(SUM(reward_usdt), 0) AS amount_usdt, COUNT(*) AS row_count
+         FROM ledger_reward_grants
+         WHERE ledger_id = ? AND recipient_user_id = ?
+         GROUP BY period ORDER BY period ASC`,
+        [input.ledgerId, input.userId],
+      ),
+      conn.execute(
+        `SELECT DATE_FORMAT(created_at, '%Y-%m') AS period, direction, kind,
+                COALESCE(SUM(amount_usdt), 0) AS amount_usdt, COUNT(*) AS row_count
+         FROM ledger_reward_adjustments
+         WHERE ledger_id = ? AND recipient_user_id = ?
+         GROUP BY period, direction, kind ORDER BY period ASC`,
+        [input.ledgerId, input.userId],
+      ),
+      conn.execute(
+        `SELECT DATE_FORMAT(created_at, '%x-W%v') AS period,
+                COALESCE(SUM(reward_usdt), 0) AS amount_usdt, COUNT(*) AS row_count
+         FROM ledger_reward_grants
+         WHERE ledger_id = ? AND recipient_user_id = ?
+         GROUP BY period ORDER BY period ASC`,
+        [input.ledgerId, input.userId],
+      ),
+      conn.execute(
+        `SELECT DATE_FORMAT(created_at, '%x-W%v') AS period, direction, kind,
+                COALESCE(SUM(amount_usdt), 0) AS amount_usdt, COUNT(*) AS row_count
+         FROM ledger_reward_adjustments
+         WHERE ledger_id = ? AND recipient_user_id = ?
+         GROUP BY period, direction, kind ORDER BY period ASC`,
+        [input.ledgerId, input.userId],
+      ),
+    ]);
+
+  const grant = rowsOf(grantTotals)[0] || {};
+  const adjustment = rowsOf(adjustmentTotals)[0] || {};
+  const gross = toNumber(grant.gross_usdt, 0);
+  const inUsdt = gross + toNumber(adjustment.in_usdt, 0);
+  const outUsdt = toNumber(adjustment.out_usdt, 0);
+  const walletUsdt =
+    toNumber(grant.wallet_usdt, 0) +
+    toNumber(adjustment.in_wallet_usdt, 0) +
+    toNumber(adjustment.out_wallet_usdt, 0);
+
+  return {
+    enabled: true,
+    ledgerId: input.ledgerId,
+    campaignName: activeCampaign?.name ? String(activeCampaign.name) : null,
+    backfillReward: Number(activeCampaign?.backfill_reward) === 1,
+    totals: {
+      inUsdt: Number(inUsdt.toFixed(8)),
+      outUsdt: Number(outUsdt.toFixed(8)),
+      netUsdt: Number((inUsdt - outUsdt).toFixed(8)),
+      walletUsdt: Number(walletUsdt.toFixed(8)),
+      // 每笔抵扣都会写一条 kind='offset' 的调整明细，不能再重复加 grant.offset_usdt。
+      offsetUsdt: Number(toNumber(adjustment.offset_usdt, 0).toFixed(8)),
+      outstandingUsdt: Number(toNumber(adjustment.outstanding_usdt, 0).toFixed(8)),
+      inCount: Number(grant.row_count || 0) + Number(adjustment.in_count || 0),
+      outCount: Number(adjustment.out_count || 0),
+      offsetCount: Number(adjustment.offset_count || 0),
+      grantCount: Number(grant.row_count || 0),
+    },
+    months: mergePeriodRows(rowsOf(monthsGrants), rowsOf(monthsAdjustments)),
+    weeks: mergePeriodRows(rowsOf(weeksGrants), rowsOf(weeksAdjustments)),
+  };
+}
+
 export async function listCampaignRewardGrants(campaignId: number, limit = 100) {
   const conn = await getDbConnection();
   if (!conn) throw new Error("Database not available");
   const result = await conn.execute(
     `SELECT g.id, g.record_id, g.source_user_id, g.recipient_user_id,
-            g.reward_usdt, g.reward_kind, g.recipient_kind, g.note, g.created_at,
+            g.reward_usdt, g.adjusted_reward_usdt, g.wallet_credit_usdt, g.offset_usdt,
+            g.clawed_back_usdt, g.status, g.reward_version,
+            g.reward_kind, g.recipient_kind, g.note, g.created_at,
             su.name AS source_user_name, su.username AS source_user_username,
             ru.name AS recipient_user_name, ru.username AS recipient_user_username
      FROM ledger_reward_grants g
@@ -646,6 +1467,12 @@ export async function listCampaignRewardGrants(campaignId: number, limit = 100) 
     recipientUserId: Number(row.recipient_user_id),
     recipientUserName: row.recipient_user_name || row.recipient_user_username || `用户#${row.recipient_user_id}`,
     rewardUsdt: toNumber(row.reward_usdt, 0),
+    adjustedRewardUsdt: toNumber(row.adjusted_reward_usdt, 0),
+    walletCreditUsdt: toNumber(row.wallet_credit_usdt, 0),
+    offsetUsdt: toNumber(row.offset_usdt, 0),
+    clawedBackUsdt: toNumber(row.clawed_back_usdt, 0),
+    status: String(row.status || "active"),
+    rewardVersion: Number(row.reward_version || 1),
     rewardKind: row.reward_kind as RewardKind,
     recipientKind: row.recipient_kind as RecipientKind,
     note: String(row.note || ""),
@@ -656,7 +1483,7 @@ export async function listCampaignRewardGrants(campaignId: number, limit = 100) 
 export async function getCampaignOverview() {
   const conn = await getDbConnection();
   if (!conn) throw new Error("Database not available");
-  const [ledgerStats, rewardStats] = await Promise.all([
+  const [ledgerStats, rewardStats, adjustmentStats] = await Promise.all([
     conn.execute(
       `SELECT COUNT(DISTINCT c.ledger_id) AS active_ledger_count,
               COUNT(*) AS active_campaign_count
@@ -669,14 +1496,22 @@ export async function getCampaignOverview() {
               COALESCE(SUM(CASE WHEN DATE(created_at) = CURDATE() THEN reward_usdt ELSE 0 END), 0) AS today_rewarded_usdt
        FROM ledger_reward_grants`,
     ),
+    conn.execute(
+      `SELECT COALESCE(SUM(CASE WHEN kind IN ('clawback', 'retro_decrease') THEN amount_usdt ELSE 0 END), 0) AS total_clawed_back_usdt,
+              COALESCE(SUM(outstanding_usdt), 0) AS outstanding_debt_usdt
+       FROM ledger_reward_adjustments`,
+    ),
   ]);
   const ledgerRow = rowsOf(ledgerStats)[0] || {};
   const rewardRow = rowsOf(rewardStats)[0] || {};
+  const adjustmentRow = rowsOf(adjustmentStats)[0] || {};
   return {
     activeLedgerCount: Number(ledgerRow.active_ledger_count || 0),
     activeCampaignCount: Number(ledgerRow.active_campaign_count || 0),
     totalRewardedUsdt: toNumber(rewardRow.total_rewarded_usdt, 0),
     todayRewardedUsdt: toNumber(rewardRow.today_rewarded_usdt, 0),
+    totalClawedBackUsdt: toNumber(adjustmentRow.total_clawed_back_usdt, 0),
+    outstandingDebtUsdt: toNumber(adjustmentRow.outstanding_debt_usdt, 0),
     grantCount: Number(rewardRow.grant_count || 0),
   };
 }

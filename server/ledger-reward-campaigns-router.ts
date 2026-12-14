@@ -9,6 +9,7 @@ import {
   listCampaignRewardGrants,
   listLedgerRewardCampaigns,
   setLedgerRewardCampaignStatus,
+  updateLedgerRewardCampaign,
 } from "./ledger-reward-campaigns";
 
 async function listRealMembers(ledgerId: number) {
@@ -80,6 +81,7 @@ export const ledgerRewardCampaignRouter = router({
       percentage: z.number().positive().max(100).optional().nullable(),
       designatedUserId: z.number().int().positive().optional().nullable(),
       triggerType: z.enum(["income", "all"]).optional().default("income"),
+      backfillReward: z.boolean().optional().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
       assertCampaignSuperAdmin(ctx.user.role);
@@ -92,6 +94,25 @@ export const ledgerRewardCampaignRouter = router({
         percentage: input.percentage,
         designatedUserId: input.designatedUserId,
         triggerType: input.triggerType,
+        backfillReward: input.backfillReward,
+        createdBy: ctx.user.id,
+      });
+    }),
+
+  update: protectedProcedure
+    .input(z.object({
+      campaignId: z.number().int().positive(),
+      name: z.string().trim().min(1, "请填写活动名称").max(80, "活动名称不能超过80个字").optional(),
+      rewardKind: z.enum(["fixed", "percentage"]).optional(),
+      fixedAmountUsdt: z.number().positive().max(1000000).optional().nullable(),
+      percentage: z.number().positive().max(100).optional().nullable(),
+      backfillReward: z.boolean().optional(),
+      applyToPast: z.boolean().optional().default(false),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      assertCampaignSuperAdmin(ctx.user.role);
+      return await updateLedgerRewardCampaign({
+        ...input,
         createdBy: ctx.user.id,
       });
     }),

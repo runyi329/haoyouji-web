@@ -867,9 +867,14 @@ const AddTransaction = () => {
       toast.success(result?.overwritten ? "已覆盖原记录，只保留一条数据" : "记账成功！");
       if ((result as any)?.campaignReward) {
         const reward = (result as any).campaignReward;
+        const wallet = Number(reward.walletCreditUsdt ?? reward.rewardUsdt ?? 0);
+        const offset = Number(reward.offsetUsdt || 0);
+        const formatReward = (value: number) => value.toFixed(8).replace(/\.?0+$/, '');
         toast.success(
-          `活动奖励 ${Number(reward.rewardUsdt).toFixed(8).replace(/\.?0+$/, '')} U 已到账${reward.recipientName ? `（${reward.recipientName}的钱包）` : ''}`,
-          { duration: 5000 },
+          offset > 0
+            ? `活动奖励 ${formatReward(Number(reward.rewardUsdt))} U：${formatReward(wallet)} U 到账${reward.recipientName ? `（${reward.recipientName}的钱包）` : ''}，${formatReward(offset)} U 抵扣欠款`
+            : `活动奖励 ${formatReward(Number(reward.rewardUsdt))} U 已到账${reward.recipientName ? `（${reward.recipientName}的钱包）` : ''}`,
+          { duration: offset > 0 ? 8000 : 5000 },
         );
       }
       if ((result as any)?.campaignRewardError) {

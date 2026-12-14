@@ -884,7 +884,7 @@ export default function Ledger() {
                           <span className="text-gray-300">|</span>
                           <span className="flex items-center gap-1 text-[#D4A017] font-medium">
                             <Gift className="w-3 h-3" />
-                            活动中 · 已发 {Number((ledger as any).campaign.totalRewardedUsdt || 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U
+                            活动中 · 净发 {Number((ledger as any).campaign.netRewardedUsdt ?? (ledger as any).campaign.totalRewardedUsdt ?? 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U{Number((ledger as any).campaign.outstandingDebtUsdt || 0) > 0 ? ` · 待抵扣 ${Number((ledger as any).campaign.outstandingDebtUsdt).toFixed(8).replace(/\.?0+$/, '')} U` : ''}
                           </span>
                         </>
                       )}
@@ -1055,7 +1055,7 @@ export default function Ledger() {
                                 {(ledger as any).campaign && (
                                   <span className="flex items-center gap-1 text-[#D4A017] font-medium">
                                     <Gift className="w-3 h-3" />
-                                    活动中 · 已发 {Number((ledger as any).campaign.totalRewardedUsdt || 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U
+                                    活动中 · 净发 {Number((ledger as any).campaign.netRewardedUsdt ?? (ledger as any).campaign.totalRewardedUsdt ?? 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U{Number((ledger as any).campaign.outstandingDebtUsdt || 0) > 0 ? ` · 待抵扣 ${Number((ledger as any).campaign.outstandingDebtUsdt).toFixed(8).replace(/\.?0+$/, '')} U` : ''}
                                   </span>
                                 )}
                               </div>
@@ -1137,7 +1137,7 @@ export default function Ledger() {
                                 {(ledger as any).campaign && (
                                   <span className="flex items-center gap-1 text-[#D4A017] font-medium">
                                     <Gift className="w-3 h-3" />
-                                    活动中 · 已发 {Number((ledger as any).campaign.totalRewardedUsdt || 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U
+                                    活动中 · 净发 {Number((ledger as any).campaign.netRewardedUsdt ?? (ledger as any).campaign.totalRewardedUsdt ?? 0).toFixed(8).replace(/\.?0+$/, '') || '0'} U{Number((ledger as any).campaign.outstandingDebtUsdt || 0) > 0 ? ` · 待抵扣 ${Number((ledger as any).campaign.outstandingDebtUsdt).toFixed(8).replace(/\.?0+$/, '')} U` : ''}
                                   </span>
                                 )}
                               </div>

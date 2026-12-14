@@ -316,8 +316,23 @@ export default function TransactionDetail() {
   
   // 删除mutation
   const deleteMutation = trpc.ledger.deleteTransaction.useMutation({
-    onSuccess: () => {
-      toast.success("删除成功");
+    onSuccess: (result: any) => {
+      const clawback = result?.campaignClawback;
+      if (Number(clawback?.totalUsdt || 0) > 0) {
+        const wallet = Number(clawback?.walletUsdt || 0);
+        const outstanding = Number(clawback?.outstandingUsdt || 0);
+        toast.success(
+          outstanding > 0
+            ? `删除成功；已扣回奖励 ${wallet.toFixed(8).replace(/\.?0+$/, "")} U，剩余 ${outstanding.toFixed(8).replace(/\.?0+$/, "")} U 记待抵扣欠款`
+            : `删除成功；已扣回奖励 ${wallet.toFixed(8).replace(/\.?0+$/, "")} U`,
+          { duration: outstanding > 0 ? 8000 : 5000 },
+        );
+      } else {
+        toast.success("删除成功");
+      }
+      if (result?.campaignClawbackError) {
+        toast.error(result.campaignClawbackError, { duration: 8000 });
+      }
       if (isAJLedger) void (utils as any).ledger.invalidate();
       utils.ledger.getTransactions.invalidate({ ledgerId });
       utils.ledger.getById.invalidate({ ledgerId });

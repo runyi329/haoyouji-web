@@ -15011,6 +15011,18 @@ ${klinesSummary}
         );
       }),
 
+    // 当前用户在指定账本的活动奖励统计（只统计本人，不返回逐条明细）
+    getRewardStats: protectedProcedure
+      .input(z.object({ ledgerId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        const { getLedgerRewardStats } = await import("./ledger-reward-campaigns");
+        return await getLedgerRewardStats({
+          ledgerId: input.ledgerId,
+          userId: ctx.user.id,
+          role: ctx.user.role,
+        });
+      }),
+
     // 获取日历数据（指定月份的每日收支统计）
     getCalendarData: protectedProcedure
       .input(z.object({
