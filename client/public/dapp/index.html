@@ -1179,6 +1179,9 @@
           <button id="stock-king-app-card" type="button" class="app-hero-card" aria-label="打开链上股王">
             <img src="/web3/stock-king-entry.webp" alt="链上股王" loading="eager" decoding="async">
           </button>
+          <button id="chain-coin-god-app-card" type="button" class="app-hero-card" aria-label="打开链上币神">
+            <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/web3/chain-coin-god-entry.webp" alt="链上币神" loading="lazy" decoding="async">
+          </button>
         </div>
         <div id="app-detail-contracts" class="hidden"></div>
         <div id="stock-king-app-view" class="stock-king-view hidden">
@@ -4525,6 +4528,17 @@
               return;
             }
             if (window.StockKingApp) window.StockKingApp.openDetail();
+          });
+        }
+        const chainCoinGodCard = $('#chain-coin-god-app-card');
+        if (chainCoinGodCard) {
+          chainCoinGodCard.addEventListener('click', function () {
+            if (!appsUnlocked()) {
+              showToast('请先在页面上方关联并验证钱包');
+              updateAppsAccess();
+              return;
+            }
+            showToast('链上币神正在准备中，稍后开放');
           });
         }
         const appsLockAction = $('#apps-lock-action');
