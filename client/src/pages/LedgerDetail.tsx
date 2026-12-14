@@ -1878,6 +1878,7 @@ import {
   EyeOff,
   NotebookPen,
   Users2,
+  UtensilsCrossed,
 } from "lucide-react";
 import { AJOwnerPanel, FunderViewPanel } from "@/components/AJOwnerPanel";
 
@@ -5172,6 +5173,34 @@ export default function LedgerDetail() {
           </div>
         )}
       </div>
+      {/* 105号羊肉炉：饭店菜单入口。页面与后端按账本隔离，未来其他账本开通后可直接复用。 */}
+      {Number(ledgerId) === 105 && (
+        <div className="px-4 pt-3">
+          <button
+            type="button"
+            onClick={() => setLocation(`/ledger/${ledgerId}/menu`)}
+            className="relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-[#EADFCF] bg-gradient-to-r from-[#FFF8EE] via-[#FFFDF8] to-white px-4 py-3.5 text-left shadow-[0_4px_16px_rgba(105,66,32,0.08)] transition active:scale-[0.99]"
+          >
+            <span className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full border-[14px] border-[#B71C1C]/5" />
+            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-[#B71C1C] text-white shadow-sm">
+              <UtensilsCrossed className="h-5 w-5" strokeWidth={1.8} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[15px] font-bold text-[#2E1B10]">饭店菜单</span>
+                <span className="rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[9px] font-semibold text-[#B71C1C]">NEW</span>
+              </div>
+              <p className="mt-0.5 truncate text-[11px] text-[#8B6B4F]">招牌菜、活动与饮品，点击查看完整菜单</p>
+            </div>
+            <div className="flex flex-shrink-0 flex-col items-end gap-0.5">
+              <ChevronRight className="h-4 w-4 text-[#B98952]" />
+              <span className="text-[9px] text-[#B98952]">
+                {isOwner || isAdmin || (user as any)?.role === 'super_admin' ? '可编辑' : '查看'}
+              </span>
+            </div>
+          </button>
+        </div>
+      )}
       {/* 待审批提示：AJ账本只有owner能看，其他账本owner/admin都能看 */}
       {pendingApprovals.length > 0 && (isCustomAJ ? effectiveIsOwner : (effectiveIsOwner || effectiveIsAdmin)) && (
         <div 

@@ -840,6 +840,13 @@ async function startServer() {
   } catch (error) {
     console.error("[账本活动] 初始化失败，活动功能暂不可用:", error instanceof Error ? error.message : error);
   }
+  // 账本饭店菜单：105号试点账本启动时自动开通并播种默认分类。
+  try {
+    const { ensureLedgerMenuTables } = await import("../ledger-menu");
+    await ensureLedgerMenuTables();
+  } catch (error) {
+    console.error("[账本菜单] 初始化失败，菜单功能暂不可用:", error instanceof Error ? error.message : error);
+  }
   // 紫鼎商业联盟使用项目独立表；在热预览和生产启动时均确保结构可用。
   await ensureZidingCommerceTables();
   // 旺咔商品主档是米伴、旺咔与代理店的唯一名称/售价来源；启动时完成建表与静态商品播种。

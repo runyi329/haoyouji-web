@@ -106,6 +106,7 @@ import * as dbTagAnalytics from "./db-tag-analytics";
 import { addPointsForAction } from "./db-point-system";
 import * as dbLedger from "./db-ledger";
 import { ledgerRewardCampaignRouter } from "./ledger-reward-campaigns-router";
+import { ledgerMenuRouter } from "./ledger-menu-router";
 import { assertLedger37Owner, assertLedger37ResourceOwner, assertLedger37SelfRead,
   getLedger37Access, calendarNumberCategoriesSchema, calendarNumberSchema, saveCalendarNumberSchema,
   getCalendarNumberCategories, getCalendarNumber, saveCalendarNumber, prepareLedger37PersonalConfigPatch } from './ledger37-calendar-recorder';
@@ -3360,6 +3361,7 @@ const mibanD12ApplicationEntries = createMibanD12ApplicationEntries();
 
 export const appRouter = router({
   ledgerCampaign: ledgerRewardCampaignRouter,
+  ledgerMenu: ledgerMenuRouter,
   workLog: router({
     getWorkLogs: publicProcedure
       .query(async () => {
