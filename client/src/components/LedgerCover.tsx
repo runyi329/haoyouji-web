@@ -212,6 +212,10 @@ interface VenueLedgerHeaderProps {
   onSearch: () => void;
   onReport: () => void;
   onSettings?: () => void;
+  showStats?: boolean;
+  showActions?: boolean;
+  subtitle?: string;
+  height?: number;
 }
 
 const headerButtonStyle: CSSProperties = {
@@ -240,6 +244,10 @@ export function VenueLedgerHeader({
   onSearch,
   onReport,
   onSettings,
+  showStats = true,
+  showActions = true,
+  subtitle = "药膳羊肉炉 · 东北烧烤",
+  height = 190,
 }: VenueLedgerHeaderProps) {
   const avatarMembers = (
     members && members.length > 0 ? members : currentUser ? [currentUser] : []
@@ -254,7 +262,7 @@ export function VenueLedgerHeader({
     <div
       className="relative w-full overflow-hidden"
       style={{
-        height: 190,
+        height,
         color: "#FFFFFF",
         backgroundImage: `url(${headerCover})`,
         backgroundSize: "cover",
@@ -319,10 +327,11 @@ export function VenueLedgerHeader({
             whiteSpace: "nowrap",
           }}
         >
-          药膳羊肉炉 · 东北烧烤
+          {subtitle}
         </div>
       </div>
 
+      {showActions && (
       <div
         className="flex items-center"
         style={{
@@ -377,7 +386,9 @@ export function VenueLedgerHeader({
           )}
         </div>
       </div>
+      )}
 
+      {showStats && (
       <div
         style={{
           position: "absolute",
@@ -459,6 +470,7 @@ export function VenueLedgerHeader({
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 }

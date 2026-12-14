@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode 
 import { useLocation, useRoute } from "wouter";
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   Camera,
   Check,
@@ -18,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { VenueLedgerHeader } from "@/components/LedgerCover";
 import { autoCompressImage } from "@/utils/imageUtils";
 
 type MenuItem = {
@@ -850,31 +850,20 @@ export default function LedgerMenu() {
 
   return (
     <div className="min-h-screen bg-[#F6F1E8]">
-      <header
-        className="sticky top-0 z-30 border-b border-[#EADFCF] bg-[#FFFDF8]/95 backdrop-blur-md"
-        style={{ paddingTop: "env(safe-area-inset-top)" }}
-      >
-        <div className="mx-auto flex max-w-[620px] items-center gap-2.5 px-3 py-2.5">
-          <button
-            type="button"
-            onClick={() => setLocation(`/ledger/${ledgerId}`)}
-            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#F5EDE1] text-[#6B4A2D] active:scale-95"
-            aria-label="返回账本"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h1 className="truncate text-[17px] font-bold text-[#2E1B10]">{menu.ledgerName}</h1>
-              <span className="flex-shrink-0 rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[9px] font-semibold text-[#B71C1C]">
-                饭店菜单
-              </span>
-            </div>
-            <p className="mt-0.5 truncate text-[10px] text-[#9B8064]">商家实时维护 · 价格以店内为准</p>
-          </div>
-          <span className="flex-shrink-0 text-[10px] text-[#B98952]">{menu.activeItemCount} 道</span>
-        </div>
-      </header>
+      <VenueLedgerHeader
+        ledgerName={menu.ledgerName}
+        periodLabel=""
+        income={0}
+        balance={0}
+        expense={0}
+        onBack={() => setLocation(`/ledger/${ledgerId}`)}
+        onSearch={() => {}}
+        onReport={() => {}}
+        showStats={false}
+        showActions={false}
+        subtitle="饭店菜单 · 商家实时维护"
+        height={190}
+      />
 
       <main className="mx-auto max-w-[620px] px-3 pb-8 pt-3">
         {menu.categories.length === 0 ? (
@@ -901,7 +890,7 @@ export default function LedgerMenu() {
           <div className="flex items-start gap-2.5">
             <aside
               className="sticky w-[82px] flex-shrink-0"
-              style={{ top: "calc(60px + env(safe-area-inset-top))" }}
+              style={{ top: "12px" }}
             >
               <div className="overflow-hidden rounded-2xl border border-[#EADFCF] bg-white shadow-sm">
                 <div className="flex items-center justify-between border-b border-[#F0E5D6] px-2 py-2">
