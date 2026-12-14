@@ -17,7 +17,7 @@ import aiTagAnimData from "@/assets/aitag-blue.json";
 
 import EthLeverageProduct from "@/components/EthLeverageProduct";
 import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
-import { VenueLedgerHeader } from "@/components/LedgerCover";
+import { VenueLedgerHeader, type VenueStatsPeriod } from "@/components/LedgerCover";
 
 // 智能钱包动图（与首页保持一致）
 const WalletLottie = React.memo(function WalletLottie() {
@@ -3226,6 +3226,36 @@ export default function LedgerDetail() {
     const saved = localStorage.getItem(`ajStatsPeriod_ledger_${ledgerId}`);
     return (saved as 'all' | 'day' | 'week' | 'month' | 'quarter' | 'year') || 'month';
   });
+  // 105 号账本专属统计周期，不与普通账本的 statsPeriod 互相影响。
+  const [venueStatsPeriod, setVenueStatsPeriod] = useState<VenueStatsPeriod>(() => {
+    const saved = localStorage.getItem("venueStatsPeriod_ledger_105");
+    if (
+      saved === "day" ||
+      saved === "week" ||
+      saved === "month" ||
+      saved === "quarter" ||
+      saved === "year" ||
+      saved === "custom"
+    ) {
+      return saved;
+    }
+    return "month";
+  });
+  const [venueCustomRange, setVenueCustomRange] = useState<{ start: string; end: string }>(() => {
+    try {
+      const saved = localStorage.getItem("venueCustomRange_ledger_105");
+      const parsed = saved ? JSON.parse(saved) : null;
+      if (parsed?.start && parsed?.end) {
+        return { start: String(parsed.start), end: String(parsed.end) };
+      }
+    } catch {
+      // 忽略损坏的本地缓存，使用当前自然月作为默认自定义范围。
+    }
+    const localNow = new Date();
+    const monthStart = `${localNow.getFullYear()}-${String(localNow.getMonth() + 1).padStart(2, "0")}-01`;
+    const localToday = `${localNow.getFullYear()}-${String(localNow.getMonth() + 1).padStart(2, "0")}-${String(localNow.getDate()).padStart(2, "0")}`;
+    return { start: monthStart, end: localToday };
+  });
   // AJ账本视角切换：企业负责人 / 业务负责人（仅isAdmin角色有此切换）
   // 优先读取 localStorage 中上次的选择，没有缓存时 funder/owner 默认资方，member 默认劳方
   const [ajViewMode, setAjViewMode] = useState<'owner' | 'salesman'>(() => {
@@ -3312,6 +3342,13 @@ export default function LedgerDetail() {
   useEffect(() => {
     localStorage.setItem('statsPeriod', statsPeriod);
   }, [statsPeriod]);
+  // 保存 105 号账本专属统计周期和自定义日期范围。
+  useEffect(() => {
+    localStorage.setItem("venueStatsPeriod_ledger_105", venueStatsPeriod);
+  }, [venueStatsPeriod]);
+  useEffect(() => {
+    localStorage.setItem("venueCustomRange_ledger_105", JSON.stringify(venueCustomRange));
+  }, [venueCustomRange]);
   // 保存AJ账本统计周期到 localStorage
   useEffect(() => {
     localStorage.setItem(`ajStatsPeriod_ledger_${ledgerId}`, ajStatsPeriod);
@@ -3474,7 +3511,7 @@ export default function LedgerDetail() {
     return d.toISOString().split('T')[0];
   };
   const weekStart = getWeekStart(bjNow);
-  
+
   const monthlyStats = {
     income: 0,
     expense: 0,
@@ -3527,21 +3564,48 @@ export default function LedgerDetail() {
     monthlyStats.balance = monthlyStats.income - monthlyStats.expense;
   }
 
-  const venuePeriodLabel = hasDateFilter
-    ? ""
-    : statsPeriod === "day"
-      ? "今日"
-      : statsPeriod === "week"
-        ? "本周"
-        : statsPeriod === "month"
-          ? `${now.getMonth() + 1}月`
-          : statsPeriod === "quarter"
-            ? "本季"
-            : statsPeriod === "year"
-              ? "今年"
-              : "全部";
+  const venueStats = {
+    income: 0,
+    expense: 0,
+    balance: 0,
+  };
 
+  if (isVenue105 && transactionsData) {
+    transactionsData.forEach((day: any) => {
+      const date = String(day.date || "");
+      let shouldInclude = false;
 
+      switch (venueStatsPeriod) {
+        case "day":
+          shouldInclude = date === today;
+          break;
+        case "week":
+          shouldInclude = date >= weekStart && date <= today;
+          break;
+        case "month":
+          shouldInclude = date.startsWith(currentMonth);
+          break;
+        case "quarter": {
+          const qtr = Math.floor(bjNow.getUTCMonth() / 3);
+          const qStart = new Date(Date.UTC(bjNow.getUTCFullYear(), qtr * 3, 1)).toISOString().split("T")[0];
+          shouldInclude = date >= qStart && date <= today;
+          break;
+        }
+        case "year":
+          shouldInclude = date.startsWith(currentYear);
+          break;
+        case "custom":
+          shouldInclude = date >= venueCustomRange.start && date <= venueCustomRange.end;
+          break;
+      }
+
+      if (shouldInclude) {
+        venueStats.income += day.income || 0;
+        venueStats.expense += day.expense || 0;
+      }
+    });
+    venueStats.balance = venueStats.income - venueStats.expense;
+  }
 
   // 抽奖活动分组（在 return 前计算，避免 JSX 中使用 IIFE）
   const allLotteryActivities = (lotteryActivities as any[]) ?? [];
@@ -4256,10 +4320,17 @@ export default function LedgerDetail() {
         ) : isVenue105 ? (
           <VenueLedgerHeader
             ledgerName={ledgerData.name}
-            periodLabel={venuePeriodLabel}
-            income={monthlyStats.income}
-            balance={monthlyStats.balance}
-            expense={monthlyStats.expense}
+            expense={venueStats.expense}
+            income={venueStats.income}
+            balance={venueStats.balance}
+            statsPeriod={venueStatsPeriod}
+            onStatsPeriodChange={setVenueStatsPeriod}
+            customStartDate={venueCustomRange.start}
+            customEndDate={venueCustomRange.end}
+            onCustomRangeApply={(startDate, endDate) => {
+              setVenueCustomRange({ start: startDate, end: endDate });
+              setVenueStatsPeriod("custom");
+            }}
             members={membersData as any[]}
             currentUser={user as any}
             onBack={handleLedgerBack}

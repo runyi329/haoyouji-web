@@ -14086,9 +14086,13 @@ ${klinesSummary}
         icon: z.string().optional(),
         color: z.string().optional(),
         sortOrder: z.number().optional(),
+        copyToOtherType: z.boolean().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         await assertLedger37Owner(ctx, input.ledgerId);
+        if (input.copyToOtherType && input.accountingMode === 'stock_portfolio') {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '股票持仓标签不可复制到另一端' });
+        }
         if (input.accountingMode === 'stock_portfolio') {
           if (input.ledgerId !== 37 || input.parentId) {
             throw new TRPCError({ code: 'BAD_REQUEST', message: '股票持仓模式仅可创建为37号账本的一级标签' });
@@ -14098,8 +14102,12 @@ ${klinesSummary}
           const { ensureLedgerStockPortfolioTables } = await import('./ledger-stock-portfolio');
           await ensureLedgerStockPortfolioTables();
         }
+        const { copyToOtherType, ...categoryInput } = input;
         return await dbLedger.addLedgerCategory({
-          ...input,
+          ...categoryInput,
+          mirrorType: copyToOtherType
+            ? (input.type === 'income' ? 'expense' : 'income')
+            : undefined,
           createdBy: ctx.user.id,
         });
       }),

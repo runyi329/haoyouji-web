@@ -1,5 +1,6 @@
-import type { CSSProperties, MouseEvent } from "react";
-import { BarChart3, ChevronLeft, Notebook, Search, Settings } from "lucide-react";
+import { useState, type CSSProperties, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
+import { BarChart3, CalendarDays, ChevronDown, ChevronLeft, Notebook, Search, Settings, X } from "lucide-react";
 import { UserAvatar } from "@/components/UserAvatar";
 import cardCover from "@/assets/ledger-cover/card-105.jpg";
 import headerCover from "@/assets/ledger-cover/header-105.jpg";
@@ -200,12 +201,18 @@ export function VenueLedgerCard({
   );
 }
 
+export type VenueStatsPeriod = "day" | "week" | "month" | "quarter" | "year" | "custom";
+
 interface VenueLedgerHeaderProps {
   ledgerName: string;
-  periodLabel: string;
+  expense: number;
   income: number;
   balance: number;
-  expense: number;
+  statsPeriod: VenueStatsPeriod;
+  onStatsPeriodChange: (period: VenueStatsPeriod) => void;
+  customStartDate: string;
+  customEndDate: string;
+  onCustomRangeApply: (startDate: string, endDate: string) => void;
   members?: VenueMember[];
   currentUser?: VenueMember | null;
   onBack: () => void;
@@ -230,10 +237,14 @@ const headerButtonStyle: CSSProperties = {
 
 export function VenueLedgerHeader({
   ledgerName,
-  periodLabel,
+  expense,
   income,
   balance,
-  expense,
+  statsPeriod,
+  onStatsPeriodChange,
+  customStartDate,
+  customEndDate,
+  onCustomRangeApply,
   members,
   currentUser,
   onBack,
@@ -241,14 +252,44 @@ export function VenueLedgerHeader({
   onReport,
   onSettings,
 }: VenueLedgerHeaderProps) {
+  const [showCustomRange, setShowCustomRange] = useState(false);
+  const [draftStart, setDraftStart] = useState(customStartDate);
+  const [draftEnd, setDraftEnd] = useState(customEndDate);
   const avatarMembers = (
     members && members.length > 0 ? members : currentUser ? [currentUser] : []
   ).slice(0, 3);
   const stats = [
-    { label: `${periodLabel}总收入`, value: income },
-    { label: `${periodLabel}总结余`, value: balance },
-    { label: `${periodLabel}总支出`, value: expense },
+    { label: "总支出", value: expense },
+    { label: "总收入", value: income },
+    { label: "总结余", value: balance },
   ];
+  const periodOptions: { value: VenueStatsPeriod; label: string }[] = [
+    { value: "day", label: "今天" },
+    { value: "week", label: "本周" },
+    { value: "month", label: "本月" },
+    { value: "quarter", label: "本季度" },
+    { value: "year", label: "本年" },
+    { value: "custom", label: "自定义" },
+  ];
+  const customRangeInvalid =
+    !draftStart || !draftEnd || draftStart > draftEnd;
+
+  const handlePeriodChange = (value: string) => {
+    const next = value as VenueStatsPeriod;
+    if (next === "custom") {
+      setDraftStart(customStartDate);
+      setDraftEnd(customEndDate);
+      setShowCustomRange(true);
+      return;
+    }
+    onStatsPeriodChange(next);
+  };
+
+  const applyCustomRange = () => {
+    if (customRangeInvalid) return;
+    onCustomRangeApply(draftStart, draftEnd);
+    setShowCustomRange(false);
+  };
 
   return (
     <div
@@ -389,12 +430,71 @@ export function VenueLedgerHeader({
       >
         <div
           style={{
-            height: 1,
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
             marginBottom: 7,
-            background:
-              "linear-gradient(90deg, transparent, rgba(255,255,255,0.30) 10%, rgba(255,255,255,0.30) 90%, transparent)",
           }}
-        />
+        >
+          <div
+            style={{
+              height: 1,
+              flex: 1,
+              background:
+                "linear-gradient(90deg, transparent, rgba(255,255,255,0.30) 8%, rgba(255,255,255,0.30) 100%)",
+            }}
+          />
+          <label
+            style={{
+              position: "relative",
+              display: "flex",
+              alignItems: "center",
+              flexShrink: 0,
+            }}
+          >
+            <select
+              aria-label="统计周期"
+              value={statsPeriod}
+              onChange={(event) => handlePeriodChange(event.target.value)}
+              style={{
+                appearance: "none",
+                WebkitAppearance: "none",
+                border: "1px solid rgba(231,179,106,0.52)",
+                borderRadius: 999,
+                background: "rgba(46,6,4,0.58)",
+                color: "#F7DCAC",
+                fontSize: 10,
+                lineHeight: "14px",
+                fontWeight: 500,
+                letterSpacing: "0.02em",
+                padding: "3px 21px 3px 9px",
+                backdropFilter: "blur(6px)",
+                cursor: "pointer",
+                outline: "none",
+              }}
+            >
+              {periodOptions.map((option) => (
+                <option
+                  key={option.value}
+                  value={option.value}
+                  style={{ background: "#FFF8EF", color: "#2B120A" }}
+                >
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              style={{
+                position: "absolute",
+                right: 6,
+                width: 10,
+                height: 10,
+                color: "#F7DCAC",
+                pointerEvents: "none",
+              }}
+            />
+          </label>
+        </div>
         <div
           style={{
             display: "grid",
@@ -459,6 +559,172 @@ export function VenueLedgerHeader({
           ))}
         </div>
       </div>
+
+      {showCustomRange &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="presentation"
+            onClick={() => setShowCustomRange(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 1200,
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "center",
+              background: "rgba(20,4,2,0.48)",
+              backdropFilter: "blur(2px)",
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="自定义统计周期"
+              onClick={(event) => event.stopPropagation()}
+              style={{
+                width: "100%",
+                maxWidth: 430,
+                background: "#FFF9F1",
+                borderRadius: "20px 20px 0 0",
+                padding: "18px 18px calc(18px + env(safe-area-inset-bottom))",
+                color: "#2B120A",
+                boxShadow: "0 -10px 34px rgba(0,0,0,0.28)",
+                boxSizing: "border-box",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  marginBottom: 16,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                  <CalendarDays style={{ width: 19, height: 19, color: "#A33B2A" }} />
+                  <div>
+                    <div style={{ fontSize: 16, lineHeight: "20px", fontWeight: 600 }}>
+                      自定义统计周期
+                    </div>
+                    <div style={{ marginTop: 3, fontSize: 11, lineHeight: "15px", color: "#8A6A5A" }}>
+                      选择起止日期，按自然日统计
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="关闭"
+                  onClick={() => setShowCustomRange(false)}
+                  style={{
+                    width: 28,
+                    height: 28,
+                    border: "1px solid #E7D5C6",
+                    borderRadius: "50%",
+                    background: "#FFFDF9",
+                    color: "#6B4A3A",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <X style={{ width: 14, height: 14 }} />
+                </button>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <label style={{ display: "block", minWidth: 0 }}>
+                  <span style={{ display: "block", marginBottom: 6, fontSize: 11, color: "#8A6A5A" }}>
+                    开始日期
+                  </span>
+                  <input
+                    type="date"
+                    value={draftStart}
+                    max={draftEnd || undefined}
+                    onChange={(event) => setDraftStart(event.target.value)}
+                    style={{
+                      width: "100%",
+                      maxWidth: "100%",
+                      minWidth: 0,
+                      height: 40,
+                      border: "1px solid #E7D5C6",
+                      borderRadius: 10,
+                      background: "#FFFDF9",
+                      color: "#2B120A",
+                      padding: "0 7px",
+                      fontSize: 13,
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </label>
+                <label style={{ display: "block", minWidth: 0 }}>
+                  <span style={{ display: "block", marginBottom: 6, fontSize: 11, color: "#8A6A5A" }}>
+                    结束日期
+                  </span>
+                  <input
+                    type="date"
+                    value={draftEnd}
+                    min={draftStart || undefined}
+                    onChange={(event) => setDraftEnd(event.target.value)}
+                    style={{
+                      width: "100%",
+                      maxWidth: "100%",
+                      minWidth: 0,
+                      height: 40,
+                      border: "1px solid #E7D5C6",
+                      borderRadius: 10,
+                      background: "#FFFDF9",
+                      color: "#2B120A",
+                      padding: "0 7px",
+                      fontSize: 13,
+                      boxSizing: "border-box",
+                    }}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowCustomRange(false)}
+                  style={{
+                    flex: 1,
+                    height: 42,
+                    border: "1px solid #E7D5C6",
+                    borderRadius: 12,
+                    background: "#FFFDF9",
+                    color: "#6B4A3A",
+                    fontSize: 14,
+                    fontWeight: 500,
+                  }}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={customRangeInvalid}
+                  onClick={applyCustomRange}
+                  style={{
+                    flex: 1.4,
+                    height: 42,
+                    border: "none",
+                    borderRadius: 12,
+                    background: customRangeInvalid ? "#D9C7BA" : "#A33B2A",
+                    color: "#FFFFFF",
+                    fontSize: 14,
+                    fontWeight: 600,
+                    cursor: customRangeInvalid ? "not-allowed" : "pointer",
+                  }}
+                >
+                  确定
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

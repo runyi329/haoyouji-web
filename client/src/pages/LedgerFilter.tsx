@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRoute, useLocation } from "wouter";
 import { ChevronLeft, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -89,10 +89,18 @@ export default function LedgerFilter() {
     });
   };
 
-  // 获取账本分类（收入和支出共享同一套分类）
-  const { data: categoriesData } = trpc.ledger.getCategories.useQuery({ 
+  // 获取账本分类：收入与支出分类相互独立，按当前筛选类型加载。
+  const { data: categoriesData } = trpc.ledger.getCategories.useQuery({
     ledgerId,
+    ...(selectedType !== "all" ? { type: selectedType as "income" | "expense" } : {}),
   });
+
+  // 切换收支类型后，清空上一类型下已选中的分类，避免用错误的分类ID筛选。
+  useEffect(() => {
+    setSelectedCategories([]);
+    setExpandedCategories(new Set());
+    setExpandedSubCategories(new Set());
+  }, [selectedType]);
 
   // 构建分类层级关系
   const buildCategoryTree = (categories: any[]) => {
