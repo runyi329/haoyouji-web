@@ -18,6 +18,7 @@ import aiTagAnimData from "@/assets/aitag-blue.json";
 import EthLeverageProduct from "@/components/EthLeverageProduct";
 import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
 import { VenueLedgerHeader, type VenueStatsPeriod } from "@/components/LedgerCover";
+import { VENUE_105 } from "@/data/venue105";
 
 // 智能钱包动图（与首页保持一致）
 const WalletLottie = React.memo(function WalletLottie() {
@@ -4389,6 +4390,8 @@ export default function LedgerDetail() {
             onSearch={() => setLocation(`/ledger/${ledgerId}/filter`)}
             onReport={() => setLocation(`/ledger/${ledgerId}/report`)}
             onSettings={canOpenSettings ? () => setLocation(`/ledger/${ledgerId}/settings`) : undefined}
+            address={VENUE_105.headerAddress}
+            onAddress={() => setLocation(`/ledger/${ledgerId}/address`)}
           />
         ) : (
           <>

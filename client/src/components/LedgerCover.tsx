@@ -1,6 +1,17 @@
 import { useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { BarChart3, CalendarDays, ChevronDown, ChevronLeft, Notebook, Search, Settings, X } from "lucide-react";
+import {
+  BarChart3,
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Notebook,
+  Search,
+  Settings,
+  X,
+} from "lucide-react";
 import { UserAvatar } from "@/components/UserAvatar";
 import cardCover from "@/assets/ledger-cover/card-105.jpg";
 import headerCover from "@/assets/ledger-cover/header-105.jpg";
@@ -223,6 +234,8 @@ interface VenueLedgerHeaderProps {
   showActions?: boolean;
   subtitle?: string;
   height?: number;
+  address?: string | null;
+  onAddress?: () => void;
 }
 
 const headerButtonStyle: CSSProperties = {
@@ -259,6 +272,8 @@ export function VenueLedgerHeader({
   showActions = true,
   subtitle = "药膳羊肉炉 · 东北烧烤",
   height = 190,
+  address,
+  onAddress,
 }: VenueLedgerHeaderProps) {
   const [showCustomRange, setShowCustomRange] = useState(false);
   const [draftStart, setDraftStart] = useState(customStartDate);
@@ -447,6 +462,53 @@ export function VenueLedgerHeader({
             marginBottom: 7,
           }}
         >
+          {address && onAddress && (
+            <button
+              type="button"
+              onClick={onAddress}
+              aria-label="查看门店地址和地图"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
+                flexShrink: 0,
+                minWidth: 0,
+                padding: "3px 8px 3px 6px",
+                border: "1px solid rgba(231,179,106,0.42)",
+                borderRadius: 999,
+                background: "rgba(46,6,4,0.58)",
+                backdropFilter: "blur(6px)",
+                color: "#F7DCAC",
+                cursor: "pointer",
+              }}
+            >
+              <MapPin
+                aria-hidden="true"
+                style={{ width: 10, height: 10, color: "#E7B36A", flexShrink: 0 }}
+                strokeWidth={2}
+              />
+              <span
+                style={{
+                  maxWidth: 154,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  fontSize: 9.5,
+                  lineHeight: "13px",
+                  fontWeight: 500,
+                  letterSpacing: "0.01em",
+                  textShadow: "0 1px 4px rgba(0,0,0,0.55)",
+                }}
+              >
+                {address}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                style={{ width: 9, height: 9, color: "rgba(247,220,172,0.72)", flexShrink: 0 }}
+                strokeWidth={2}
+              />
+            </button>
+          )}
           <div
             style={{
               height: 1,
