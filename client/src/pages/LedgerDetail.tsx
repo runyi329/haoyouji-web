@@ -17,6 +17,7 @@ import aiTagAnimData from "@/assets/aitag-blue.json";
 
 import EthLeverageProduct from "@/components/EthLeverageProduct";
 import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
+import { VenueLedgerHeader } from "@/components/LedgerCover";
 
 // 智能钱包动图（与首页保持一致）
 const WalletLottie = React.memo(function WalletLottie() {
@@ -2630,6 +2631,7 @@ export default function LedgerDetail() {
   const isCustomAH = (ledgerData as any)?.type === 'custom_ah';
   const isCustomAI = (ledgerData as any)?.type === 'custom_ai';
   const isCustomAJ = (ledgerData as any)?.type === 'custom_aj';
+  const isVenue105 = Number(ledgerId) === 105;
   // AJ账本：查询当前用户（或视角用户）有权限的企业列表，用于判断是否允许进入报销申请单
   const { data: ajAccessibleCompanies } = trpc.ledger.ajGetMyCompanies.useQuery(
     { ledgerId: Number(ledgerId) },
@@ -2962,10 +2964,11 @@ export default function LedgerDetail() {
     if (!Number.isFinite(canonicalOrderId) || !Number.isFinite(gap)) return;
     setFunderExposureGapMap(previous => previous[canonicalOrderId] === gap ? previous : { ...previous, [canonicalOrderId]: gap });
   }, []);
-  const [funderOrderTab, setFunderOrderTab] = useState<'mine' | 'participant' | 't0'>('mine');
+  const [funderOrderTab, setFunderOrderTab] = useState<'mine' | 'participant' | 't0' | 'dapp'>('mine');
   useEffect(() => {
     if (funderOrderTab === 't0' && !memberHasT0Orders) setFunderOrderTab('mine');
-  }, [funderOrderTab, memberHasT0Orders]);
+    if (funderOrderTab === 'dapp' && Number(ledgerId) !== 52) setFunderOrderTab('mine');
+  }, [funderOrderTab, memberHasT0Orders, ledgerId]);
   // 资方前端的本人/参与订单均使用统一资产分类；期权归入数字币。
   const [funderAssetFilter, setFunderAssetFilter] = useState<'all' | 'stock' | 'crypto' | 'settled'>('all');
   // 本人 / 参与分组：主订单拥有者的 owner 协作快照只用于独立配置，仍属于“本人”。
@@ -3524,6 +3527,20 @@ export default function LedgerDetail() {
     monthlyStats.balance = monthlyStats.income - monthlyStats.expense;
   }
 
+  const venuePeriodLabel = hasDateFilter
+    ? ""
+    : statsPeriod === "day"
+      ? "今日"
+      : statsPeriod === "week"
+        ? "本周"
+        : statsPeriod === "month"
+          ? `${now.getMonth() + 1}月`
+          : statsPeriod === "quarter"
+            ? "本季"
+            : statsPeriod === "year"
+              ? "今年"
+              : "全部";
+
 
 
   // 抽奖活动分组（在 return 前计算，避免 JSX 中使用 IIFE）
@@ -3611,7 +3628,7 @@ export default function LedgerDetail() {
       backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E"), repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(58,20,0,0.018) 2px, rgba(58,20,0,0.018) 3px), repeating-linear-gradient(90deg, transparent, transparent 4px, rgba(58,20,0,0.012) 4px, rgba(58,20,0,0.012) 5px)`,
     } : {}}>
       {/* 顶部区域 */}
-      <div className={isCustomAJ && isFunder && !viewAsUserId ? "pb-0" : "pb-4"} style={isCustomAI ? { flexShrink: 0, background: 'linear-gradient(160deg, #3D1F0D 0%, #5C2E10 30%, #3D1F0D 100%)', color: '#1A0A00', borderBottom: '1px solid rgba(58,20,0,0.4)' } : (isCustomAF || isCustomAH) ? { background: 'linear-gradient(135deg, #1A56DB 0%, #3B82F6 100%)', color: '#FFFFFF' } : isCustomAJ ? (isFunder && !viewAsUserId ? { backgroundColor: 'transparent' } : { backgroundColor: '#1A2B4A', color: '#FFFFFF' }) : { backgroundColor: '#D32F2F', color: '#FFFFFF' }}>
+      <div className={isVenue105 ? "" : (isCustomAJ && isFunder && !viewAsUserId ? "pb-0" : "pb-4")} style={isVenue105 ? { backgroundColor: 'transparent', color: '#FFFFFF' } : (isCustomAI ? { flexShrink: 0, background: 'linear-gradient(160deg, #3D1F0D 0%, #5C2E10 30%, #3D1F0D 100%)', color: '#1A0A00', borderBottom: '1px solid rgba(58,20,0,0.4)' } : (isCustomAF || isCustomAH) ? { background: 'linear-gradient(135deg, #1A56DB 0%, #3B82F6 100%)', color: '#FFFFFF' } : isCustomAJ ? (isFunder && !viewAsUserId ? { backgroundColor: 'transparent' } : { backgroundColor: '#1A2B4A', color: '#FFFFFF' }) : { backgroundColor: '#D32F2F', color: '#FFFFFF' })}>
         {/* AF/AH 账本：顶部两行布局 */}
         {(isCustomAF || isCustomAH || isCustomAI || isCustomAJ) ? (
           <div className="px-4 pt-3 pb-2">
@@ -4236,6 +4253,20 @@ export default function LedgerDetail() {
               )}
             </div>
           </div>
+        ) : isVenue105 ? (
+          <VenueLedgerHeader
+            ledgerName={ledgerData.name}
+            periodLabel={venuePeriodLabel}
+            income={monthlyStats.income}
+            balance={monthlyStats.balance}
+            expense={monthlyStats.expense}
+            members={membersData as any[]}
+            currentUser={user as any}
+            onBack={handleLedgerBack}
+            onSearch={() => setLocation(`/ledger/${ledgerId}/filter`)}
+            onReport={() => setLocation(`/ledger/${ledgerId}/report`)}
+            onSettings={canOpenSettings ? () => setLocation(`/ledger/${ledgerId}/settings`) : undefined}
+          />
         ) : (
           <>
             {/* 标题栏 */}
@@ -5110,7 +5141,7 @@ export default function LedgerDetail() {
           </div>
         )}
         {/* 普通账本：统计面板（总收入/总结余/总支出）融入红色头部 */}
-        {!isCustomAE && !isDiet && !isCustomAF && !isCustomAH && !isCustomAI && !isCustomAJ && (
+        {!isVenue105 && !isCustomAE && !isDiet && !isCustomAF && !isCustomAH && !isCustomAI && !isCustomAJ && (
           <div className="px-4 pt-2 pb-1 relative">
             <div className="grid grid-cols-3 gap-4 text-center">
               <div className="relative">
@@ -5800,19 +5831,24 @@ export default function LedgerDetail() {
                 { key: 'mine' as const, label: '本人', count: mineOrders.length },
                 { key: 'participant' as const, label: '参与', count: participantOrders.length },
                 ...(memberHasT0Orders ? [{ key: 't0' as const, label: 'T', count: memberT0OrderCount }] : []),
+                ...(Number(ledgerId) === 52 ? [{ key: 'dapp' as const, label: 'D', count: null }] : []),
               ];
               return (
                 <div className="flex rounded p-1 gap-1 mb-3" style={{ backgroundColor: '#E8EEFF', border: '1px solid #C7D7FF' }}>
                   {funderTabs.map(({ key, label, count }) => (
                     <button key={key} onClick={() => setFunderOrderTab(key)}
                       style={{ flex: 1, padding: '6px 0', borderRadius: '4px', fontSize: '15px', fontWeight: 700, transition: 'all 0.15s', backgroundColor: funderOrderTab === key ? '#1A56DB' : 'transparent', color: funderOrderTab === key ? '#fff' : '#6B7280', boxShadow: funderOrderTab === key ? '0 1px 3px rgba(26,86,219,0.3)' : 'none' }}>
-                      {label}<span style={{ marginLeft: '5px', opacity: 0.75, fontSize: '11px' }}>{count}</span>
+                      {label}{count != null && <span style={{ marginLeft: '5px', opacity: 0.75, fontSize: '11px' }}>{count}</span>}
                     </button>
                   ))}
                 </div>
               );
             })()}
-            {funderOrderTab === 't0' && memberHasT0Orders ? (
+            {funderOrderTab === 'dapp' ? (
+              <div className="mt-1">
+                <Ledger52Web3Entry />
+              </div>
+            ) : funderOrderTab === 't0' && memberHasT0Orders ? (
               <Suspense fallback={<div className="rounded-2xl bg-white p-5 text-center text-sm text-slate-400">正在加载 T+0 仓位…</div>}>
                 <div className="-mx-4">
                   <T0Journal embedded allowAdminViewAs={canReadT0InAdminViewAs} />

@@ -267,6 +267,79 @@
     .network-card.planned .network-card-head em { background: #f1f5f9; color: #94a3b8; }
     .network-card-meta { color: #64748b; font-size: 10.5px; line-height: 1.65; }
     .network-card .mini-btn { justify-self: start; }
+    .network-card.tron { grid-column: 1 / -1; background: linear-gradient(135deg, #fff7f7 0%, #ffffff 58%); border-color: #fecaca; }
+    .network-card.tron .network-avatar { background: #eb0029; }
+    .network-card.tron .network-card-head em { background: #fff1f2; color: #be123c; }
+    .tron-balance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .tron-balance { padding: 8px 10px; border-radius: 10px; background: #f8fafc; border: 1px solid #eef2f7; }
+    .tron-balance span { display: block; color: #94a3b8; font-size: 9px; font-weight: 800; }
+    .tron-balance strong { display: block; margin-top: 2px; color: #0f233a; font-size: 14px; font-weight: 900; }
+    .tron-address-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .tron-address-line code { color: #475569; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; word-break: break-all; }
+    .tron-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tron-actions .mini-btn { justify-self: auto; }
+    .tron-dialog-body { display: grid; gap: 12px; padding: 18px; }
+    .tron-qr { display: flex; justify-content: center; padding: 10px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+    .tron-qr canvas { width: min(220px, 58vw) !important; height: auto !important; }
+    .tron-dialog-address { padding: 10px 12px; border-radius: 10px; background: #f8fafc; color: #334155; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 1.6; word-break: break-all; }
+    .tron-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tron-dialog-actions .btn, .tron-dialog-actions .mini-btn { margin-top: 0; }
+    .tron-asset-card { margin: 10px 0 12px; padding: 12px; border: 1px solid #fecaca; border-radius: 14px; background: linear-gradient(135deg, #fff7f7 0%, #ffffff 58%); }
+    .tron-asset-card .tron-balance-grid { margin-top: 8px; }
+    .tron-asset-card .tron-address-line { margin-top: 8px; }
+    .tron-asset-card .tron-actions { margin-top: 8px; }
+    .network-card.solana { grid-column: 1 / -1; background: linear-gradient(135deg, #faf5ff 0%, #ffffff 58%); border-color: #ddd6fe; }
+    .network-card.solana .network-avatar { background: #9945ff; }
+    .network-card.solana .network-card-head em { background: #f5f3ff; color: #7c3aed; }
+    .solana-balance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .solana-balance { padding: 8px 10px; border-radius: 10px; background: #f8fafc; border: 1px solid #eef2f7; }
+    .solana-balance span { display: block; color: #94a3b8; font-size: 9px; font-weight: 800; }
+    .solana-balance strong { display: block; margin-top: 2px; color: #0f233a; font-size: 14px; font-weight: 900; }
+    .solana-address-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .solana-address-line code { color: #475569; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; word-break: break-all; }
+    .solana-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .solana-actions .mini-btn { justify-self: auto; }
+    .solana-asset-card { margin: 10px 0 12px; padding: 12px; border: 1px solid #ddd6fe; border-radius: 14px; background: linear-gradient(135deg, #faf5ff 0%, #ffffff 58%); }
+    .solana-asset-card .solana-balance-grid { margin-top: 8px; }
+    .solana-asset-card .solana-address-line { margin-top: 8px; }
+    .solana-asset-card .solana-actions { margin-top: 8px; }
+    .network-card.aptos { grid-column: 1 / -1; background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 58%); border-color: #99f6e4; }
+    .network-card.aptos .network-avatar { background: #0f766e; }
+    .network-card.aptos .network-card-head em { background: #ecfdf5; color: #0f766e; }
+    .aptos-balance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .aptos-balance { padding: 8px 10px; border-radius: 10px; background: #f8fafc; border: 1px solid #eef2f7; }
+    .aptos-balance span { display: block; color: #94a3b8; font-size: 9px; font-weight: 800; }
+    .aptos-balance strong { display: block; margin-top: 2px; color: #0f233a; font-size: 14px; font-weight: 900; }
+    .aptos-address-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .aptos-address-line code { color: #475569; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; word-break: break-all; }
+    .aptos-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .aptos-actions .mini-btn { justify-self: auto; }
+    .aptos-asset-card { margin: 10px 0 12px; padding: 12px; border: 1px solid #99f6e4; border-radius: 14px; background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 58%); }
+    .aptos-asset-card .aptos-balance-grid { margin-top: 8px; }
+    .aptos-asset-card .aptos-address-line { margin-top: 8px; }
+    .aptos-asset-card .aptos-actions { margin-top: 8px; }
+    .aptos-wallet-list { display: grid; gap: 8px; }
+    .aptos-wallet-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; text-align: left; cursor: pointer; }
+    .aptos-wallet-option:hover { border-color: #99f6e4; background: #f0fdfa; }
+    .aptos-wallet-option > span:last-child { display: block; min-width: 0; }
+    .aptos-wallet-option strong { display: block; color: #0f233a; font-size: 13px; font-weight: 900; }
+    .aptos-wallet-option span span { display: block; margin-top: 2px; color: #94a3b8; font-size: 10px; }
+    .aptos-wallet-icon { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; object-fit: cover; }
+    .network-card.ton { grid-column: 1 / -1; background: linear-gradient(135deg, #eff8ff 0%, #ffffff 58%); border-color: #bae6fd; }
+    .network-card.ton .network-avatar { background: #0098ea; }
+    .network-card.ton .network-card-head em { background: #e0f2fe; color: #0369a1; }
+    .ton-balance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .ton-balance { padding: 8px 10px; border-radius: 10px; background: #f8fafc; border: 1px solid #eef2f7; }
+    .ton-balance span { display: block; color: #94a3b8; font-size: 9px; font-weight: 800; }
+    .ton-balance strong { display: block; margin-top: 2px; color: #0f233a; font-size: 14px; font-weight: 900; }
+    .ton-address-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+    .ton-address-line code { color: #475569; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; word-break: break-all; }
+    .ton-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ton-actions .mini-btn { justify-self: auto; }
+    .ton-asset-card { margin: 10px 0 12px; padding: 12px; border: 1px solid #bae6fd; border-radius: 14px; background: linear-gradient(135deg, #eff8ff 0%, #ffffff 58%); }
+    .ton-asset-card .ton-balance-grid { margin-top: 8px; }
+    .ton-asset-card .ton-address-line { margin-top: 8px; }
+    .ton-asset-card .ton-actions { margin-top: 8px; }
     @media (max-width: 520px) { .network-grid { grid-template-columns: 1fr; } }
     .wallet-tool-panel { display: none; }
     .wallet-tool-panel.active { display: block; animation: rise .22s ease both; }
@@ -698,6 +771,7 @@
     .asset-summary-wrap { margin-top: 0; }
     .asset-summary-wrap:empty { display: none; }
     .asset-summary-shell { position: relative; margin-top: 14px; }
+    .asset-summary-shell:has(#wallet-summary:empty) .asset-summary-refresh { display: none; }
     .asset-summary-refresh { position: absolute; top: 12px; right: 12px; z-index: 1; width: 28px; height: 28px; border-radius: 8px; background: rgba(255, 255, 255, .82); }
     .asset-summary-refresh svg { width: 14px; height: 14px; }
     .asset-source-details { margin-top: 10px; border: 1px solid #e3ebf4; border-radius: 12px; background: #fff; overflow: hidden; }
@@ -1129,6 +1203,50 @@
       </div>
     </dialog>
 
+    <dialog id="tron-dialog" class="deploy-dialog address-dialog">
+      <div class="deploy-dialog-head">
+        <div>
+          <div class="eyebrow">TRON · TRC-20</div>
+          <h2 id="tron-dialog-title">TRON 钱包</h2>
+        </div>
+        <button id="tron-dialog-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div id="tron-dialog-body" class="tron-dialog-body"></div>
+    </dialog>
+
+    <dialog id="solana-dialog" class="deploy-dialog address-dialog">
+      <div class="deploy-dialog-head">
+        <div>
+          <div class="eyebrow">SOLANA · SPL</div>
+          <h2 id="solana-dialog-title">Solana 钱包</h2>
+        </div>
+        <button id="solana-dialog-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div id="solana-dialog-body" class="tron-dialog-body"></div>
+    </dialog>
+
+    <dialog id="aptos-dialog" class="deploy-dialog address-dialog">
+      <div class="deploy-dialog-head">
+        <div>
+          <span class="eyebrow">Aptos</span>
+          <h2 id="aptos-dialog-title">Aptos 钱包</h2>
+        </div>
+        <button id="aptos-dialog-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div id="aptos-dialog-body" class="tron-dialog-body"></div>
+    </dialog>
+
+    <dialog id="ton-dialog" class="deploy-dialog address-dialog">
+      <div class="deploy-dialog-head">
+        <div>
+          <span class="eyebrow">TON</span>
+          <h2 id="ton-dialog-title">TON 钱包</h2>
+        </div>
+        <button id="ton-dialog-close" class="dialog-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div id="ton-dialog-body" class="tron-dialog-body"></div>
+    </dialog>
+
     <section id="panel-tokens" class="panel active">
       <div class="wallet-tabs" role="tablist" aria-label="DApp 一级功能">
         <button class="wallet-tab active" type="button" role="tab" aria-selected="true" data-wallet-tab="assets">资产总览</button>
@@ -1145,6 +1263,10 @@
             </svg>
           </button>
         </div>
+        <div id="tron-asset-card" class="tron-asset-card hidden"></div>
+        <div id="solana-asset-card" class="solana-asset-card hidden"></div>
+        <div id="aptos-asset-card" class="aptos-asset-card hidden"></div>
+        <div id="ton-asset-card" class="ton-asset-card hidden"></div>
         <details id="asset-source-details" class="asset-source-details hidden">
           <summary class="asset-source-summary">
             <span class="asset-source-title">切换钱包</span>
@@ -1588,7 +1710,7 @@
         <div class="card">
           <h2 class="section-title">绑定代币合约</h2>
           <p class="section-desc">选择网络后绑定 BEP-20、ERC-20 或 KIP-20 合约。绑定后，地址簿里的每个钱包都会增加该代币的余额查询。</p>
-          <p class="section-desc">当前支持 <span id="tokens-network-summary">11 条网络</span>，USDT/USDC 已自动加入。 <button id="open-networks-tab" class="mini-link" type="button">查看支持网络</button></p>
+          <p class="section-desc">当前支持 <span id="tokens-network-summary">21 条网络</span>，USDT/USDC 已自动加入。 <button id="open-networks-tab" class="mini-link" type="button">查看支持网络</button></p>
           <form id="bind-form" class="bind-row" novalidate>
             <select id="bind-chain" class="input bind-chain-select" aria-label="代币网络">
               <option value="56">BSC</option>
@@ -1610,7 +1732,7 @@
       <div id="wallet-tab-networks" class="wallet-tab-panel" role="tabpanel">
         <div class="card">
           <h2 class="section-title">支持网络</h2>
-          <p class="section-desc">这里列出 DApp 当前已接入和待接入的链。已接入的 EVM 网络会自动把 USDT、USDC 加入代币管理，用户连接钱包后不需要再手动添加。</p>
+          <p class="section-desc">这里列出 DApp 当前已接入和待接入的链。EVM 网络会自动把 USDT、USDC 加入代币管理；TRON 通过 TronLink、Solana 通过 Phantom 或 Solflare、Aptos 通过 Petra 等 AIP-62 钱包独立连接，分别读取原生币和 USDT 余额。</p>
           <div id="supported-networks"></div>
         </div>
       </div>
@@ -1643,6 +1765,8 @@
 
   <script src="/dapp/vendor/ethers.umd.min.js"></script>
   <script src="/dapp/vendor/qrcode.min.js"></script>
+  <script src="/dapp/vendor/solana-web3.iife.min.js?v=20261214-solana1"></script>
+  <script src="/dapp/vendor/aptos-wallet-standard.iife.min.js?v=20261214-aptos1"></script>
   <script src="/dapp/stock-king-abi.js"></script>
   <script src="/dapp/stock-king-app.js?v=20261213-wallet3"></script>
   <script>
@@ -1906,21 +2030,230 @@
             rpcUrls: ['https://evm.confluxrpc.com'],
             blockExplorerUrls: ['https://evm.confluxscan.io/']
           }
+        },
+        9745: {
+          id: 9745,
+          hex: '0x2611',
+          key: 'plasma',
+          label: 'Plasma',
+          short: 'PL',
+          color: '#00e0ca',
+          name: 'Plasma Mainnet',
+          nativeSymbol: 'XPL',
+          nativeName: 'Plasma',
+          standard: 'ERC-20',
+          rpcUrls: ['https://rpc.plasma.to'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://plasmascan.to',
+          walletParams: {
+            chainId: '0x2611',
+            chainName: 'Plasma',
+            nativeCurrency: { name: 'Plasma', symbol: 'XPL', decimals: 18 },
+            rpcUrls: ['https://rpc.plasma.to'],
+            blockExplorerUrls: ['https://plasmascan.to/']
+          }
+        },
+        14: {
+          id: 14,
+          hex: '0xe',
+          key: 'flare',
+          label: 'Flare',
+          short: 'FL',
+          color: '#e42058',
+          name: 'Flare Mainnet',
+          nativeSymbol: 'FLR',
+          nativeName: 'Flare',
+          standard: 'ERC-20',
+          rpcUrls: ['https://flare-api.flare.network/ext/C/rpc'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://flare-explorer.flare.network',
+          walletParams: {
+            chainId: '0xe',
+            chainName: 'Flare',
+            nativeCurrency: { name: 'Flare', symbol: 'FLR', decimals: 18 },
+            rpcUrls: ['https://flare-api.flare.network/ext/C/rpc'],
+            blockExplorerUrls: ['https://flare-explorer.flare.network/']
+          }
+        },
+        60808: {
+          id: 60808,
+          hex: '0xed88',
+          key: 'bob',
+          label: 'BOB',
+          short: 'BO',
+          color: '#f97316',
+          name: 'BOB Mainnet',
+          nativeSymbol: 'ETH',
+          nativeName: 'Ether',
+          standard: 'ERC-20',
+          rpcUrls: ['https://rpc.gobob.xyz/', 'https://bob.gateway.tenderly.co'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://explorer.gobob.xyz',
+          walletParams: {
+            chainId: '0xed88',
+            chainName: 'BOB Mainnet',
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+            rpcUrls: ['https://rpc.gobob.xyz/'],
+            blockExplorerUrls: ['https://explorer.gobob.xyz/']
+          }
+        },
+        288: {
+          id: 288,
+          hex: '0x120',
+          key: 'boba',
+          label: 'Boba',
+          short: 'BB',
+          color: '#66cdaa',
+          name: 'Boba Network',
+          nativeSymbol: 'ETH',
+          nativeName: 'Ether',
+          standard: 'ERC-20',
+          rpcUrls: ['https://gateway.tenderly.co/public/boba-ethereum', 'https://mainnet.boba.network'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://bobascan.com',
+          walletParams: {
+            chainId: '0x120',
+            chainName: 'Boba Network',
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+            rpcUrls: ['https://gateway.tenderly.co/public/boba-ethereum'],
+            blockExplorerUrls: ['https://bobascan.com/']
+          }
+        },
+        80094: {
+          id: 80094,
+          hex: '0x138de',
+          key: 'berachain',
+          label: 'Berachain',
+          short: 'BE',
+          color: '#f59e0b',
+          name: 'Berachain Mainnet',
+          nativeSymbol: 'BERA',
+          nativeName: 'BERA',
+          standard: 'ERC-20',
+          rpcUrls: ['https://rpc.berachain.com/'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://berascan.com',
+          walletParams: {
+            chainId: '0x138de',
+            chainName: 'Berachain',
+            nativeCurrency: { name: 'BERA', symbol: 'BERA', decimals: 18 },
+            rpcUrls: ['https://rpc.berachain.com/'],
+            blockExplorerUrls: ['https://berascan.com/']
+          }
+        },
+        200901: {
+          id: 200901,
+          hex: '0x310c5',
+          key: 'bitlayer',
+          label: 'Bitlayer',
+          short: 'BT',
+          color: '#0ea5e9',
+          name: 'Bitlayer Mainnet',
+          nativeSymbol: 'BTC',
+          nativeName: 'BTC',
+          standard: 'ERC-20',
+          rpcUrls: ['https://rpc.bitlayer.org', 'https://rpc.bitlayer-rpc.com'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://www.btrscan.com',
+          walletParams: {
+            chainId: '0x310c5',
+            chainName: 'Bitlayer Mainnet',
+            nativeCurrency: { name: 'BTC', symbol: 'BTC', decimals: 18 },
+            rpcUrls: ['https://rpc.bitlayer.org'],
+            blockExplorerUrls: ['https://www.btrscan.com/']
+          }
+        },
+        10: {
+          id: 10,
+          hex: '0xa',
+          key: 'optimism',
+          label: 'OP Mainnet',
+          short: 'OP',
+          color: '#ff0420',
+          name: 'OP Mainnet',
+          nativeSymbol: 'ETH',
+          nativeName: 'Ether',
+          standard: 'ERC-20',
+          rpcUrls: ['https://mainnet.optimism.io', 'https://optimism-rpc.publicnode.com'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://optimistic.etherscan.io',
+          walletParams: {
+            chainId: '0xa',
+            chainName: 'OP Mainnet',
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+            rpcUrls: ['https://mainnet.optimism.io'],
+            blockExplorerUrls: ['https://optimistic.etherscan.io/']
+          }
+        },
+        143: {
+          id: 143,
+          hex: '0x8f',
+          key: 'monad',
+          label: 'Monad',
+          short: 'MO',
+          color: '#836ef9',
+          name: 'Monad Mainnet',
+          nativeSymbol: 'MON',
+          nativeName: 'Monad',
+          standard: 'ERC-20',
+          rpcUrls: ['https://rpc3.monad.xyz', 'https://rpc.monad.xyz'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://monadscan.com',
+          walletParams: {
+            chainId: '0x8f',
+            chainName: 'Monad Mainnet',
+            nativeCurrency: { name: 'Monad', symbol: 'MON', decimals: 18 },
+            rpcUrls: ['https://rpc3.monad.xyz'],
+            blockExplorerUrls: ['https://monadscan.com/']
+          }
+        },
+        57073: {
+          id: 57073,
+          hex: '0xdef1',
+          key: 'ink',
+          label: 'Ink',
+          short: 'IN',
+          color: '#7132f5',
+          name: 'Ink Mainnet',
+          nativeSymbol: 'ETH',
+          nativeName: 'Ether',
+          standard: 'ERC-20',
+          rpcUrls: ['https://rpc-gel.inkonchain.com'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://explorer.inkonchain.com',
+          walletParams: {
+            chainId: '0xdef1',
+            chainName: 'Ink Mainnet',
+            nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+            rpcUrls: ['https://rpc-gel.inkonchain.com'],
+            blockExplorerUrls: ['https://explorer.inkonchain.com/']
+          }
+        },
+        5000: {
+          id: 5000,
+          hex: '0x1388',
+          key: 'mantle',
+          label: 'Mantle',
+          short: 'MA',
+          color: '#16b57f',
+          name: 'Mantle Mainnet',
+          nativeSymbol: 'MNT',
+          nativeName: 'Mantle',
+          standard: 'ERC-20',
+          rpcUrls: ['https://rpc.mantle.xyz'],
+          multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
+          explorer: 'https://mantlescan.xyz',
+          walletParams: {
+            chainId: '0x1388',
+            chainName: 'Mantle Mainnet',
+            nativeCurrency: { name: 'Mantle', symbol: 'MNT', decimals: 18 },
+            rpcUrls: ['https://rpc.mantle.xyz'],
+            blockExplorerUrls: ['https://mantlescan.xyz/']
+          }
         }
       };
-      const CHAIN_LIST = [56, 1, 8217, 196, 137, 42161, 8453, 43114, 42220, 25, 1030].map(function (id) { return CHAINS[id]; });
-      const PLANNED_CHAINS = [
-        { id: 'tron', label: 'TRON', short: 'TR', type: 'tron', color: '#eb0029', note: 'TRC-20 使用 T 开头地址，交易签名与 EVM 完全不同，需要独立适配。' },
-        { id: 'solana', label: 'Solana', short: 'SO', type: 'solana', color: '#9945ff', note: 'SPL 代币与 Phantom/Solflare 钱包，需要独立适配。' },
-        { id: 'aptos', label: 'Aptos', short: 'AP', type: 'aptos', color: '#111827', note: 'Move 体系，地址与代币标准不同，需要独立适配。' },
-        { id: 9745, label: 'Plasma', short: 'PL', type: 'evm', color: '#00e0ca', note: 'USDT0 生态链，合约地址与 RPC 待确认后再接入。' },
-        { id: 14, label: 'Flare', short: 'FL', type: 'evm', color: '#e42058', note: 'EVM 兼容，待确认 USDT/USDC 合约后接入。' },
-        { id: 60808, label: 'BOB', short: 'BO', type: 'evm', color: '#f97316', note: 'Bitcoin L2，EVM 兼容，待确认稳定币合约。' },
-        { id: 288, label: 'Boba', short: 'BB', type: 'evm', color: '#66cdaa', note: 'EVM 兼容 L2，待确认稳定币合约。' },
-        { id: 2741, label: 'Abstract', short: 'AB', type: 'evm', color: '#8b5cf6', note: 'EVM 兼容，待确认稳定币合约。' },
-        { id: 80094, label: 'Berachain', short: 'BE', type: 'evm', color: '#f59e0b', note: 'EVM 兼容，待确认稳定币合约。' },
-        { id: 200901, label: 'Bitlayer', short: 'BT', type: 'evm', color: '#0ea5e9', note: 'Bitcoin L2，EVM 兼容，待确认稳定币合约。' }
-      ];
+      const CHAIN_LIST = [56, 1, 8217, 196, 137, 42161, 8453, 43114, 42220, 25, 1030, 9745, 14, 60808, 288, 80094, 200901, 10, 143, 57073, 5000].map(function (id) { return CHAINS[id]; });
+      const PLANNED_CHAINS = [];
       const BSC_CHAIN_ID = 56n;
       const BSC_CHAIN_HEX = CHAINS[56].hex;
       const BSC_PARAMS = CHAINS[56].walletParams;
@@ -1960,7 +2293,7 @@
       const WALLET_BOOK_IMPORT_PREFIX = 'bep20Deployer.walletBookImported.v1.';
       const WALLET_BOOK_OWNER_KEY = 'bep20Deployer.walletBookOwner.v1';
       const TOKEN_CACHE_KEY = 'bep20Deployer.tokenCache.v1';
-      const DEFAULT_TOKEN_SEED_KEY = 'bep20Deployer.defaultTokensSeeded.v5';
+      const DEFAULT_TOKEN_SEED_KEY = 'bep20Deployer.defaultTokensSeeded.v7';
       const MAX_BOUND = 40;
       const MAX_WALLETS = 20;
       const DEFAULT_TOKENS = [
@@ -1985,7 +2318,24 @@
         { chainId: 42220, address: '0xcebA9300f2b948710d2653dD7B07f33A8B32118C', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
         { chainId: 25, address: '0x66e428c3f67a68878562e79A0234c1F83c208770', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
         { chainId: 25, address: '0xc21223249CA28397B4B6541dfFaEcC539BfF0c59', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
-        { chainId: 1030, address: '0xaf37E8B6C9ED7f6318979f56Fc287d76c30847ff', name: 'Tether USD', symbol: 'USDT', decimals: 6 }
+        { chainId: 1030, address: '0xaf37E8B6C9ED7f6318979f56Fc287d76c30847ff', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 9745, address: '0x2d661C89D812261039AF9764eceaAee884f5F67F', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 9745, address: '0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb', name: 'Tether USD0', symbol: 'USDT0', decimals: 6 },
+        { chainId: 60808, address: '0xe75D0fB2C24A55cA1e3F96781a2bCC7bdba058F0', name: 'Bridged USD Coin', symbol: 'USDC.e', decimals: 6 },
+        { chainId: 60808, address: '0x05D032ac25d322df992303dCa074EE7392C117b9', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 288, address: '0x5DE1677344D3Cb0D7D465c10b72A8f60699C062d', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 288, address: '0x66a2A913e447d6b4BF33EFbec43aAeF87890FBbc', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 200901, address: '0xfe9f969faf8ad72a83b761138bf25de87eff9dd2', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 200901, address: '0xf8c374ce88a3be3d374e8888349c7768b607c755', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 10, address: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 10, address: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 143, address: '0x754704Bc059F8C67012fEd69BC8A327a5aafb603', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 143, address: '0xe7cd86e13AC4309349F30B3435a9d337750fC82D', name: 'Tether USD0', symbol: 'USDT0', decimals: 6 },
+        { chainId: 57073, address: '0xF1815bd50389c46847f0Bda824eC8da914045D14', name: 'Bridged USD Coin', symbol: 'USDC.e', decimals: 6 },
+        { chainId: 57073, address: '0x0200C29006150606B650577BBE7B6248F58470c1', name: 'Tether USD0', symbol: 'USDT0', decimals: 6 },
+        { chainId: 5000, address: '0x201EBa5CC46D216Ce6DC03F6a759e8E766e956aE', name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+        { chainId: 5000, address: '0x09Bc4E0D864854c6aFB6eB9A9cdF58aC190D0dF9', name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+        { chainId: 5000, address: '0x779Ded0c9e1022225f8E0630b35a9b54bE713736', name: 'Tether USD0', symbol: 'USDT0', decimals: 6 }
       ];
       const STABLE_TOKEN_KEYS = new Set(DEFAULT_TOKENS
         .filter(function (token) { return token.symbol.indexOf('USD') === 0; })
@@ -3577,7 +3927,10 @@
           const key = tokenRefKey(token);
           if (nextTokenPrices.has(key)) continue;
           if (STABLE_TOKEN_KEYS.has(key)) {
-            nextTokenPrices.set(key, { usd: 1, symbol: token.address === USDC_ETH_ADDRESS ? 'USDC' : 'USDT', iconUrl: '' });
+            const stable = DEFAULT_TOKENS.find(function (item) {
+              return item.chainId === token.chainId && item.address.toLowerCase() === token.address.toLowerCase();
+            });
+            nextTokenPrices.set(key, { usd: 1, symbol: stable ? stable.symbol : 'USD', iconUrl: '' });
             continue;
           }
           try {
@@ -3753,7 +4106,8 @@
 
       const TRUSTWALLET_FOLDERS = {
         1: 'ethereum', 56: 'smartchain', 8217: 'kaia', 196: 'xlayer', 137: 'polygon',
-        42161: 'arbitrum', 8453: 'base', 43114: 'avalanche', 42220: 'celo', 25: 'cronos', 1030: 'conflux'
+        42161: 'arbitrum', 8453: 'base', 43114: 'avalanche', 42220: 'celo', 25: 'cronos', 1030: 'conflux',
+        9745: 'plasma', 288: 'boba'
       };
 
       function tokenLogoUrl(chainId, address) {
@@ -4034,6 +4388,19 @@
               : '连接一个可签名钱包，或在地址本添加只读观察地址。');
       }
 
+      function syncAssetEmptyState() {
+        const list = $('#wallet-list');
+        const empty = $('#empty-wallets');
+        if (!list || !empty) return;
+        const hasStandaloneWallet = Boolean(tronAddress() || solanaAddress() || aptosAddress() || tonAddress());
+        if (list.children.length || hasStandaloneWallet) {
+          empty.classList.add('hidden');
+        } else {
+          empty.classList.remove('hidden');
+          renderEmptyState();
+        }
+      }
+
       function renderWallets() {
         const list = $('#wallet-list');
         const empty = $('#empty-wallets');
@@ -4046,10 +4413,15 @@
           : allWallets.filter(function (wallet) { return wallet.address.toLowerCase() === selected.toLowerCase(); });
         const visibleWallets = wallets.filter(function (wallet) { return walletTokenGroups(wallet).length > 0; });
         const cards = visibleWallets.length ? [renderAssetList(visibleWallets, selected === 'all' ? 'all' : selected.toLowerCase())] : [];
+        const hasStandaloneWallet = Boolean(tronAddress() || solanaAddress() || aptosAddress() || tonAddress());
         if (!cards.length) {
           list.innerHTML = '';
-          empty.classList.remove('hidden');
-          renderEmptyState();
+          if (hasStandaloneWallet) {
+            empty.classList.add('hidden');
+          } else {
+            empty.classList.remove('hidden');
+            renderEmptyState();
+          }
         } else {
           empty.classList.add('hidden');
           list.innerHTML = cards.join('');
@@ -4288,6 +4660,2175 @@
         });
       }
 
+      const TRON_USDT_ADDRESS = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+      const TRON_USDT_ABI = [
+        {
+          constant: true,
+          inputs: [{ name: 'who', type: 'address' }],
+          name: 'balanceOf',
+          outputs: [{ name: '', type: 'uint256' }],
+          stateMutability: 'view',
+          type: 'function'
+        },
+        {
+          constant: false,
+          inputs: [{ name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }],
+          name: 'transfer',
+          outputs: [{ name: '', type: 'bool' }],
+          stateMutability: 'nonpayable',
+          type: 'function'
+        }
+      ];
+      const SOLANA_RPC_URL = 'https://solana-rpc.publicnode.com';
+      const SOLANA_USDT_MINT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
+      const SOLANA_TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+      const SOLANA_ASSOCIATED_TOKEN_PROGRAM_ID = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
+      const tronState = {
+        address: '',
+        trx: '',
+        usdt: '',
+        loading: false,
+        connecting: false,
+        error: ''
+      };
+
+      function tronWebInstance() {
+        if (window.tronLink && window.tronLink.tronWeb) return window.tronLink.tronWeb;
+        return window.tronWeb || null;
+      }
+
+      function tronAddress() {
+        const tronWeb = tronWebInstance();
+        return (tronWeb && tronWeb.defaultAddress && tronWeb.defaultAddress.base58) || tronState.address || '';
+      }
+
+      function parseTronUnits(text, decimals) {
+        const value = String(text || '').trim();
+        if (!/^\d+(?:\.\d+)?$/.test(value)) throw new Error('金额格式不正确');
+        const parts = value.split('.');
+        const fraction = parts[1] || '';
+        if (fraction.length > decimals) throw new Error('最多 ' + decimals + ' 位小数');
+        const raw = BigInt(parts[0]) * (10n ** BigInt(decimals)) +
+          BigInt((fraction + '0'.repeat(decimals)).slice(0, decimals) || '0');
+        if (raw <= 0n) throw new Error('金额必须大于 0');
+        return raw.toString();
+      }
+
+      function tronBalanceNumber(token) {
+        const text = token === 'TRX' ? tronState.trx : tronState.usdt;
+        const value = Number(String(text || '').replace(/,/g, ''));
+        return Number.isFinite(value) ? value : null;
+      }
+
+      async function refreshTronBalances() {
+        const tronWeb = tronWebInstance();
+        const address = tronAddress();
+        if (!tronWeb || !address) {
+          tronState.trx = '';
+          tronState.usdt = '';
+          renderNetworksPanel();
+          return;
+        }
+        tronState.loading = true;
+        tronState.error = '';
+        renderNetworksPanel();
+        try {
+          const sun = await tronWeb.trx.getBalance(address);
+          tronState.trx = formatAmount(String(sun == null ? 0 : sun), 6, 4);
+          try {
+            const contract = await tronWeb.contract(TRON_USDT_ABI, TRON_USDT_ADDRESS);
+            const raw = await contract.balanceOf(address).call();
+            tronState.usdt = formatAmount(String(raw == null ? 0 : raw), 6, 2);
+          } catch (error) {
+            tronState.usdt = '读取失败';
+          }
+        } catch (error) {
+          tronState.error = friendlyError(error);
+          tronState.trx = '读取失败';
+          tronState.usdt = '读取失败';
+        } finally {
+          tronState.loading = false;
+          renderNetworksPanel();
+        }
+      }
+
+      async function connectTronLink() {
+        if (tronState.connecting) return;
+        const link = window.tronLink;
+        if (!link && !window.tronWeb) {
+          showToast('未检测到 TronLink，请先安装或打开 TronLink 钱包');
+          return;
+        }
+        tronState.connecting = true;
+        tronState.error = '';
+        renderNetworksPanel();
+        try {
+          if (link && typeof link.request === 'function') {
+            const result = await link.request({ method: 'tron_requestAccounts' });
+            if (result && result.code != null && Number(result.code) !== 200) {
+              throw new Error(result.message || 'TronLink 未授权');
+            }
+          }
+          const tronWeb = tronWebInstance();
+          const address = tronWeb && tronWeb.defaultAddress && tronWeb.defaultAddress.base58;
+          if (!address) throw new Error('TronLink 未返回地址，请解锁钱包后重试');
+          tronState.address = address;
+          await refreshTronBalances();
+        } catch (error) {
+          tronState.error = friendlyError(error);
+          showToast(tronState.error);
+        } finally {
+          tronState.connecting = false;
+          renderNetworksPanel();
+        }
+      }
+
+      function disconnectTron() {
+        tronState.address = '';
+        tronState.trx = '';
+        tronState.usdt = '';
+        tronState.error = '';
+        tronState.loading = false;
+        renderNetworksPanel();
+        showToast('已断开 TRON 显示');
+      }
+
+      function renderTronNetworkCard() {
+        const address = tronState.address;
+        if (!address) {
+          return '<article class="network-card tron">' +
+            '<div class="network-card-head"><span class="network-avatar">TR</span>' +
+            '<div><strong>TRON</strong><span>TRON Mainnet · TRC-20</span></div><em>已接入</em></div>' +
+            '<div class="network-card-meta">通过 TronLink 连接，读取 TRX 和 USDT-TRC20 余额，可直接收款或转账。</div>' +
+            (tronState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(tronState.error) + '</div>' : '') +
+            '<button class="mini-btn" type="button" data-tron-action="connect"' + (tronState.connecting ? ' disabled' : '') + '>' +
+              (tronState.connecting ? '正在连接…' : '连接 TronLink') +
+            '</button>' +
+          '</article>';
+        }
+        return '<article class="network-card tron">' +
+          '<div class="network-card-head"><span class="network-avatar">TR</span>' +
+          '<div><strong>TRON</strong><span>TRON Mainnet · TRC-20</span></div><em>已连接</em></div>' +
+          '<div class="tron-balance-grid">' +
+            '<div class="tron-balance"><span>TRX 余额</span><strong>' + escapeHtml(tronState.loading ? '读取中…' : (tronState.trx || '—')) + '</strong></div>' +
+            '<div class="tron-balance"><span>USDT-TRC20</span><strong>' + escapeHtml(tronState.loading ? '读取中…' : (tronState.usdt || '—')) + '</strong></div>' +
+          '</div>' +
+          '<div class="tron-address-line"><code>' + escapeHtml(shortAddress(address)) + '</code>' +
+            '<button class="mini-btn" type="button" data-tron-action="copy">复制地址</button></div>' +
+          (tronState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(tronState.error) + '</div>' : '') +
+          '<div class="tron-actions">' +
+            '<button class="mini-btn" type="button" data-tron-action="receive">收款</button>' +
+            '<button class="mini-btn" type="button" data-tron-action="transfer">转账</button>' +
+            '<button class="mini-btn" type="button" data-tron-action="refresh">刷新</button>' +
+            '<button class="mini-btn danger" type="button" data-tron-action="disconnect">断开</button>' +
+          '</div>' +
+        '</article>';
+      }
+
+      function renderTronAssetCard() {
+        const host = $('#tron-asset-card');
+        if (!host) return;
+        const address = tronState.address;
+        if (!address) {
+          host.classList.add('hidden');
+          host.innerHTML = '';
+          syncAssetEmptyState();
+          return;
+        }
+        host.classList.remove('hidden');
+        host.innerHTML =
+          '<div class="network-card-head"><span class="network-avatar" style="--network-color:#eb0029">TR</span>' +
+            '<div><strong>TRON 钱包</strong><span>TRON Mainnet · TRC-20</span></div><em>已连接</em></div>' +
+          '<div class="tron-balance-grid">' +
+            '<div class="tron-balance"><span>TRX 余额</span><strong>' + escapeHtml(tronState.loading ? '读取中…' : (tronState.trx || '—')) + '</strong></div>' +
+            '<div class="tron-balance"><span>USDT-TRC20</span><strong>' + escapeHtml(tronState.loading ? '读取中…' : (tronState.usdt || '—')) + '</strong></div>' +
+          '</div>' +
+          '<div class="tron-address-line"><code>' + escapeHtml(shortAddress(address)) + '</code>' +
+            '<button class="mini-btn" type="button" data-tron-action="copy">复制地址</button></div>' +
+          (tronState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(tronState.error) + '</div>' : '') +
+          '<div class="tron-actions">' +
+            '<button class="mini-btn" type="button" data-tron-action="receive">收款</button>' +
+            '<button class="mini-btn" type="button" data-tron-action="transfer">转账</button>' +
+            '<button class="mini-btn" type="button" data-tron-action="refresh">刷新</button>' +
+          '</div>';
+        syncAssetEmptyState();
+      }
+
+      function openTronDialog() {
+        const dialog = $('#tron-dialog');
+        if (!dialog) return;
+        if (typeof dialog.showModal === 'function') {
+          if (!dialog.open) dialog.showModal();
+        } else {
+          dialog.setAttribute('open', '');
+        }
+      }
+
+      function closeTronDialog() {
+        const dialog = $('#tron-dialog');
+        if (!dialog) return;
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      }
+
+      function openTronReceiveDialog() {
+        const address = tronAddress();
+        if (!address) return;
+        $('#tron-dialog-title').textContent = 'TRON 收款';
+        $('#tron-dialog-body').innerHTML =
+          '<div class="tron-qr" id="tron-receive-qr"></div>' +
+          '<div class="tron-dialog-address">' + escapeHtml(address) + '</div>' +
+          '<div class="tron-dialog-actions">' +
+            '<button class="btn btn-primary" type="button" data-tron-dialog-action="copy">复制地址</button>' +
+            '<button class="mini-btn" type="button" data-tron-dialog-action="close">关闭</button>' +
+          '</div>' +
+          '<p class="hint">只支持 TRON 主网（TRC-20）的 USDT 收款；从其他网络转入可能丢失资产。</p>';
+        openTronDialog();
+        const container = $('#tron-receive-qr');
+        if (!container) return;
+        if (!window.QRCode || typeof window.QRCode.toCanvas !== 'function') {
+          container.innerHTML = '<div class="qr-placeholder">二维码组件加载失败<br>请直接复制地址</div>';
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        container.appendChild(canvas);
+        try {
+          const result = window.QRCode.toCanvas(canvas, address, {
+            width: 360,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#0f233a', light: '#ffffff' }
+          });
+          if (result && typeof result.catch === 'function') {
+            result.catch(function () {
+              container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+            });
+          }
+        } catch (error) {
+          container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+        }
+      }
+
+      function renderTronTransferSummary() {
+        const summary = $('#tron-transfer-summary');
+        if (!summary) return;
+        const tokenSelect = $('#tron-transfer-token');
+        const token = tokenSelect ? tokenSelect.value : 'TRX';
+        const balance = token === 'TRX' ? tronState.trx : tronState.usdt;
+        summary.innerHTML = '可用 <strong>' + escapeHtml(balance || '—') + ' ' + escapeHtml(token) + '</strong> · TRON 主网';
+      }
+
+      function openTronTransferDialog() {
+        if (!tronAddress()) return;
+        $('#tron-dialog-title').textContent = 'TRON 转账';
+        $('#tron-dialog-body').innerHTML =
+          '<label class="field"><span class="label">币种</span>' +
+            '<select id="tron-transfer-token" class="input">' +
+              '<option value="TRX">TRX</option>' +
+              '<option value="USDT">USDT · TRC-20</option>' +
+            '</select></label>' +
+          '<label class="field"><span class="label">收款地址</span>' +
+            '<input id="tron-transfer-to" class="input" type="text" placeholder="T 开头的 TRON 地址" autocomplete="off" spellcheck="false" /></label>' +
+          '<label class="field"><span class="label">金额</span>' +
+            '<input id="tron-transfer-amount" class="input" type="text" inputmode="decimal" placeholder="例如：10.00" autocomplete="off" /></label>' +
+          '<div id="tron-transfer-summary" class="transfer-summary"></div>' +
+          '<div class="tron-dialog-actions">' +
+            '<button class="btn btn-primary" type="button" data-tron-dialog-action="submit-transfer">确认转账</button>' +
+            '<button class="mini-btn" type="button" data-tron-dialog-action="close">取消</button>' +
+          '</div>' +
+          '<div id="tron-transfer-status" class="status info hidden"></div>' +
+          '<div id="tron-transfer-result" class="result hidden"></div>';
+        openTronDialog();
+        renderTronTransferSummary();
+      }
+
+      function showTronTransferResult(txid) {
+        const result = $('#tron-transfer-result');
+        if (!result) return;
+        result.innerHTML =
+          '<div class="result-title">交易已提交</div>' +
+          '<div class="result-line"><span>TxID</span><button type="button" class="mini-link mono" data-copy="' + escapeHtml(txid) + '">' + escapeHtml(shortAddress(txid)) + '</button></div>' +
+          '<div class="result-actions"><a class="mini-btn" href="https://tronscan.org/#/transaction/' + encodeURIComponent(txid) + '" target="_blank" rel="noopener noreferrer">在 Tronscan 查看</a></div>';
+        result.classList.remove('hidden');
+      }
+
+      async function handleTronTransfer() {
+        const tronWeb = tronWebInstance();
+        const from = tronAddress();
+        const status = $('#tron-transfer-status');
+        if (!tronWeb || !from) {
+          showToast('请先连接 TronLink');
+          return;
+        }
+        const token = $('#tron-transfer-token').value;
+        const to = $('#tron-transfer-to').value.trim();
+        const amountText = $('#tron-transfer-amount').value.trim();
+        if (!tronWeb.isAddress(to)) {
+          setStatus(status, 'error', '收款地址不正确', '请输入 T 开头的 TRON 主网地址。');
+          return;
+        }
+        if (to === from) {
+          setStatus(status, 'error', '不能向自己转账', '请填写其他收款地址。');
+          return;
+        }
+        let amountRaw;
+        try {
+          amountRaw = parseTronUnits(amountText, 6);
+        } catch (error) {
+          setStatus(status, 'error', '金额格式不正确', error.message);
+          return;
+        }
+        const available = tronBalanceNumber(token);
+        if (available != null && Number(amountText) > available) {
+          setStatus(status, 'error', '余额不足', '当前可用 ' + (token === 'TRX' ? tronState.trx : tronState.usdt) + ' ' + token + '。');
+          return;
+        }
+        if (!window.confirm('确认从 ' + shortAddress(from) + ' 向 ' + shortAddress(to) + ' 转账 ' + amountText + ' ' + token + '（TRON 主网）？')) return;
+        const button = $('[data-tron-dialog-action="submit-transfer"]');
+        if (button) {
+          button.disabled = true;
+          button.textContent = '处理中…';
+        }
+        setStatus(status, 'info', '请在 TronLink 中确认', '正在请求签名…');
+        try {
+          let txid = '';
+          if (token === 'TRX') {
+            const result = await tronWeb.trx.sendTransaction(to, Number(amountRaw));
+            if (!result || result.result !== true) throw new Error('交易未获钱包确认');
+            txid = result.txid;
+          } else {
+            const contract = await tronWeb.contract(TRON_USDT_ABI, TRON_USDT_ADDRESS);
+            txid = await contract.methods.transfer(to, amountRaw).send({ feeLimit: 100000000 });
+          }
+          if (!txid) throw new Error('钱包未返回交易哈希');
+          setStatus(status, 'success', '交易已提交', 'TxID: ' + txid);
+          showTronTransferResult(txid);
+          showToast('TRON 转账已提交');
+          await refreshTronBalances();
+        } catch (error) {
+          setStatus(status, 'error', '转账未完成', friendlyError(error));
+          showToast(friendlyError(error));
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.textContent = '确认转账';
+          }
+        }
+      }
+
+      function setupTron() {
+        ['supported-networks', 'tron-asset-card'].forEach(function (id) {
+          const host = document.getElementById(id);
+          if (!host) return;
+          host.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-tron-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-tron-action');
+            if (action === 'connect') connectTronLink();
+            else if (action === 'refresh') refreshTronBalances();
+            else if (action === 'receive') openTronReceiveDialog();
+            else if (action === 'transfer') openTronTransferDialog();
+            else if (action === 'disconnect') disconnectTron();
+            else if (action === 'copy') copyText(tronAddress());
+          });
+        });
+        const dialog = $('#tron-dialog');
+        if (dialog) {
+          dialog.addEventListener('click', function (event) {
+            if (event.target === dialog) {
+              closeTronDialog();
+              return;
+            }
+            const copy = event.target.closest('[data-copy]');
+            if (copy) {
+              copyText(copy.getAttribute('data-copy'));
+              return;
+            }
+            const button = event.target.closest('[data-tron-dialog-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-tron-dialog-action');
+            if (action === 'close') closeTronDialog();
+            else if (action === 'copy') copyText(tronAddress());
+            else if (action === 'submit-transfer') handleTronTransfer();
+          });
+          dialog.addEventListener('change', function (event) {
+            if (event.target && event.target.id === 'tron-transfer-token') renderTronTransferSummary();
+          });
+          dialog.addEventListener('input', function (event) {
+            if (event.target && (event.target.id === 'tron-transfer-amount' || event.target.id === 'tron-transfer-to')) renderTronTransferSummary();
+          });
+        }
+        const close = $('#tron-dialog-close');
+        if (close) close.addEventListener('click', closeTronDialog);
+      }
+
+      const solanaState = {
+        address: '',
+        sol: '',
+        usdt: '',
+        loading: false,
+        connecting: false,
+        error: '',
+        providerName: ''
+      };
+      let solanaBoundProvider = null;
+      let solanaConnectionInstance = null;
+
+      function solanaLib() {
+        if (!window.solanaWeb3) throw new Error('Solana 组件未加载，请刷新页面');
+        return window.solanaWeb3;
+      }
+
+      function solanaConnection() {
+        if (!solanaConnectionInstance) {
+          const lib = solanaLib();
+          solanaConnectionInstance = new lib.Connection(SOLANA_RPC_URL, 'confirmed');
+        }
+        return solanaConnectionInstance;
+      }
+
+      function solanaProvider() {
+        if (window.phantom && window.phantom.solana && window.phantom.solana.isPhantom) return window.phantom.solana;
+        if (window.solflare && window.solflare.isSolflare) return window.solflare;
+        if (window.solana && typeof window.solana.connect === 'function') return window.solana;
+        return null;
+      }
+
+      function solanaProviderName(provider) {
+        if (!provider) return 'Solana 钱包';
+        if (provider.isPhantom) return 'Phantom';
+        if (provider.isSolflare) return 'Solflare';
+        return 'Solana 钱包';
+      }
+
+      function solanaAddress() {
+        const provider = solanaProvider();
+        const publicKey = provider && provider.publicKey;
+        return solanaState.address || (publicKey && publicKey.toString()) || '';
+      }
+
+      function resetSolanaState() {
+        solanaState.address = '';
+        solanaState.sol = '';
+        solanaState.usdt = '';
+        solanaState.error = '';
+        solanaState.loading = false;
+        solanaState.providerName = '';
+      }
+
+      function parseSolanaUnits(text, decimals) {
+        return parseTronUnits(text, decimals);
+      }
+
+      function solanaBalanceNumber(token) {
+        const text = token === 'SOL' ? solanaState.sol : solanaState.usdt;
+        const value = Number(String(text || '').replace(/,/g, ''));
+        return Number.isFinite(value) ? value : null;
+      }
+
+      function solanaAta(owner, mint) {
+        const lib = solanaLib();
+        const tokenProgram = new lib.PublicKey(SOLANA_TOKEN_PROGRAM_ID);
+        const associatedTokenProgram = new lib.PublicKey(SOLANA_ASSOCIATED_TOKEN_PROGRAM_ID);
+        const seeds = [owner.toBuffer(), tokenProgram.toBuffer(), mint.toBuffer()];
+        return lib.PublicKey.findProgramAddressSync(seeds, associatedTokenProgram)[0];
+      }
+
+      function solanaAccountBytes(info) {
+        if (!info || !info.data) return null;
+        let bytes = info.data;
+        if (Array.isArray(bytes)) {
+          if (bytes.length < 1 || bytes[1] !== 'base64') return null;
+          const binary = window.atob(bytes[0]);
+          const decoded = new Uint8Array(binary.length);
+          for (let index = 0; index < binary.length; index += 1) decoded[index] = binary.charCodeAt(index);
+          bytes = decoded;
+        }
+        return bytes && bytes.length >= 72 ? bytes : null;
+      }
+
+      function solanaTokenAmountFromAccount(info) {
+        const bytes = solanaAccountBytes(info);
+        if (!bytes) return null;
+        let amount = 0n;
+        for (let index = 0; index < 8; index += 1) {
+          amount |= BigInt(bytes[64 + index]) << (8n * BigInt(index));
+        }
+        return amount.toString();
+      }
+
+      function solanaTokenMintFromAccount(info) {
+        const bytes = solanaAccountBytes(info);
+        if (!bytes) return '';
+        try {
+          return new (solanaLib().PublicKey)(bytes.slice(0, 32)).toBase58();
+        } catch (error) {
+          return '';
+        }
+      }
+
+      function solanaCreateAtaInstruction(payer, associatedToken, owner, mint) {
+        const lib = solanaLib();
+        return new lib.TransactionInstruction({
+          programId: new lib.PublicKey(SOLANA_ASSOCIATED_TOKEN_PROGRAM_ID),
+          keys: [
+            { pubkey: payer, isSigner: true, isWritable: true },
+            { pubkey: associatedToken, isSigner: false, isWritable: true },
+            { pubkey: owner, isSigner: false, isWritable: false },
+            { pubkey: mint, isSigner: false, isWritable: false },
+            { pubkey: lib.SystemProgram.programId, isSigner: false, isWritable: false },
+            { pubkey: new lib.PublicKey(SOLANA_TOKEN_PROGRAM_ID), isSigner: false, isWritable: false }
+          ],
+          data: new Uint8Array([1])
+        });
+      }
+
+      function solanaTokenTransferInstruction(source, destination, owner, amountRaw) {
+        const lib = solanaLib();
+        const data = new Uint8Array(9);
+        data[0] = 3;
+        let value = BigInt(amountRaw);
+        for (let index = 0; index < 8; index += 1) {
+          data[index + 1] = Number(value & 255n);
+          value >>= 8n;
+        }
+        return new lib.TransactionInstruction({
+          programId: new lib.PublicKey(SOLANA_TOKEN_PROGRAM_ID),
+          keys: [
+            { pubkey: source, isSigner: false, isWritable: true },
+            { pubkey: destination, isSigner: false, isWritable: true },
+            { pubkey: owner, isSigner: true, isWritable: false }
+          ],
+          data: data
+        });
+      }
+
+      function solanaFriendlyError(error) {
+        const message = friendlyError(error);
+        if (/failed to fetch|network request failed|fetch failed/i.test(message)) return 'Solana 网络请求失败，请稍后重试';
+        if (/user rejected|rejected the request|request rejected/i.test(message)) return '你在钱包中取消了操作';
+        if (/insufficient lamports|insufficient funds/i.test(message)) return 'SOL 余额不足，无法支付网络费';
+        return message;
+      }
+
+      async function refreshSolanaBalances() {
+        const address = solanaAddress();
+        if (!address) {
+          solanaState.sol = '';
+          solanaState.usdt = '';
+          renderNetworksPanel();
+          return;
+        }
+        solanaState.loading = true;
+        solanaState.error = '';
+        renderNetworksPanel();
+        try {
+          const lib = solanaLib();
+          const connection = solanaConnection();
+          const owner = new lib.PublicKey(address);
+          const lamports = await connection.getBalance(owner);
+          solanaState.sol = formatAmount(String(lamports == null ? 0 : lamports), 9, 4);
+          try {
+            const ata = solanaAta(owner, new lib.PublicKey(SOLANA_USDT_MINT));
+            const info = await connection.getAccountInfo(ata);
+            const amount = solanaTokenAmountFromAccount(info);
+            solanaState.usdt = amount == null ? '0.00' : formatAmount(amount, 6, 2);
+          } catch (error) {
+            solanaState.usdt = '读取失败';
+          }
+        } catch (error) {
+          solanaState.error = solanaFriendlyError(error);
+          solanaState.sol = '读取失败';
+          solanaState.usdt = '读取失败';
+        } finally {
+          solanaState.loading = false;
+          renderNetworksPanel();
+        }
+      }
+
+      function bindSolanaProviderEvents() {
+        const provider = solanaProvider();
+        if (!provider || solanaBoundProvider === provider || typeof provider.on !== 'function') return;
+        solanaBoundProvider = provider;
+        provider.on('accountChanged', function (publicKey) {
+          if (publicKey) {
+            solanaState.address = publicKey.toString();
+            solanaState.providerName = solanaProviderName(provider);
+            refreshSolanaBalances();
+          } else {
+            resetSolanaState();
+            renderNetworksPanel();
+          }
+        });
+        provider.on('disconnect', function () {
+          resetSolanaState();
+          renderNetworksPanel();
+        });
+      }
+
+      async function connectSolanaWallet() {
+        if (solanaState.connecting) return;
+        const provider = solanaProvider();
+        if (!provider) {
+          showToast('未检测到 Phantom 或 Solflare，请先安装钱包，或在钱包内置浏览器中打开');
+          return;
+        }
+        if (!window.solanaWeb3) {
+          showToast('Solana 组件未加载，请刷新页面');
+          return;
+        }
+        solanaState.connecting = true;
+        solanaState.error = '';
+        renderNetworksPanel();
+        try {
+          const result = await provider.connect();
+          const publicKey = (result && result.publicKey) || provider.publicKey;
+          if (!publicKey) throw new Error('钱包未返回 Solana 地址，请解锁钱包后重试');
+          solanaState.address = publicKey.toString();
+          solanaState.providerName = solanaProviderName(provider);
+          bindSolanaProviderEvents();
+          await refreshSolanaBalances();
+        } catch (error) {
+          solanaState.error = solanaFriendlyError(error);
+          showToast(solanaState.error);
+        } finally {
+          solanaState.connecting = false;
+          renderNetworksPanel();
+        }
+      }
+
+      async function disconnectSolana() {
+        const provider = solanaProvider();
+        if (provider && typeof provider.disconnect === 'function') {
+          try {
+            await provider.disconnect();
+          } catch (error) {
+            // 钱包可能已经断开，界面仍然需要复位。
+          }
+        }
+        resetSolanaState();
+        renderNetworksPanel();
+        showToast('已断开 Solana 钱包');
+      }
+
+      function renderSolanaNetworkCard() {
+        const address = solanaState.address;
+        if (!address) {
+          return '<article class="network-card solana">' +
+            '<div class="network-card-head"><span class="network-avatar">SO</span>' +
+            '<div><strong>Solana</strong><span>Solana Mainnet · SPL</span></div><em>已接入</em></div>' +
+            '<div class="network-card-meta">通过 Phantom 或 Solflare 连接，读取 SOL 和 USDT-SPL 余额，可直接收款或转账。</div>' +
+            (solanaState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(solanaState.error) + '</div>' : '') +
+            '<button class="mini-btn" type="button" data-solana-action="connect"' + (solanaState.connecting ? ' disabled' : '') + '>' +
+              (solanaState.connecting ? '正在连接…' : '连接 Solana 钱包') +
+            '</button>' +
+          '</article>';
+        }
+        return '<article class="network-card solana">' +
+          '<div class="network-card-head"><span class="network-avatar">SO</span>' +
+          '<div><strong>Solana</strong><span>' + escapeHtml((solanaState.providerName || 'Solana 钱包') + ' · Solana Mainnet') + '</span></div><em>已连接</em></div>' +
+          '<div class="solana-balance-grid">' +
+            '<div class="solana-balance"><span>SOL 余额</span><strong>' + escapeHtml(solanaState.loading ? '读取中…' : (solanaState.sol || '—')) + '</strong></div>' +
+            '<div class="solana-balance"><span>USDT-SPL</span><strong>' + escapeHtml(solanaState.loading ? '读取中…' : (solanaState.usdt || '—')) + '</strong></div>' +
+          '</div>' +
+          '<div class="solana-address-line"><code>' + escapeHtml(shortAddress(address)) + '</code>' +
+            '<button class="mini-btn" type="button" data-solana-action="copy">复制地址</button></div>' +
+          (solanaState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(solanaState.error) + '</div>' : '') +
+          '<div class="solana-actions">' +
+            '<button class="mini-btn" type="button" data-solana-action="receive">收款</button>' +
+            '<button class="mini-btn" type="button" data-solana-action="transfer">转账</button>' +
+            '<button class="mini-btn" type="button" data-solana-action="refresh">刷新</button>' +
+            '<button class="mini-btn danger" type="button" data-solana-action="disconnect">断开</button>' +
+          '</div>' +
+        '</article>';
+      }
+
+      function renderSolanaAssetCard() {
+        const host = $('#solana-asset-card');
+        if (!host) return;
+        const address = solanaState.address;
+        if (!address) {
+          host.classList.add('hidden');
+          host.innerHTML = '';
+          syncAssetEmptyState();
+          return;
+        }
+        host.classList.remove('hidden');
+        host.innerHTML =
+          '<div class="network-card-head"><span class="network-avatar" style="--network-color:#9945ff">SO</span>' +
+            '<div><strong>Solana 钱包</strong><span>' + escapeHtml((solanaState.providerName || 'Solana 钱包') + ' · Solana Mainnet') + '</span></div><em>已连接</em></div>' +
+          '<div class="solana-balance-grid">' +
+            '<div class="solana-balance"><span>SOL 余额</span><strong>' + escapeHtml(solanaState.loading ? '读取中…' : (solanaState.sol || '—')) + '</strong></div>' +
+            '<div class="solana-balance"><span>USDT-SPL</span><strong>' + escapeHtml(solanaState.loading ? '读取中…' : (solanaState.usdt || '—')) + '</strong></div>' +
+          '</div>' +
+          '<div class="solana-address-line"><code>' + escapeHtml(shortAddress(address)) + '</code>' +
+            '<button class="mini-btn" type="button" data-solana-action="copy">复制地址</button></div>' +
+          (solanaState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(solanaState.error) + '</div>' : '') +
+          '<div class="solana-actions">' +
+            '<button class="mini-btn" type="button" data-solana-action="receive">收款</button>' +
+            '<button class="mini-btn" type="button" data-solana-action="transfer">转账</button>' +
+            '<button class="mini-btn" type="button" data-solana-action="refresh">刷新</button>' +
+          '</div>';
+        syncAssetEmptyState();
+      }
+
+      function openSolanaDialog() {
+        const dialog = $('#solana-dialog');
+        if (!dialog) return;
+        if (typeof dialog.showModal === 'function') {
+          if (!dialog.open) dialog.showModal();
+        } else {
+          dialog.setAttribute('open', '');
+        }
+      }
+
+      function closeSolanaDialog() {
+        const dialog = $('#solana-dialog');
+        if (!dialog) return;
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      }
+
+      function openSolanaReceiveDialog() {
+        const address = solanaAddress();
+        if (!address) return;
+        $('#solana-dialog-title').textContent = 'Solana 收款';
+        $('#solana-dialog-body').innerHTML =
+          '<div class="tron-qr" id="solana-receive-qr"></div>' +
+          '<div class="tron-dialog-address">' + escapeHtml(address) + '</div>' +
+          '<div class="tron-dialog-actions">' +
+            '<button class="btn btn-primary" type="button" data-solana-dialog-action="copy">复制地址</button>' +
+            '<button class="mini-btn" type="button" data-solana-dialog-action="close">关闭</button>' +
+          '</div>' +
+          '<p class="hint">只支持 Solana 主网（SPL）的 SOL 或 USDT 收款；从其他网络转入可能丢失资产。</p>';
+        openSolanaDialog();
+        const container = $('#solana-receive-qr');
+        if (!container) return;
+        if (!window.QRCode || typeof window.QRCode.toCanvas !== 'function') {
+          container.innerHTML = '<div class="qr-placeholder">二维码组件加载失败<br>请直接复制地址</div>';
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        container.appendChild(canvas);
+        try {
+          const result = window.QRCode.toCanvas(canvas, 'solana:' + address, {
+            width: 360,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#0f233a', light: '#ffffff' }
+          });
+          if (result && typeof result.catch === 'function') {
+            result.catch(function () {
+              container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+            });
+          }
+        } catch (error) {
+          container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+        }
+      }
+
+      function renderSolanaTransferSummary() {
+        const summary = $('#solana-transfer-summary');
+        if (!summary) return;
+        const tokenSelect = $('#solana-transfer-token');
+        const token = tokenSelect ? tokenSelect.value : 'SOL';
+        const balance = token === 'SOL' ? solanaState.sol : solanaState.usdt;
+        const feeNote = token === 'USDT' ? ' · 需要少量 SOL 支付网络费' : '';
+        summary.innerHTML = '可用 <strong>' + escapeHtml(balance || '—') + ' ' + escapeHtml(token) + '</strong> · Solana 主网' + feeNote;
+      }
+
+      function openSolanaTransferDialog() {
+        if (!solanaAddress()) return;
+        $('#solana-dialog-title').textContent = 'Solana 转账';
+        $('#solana-dialog-body').innerHTML =
+          '<label class="field"><span class="label">币种</span>' +
+            '<select id="solana-transfer-token" class="input">' +
+              '<option value="SOL">SOL</option>' +
+              '<option value="USDT">USDT · SPL</option>' +
+            '</select></label>' +
+          '<label class="field"><span class="label">收款地址</span>' +
+            '<input id="solana-transfer-to" class="input" type="text" placeholder="Solana 钱包或 USDT 代币账户地址" autocomplete="off" spellcheck="false" /></label>' +
+          '<label class="field"><span class="label">金额</span>' +
+            '<input id="solana-transfer-amount" class="input" type="text" inputmode="decimal" placeholder="例如：10.00" autocomplete="off" /></label>' +
+          '<div id="solana-transfer-summary" class="transfer-summary"></div>' +
+          '<div class="tron-dialog-actions">' +
+            '<button class="btn btn-primary" type="button" data-solana-dialog-action="submit-transfer">确认转账</button>' +
+            '<button class="mini-btn" type="button" data-solana-dialog-action="close">取消</button>' +
+          '</div>' +
+          '<div id="solana-transfer-status" class="status info hidden"></div>' +
+          '<div id="solana-transfer-result" class="result hidden"></div>';
+        openSolanaDialog();
+        renderSolanaTransferSummary();
+      }
+
+      function showSolanaTransferResult(signature) {
+        const result = $('#solana-transfer-result');
+        if (!result) return;
+        result.innerHTML =
+          '<div class="result-title">交易已提交</div>' +
+          '<div class="result-line"><span>TxID</span><button type="button" class="mini-link mono" data-copy="' + escapeHtml(signature) + '">' + escapeHtml(shortAddress(signature)) + '</button></div>' +
+          '<div class="result-actions"><a class="mini-btn" href="https://solscan.io/tx/' + encodeURIComponent(signature) + '" target="_blank" rel="noopener noreferrer">在 Solscan 查看</a></div>';
+        result.classList.remove('hidden');
+      }
+
+      async function handleSolanaTransfer() {
+        const status = $('#solana-transfer-status');
+        const provider = solanaProvider();
+        const from = solanaAddress();
+        if (!provider || !from) {
+          showToast('请先连接 Solana 钱包');
+          return;
+        }
+        const token = $('#solana-transfer-token').value;
+        const to = $('#solana-transfer-to').value.trim();
+        const amountText = $('#solana-transfer-amount').value.trim();
+        let lib;
+        let fromPub;
+        let toPub;
+        try {
+          lib = solanaLib();
+          fromPub = new lib.PublicKey(from);
+          toPub = new lib.PublicKey(to);
+        } catch (error) {
+          setStatus(status, 'error', '收款地址不正确', '请输入有效的 Solana Base58 地址。');
+          return;
+        }
+        if (toPub.equals(fromPub)) {
+          setStatus(status, 'error', '不能向自己转账', '请填写其他收款地址。');
+          return;
+        }
+        const decimals = token === 'SOL' ? 9 : 6;
+        let amountRaw;
+        try {
+          amountRaw = parseSolanaUnits(amountText, decimals);
+        } catch (error) {
+          setStatus(status, 'error', '金额格式不正确', error.message);
+          return;
+        }
+        const available = solanaBalanceNumber(token);
+        if (available != null && Number(amountText) > available) {
+          setStatus(status, 'error', '余额不足', '当前可用 ' + (token === 'SOL' ? solanaState.sol : solanaState.usdt) + ' ' + token + '。');
+          return;
+        }
+        if (!window.confirm('确认从 ' + shortAddress(from) + ' 向 ' + shortAddress(to) + ' 转账 ' + amountText + ' ' + token + '（Solana 主网）？')) return;
+        const button = $('[data-solana-dialog-action="submit-transfer"]');
+        if (button) {
+          button.disabled = true;
+          button.textContent = '处理中…';
+        }
+        setStatus(status, 'info', '请在钱包中确认', '正在构建 Solana 交易…');
+        try {
+          const connection = solanaConnection();
+          const latest = await connection.getLatestBlockhash();
+          const transaction = new lib.Transaction();
+          transaction.feePayer = fromPub;
+          transaction.recentBlockhash = latest.blockhash;
+          if (token === 'SOL') {
+            transaction.add(lib.SystemProgram.transfer({
+              fromPubkey: fromPub,
+              toPubkey: toPub,
+              lamports: Number(amountRaw)
+            }));
+          } else {
+            const mint = new lib.PublicKey(SOLANA_USDT_MINT);
+            const sourceAta = solanaAta(fromPub, mint);
+            let destinationAta = null;
+            let needsCreate = true;
+            const directInfo = await connection.getAccountInfo(toPub);
+            if (directInfo && directInfo.owner && directInfo.owner.toBase58() === SOLANA_TOKEN_PROGRAM_ID) {
+              if (solanaTokenMintFromAccount(directInfo) !== SOLANA_USDT_MINT) {
+                throw new Error('该地址不是 USDT-SPL 代币账户');
+              }
+              destinationAta = toPub;
+              needsCreate = false;
+            }
+            if (!destinationAta) destinationAta = solanaAta(toPub, mint);
+            if (needsCreate) transaction.add(solanaCreateAtaInstruction(fromPub, destinationAta, toPub, mint));
+            transaction.add(solanaTokenTransferInstruction(sourceAta, destinationAta, fromPub, amountRaw));
+          }
+          let signature = '';
+          if (typeof provider.signAndSendTransaction === 'function') {
+            const result = await provider.signAndSendTransaction(transaction);
+            signature = (result && result.signature) || result;
+          } else if (typeof provider.signTransaction === 'function') {
+            const signed = await provider.signTransaction(transaction);
+            signature = await connection.sendRawTransaction(signed.serialize(), { skipPreflight: false, maxRetries: 3 });
+          } else {
+            throw new Error('当前钱包不支持 Solana 交易签名');
+          }
+          if (!signature || typeof signature !== 'string') throw new Error('钱包未返回交易哈希');
+          setStatus(status, 'success', '交易已提交', 'TxID: ' + signature);
+          showSolanaTransferResult(signature);
+          showToast('Solana 转账已提交');
+          await refreshSolanaBalances();
+        } catch (error) {
+          setStatus(status, 'error', '转账未完成', solanaFriendlyError(error));
+          showToast(solanaFriendlyError(error));
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.textContent = '确认转账';
+          }
+        }
+      }
+
+      function setupSolana() {
+        ['supported-networks', 'solana-asset-card'].forEach(function (id) {
+          const host = document.getElementById(id);
+          if (!host) return;
+          host.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-solana-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-solana-action');
+            if (action === 'connect') connectSolanaWallet();
+            else if (action === 'refresh') refreshSolanaBalances();
+            else if (action === 'receive') openSolanaReceiveDialog();
+            else if (action === 'transfer') openSolanaTransferDialog();
+            else if (action === 'disconnect') disconnectSolana();
+            else if (action === 'copy') copyText(solanaAddress());
+          });
+        });
+        const dialog = $('#solana-dialog');
+        if (dialog) {
+          dialog.addEventListener('click', function (event) {
+            if (event.target === dialog) {
+              closeSolanaDialog();
+              return;
+            }
+            const copy = event.target.closest('[data-copy]');
+            if (copy) {
+              copyText(copy.getAttribute('data-copy'));
+              return;
+            }
+            const button = event.target.closest('[data-solana-dialog-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-solana-dialog-action');
+            if (action === 'close') closeSolanaDialog();
+            else if (action === 'copy') copyText(solanaAddress());
+            else if (action === 'submit-transfer') handleSolanaTransfer();
+          });
+          dialog.addEventListener('change', function (event) {
+            if (event.target && event.target.id === 'solana-transfer-token') renderSolanaTransferSummary();
+          });
+          dialog.addEventListener('input', function (event) {
+            if (event.target && (event.target.id === 'solana-transfer-amount' || event.target.id === 'solana-transfer-to')) renderSolanaTransferSummary();
+          });
+        }
+        const close = $('#solana-dialog-close');
+        if (close) close.addEventListener('click', closeSolanaDialog);
+        bindSolanaProviderEvents();
+        const provider = solanaProvider();
+        if (provider && provider.publicKey) {
+          solanaState.address = provider.publicKey.toString();
+          solanaState.providerName = solanaProviderName(provider);
+          refreshSolanaBalances();
+        }
+      }
+
+      const APTOS_RPC_URL = 'https://fullnode.mainnet.aptoslabs.com/v1';
+      const APTOS_USDT_METADATA = '0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b';
+      const APTOS_USDT_DECIMALS = 6;
+      const APTOS_DECIMALS = 8;
+      const APTOS_MAINNET_CHAIN_ID = 1;
+      const aptosState = {
+        address: '',
+        apt: '',
+        usdt: '',
+        loading: false,
+        connecting: false,
+        error: '',
+        walletName: '',
+        wallet: null
+      };
+      let aptosRegistryInstance = null;
+      let aptosPickerWallets = [];
+      let aptosEventToken = 0;
+
+      function aptosRegistry() {
+        if (aptosRegistryInstance) return aptosRegistryInstance;
+        const api = window.AptosWalletStandard;
+        if (!api || typeof api.getWallets !== 'function') return null;
+        aptosRegistryInstance = api.getWallets();
+        aptosRegistryInstance.on('register', function () { renderNetworksPanel(); });
+        aptosRegistryInstance.on('unregister', function () { renderNetworksPanel(); });
+        return aptosRegistryInstance;
+      }
+
+      function aptosWalletSupports(wallet) {
+        const features = wallet && wallet.features;
+        if (!features) return false;
+        const connect = features['aptos:connect'];
+        const account = features['aptos:account'];
+        const network = features['aptos:network'];
+        const signTransaction = features['aptos:signTransaction'];
+        const signAndSubmit = features['aptos:signAndSubmitTransaction'];
+        return !!(connect && typeof connect.connect === 'function' &&
+          account && typeof account.account === 'function' &&
+          network && typeof network.network === 'function' &&
+          ((signAndSubmit && typeof signAndSubmit.signAndSubmitTransaction === 'function') ||
+            (signTransaction && typeof signTransaction.signTransaction === 'function')));
+      }
+
+      function aptosWallets() {
+        const registry = aptosRegistry();
+        if (!registry) return [];
+        return registry.get().filter(aptosWalletSupports).slice().sort(function (left, right) {
+          const leftPetra = /petra/i.test(String(left.name || '')) ? 0 : 1;
+          const rightPetra = /petra/i.test(String(right.name || '')) ? 0 : 1;
+          return leftPetra - rightPetra || String(left.name || '').localeCompare(String(right.name || ''));
+        });
+      }
+
+      function aptosWalletIconHtml(wallet) {
+        const icon = wallet && typeof wallet.icon === 'string' && /^data:image\//.test(wallet.icon) ? wallet.icon : '';
+        if (icon) return '<img class="aptos-wallet-icon" src="' + escapeHtml(icon) + '" alt="" />';
+        return '<span class="network-avatar" style="--network-color:#0f766e">AP</span>';
+      }
+
+      function aptosAddressString(value) {
+        if (!value) return '';
+        if (typeof value === 'string') return aptosNormalizeAddress(value, false);
+        if (typeof value.address === 'string') return aptosNormalizeAddress(value.address, false);
+        if (typeof value.address === 'object' && value.address && typeof value.address.toString === 'function') {
+          return aptosNormalizeAddress(value.address.toString(), false);
+        }
+        if (typeof value.toString === 'function') {
+          const text = value.toString();
+          if (/^0x[0-9a-fA-F]{1,64}$/.test(text)) return aptosNormalizeAddress(text, false);
+        }
+        return '';
+      }
+
+      function aptosNormalizeAddress(value, strict) {
+        const text = String(value == null ? '' : value).trim();
+        const match = /^0x([0-9a-fA-F]{1,64})$/.exec(text);
+        if (!match) {
+          if (strict) throw new Error('请输入 0x 开头的 Aptos 地址');
+          return '';
+        }
+        return '0x' + match[1].toLowerCase().padStart(64, '0');
+      }
+
+      function aptosAddress() {
+        return aptosState.address || '';
+      }
+
+      function resetAptosState() {
+        aptosEventToken += 1;
+        aptosState.address = '';
+        aptosState.apt = '';
+        aptosState.usdt = '';
+        aptosState.error = '';
+        aptosState.loading = false;
+        aptosState.connecting = false;
+        aptosState.walletName = '';
+        aptosState.wallet = null;
+      }
+
+      function parseAptosUnits(text, decimals) {
+        return parseTronUnits(text, decimals);
+      }
+
+      function aptosBalanceNumber(token) {
+        const text = token === 'APT' ? aptosState.apt : aptosState.usdt;
+        const value = Number(String(text || '').replace(/,/g, ''));
+        return Number.isFinite(value) ? value : null;
+      }
+
+      function aptosFriendlyError(error) {
+        const raw = String((error && (error.message || error)) || '');
+        if (/user rejected|rejected the request|request rejected|user denied|declined/i.test(raw)) {
+          return '你在钱包中取消了操作';
+        }
+        const message = friendlyError(error);
+        if (/cancel/i.test(message)) return '你在钱包中取消了操作';
+        if (/insufficient|not enough|余额不足/i.test(message)) return '余额不足，无法完成转账';
+        if (/failed to fetch|network request failed|fetch failed|network error/i.test(message)) {
+          return 'Aptos 网络请求失败，请稍后重试';
+        }
+        return message;
+      }
+
+      function aptosRpcError(text, fallback) {
+        try {
+          const data = JSON.parse(text);
+          if (data && data.message) return String(data.message);
+        } catch (error) { /* 非 JSON 错误正文 */ }
+        return fallback || 'Aptos 网络请求失败';
+      }
+
+      async function aptosView(functionName, typeArguments, args) {
+        const response = await fetch(APTOS_RPC_URL + '/view', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            function: functionName,
+            type_arguments: typeArguments,
+            arguments: args
+          })
+        });
+        const text = await response.text();
+        if (!response.ok) throw new Error(aptosRpcError(text, 'Aptos 余额读取失败'));
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch (error) {
+          throw new Error('Aptos 余额返回格式异常');
+        }
+        return Array.isArray(data) ? data[0] : data;
+      }
+
+      async function refreshAptosBalances() {
+        const address = aptosAddress();
+        if (!address) {
+          aptosState.apt = '';
+          aptosState.usdt = '';
+          renderNetworksPanel();
+          return;
+        }
+        aptosState.loading = true;
+        aptosState.error = '';
+        renderNetworksPanel();
+        try {
+          const results = await Promise.all([
+            aptosView('0x1::coin::balance', ['0x1::aptos_coin::AptosCoin'], [address]),
+            aptosView('0x1::primary_fungible_store::balance', ['0x1::fungible_asset::Metadata'], [address, APTOS_USDT_METADATA])
+              .catch(function () { return null; })
+          ]);
+          aptosState.apt = formatAmount(String(results[0] == null ? 0 : results[0]), APTOS_DECIMALS, 4);
+          aptosState.usdt = results[1] == null ? '读取失败' : formatAmount(String(results[1]), APTOS_USDT_DECIMALS, 2);
+        } catch (error) {
+          aptosState.error = aptosFriendlyError(error);
+          aptosState.apt = '读取失败';
+          aptosState.usdt = '读取失败';
+        } finally {
+          aptosState.loading = false;
+          renderNetworksPanel();
+        }
+      }
+
+      async function aptosEnsureMainnet(wallet) {
+        const feature = wallet && wallet.features && wallet.features['aptos:network'];
+        if (!feature || typeof feature.network !== 'function') return;
+        const info = await feature.network();
+        const chainId = Number(info && info.chainId);
+        const name = String(info && info.name || '');
+        if (chainId && chainId !== APTOS_MAINNET_CHAIN_ID) {
+          throw new Error('请先在钱包中切换到 Aptos 主网');
+        }
+        if (!chainId && name && !/mainnet/i.test(name)) {
+          throw new Error('请先在钱包中切换到 Aptos 主网');
+        }
+      }
+
+      function bindAptosAccountChange(wallet) {
+        const feature = wallet && wallet.features && wallet.features['aptos:onAccountChange'];
+        if (!feature || typeof feature.onAccountChange !== 'function') return;
+        const token = ++aptosEventToken;
+        try {
+          const pending = feature.onAccountChange(function (account) {
+            if (token !== aptosEventToken) return;
+            const address = aptosAddressString(account);
+            if (address) {
+              aptosState.address = address;
+              refreshAptosBalances();
+            } else {
+              resetAptosState();
+              renderNetworksPanel();
+            }
+          });
+          if (pending && typeof pending.catch === 'function') pending.catch(function () { /* 钱包不支持持续监听 */ });
+        } catch (error) { /* 监听失败不影响当前连接 */ }
+      }
+
+      async function connectAptosWallet(index) {
+        if (aptosState.connecting) return;
+        const wallets = aptosWallets();
+        if (!wallets.length) {
+          aptosState.error = '未检测到 Aptos 钱包，请安装 Petra 等支持 AIP-62 的钱包';
+          renderNetworksPanel();
+          showToast(aptosState.error);
+          return;
+        }
+        let wallet = null;
+        if (typeof index === 'number' && wallets[index]) {
+          wallet = wallets[index];
+        } else if (wallets.length === 1) {
+          wallet = wallets[0];
+        } else {
+          aptosPickerWallets = wallets;
+          renderAptosWalletPicker();
+          return;
+        }
+        aptosState.connecting = true;
+        aptosState.error = '';
+        renderNetworksPanel();
+        try {
+          const connectFeature = wallet.features['aptos:connect'];
+          const result = await connectFeature.connect();
+          if (result && String(result.status || '').toLowerCase() === 'rejected') {
+            throw new Error('你在钱包中取消了连接');
+          }
+          let address = aptosAddressString(result && result.args ? result.args : result);
+          if (!address) {
+            const account = await wallet.features['aptos:account'].account();
+            address = aptosAddressString(account);
+          }
+          if (!address) throw new Error('钱包未返回 Aptos 地址，请解锁钱包后重试');
+          await aptosEnsureMainnet(wallet);
+          aptosState.address = address;
+          aptosState.walletName = wallet.name || 'Aptos 钱包';
+          aptosState.wallet = wallet;
+          bindAptosAccountChange(wallet);
+          closeAptosDialog();
+          showToast('已连接 ' + aptosState.walletName);
+          await refreshAptosBalances();
+        } catch (error) {
+          aptosState.error = aptosFriendlyError(error);
+          showToast(aptosState.error);
+        } finally {
+          aptosState.connecting = false;
+          renderNetworksPanel();
+        }
+      }
+
+      async function disconnectAptos() {
+        const wallet = aptosState.wallet;
+        resetAptosState();
+        renderNetworksPanel();
+        if (wallet && wallet.features && wallet.features['aptos:disconnect'] &&
+          typeof wallet.features['aptos:disconnect'].disconnect === 'function') {
+          try {
+            await wallet.features['aptos:disconnect'].disconnect();
+          } catch (error) { /* 钱包可能已经断开，界面仍然需要复位 */ }
+        }
+        showToast('已断开 Aptos 钱包');
+      }
+
+      function renderAptosNetworkCard() {
+        const address = aptosAddress();
+        if (!address) {
+          return '<article class="network-card aptos">' +
+            '<div class="network-card-head"><span class="network-avatar">AP</span>' +
+            '<div><strong>Aptos</strong><span>Aptos Mainnet · Move</span></div><em>已接入</em></div>' +
+            '<div class="network-card-meta">通过 Petra 等 AIP-62 钱包连接，读取 APT 和 USDT（Fungible Asset）余额，可直接收款或转账。</div>' +
+            (aptosState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(aptosState.error) + '</div>' : '') +
+            '<button class="mini-btn" type="button" data-aptos-action="connect"' + (aptosState.connecting ? ' disabled' : '') + '>' +
+              (aptosState.connecting ? '正在连接…' : '连接 Aptos 钱包') +
+            '</button>' +
+          '</article>';
+        }
+        return '<article class="network-card aptos">' +
+          '<div class="network-card-head"><span class="network-avatar">AP</span>' +
+          '<div><strong>Aptos</strong><span>' + escapeHtml((aptosState.walletName || 'Aptos 钱包') + ' · Aptos Mainnet') + '</span></div><em>已连接</em></div>' +
+          '<div class="aptos-balance-grid">' +
+            '<div class="aptos-balance"><span>APT 余额</span><strong>' + escapeHtml(aptosState.loading ? '读取中…' : (aptosState.apt || '—')) + '</strong></div>' +
+            '<div class="aptos-balance"><span>USDT · FA</span><strong>' + escapeHtml(aptosState.loading ? '读取中…' : (aptosState.usdt || '—')) + '</strong></div>' +
+          '</div>' +
+          '<div class="aptos-address-line"><code>' + escapeHtml(shortAddress(address)) + '</code>' +
+            '<button class="mini-btn" type="button" data-aptos-action="copy">复制地址</button></div>' +
+          (aptosState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(aptosState.error) + '</div>' : '') +
+          '<div class="aptos-actions">' +
+            '<button class="mini-btn" type="button" data-aptos-action="receive">收款</button>' +
+            '<button class="mini-btn" type="button" data-aptos-action="transfer">转账</button>' +
+            '<button class="mini-btn" type="button" data-aptos-action="refresh">刷新</button>' +
+            '<button class="mini-btn danger" type="button" data-aptos-action="disconnect">断开</button>' +
+          '</div>' +
+        '</article>';
+      }
+
+      function renderAptosAssetCard() {
+        const host = $('#aptos-asset-card');
+        if (!host) return;
+        const address = aptosAddress();
+        if (!address) {
+          host.classList.add('hidden');
+          host.innerHTML = '';
+          syncAssetEmptyState();
+          return;
+        }
+        host.classList.remove('hidden');
+        host.innerHTML =
+          '<div class="network-card-head"><span class="network-avatar" style="--network-color:#0f766e">AP</span>' +
+            '<div><strong>Aptos 钱包</strong><span>' + escapeHtml((aptosState.walletName || 'Aptos 钱包') + ' · Aptos Mainnet') + '</span></div><em>已连接</em></div>' +
+          '<div class="aptos-balance-grid">' +
+            '<div class="aptos-balance"><span>APT 余额</span><strong>' + escapeHtml(aptosState.loading ? '读取中…' : (aptosState.apt || '—')) + '</strong></div>' +
+            '<div class="aptos-balance"><span>USDT · FA</span><strong>' + escapeHtml(aptosState.loading ? '读取中…' : (aptosState.usdt || '—')) + '</strong></div>' +
+          '</div>' +
+          '<div class="aptos-address-line"><code>' + escapeHtml(shortAddress(address)) + '</code>' +
+            '<button class="mini-btn" type="button" data-aptos-action="copy">复制地址</button></div>' +
+          (aptosState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(aptosState.error) + '</div>' : '') +
+          '<div class="aptos-actions">' +
+            '<button class="mini-btn" type="button" data-aptos-action="receive">收款</button>' +
+            '<button class="mini-btn" type="button" data-aptos-action="transfer">转账</button>' +
+            '<button class="mini-btn" type="button" data-aptos-action="refresh">刷新</button>' +
+          '</div>';
+        syncAssetEmptyState();
+      }
+
+      function openAptosDialog() {
+        const dialog = $('#aptos-dialog');
+        if (!dialog) return;
+        if (typeof dialog.showModal === 'function') {
+          if (!dialog.open) dialog.showModal();
+        } else {
+          dialog.setAttribute('open', '');
+        }
+      }
+
+      function closeAptosDialog() {
+        const dialog = $('#aptos-dialog');
+        if (!dialog) return;
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      }
+
+      function renderAptosWalletPicker() {
+        $('#aptos-dialog-title').textContent = '选择 Aptos 钱包';
+        $('#aptos-dialog-body').innerHTML =
+          '<div class="aptos-wallet-list">' +
+            aptosPickerWallets.map(function (wallet, index) {
+              return '<button class="aptos-wallet-option" type="button" data-aptos-wallet-index="' + index + '">' +
+                aptosWalletIconHtml(wallet) +
+                '<span><strong>' + escapeHtml(wallet.name || 'Aptos 钱包') + '</strong>' +
+                '<span>点击连接并在钱包中授权</span></span>' +
+              '</button>';
+            }).join('') +
+          '</div>' +
+          '<p class="hint">首次连接需要在钱包中确认授权；请确认钱包当前处于 Aptos 主网。</p>';
+        openAptosDialog();
+      }
+
+      function openAptosReceiveDialog() {
+        const address = aptosAddress();
+        if (!address) return;
+        $('#aptos-dialog-title').textContent = 'Aptos 收款';
+        $('#aptos-dialog-body').innerHTML =
+          '<div class="tron-qr" id="aptos-receive-qr"></div>' +
+          '<div class="tron-dialog-address">' + escapeHtml(address) + '</div>' +
+          '<div class="tron-dialog-actions">' +
+            '<button class="btn btn-primary" type="button" data-aptos-dialog-action="copy">复制地址</button>' +
+            '<button class="mini-btn" type="button" data-aptos-dialog-action="close">关闭</button>' +
+          '</div>' +
+          '<p class="hint">只支持 Aptos 主网的 APT 或 USDT（Fungible Asset）收款；从其他网络转入可能丢失资产。</p>';
+        openAptosDialog();
+        const container = $('#aptos-receive-qr');
+        if (!container) return;
+        if (!window.QRCode || typeof window.QRCode.toCanvas !== 'function') {
+          container.innerHTML = '<div class="qr-placeholder">二维码组件加载失败<br>请直接复制地址</div>';
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        container.appendChild(canvas);
+        try {
+          const result = window.QRCode.toCanvas(canvas, address, {
+            width: 360,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#0f233a', light: '#ffffff' }
+          });
+          if (result && typeof result.catch === 'function') {
+            result.catch(function () {
+              container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+            });
+          }
+        } catch (error) {
+          container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+        }
+      }
+
+      function renderAptosTransferSummary() {
+        const summary = $('#aptos-transfer-summary');
+        if (!summary) return;
+        const tokenSelect = $('#aptos-transfer-token');
+        const token = tokenSelect ? tokenSelect.value : 'APT';
+        const balance = token === 'APT' ? aptosState.apt : aptosState.usdt;
+        const feeNote = token === 'USDT' ? ' · 需要少量 APT 支付网络费' : '';
+        summary.innerHTML = '可用 <strong>' + escapeHtml(balance || '—') + ' ' + escapeHtml(token) + '</strong> · Aptos 主网' + feeNote;
+      }
+
+      function openAptosTransferDialog() {
+        if (!aptosAddress()) return;
+        $('#aptos-dialog-title').textContent = 'Aptos 转账';
+        $('#aptos-dialog-body').innerHTML =
+          '<label class="field"><span class="label">币种</span>' +
+            '<select id="aptos-transfer-token" class="input">' +
+              '<option value="APT">APT</option>' +
+              '<option value="USDT">USDT · Fungible Asset</option>' +
+            '</select></label>' +
+          '<label class="field"><span class="label">收款地址</span>' +
+            '<input id="aptos-transfer-to" class="input" type="text" placeholder="0x 开头的 Aptos 地址" autocomplete="off" spellcheck="false" /></label>' +
+          '<label class="field"><span class="label">金额</span>' +
+            '<input id="aptos-transfer-amount" class="input" type="text" inputmode="decimal" placeholder="例如：10.00" autocomplete="off" /></label>' +
+          '<div id="aptos-transfer-summary" class="transfer-summary"></div>' +
+          '<div class="tron-dialog-actions">' +
+            '<button class="btn btn-primary" type="button" data-aptos-dialog-action="submit-transfer">确认转账</button>' +
+            '<button class="mini-btn" type="button" data-aptos-dialog-action="close">取消</button>' +
+          '</div>' +
+          '<div id="aptos-transfer-status" class="status info hidden"></div>' +
+          '<div id="aptos-transfer-result" class="result hidden"></div>';
+        openAptosDialog();
+        renderAptosTransferSummary();
+      }
+
+      function showAptosTransferResult(hash) {
+        const result = $('#aptos-transfer-result');
+        if (!result) return;
+        result.innerHTML =
+          '<div class="result-title">交易已提交</div>' +
+          '<div class="result-line"><span>TxID</span><button type="button" class="mini-link mono" data-copy="' + escapeHtml(hash) + '">' + escapeHtml(shortAddress(hash)) + '</button></div>' +
+          '<div class="result-actions"><a class="mini-btn" href="https://explorer.aptoslabs.com/txn/' + encodeURIComponent(hash) + '?network=mainnet" target="_blank" rel="noopener noreferrer">在 Aptos Explorer 查看</a></div>';
+        result.classList.remove('hidden');
+      }
+
+      async function aptosSubmitSignedTransaction(args) {
+        const raw = args && (args.rawTransaction || args.transaction);
+        const authenticator = args && args.authenticator;
+        if (!raw || !authenticator || typeof raw.bcsToBytes !== 'function' || typeof authenticator.bcsToBytes !== 'function') {
+          throw new Error('钱包未返回可提交的交易数据');
+        }
+        const rawBytes = raw.bcsToBytes();
+        const authenticatorBytes = authenticator.bcsToBytes();
+        const signedBytes = new Uint8Array(rawBytes.length + authenticatorBytes.length);
+        signedBytes.set(rawBytes, 0);
+        signedBytes.set(authenticatorBytes, rawBytes.length);
+        const response = await fetch(APTOS_RPC_URL + '/transactions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x.aptos.signed_transaction+bcs' },
+          body: signedBytes
+        });
+        const text = await response.text();
+        if (!response.ok) throw new Error(aptosRpcError(text, 'Aptos 交易提交失败'));
+        try {
+          const data = JSON.parse(text);
+          return data && data.hash ? data.hash : '';
+        } catch (error) {
+          return '';
+        }
+      }
+
+      async function aptosSignAndSubmit(wallet, payload) {
+        const submitFeature = wallet && wallet.features && wallet.features['aptos:signAndSubmitTransaction'];
+        if (submitFeature && typeof submitFeature.signAndSubmitTransaction === 'function') {
+          const result = await submitFeature.signAndSubmitTransaction({ payload: payload });
+          if (result && String(result.status || '').toLowerCase() === 'rejected') {
+            throw new Error('你在钱包中取消了交易');
+          }
+          const args = result && result.args ? result.args : result;
+          const hash = (args && (args.hash || args.transactionHash)) || (result && result.hash) || (typeof result === 'string' ? result : '');
+          if (!hash) throw new Error('钱包未返回交易哈希');
+          return hash;
+        }
+        const signFeature = wallet && wallet.features && wallet.features['aptos:signTransaction'];
+        if (signFeature && typeof signFeature.signTransaction === 'function') {
+          const result = await signFeature.signTransaction({ payload: payload });
+          if (result && String(result.status || '').toLowerCase() === 'rejected') {
+            throw new Error('你在钱包中取消了交易');
+          }
+          const hash = await aptosSubmitSignedTransaction(result && result.args ? result.args : result);
+          if (!hash) throw new Error('钱包未返回交易哈希');
+          return hash;
+        }
+        throw new Error('当前 Aptos 钱包不支持交易签名，请升级钱包');
+      }
+
+      async function handleAptosTransfer() {
+        const status = $('#aptos-transfer-status');
+        const wallet = aptosState.wallet;
+        const from = aptosAddress();
+        if (!wallet || !from) {
+          showToast('请先连接 Aptos 钱包');
+          return;
+        }
+        const token = $('#aptos-transfer-token').value;
+        const amountText = $('#aptos-transfer-amount').value.trim();
+        let to = '';
+        try {
+          to = aptosNormalizeAddress($('#aptos-transfer-to').value, true);
+        } catch (error) {
+          setStatus(status, 'error', '收款地址不正确', error.message);
+          return;
+        }
+        if (to === from) {
+          setStatus(status, 'error', '不能向自己转账', '请填写其他收款地址。');
+          return;
+        }
+        const decimals = token === 'APT' ? APTOS_DECIMALS : APTOS_USDT_DECIMALS;
+        let amountRaw;
+        try {
+          amountRaw = parseAptosUnits(amountText, decimals);
+        } catch (error) {
+          setStatus(status, 'error', '金额格式不正确', error.message);
+          return;
+        }
+        const available = aptosBalanceNumber(token);
+        if (available != null && Number(amountText) > available) {
+          setStatus(status, 'error', '余额不足', '当前可用 ' + (token === 'APT' ? aptosState.apt : aptosState.usdt) + ' ' + token + '。');
+          return;
+        }
+        if (!window.confirm('确认从 ' + shortAddress(from) + ' 向 ' + shortAddress(to) + ' 转账 ' + amountText + ' ' + token + '（Aptos 主网）？')) return;
+        const button = $('[data-aptos-dialog-action="submit-transfer"]');
+        if (button) {
+          button.disabled = true;
+          button.textContent = '处理中…';
+        }
+        setStatus(status, 'info', '请在 Aptos 钱包中确认', '正在请求签名并提交交易…');
+        try {
+          const payload = token === 'APT'
+            ? {
+                function: '0x1::aptos_account::transfer',
+                typeArguments: [],
+                functionArguments: [to, amountRaw]
+              }
+            : {
+                function: '0x1::primary_fungible_store::transfer',
+                typeArguments: ['0x1::fungible_asset::Metadata'],
+                functionArguments: [APTOS_USDT_METADATA, to, amountRaw]
+              };
+          const hash = await aptosSignAndSubmit(wallet, payload);
+          setStatus(status, 'success', '交易已提交', 'TxID: ' + hash);
+          showAptosTransferResult(hash);
+          showToast('Aptos 转账已提交');
+          await refreshAptosBalances();
+        } catch (error) {
+          setStatus(status, 'error', '转账未完成', aptosFriendlyError(error));
+          showToast(aptosFriendlyError(error));
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.textContent = '确认转账';
+          }
+        }
+      }
+
+      function setupAptos() {
+        ['supported-networks', 'aptos-asset-card'].forEach(function (id) {
+          const host = document.getElementById(id);
+          if (!host) return;
+          host.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-aptos-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-aptos-action');
+            if (action === 'connect') connectAptosWallet();
+            else if (action === 'refresh') refreshAptosBalances();
+            else if (action === 'receive') openAptosReceiveDialog();
+            else if (action === 'transfer') openAptosTransferDialog();
+            else if (action === 'disconnect') disconnectAptos();
+            else if (action === 'copy') copyText(aptosAddress());
+          });
+        });
+        const dialog = $('#aptos-dialog');
+        if (dialog) {
+          dialog.addEventListener('click', function (event) {
+            if (event.target === dialog) {
+              closeAptosDialog();
+              return;
+            }
+            const copy = event.target.closest('[data-copy]');
+            if (copy) {
+              copyText(copy.getAttribute('data-copy'));
+              return;
+            }
+            const walletButton = event.target.closest('[data-aptos-wallet-index]');
+            if (walletButton) {
+              connectAptosWallet(Number(walletButton.getAttribute('data-aptos-wallet-index')));
+              return;
+            }
+            const button = event.target.closest('[data-aptos-dialog-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-aptos-dialog-action');
+            if (action === 'close') closeAptosDialog();
+            else if (action === 'copy') copyText(aptosAddress());
+            else if (action === 'submit-transfer') handleAptosTransfer();
+          });
+          dialog.addEventListener('change', function (event) {
+            if (event.target && event.target.id === 'aptos-transfer-token') renderAptosTransferSummary();
+          });
+          dialog.addEventListener('input', function (event) {
+            if (event.target && (event.target.id === 'aptos-transfer-amount' || event.target.id === 'aptos-transfer-to')) renderAptosTransferSummary();
+          });
+        }
+        const close = $('#aptos-dialog-close');
+        if (close) close.addEventListener('click', closeAptosDialog);
+        aptosRegistry();
+      }
+
+      const TON_API_URL = 'https://tonapi.io/v2';
+      const TON_USDT_JETTON = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+      const TON_MAINNET_CHAIN = '-239';
+      const TON_DECIMALS = 9;
+      const TON_USDT_DECIMALS = 6;
+      const TON_USDT_GAS_NANOTON = '50000000';
+      const TON_USDT_FORWARD_NANOTON = '10000000';
+      const tonState = {
+        address: '',
+        ton: '',
+        usdt: '',
+        loading: false,
+        connecting: false,
+        error: '',
+        walletName: '',
+        jettonWallet: '',
+        ui: null,
+        unsubscribe: null,
+        bundlePromise: null
+      };
+
+      function tonManifestUrl() {
+        return window.location.origin + '/api/dapp/tonconnect-manifest';
+      }
+
+      function loadTonBundle() {
+        if (window.TonBundle && typeof window.TonBundle.TonConnectUI === 'function') {
+          return Promise.resolve(window.TonBundle);
+        }
+        if (tonState.bundlePromise) return tonState.bundlePromise;
+        tonState.bundlePromise = new Promise(function (resolve, reject) {
+          const script = document.createElement('script');
+          script.src = '/dapp/vendor/tonconnect.iife.min.js?v=20261214-ton1';
+          script.async = true;
+          script.onload = function () {
+            if (window.TonBundle && typeof window.TonBundle.TonConnectUI === 'function') {
+              resolve(window.TonBundle);
+            } else {
+              tonState.bundlePromise = null;
+              reject(new Error('TON 组件加载失败，请刷新页面'));
+            }
+          };
+          script.onerror = function () {
+            tonState.bundlePromise = null;
+            reject(new Error('TON 组件加载失败，请检查网络后重试'));
+          };
+          document.head.appendChild(script);
+        });
+        return tonState.bundlePromise;
+      }
+
+      function tonFriendlyError(error) {
+        const raw = String((error && (error.message || error)) || '');
+        if (/user rejected|rejected the request|request rejected|user denied|declined|abort|cancel/i.test(raw)) {
+          return '你在钱包中取消了操作';
+        }
+        if (/insufficient|not enough|balance is too low|余额不足/i.test(raw)) {
+          return '余额不足，无法完成转账';
+        }
+        if (/failed to fetch|network request failed|fetch failed|network error|timeout/i.test(raw)) {
+          return 'TON 网络请求失败，请稍后重试';
+        }
+        return raw || 'TON 操作失败，请稍后重试';
+      }
+
+      function tonAddress() {
+        return tonState.address || '';
+      }
+
+      function tonNormalizeAddress(value) {
+        const text = String(value == null ? '' : value).trim();
+        if (!text) throw new Error('请输入 TON 收款地址');
+        const bundle = window.TonBundle;
+        if (!bundle || !bundle.Address) throw new Error('TON 组件未加载，请刷新页面');
+        let parsed;
+        try {
+          if (bundle.Address.isFriendly(text)) {
+            const friendly = bundle.Address.parseFriendly(text);
+            if (friendly.isTestOnly) throw new Error('请使用 TON 主网地址，不要使用测试网地址');
+            parsed = friendly.address;
+          } else {
+            parsed = bundle.Address.parse(text);
+          }
+        } catch (error) {
+          if (/主网地址|测试网/.test(String(error && error.message || ''))) throw error;
+          throw new Error('请输入有效的 TON 地址');
+        }
+        if (parsed.workChain !== 0) throw new Error('只支持 TON 主网地址');
+        return parsed.toString({ bounceable: true, testOnly: false });
+      }
+
+      function tonResetConnection(render) {
+        tonState.address = '';
+        tonState.ton = '';
+        tonState.usdt = '';
+        tonState.loading = false;
+        tonState.error = '';
+        tonState.walletName = '';
+        tonState.jettonWallet = '';
+        if (render !== false) renderNetworksPanel();
+      }
+
+      function applyTonWallet(wallet) {
+        if (!wallet || !wallet.account) {
+          if (tonState.address) tonResetConnection();
+          return;
+        }
+        const account = wallet.account;
+        if (account.chain && String(account.chain) !== TON_MAINNET_CHAIN) {
+          tonState.address = '';
+          tonState.ton = '';
+          tonState.usdt = '';
+          tonState.error = '请先在钱包中切换到 TON 主网';
+          renderNetworksPanel();
+          return;
+        }
+        let address = '';
+        try {
+          address = tonNormalizeAddress(account.address);
+        } catch (error) {
+          tonState.error = tonFriendlyError(error);
+          renderNetworksPanel();
+          return;
+        }
+        const changed = address !== tonState.address;
+        tonState.address = address;
+        tonState.walletName = (wallet.device && wallet.device.appName) || wallet.provider || 'TON 钱包';
+        tonState.error = '';
+        renderNetworksPanel();
+        if (changed) refreshTonBalances();
+      }
+
+      async function ensureTonUi() {
+        const bundle = await loadTonBundle();
+        if (tonState.ui) return tonState.ui;
+        const ui = new bundle.TonConnectUI({
+          manifestUrl: tonManifestUrl(),
+          language: 'zh-CN',
+          uiPreferences: { theme: 'LIGHT' }
+        });
+        tonState.ui = ui;
+        try {
+          ui.setConnectionNetwork(TON_MAINNET_CHAIN);
+        } catch (error) { /* 旧版本组件不支持锁定网络时仍会在连接后校验 */ }
+        tonState.unsubscribe = ui.onStatusChange(function (wallet) {
+          applyTonWallet(wallet);
+        });
+        if (ui.connected && ui.account) {
+          applyTonWallet({
+            account: ui.account,
+            device: ui.wallet && ui.wallet.device,
+            provider: ui.wallet && ui.wallet.provider
+          });
+        }
+        return ui;
+      }
+
+      async function connectTonWallet() {
+        if (tonState.connecting) return;
+        tonState.connecting = true;
+        tonState.error = '';
+        renderNetworksPanel();
+        try {
+          const ui = await ensureTonUi();
+          const wallet = await ui.connectWallet();
+          applyTonWallet(wallet);
+          if (!tonState.address) throw new Error(tonState.error || '钱包未返回 TON 地址');
+          closeTonDialog();
+          showToast('已连接 ' + (tonState.walletName || 'TON 钱包'));
+          await refreshTonBalances();
+        } catch (error) {
+          tonState.error = tonFriendlyError(error);
+          showToast(tonState.error);
+        } finally {
+          tonState.connecting = false;
+          renderNetworksPanel();
+        }
+      }
+
+      async function disconnectTon() {
+        const ui = tonState.ui;
+        tonResetConnection(false);
+        renderNetworksPanel();
+        if (ui) {
+          try {
+            await ui.disconnect();
+          } catch (error) { /* 钱包可能已断开，界面仍然需要复位 */ }
+        }
+        showToast('已断开 TON 钱包');
+      }
+
+      async function fetchTonJson(url) {
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+        const text = await response.text();
+        let data = {};
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch (error) {
+          throw new Error('TON 网络返回格式异常');
+        }
+        if (!response.ok) {
+          throw new Error(String(data && (data.error || data.message) || ('TON 网络请求失败（HTTP ' + response.status + '）')));
+        }
+        return data;
+      }
+
+      async function refreshTonBalances() {
+        const address = tonAddress();
+        if (!address) {
+          tonState.ton = '';
+          tonState.usdt = '';
+          tonState.jettonWallet = '';
+          renderNetworksPanel();
+          return;
+        }
+        tonState.loading = true;
+        tonState.error = '';
+        renderNetworksPanel();
+        try {
+          const account = await fetchTonJson(TON_API_URL + '/accounts/' + encodeURIComponent(address));
+          tonState.ton = formatAmount(String(account && account.balance == null ? 0 : account.balance), TON_DECIMALS, 4);
+          const jettonResponse = await fetch(TON_API_URL + '/accounts/' + encodeURIComponent(address) + '/jettons/' + encodeURIComponent(TON_USDT_JETTON), {
+            headers: { Accept: 'application/json' }
+          });
+          if (jettonResponse.status === 404) {
+            tonState.usdt = '0.00';
+            tonState.jettonWallet = '';
+          } else {
+            const text = await jettonResponse.text();
+            let jetton = {};
+            try {
+              jetton = text ? JSON.parse(text) : {};
+            } catch (error) {
+              throw new Error('USDT 余额返回格式异常');
+            }
+            if (!jettonResponse.ok) {
+              throw new Error(String(jetton && (jetton.error || jetton.message) || 'USDT 余额读取失败'));
+            }
+            tonState.usdt = formatAmount(String(jetton && jetton.balance == null ? 0 : jetton.balance), TON_USDT_DECIMALS, 2);
+            tonState.jettonWallet = jetton && jetton.wallet_address && jetton.wallet_address.address
+              ? String(jetton.wallet_address.address)
+              : '';
+          }
+        } catch (error) {
+          tonState.error = tonFriendlyError(error);
+          tonState.ton = tonState.ton || '读取失败';
+          tonState.usdt = tonState.usdt || '读取失败';
+        } finally {
+          tonState.loading = false;
+          renderNetworksPanel();
+        }
+      }
+
+      function renderTonNetworkCard() {
+        const address = tonAddress();
+        if (!address) {
+          return '<article class="network-card ton">' +
+            '<div class="network-card-head"><span class="network-avatar">TON</span>' +
+            '<div><strong>TON</strong><span>TON Mainnet · TonConnect</span></div><em>已接入</em></div>' +
+            '<div class="network-card-meta">通过 TonConnect 连接 Tonkeeper、MyTonWallet、Telegram Wallet 等，读取 TON 和 USDT（Jetton）余额，可直接收款或转账。</div>' +
+            (tonState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(tonState.error) + '</div>' : '') +
+            '<button class="mini-btn" type="button" data-ton-action="connect"' + (tonState.connecting ? ' disabled' : '') + '>' +
+              (tonState.connecting ? '正在连接…' : '连接 TON 钱包') +
+            '</button>' +
+          '</article>';
+        }
+        return '<article class="network-card ton">' +
+          '<div class="network-card-head"><span class="network-avatar">TON</span>' +
+          '<div><strong>TON</strong><span>' + escapeHtml((tonState.walletName || 'TON 钱包') + ' · TON Mainnet') + '</span></div><em>已连接</em></div>' +
+          '<div class="ton-balance-grid">' +
+            '<div class="ton-balance"><span>TON 余额</span><strong>' + escapeHtml(tonState.loading ? '读取中…' : (tonState.ton || '—')) + '</strong></div>' +
+            '<div class="ton-balance"><span>USDT · Jetton</span><strong>' + escapeHtml(tonState.loading ? '读取中…' : (tonState.usdt || '—')) + '</strong></div>' +
+          '</div>' +
+          '<div class="ton-address-line"><code>' + escapeHtml(shortAddress(address)) + '</code>' +
+            '<button class="mini-btn" type="button" data-ton-action="copy">复制地址</button></div>' +
+          (tonState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(tonState.error) + '</div>' : '') +
+          '<div class="ton-actions">' +
+            '<button class="mini-btn" type="button" data-ton-action="receive">收款</button>' +
+            '<button class="mini-btn" type="button" data-ton-action="transfer">转账</button>' +
+            '<button class="mini-btn" type="button" data-ton-action="refresh">刷新</button>' +
+            '<button class="mini-btn danger" type="button" data-ton-action="disconnect">断开</button>' +
+          '</div>' +
+        '</article>';
+      }
+
+      function renderTonAssetCard() {
+        const host = $('#ton-asset-card');
+        if (!host) return;
+        const address = tonAddress();
+        if (!address) {
+          host.classList.add('hidden');
+          host.innerHTML = '';
+          syncAssetEmptyState();
+          return;
+        }
+        host.classList.remove('hidden');
+        host.innerHTML =
+          '<div class="network-card-head"><span class="network-avatar" style="--network-color:#0098ea">TON</span>' +
+            '<div><strong>TON 钱包</strong><span>' + escapeHtml((tonState.walletName || 'TON 钱包') + ' · TON Mainnet') + '</span></div><em>已连接</em></div>' +
+          '<div class="ton-balance-grid">' +
+            '<div class="ton-balance"><span>TON 余额</span><strong>' + escapeHtml(tonState.loading ? '读取中…' : (tonState.ton || '—')) + '</strong></div>' +
+            '<div class="ton-balance"><span>USDT · Jetton</span><strong>' + escapeHtml(tonState.loading ? '读取中…' : (tonState.usdt || '—')) + '</strong></div>' +
+          '</div>' +
+          '<div class="ton-address-line"><code>' + escapeHtml(shortAddress(address)) + '</code>' +
+            '<button class="mini-btn" type="button" data-ton-action="copy">复制地址</button></div>' +
+          (tonState.error ? '<div class="network-card-meta" style="color:#be123c">' + escapeHtml(tonState.error) + '</div>' : '') +
+          '<div class="ton-actions">' +
+            '<button class="mini-btn" type="button" data-ton-action="receive">收款</button>' +
+            '<button class="mini-btn" type="button" data-ton-action="transfer">转账</button>' +
+            '<button class="mini-btn" type="button" data-ton-action="refresh">刷新</button>' +
+          '</div>';
+        syncAssetEmptyState();
+      }
+
+      function openTonDialog() {
+        const dialog = $('#ton-dialog');
+        if (!dialog) return;
+        if (typeof dialog.showModal === 'function') {
+          if (!dialog.open) dialog.showModal();
+        } else {
+          dialog.setAttribute('open', '');
+        }
+      }
+
+      function closeTonDialog() {
+        const dialog = $('#ton-dialog');
+        if (!dialog) return;
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      }
+
+      function openTonReceiveDialog() {
+        const address = tonAddress();
+        if (!address) return;
+        $('#ton-dialog-title').textContent = 'TON 收款';
+        $('#ton-dialog-body').innerHTML =
+          '<div class="tron-qr" id="ton-receive-qr"></div>' +
+          '<div class="tron-dialog-address">' + escapeHtml(address) + '</div>' +
+          '<div class="tron-dialog-actions">' +
+            '<button class="btn btn-primary" type="button" data-ton-dialog-action="copy">复制地址</button>' +
+            '<button class="mini-btn" type="button" data-ton-dialog-action="close">关闭</button>' +
+          '</div>' +
+          '<p class="hint">只支持 TON 主网的 TON 或 USDT（Jetton）收款；从其他网络转入可能丢失资产。二维码内容为 TON 转账链接。</p>';
+        openTonDialog();
+        const container = $('#ton-receive-qr');
+        if (!container) return;
+        if (!window.QRCode || typeof window.QRCode.toCanvas !== 'function') {
+          container.innerHTML = '<div class="qr-placeholder">二维码组件加载失败<br>请直接复制地址</div>';
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        container.appendChild(canvas);
+        try {
+          const result = window.QRCode.toCanvas(canvas, 'ton://transfer/' + encodeURIComponent(address), {
+            width: 360,
+            margin: 1,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#0f233a', light: '#ffffff' }
+          });
+          if (result && typeof result.catch === 'function') {
+            result.catch(function () {
+              container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+            });
+          }
+        } catch (error) {
+          container.innerHTML = '<div class="qr-placeholder">二维码生成失败<br>请直接复制地址</div>';
+        }
+      }
+
+      function renderTonTransferSummary() {
+        const summary = $('#ton-transfer-summary');
+        if (!summary) return;
+        const tokenSelect = $('#ton-transfer-token');
+        const token = tokenSelect ? tokenSelect.value : 'TON';
+        const balance = token === 'TON' ? tonState.ton : tonState.usdt;
+        const feeNote = token === 'USDT' ? ' · 需要约 0.05 TON 支付网络费' : '';
+        summary.innerHTML = '可用 <strong>' + escapeHtml(balance || '—') + ' ' + escapeHtml(token) + '</strong> · TON 主网' + feeNote;
+      }
+
+      function openTonTransferDialog() {
+        if (!tonAddress()) return;
+        $('#ton-dialog-title').textContent = 'TON 转账';
+        $('#ton-dialog-body').innerHTML =
+          '<label class="field"><span class="label">币种</span>' +
+            '<select id="ton-transfer-token" class="input">' +
+              '<option value="TON">TON</option>' +
+              '<option value="USDT">USDT · Jetton</option>' +
+            '</select></label>' +
+          '<label class="field"><span class="label">收款地址</span>' +
+            '<input id="ton-transfer-to" class="input" type="text" placeholder="EQ 或 UQ 开头的 TON 地址" autocomplete="off" spellcheck="false" /></label>' +
+          '<label class="field"><span class="label">金额</span>' +
+            '<input id="ton-transfer-amount" class="input" type="text" inputmode="decimal" placeholder="例如：10.00" autocomplete="off" /></label>' +
+          '<div id="ton-transfer-summary" class="transfer-summary"></div>' +
+          '<div class="tron-dialog-actions">' +
+            '<button class="btn btn-primary" type="button" data-ton-dialog-action="submit-transfer">确认转账</button>' +
+            '<button class="mini-btn" type="button" data-ton-dialog-action="close">取消</button>' +
+          '</div>' +
+          '<div id="ton-transfer-status" class="status info hidden"></div>' +
+          '<div id="ton-transfer-result" class="result hidden"></div>';
+        openTonDialog();
+        renderTonTransferSummary();
+      }
+
+      function buildTonJettonTransferBody(bundle, to, from, amountRaw) {
+        const body = bundle.beginCell()
+          .storeUint(0x0f8a7ea5, 32)
+          .storeUint(0, 64)
+          .storeCoins(BigInt(amountRaw))
+          .storeAddress(bundle.Address.parse(to))
+          .storeAddress(bundle.Address.parse(from))
+          .storeMaybeRef(null)
+          .storeCoins(BigInt(TON_USDT_FORWARD_NANOTON))
+          .storeMaybeRef(null)
+          .endCell();
+        return body.toBoc().toString('base64');
+      }
+
+      function tonTransactionHash(boc) {
+        try {
+          if (!boc || !window.TonBundle || !window.TonBundle.Cell) return '';
+          const cell = window.TonBundle.Cell.fromBase64(boc);
+          return cell ? cell.hash().toString('hex') : '';
+        } catch (error) {
+          return '';
+        }
+      }
+
+      function showTonTransferResult(hash) {
+        const result = $('#ton-transfer-result');
+        if (!result) return;
+        result.innerHTML =
+          '<div class="result-title">交易已由钱包签名并提交</div>' +
+          (hash
+            ? '<div class="result-line"><span>TxHash</span><button type="button" class="mini-link mono" data-copy="' + escapeHtml(hash) + '">' + escapeHtml(shortAddress(hash)) + '</button></div>' +
+              '<div class="result-actions"><a class="mini-btn" href="https://tonviewer.com/transaction/' + encodeURIComponent(hash) + '" target="_blank" rel="noopener noreferrer">在 Tonviewer 查看</a></div>'
+            : '<div class="result-line"><span>状态</span><strong>已提交，等待链上确认</strong></div>' +
+              '<div class="result-actions"><a class="mini-btn" href="https://tonviewer.com/' + encodeURIComponent(tonAddress()) + '" target="_blank" rel="noopener noreferrer">在 Tonviewer 查看钱包</a></div>');
+        result.classList.remove('hidden');
+      }
+
+      async function handleTonTransfer() {
+        const status = $('#ton-transfer-status');
+        const from = tonAddress();
+        if (!from || !tonState.ui) {
+          showToast('请先连接 TON 钱包');
+          return;
+        }
+        const token = $('#ton-transfer-token').value;
+        const amountText = $('#ton-transfer-amount').value.trim();
+        let to = '';
+        try {
+          to = tonNormalizeAddress($('#ton-transfer-to').value);
+        } catch (error) {
+          setStatus(status, 'error', '收款地址不正确', tonFriendlyError(error));
+          return;
+        }
+        if (to === from) {
+          setStatus(status, 'error', '不能向自己转账', '请填写其他收款地址。');
+          return;
+        }
+        const decimals = token === 'TON' ? TON_DECIMALS : TON_USDT_DECIMALS;
+        let amountRaw;
+        try {
+          amountRaw = parseTronUnits(amountText, decimals);
+        } catch (error) {
+          setStatus(status, 'error', '金额格式不正确', error.message);
+          return;
+        }
+        const availableText = token === 'TON' ? tonState.ton : tonState.usdt;
+        const available = Number(String(availableText || '').replace(/,/g, ''));
+        if (Number.isFinite(available) && Number(amountText) > available) {
+          setStatus(status, 'error', '余额不足', '当前可用 ' + (availableText || '—') + ' ' + token + '。');
+          return;
+        }
+        if (!window.confirm('确认从 ' + shortAddress(from) + ' 向 ' + shortAddress(to) + ' 转账 ' + amountText + ' ' + token + '（TON 主网）？')) return;
+        const button = $('[data-ton-dialog-action="submit-transfer"]');
+        if (button) {
+          button.disabled = true;
+          button.textContent = '处理中…';
+        }
+        setStatus(status, 'info', '请在 TON 钱包中确认', '正在请求签名并提交交易…');
+        try {
+          const bundle = await loadTonBundle();
+          let transaction;
+          if (token === 'TON') {
+            transaction = {
+              validUntil: Math.floor(Date.now() / 1000) + 300,
+              messages: [{ address: to, amount: amountRaw }]
+            };
+          } else {
+            let jettonWallet = tonState.jettonWallet;
+            if (!jettonWallet) {
+              const jetton = await fetchTonJson(TON_API_URL + '/accounts/' + encodeURIComponent(from) + '/jettons/' + encodeURIComponent(TON_USDT_JETTON));
+              jettonWallet = jetton && jetton.wallet_address && jetton.wallet_address.address
+                ? String(jetton.wallet_address.address)
+                : '';
+              tonState.jettonWallet = jettonWallet;
+            }
+            if (!jettonWallet) throw new Error('当前钱包还没有 USDT-TON，无法发起 USDT 转账');
+            transaction = {
+              validUntil: Math.floor(Date.now() / 1000) + 300,
+              messages: [{
+                address: jettonWallet,
+                amount: TON_USDT_GAS_NANOTON,
+                payload: buildTonJettonTransferBody(bundle, to, from, amountRaw)
+              }]
+            };
+          }
+          const result = await tonState.ui.sendTransaction(transaction);
+          const hash = tonTransactionHash(result && result.boc);
+          setStatus(status, 'success', '交易已提交', hash ? 'TxHash: ' + hash : '钱包已签名并提交交易，等待链上确认。');
+          showTonTransferResult(hash);
+          showToast('TON 转账已提交');
+          await refreshTonBalances();
+        } catch (error) {
+          setStatus(status, 'error', '转账未完成', tonFriendlyError(error));
+          showToast(tonFriendlyError(error));
+        } finally {
+          if (button) {
+            button.disabled = false;
+            button.textContent = '确认转账';
+          }
+        }
+      }
+
+      function setupTon() {
+        ['supported-networks', 'ton-asset-card'].forEach(function (id) {
+          const host = document.getElementById(id);
+          if (!host) return;
+          host.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-ton-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-ton-action');
+            if (action === 'connect') connectTonWallet();
+            else if (action === 'refresh') refreshTonBalances();
+            else if (action === 'receive') openTonReceiveDialog();
+            else if (action === 'transfer') openTonTransferDialog();
+            else if (action === 'disconnect') disconnectTon();
+            else if (action === 'copy') copyText(tonAddress());
+          });
+        });
+        const dialog = $('#ton-dialog');
+        if (dialog) {
+          dialog.addEventListener('click', function (event) {
+            if (event.target === dialog) {
+              closeTonDialog();
+              return;
+            }
+            const copy = event.target.closest('[data-copy]');
+            if (copy) {
+              copyText(copy.getAttribute('data-copy'));
+              return;
+            }
+            const button = event.target.closest('[data-ton-dialog-action]');
+            if (!button) return;
+            const action = button.getAttribute('data-ton-dialog-action');
+            if (action === 'close') closeTonDialog();
+            else if (action === 'copy') copyText(tonAddress());
+            else if (action === 'submit-transfer') handleTonTransfer();
+          });
+          dialog.addEventListener('change', function (event) {
+            if (event.target && event.target.id === 'ton-transfer-token') renderTonTransferSummary();
+          });
+          dialog.addEventListener('input', function (event) {
+            if (event.target && (event.target.id === 'ton-transfer-amount' || event.target.id === 'ton-transfer-to')) renderTonTransferSummary();
+          });
+        }
+        const close = $('#ton-dialog-close');
+        if (close) close.addEventListener('click', closeTonDialog);
+        try {
+          if (localStorage.getItem('ton-connect-storage_bridge-connection')) {
+            ensureTonUi().catch(function () { /* 自动恢复失败时保留手动连接入口 */ });
+          }
+        } catch (error) { /* 隐私模式无法读取 localStorage 时忽略 */ }
+      }
+
       function renderNetworksPanel() {
         const host = $('#supported-networks');
         if (!host) return;
@@ -4313,9 +6854,13 @@
             '<div class="network-card-meta">' + escapeHtml(chain.note) + '</div>' +
           '</article>';
         }).join('');
-        host.innerHTML = '<div class="network-summary">已接入 <strong>' + CHAIN_LIST.length + '</strong> 条 EVM 网络 · 待接入 <strong>' + PLANNED_CHAINS.length + '</strong> 条</div>' +
-          '<div class="network-section-title">已接入</div><div class="network-grid">' + liveCards + '</div>' +
-          '<div class="network-section-title">待接入</div><div class="network-grid">' + plannedCards + '</div>';
+        host.innerHTML = '<div class="network-summary">已接入 <strong>' + (CHAIN_LIST.length + 4) + '</strong> 条网络（' + CHAIN_LIST.length + ' 条 EVM + TRON + Solana + Aptos + TON） · 待接入 <strong>' + PLANNED_CHAINS.length + '</strong> 条</div>' +
+          '<div class="network-section-title">已接入</div><div class="network-grid">' + liveCards + renderTronNetworkCard() + renderSolanaNetworkCard() + renderAptosNetworkCard() + renderTonNetworkCard() + '</div>' +
+          (PLANNED_CHAINS.length ? '<div class="network-section-title">待接入</div><div class="network-grid">' + plannedCards + '</div>' : '');
+        renderTronAssetCard();
+        renderSolanaAssetCard();
+        renderAptosAssetCard();
+        renderTonAssetCard();
       }
 
       function populateChainSelects() {
@@ -6316,6 +8861,10 @@
         state.wallets = loadWallets();
         state.tokenData = loadTokenCache();
         setupWalletTools();
+        setupTron();
+        setupSolana();
+        setupAptos();
+        setupTon();
         setWalletUI();
         bindEvents();
         if (window.StockKingApp) {

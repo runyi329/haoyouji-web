@@ -139,9 +139,123 @@ const CHAINS: Record<string, ChainConfig> = {
       "0xaf37e8b6c9ed7f6318979f56fc287d76c30847ff": "USDT",
     },
   },
+  plasma: {
+    key: "plasma",
+    chainId: 9745,
+    dexScreenerChain: "plasma",
+    nativeSymbol: "XPL",
+    nativeCoinbaseSymbol: "XPL",
+    wrappedNative: null,
+    stablecoins: {
+      "0x2d661c89d812261039af9764eceaaee884f5f67f": "USDC",
+      "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb": "USDT0",
+    },
+  },
+  flare: {
+    key: "flare",
+    chainId: 14,
+    dexScreenerChain: "flare",
+    nativeSymbol: "FLR",
+    nativeCoinbaseSymbol: "FLR",
+    wrappedNative: null,
+    stablecoins: {},
+  },
+  bob: {
+    key: "bob",
+    chainId: 60808,
+    dexScreenerChain: "bob",
+    nativeSymbol: "ETH",
+    nativeCoinbaseSymbol: "ETH",
+    wrappedNative: null,
+    stablecoins: {
+      "0xe75d0fb2c24a55ca1e3f96781a2bcc7bdba058f0": "USDC.e",
+      "0x05d032ac25d322df992303dca074ee7392c117b9": "USDT",
+    },
+  },
+  boba: {
+    key: "boba",
+    chainId: 288,
+    dexScreenerChain: "boba",
+    nativeSymbol: "ETH",
+    nativeCoinbaseSymbol: "ETH",
+    wrappedNative: null,
+    stablecoins: {
+      "0x5de1677344d3cb0d7d465c10b72a8f60699c062d": "USDT",
+      "0x66a2a913e447d6b4bf33efbec43aaef87890fbbc": "USDC",
+    },
+  },
+  berachain: {
+    key: "berachain",
+    chainId: 80094,
+    dexScreenerChain: "berachain",
+    nativeSymbol: "BERA",
+    nativeCoinbaseSymbol: "BERA",
+    wrappedNative: null,
+    stablecoins: {},
+  },
+  bitlayer: {
+    key: "bitlayer",
+    chainId: 200901,
+    dexScreenerChain: "bitlayer",
+    nativeSymbol: "BTC",
+    nativeCoinbaseSymbol: "BTC",
+    wrappedNative: null,
+    stablecoins: {
+      "0xfe9f969faf8ad72a83b761138bf25de87eff9dd2": "USDT",
+      "0xf8c374ce88a3be3d374e8888349c7768b607c755": "USDC",
+    },
+  },
+  optimism: {
+    key: "optimism",
+    chainId: 10,
+    dexScreenerChain: "optimism",
+    nativeSymbol: "ETH",
+    nativeCoinbaseSymbol: "ETH",
+    wrappedNative: "0x4200000000000000000000000000000000000006",
+    stablecoins: {
+      "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58": "USDT",
+      "0x0b2c639c533813f4aa9d7837caf62653d097ff85": "USDC",
+    },
+  },
+  monad: {
+    key: "monad",
+    chainId: 143,
+    dexScreenerChain: "monad",
+    nativeSymbol: "MON",
+    nativeCoinbaseSymbol: "MON",
+    wrappedNative: "0x3bd359c1119da7da1d913d1c4d2b7c461115433a",
+    stablecoins: {
+      "0x754704bc059f8c67012fed69bc8a327a5aafb603": "USDC",
+      "0xe7cd86e13ac4309349f30b3435a9d337750fc82d": "USDT0",
+    },
+  },
+  ink: {
+    key: "ink",
+    chainId: 57073,
+    dexScreenerChain: "ink",
+    nativeSymbol: "ETH",
+    nativeCoinbaseSymbol: "ETH",
+    wrappedNative: "0x4200000000000000000000000000000000000006",
+    stablecoins: {
+      "0xf1815bd50389c46847f0bda824ec8da914045d14": "USDC.e",
+      "0x0200c29006150606b650577bbe7b6248f58470c1": "USDT0",
+    },
+  },
+  mantle: {
+    key: "mantle",
+    chainId: 5000,
+    dexScreenerChain: "mantle",
+    nativeSymbol: "MNT",
+    nativeCoinbaseSymbol: "",
+    wrappedNative: "0x78c1b0c915c4faa5fffa6cabf0219da63d7f4cb8",
+    stablecoins: {
+      "0x201eba5cc46d216ce6dc03f6a759e8e766e956ae": "USDT",
+      "0x09bc4e0d864854c6afb6eb9a9cdf58ac190d0df9": "USDC",
+      "0x779ded0c9e1022225f8e0630b35a9b54be713736": "USDT0",
+    },
+  },
 };
 
-const DEFAULT_CHAIN = CHAINS.bsc;
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
 const MAX_CONTRACTS = 40;
 const CACHE_TTL_MS = 60_000;
@@ -166,12 +280,12 @@ function normalizeAddress(value: unknown): string | null {
   return trimmed.toLowerCase();
 }
 
-function resolveChain(value: unknown): ChainConfig {
+function resolveChain(value: unknown): ChainConfig | null {
   const key = String(value || "").trim().toLowerCase();
   for (const chain of Object.values(CHAINS)) {
     if (chain.key === key || String(chain.chainId) === key) return chain;
   }
-  return DEFAULT_CHAIN;
+  return null;
 }
 
 function cacheKey(chain: ChainConfig, address: string): string {
@@ -290,8 +404,37 @@ async function refreshMissingPrices(chain: ChainConfig, addresses: string[]): Pr
 }
 
 export function registerDappTokenPrices(app: Express) {
+  app.get("/api/dapp/tonconnect-manifest", (req: Request, res: Response) => {
+    const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+    const protocol = forwardedProto === "http" || forwardedProto === "https" ? forwardedProto : req.protocol;
+    const host = String(req.get("host") || "").trim();
+    const origin = /^[a-z0-9.-]+(?::\d+)?$/i.test(host)
+      ? `${protocol}://${host}`
+      : "https://www.jiangyuchen.cn";
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.setHeader("Vary", "Host");
+    res.json({
+      url: `${origin}/dapp/`,
+      name: "脉动网 DApp",
+      iconUrl: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/dapp/tonconnect-icon-20261214.png",
+      termsOfUseUrl: `${origin}/`,
+      privacyPolicyUrl: `${origin}/`,
+    });
+  });
+
   app.get("/api/dapp/token-prices", async (req: Request, res: Response) => {
     const chain = resolveChain(req.query.chain);
+    if (!chain) {
+      res.setHeader("Cache-Control", "public, max-age=30");
+      res.json({
+        chain: "",
+        chainId: null,
+        nativeUsd: null,
+        prices: {},
+        fetchedAt: new Date().toISOString(),
+      });
+      return;
+    }
     const raw = typeof req.query.contracts === "string" ? req.query.contracts : "";
     const requested: string[] = [];
     const seen = new Set<string>();
@@ -334,7 +477,7 @@ export function registerDappTokenPrices(app: Express) {
           }
         : null;
     }
-    const native = chain.wrappedNative ? priceCache.get(cacheKey(chain, chain.wrappedNative)) : null;
+    const native = chain.wrappedNative ? priceCache.get(cacheKey(chain, chain.wrappedNative)) : nativeFallback;
 
     res.setHeader("Cache-Control", "public, max-age=30");
     res.json({
