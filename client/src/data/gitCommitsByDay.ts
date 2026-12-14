@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-13
+// 生成时间：2026-12-14
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10357,5 +10357,19 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-12-13T04:43:17Z", type: "other", cleanMessage: "Use reachable BSC RPC endpoint for stock king reads" },
     { date: "2026-12-13T05:58:50Z", type: "fix", cleanMessage: "允许普通旺咔管理员管理代理商家与分佣" },
     { date: "2026-12-13T06:48:16Z", type: "feat", cleanMessage: "补齐普通会员头像与个人资料编辑" },
+    { date: "2026-12-13T07:05:50Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-13T10:09:29Z", type: "fix", cleanMessage: "release stale rolled-back D03 attempts" },
+    { date: "2026-12-13T15:18:44Z", type: "other", cleanMessage: "Remove recharge from DApp wallet management" },
+  ],
+  "2026-12-14": [
+    { date: "2026-12-14T03:18:11Z", type: "feat", cleanMessage: "add chain coin god app card below stock king" },
+    { date: "2026-12-14T03:46:42Z", type: "perf", cleanMessage: "优化37号账本股票成员分配批量保存" },
+    { date: "2026-12-14T04:12:31Z", type: "fix", cleanMessage: "修复空账本分类管理页空白" },
+    { date: "2026-12-14T04:42:52Z", type: "feat", cleanMessage: "新增账本奖励活动并打通全局钱包" },
+    { date: "2026-12-14T05:36:47Z", type: "feat", cleanMessage: "完善奖励风控、欠款抵扣与奖励统计" },
+    { date: "2026-12-14T06:02:53Z", type: "feat", cleanMessage: "优化账本顶部布局并让活动修改只影响未来" },
+    { date: "2026-12-14T06:19:23Z", type: "feat", cleanMessage: "add OP Mainnet, Monad, Ink, Mantle and TON wallet support" },
+    { date: "2026-12-14T06:58:14Z", type: "feat", cleanMessage: "add D tab for funder DApp entry" },
+    { date: "2026-12-14T06:58:13Z", type: "feat", cleanMessage: "105号羊肉炉专属卡片与首页头部" },
   ],
 };
