@@ -948,11 +948,13 @@ const AddTransaction = () => {
         const reward = (result as any).campaignReward;
         const wallet = Number(reward.walletCreditUsdt ?? reward.rewardUsdt ?? 0);
         const offset = Number(reward.offsetUsdt || 0);
+        const rewardPercentage = Number(reward.rewardPercentage ?? 100);
         const formatReward = (value: number) => value.toFixed(8).replace(/\.?0+$/, '');
+        const imageHint = rewardPercentage < 100 ? `（未上传图片，按 ${formatReward(rewardPercentage)}% 发放）` : '';
         toast.success(
           offset > 0
-            ? `活动奖励 ${formatReward(Number(reward.rewardUsdt))} U：${formatReward(wallet)} U 到账${reward.recipientName ? `（${reward.recipientName}的钱包）` : ''}，${formatReward(offset)} U 抵扣欠款`
-            : `活动奖励 ${formatReward(Number(reward.rewardUsdt))} U 已到账${reward.recipientName ? `（${reward.recipientName}的钱包）` : ''}`,
+            ? `活动奖励 ${formatReward(Number(reward.rewardUsdt))} U${imageHint}：${formatReward(wallet)} U 到账${reward.recipientName ? `（${reward.recipientName}的钱包）` : ''}，${formatReward(offset)} U 抵扣欠款`
+            : `活动奖励 ${formatReward(Number(reward.rewardUsdt))} U${imageHint}已到账${reward.recipientName ? `（${reward.recipientName}的钱包）` : ''}`,
           { duration: offset > 0 ? 8000 : 5000 },
         );
       }

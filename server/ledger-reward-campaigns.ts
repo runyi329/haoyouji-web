@@ -33,6 +33,7 @@ export interface CampaignRow {
   recipientKind: RecipientKind;
   fixedAmountUsdt: number | null;
   percentage: number | null;
+  noImagePercentage: number;
   designatedUserId: number | null;
   triggerType: TriggerType;
   backfillReward: boolean;
@@ -49,6 +50,8 @@ export interface CampaignRewardResult {
   recipientUserId: number;
   recipientName: string | null;
   rewardUsdt: number;
+  rewardPercentage: number;
+  hasImages: boolean;
   walletCreditUsdt: number;
   offsetUsdt: number;
   ledgerId: number;
@@ -62,6 +65,7 @@ export interface CampaignSummary {
   recipientKind: RecipientKind;
   fixedAmountUsdt: number | null;
   percentage: number | null;
+  noImagePercentage: number;
   designatedUserId: number | null;
   triggerType: TriggerType;
   backfillReward: boolean;
@@ -117,6 +121,7 @@ function mapCampaign(row: any): CampaignRow {
       row.recipient_kind === "designated" ? "designated" : row.recipient_kind === "random" ? "random" : "recorder",
     fixedAmountUsdt: toNullableNumber(row.fixed_amount_usdt),
     percentage: toNullableNumber(row.percentage),
+    noImagePercentage: Math.max(0, Math.min(100, toNumber(row.no_image_percentage, 100))),
     designatedUserId: toNullableNumber(row.designated_user_id),
     triggerType: row.trigger_type === "all" ? "all" : "income",
     backfillReward: Number(row.backfill_reward) === 1,
@@ -137,6 +142,7 @@ function mapSummary(row: any): CampaignSummary {
     recipientKind: campaign.recipientKind,
     fixedAmountUsdt: campaign.fixedAmountUsdt,
     percentage: campaign.percentage,
+    noImagePercentage: campaign.noImagePercentage,
     designatedUserId: campaign.designatedUserId,
     triggerType: campaign.triggerType,
     backfillReward: campaign.backfillReward,
@@ -183,6 +189,7 @@ export async function ensureLedgerRewardCampaignTables(): Promise<void> {
       recipient_kind ENUM('recorder','designated','random') NOT NULL,
       fixed_amount_usdt DECIMAL(36,18) NULL,
       percentage DECIMAL(9,6) NULL,
+      no_image_percentage DECIMAL(9,6) NOT NULL DEFAULT 100,
       designated_user_id INT NULL,
       trigger_type ENUM('income','all') NOT NULL DEFAULT 'income',
       backfill_reward TINYINT(1) NOT NULL DEFAULT 0,
@@ -229,6 +236,7 @@ export async function ensureLedgerRewardCampaignTables(): Promise<void> {
 
   await ensureColumn(conn, "ledger_reward_campaigns", "backfill_reward", "backfill_reward TINYINT(1) NOT NULL DEFAULT 0 AFTER trigger_type");
   await ensureColumn(conn, "ledger_reward_campaigns", "reward_version", "reward_version INT NOT NULL DEFAULT 1 AFTER backfill_reward");
+  await ensureColumn(conn, "ledger_reward_campaigns", "no_image_percentage", "no_image_percentage DECIMAL(9,6) NOT NULL DEFAULT 100 AFTER percentage");
   await ensureColumn(conn, "ledger_reward_grants", "adjusted_reward_usdt", "adjusted_reward_usdt DECIMAL(36,18) NOT NULL DEFAULT 0 AFTER reward_usdt");
   await ensureColumn(conn, "ledger_reward_grants", "wallet_credit_usdt", "wallet_credit_usdt DECIMAL(36,18) NOT NULL DEFAULT 0 AFTER adjusted_reward_usdt");
   await ensureColumn(conn, "ledger_reward_grants", "offset_usdt", "offset_usdt DECIMAL(36,18) NOT NULL DEFAULT 0 AFTER wallet_credit_usdt");
@@ -314,6 +322,7 @@ export async function createLedgerRewardCampaign(input: {
   recipientKind: RecipientKind;
   fixedAmountUsdt?: number | null;
   percentage?: number | null;
+  noImagePercentage?: number | null;
   designatedUserId?: number | null;
   triggerType?: TriggerType;
   backfillReward?: boolean;
@@ -357,6 +366,11 @@ export async function createLedgerRewardCampaign(input: {
     }
   }
 
+  const noImagePercentage = Number(input.noImagePercentage ?? 100);
+  if (!Number.isFinite(noImagePercentage) || noImagePercentage < 0 || noImagePercentage > 100) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "无图片奖励比例必须在0到100之间" });
+  }
+
   let designatedUserId: number | null = null;
   if (input.recipientKind === "designated") {
     designatedUserId = Number(input.designatedUserId);
@@ -371,9 +385,9 @@ export async function createLedgerRewardCampaign(input: {
   try {
     const result = await conn.execute(
       `INSERT INTO ledger_reward_campaigns
-        (ledger_id, name, reward_kind, recipient_kind, fixed_amount_usdt, percentage,
+        (ledger_id, name, reward_kind, recipient_kind, fixed_amount_usdt, percentage, no_image_percentage,
          designated_user_id, trigger_type, backfill_reward, status, active_guard, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?)`,
       [
         input.ledgerId,
         name,
@@ -381,6 +395,7 @@ export async function createLedgerRewardCampaign(input: {
         input.recipientKind,
         fixedAmount,
         percentage,
+        Number(noImagePercentage.toFixed(6)),
         designatedUserId,
         input.triggerType || "income",
         input.backfillReward ? 1 : 0,
@@ -498,7 +513,7 @@ export async function listCampaignLedgers(query?: string): Promise<CampaignLedge
             (SELECT COUNT(*) FROM ledger_records r
               WHERE r.ledgerId = l.id AND r.deleted_at IS NULL) AS record_count,
             c.id AS campaign_id, c.name AS campaign_name,
-            c.reward_kind, c.recipient_kind, c.fixed_amount_usdt, c.percentage,
+            c.reward_kind, c.recipient_kind, c.fixed_amount_usdt, c.percentage, c.no_image_percentage,
             c.designated_user_id, c.trigger_type, c.status,
             c.backfill_reward, c.reward_version,
             COALESCE(g.total_rewarded_usdt, 0) AS total_rewarded_usdt,
@@ -556,6 +571,7 @@ export async function listCampaignLedgers(query?: string): Promise<CampaignLedge
           recipient_kind: row.recipient_kind,
           fixed_amount_usdt: row.fixed_amount_usdt,
           percentage: row.percentage,
+          no_image_percentage: row.no_image_percentage,
           designated_user_id: row.designated_user_id,
           trigger_type: row.trigger_type,
           backfill_reward: row.backfill_reward,
@@ -649,14 +665,20 @@ async function resolveRecipient(
   return { userId: Number(row.userId), name: row.name || null };
 }
 
-function calculateReward(campaign: CampaignRow, recordAmount: number): number {
-  const raw =
+function calculateReward(
+  campaign: CampaignRow,
+  recordAmount: number,
+  hasImages: boolean,
+): { amount: number; rewardPercentage: number } {
+  const base =
     campaign.rewardKind === "fixed"
       ? Number(campaign.fixedAmountUsdt || 0)
       : (recordAmount * Number(campaign.percentage || 0)) / 100;
-  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  const rewardPercentage = hasImages ? 100 : campaign.noImagePercentage;
+  const raw = (base * rewardPercentage) / 100;
+  if (!Number.isFinite(raw) || raw <= 0) return { amount: 0, rewardPercentage };
   // 钱包流水按 8 位小数保存；向下截断，避免活动预算被浮点四舍五入放大。
-  return Math.floor(raw * 1e8) / 1e8;
+  return { amount: Math.floor(raw * 1e8) / 1e8, rewardPercentage };
 }
 
 function shanghaiDateKey(value: Date = new Date()): string {
@@ -798,6 +820,7 @@ export async function grantLedgerRewardForRecord(input: {
   recordType: "income" | "expense" | "transfer";
   recordAmount: number;
   recordDate?: string | Date | null;
+  hasImages?: boolean;
 }): Promise<{ reward: CampaignRewardResult | null; error: string | null }> {
   const conn = await getDbConnection();
   if (!conn) return { reward: null, error: "数据库连接失败，活动奖励未发放" };
@@ -821,7 +844,8 @@ export async function grantLedgerRewardForRecord(input: {
   }
 
   const amount = Math.abs(Number(input.recordAmount));
-  const rewardAmount = calculateReward(campaign, amount);
+  const hasImages = input.hasImages ?? true;
+  const { amount: rewardAmount, rewardPercentage } = calculateReward(campaign, amount, hasImages);
   if (rewardAmount <= 0) return { reward: null, error: null };
 
   try {
@@ -903,6 +927,8 @@ export async function grantLedgerRewardForRecord(input: {
         recipientUserId: recipient.userId,
         recipientName: recipient.name,
         rewardUsdt: Number(rewardText),
+        rewardPercentage,
+        hasImages,
         walletCreditUsdt: Number(paid.walletCreditText),
         offsetUsdt: Number(paid.offsetText),
         ledgerId: input.ledgerId,
@@ -1058,6 +1084,7 @@ export async function updateLedgerRewardCampaign(input: {
   rewardKind?: RewardKind;
   fixedAmountUsdt?: number | null;
   percentage?: number | null;
+  noImagePercentage?: number | null;
   recipientKind?: RecipientKind;
   designatedUserId?: number | null;
   triggerType?: TriggerType;
@@ -1103,6 +1130,11 @@ export async function updateLedgerRewardCampaign(input: {
     if (percentage <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "奖励百分比至少为0.000001%" });
   }
 
+  const noImagePercentage = Number(input.noImagePercentage ?? existing.noImagePercentage);
+  if (!Number.isFinite(noImagePercentage) || noImagePercentage < 0 || noImagePercentage > 100) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "无图片奖励比例必须在0到100之间" });
+  }
+
   const recipientKind = input.recipientKind ?? existing.recipientKind;
   let designatedUserId: number | null = null;
   if (recipientKind === "designated") {
@@ -1119,7 +1151,7 @@ export async function updateLedgerRewardCampaign(input: {
   const backfillReward = input.backfillReward ?? existing.backfillReward;
   await conn.execute(
     `UPDATE ledger_reward_campaigns
-     SET name = ?, reward_kind = ?, fixed_amount_usdt = ?, percentage = ?,
+     SET name = ?, reward_kind = ?, fixed_amount_usdt = ?, percentage = ?, no_image_percentage = ?,
          recipient_kind = ?, designated_user_id = ?, trigger_type = ?,
          backfill_reward = ?, reward_version = reward_version + 1, updated_at = NOW()
      WHERE id = ?`,
@@ -1128,6 +1160,7 @@ export async function updateLedgerRewardCampaign(input: {
       rewardKind,
       fixedAmount,
       percentage,
+      Number(noImagePercentage.toFixed(6)),
       recipientKind,
       designatedUserId,
       triggerType,

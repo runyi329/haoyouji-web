@@ -7,6 +7,7 @@ import {
   CirclePause,
   Gift,
   History,
+  ImagePlus,
   Play,
   Search,
   Settings2,
@@ -32,6 +33,7 @@ interface CampaignSummary {
   recipientKind: RecipientKind;
   fixedAmountUsdt: number | null;
   percentage: number | null;
+  noImagePercentage: number;
   designatedUserId: number | null;
   triggerType: TriggerType;
   backfillReward: boolean;
@@ -111,7 +113,14 @@ function rewardRuleText(campaign: CampaignSummary): string {
         : "随机发给一名账本成员";
   const trigger = campaign.triggerType === "income" ? "仅收入账目" : "所有新账目";
   const backfill = campaign.backfillReward ? "补登记历史账目也有奖励" : "仅登记当天账目有奖励";
-  return `${base}，${recipient}，${trigger}，${backfill}`;
+  const noImagePercentage = Number(campaign.noImagePercentage ?? 100);
+  const images =
+    noImagePercentage >= 100
+      ? "有无图片均按100%奖励"
+      : noImagePercentage <= 0
+        ? "仅上传图片的账目有奖励"
+        : `有图片按100%奖励，无图片按${noImagePercentage}%奖励`;
+  return `${base}，${images}，${recipient}，${trigger}，${backfill}`;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -154,6 +163,7 @@ export default function LedgerCampaigns() {
   const [recipientKind, setRecipientKind] = useState<RecipientKind>("recorder");
   const [fixedAmount, setFixedAmount] = useState("1");
   const [percentage, setPercentage] = useState("10");
+  const [noImagePercentage, setNoImagePercentage] = useState("100");
   const [designatedUserId, setDesignatedUserId] = useState<number | null>(null);
   const [triggerType, setTriggerType] = useState<TriggerType>("income");
   const [backfillReward, setBackfillReward] = useState(false);
@@ -161,6 +171,7 @@ export default function LedgerCampaigns() {
   const [adjustKind, setAdjustKind] = useState<RewardKind>("fixed");
   const [adjustFixed, setAdjustFixed] = useState("1");
   const [adjustPercentage, setAdjustPercentage] = useState("10");
+  const [adjustNoImagePercentage, setAdjustNoImagePercentage] = useState("100");
   const [adjustRecipientKind, setAdjustRecipientKind] = useState<RecipientKind>("recorder");
   const [adjustDesignatedUserId, setAdjustDesignatedUserId] = useState<number | null>(null);
   const [adjustTriggerType, setAdjustTriggerType] = useState<TriggerType>("income");
@@ -244,8 +255,14 @@ export default function LedgerCampaigns() {
     const recipient =
       recipientKind === "recorder" ? "记账人" : recipientKind === "designated" ? "指定成员" : "随机一名成员";
     const backfill = backfillReward ? "补登记历史日期也发奖励" : "仅登记当天有奖励，补登记旧日期不发";
-    return `${base}，发给${recipient}；${triggerType === "income" ? "仅收入账目" : "所有新账目"}触发；${backfill}。奖励实时进入全局钱包。`;
-  }, [rewardKind, fixedAmount, percentage, recipientKind, triggerType, backfillReward]);
+    const imageRule =
+      Number(noImagePercentage) >= 100
+        ? "有无图片均按100%奖励"
+        : Number(noImagePercentage) <= 0
+          ? "仅上传图片的账目有奖励"
+          : `有图片按100%奖励，无图片按${noImagePercentage || "0"}%奖励`;
+    return `${base}，${imageRule}，发给${recipient}；${triggerType === "income" ? "仅收入账目" : "所有新账目"}触发；${backfill}。奖励实时进入全局钱包。`;
+  }, [rewardKind, fixedAmount, percentage, noImagePercentage, recipientKind, triggerType, backfillReward]);
 
   const openCreate = (ledger: CampaignLedger) => {
     setCreateLedger(ledger);
@@ -254,6 +271,7 @@ export default function LedgerCampaigns() {
     setRecipientKind("recorder");
     setFixedAmount("1");
     setPercentage("10");
+    setNoImagePercentage("100");
     setDesignatedUserId(null);
     setTriggerType("income");
     setBackfillReward(false);
@@ -268,6 +286,10 @@ export default function LedgerCampaigns() {
     if (rewardKind === "percentage" && (!Number.isFinite(pct) || pct <= 0 || pct > 100)) {
       return toast.error("百分比必须在0到100之间");
     }
+    const noImagePct = Number(noImagePercentage);
+    if (!Number.isFinite(noImagePct) || noImagePct < 0 || noImagePct > 100) {
+      return toast.error("无图片奖励比例必须在0到100之间");
+    }
     if (recipientKind === "designated" && !designatedUserId) return toast.error("请选择指定收款成员");
     createMutation.mutate({
       ledgerId: createLedger.ledgerId,
@@ -276,6 +298,7 @@ export default function LedgerCampaigns() {
       recipientKind,
       fixedAmountUsdt: rewardKind === "fixed" ? fixed : null,
       percentage: rewardKind === "percentage" ? pct : null,
+      noImagePercentage: noImagePct,
       designatedUserId: recipientKind === "designated" ? designatedUserId : null,
       triggerType,
       backfillReward,
@@ -287,6 +310,7 @@ export default function LedgerCampaigns() {
     setAdjustKind(campaign.rewardKind);
     setAdjustFixed(campaign.fixedAmountUsdt ? String(campaign.fixedAmountUsdt) : "1");
     setAdjustPercentage(campaign.percentage ? String(campaign.percentage) : "10");
+    setAdjustNoImagePercentage(String(campaign.noImagePercentage ?? 100));
     setAdjustRecipientKind(campaign.recipientKind);
     setAdjustDesignatedUserId(campaign.designatedUserId);
     setAdjustTriggerType(campaign.triggerType);
@@ -301,6 +325,10 @@ export default function LedgerCampaigns() {
     if (adjustKind === "percentage" && (!Number.isFinite(pct) || pct <= 0 || pct > 100)) {
       return toast.error("百分比必须在0到100之间");
     }
+    const adjustNoImagePct = Number(adjustNoImagePercentage);
+    if (!Number.isFinite(adjustNoImagePct) || adjustNoImagePct < 0 || adjustNoImagePct > 100) {
+      return toast.error("无图片奖励比例必须在0到100之间");
+    }
     if (adjustRecipientKind === "designated" && !adjustDesignatedUserId) {
       return toast.error("请选择指定收款成员");
     }
@@ -309,6 +337,7 @@ export default function LedgerCampaigns() {
       rewardKind: adjustKind,
       fixedAmountUsdt: adjustKind === "fixed" ? fixed : null,
       percentage: adjustKind === "percentage" ? pct : null,
+      noImagePercentage: adjustNoImagePct,
       recipientKind: adjustRecipientKind,
       designatedUserId: adjustRecipientKind === "designated" ? adjustDesignatedUserId : null,
       triggerType: adjustTriggerType,
@@ -585,6 +614,36 @@ export default function LedgerCampaigns() {
               </div>
             )}
 
+            <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-[#FFF5F5] flex items-center justify-center flex-shrink-0">
+                  <ImagePlus className="w-4 h-4 text-[#D32F2F]" />
+                </span>
+                <div>
+                  <p className="text-xs font-medium text-gray-700">图片奖励条件</p>
+                  <p className="text-[10px] text-gray-400 mt-0.5">上传图片的账目按 100% 发放</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <label className="text-xs text-gray-600 flex-1">无图片账目奖励比例</label>
+                <div className="relative w-28 flex-shrink-0">
+                  <Input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={noImagePercentage}
+                    onChange={(event) => setNoImagePercentage(event.target.value)}
+                    className="h-9 pr-8 text-right"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
+                </div>
+              </div>
+              <p className="text-[10px] text-gray-400 leading-relaxed">
+                未上传图片的账目按此比例发放；填 100 表示有无图片规则相同，填 0 表示无图不发。修改只影响保存之后的新账目。
+              </p>
+            </div>
+
             <div>
               <label className="text-xs font-medium text-gray-600 mb-1.5 block">发放给谁</label>
               <div className="grid grid-cols-3 gap-2">
@@ -716,6 +775,36 @@ export default function LedgerCampaigns() {
                 <Input type="number" min="0" max="100" step="0.0001" value={adjustPercentage} onChange={(event) => setAdjustPercentage(event.target.value)} />
               </div>
             )}
+
+            <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-[#FFF5F5] flex items-center justify-center flex-shrink-0">
+                  <ImagePlus className="w-4 h-4 text-[#D32F2F]" />
+                </span>
+                <div>
+                  <p className="text-xs font-medium text-gray-700">图片奖励条件</p>
+                  <p className="text-[10px] text-gray-400 mt-0.5">上传图片的账目按 100% 发放</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <label className="text-xs text-gray-600 flex-1">无图片账目奖励比例</label>
+                <div className="relative w-28 flex-shrink-0">
+                  <Input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={adjustNoImagePercentage}
+                    onChange={(event) => setAdjustNoImagePercentage(event.target.value)}
+                    className="h-9 pr-8 text-right"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
+                </div>
+              </div>
+              <p className="text-[10px] text-gray-400 leading-relaxed">
+                有图 100%，无图按此比例。修改立即对新账目生效，已经发放的历史奖励不变。
+              </p>
+            </div>
 
             <div>
               <label className="text-xs font-medium text-gray-600 mb-1.5 block">发放给谁</label>

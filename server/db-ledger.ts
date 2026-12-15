@@ -55,6 +55,22 @@ const LEDGER_RECORD_ENCRYPT_FIELDS = ['description'];
 // 报销历史需要加密的字段
 const REIMBURSEMENT_ENCRYPT_FIELDS = ['notes'];
 
+function hasLedgerRecordImages(images: unknown, imageUrl: unknown): boolean {
+  if (typeof imageUrl === 'string' && imageUrl.trim() !== '') return true;
+  if (Array.isArray(images)) return images.some((item) => typeof item === 'string' && item.trim() !== '');
+  if (typeof images !== 'string') return false;
+  const text = images.trim();
+  if (!text || text === '[]' || text === 'null') return false;
+  try {
+    const parsed = JSON.parse(text);
+    return Array.isArray(parsed)
+      ? parsed.some((item) => typeof item === 'string' && item.trim() !== '')
+      : Boolean(parsed);
+  } catch {
+    return true;
+  }
+}
+
 // QAS-01: historical import-time maintenance is quarantined as non-executable
 // review material in scripts/legacy-ledger-maintenance-review.ts. It is not
 // called by module import, server listen, requests or background scheduling.
@@ -3102,6 +3118,7 @@ export async function addTransaction(data: {
         recordType: data.type,
         recordAmount: Math.abs(Number(data.amount)),
         recordDate: data.transactionDate,
+        hasImages: hasLedgerRecordImages(data.images, data.imageUrl),
       });
       campaignReward = granted.reward;
       campaignRewardError = granted.error;
@@ -4606,6 +4623,8 @@ export async function approveTransaction(
           amount: ledgerRecords.amount,
           createdBy: ledgerRecords.createdBy,
           recordDate: ledgerRecords.recordDate,
+          images: ledgerRecords.images,
+          imageUrl: ledgerRecords.imageUrl,
         })
         .from(ledgerRecords)
         .where(and(eq(ledgerRecords.id, transactionId), isNull(ledgerRecords.deletedAt)))
@@ -4620,6 +4639,7 @@ export async function approveTransaction(
           recordType: record.type,
           recordAmount: Math.abs(Number(record.amount)),
           recordDate: record.recordDate,
+          hasImages: hasLedgerRecordImages(record.images, record.imageUrl),
         });
         campaignReward = granted.reward;
         campaignRewardError = granted.error;

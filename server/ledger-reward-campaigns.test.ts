@@ -48,6 +48,7 @@ const campaignRow = (overrides: Record<string, any> = {}) => ({
   recipient_kind: "recorder",
   fixed_amount_usdt: "1.000000000000000000",
   percentage: null,
+  no_image_percentage: "100.000000",
   designated_user_id: null,
   trigger_type: "income",
   backfill_reward: 0,
@@ -99,6 +100,7 @@ describe("ledger reward campaigns", () => {
       rewardKind: "fixed",
       recipientKind: "recorder",
       fixedAmountUsdt: 1,
+      noImagePercentage: 60,
       triggerType: "income",
       createdBy: 870413,
     });
@@ -106,7 +108,7 @@ describe("ledger reward campaigns", () => {
     expect(campaign.id).toBe(9);
     expect(campaign.fixedAmountUsdt).toBe(1);
     const insert = conn.execute.mock.calls.find(([sql]) => /INSERT INTO ledger_reward_campaigns/.test(sql));
-    expect(insert?.[1]).toEqual([37, "记账奖励", "fixed", "recorder", 1, null, null, "income", 0, 870413]);
+    expect(insert?.[1]).toEqual([37, "记账奖励", "fixed", "recorder", 1, null, 60, null, "income", 0, 870413]);
   });
 
   it("同一账本已有进行中活动时返回冲突，不重复创建", async () => {
@@ -210,6 +212,49 @@ describe("ledger reward campaigns", () => {
     });
 
     expect(result.reward?.rewardUsdt).toBe(12.3456789);
+    expect(result.reward?.hasImages).toBe(true);
+    expect(result.reward?.rewardPercentage).toBe(100);
+  });
+
+  it("无图片账目按管理员设置的比例发放，有图片仍按100%发放", async () => {
+    const conn = campaignConn(campaignRow({ no_image_percentage: "50.000000" }));
+    mocks.getDbConnection.mockResolvedValue(conn);
+    mocks.withGlobalWalletTransaction.mockImplementation(async (_userId: number, work: any) => work({
+      execute: vi.fn(async (sql: string) => {
+        if (/SELECT id FROM ledger_reward_grants/.test(sql)) return [[]];
+        if (/FROM ledger_reward_adjustments/.test(sql)) return [[]];
+        return [{ insertId: 1 }];
+      }),
+    }));
+
+    const withoutImages = await grantLedgerRewardForRecord({
+      ledgerId: 37, recordId: 108, sourceUserId: 870413,
+      recordType: "income", recordAmount: 500, hasImages: false,
+    });
+    expect(withoutImages.reward).toMatchObject({
+      rewardUsdt: 0.5, rewardPercentage: 50, hasImages: false,
+    });
+
+    const withImages = await grantLedgerRewardForRecord({
+      ledgerId: 37, recordId: 109, sourceUserId: 870413,
+      recordType: "income", recordAmount: 500, hasImages: true,
+    });
+    expect(withImages.reward).toMatchObject({
+      rewardUsdt: 1, rewardPercentage: 100, hasImages: true,
+    });
+  });
+
+  it("无图片比例为0时，无图账目不发放奖励", async () => {
+    const conn = campaignConn(campaignRow({ no_image_percentage: "0.000000" }));
+    mocks.getDbConnection.mockResolvedValue(conn);
+
+    const result = await grantLedgerRewardForRecord({
+      ledgerId: 37, recordId: 110, sourceUserId: 870413,
+      recordType: "income", recordAmount: 500, hasImages: false,
+    });
+
+    expect(result).toEqual({ reward: null, error: null });
+    expect(mocks.withGlobalWalletTransaction).not.toHaveBeenCalled();
   });
 
   it("仅收入账目活动不会对支出账目发奖励", async () => {
@@ -285,7 +330,8 @@ describe("ledger reward campaigns", () => {
           member_count: 19, record_count: 2584,
           campaign_id: 9, campaign_name: "记账奖励", reward_kind: "fixed",
           recipient_kind: "recorder", fixed_amount_usdt: "1.000000000000000000",
-          percentage: null, designated_user_id: null, trigger_type: "income",
+          percentage: null, no_image_percentage: "80.000000",
+          designated_user_id: null, trigger_type: "income",
           status: "paused", total_rewarded_usdt: "2.000000000000000000",
           grant_count: 2, last_reward_at: "2026-12-14 12:00:00",
         }]];
@@ -298,6 +344,7 @@ describe("ledger reward campaigns", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].activeCampaign?.status).toBe("paused");
     expect(rows[0].activeCampaign?.grantCount).toBe(2);
+    expect(rows[0].activeCampaign?.noImagePercentage).toBe(80);
   });
 
   it("结束活动后不允许再继续", async () => {
@@ -443,10 +490,11 @@ describe("ledger reward campaigns", () => {
             reward_kind: params[1],
             fixed_amount_usdt: params[2],
             percentage: params[3],
-            recipient_kind: params[4],
-            designated_user_id: params[5],
-            trigger_type: params[6],
-            backfill_reward: params[7],
+            no_image_percentage: params[4],
+            recipient_kind: params[5],
+            designated_user_id: params[6],
+            trigger_type: params[7],
+            backfill_reward: params[8],
             reward_version: Number(current.reward_version) + 1,
           };
           return [{ affectedRows: 1 }];
@@ -460,6 +508,7 @@ describe("ledger reward campaigns", () => {
       campaignId: 9,
       rewardKind: "fixed",
       fixedAmountUsdt: 2,
+      noImagePercentage: 60,
       recipientKind: "designated",
       designatedUserId: 99,
       triggerType: "all",
@@ -469,6 +518,7 @@ describe("ledger reward campaigns", () => {
 
     expect(result.campaign).toMatchObject({
       fixedAmountUsdt: 2,
+      noImagePercentage: 60,
       recipientKind: "designated",
       designatedUserId: 99,
       triggerType: "all",
@@ -477,7 +527,7 @@ describe("ledger reward campaigns", () => {
     });
     expect(result.appliedToPast).toBe(0);
     const update = executed.find(([sql]) => /UPDATE ledger_reward_campaigns/.test(sql));
-    expect(update?.[1]).toEqual(["记账奖励", "fixed", 2, null, "designated", 99, "all", 1, 9]);
+    expect(update?.[1]).toEqual(["记账奖励", "fixed", 2, null, 60, "designated", 99, "all", 1, 9]);
     expect(executed.some(([sql]) => /ledger_reward_grants|ledger_reward_adjustments/.test(sql))).toBe(false);
   });
 
