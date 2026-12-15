@@ -31,6 +31,7 @@ import { getTushareMarketToken } from "./tushare-market-config";
 import { getAiFearGreedIndex } from "./ai-fear-greed-service";
 import { captureFunderOptionEvidence, getFunderOptionSettlementEvidenceError, buildFunderRegisteredSettlementEvidence, readFunderEvidenceNumber, type FunderSettlementEvidenceScope } from "./shared/funder-settlement-evidence";
 import { assertFunderPersonalCollateralReleaseScope, assertFunderJointCollateralReleaseScope } from "./funder-personal-collateral-scope";
+import { resolveFunderJointPrimaryCollateralShareMode } from "./funder-joint-collateral";
 import { getDeribitOptionOrderBook, getDeribitOptionInstruments } from "./deribit-public-transport";
 import { getStockChipDistribution } from "./stock-chip-distribution";
 import { afEffectiveOrderStatusSql, getAfGiftActivationError } from "@shared/af-gift-order-state";
@@ -25466,10 +25467,11 @@ ${klinesSummary}
               : [];
             const isJointOrder = rawSegments.length > 0;
             // 普通订单的参与者快照也会带联合订单编辑器的默认字段（第1段=none）。
-            // 该默认值不能覆盖订单自身已保存的共享开关；只有真实存在后续段的联合订单，
-            // 才允许第1段的独立开关覆盖历史物理订单字段。
-            const hasExplicitPrimarySegmentShareMode = isJointOrder
-              && Object.prototype.hasOwnProperty.call(snapshot, 'joint_order_primary_collateral_share_mode');
+            // 主单字段与联合快照任一标记为 self，都视为已选择共享。
+            // 旧数据可能只保存了主单 self，而快照主段仍是 none；不能因此遗漏主段担保物。
+            const primaryCollateralShareMode = resolveFunderJointPrimaryCollateralShareMode(
+              physicalOrder, snapshot, isJointOrder,
+            );
             const primary = {
               ...baseOrder,
               id: physicalOrder.id,
@@ -25479,12 +25481,8 @@ ${klinesSummary}
               _sharedPoolSegmentId: '__primary__',
               _sharedPoolSegmentLabel: '第1段',
               _sharedPoolIsJointOrder: isJointOrder,
-              // 联合订单的第1段与后续段完全同级：已保存第1段开关时不能回退
-              // 到物理订单的历史共享字段，否则关掉第1段后仍会被旧字段重新加回。
-              // 非联合订单仍只以自身的共享开关为准。
-              collateral_share_mode: hasExplicitPrimarySegmentShareMode
-                ? (snapshot.joint_order_primary_collateral_share_mode === 'self' ? 'self' : 'none')
-                : (baseOrder.collateral_share_mode || 'none'),
+              // 新保存的关闭操作会同步主单和快照，避免旧共享字段重新把主段加回。
+              collateral_share_mode: primaryCollateralShareMode,
             };
             const segments = rawSegments
               .map((segment: any, index: number) => {
@@ -31097,6 +31095,23 @@ ${klinesSummary}
         mergedSnapshot.joint_order_primary_collateral_share_mode = mergedSnapshot.joint_order_primary_collateral_share_mode === 'self'
           ? 'self'
           : 'none';
+        // 第一段的段级开关只同步该物理主单拥有者，不影响其他共同拥有者。
+        // 主订单和拥有者快照必须保持同一状态，关闭后订单卡和共享池才不会重新加入主段。
+        const hasJointSegmentsForPrimaryShare = Array.isArray(mergedSnapshot.joint_order_segments)
+          && mergedSnapshot.joint_order_segments.length > 0;
+        const hasPrimaryShareInput = Object.prototype.hasOwnProperty.call(input.snapshot, 'joint_order_primary_collateral_share_mode');
+        if (hasJointSegmentsForPrimaryShare && hasPrimaryShareInput && Number(row.user_id) === Number(input.userId)) {
+          const primaryShareMode = mergedSnapshot.joint_order_primary_collateral_share_mode;
+          mergedSnapshot.collateral_share_mode = primaryShareMode;
+          if (String(row.collateral_share_mode || 'none') !== primaryShareMode) {
+            await conn.execute(
+              `UPDATE ledger_orders SET collateral_share_mode = ?, updated_at = NOW()
+                WHERE id = ? AND ledger_id = ?`,
+              [primaryShareMode, input.orderId, input.ledgerId],
+            );
+            row.collateral_share_mode = primaryShareMode;
+          }
+        }
         // 只有从参与者编辑页明确提交担保字段时，才记录为该参与者的独立担保物。
         // 普通金额、利率、备注等保存不能让历史担保快照重新覆盖主订单。
         if ((input.snapshot as any).participant_collateral_override === false) {

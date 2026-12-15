@@ -1245,15 +1245,25 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       ?? (targetUserId > 0 && embeddedSnapshotUserId === targetUserId
         ? (editingOrder as any).joint_order_primary_collateral_share_mode
         : 'none');
+    // 历史主单可能已选择共享，但联合快照仍保存默认 none。
+    // 主拥有者的物理字段仅在尚无个人开关时兜底，不能影响其他拥有者的独立选择。
+    const rawPrimaryPhysicalShareMode = activeJointOrderTarget.orderSnapshot?.collateral_share_mode
+      ?? (targetUserId > 0 && targetUserId === primaryJointOrderUserId
+        ? (editorRootOrderRef.current || editingOrder as any)?.collateral_share_mode
+        : 'none');
+    const effectivePrimaryCollateralShareMode = Array.isArray(rawSegments) && rawSegments.length > 0
+      && (rawPrimaryCollateralShareMode === 'self' || rawPrimaryPhysicalShareMode === 'self')
+      ? 'self'
+      : 'none';
     const sourceSignature = JSON.stringify({
       segments: rawSegments || [],
-      primaryCollateralShareMode: rawPrimaryCollateralShareMode === 'self' ? 'self' : 'none',
+      primaryCollateralShareMode: effectivePrimaryCollateralShareMode,
     });
     const loadKey = `${editingOrder.id}:${activeJointOrderTarget.userId}:${sourceSignature}`;
     if (jointOrderSegmentsDirty || jointOrderSegmentsLoadedRef.current === loadKey) return;
     jointOrderSegmentsLoadedRef.current = loadKey;
     setJointOrderTargetUserId(activeJointOrderTarget.userId);
-    setJointPrimaryCollateralShareMode(rawPrimaryCollateralShareMode === 'self' ? 'self' : 'none');
+    setJointPrimaryCollateralShareMode(effectivePrimaryCollateralShareMode);
     setJointOrderSegments(readJointOrderSegments(rawSegments).filter((segment: any) => {
       const ownerUserId = Number(segment?.owner_user_id || 0);
       return !ownerUserId || ownerUserId === targetUserId;
@@ -3137,6 +3147,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
               // 第一段的交易字段（包括担保口径）也属于当前用户的个人快照。
               // 不同步会让共享池在打开说明时读到旧公式并覆盖卡片显示。
               ...(savedSnapshot?.display_config !== undefined ? { display_config: savedSnapshot.display_config } : {}),
+              ...(savedSnapshot?.collateral_share_mode !== undefined ? { collateral_share_mode: savedSnapshot.collateral_share_mode } : {}),
               joint_order_segments: savedSnapshot?.joint_order_segments ?? variables.snapshot.joint_order_segments,
               joint_order_primary_collateral_share_mode: savedSnapshot?.joint_order_primary_collateral_share_mode
                 ?? variables.snapshot.joint_order_primary_collateral_share_mode
@@ -3178,6 +3189,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     });
     jointOrderSegmentsSignatureRef.current = nextSignature;
     setJointPrimaryCollateralShareMode(mode);
+    setCollateralShareMode(mode);
     setJointOrderSegmentsDirty(true);
     setFloatingPreviewSegmentId('__primary__');
     const orderId = Number(editingOrder?.id || 0);
@@ -3190,6 +3202,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       snapshot: {
         joint_order_segments: jointOrderSegments,
         joint_order_primary_collateral_share_mode: mode,
+        collateral_share_mode: mode,
       },
     });
   };
@@ -3552,7 +3565,13 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     setJointOrderPanelExpanded(false);
     setJointOrderSegmentsDirty(false);
     jointOrderSegmentsLoadedRef.current = null;
-    setJointPrimaryCollateralShareMode((order as any).joint_order_primary_collateral_share_mode === 'self' ? 'self' : 'none');
+    const initialPrimaryCollateralShareMode = initialJointSegments.length > 0
+      && ((order as any).joint_order_primary_collateral_share_mode === 'self'
+        || (initialJointTargetId === Number((order as any).user_id || 0) && (order as any).collateral_share_mode === 'self'))
+      ? 'self'
+      : 'none';
+    setJointPrimaryCollateralShareMode(initialPrimaryCollateralShareMode);
+    setCollateralShareMode(initialPrimaryCollateralShareMode);
     setJointOrderSegments(initialJointSegments);
     // 加载期权信息
     try {

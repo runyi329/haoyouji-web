@@ -3,6 +3,7 @@ import { createContext, Script } from 'node:vm';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { selectFunderWalletCollateralDisplay } from '../shared/funder-wallet-collateral-display';
+import { resolveFunderJointPrimaryCollateralShareMode } from './funder-joint-collateral';
 
 // 只提取生产查询回调；不import routers、不加载DB/行情模块、不允许网络或任何资金写入。
 const source = ts.createSourceFile('routers.ts', readFileSync(new URL('./routers.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -98,6 +99,10 @@ function harness(name: EntryName, fixture: Fixture = {}) {
     getDbConnection, getLedgerDb: async () => ({ execute }),
     ordersWithParticipantView: structuredClone(orders), targetUserId: null, isManager: true, participantOrderIds: [],
     participantQueryUserId: 1, participantQueryUserIdEarly: 1, livePrices: {},
+    resolveFunderJointPrimaryCollateralShareMode,
+    getOrderCryptoQuoteSymbols: () => [],
+    readWithinDisplayBudget: async (promise: any) => promise,
+    AI_WALLET_ASSETS: ['ETH', 'USDT', 'BTC'],
     parseFunderParticipantSnapshot: parseJson, parseFunderDisplayConfig: (value: any) => parseJson(value) ?? {}, parseFunderJsonArray: (value: any) => parseJson(value) ?? [],
     restoreLegacyPersonalAssetCoin: identity, syncFunderParticipantCollateralSnapshot: identity,
     syncFunderParticipantOwnerGroupInterestSnapshot: identity, resolveFunderOwnerVisibilitySnapshot: identity,
@@ -107,7 +112,10 @@ function harness(name: EntryName, fixture: Fixture = {}) {
     normalizeFunderPrincipalLentOut: (value: any) => value, calculateFunderInterestDays: () => 0,
     resolveFunderInterestEndDate: () => null,
     offlineImport: async (module: string) => {
-      if (module === './price-scanner') return { getLatestPrice: price, getMarketPriceHealth: () => ({}), refreshUsdtCnyRate: async () => 7 };
+      if (module === './price-scanner') return {
+        getLatestPrice: price, getMarketPriceHealth: () => ({}), refreshUsdtCnyRate: async () => 7,
+        ensureCryptoSpotPrices: async () => undefined,
+      };
       throw Error(`Real module import forbidden: ${module}`);
     },
   };
@@ -240,5 +248,60 @@ describe('真实三入口钱包冻结 loaded 合约（离线 AST/VM）', () => {
     for (const detail of [...failed.orders, ...failed.nonSharedOrders]) expect(detail.collateralGap).toBeNull();
     for (const projected of [...failed.sharedOrderCardSources, ...failed.nonSharedOrderCardSources]) expect(projected.wallet_collateral_contributors_loaded).toBe(false);
     expect(failed.totalGap).toBeNull(); h.assertUnchanged();
+  });
+});
+
+describe('联合主段共享开关一致性（离线）', () => {
+  const sharedSecondSegment = {
+    id: 'second', order_no: 'FG7552', owner_user_id: 1,
+    collateral_share_mode: 'self', collateral_assets: '[]',
+  };
+  it('历史主单self、快照主段none，主段仍进入共享池', async () => {
+    const order = makeOrder({
+      _shared_pool_order_snapshot: JSON.stringify({
+        collateral_share_mode: 'self',
+        joint_order_primary_collateral_share_mode: 'none',
+        joint_order_segments: [sharedSecondSegment],
+      }),
+    });
+    const h = harness('funderGetSharedCollateralPool', { orders: [order] });
+    const result = await h.call();
+    expect(result.orders.map((detail: any) => detail.jointSegmentId).sort()).toEqual(['__primary__', 'second']);
+    expect(result.orders.every((detail: any) => detail.shareMode === 'self')).toBe(true);
+    expect(result.nonSharedOrders).toEqual([]);
+    h.assertUnchanged();
+  });
+  it('快照主段self、物理主单none，仍按已选择共享处理', async () => {
+    const order = makeOrder({
+      collateral_share_mode: 'none',
+      _shared_pool_order_snapshot: JSON.stringify({
+        collateral_share_mode: 'none',
+        joint_order_primary_collateral_share_mode: 'self',
+        joint_order_segments: [sharedSecondSegment],
+      }),
+    });
+    const result = await harness('funderGetSharedCollateralPool', { orders: [order] }).call();
+    expect(result.orders.find((detail: any) => detail.jointSegmentId === '__primary__')?.shareMode).toBe('self');
+    expect(result.nonSharedOrders).toEqual([]);
+  });
+  it('主单和快照都关闭时，不把主段重新加入共享池', async () => {
+    const order = makeOrder({
+      collateral_share_mode: 'none',
+      _shared_pool_order_snapshot: JSON.stringify({
+        collateral_share_mode: 'none',
+        joint_order_primary_collateral_share_mode: 'none',
+        joint_order_segments: [{ ...sharedSecondSegment, collateral_share_mode: 'none' }],
+      }),
+    });
+    const result = await harness('funderGetSharedCollateralPool', { orders: [order] }).call();
+    expect(result.orders).toEqual([]);
+    expect(result.nonSharedOrders).toHaveLength(2);
+  });
+  it('只有联合分段存在时才应用快照段级开关', () => {
+    expect(resolveFunderJointPrimaryCollateralShareMode({ collateral_share_mode: 'self' }, { joint_order_primary_collateral_share_mode: 'none' }, true)).toBe('self');
+    expect(resolveFunderJointPrimaryCollateralShareMode({ collateral_share_mode: 'none' }, { joint_order_primary_collateral_share_mode: 'self' }, true)).toBe('self');
+    expect(resolveFunderJointPrimaryCollateralShareMode({ collateral_share_mode: 'none' }, { collateral_share_mode: 'self', joint_order_primary_collateral_share_mode: 'none' }, true)).toBe('self');
+    expect(resolveFunderJointPrimaryCollateralShareMode({ collateral_share_mode: 'none' }, { joint_order_primary_collateral_share_mode: 'self' }, false)).toBe('none');
+    expect(resolveFunderJointPrimaryCollateralShareMode({ collateral_share_mode: 'none' }, { collateral_share_mode: 'none', joint_order_primary_collateral_share_mode: 'none' }, true)).toBe('none');
   });
 });
