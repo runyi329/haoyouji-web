@@ -1,0 +1,65 @@
+import type { AmwayProduct } from "../amway-products";
+import { AMWAY_BATCH9_PREVIEW_AUTHORIZATION_NOTE } from "./shared";
+
+const AMWAY_23286_ASSET_BASE = "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-official/amway/23286";
+
+export const amwayProduct23286: AmwayProduct = {
+  key: "amway-product-23286", skuCode: "23286", status: "preview",
+  brand: "XS", brandEn: "XS", category: "运动营养",
+  name: "XS加燃营养饮料 血橙口味", shortName: "XS 加燃血橙",
+  subtitle: "零卡零糖零脂，加燃系列气泡饮品",
+  description: "绿咖啡豆、辣木叶、牛磺酸与多种B族维生素；0卡、0糖、0脂，官方标示轻负担。每罐250ml、一包6罐，气泡与血橙风味搭配，适合运动、读书会等日常饮用场景。",
+  priceCny: 75, officialPriceCny: 75,
+  salesText: "官网参考销量 17,197", collectionCount: 0,
+  badges: ["0食糖", "0千卡/罐", "250ml×6罐"], galleryMode: "poster",
+  theme: {
+    forest: "#512413", forestDeep: "#311108", green: "#c74b22",
+    greenSoft: "#fceadd", heroBg: "#fff9f2",
+  },
+  galleryImages: Array.from({ length: 7 }, (_, index) => `${AMWAY_23286_ASSET_BASE}/gallery-${index + 1}.webp`),
+  detailImages: Array.from({ length: 9 }, (_, index) => `${AMWAY_23286_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`),
+  cardImage: `${AMWAY_23286_ASSET_BASE}/card.webp`,
+  highlightsCopy: { kicker: "WHY XS", title: "血橙果香，把加燃系列带进日常，留住轻盈日常", description: "绿咖啡豆、辣木叶、牛磺酸与多种B族维生素；结合血橙风味与入口气泡，把日常饮品做得清爽轻快。" },
+  highlights: [
+    { icon: "flask", title: "多效配方", description: "绿咖啡豆、辣木叶、牛磺酸与多种B族维生素；具体成分和用量以包装标示为准。" },
+    { icon: "droplets", title: "轻盈标示", description: "0卡、0糖、0脂，官方标示轻负担；营养数据按每罐250ml标示。" },
+    { icon: "sparkles", title: "血橙气泡", description: "血橙风味，入口气泡清爽；冷藏后饮用风味更佳，适合\" + drink_scene。" },
+  ],
+  story: { kicker: "XS MOMENT", title: "血橙果香，把加燃系列带进日常",
+    description: "一包6罐，提前放进冰箱；运动、读书会间隙，或朋友相聚时，随手开一罐，把血橙的气泡带在身边。",
+    note: "XS系列以绿咖啡豆、辣木叶、牛磺酸与多种B族维生素构成配方基础。0卡、0糖、0脂，官方标示轻负担。口感与营养信息按官方产品资料整理，实际包装和标示以到货实物为准。",
+    captionLabel: "官方产品资料", captionNote: "以下图文整理自安利云购官方商品页，实际包装以到货实物为准。",
+  },
+  facts: { kicker: "NUTRITION", title: "每罐营养与规格", unit: "每罐250ml", note: "营养与规格整理自官方详情长图；不同批次包装标示可能略有差异，以实物为准。", items: [
+    { label: "主要配方", value: "绿咖啡豆、辣木叶、牛磺酸与多种B族维生素", note: "官网产品介绍" },
+    { label: "轻负担标示", value: "0卡、0糖、0脂，官方标示轻负担", note: "官方包装与产品图" },
+    { label: "风味", value: "血橙", note: "官方商品名称与产品图" },
+    { label: "每罐容量", value: "250 mL", note: "250ml×6罐/包" },
+    { label: "每罐能量", value: "0 kJ", note: "官方详情图营养表，具体以实物为准" },
+    { label: "每包规格", value: "6 罐", note: "共1.5L/包" },
+  ] },
+  notice: { kicker: "BEFORE YOU BUY", title: "购买须知", description: "食用方法、保存条件和注意事项，请先确认。", usageTitle: "怎么喝", storageTitle: "怎么存", warningTitle: "谁要注意" },
+  closing: { kicker: "OPEN & GATHER", title: "一开罐，把血橙带进相聚", description: "6罐一包，放进冰箱随取随饮；按包装标示的食用量饮用。", },
+  specs: [
+    { label: "商品编号", value: "23286" },
+    { label: "品牌", value: "XS" },
+    { label: "产品名称", value: "XS加燃营养饮料 血橙口味" },
+    { label: "净含量", value: "250ml × 6罐" },
+    { label: "产品类型", value: "营养素风味饮料" },
+    { label: "主要配方", value: "绿咖啡豆、辣木叶、牛磺酸与多种B族维生素；完整配料以包装标示为准" },
+    { label: "食用方法", value: "每日1罐（250ml）；冷藏后饮用风味更佳，开罐后尽快饮用" },
+    { label: "贮存条件", value: "冷藏或贮存于阴凉干燥处，禁止0℃以下冰冻" },
+    { label: "保质期", value: "12个月" },
+    { label: "产地", value: "湖北省咸宁市" },
+    { label: "执行标准", value: "以包装标示为准" },
+    { label: "生产许可证号", value: "以包装标示为准" },
+    { label: "饮用提示", value: "请按包装标示食用量饮用，如饮用后不适请停止饮用；每日不超过1罐" },
+    { label: "官方定价", value: "¥75.00" },
+  ],
+  usage: "每日1罐（250ml）。冷藏后饮用风味更佳，开罐后请尽快饮用。",
+  storage: "冷藏或贮存于阴凉干燥处，禁止0℃以下冰冻。天然香料与浓缩果汁可能使不同批次的风味、外观略有差别，属正常现象。",
+  warning: "本品为营养素风味饮料，不能代替特殊医学用途配方食品。孕妇、哺乳期妇女及14周岁以下儿童不宜食用；咖啡因敏感者慎用。请按包装标示的食用量饮用，并放置于儿童触及不到的地方。",  suitableFor: "有运动营养需求的成年人，以及运动、读书会、朋友相聚等日常饮用场景。",  notSuitableFor: "请按包装标示食用量饮用，如饮用后不适请停止饮用；每日不超过1罐；具体禁忌以包装标示为准。",  skus: [
+    { id: "amway-product-23286-250ml-6", name: "250ml × 6罐", subtitle: "0卡、0糖、0脂，官方标示轻负担 · 血橙", priceCny: 75, netContentText: "250ml × 6罐", unitLabel: "包", maxPurchaseQty: 10, active: true },
+  ],
+  source: { label: "安利云购官方商品页", url: "https://mall.amway.com.cn/productDetail?skuCode=23286", collectedAt: "2026-12-15", authorizationStatus: "preview_only", authorizationNote: AMWAY_BATCH9_PREVIEW_AUTHORIZATION_NOTE },
+};

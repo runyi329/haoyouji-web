@@ -1,3 +1,9 @@
+import { amwayProduct20735 } from "./amway-batch9/20735";
+import { amwayProduct20737 } from "./amway-batch9/20737";
+import { amwayProduct23286 } from "./amway-batch9/23286";
+import { amwayProduct41068 } from "./amway-batch9/41068";
+import { amwayProduct41942 } from "./amway-batch9/41942";
+import { amwayProduct42258 } from "./amway-batch9/42258";
 import { amwayFiberPowder40736 } from "./amway-batch2/40736";
 import { amwayHanbenDrink40872 } from "./amway-batch2/40872";
 import { amwayQueenCookware54695 } from "./amway-batch2/54695";
@@ -112,6 +118,12 @@ import { amwayProduct42112 } from "./amway-batch8/42112";
 import { amwayProduct41532 } from "./amway-batch8/41532";
 
 export {
+  amwayProduct20735,
+  amwayProduct20737,
+  amwayProduct23286,
+  amwayProduct41068,
+  amwayProduct41942,
+  amwayProduct42258,
   amwayFiberPowder40736,
   amwayHanbenDrink40872,
   amwayQueenCookware54695,
@@ -1306,6 +1318,13 @@ export const amwayLipBalm40831: AmwayProduct = {
 };
 
 export const amwayProducts: AmwayProduct[] = [
+  amwayProduct20735,
+  amwayProduct20737,
+  amwayProduct23286,
+  amwayProduct41068,
+  amwayProduct41942,
+  amwayProduct42258,
+
   amwayProbiotic41104,
   amwayToothpaste40860,
   amwayWaterPurifier41897,
