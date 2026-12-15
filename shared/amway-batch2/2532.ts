@@ -39,7 +39,7 @@ export const amwayLaundryLiquid2532: AmwayProduct = {
       `${AMWAY_2532_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_2532_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_2532_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_2532_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY AMWAY HOME",
     title: "一瓶，洗好全家的日常换洗",

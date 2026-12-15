@@ -26,7 +26,7 @@ export const mibanActivityBadgeCornerOrder: Record<string, MibanActivityBadgeCor
     "bottom-right",
     "bottom-left"
   ],
-  "/miban-official/amway/amway-official-1/list-v2/atmosphere.webp": [
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-official/amway/amway-official-1/list-v2/atmosphere.webp": [
     "bottom-left",
     "bottom-right",
     "top-left",
@@ -44,7 +44,7 @@ export const mibanActivityBadgeCornerOrder: Record<string, MibanActivityBadgeCor
     "top-left",
     "bottom-right"
   ],
-  "/miban-official/amway/amway-official-2/list-v2/atmosphere.webp": [
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-official/amway/amway-official-2/list-v2/atmosphere.webp": [
     "top-left",
     "bottom-right",
     "top-right",
@@ -68,7 +68,7 @@ export const mibanActivityBadgeCornerOrder: Record<string, MibanActivityBadgeCor
     "top-left",
     "bottom-left"
   ],
-  "/miban-official/amway/amway-official-4/list-v2/atmosphere.webp": [
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-official/amway/amway-official-4/list-v2/atmosphere.webp": [
     "bottom-right",
     "bottom-left",
     "top-left",

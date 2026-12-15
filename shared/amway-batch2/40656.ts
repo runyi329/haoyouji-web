@@ -39,7 +39,7 @@ export const amwaySerum40656: AmwayProduct = {
       `${AMWAY_40656_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_40656_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_40656_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_40656_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY ARTISTRY",
     title: "先修护肌底，再谈吸收",

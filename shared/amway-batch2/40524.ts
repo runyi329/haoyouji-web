@@ -39,7 +39,7 @@ export const amwayEyeCream40524: AmwayProduct = {
       `${AMWAY_40524_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_40524_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_40524_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_40524_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY ARTISTRY",
     title: "把紧致与淡纹，留在眼周",

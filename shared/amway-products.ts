@@ -8,6 +8,55 @@ import { amwayEyeCream40524 } from "./amway-batch2/40524";
 import { amwaySerum40656 } from "./amway-batch2/40656";
 import { amwaySettingPowder41472 } from "./amway-batch2/41472";
 import { amwayAromaDiffuser41410 } from "./amway-batch2/41410";
+import { amwayPlantPeptideProtein41520 } from "./amway-batch3/41520";
+import { amwayXsDrink20736 } from "./amway-batch3/20736";
+import { amwayQueenWok59317 } from "./amway-batch3/59317";
+import { amwayAirPurifier50539 } from "./amway-batch3/50539";
+import { amwayLaundryPowder568 } from "./amway-batch3/568";
+import { amwayMouthwash41637 } from "./amway-batch3/41637";
+import { amwayHandCream41206 } from "./amway-batch3/41206";
+import { amwayArtistrySerum41069 } from "./amway-batch3/41069";
+import { amwayArtistryMask41096 } from "./amway-batch3/41096";
+import { amwaySettingSpray41304 } from "./amway-batch3/41304";import { amwayProbioticComplex40816 } from "./amway-batch4/40816";
+import { amwayXsBurn23287 } from "./amway-batch4/23287";
+import { amwayHanbenCore40987 } from "./amway-batch4/40987";
+import { amwayPhytoMix41249 } from "./amway-batch4/41249";
+import { amwayWomensProbiotic40817 } from "./amway-batch4/40817";
+import { amwayMenopauseSupport41380 } from "./amway-batch4/41380";
+import { amwayQueenFryPan53826 } from "./amway-batch4/53826";
+import { amwayPrewash403 } from "./amway-batch4/403";
+import { amwayToothpaste41058 } from "./amway-batch4/41058";
+import { amwayToner41131 } from "./amway-batch4/41131";
+import { amwayICell41067 } from "./amway-batch5/41067";
+import { amwayHanbenMen40875 } from "./amway-batch5/40875";
+import { amwayHanbenWomen40871 } from "./amway-batch5/40871";
+import { amwayHanbenMenopause40986 } from "./amway-batch5/40986";
+import { amwayQueenSaucePan53823 } from "./amway-batch5/53823";
+import { amwayKitchenCleaner2536 } from "./amway-batch5/2536";
+import { amwaySoap41207 } from "./amway-batch5/41207";
+import { amwayBodyWash41200 } from "./amway-batch5/41200";
+import { amwayEssenceOil41461 } from "./amway-batch5/41461";
+import { amwayMakeupWipes40850 } from "./amway-batch5/40850";
+import { amwayKitchenSet999818 } from "./amway-batch6/999818";
+import { amwayDelicateDetergent479 } from "./amway-batch6/479";
+import { amwayShampoo40784 } from "./amway-batch6/40784";
+import { amwayHandSoap41209 } from "./amway-batch6/41209";
+import { amwaySofteningToner40523 } from "./amway-batch6/40523";
+import { amwayFirmingCream40526 } from "./amway-batch6/40526";
+import { amwayPurifyingMask40470 } from "./amway-batch6/40470";
+import { amwayCushion41510 } from "./amway-batch6/41510";
+import { amwayShaker40859 } from "./amway-batch6/40859";
+import { amwayHairComb42137 } from "./amway-batch6/42137";
+import { amwaySleepCapsules42321 } from "./amway-batch7/42321";
+import { amwayLicoriceVC20475 } from "./amway-batch7/20475";
+import { amwayQueen21Set50001 } from "./amway-batch7/50001";
+import { amwayPortableBottle61694 } from "./amway-batch7/61694";
+import { amwayMouthSpray41057 } from "./amway-batch7/41057";
+import { amwayHandCream30ml41187 } from "./amway-batch7/41187";
+import { amwaySunscreen40748 } from "./amway-batch7/40748";
+import { amwayYouthSerum40555 } from "./amway-batch7/40555";
+import { amwayPrimer41305 } from "./amway-batch7/41305";
+import { amwayMetalCleaner82078 } from "./amway-batch7/82078";
 
 export {
   amwayFiberPowder40736,
@@ -20,6 +69,55 @@ export {
   amwaySerum40656,
   amwaySettingPowder41472,
   amwayAromaDiffuser41410,
+  amwayPlantPeptideProtein41520,
+  amwayXsDrink20736,
+  amwayQueenWok59317,
+  amwayAirPurifier50539,
+  amwayLaundryPowder568,
+  amwayMouthwash41637,
+  amwayHandCream41206,
+  amwayArtistrySerum41069,
+  amwayArtistryMask41096,
+  amwaySettingSpray41304,  amwayProbioticComplex40816,
+  amwayXsBurn23287,
+  amwayHanbenCore40987,
+  amwayPhytoMix41249,
+  amwayWomensProbiotic40817,
+  amwayMenopauseSupport41380,
+  amwayQueenFryPan53826,
+  amwayPrewash403,
+  amwayToothpaste41058,
+  amwayToner41131,
+  amwayICell41067,
+  amwayHanbenMen40875,
+  amwayHanbenWomen40871,
+  amwayHanbenMenopause40986,
+  amwayQueenSaucePan53823,
+  amwayKitchenCleaner2536,
+  amwaySoap41207,
+  amwayBodyWash41200,
+  amwayEssenceOil41461,
+  amwayMakeupWipes40850,
+  amwayKitchenSet999818,
+  amwayDelicateDetergent479,
+  amwayShampoo40784,
+  amwayHandSoap41209,
+  amwaySofteningToner40523,
+  amwayFirmingCream40526,
+  amwayPurifyingMask40470,
+  amwayCushion41510,
+  amwayShaker40859,
+  amwayHairComb42137,
+  amwaySleepCapsules42321,
+  amwayLicoriceVC20475,
+  amwayQueen21Set50001,
+  amwayPortableBottle61694,
+  amwayMouthSpray41057,
+  amwayHandCream30ml41187,
+  amwaySunscreen40748,
+  amwayYouthSerum40555,
+  amwayPrimer41305,
+  amwayMetalCleaner82078,
 };
 
 export type AmwayProductHighlightIcon =
@@ -178,7 +276,7 @@ export const amwayProbiotic41104: AmwayProduct = {
       `${AMWAY_41104_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_41104_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_41104_ASSET_BASE}/list-v3.webp`,
+  listImage: `${AMWAY_41104_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY IT WORKS",
     title: "三重焕活，从肠开始",
@@ -318,7 +416,7 @@ export const amwayToothpaste40860: AmwayProduct = {
       `${AMWAY_40860_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_40860_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_40860_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_40860_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY GLISTER",
     title: "一支牙膏，五重口腔守护",
@@ -458,7 +556,7 @@ export const amwayWaterPurifier41897: AmwayProduct = {
       `${AMWAY_41897_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_41897_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_41897_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_41897_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY ESPRING",
     title: "先滤后杀，双舱守护每一口水",
@@ -608,7 +706,7 @@ export const amwayBodyLotion41204: AmwayProduct = {
       `${AMWAY_41204_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_41204_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_41204_ASSET_BASE}/list-v2.webp`,
+  listImage: `${AMWAY_41204_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY YAMEI",
     title: "把干燥，交给一抹柔润",
@@ -743,7 +841,7 @@ export const amwayCleaner3222: AmwayProduct = {
       `${AMWAY_3222_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_3222_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_3222_ASSET_BASE}/list-v3.webp`,
+  listImage: `${AMWAY_3222_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY AMWAY HOME",
     title: "一瓶，照顾家里的多个角落",
@@ -874,7 +972,7 @@ export const amwayMakeupRemover40521: AmwayProduct = {
       `${AMWAY_40521_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_40521_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_40521_ASSET_BASE}/list-v2.webp`,
+  listImage: `${AMWAY_40521_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY ARTISTRY",
     title: "卸得干净，也留得住柔润",
@@ -1006,7 +1104,7 @@ export const amwayLipBalm40831: AmwayProduct = {
       `${AMWAY_40831_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_40831_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_40831_ASSET_BASE}/list-v2.webp`,
+  listImage: `${AMWAY_40831_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY ARTISTRY",
     title: "唇部的小情绪，交给一支润唇膏",
@@ -1119,6 +1217,56 @@ export const amwayProducts: AmwayProduct[] = [
   amwaySerum40656,
   amwaySettingPowder41472,
   amwayAromaDiffuser41410,
+  amwayPlantPeptideProtein41520,
+  amwayXsDrink20736,
+  amwayQueenWok59317,
+  amwayAirPurifier50539,
+  amwayLaundryPowder568,
+  amwayMouthwash41637,
+  amwayHandCream41206,
+  amwayArtistrySerum41069,
+  amwayArtistryMask41096,
+  amwaySettingSpray41304,
+  amwayProbioticComplex40816,
+  amwayXsBurn23287,
+  amwayHanbenCore40987,
+  amwayPhytoMix41249,
+  amwayWomensProbiotic40817,
+  amwayMenopauseSupport41380,
+  amwayQueenFryPan53826,
+  amwayPrewash403,
+  amwayToothpaste41058,
+  amwayToner41131,
+  amwayICell41067,
+  amwayHanbenMen40875,
+  amwayHanbenWomen40871,
+  amwayHanbenMenopause40986,
+  amwayQueenSaucePan53823,
+  amwayKitchenCleaner2536,
+  amwaySoap41207,
+  amwayBodyWash41200,
+  amwayEssenceOil41461,
+  amwayMakeupWipes40850,
+  amwayKitchenSet999818,
+  amwayDelicateDetergent479,
+  amwayShampoo40784,
+  amwayHandSoap41209,
+  amwaySofteningToner40523,
+  amwayFirmingCream40526,
+  amwayPurifyingMask40470,
+  amwayCushion41510,
+  amwayShaker40859,
+  amwayHairComb42137,
+  amwaySleepCapsules42321,
+  amwayLicoriceVC20475,
+  amwayQueen21Set50001,
+  amwayPortableBottle61694,
+  amwayMouthSpray41057,
+  amwayHandCream30ml41187,
+  amwaySunscreen40748,
+  amwayYouthSerum40555,
+  amwayPrimer41305,
+  amwayMetalCleaner82078,
 ];
 
 export function getAmwayProductBySkuCode(skuCode: string | undefined) {

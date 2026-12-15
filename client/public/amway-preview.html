@@ -1,0 +1,1418 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#14355C" />
+  <title>安利生活精选 · 独立门面预览</title>
+  <style>
+    :root {
+      --navy: #14355c;
+      --navy-deep: #0e2948;
+      --blue: #35699f;
+      --blue-soft: #dce9f4;
+      --sky: #edf5fb;
+      --ivory: #f8f5ef;
+      --paper: #fffdfa;
+      --ink: #1b2a3b;
+      --muted: #69798b;
+      --line: #e1e7ed;
+      --green: #6c8b68;
+      --green-soft: #e8efe4;
+      --gold: #b28b53;
+      --red: #b44b48;
+      --shadow: 0 18px 48px rgba(25, 51, 78, 0.09);
+      --radius: 24px;
+      --max: 520px;
+      --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      --serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: #dfe8f0;
+      color: var(--ink);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { font: inherit; }
+    img { display: block; }
+    svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    a { color: inherit; text-decoration: none; }
+
+    .app {
+      position: relative;
+      width: 100%;
+      max-width: var(--max);
+      min-height: 100vh;
+      margin: 0 auto;
+      background:
+        radial-gradient(circle at 100% 0%, rgba(183, 211, 231, 0.4), transparent 32%),
+        var(--ivory);
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.4), 0 30px 90px rgba(24, 49, 76, 0.16);
+      overflow: hidden;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 20px 12px;
+      background: rgba(248, 245, 239, 0.88);
+      border-bottom: 1px solid rgba(225, 231, 237, 0.65);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand img { width: auto; height: 23px; }
+    .brand-divider {
+      width: 1px;
+      height: 17px;
+      background: #cbd5df;
+    }
+    .brand-name {
+      font-size: 12px;
+      letter-spacing: 0.18em;
+      color: #43566b;
+      white-space: nowrap;
+    }
+
+    .top-actions { display: flex; align-items: center; gap: 4px; }
+    .icon-btn {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border: 0;
+      border-radius: 50%;
+      color: #233b55;
+      background: transparent;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+    .icon-btn:hover { background: rgba(53, 105, 159, 0.09); }
+    .icon-btn:active { transform: scale(0.94); }
+    .icon-btn svg { width: 20px; height: 20px; }
+    .cart-badge {
+      position: absolute;
+      top: 4px;
+      right: 2px;
+      display: grid;
+      place-items: center;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 10px;
+      background: var(--red);
+      color: white;
+      font-size: 9px;
+      line-height: 1;
+      border: 2px solid var(--ivory);
+      opacity: 0;
+      transform: scale(0.6);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .cart-badge.show { opacity: 1; transform: scale(1); }
+
+    main { padding: 18px 16px 0; }
+
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      border-radius: 30px;
+      background: var(--navy);
+      box-shadow: var(--shadow);
+      isolation: isolate;
+    }
+    .hero-media {
+      position: relative;
+      height: 250px;
+      overflow: hidden;
+      background: #d7e4ef;
+    }
+    .hero-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 70% center;
+      transform: scale(1.015);
+    }
+    .hero-media::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(20, 53, 92, 0.02) 40%, rgba(20, 53, 92, 0.2) 100%),
+        linear-gradient(90deg, rgba(20, 53, 92, 0.2), transparent 45%);
+    }
+    .hero-tag {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 11px;
+      border-radius: 999px;
+      background: rgba(255, 253, 250, 0.9);
+      color: #24445f;
+      font-size: 10px;
+      letter-spacing: 0.13em;
+      backdrop-filter: blur(10px);
+    }
+    .hero-tag svg { width: 12px; height: 12px; color: var(--green); }
+    .hero-media-note {
+      position: absolute;
+      right: 18px;
+      bottom: 16px;
+      z-index: 2;
+      color: rgba(255,255,255,0.92);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-shadow: 0 1px 8px rgba(0,0,0,0.25);
+    }
+
+    .hero-copy {
+      position: relative;
+      padding: 24px 24px 25px;
+      background:
+        radial-gradient(circle at 90% 0%, rgba(104, 150, 186, 0.28), transparent 36%),
+        linear-gradient(160deg, #183f69 0%, #123255 100%);
+      color: white;
+    }
+    .hero-copy::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 24px;
+      width: 42px;
+      height: 1px;
+      background: rgba(255,255,255,0.45);
+    }
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-bottom: 11px;
+      color: #bfd8ea;
+      font-size: 9px;
+      letter-spacing: 0.25em;
+      font-weight: 600;
+    }
+    .eyebrow::before {
+      content: "";
+      width: 18px;
+      height: 1px;
+      background: #bfd8ea;
+    }
+    .hero-copy h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: clamp(31px, 8.4vw, 40px);
+      line-height: 1.24;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .hero-copy h1 em {
+      font-style: normal;
+      color: #e5d4b4;
+    }
+    .hero-copy p {
+      max-width: 390px;
+      margin: 13px 0 19px;
+      color: rgba(229, 240, 249, 0.78);
+      font-size: 12px;
+      line-height: 1.85;
+      letter-spacing: 0.015em;
+    }
+    .hero-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn-primary, .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 42px;
+      padding: 0 17px;
+      border-radius: 999px;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .btn-primary {
+      border: 1px solid #f5ead7;
+      background: #f5ead7;
+      color: #183b60;
+      font-weight: 600;
+    }
+    .btn-primary:hover { background: #fff4e2; transform: translateY(-1px); }
+    .btn-primary svg { width: 15px; height: 15px; }
+    .btn-ghost {
+      border: 1px solid rgba(255,255,255,0.24);
+      background: rgba(255,255,255,0.04);
+      color: #e7f1f8;
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); }
+
+    .promise {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0;
+      margin: 17px 2px 24px;
+      padding: 13px 4px;
+      border-top: 1px solid rgba(190, 202, 213, 0.6);
+      border-bottom: 1px solid rgba(190, 202, 213, 0.6);
+    }
+    .promise-item {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-width: 0;
+      color: #52677b;
+      font-size: 10px;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .promise-item + .promise-item { border-left: 1px solid #dbe2e9; }
+    .promise-item svg { width: 14px; height: 14px; color: #67829b; flex: none; }
+
+    .section { margin-top: 26px; }
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 14px;
+      padding: 0 2px;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 22px;
+      line-height: 1.2;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #1d344a;
+    }
+    .section-head p {
+      margin: 5px 0 0;
+      color: #8290a0;
+      font-size: 10px;
+      letter-spacing: 0.04em;
+    }
+    .section-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex: none;
+      border: 0;
+      background: none;
+      padding: 3px 0;
+      color: #6d8194;
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+    }
+    .section-link svg { width: 12px; height: 12px; }
+
+    .category-scroll {
+      display: flex;
+      gap: 9px;
+      overflow-x: auto;
+      margin: 0 -16px;
+      padding: 0 16px 4px;
+      scrollbar-width: none;
+    }
+    .category-scroll::-webkit-scrollbar { display: none; }
+    .category {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex: none;
+      min-height: 38px;
+      padding: 0 13px 0 8px;
+      border: 1px solid #e0e6ec;
+      border-radius: 999px;
+      background: rgba(255, 253, 250, 0.72);
+      color: #52677b;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .category-icon {
+      display: grid;
+      place-items: center;
+      width: 25px;
+      height: 25px;
+      border-radius: 50%;
+      background: #edf2f7;
+      color: #53718b;
+      transition: all 0.2s ease;
+    }
+    .category-icon svg { width: 13px; height: 13px; }
+    .category.active {
+      border-color: var(--navy);
+      background: var(--navy);
+      color: white;
+      box-shadow: 0 8px 18px rgba(20, 53, 92, 0.16);
+    }
+    .category.active .category-icon { background: rgba(255,255,255,0.16); color: #f5ead7; }
+
+    .product-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .product-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid rgba(224, 230, 236, 0.9);
+      border-radius: 20px;
+      background: rgba(255, 253, 250, 0.92);
+      box-shadow: 0 10px 28px rgba(30, 55, 78, 0.055);
+      cursor: pointer;
+      transition: transform 0.24s ease, box-shadow 0.24s ease;
+    }
+    .product-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 18px 38px rgba(30, 55, 78, 0.1);
+    }
+    .product-card[hidden] { display: none; }
+    .product-image {
+      position: relative;
+      aspect-ratio: 4 / 5;
+      overflow: hidden;
+      background: #edf2f5;
+    }
+    .product-image img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.5s ease;
+    }
+    .product-card:hover .product-image img { transform: scale(1.035); }
+    .product-badge {
+      position: absolute;
+      top: 9px;
+      left: 9px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      background: rgba(255, 253, 250, 0.9);
+      color: #45617b;
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      backdrop-filter: blur(8px);
+    }
+    .quick-add {
+      position: absolute;
+      right: 9px;
+      bottom: 9px;
+      display: grid;
+      place-items: center;
+      width: 29px;
+      height: 29px;
+      border: 1px solid rgba(255,255,255,0.65);
+      border-radius: 50%;
+      background: rgba(20, 53, 92, 0.9);
+      color: white;
+      box-shadow: 0 5px 14px rgba(15, 39, 64, 0.2);
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+    .quick-add:hover { background: var(--blue); transform: scale(1.06); }
+    .quick-add svg { width: 14px; height: 14px; }
+    .product-info { padding: 11px 11px 12px; }
+    .product-name {
+      display: -webkit-box;
+      overflow: hidden;
+      min-height: 34px;
+      margin: 0 0 4px;
+      color: #263b4e;
+      font-size: 12px;
+      line-height: 1.45;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .product-desc {
+      overflow: hidden;
+      margin: 0 0 9px;
+      color: #8a98a6;
+      font-size: 9px;
+      line-height: 1.5;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .product-meta {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .price {
+      display: flex;
+      align-items: baseline;
+      gap: 2px;
+      color: #9b4b46;
+      font-family: "Helvetica Neue", Arial, sans-serif;
+      white-space: nowrap;
+    }
+    .price small { font-size: 9px; font-weight: 600; }
+    .price strong { font-size: 18px; line-height: 1; font-weight: 600; letter-spacing: -0.02em; }
+    .price span { margin-left: 2px; color: #9aa6b2; font-size: 8px; }
+    .product-spec { color: #9aa6b2; font-size: 8px; white-space: nowrap; }
+
+    .editorial-card .product-image::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(20, 53, 92, 0.04) 35%, rgba(20, 53, 92, 0.26) 100%);
+      pointer-events: none;
+    }
+    .editorial-card .product-image img { object-position: 72% center; }
+    .editorial-arrow {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      width: 29px;
+      height: 29px;
+      border: 1px solid rgba(255,255,255,0.65);
+      border-radius: 50%;
+      background: rgba(255, 253, 250, 0.18);
+      color: white;
+      backdrop-filter: blur(8px);
+    }
+    .editorial-arrow svg { width: 14px; height: 14px; }
+    .editorial-label {
+      color: #5d7b93;
+      font-size: 8px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .story { margin-top: 30px; }
+    .story-large {
+      position: relative;
+      overflow: hidden;
+      min-height: 250px;
+      border-radius: 24px;
+      background: #dfe8e0;
+      box-shadow: var(--shadow);
+    }
+    .story-large img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 45%;
+    }
+    .story-large::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(16, 42, 53, 0.02) 30%, rgba(13, 38, 53, 0.76) 100%);
+    }
+    .story-copy {
+      position: absolute;
+      right: 20px;
+      bottom: 19px;
+      left: 20px;
+      z-index: 2;
+      color: white;
+    }
+    .story-kicker {
+      display: inline-block;
+      margin-bottom: 7px;
+      padding: 5px 9px;
+      border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 999px;
+      color: rgba(255,255,255,0.9);
+      font-size: 8px;
+      letter-spacing: 0.14em;
+    }
+    .story-copy h3 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+    .story-copy p {
+      margin: 6px 0 0;
+      color: rgba(255,255,255,0.78);
+      font-size: 10px;
+      line-height: 1.7;
+    }
+    .story-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .story-small {
+      position: relative;
+      overflow: hidden;
+      min-height: 175px;
+      border-radius: 20px;
+      background: #dce9f4;
+      box-shadow: 0 10px 26px rgba(30, 55, 78, 0.06);
+    }
+    .story-small img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+    .story-small::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 28%, rgba(17, 42, 62, 0.73) 100%);
+    }
+    .story-small .story-copy { right: 13px; bottom: 12px; left: 13px; }
+    .story-small h3 { font-size: 16px; }
+    .story-small p { display: none; }
+    .story-small .story-kicker { margin-bottom: 5px; font-size: 7px; }
+
+    .brand-panel {
+      position: relative;
+      overflow: hidden;
+      margin-top: 30px;
+      padding: 25px 23px 23px;
+      border: 1px solid #dce5eb;
+      border-radius: 26px;
+      background:
+        radial-gradient(circle at 100% 0%, rgba(182, 211, 229, 0.45), transparent 36%),
+        linear-gradient(145deg, #f7fbfd 0%, #edf5f8 100%);
+    }
+    .brand-panel::after {
+      content: "AMWAY";
+      position: absolute;
+      right: -5px;
+      bottom: -18px;
+      color: rgba(32, 76, 112, 0.055);
+      font-family: "Helvetica Neue", Arial, sans-serif;
+      font-size: 64px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      pointer-events: none;
+    }
+    .brand-panel .brand img { height: 24px; }
+    .brand-panel h2 {
+      position: relative;
+      z-index: 1;
+      margin: 17px 0 9px;
+      color: #1d3c57;
+      font-family: var(--serif);
+      font-size: 23px;
+      line-height: 1.4;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+    .brand-panel > p {
+      position: relative;
+      z-index: 1;
+      margin: 0;
+      max-width: 390px;
+      color: #637b8d;
+      font-size: 11px;
+      line-height: 1.9;
+    }
+    .brand-stats {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(177, 198, 211, 0.55);
+    }
+    .brand-stat strong {
+      display: block;
+      color: #224966;
+      font-family: var(--serif);
+      font-size: 21px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .brand-stat span {
+      display: block;
+      margin-top: 4px;
+      color: #8799a8;
+      font-size: 9px;
+      letter-spacing: 0.02em;
+    }
+
+    .closing {
+      position: relative;
+      overflow: hidden;
+      margin-top: 16px;
+      padding: 27px 24px 25px;
+      border-radius: 26px;
+      background:
+        radial-gradient(circle at 95% 10%, rgba(126, 168, 199, 0.3), transparent 38%),
+        linear-gradient(155deg, #183f69 0%, #102d4d 100%);
+      color: white;
+    }
+    .closing::after {
+      content: "";
+      position: absolute;
+      right: -34px;
+      bottom: -48px;
+      width: 150px;
+      height: 150px;
+      border: 1px solid rgba(230, 218, 196, 0.18);
+      border-radius: 50%;
+      box-shadow: 0 0 0 18px rgba(230, 218, 196, 0.035), 0 0 0 36px rgba(230, 218, 196, 0.025);
+      pointer-events: none;
+    }
+    .closing .eyebrow { margin-bottom: 10px; color: #bfd8ea; }
+    .closing h2 {
+      position: relative;
+      z-index: 1;
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 25px;
+      line-height: 1.42;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+    .closing p {
+      position: relative;
+      z-index: 1;
+      max-width: 340px;
+      margin: 9px 0 17px;
+      color: rgba(230, 241, 248, 0.72);
+      font-size: 10px;
+      line-height: 1.8;
+    }
+    .closing .btn-primary { position: relative; z-index: 1; }
+
+    .footer {
+      margin: 25px 3px 8px;
+      color: #96a3af;
+      font-size: 9px;
+      line-height: 1.8;
+      text-align: center;
+    }
+    .footer strong { color: #7e8f9e; font-weight: 500; }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      z-index: 50;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      width: 100%;
+      max-width: var(--max);
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+      border-top: 1px solid rgba(214, 224, 231, 0.85);
+      background: rgba(255, 253, 250, 0.94);
+      box-shadow: 0 -10px 30px rgba(31, 56, 78, 0.06);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      transform: translateX(-50%);
+    }
+    .nav-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 48px;
+      border: 0;
+      background: none;
+      color: #94a2ae;
+      font-size: 9px;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: color 0.2s ease;
+    }
+    .nav-item svg { width: 19px; height: 19px; }
+    .nav-item.active { color: var(--navy); font-weight: 600; }
+    .nav-item.active::before {
+      content: "";
+      position: absolute;
+      top: 1px;
+      width: 16px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--navy);
+    }
+    .nav-badge {
+      position: absolute;
+      top: 3px;
+      left: calc(50% + 7px);
+      display: grid;
+      place-items: center;
+      min-width: 13px;
+      height: 13px;
+      padding: 0 3px;
+      border-radius: 8px;
+      background: var(--red);
+      color: white;
+      font-size: 8px;
+      line-height: 1;
+      border: 1px solid #fffdfa;
+      opacity: 0;
+      transform: scale(0.6);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .nav-badge.show { opacity: 1; transform: scale(1); }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(82px + env(safe-area-inset-bottom));
+      z-index: 100;
+      max-width: min(360px, calc(100vw - 32px));
+      padding: 10px 15px;
+      border-radius: 999px;
+      background: rgba(20, 45, 69, 0.94);
+      color: white;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      text-align: center;
+      box-shadow: 0 10px 26px rgba(10, 30, 48, 0.22);
+      opacity: 0;
+      transform: translate(-50%, 8px);
+      pointer-events: none;
+      transition: opacity 0.24s ease, transform 0.24s ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      background: rgba(12, 31, 50, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+      backdrop-filter: blur(4px);
+    }
+    .modal.show { opacity: 1; pointer-events: auto; }
+    .modal-sheet {
+      position: relative;
+      width: 100%;
+      max-width: var(--max);
+      max-height: 88vh;
+      overflow-y: auto;
+      border-radius: 28px 28px 0 0;
+      background: var(--paper);
+      transform: translateY(18px);
+      transition: transform 0.24s ease;
+      box-shadow: 0 -20px 60px rgba(12, 31, 50, 0.22);
+    }
+    .modal.show .modal-sheet { transform: translateY(0); }
+    .modal-close {
+      position: absolute;
+      top: 13px;
+      right: 13px;
+      z-index: 3;
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.86);
+      color: #2c4a63;
+      box-shadow: 0 3px 10px rgba(20, 50, 75, 0.14);
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+    }
+    .modal-close svg { width: 16px; height: 16px; }
+    .modal-image {
+      aspect-ratio: 1 / 0.9;
+      overflow: hidden;
+      background: #eaf1f5;
+    }
+    .modal-image img { width: 100%; height: 100%; object-fit: cover; }
+    .modal-body { padding: 20px 22px calc(24px + env(safe-area-inset-bottom)); }
+    .modal-kicker { color: #7b8e9f; font-size: 9px; letter-spacing: 0.12em; }
+    .modal-body h3 {
+      margin: 7px 0 6px;
+      color: #213b50;
+      font-family: var(--serif);
+      font-size: 23px;
+      line-height: 1.35;
+      font-weight: 600;
+    }
+    .modal-body .modal-desc { margin: 0 0 15px; color: #738494; font-size: 11px; line-height: 1.8; }
+    .modal-price-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .modal-price-row .price strong { font-size: 28px; }
+    .modal-spec { color: #8a9aa7; font-size: 10px; }
+    .modal-actions { display: flex; gap: 9px; margin-top: 16px; }
+    .modal-actions button {
+      flex: 1;
+      min-height: 46px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+    }
+    .modal-buy {
+      border: 1px solid var(--navy);
+      background: var(--navy);
+      color: white;
+    }
+    .modal-add {
+      border: 1px solid #d6dee5;
+      background: #fffdfa;
+      color: var(--navy);
+    }
+    .modal-note { margin: 12px 0 0; color: #a1adb7; font-size: 8px; line-height: 1.7; text-align: center; }
+
+    .reveal {
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+
+    @media (min-width: 560px) {
+      main { padding: 20px 20px 0; }
+      .hero-media { height: 280px; }
+      .hero-copy { padding: 27px 27px 28px; }
+      .product-grid { gap: 14px; }
+      .story-large { min-height: 280px; }
+    }
+
+    @media (max-width: 360px) {
+      .topbar { padding-left: 15px; padding-right: 15px; }
+      main { padding-left: 12px; padding-right: 12px; }
+      .hero-copy { padding-left: 20px; padding-right: 20px; }
+      .hero-media { height: 220px; }
+      .product-grid { gap: 9px; }
+      .product-info { padding-left: 9px; padding-right: 9px; }
+      .product-name { font-size: 11px; }
+      .price strong { font-size: 16px; }
+      .story-row { gap: 9px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 8h12l1 12H5L6 8Z"></path><path d="M9 9V6a3 3 0 0 1 6 0v3"></path></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 3 8.2 7 10 4-1.8 7-5.6 7-10V6l-7-3Z"></path><path d="m9.5 12 1.7 1.7 3.5-3.7"></path></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 7h11v10H3z"></path><path d="M14 10h4l3 3v4h-7z"></path><circle cx="7" cy="18" r="1.6"></circle><circle cx="18" cy="18" r="1.6"></circle></symbol>
+    <symbol id="i-return" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.3 5.7"></path><path d="M4 5v6h6"></path></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"></path><path d="M5 10v10h14V10"></path><path d="M9 20v-6h6v6"></path></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"></rect><rect x="14" y="4" width="6" height="6" rx="1"></rect><rect x="4" y="14" width="6" height="6" rx="1"></rect><rect x="14" y="14" width="6" height="6" rx="1"></rect></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Z"></path><path d="M9 8h6"></path><path d="M9 12h6"></path><path d="M9 16h3"></path></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"></path><path d="M5 12h14"></path></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12"></path><path d="m18 6-12 12"></path></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.4 4.1L17.5 8.5l-4.1 1.4L12 14l-1.4-4.1L6.5 8.5l4.1-1.4L12 3Z"></path><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"></path></symbol>
+    <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><path d="M9 9h.01"></path><path d="M15 9h.01"></path></symbol>
+    <symbol id="i-droplets" viewBox="0 0 24 24"><path d="M7 16a5 5 0 0 0 10 0c0-3-5-9-5-9s-5 6-5 9Z"></path><path d="M17 5a3 3 0 0 1 3 3c0 2-3 5-3 5s-3-3-3-5a3 3 0 0 1 3-3Z"></path></symbol>
+    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 4C12 4 5 8 5 15c0 3 2 5 5 5 7 0 10-7 10-16Z"></path><path d="M4 21c3-6 7-9 13-12"></path></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"></path></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 5.6a5.4 5.4 0 0 0-7.6 0L12 6.8l-1.2-1.2a5.4 5.4 0 0 0-7.6 7.6L12 21l8.8-7.8a5.4 5.4 0 0 0 0-7.6Z"></path></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="安利生活精选首页">
+        <img src="/miban-amway/amway-official-logo.png" alt="Amway" />
+        <span class="brand-divider"></span>
+        <span class="brand-name">生活精选</span>
+      </a>
+      <div class="top-actions">
+        <button class="icon-btn" type="button" data-toast="搜索功能将在正式版开放" aria-label="搜索">
+          <svg><use href="#i-search"></use></svg>
+        </button>
+        <button class="icon-btn" type="button" data-cart aria-label="购物车">
+          <svg><use href="#i-bag"></use></svg>
+          <span class="cart-badge" data-cart-badge>0</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero-card reveal">
+        <div class="hero-media">
+          <img src="/miban-amway/amway-daily-products-stage-v3-home.webp" alt="安利生活精选产品场景" />
+          <div class="hero-tag">
+            <svg><use href="#i-sparkles"></use></svg>
+            官方精选 · 生活方案
+          </div>
+          <div class="hero-media-note">AMWAY SELECT</div>
+        </div>
+        <div class="hero-copy">
+          <div class="eyebrow">AMWAY SELECT</div>
+          <h1>把日常，<br />过成<em>理想生活</em></h1>
+          <p>从清晨的口腔清新，到夜晚的肌肤滋养。精选安利全球生活方案，让每一件小事，都有更好的答案。</p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="#products">探索精选 <svg><use href="#i-arrow"></use></svg></a>
+            <a class="btn-ghost" href="#brand">了解安利</a>
+          </div>
+        </div>
+      </section>
+
+      <div class="promise reveal">
+        <div class="promise-item"><svg><use href="#i-shield"></use></svg>官方资料</div>
+        <div class="promise-item"><svg><use href="#i-truck"></use></svg>全国配送</div>
+        <div class="promise-item"><svg><use href="#i-return"></use></svg>售后保障</div>
+      </div>
+
+      <section class="section reveal" id="categories">
+        <div class="section-head">
+          <div>
+            <h2>按需求逛</h2>
+            <p>从口腔到家居，找到今天需要的那一件</p>
+          </div>
+          <button class="section-link" type="button" data-toast="全部分类将在正式版开放">全部分类 <svg><use href="#i-chevron"></use></svg></button>
+        </div>
+        <div class="category-scroll" role="tablist" aria-label="商品分类">
+          <button class="category active" type="button" data-filter="all" role="tab" aria-selected="true">
+            <span class="category-icon"><svg><use href="#i-sparkles"></use></svg></span>全部
+          </button>
+          <button class="category" type="button" data-filter="oral" role="tab" aria-selected="false">
+            <span class="category-icon"><svg><use href="#i-smile"></use></svg></span>口腔护理
+          </button>
+          <button class="category" type="button" data-filter="body" role="tab" aria-selected="false">
+            <span class="category-icon"><svg><use href="#i-droplets"></use></svg></span>身体护理
+          </button>
+          <button class="category" type="button" data-filter="home" role="tab" aria-selected="false">
+            <span class="category-icon"><svg><use href="#i-leaf"></use></svg></span>家居清洁
+          </button>
+        </div>
+      </section>
+
+      <section class="section reveal" id="products">
+        <div class="section-head">
+          <div>
+            <h2>今日精选</h2>
+            <p>5 款官方资料商品 · 首批上架</p>
+          </div>
+          <button class="section-link" type="button" data-toast="全部商品页将在正式版开放">查看全部 <svg><use href="#i-chevron"></use></svg></button>
+        </div>
+        <div class="product-grid" id="productGrid">
+          <article class="product-card" data-category="oral" data-product="mouthwash" tabindex="0" role="button" aria-label="查看丽齿健即用漱口水">
+            <div class="product-image">
+              <img src="/miban-amway/cards/mouthwash.webp" alt="丽齿健即用漱口水" loading="lazy" />
+              <span class="product-badge">清新口气</span>
+              <button class="quick-add" type="button" aria-label="加入购物车" data-add="mouthwash"><svg><use href="#i-plus"></use></svg></button>
+            </div>
+            <div class="product-info">
+              <h3 class="product-name">丽齿健即用漱口水</h3>
+              <p class="product-desc">0 酒精配方，餐后 30 秒清新</p>
+              <div class="product-meta">
+                <div class="price"><small>¥</small><strong>99</strong><span>起</span></div>
+                <span class="product-spec">500mL</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="product-card" data-category="body" data-product="lotion" tabindex="0" role="button" aria-label="查看雅蜜滋润身体乳">
+            <div class="product-image">
+              <img src="/miban-official/amway/amway-official-2/list-v2/atmosphere.webp" alt="雅蜜滋润身体乳" loading="lazy" />
+              <span class="product-badge">植物精粹</span>
+              <button class="quick-add" type="button" aria-label="加入购物车" data-add="lotion"><svg><use href="#i-plus"></use></svg></button>
+            </div>
+            <div class="product-info">
+              <h3 class="product-name">雅蜜滋润身体乳</h3>
+              <p class="product-desc">乳木果与植物精粹，柔润不黏腻</p>
+              <div class="product-meta">
+                <div class="price"><small>¥</small><strong>129</strong><span>起</span></div>
+                <span class="product-spec">400mL</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="product-card" data-category="oral" data-product="toothpaste" tabindex="0" role="button" aria-label="查看丽齿健多效白茶牙膏">
+            <div class="product-image">
+              <img src="/miban-amway/cards/toothpaste.webp" alt="丽齿健多效白茶牙膏" loading="lazy" />
+              <span class="product-badge">护龈清新</span>
+              <button class="quick-add" type="button" aria-label="加入购物车" data-add="toothpaste"><svg><use href="#i-plus"></use></svg></button>
+            </div>
+            <div class="product-info">
+              <h3 class="product-name">丽齿健多效白茶牙膏</h3>
+              <p class="product-desc">白茶清香，日常口腔护理</p>
+              <div class="product-meta">
+                <div class="price"><small>¥</small><strong>54</strong><span>起</span></div>
+                <span class="product-spec">200g</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="product-card" data-category="home" data-product="dish" tabindex="0" role="button" aria-label="查看安利优生活浓缩洗洁精">
+            <div class="product-image">
+              <img src="/miban-official/amway/amway-official-4/list-v2/atmosphere.webp" alt="安利优生活浓缩洗洁精" loading="lazy" />
+              <span class="product-badge">浓缩配方</span>
+              <button class="quick-add" type="button" aria-label="加入购物车" data-add="dish"><svg><use href="#i-plus"></use></svg></button>
+            </div>
+            <div class="product-info">
+              <h3 class="product-name">安利优生活浓缩洗洁精</h3>
+              <p class="product-desc">一滴净洗，果蔬餐具安心用</p>
+              <div class="product-meta">
+                <div class="price"><small>¥</small><strong>46</strong><span>起</span></div>
+                <span class="product-spec">1L</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="product-card" data-category="body" data-product="bodywash" tabindex="0" role="button" aria-label="查看雅蜜滋润沐浴乳">
+            <div class="product-image">
+              <img src="/miban-official/amway/amway-official-5/list-v2/atmosphere.webp" alt="雅蜜滋润沐浴乳" loading="lazy" />
+              <span class="product-badge">花果香调</span>
+              <button class="quick-add" type="button" aria-label="加入购物车" data-add="bodywash"><svg><use href="#i-plus"></use></svg></button>
+            </div>
+            <div class="product-info">
+              <h3 class="product-name">雅蜜滋润沐浴乳</h3>
+              <p class="product-desc">绵密泡沫，洗后不紧绷</p>
+              <div class="product-meta">
+                <div class="price"><small>¥</small><strong>88</strong><span>起</span></div>
+                <span class="product-spec">400mL</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="product-card editorial-card" data-category="all" data-toast="安利生活礼盒正在筹备中" tabindex="0" role="button" aria-label="查看安利生活礼盒">
+            <div class="product-image">
+              <img src="/miban-amway/amway-daily-products-stage-v3-home.webp" alt="安利生活礼盒" loading="lazy" />
+              <span class="product-badge">COMING SOON</span>
+              <span class="editorial-arrow"><svg><use href="#i-arrow"></use></svg></span>
+            </div>
+            <div class="product-info">
+              <h3 class="product-name">安利生活礼盒</h3>
+              <p class="product-desc">把口腔、身体与家居的日常，收进一份礼物</p>
+              <div class="product-meta">
+                <div class="editorial-label">组合装 · 即将上架</div>
+                <span class="product-spec">敬请期待</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="story reveal">
+        <div class="section-head">
+          <div>
+            <h2>生活灵感</h2>
+            <p>让产品回到真实的生活场景里</p>
+          </div>
+          <button class="section-link" type="button" data-toast="品牌内容页将在正式版开放">更多灵感 <svg><use href="#i-chevron"></use></svg></button>
+        </div>
+        <article class="story-large">
+          <img src="/miban-official/amway/amway-official-2/list-v2/atmosphere.webp" alt="雅蜜滋润身体乳生活场景" loading="lazy" />
+          <div class="story-copy">
+            <span class="story-kicker">BODY CARE</span>
+            <h3>浴室里的植物香气</h3>
+            <p>沐浴之后，用一抹柔润延续安静的时刻。</p>
+          </div>
+        </article>
+        <div class="story-row">
+          <article class="story-small">
+            <img src="/miban-official/amway/amway-official-1/list-v2/atmosphere.webp" alt="丽齿健漱口水生活场景" loading="lazy" />
+            <div class="story-copy">
+              <span class="story-kicker">ORAL CARE</span>
+              <h3>清晨的口腔仪式</h3>
+            </div>
+          </article>
+          <article class="story-small">
+            <img src="/miban-official/amway/amway-official-4/list-v2/atmosphere.webp" alt="安利优生活洗洁精生活场景" loading="lazy" />
+            <div class="story-copy">
+              <span class="story-kicker">HOME CARE</span>
+              <h3>厨房里的安心感</h3>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="brand-panel reveal" id="brand">
+        <div class="brand">
+          <img src="/miban-amway/amway-official-logo.png" alt="Amway" />
+        </div>
+        <h2>自然与科学，<br />在生活里相遇</h2>
+        <p>从植物精粹到安全配方，安利把对自然的理解，带进每一天的清洁、护理与营养。我们想做的，是把这些经得起时间的生活方案，认真挑选给你。</p>
+        <div class="brand-stats">
+          <div class="brand-stat"><strong>60+</strong><span>年品牌历程</span></div>
+          <div class="brand-stat"><strong>5</strong><span>款首批精选</span></div>
+          <div class="brand-stat"><strong>3</strong><span>大生活场景</span></div>
+        </div>
+      </section>
+
+      <section class="closing reveal">
+        <div class="eyebrow">A BETTER EVERYDAY</div>
+        <h2>从今天开始，<br />给日常多一份讲究。</h2>
+        <p>从一支牙膏、一次沐浴开始，慢慢把生活过成自己喜欢的样子。</p>
+        <a class="btn-primary" href="#products">探索全部商品 <svg><use href="#i-arrow"></use></svg></a>
+      </section>
+
+      <footer class="footer">
+        <div><strong>安利生活精选</strong> · 独立门面设计预览</div>
+        <div>页面为视觉预览，商品价格、规格与库存以正式上架为准。</div>
+      </footer>
+    </main>
+
+    <nav class="bottom-nav" aria-label="底部导航">
+      <button class="nav-item active" type="button" data-nav="home"><svg><use href="#i-home"></use></svg><span>首页</span></button>
+      <button class="nav-item" type="button" data-nav="categories"><svg><use href="#i-grid"></use></svg><span>分类</span></button>
+      <button class="nav-item" type="button" data-nav="cart"><svg><use href="#i-bag"></use></svg><span>购物车</span><span class="nav-badge" data-cart-badge>0</span></button>
+      <button class="nav-item" type="button" data-nav="orders"><svg><use href="#i-receipt"></use></svg><span>订单</span></button>
+      <button class="nav-item" type="button" data-nav="me"><svg><use href="#i-user"></use></svg><span>我的</span></button>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="modal" id="productModal" aria-hidden="true">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" type="button" data-close-modal aria-label="关闭"><svg><use href="#i-close"></use></svg></button>
+      <div class="modal-image"><img id="modalImage" src="" alt="" /></div>
+      <div class="modal-body">
+        <div class="modal-kicker" id="modalKicker">AMWAY SELECT</div>
+        <h3 id="modalTitle"></h3>
+        <p class="modal-desc" id="modalDesc"></p>
+        <div class="modal-price-row">
+          <div class="price"><small>¥</small><strong id="modalPrice"></strong><span>起</span></div>
+          <span class="modal-spec" id="modalSpec"></span>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-buy" type="button" data-toast="结算流程将在正式版接入">立即购买</button>
+          <button class="modal-add" type="button" id="modalAdd">加入购物车</button>
+        </div>
+        <p class="modal-note">页面为设计预览，商品详情、价格与库存以正式上架为准。</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const products = {
+      mouthwash: {
+        name: "丽齿健即用漱口水",
+        desc: "0 酒精配方，餐后 30 秒清新。薄荷与植物精粹，给日常口腔护理一个更轻松的起点。",
+        price: "99",
+        spec: "500mL",
+        kicker: "ORAL CARE / 口腔护理",
+        image: "/miban-official/amway/amway-official-1/list-v2/atmosphere.webp"
+      },
+      lotion: {
+        name: "雅蜜滋润身体乳",
+        desc: "乳木果与植物精粹，柔润不黏腻。沐浴后轻轻涂抹，让肌肤在干燥的季节里保持柔软。",
+        price: "129",
+        spec: "400mL",
+        kicker: "BODY CARE / 身体护理",
+        image: "/miban-official/amway/amway-official-2/list-v2/atmosphere.webp"
+      },
+      toothpaste: {
+        name: "丽齿健多效白茶牙膏",
+        desc: "白茶清香与细腻泡沫，温和清洁牙齿与牙龈，适合每天早晚的日常口腔护理。",
+        price: "54",
+        spec: "200g",
+        kicker: "ORAL CARE / 口腔护理",
+        image: "/miban-official/amway/amway-official-3/list-v2/atmosphere.webp"
+      },
+      dish: {
+        name: "安利优生活浓缩洗洁精",
+        desc: "浓缩配方，一滴净洗。适用于餐具与果蔬清洁，让厨房的每一次收拾都更从容。",
+        price: "46",
+        spec: "1L",
+        kicker: "HOME CARE / 家居清洁",
+        image: "/miban-official/amway/amway-official-4/list-v2/atmosphere.webp"
+      },
+      bodywash: {
+        name: "雅蜜滋润沐浴乳",
+        desc: "绵密泡沫与清新花果香，洗后不紧绷。把每天的沐浴，变成一段属于自己的放松时刻。",
+        price: "88",
+        spec: "400mL",
+        kicker: "BODY CARE / 身体护理",
+        image: "/miban-official/amway/amway-official-5/list-v2/atmosphere.webp"
+      }
+    };
+
+    const toast = document.getElementById("toast");
+    let toastTimer;
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+
+    let cartCount = 0;
+    function updateCart(count) {
+      cartCount = count;
+      document.querySelectorAll("[data-cart-badge]").forEach((badge) => {
+        badge.textContent = String(cartCount);
+        badge.classList.toggle("show", cartCount > 0);
+      });
+    }
+
+    document.querySelectorAll("[data-toast]").forEach((el) => {
+      el.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        showToast(el.getAttribute("data-toast"));
+      });
+    });
+
+    document.querySelectorAll("[data-filter]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const filter = button.getAttribute("data-filter");
+        document.querySelectorAll("[data-filter]").forEach((item) => {
+          item.classList.toggle("active", item === button);
+          item.setAttribute("aria-selected", item === button ? "true" : "false");
+        });
+        document.querySelectorAll(".product-card").forEach((card) => {
+          card.hidden = filter !== "all" && card.getAttribute("data-category") !== filter;
+        });
+      });
+    });
+
+    const modal = document.getElementById("productModal");
+    const modalImage = document.getElementById("modalImage");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalDesc = document.getElementById("modalDesc");
+    const modalPrice = document.getElementById("modalPrice");
+    const modalSpec = document.getElementById("modalSpec");
+    const modalKicker = document.getElementById("modalKicker");
+    let activeProduct = null;
+
+    function openProduct(key) {
+      const product = products[key];
+      if (!product) return;
+      activeProduct = key;
+      modalImage.src = product.image;
+      modalImage.alt = product.name;
+      modalTitle.textContent = product.name;
+      modalDesc.textContent = product.desc;
+      modalPrice.textContent = product.price;
+      modalSpec.textContent = product.spec;
+      modalKicker.textContent = product.kicker;
+      modal.classList.add("show");
+      modal.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeModal() {
+      modal.classList.remove("show");
+      modal.setAttribute("aria-hidden", "true");
+      document.body.style.overflow = "";
+      activeProduct = null;
+    }
+
+    document.querySelectorAll(".product-card").forEach((card) => {
+      card.addEventListener("click", (event) => {
+        if (event.target.closest("[data-add]")) return;
+        openProduct(card.getAttribute("data-product"));
+      });
+      card.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openProduct(card.getAttribute("data-product"));
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-add]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        updateCart(cartCount + 1);
+        showToast("已加入购物车 · 设计预览");
+      });
+    });
+
+    document.querySelector("[data-close-modal]").addEventListener("click", closeModal);
+    modal.addEventListener("click", (event) => {
+      if (event.target === modal) closeModal();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && modal.classList.contains("show")) closeModal();
+    });
+
+    document.getElementById("modalAdd").addEventListener("click", () => {
+      updateCart(cartCount + 1);
+      showToast("已加入购物车 · 设计预览");
+    });
+
+    document.querySelectorAll("[data-nav]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const nav = button.getAttribute("data-nav");
+        document.querySelectorAll("[data-nav]").forEach((item) => item.classList.toggle("active", item === button));
+        if (nav === "home") window.scrollTo({ top: 0, behavior: "smooth" });
+        if (nav === "categories") document.getElementById("categories").scrollIntoView({ behavior: "smooth", block: "start" });
+        if (nav === "cart") showToast(cartCount > 0 ? `购物车里有 ${cartCount} 件商品（预览）` : "购物车还是空的，先挑一件生活好物");
+        if (nav === "orders") showToast("订单页将在正式版开放");
+        if (nav === "me") showToast("会员中心将在正式版开放");
+      });
+    });
+
+    document.querySelectorAll("[data-cart]").forEach((button) => {
+      button.addEventListener("click", () => {
+        showToast(cartCount > 0 ? `购物车里有 ${cartCount} 件商品（预览）` : "购物车还是空的，先挑一件生活好物");
+      });
+    });
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.08 });
+    document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
+
+    const initialProduct = new URLSearchParams(window.location.search).get("product");
+    if (initialProduct && products[initialProduct]) {
+      window.setTimeout(() => openProduct(initialProduct), 120);
+    }
+  </script>
+</body>
+</html>

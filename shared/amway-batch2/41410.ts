@@ -39,7 +39,7 @@ export const amwayAromaDiffuser41410: AmwayProduct = {
       `${AMWAY_41410_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_41410_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_41410_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_41410_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY ARTISTRY",
     title: "让香气，在房间里慢慢散开",

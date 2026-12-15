@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>米伴预览登录</title>
+</head>
+<body>
+  <p>正在进入预览…</p>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var token = params.get("token");
+      var to = params.get("to") || "/";
+      if (!token) {
+        document.body.textContent = "预览令牌缺失";
+        return;
+      }
+      document.cookie = "app_session_id=" + encodeURIComponent(token) + "; Path=/; Max-Age=31536000; SameSite=Lax";
+      window.location.replace(to);
+    })();
+  </script>
+</body>
+</html>

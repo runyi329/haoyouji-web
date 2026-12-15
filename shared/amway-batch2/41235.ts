@@ -39,7 +39,7 @@ export const amwayBodyWash41235: AmwayProduct = {
       `${AMWAY_41235_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_41235_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_41235_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_41235_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY YAMEI",
     title: "把沐浴，变成一场水光 SPA",

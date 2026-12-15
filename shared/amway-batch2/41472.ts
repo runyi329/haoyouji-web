@@ -39,7 +39,7 @@ export const amwaySettingPowder41472: AmwayProduct = {
       `${AMWAY_41472_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_41472_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_41472_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_41472_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY ARTISTRY",
     title: "一层轻拍，把柔光留在脸上",

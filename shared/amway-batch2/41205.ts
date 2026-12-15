@@ -39,7 +39,7 @@ export const amwayDeodorant41205: AmwayProduct = {
       `${AMWAY_41205_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_41205_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_41205_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_41205_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "G&H BODY CARE",
     title: "一抹干爽，清新随行",

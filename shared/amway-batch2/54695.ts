@@ -39,7 +39,7 @@ export const amwayQueenCookware54695: AmwayProduct = {
       `${AMWAY_54695_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_54695_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_54695_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_54695_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY AMWAY QUEEN",
     title: "把不粘，做进每一层锅身",

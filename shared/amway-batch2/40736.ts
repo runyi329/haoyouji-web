@@ -39,7 +39,7 @@ export const amwayFiberPowder40736: AmwayProduct = {
       `${AMWAY_40736_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_40736_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_40736_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_40736_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY NUTRILITE",
     title: "把每日纤维，补得简单一点",

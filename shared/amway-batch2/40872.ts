@@ -39,7 +39,7 @@ export const amwayHanbenDrink40872: AmwayProduct = {
       `${AMWAY_40872_ASSET_BASE}/detail-${String(index + 1).padStart(2, "0")}.webp`
   ),
   cardImage: `${AMWAY_40872_ASSET_BASE}/card.webp`,
-  listImage: `${AMWAY_40872_ASSET_BASE}/list.webp`,
+  listImage: `${AMWAY_40872_ASSET_BASE}/list-official.webp`,
   highlightsCopy: {
     kicker: "WHY HANBEN",
     title: "五味本草，收进一条小袋",

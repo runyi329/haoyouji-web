@@ -329,14 +329,16 @@ export default function AmwayApp() {
                         alt={product.name}
                         loading={index === 0 ? "eager" : "lazy"}
                       />
-                      <span className="menu-product-badge">
-                        {product.skuCode ? product.badge : "即将上架"}
-                      </span>
                     </div>
                     <div className="menu-product-body">
-                      <span className="menu-product-category">
-                        {categoryLabel(product.category)} · {product.subCategory}
-                      </span>
+                      <div className="menu-product-meta">
+                        <span className="menu-product-badge">
+                          {product.skuCode ? product.badge : "即将上架"}
+                        </span>
+                        <span className="menu-product-category">
+                          {categoryLabel(product.category)}
+                        </span>
+                      </div>
                       <h3 className="menu-product-name">{product.name}</h3>
                       <p className="menu-product-desc">{product.desc}</p>
                       <div className="menu-product-bottom">
