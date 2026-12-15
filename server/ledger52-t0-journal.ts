@@ -99,8 +99,8 @@ export type SaveT0JournalEntryInput = {
 };
 
 /**
- * 收益分配规则绑定专项项目，只作用于未来新开仓：修改比例时保留旧规则，并由订单快照持续引用，
- * 因此历史开平仓绝不会被新比例回溯改写。
+ * 收益分配规则绑定专项项目：保存时同步进行中未平仓位的剩余数量，并作用于后续新开仓。
+ * 旧规则保留，已平历史由订单快照固定，因此绝不会被新比例回溯改写。
  */
 export type T0JournalProfitShareRule = {
   id: number;
@@ -8056,7 +8056,7 @@ export async function restoreLedger52T0JournalEntry(input: { actorUserId: number
   }
 }
 
-/** 项目状态独立于报价筛选与历史分页；只读完整目录/订单，不读取钱包或收益分配。 */
+/** 项目状态独立于报价筛选与历史分页；只读完整目录、订单与当前有效分配规则，不读取钱包。 */
 export async function getLedger52T0ProjectStatusData(scope: T0JournalReadScope) {
   if (scope.mode !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "仅管理员可查看项目状态" });
   const conn = await getDbTransactionConnection();
@@ -8091,6 +8091,37 @@ export async function getLedger52T0ProjectStatusData(scope: T0JournalReadScope) 
         ORDER BY e.id ASC`,
       [LEDGER_52_T0_JOURNAL_ID, scope.journalOwnerUserId],
     );
+    const [profitShareRuleResult] = await conn.execute(
+      `SELECT rule_row.id, rule_row.related_fund_id, rule_row.source_user_id,
+              rule_row.beneficiary_user_id, rule_row.share_percentage, rule_row.created_at,
+              COALESCE(NULLIF(beneficiary_user.name, ''), NULLIF(beneficiary_user.username, ''), CONCAT('用户#', rule_row.beneficiary_user_id)) AS beneficiary_user_name,
+              beneficiary_user.username AS beneficiary_username
+         FROM ledger52_t0_journal_profit_share_rules rule_row
+         LEFT JOIN users beneficiary_user ON beneficiary_user.id = rule_row.beneficiary_user_id
+        WHERE rule_row.ledger_id = ? AND rule_row.user_id = ? AND rule_row.is_active = 1
+        ORDER BY rule_row.related_fund_id ASC, rule_row.beneficiary_user_id ASC, rule_row.id ASC`,
+      [LEDGER_52_T0_JOURNAL_ID, scope.journalOwnerUserId],
+    );
+    const profitShareRulesByFundId = new Map<number, Array<{
+      beneficiaryUserId: number;
+      beneficiaryUserName: string;
+      beneficiaryUsername?: string;
+      percentage: number;
+      createdAt: string;
+    }>>();
+    for (const row of asRows(profitShareRuleResult)) {
+      const fundId = toNumber(row.related_fund_id);
+      if (fundId <= 0) continue;
+      const rows = profitShareRulesByFundId.get(fundId) ?? [];
+      rows.push({
+        beneficiaryUserId: toNumber(row.beneficiary_user_id),
+        beneficiaryUserName: String(row.beneficiary_user_name || `用户#${toNumber(row.beneficiary_user_id)}`),
+        beneficiaryUsername: row.beneficiary_username ? String(row.beneficiary_username) : undefined,
+        percentage: toNumber(row.share_percentage),
+        createdAt: isoTime(row.created_at),
+      });
+      profitShareRulesByFundId.set(fundId, rows);
+    }
     // 直接止盈外键必须保留，防止历史时间异常让已结束项目被误报为仍有持仓。
     const [planResult] = await conn.execute(
       `SELECT p.id, p.opening_entry_id, p.status, p.quantity, p.triggered_quantity, p.closing_entry_id
@@ -8110,6 +8141,7 @@ export async function getLedger52T0ProjectStatusData(scope: T0JournalReadScope) 
     const projects = asRows(projectResult).map((row) => ({
       id: String(row.id), relatedUserId: String(row.related_user_id), name: String(row.name),
       relatedUserName: String(row.related_user_name), relatedUsername: row.related_username ? String(row.related_username) : undefined,
+      profitShareAllocations: profitShareRulesByFundId.get(toNumber(row.id)) ?? [],
     }));
     const entries = asRows(entryResult).map((row) => mapEntry({ ...row, take_profit_plans: plansByEntryId.get(toNumber(row.id)) ?? [] }));
     await conn.commit();

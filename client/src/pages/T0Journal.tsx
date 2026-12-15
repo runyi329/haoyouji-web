@@ -3728,14 +3728,35 @@ function buildPositionDisplayBuckets(trades: PreviewTrade[], allocations: Map<st
   });
 }
 
-type T0ProjectStatusItem = { id: string; relatedUserId: string; name: string; relatedUserName: string; relatedUsername?: string; pendingCount: number; holdingCount: number };
+type T0ProjectProfitShareAllocation = {
+  beneficiaryUserId: number;
+  beneficiaryUserName: string;
+  beneficiaryUsername?: string;
+  percentage: number;
+  createdAt?: string;
+};
+type T0ProjectStatusItem = {
+  id: string;
+  relatedUserId: string;
+  name: string;
+  relatedUserName: string;
+  relatedUsername?: string;
+  profitShareAllocations: T0ProjectProfitShareAllocation[];
+  pendingCount: number;
+  holdingCount: number;
+};
 type T0ProjectStatusGroup = { userId: string; name: string; username?: string; projects: T0ProjectStatusItem[] };
 
 /** 清单从已保存目录起步，不从当前报价/账户筛选反推；平仓后项目仍保留。 */
 function buildT0ProjectStatusGroups(projects: Array<Omit<T0ProjectStatusItem, "pendingCount" | "holdingCount">>, trades: PreviewTrade[]): T0ProjectStatusGroup[] {
   const projectByKey = new Map<string, T0ProjectStatusItem>();
   for (const project of projects) {
-    projectByKey.set(`${project.relatedUserId}:${project.id}`, { ...project, pendingCount: 0, holdingCount: 0 });
+    projectByKey.set(`${project.relatedUserId}:${project.id}`, {
+      ...project,
+      profitShareAllocations: Array.isArray(project.profitShareAllocations) ? project.profitShareAllocations : [],
+      pendingCount: 0,
+      holdingCount: 0,
+    });
   }
   const validTrades = trades.filter((trade) => trade.symbol === "ETH" && ACTIONS[trade.action] && Number.isFinite(trade.quantity) && trade.quantity > 0);
   // 挂单（包括待成交平仓单）不能提前消耗真实仓位；账户仍在原匹配器内部严格隔离。
@@ -4347,7 +4368,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const [profitShareAllocations, setProfitShareAllocations] = useState<ProfitShareAllocationDraft[]>([]);
   // T+0 顶部提示已静默；收益分配保存失败必须留在弹窗内，避免看起来“点了没反应”。
   const [profitShareSaveError, setProfitShareSaveError] = useState<string | null>(null);
-  const [entryProfitShareEditTarget, setEntryProfitShareEditTarget] = useState<PreviewTrade | null>(null);
   const [profitShareSnapshots, setProfitShareSnapshots] = useState<ProfitShareSnapshot[]>([]);
   const [directoryManagerKind, setDirectoryManagerKind] = useState<JournalDirectoryKind | null>(null);
   const [directoryRenameTarget, setDirectoryRenameTarget] = useState<JournalDirectoryRenameTarget | null>(null);
@@ -4808,7 +4828,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   useEffect(() => {
     if (!canManage || isMemberView || !showProjectStatus) return;
     const statusWrites = new Set(["t0CreateEntry", "t0UpdateOpeningEntry", "t0ReassignOpeningRemaining", "t0UpdatePartialOpeningHistoricalAttribution",
-      "t0DeleteOpeningEntry", "t0RevertEntry", "t0RestoreEntry", "t0RenameRelatedFund", "t0DeleteDirectoryItem", "t0SetProfitShareRule"]);
+      "t0DeleteOpeningEntry", "t0RevertEntry", "t0RestoreEntry", "t0RenameRelatedFund", "t0DeleteDirectoryItem", "t0SetProfitShareRule", "t0UpdateOpeningProfitShare"]);
     // 不修改任何原写入回调；只在服务端确认保存成功后更新这一张只读面板。
     return projectStatusQueryClient.getMutationCache().subscribe((event) => {
       if (event.type !== "updated" || event.action.type !== "success") return;
@@ -10327,30 +10347,14 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       setProfitShareAllocations([]);
       setProfitShareRecipientSearch("");
       void t0JournalQuery.refetch();
+      void projectStatusQuery.refetch();
       const syncedActiveOpeningCount = Number(data?.syncedActiveOpeningCount || 0);
       t0Toast.success(syncedActiveOpeningCount > 0
-        ? `收益分配已保存，已同步${syncedActiveOpeningCount}笔进行中订单与后续新订单`
-        : "收益分配已保存；后续新订单将采用新清单，已平历史保持不变");
+        ? `项目分配已保存，已同步${syncedActiveOpeningCount}笔进行中订单与后续新订单`
+        : "项目分配已保存；后续新订单将采用新清单，已平历史保持不变");
     },
     onError: (error) => {
-      const message = error.message || "收益分配保存失败";
-      setProfitShareSaveError(message);
-      t0Toast.error(message);
-    },
-  });
-
-  const updateOpeningProfitShareMutation = trpc.ledger.t0UpdateOpeningProfitShare.useMutation({
-    onSuccess: () => {
-      setProfitShareSaveError(null);
-      setProfitShareSource(null);
-      setEntryProfitShareEditTarget(null);
-      setProfitShareAllocations([]);
-      setProfitShareRecipientSearch("");
-      void t0JournalQuery.refetch();
-      t0Toast.success("本单剩余仓位与后续新订单的收益分配已保存；已平历史保持不变");
-    },
-    onError: (error) => {
-      const message = error.message || "本单收益分配保存失败";
+      const message = error.message || "项目分配保存失败";
       setProfitShareSaveError(message);
       t0Toast.error(message);
     },
@@ -10786,7 +10790,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     setDirectoryManagerKind(null);
     setDirectoryRenameTarget(null);
     setDirectoryDeleteTarget(null);
-    setEntryProfitShareEditTarget(null);
     setProfitShareSaveError(null);
     setProfitShareRecipientPickerOpen(false);
     setProfitShareSource(source);
@@ -10802,44 +10805,31 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     setProfitShareRecipientSearch("");
   };
 
-  const openEntryProfitShareManager = () => {
-    const opening = editingOriginalTrade;
-    if (!opening || opening.isPending || !opening.relatedFundId || !opening.relatedUserId) {
-      t0Toast.error("仅已成交且已关联项目的持仓单可以编辑收益分配");
-      return;
-    }
-    const source = relatedFunds.find((fund) => fund.id === opening.relatedFundId) ?? {
-      id: opening.relatedFundId,
-      name: opening.relatedFundName || "当前项目",
-      relatedUserId: opening.relatedUserId,
-    };
-    const openingAllocations = getOpeningProfitShareSnapshotAllocations(profitShareSnapshots, getStoredEntryId(opening));
-    const draft = openingAllocations.map((allocation) => ({
-      user: { id: String(allocation.beneficiaryUserId), name: allocation.beneficiaryUserName },
-      percentage: String(allocation.percentage),
-    }));
-    if (draft.length === 0) {
-      t0Toast.error("该持仓单尚未固化收益分配，无法直接编辑");
-      return;
-    }
+  /** 项目状态直接维护“订单人 × 账号 × 项目”维度的未来分配方案。 */
+  const openProjectProfitShareManager = (project: T0ProjectStatusItem) => {
+    const source: PreviewRelatedFund = { id: project.id, name: project.name, relatedUserId: project.relatedUserId };
+    const currentRules = project.profitShareAllocations;
     setRelatedUserPickerOpen(false);
     setRelatedUserQuickPickerOpen(false);
     setDirectoryManagerKind(null);
     setDirectoryRenameTarget(null);
     setDirectoryDeleteTarget(null);
-    setEntryProfitShareEditTarget(opening);
     setProfitShareSaveError(null);
     setProfitShareRecipientPickerOpen(false);
     setProfitShareSource(source);
-    setProfitShareAllocations(draft);
+    setProfitShareAllocations(currentRules.length > 0
+      ? currentRules.map((rule) => ({
+        user: { id: String(rule.beneficiaryUserId), name: rule.beneficiaryUserName, username: rule.beneficiaryUsername },
+        percentage: String(rule.percentage),
+      }))
+      : [{ user: { id: project.relatedUserId, name: project.relatedUserName, username: project.relatedUsername }, percentage: "100" }]);
     setProfitShareRecipientSearch("");
   };
 
   const closeProfitShareManager = () => {
-    if (setProfitShareRuleMutation.isPending || updateOpeningProfitShareMutation.isPending) return;
+    if (setProfitShareRuleMutation.isPending) return;
     setProfitShareSaveError(null);
     setProfitShareSource(null);
-    setEntryProfitShareEditTarget(null);
     setProfitShareAllocations([]);
     setProfitShareRecipientPickerOpen(false);
     setProfitShareRecipientSearch("");
@@ -10866,15 +10856,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     const totalPercentage = allocations.reduce((total, allocation) => total + allocation.percentage, 0);
     if (Math.abs(totalPercentage - 100) > 0.00001) {
       showProfitShareSaveError(`分配合计必须为100%，当前为${totalPercentage.toFixed(2)}%`);
-      return;
-    }
-    if (entryProfitShareEditTarget) {
-      const entryId = Number(getStoredEntryId(entryProfitShareEditTarget));
-      if (!Number.isInteger(entryId) || entryId <= 0) {
-        showProfitShareSaveError("未能识别当前持仓单，请关闭后重新打开编辑");
-        return;
-      }
-      updateOpeningProfitShareMutation.mutate({ ledgerId: 52, entryId, allocations });
       return;
     }
     setProfitShareRuleMutation.mutate({
@@ -12641,7 +12622,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
               <h3 className="text-xs font-semibold text-slate-700">项目状态</h3>
               <button type="button" disabled={projectStatusQuery.isFetching} onClick={() => void projectStatusQuery.refetch()} className="text-[11px] text-slate-500 disabled:opacity-50">{projectStatusQuery.isFetching ? "更新中…" : "刷新"}</button>
             </div>
-            <p className="mt-1 text-[10px] leading-4 text-slate-400">全部已添加项目，不受上方账户筛选影响；平仓后没有新订单显示“未开单”。</p>
+            <p className="mt-1 text-[10px] leading-4 text-slate-400">全部已添加项目，不受上方账户筛选影响。分配方案按订单人、账号、项目锁定；修改后进行中未平仓位与后续新订单生效，已平历史不变。</p>
             {projectStatusQuery.isError && <div role="alert" className="mt-2 text-[11px] text-rose-600">项目状态更新失败，请刷新重试。{projectStatusQuery.data ? "下方为上次读取结果。" : "未读取完成，不判断是否开单。"}</div>}
             {!projectStatusQuery.data && !projectStatusQuery.isError && <div role="status" className="py-4 text-center text-xs text-slate-400">正在读取完整项目状态…</div>}
             {projectStatusQuery.data && <>
@@ -12650,14 +12631,30 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                 {projectStatusGroups.map((group) => <div key={group.userId} className="rounded border border-slate-200 bg-white">
                   <div className="flex items-baseline gap-1.5 border-b border-slate-100 bg-slate-50 px-2.5 py-1.5"><span className="break-words text-xs font-semibold text-slate-700">{group.name}</span><span className="shrink-0 text-[10px] text-slate-400">{group.projects.length} 个项目</span>{group.username && <span className="min-w-0 truncate text-[10px] text-slate-400">{group.username}</span>}</div>
                   <div className="divide-y divide-slate-100">
-                    {group.projects.map((project) => <div key={project.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-2">
-                      <span className="min-w-0 break-words text-xs text-slate-600">{project.name}</span>
-                      <div className="flex shrink-0 flex-wrap gap-1 text-[10px] font-medium">
-                        {!project.pendingCount && !project.holdingCount && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">未开单</span>}
-                        {project.pendingCount > 0 && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">挂单中 · {project.pendingCount}笔</span>}
-                        {project.holdingCount > 0 && <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">已成交持仓中 · {project.holdingCount}笔</span>}
-                      </div>
-                    </div>)}
+                    {group.projects.map((project) => {
+                      const profitShareTotal = project.profitShareAllocations.reduce((total, allocation) => total + allocation.percentage, 0);
+                      return <div key={project.id} className="px-2.5 py-2">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                          <span className="min-w-0 break-words text-xs text-slate-600">{project.name}</span>
+                          <div className="flex shrink-0 flex-wrap items-center gap-1 text-[10px] font-medium">
+                            {!project.pendingCount && !project.holdingCount && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">未开单</span>}
+                            {project.pendingCount > 0 && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">挂单中 · {project.pendingCount}笔</span>}
+                            {project.holdingCount > 0 && <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">已成交持仓中 · {project.holdingCount}笔</span>}
+                            <button type="button" onClick={() => openProjectProfitShareManager(project)} className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700 active:bg-indigo-100" aria-label={`编辑${project.name}收益分配`}>编辑分配</button>
+                          </div>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] leading-4">
+                          <span className="shrink-0 text-slate-400">分配</span>
+                          {project.profitShareAllocations.length > 0 ? <>
+                            {project.profitShareAllocations.map((allocation) => <span key={allocation.beneficiaryUserId} className="inline-flex max-w-full items-baseline gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-800">
+                              <span className="max-w-[8.5rem] truncate font-medium">{allocation.beneficiaryUserName}</span>
+                              <span className="shrink-0 font-semibold tabular-nums">{allocation.percentage}%</span>
+                            </span>)}
+                            <span className={`shrink-0 font-semibold tabular-nums ${profitShareTotal === 100 ? "text-emerald-700" : "text-rose-600"}`}>合计 {profitShareTotal}%</span>
+                          </> : <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">未设置 · 新订单需先配置</span>}
+                        </div>
+                      </div>;
+                    })}
                   </div>
                 </div>)}
               </div>}
@@ -14339,7 +14336,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                   <span>仅搜索并引用全局已有用户；关联后按项目区分资金。</span>
                 </div>
 
-                <Field label={<span className="flex items-center justify-between gap-1"><span>项目 {entryForm.relatedUserId && <span className="text-rose-500">*</span>} {!entryForm.relatedUserId && <span className="text-slate-400">（请先选关联用户）</span>}</span><span className="flex shrink-0 items-center gap-2">{(entryForm.relatedFundId || entryForm.relatedFundName.trim()) && entryForm.relatedFundId !== "legacy" && !isClosingEntry && (!isEditingEntry || isPartiallyClosedOpeningEdit) && <button type="button" onClick={() => { const fund = entryRelatedFunds.find((item) => item.id === entryForm.relatedFundId) ?? { id: "", name: entryForm.relatedFundName.trim(), relatedUserId: entryForm.relatedUserId || undefined }; if (fund.name) openProfitShareManager(fund); }} className="text-[11px] font-semibold text-indigo-600 active:opacity-70">收益分配</button>}{isEditingEntry && !isPartiallyClosedOpeningEdit && !isClosingEntry && !entryForm.isPending && entryForm.relatedFundId && entryForm.relatedFundId !== "legacy" && <button type="button" onClick={openEntryProfitShareManager} className="text-[11px] font-semibold text-indigo-600 active:opacity-70">本单分配</button>}{entryRelatedFunds.length > 0 && !isClosingEntry && (!hasDependentCloseOpeningEdit || isPartiallyClosedOpeningEdit) && <button type="button" onClick={() => openDirectoryManager("relatedFund")} className="text-[11px] font-semibold text-indigo-600 active:opacity-70">管理</button>}</span></span>}>
+                <Field label={<span className="flex items-center justify-between gap-1"><span>项目 {entryForm.relatedUserId && <span className="text-rose-500">*</span>} {!entryForm.relatedUserId && <span className="text-slate-400">（请先选关联用户）</span>}</span><span className="flex shrink-0 items-center gap-2">{(entryForm.relatedFundId || entryForm.relatedFundName.trim()) && entryForm.relatedFundId !== "legacy" && !isClosingEntry && (!isEditingEntry || isPartiallyClosedOpeningEdit) && <button type="button" onClick={() => { const fund = entryRelatedFunds.find((item) => item.id === entryForm.relatedFundId) ?? { id: "", name: entryForm.relatedFundName.trim(), relatedUserId: entryForm.relatedUserId || undefined }; if (fund.name) openProfitShareManager(fund); }} className="text-[11px] font-semibold text-indigo-600 active:opacity-70">项目分配</button>}{isEditingEntry && !isPartiallyClosedOpeningEdit && !isClosingEntry && !entryForm.isPending && entryForm.relatedFundId && entryForm.relatedFundId !== "legacy" && <button type="button" onClick={() => { const fund = entryRelatedFunds.find((item) => item.id === entryForm.relatedFundId) ?? { id: entryForm.relatedFundId, name: entryForm.relatedFundName, relatedUserId: entryForm.relatedUserId || undefined }; if (fund.name) openProfitShareManager(fund); }} className="text-[11px] font-semibold text-indigo-600 active:opacity-70">项目分配</button>}{entryRelatedFunds.length > 0 && !isClosingEntry && (!hasDependentCloseOpeningEdit || isPartiallyClosedOpeningEdit) && <button type="button" onClick={() => openDirectoryManager("relatedFund")} className="text-[11px] font-semibold text-indigo-600 active:opacity-70">管理</button>}</span></span>}>
                   <select
                     disabled={!entryForm.relatedUserId || isCloseReview || isClosingEntry || (hasDependentCloseOpeningEdit && !isPartiallyClosedOpeningEdit)}
                     value={entryForm.relatedFundId}
@@ -14865,12 +14862,12 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       />}
 
       {canManage && profitShareSource && (
-        <div className="fixed inset-0 z-[60] flex items-end bg-slate-950/40 sm:items-center sm:justify-center sm:px-5" role="dialog" aria-modal="true" aria-label={entryProfitShareEditTarget ? "编辑本单收益分配" : "管理收益分配"}>
+        <div className="fixed inset-0 z-[60] flex items-end bg-slate-950/40 sm:items-center sm:justify-center sm:px-5" role="dialog" aria-modal="true" aria-label="管理项目收益分配">
           <div className="max-h-[88vh] w-full max-w-sm overflow-y-auto rounded-t bg-white p-5 shadow-2xl sm:rounded">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <div className="text-base font-semibold text-slate-900">{entryProfitShareEditTarget ? "编辑本单收益分配" : "收益分配"}</div>
-                <p className="mt-1 text-xs leading-5 text-slate-500">{entryProfitShareEditTarget ? `调整持仓单的剩余仓位，并同步项目 ${profitShareSource.name} 之后新开的订单` : `为项目 ${profitShareSource.name} 设置用户收益分配清单`}</p>
+                <div className="text-base font-semibold text-slate-900">项目收益分配</div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">{`为项目 ${profitShareSource.name} 设置收益分配清单`}</p>
               </div>
               <button type="button" onClick={closeProfitShareManager} aria-label="关闭收益分配" className="rounded p-1 text-slate-400 active:scale-90">
                 <X className="h-5 w-5" />
@@ -14878,9 +14875,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
             </div>
 
             <div className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2.5 text-[11px] leading-5 text-slate-600">
-              {entryProfitShareEditTarget
-                ? "保存到本单后，已平仓流水与其收益分配永久不变；本单尚未平掉的数量，以及本项目之后新开的订单，均采用此清单。"
-                : "项目是下单归属，受益人只能选择全局用户。每位比例为1–100的整数，所有用户合计必须恰好100%。仅之后新开的订单会固化本清单；平仓沿用对应开仓当时比例，并按同一比例承担开、平交易成本。"}
+              项目是下单归属，受益人只能选择全局用户。每位比例为1–100的整数，所有用户合计必须恰好100%。保存后进行中未平仓位与后续新订单采用新清单；已平历史保持原快照。
             </div>
 
             <div className="mt-4">
@@ -14916,11 +14911,11 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
               <p className="mt-1.5 text-[11px] leading-5 text-slate-400">仅可引用全局已有用户；添加后请在上方调整整数比例。</p>
             </div>
 
-            {entryProfitShareEditTarget ? <div className="mt-3 text-[11px] leading-5 text-indigo-700">点击下方“保存本单与后续新单”即刻生效，无需再点击持仓编辑页底部“保存修改”。</div> : activeProfitShareRules.length > 0 && <div className="mt-3 text-[11px] leading-5 text-slate-500">保存后，本项目仍有剩余仓位的订单与后续新订单都会采用新清单；已全部平仓的历史订单保持原快照。</div>}
+            {activeProfitShareRules.length > 0 && <div className="mt-3 text-[11px] leading-5 text-slate-500">保存后，本项目进行中未平仓位与后续新订单都会采用新清单；已全部平仓的历史订单保持原快照。</div>}
             {profitShareSaveError && <div role="alert" className="mt-3 rounded border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-700"><span className="font-semibold">尚未保存：</span>{profitShareSaveError}</div>}
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button type="button" onClick={closeProfitShareManager} className="h-11 rounded border border-slate-200 bg-white text-sm font-semibold text-slate-700">取消</button>
-              <button type="button" disabled={setProfitShareRuleMutation.isPending || updateOpeningProfitShareMutation.isPending} onClick={submitProfitShareRule} className="h-11 rounded bg-indigo-600 text-sm font-semibold text-white disabled:opacity-40">{setProfitShareRuleMutation.isPending || updateOpeningProfitShareMutation.isPending ? "正在保存…" : entryProfitShareEditTarget ? "保存本单与后续新单" : "保存并返回订单"}</button>
+              <button type="button" disabled={setProfitShareRuleMutation.isPending} onClick={submitProfitShareRule} className="h-11 rounded bg-indigo-600 text-sm font-semibold text-white disabled:opacity-40">{setProfitShareRuleMutation.isPending ? "正在保存…" : "保存项目分配"}</button>
             </div>
           </div>
           {profitShareRecipientPickerOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 px-4 py-6" role="dialog" aria-modal="true" aria-label="添加收益分配人" onMouseDown={() => { setProfitShareRecipientPickerOpen(false); setProfitShareRecipientSearch(""); }}>
