@@ -58,6 +58,20 @@ const tagStyle: CSSProperties = {
   textShadow: "0 1px 5px rgba(0,0,0,0.55)",
 };
 
+/**
+ * 105 定制卡片按自然日展示开账天数：当天创建为 0 天，跨到第二天即为 1 天。
+ * 不用“满 24 小时”计算，避免昨天创建、今天仍未满一天时一直显示 0 天。
+ */
+function getCalendarDaysSince(createdAt?: string | Date | null): number {
+  if (!createdAt) return 0;
+  const created = new Date(createdAt);
+  if (Number.isNaN(created.getTime())) return 0;
+  const today = new Date();
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const createdStart = new Date(created.getFullYear(), created.getMonth(), created.getDate()).getTime();
+  return Math.max(0, Math.round((todayStart - createdStart) / 86400000));
+}
+
 export function VenueLedgerCard({
   ledger,
   isPinned,
@@ -65,8 +79,7 @@ export function VenueLedgerCard({
   onClick,
   onTogglePin,
 }: VenueLedgerCardProps) {
-  const created = ledger.createdAt ? new Date(ledger.createdAt).getTime() : Date.now();
-  const days = Math.max(0, Math.floor((Date.now() - created) / 86400000));
+  const days = getCalendarDaysSince(ledger.createdAt);
   const memberCount = ledger.memberCount || 0;
   const recordCount = ledger.recordCount || 0;
 
