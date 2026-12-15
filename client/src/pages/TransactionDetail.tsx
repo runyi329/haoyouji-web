@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useRoute } from "wouter";
-import { ChevronLeft, ChevronRight, Edit, Image, PenTool, Check, X, Hourglass } from "lucide-react";
+import { ChevronLeft, ChevronRight, Edit, Image, PenTool, Check, X, Hourglass, ZoomIn } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useColorTheme } from "@/contexts/ColorThemeContext";
 import { toast } from "sonner";
@@ -143,6 +143,7 @@ export default function TransactionDetail() {
   const rbFileRef = useRef<HTMLInputElement>(null);
   const [rbPreviewOpen, setRbPreviewOpen] = useState(false);
   const [rbPreviewUrl, setRbPreviewUrl] = useState('');
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   // 当transaction数据加载/更新后，同步本地状态
   useEffect(() => {
@@ -601,22 +602,22 @@ export default function TransactionDetail() {
             <span className="text-xs text-gray-500">图片</span>
             <div className="flex-1 flex flex-wrap justify-end gap-2">
               {transaction.images.map((imageUrl: string, index: number) => (
-                <img
-                  key={index}
-                  src={imageUrl}
-                  alt={`凭证图片${index + 1}`}
-                  className="w-16 h-16 object-cover rounded cursor-pointer border border-gray-200"
-                  onClick={() => {
-                    const dialog = document.createElement('div');
-                    dialog.className = 'fixed inset-0 bg-black bg-opacity-80 z-50 flex items-center justify-center p-4';
-                    dialog.onclick = () => dialog.remove();
-                    const img = document.createElement('img');
-                    img.src = imageUrl;
-                    img.className = 'max-w-full max-h-full object-contain';
-                    dialog.appendChild(img);
-                    document.body.appendChild(dialog);
-                  }}
-                />
+                <button
+                  key={`${imageUrl}-${index}`}
+                  type="button"
+                  onClick={() => setPreviewImageUrl(imageUrl)}
+                  className="relative w-16 h-16 shrink-0 overflow-hidden rounded-lg border border-gray-200 active:scale-95 transition-transform"
+                  aria-label={`放大查看第${index + 1}张图片`}
+                >
+                  <img
+                    src={imageUrl}
+                    alt={`凭证图片${index + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute bottom-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-md bg-black/55 text-white shadow-sm">
+                    <ZoomIn className="w-3 h-3" />
+                  </span>
+                </button>
               ))}
             </div>
           </div>
@@ -1021,6 +1022,29 @@ export default function TransactionDetail() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 图片放大预览 */}
+      {previewImageUrl && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setPreviewImageUrl(null)}
+        >
+          <img
+            src={previewImageUrl}
+            alt="凭证图片预览"
+            className="max-w-[95vw] max-h-[88vh] rounded-lg object-contain shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          />
+          <button
+            type="button"
+            className="absolute right-4 top-[calc(16px+env(safe-area-inset-top))] grid h-10 w-10 place-items-center rounded-full bg-white/20 text-white active:bg-white/30"
+            onClick={() => setPreviewImageUrl(null)}
+            aria-label="关闭图片预览"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      )}
 
       {/* 电子报销单申请表 */}
       <ReimbursementForm
