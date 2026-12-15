@@ -1,3 +1,13 @@
+import { amwayProduct40370 } from "./amway-batch11/40370";
+import { amwayProduct40515 } from "./amway-batch11/40515";
+import { amwayProduct40520 } from "./amway-batch11/40520";
+import { amwayProduct40873 } from "./amway-batch11/40873";
+import { amwayProduct40874 } from "./amway-batch11/40874";
+import { amwayProduct41054 } from "./amway-batch11/41054";
+import { amwayProduct41378 } from "./amway-batch11/41378";
+import { amwayProduct41704 } from "./amway-batch11/41704";
+import { amwayProduct28363 } from "./amway-batch11/28363";
+import { amwayProduct28364 } from "./amway-batch11/28364";
 import { amwayProduct40695 } from "./amway-batch10/40695";
 import { amwayProduct40785 } from "./amway-batch10/40785";
 import { amwayProduct40912 } from "./amway-batch10/40912";
@@ -130,6 +140,16 @@ import { amwayProduct42112 } from "./amway-batch8/42112";
 import { amwayProduct41532 } from "./amway-batch8/41532";
 
 export {
+  amwayProduct40370,
+  amwayProduct40515,
+  amwayProduct40520,
+  amwayProduct40873,
+  amwayProduct40874,
+  amwayProduct41054,
+  amwayProduct41378,
+  amwayProduct41704,
+  amwayProduct28363,
+  amwayProduct28364,
   amwayProduct40695,
   amwayProduct40785,
   amwayProduct40912,
@@ -1342,6 +1362,17 @@ export const amwayLipBalm40831: AmwayProduct = {
 };
 
 export const amwayProducts: AmwayProduct[] = [
+  amwayProduct40370,
+  amwayProduct40515,
+  amwayProduct40520,
+  amwayProduct40873,
+  amwayProduct40874,
+  amwayProduct41054,
+  amwayProduct41378,
+  amwayProduct41704,
+  amwayProduct28363,
+  amwayProduct28364,
+
   amwayProduct40695,
   amwayProduct40785,
   amwayProduct40912,
