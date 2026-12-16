@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, ChartNoAxesColumn, ReceiptText, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertCircle, ChartNoAxesColumn, ReceiptText, RefreshCw } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { beijingToday, daysInclusive, emptyMetric, getAnalyticsDateRange, type BusinessPeriod } from '@shared/ledger-business-analytics';
 import { normalizeAnalyticsModules, type LedgerAnalyticsModules } from '@shared/ledger-analytics-modules';
@@ -26,9 +26,9 @@ export function BusinessAnalyticsOverview({ ledgerId, modules: configuredModules
   const summary = data?.summary || emptyMetric();
   const changePeriod = (next: AnalyticsPeriodValue) => { setValue(next); try { localStorage.setItem(`ledgerAnalyticsPeriod_${ledgerId}`, next.period); } catch { /* storage may be unavailable */ } };
   return (
-    <div className="space-y-4 p-4 pb-8" aria-label="经营数据分析">
+    <div className="ledger-analytics-dashboard space-y-4 p-4 pb-8" aria-label="经营数据分析">
       <AnalyticsPeriodBar value={value} onChange={changePeriod} today={today} label={range.label} invalid={invalid} />
-      <div className="flex items-center justify-between gap-2 text-xs text-text-gray"><span className="shrink-0">数据总览 · 本账本真实数据</span><button disabled={query.isFetching} onClick={() => { void query.refetch(); }} aria-label="刷新经营分析" className="flex shrink-0 items-center gap-1 rounded-lg p-2 text-text-gray disabled:opacity-40"><RefreshCw className={`h-3.5 w-3.5 ${query.isFetching ? 'animate-spin' : ''}`} /><span className="text-[11px]">刷新</span></button></div>
+      <div className="flex items-center justify-between gap-2 text-xs text-text-gray"><span className="shrink-0">数据总览 · 本账本真实数据</span><button disabled={query.isFetching} onClick={() => { void query.refetch(); }} aria-label="刷新经营分析" className="analytics-refresh flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-text-gray disabled:opacity-40"><RefreshCw className={`h-3.5 w-3.5 ${query.isFetching ? 'animate-spin' : ''}`} /><span className="text-xs">刷新</span></button></div>
       {query.isLoading ? <AnalyticsLoading /> : query.error ? <QueryError message={query.error.message} retry={() => void query.refetch()} /> : !data ? <AnalyticsEmpty title="暂无可分析的数据" /> : !books.length ? <AnalyticsEmpty title="暂无账本分析数据" detail="未找到有查看权限的账本。" /> : (
         <>
           <AnalyticsLedgerStrip books={books} />
@@ -36,8 +36,8 @@ export function BusinessAnalyticsOverview({ ledgerId, modules: configuredModules
           {modules.cashFlow && <AnalyticsCashFlow summary={summary} />}
           {modules.trend && <AnalyticsTrend rows={data.daily} days={days} />}
           {modules.structure && <AnalyticsCategories rows={data.categories} summary={summary} />}
-          {modules.insights && <AnalyticsPanel title="经营观察" subtitle="来自本期实际账目，不生成虚构经营指标" action={<Sparkles className="h-4 w-4 text-brand-gold" />}>
-            {data.insights.length ? <div className="divide-y divide-border-gray/60">{data.insights.map(insight => <div key={insight.key} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-text-gray">{insight.key === 'largest' ? <ReceiptText className="h-4 w-4" /> : <ChartNoAxesColumn className="h-4 w-4" />}</span><div className="min-w-0 flex-1"><p className="text-sm font-medium text-foreground">{insight.title}</p><p className="mt-1 break-words text-xs leading-5 text-text-gray">{insight.detail}</p></div>{insight.value && <span className="max-w-24 shrink-0 pt-1 text-right text-xs font-medium text-brand-red">{insight.value}</span>}</div>)}</div> : <AnalyticsEmpty />}
+          {modules.insights && <AnalyticsPanel title="经营观察" subtitle="来自本期实际账目，不生成虚构经营指标" action={<ChartNoAxesColumn className="h-4 w-4 text-brand-gold" />}>
+            {data.insights.length ? <div className="divide-y divide-border-gray/60">{data.insights.map(insight => <div key={insight.key} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"><span className="analytics-soft-block flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-gray">{insight.key === 'largest' ? <ReceiptText className="h-4 w-4" /> : <ChartNoAxesColumn className="h-4 w-4" />}</span><div className="min-w-0 flex-1"><p className="text-sm font-medium text-foreground">{insight.title}</p><p className="mt-1 break-words text-xs leading-5 text-text-gray">{insight.detail}</p></div>{insight.value && <span className="max-w-24 shrink-0 pt-1 text-right text-xs font-medium text-brand-red">{insight.value}</span>}</div>)}</div> : <AnalyticsEmpty />}
           </AnalyticsPanel>}
           {modules.members && <AnalyticsMembers rows={data.members} />}
         </>

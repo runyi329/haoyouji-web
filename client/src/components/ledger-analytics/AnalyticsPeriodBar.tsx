@@ -10,7 +10,7 @@ export function AnalyticsPeriodBar({ value, onChange, today, label, invalid }: P
       <div className="flex items-center gap-3">
         <span className="text-sm font-medium text-foreground">统计周期</span>
         <Select value={value.period} onValueChange={period => onChange({ ...value, period: period as BusinessPeriod, customStart: value.customStart || monthStart, customEnd: value.customEnd || today })}>
-          <SelectTrigger aria-label="选择统计周期" className="ml-auto h-9 w-32 rounded-xl border-border-gray bg-bg-white text-sm shadow-none"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="选择统计周期" className="analytics-control ml-auto h-9 w-32 rounded-xl text-sm shadow-none"><SelectValue /></SelectTrigger>
           <SelectContent>
             {BUSINESS_PERIOD_OPTIONS.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
           </SelectContent>
@@ -19,9 +19,9 @@ export function AnalyticsPeriodBar({ value, onChange, today, label, invalid }: P
       {value.period === 'custom' && (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <input aria-label="开始日期" type="date" max={value.customEnd} value={value.customStart} onChange={e => onChange({ ...value, customStart: e.target.value })} className="h-10 min-w-0 flex-1 rounded-xl border border-border-gray bg-bg-white px-2 text-xs text-foreground outline-none focus:border-brand-red" />
+            <input aria-label="开始日期" type="date" max={value.customEnd} value={value.customStart} onChange={e => onChange({ ...value, customStart: e.target.value })} className="analytics-control h-10 min-w-0 flex-1 rounded-xl px-2 text-xs text-foreground" />
             <span className="text-xs text-text-gray">至</span>
-            <input aria-label="结束日期" type="date" min={value.customStart} max={today} value={value.customEnd} onChange={e => onChange({ ...value, customEnd: e.target.value })} className="h-10 min-w-0 flex-1 rounded-xl border border-border-gray bg-bg-white px-2 text-xs text-foreground outline-none focus:border-brand-red" />
+            <input aria-label="结束日期" type="date" min={value.customStart} max={today} value={value.customEnd} onChange={e => onChange({ ...value, customEnd: e.target.value })} className="analytics-control h-10 min-w-0 flex-1 rounded-xl px-2 text-xs text-foreground" />
           </div>
           {invalid && <p role="alert" className="text-xs text-destructive">请选择有效日期，周期最长一年</p>}
         </div>

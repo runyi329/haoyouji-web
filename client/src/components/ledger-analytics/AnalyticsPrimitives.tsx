@@ -5,14 +5,14 @@ export const formatMoney = (value: number) => `¥${formatAnalyticsMoney(value)}`
 export const compactMoney = (value: number) => Math.abs(value) >= 10000 ? `${(value / 10000).toFixed(1)}万` : `${Math.round(value).toLocaleString('zh-CN')}`;
 export function AnalyticsPanel({ title, subtitle, action, children, className = '' }: { title: string; subtitle?: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-border-gray bg-bg-white p-4 shadow-[0_2px_8px_rgba(0,0,0,0.02)] ${className}`}>
-      <div className="mb-4 flex items-center justify-between gap-2"><div className="min-w-0"><h2 className="text-sm font-semibold text-foreground">{title}</h2>{subtitle && <p className="mt-1 text-xs text-text-gray">{subtitle}</p>}</div>{action}</div>
+    <section className={`analytics-panel rounded-2xl p-4 ${className}`}>
+      <div className="mb-4 flex items-center justify-between gap-2"><div className="min-w-0"><h2 className="text-sm font-semibold tracking-wide text-foreground">{title}</h2>{subtitle && <p className="mt-1 text-[11px] leading-5 text-text-gray">{subtitle}</p>}</div>{action}</div>
       {children}
     </section>
   );
 }
 export function AnalyticsEmpty({ title = '本期暂无经营流水', detail = '记录营业收入与经营支出后，这里会生成真实分析。' }: { title?: string; detail?: string }) {
-  return <div className="rounded-xl bg-muted/60 px-4 py-7 text-center"><p className="text-sm font-medium text-foreground">{title}</p><p className="mt-2 text-xs leading-5 text-text-gray">{detail}</p></div>;
+  return <div className="analytics-soft-block rounded-xl px-4 py-7 text-center"><p className="text-sm font-medium text-foreground">{title}</p><p className="mt-2 text-xs leading-5 text-text-gray">{detail}</p></div>;
 }
 export function AnalyticsComparison({ current, previous, lowerIsBetter = false }: { current: number; previous: number; lowerIsBetter?: boolean }) {
   const change = compareMetric(current, previous);
@@ -22,7 +22,7 @@ export function AnalyticsComparison({ current, previous, lowerIsBetter = false }
 }
 export function AnalyticsScopeNote({ ownOnly = false, capitalCount = 0, pendingCount = 0 }: { ownOnly?: boolean; capitalCount?: number; pendingCount?: number }) {
   return (
-    <details className="rounded-2xl border border-border-gray bg-bg-white/70 px-4 py-3 text-xs text-text-gray">
+    <details className="analytics-scope-note rounded-2xl px-4 py-3 text-xs text-text-gray">
       <summary className="flex cursor-pointer items-center gap-2 font-medium text-foreground"><Info className="h-4 w-4 text-text-gray" />经营数据口径</summary>
       <div className="mt-3 space-y-2 leading-5">
         <p>经营收入与经营支出决定经营结余和利润率；现金流入、现金流出另列。金额均以人民币展示。</p>
@@ -35,5 +35,5 @@ export function AnalyticsScopeNote({ ownOnly = false, capitalCount = 0, pendingC
   );
 }
 export function AnalyticsLoading() {
-  return <div className="space-y-4 p-4" aria-busy="true" aria-label="正在加载经营分析"><div className="h-11 animate-pulse rounded-xl bg-bg-white" /><div className="h-48 animate-pulse rounded-2xl bg-brand-red-light" /><div className="grid grid-cols-3 gap-2"><div className="h-20 animate-pulse rounded-xl bg-bg-white" /><div className="h-20 animate-pulse rounded-xl bg-bg-white" /><div className="h-20 animate-pulse rounded-xl bg-bg-white" /></div><div className="h-56 animate-pulse rounded-2xl bg-bg-white" /></div>;
+  return <div className="space-y-4 p-4" aria-busy="true" aria-label="正在加载经营分析"><div className="h-11 animate-pulse rounded-xl bg-bg-white" /><div className="h-48 animate-pulse rounded-2xl bg-brand-red-light/60" /><div className="grid grid-cols-3 gap-2"><div className="h-20 animate-pulse rounded-xl bg-bg-white" /><div className="h-20 animate-pulse rounded-xl bg-bg-white" /><div className="h-20 animate-pulse rounded-xl bg-bg-white" /></div><div className="h-56 animate-pulse rounded-2xl bg-bg-white" /></div>;
 }

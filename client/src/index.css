@@ -1432,3 +1432,73 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
 .silver-card * {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Arial, 'PingFang SC', sans-serif !important;
 }
+
+/* 经营分析专用视觉：沿用红金白，只收敛图表与信息层级。 */
+.ledger-analytics-dashboard {
+  --analytics-income: var(--brand-red);
+  --analytics-expense: color-mix(in srgb, var(--brand-gold) 72%, var(--text-black));
+  --analytics-cash: color-mix(in srgb, var(--text-gray) 70%, var(--text-black));
+  --analytics-border: color-mix(in srgb, var(--brand-gold) 18%, var(--border-gray));
+  --analytics-soft: color-mix(in srgb, var(--brand-gold) 5%, var(--bg-cream));
+  --analytics-chart-grid: color-mix(in srgb, var(--border-gray) 72%, transparent);
+}
+
+.ledger-analytics-dashboard .analytics-panel {
+  border: 1px solid var(--analytics-border);
+  background: var(--bg-white);
+  box-shadow: none;
+}
+.ledger-analytics-dashboard .analytics-balance-card {
+  border: 1px solid color-mix(in srgb, var(--brand-gold) 25%, var(--brand-red));
+  box-shadow: none;
+}
+.ledger-analytics-dashboard .analytics-kpi-card {
+  border: 1px solid var(--analytics-border);
+  background: var(--bg-white);
+}
+.ledger-analytics-dashboard .analytics-kpi-value {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.ledger-analytics-dashboard .analytics-comparison-panel {
+  background: var(--analytics-soft);
+}
+.ledger-analytics-dashboard .analytics-soft-block {
+  background: var(--analytics-soft);
+}
+.ledger-analytics-dashboard .analytics-scope-note {
+  border: 1px solid var(--analytics-border);
+  background: var(--analytics-soft);
+}
+.ledger-analytics-dashboard .analytics-chart-frame {
+  background: color-mix(in srgb, var(--analytics-soft) 55%, var(--bg-white));
+}
+.ledger-analytics-dashboard .analytics-legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.ledger-analytics-dashboard .analytics-cash-card {
+  background: var(--analytics-soft);
+}
+.ledger-analytics-dashboard .analytics-cash-balance-card {
+  border: 1px solid var(--analytics-border);
+  background: var(--bg-white);
+}
+.ledger-analytics-dashboard .analytics-control {
+  border: 1px solid var(--analytics-border);
+  background: var(--bg-white);
+  outline: none;
+}
+.ledger-analytics-dashboard .analytics-control:focus-visible,
+.ledger-analytics-dashboard .analytics-refresh:focus-visible {
+  outline: 2px solid var(--brand-red);
+  outline-offset: 2px;
+}
+.ledger-analytics-dashboard .analytics-control:focus {
+  border-color: var(--brand-red);
+}
+.ledger-analytics-dashboard .analytics-refresh:hover {
+  background: var(--analytics-soft);
+}
