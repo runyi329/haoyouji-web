@@ -131,7 +131,11 @@ body {
   --brand-red-dark: #B71C1C;   /* 2. 触控红 - 按钮按下 */
   --brand-red-light: #FFEBEE;  /* 3. 高光红 - 选中背景 */
   --brand-gold: #CBA471;       /* 4. 至尊金 - 装饰边框 */
-  
+
+  /* 经营分析：统一红金灰配色，不引入多种高饱和色 */
+  --analytics-muted: color-mix(in srgb, var(--brand-gold) 50%, var(--text-gray));
+  --analytics-tan: color-mix(in srgb, var(--brand-gold) 25%, var(--bg-cream));
+
   /* 空间背景色 */
   --bg-cream: #FAF3ED;         /* 5. 杏白底 - 全站背景 */
   --bg-white: #FFFFFF;         /* 6. 极净白 - 卡片背景 */

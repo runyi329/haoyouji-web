@@ -6,6 +6,8 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList
 } from 'recharts';
 import { UserAvatar } from "@/components/UserAvatar";
+import { BusinessAnalyticsOverview } from "@/components/ledger-analytics/BusinessAnalyticsOverview";
+import { isLedgerAnalyticsEnabled } from "@/components/ledger-analytics/analytics-config";
 import {
   Select,
   SelectContent,
@@ -27,6 +29,7 @@ export default function LedgerReport() {
 
   // 获取账本信息
   const { data: ledgerData } = trpc.ledger.getById.useQuery({ ledgerId });
+  const analyticsEnabled = isLedgerAnalyticsEnabled(ledgerId) && Boolean(ledgerData);
 
   // 获取报表数据
   const { data: reportData } = trpc.ledger.getReport.useQuery({ 
@@ -105,7 +108,7 @@ export default function LedgerReport() {
                   : "text-white"
               }`}
             >
-              图表
+              {analyticsEnabled ? "分析" : "图表"}
             </button>
             <button
               onClick={() => setActiveTab("calendar")}
@@ -125,7 +128,7 @@ export default function LedgerReport() {
                   : "text-white"
               }`}
             >
-              列表
+              {analyticsEnabled ? "年度" : "列表"}
             </button>
             {rewardStats?.enabled && (
               <button
@@ -152,20 +155,14 @@ export default function LedgerReport() {
             selectedYear={selectedYear}
             monthlyData={monthlyData}
             formatAmount={formatAmount}
+            analyticsEnabled={analyticsEnabled}
           />
         )}
         {activeTab === "chart" && (
-          <ChartViewContent 
-            reportData={reportData}
-            selectedYear={selectedYear}
-            monthlyData={monthlyData}
-            dailyData={dailyData}
-            formatAmount={formatAmount}
-            ledgerId={ledgerId}
-          />
+          analyticsEnabled ? <BusinessAnalyticsOverview ledgerId={ledgerId} /> : <ChartViewContent reportData={reportData} selectedYear={selectedYear} monthlyData={monthlyData} dailyData={dailyData} formatAmount={formatAmount} ledgerId={ledgerId} />
         )}
         {activeTab === "calendar" && (
-          <CalendarViewContent 
+          <CalendarViewContent
             ledgerId={ledgerId}
           />
         )}
@@ -324,12 +321,14 @@ function ListViewContent({
   reportData, 
   selectedYear, 
   monthlyData,
-  formatAmount 
+  formatAmount,
+  analyticsEnabled = false,
 }: { 
   reportData: any; 
   selectedYear: number;
   monthlyData: any[];
   formatAmount: (n: number) => string;
+  analyticsEnabled?: boolean;
 }) {
   const yearIncome = reportData?.yearlyStats?.income || 0;
   const yearExpense = reportData?.yearlyStats?.expense || 0;
@@ -337,6 +336,7 @@ function ListViewContent({
 
   return (
     <div className="p-4 space-y-4">
+      {analyticsEnabled && <p className="rounded-xl border border-border-gray bg-bg-white px-3 py-2.5 text-xs leading-5 text-text-gray">年度原报表口径：包含备用金等资金往来；经营收入、支出与结余请在“分析”查看。</p>}
       {/* 年度汇总卡片 */}
       <div className="bg-[var(--brand-red-light)] rounded-lg p-3">
         <div className="grid grid-cols-3 gap-3 text-center">

@@ -15008,6 +15008,19 @@ ${klinesSummary}
         );
       }),
         // 获取报表数据
+    getBusinessAnalytics: protectedProcedure
+      .input(z.object({
+        ledgerIds: z.array(z.number().int().positive()).max(8),
+        startDate: z.string().max(10),
+        endDate: z.string().max(10),
+        previousStartDate: z.string().max(10),
+        previousEndDate: z.string().max(10),
+      }))
+      .query(async ({ ctx, input }) => {
+        const { getBusinessAnalytics } = await import('./ledger-business-analytics');
+        return getBusinessAnalytics({ ...input, userId: ctx.user.id });
+      }),
+
     getReport: protectedProcedure
       .input(z.object({
         ledgerId: z.number(),
