@@ -209,8 +209,8 @@ function LedgerReportLoading() {
       </div>
       <div className="border-b border-border-gray bg-bg-white px-4 py-2.5" aria-hidden="true"><div className="grid grid-cols-4 gap-1">{['分析', '日历', '年度', '奖励'].map(label => <div key={label} className="h-8 rounded-md bg-muted" />)}</div></div>
       <main className="flex-1 space-y-4 bg-background p-4" aria-hidden="true">
-        <div className="h-40 animate-pulse rounded-xl bg-muted" />
-        <div className="h-28 animate-pulse rounded-xl bg-muted" />
+        <div className="h-40 animate-pulse rounded-xl bg-brand-red-light/60" />
+        <div className="grid grid-cols-3 gap-2"><div className="h-20 animate-pulse rounded-xl bg-muted" /><div className="h-20 animate-pulse rounded-xl bg-muted" /><div className="h-20 animate-pulse rounded-xl bg-muted" /></div>
         <div className="h-56 animate-pulse rounded-xl bg-muted" />
       </main>
     </div>

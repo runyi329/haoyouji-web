@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, ChartNoAxesColumn, ReceiptText, RefreshCw } from 'lucide-react';
+import { AlertCircle, ChartNoAxesColumn, ReceiptText } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
-import { beijingToday, daysInclusive, emptyMetric, getAnalyticsDateRange, type BusinessPeriod } from '@shared/ledger-business-analytics';
+import { beijingToday, daysInclusive, emptyMetric, getAnalyticsDateRange, BUSINESS_PERIOD_OPTIONS, type BusinessPeriod } from '@shared/ledger-business-analytics';
 import { normalizeAnalyticsModules, type LedgerAnalyticsModules } from '@shared/ledger-analytics-modules';
 import { AnalyticsPeriodBar, type AnalyticsPeriodValue } from './AnalyticsPeriodBar';
 import { AnalyticsLoading, AnalyticsPanel, AnalyticsScopeNote, AnalyticsEmpty } from './AnalyticsPrimitives';
-import { AnalyticsKpis, AnalyticsCashFlow, AnalyticsLedgerStrip } from './AnalyticsKpis';
+import { AnalyticsKpis, AnalyticsCashFlow } from './AnalyticsKpis';
 import { AnalyticsTrend } from './AnalyticsTrend';
 import { AnalyticsCategories, AnalyticsMembers } from './AnalyticsStructure';
 type Props = { ledgerId: number; ledgerName?: string; modules: LedgerAnalyticsModules };
@@ -14,7 +14,7 @@ export function BusinessAnalyticsOverview({ ledgerId, modules: configuredModules
   const today = beijingToday();
   const [value, setValue] = useState<AnalyticsPeriodValue>(() => {
     let period: BusinessPeriod = 'month';
-    try { const stored = localStorage.getItem(`ledgerAnalyticsPeriod_${ledgerId}`); if (stored && ['today', 'week', 'month', 'quarter', 'year', 'custom'].includes(stored)) period = stored as BusinessPeriod; } catch { /* storage may be unavailable */ }
+    try { const stored = localStorage.getItem(`ledgerAnalyticsPeriod_${ledgerId}`); if (stored && BUSINESS_PERIOD_OPTIONS.some(option => option.value === stored)) period = stored as BusinessPeriod; } catch { /* storage may be unavailable */ }
     return { period, customStart: `${today.slice(0, 7)}-01`, customEnd: today };
   });
   const rangeState = useMemo(() => { try { return { range: getAnalyticsDateRange(value.period, today, value.customStart, value.customEnd), invalid: false }; } catch { return { range: getAnalyticsDateRange('month', today), invalid: true }; } }, [value, today]);
@@ -26,23 +26,20 @@ export function BusinessAnalyticsOverview({ ledgerId, modules: configuredModules
   const summary = data?.summary || emptyMetric();
   const changePeriod = (next: AnalyticsPeriodValue) => { setValue(next); try { localStorage.setItem(`ledgerAnalyticsPeriod_${ledgerId}`, next.period); } catch { /* storage may be unavailable */ } };
   return (
-    <div className="ledger-analytics-dashboard space-y-4 p-4 pb-8" aria-label="经营数据分析">
-      <AnalyticsPeriodBar value={value} onChange={changePeriod} today={today} label={range.label} invalid={invalid} />
-      <div className="flex items-center justify-between gap-2 text-xs text-text-gray"><span className="shrink-0">数据总览 · 本账本真实数据</span><button disabled={query.isFetching} onClick={() => { void query.refetch(); }} aria-label="刷新经营分析" className="analytics-refresh flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-text-gray disabled:opacity-40"><RefreshCw className={`h-3.5 w-3.5 ${query.isFetching ? 'animate-spin' : ''}`} /><span className="text-xs">刷新</span></button></div>
+    <div className="ledger-analytics-dashboard space-y-3 px-4 pb-8 pt-3" aria-label="经营数据分析">
       {query.isLoading ? <AnalyticsLoading /> : query.error ? <QueryError message={query.error.message} retry={() => void query.refetch()} /> : !data ? <AnalyticsEmpty title="暂无可分析的数据" /> : !books.length ? <AnalyticsEmpty title="暂无账本分析数据" detail="未找到有查看权限的账本。" /> : (
         <>
-          <AnalyticsLedgerStrip books={books} />
-          <AnalyticsKpis summary={summary} previous={data.previousSummary} previousHasData={data.previousHasData} label={range.label} />
-          {modules.cashFlow && <AnalyticsCashFlow summary={summary} />}
+          <AnalyticsKpis summary={summary} previous={data.previousSummary} previousHasData={data.previousHasData} periodPicker={<AnalyticsPeriodBar value={value} onChange={changePeriod} today={today} label={range.label} startDate={range.startDate} endDate={range.endDate} invalid={invalid} />} />
           {modules.trend && <AnalyticsTrend rows={data.daily} days={days} />}
           {modules.structure && <AnalyticsCategories rows={data.categories} summary={summary} />}
-          {modules.insights && <AnalyticsPanel title="经营观察" subtitle="来自本期实际账目，不生成虚构经营指标" action={<ChartNoAxesColumn className="h-4 w-4 text-brand-gold" />}>
-            {data.insights.length ? <div className="divide-y divide-border-gray/60">{data.insights.map(insight => <div key={insight.key} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"><span className="analytics-soft-block flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-gray">{insight.key === 'largest' ? <ReceiptText className="h-4 w-4" /> : <ChartNoAxesColumn className="h-4 w-4" />}</span><div className="min-w-0 flex-1"><p className="text-sm font-medium text-foreground">{insight.title}</p><p className="mt-1 break-words text-xs leading-5 text-text-gray">{insight.detail}</p></div>{insight.value && <span className="max-w-24 shrink-0 pt-1 text-right text-xs font-medium text-brand-red">{insight.value}</span>}</div>)}</div> : <AnalyticsEmpty />}
+          {modules.insights && <AnalyticsPanel title="一眼看懂本期账目" subtitle="根据实际账目自动总结" action={<ChartNoAxesColumn className="h-4 w-4 text-brand-gold" />}>
+            {data.insights.length ? <div className="divide-y divide-border-gray/60">{data.insights.map(insight => <div key={insight.key} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"><span className="analytics-soft-block flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-gray">{insight.key === 'largest' ? <ReceiptText className="h-4 w-4" /> : <ChartNoAxesColumn className="h-4 w-4" />}</span><div className="min-w-0 flex-1"><p className="text-sm font-medium text-foreground">{insight.key === 'largest' ? '最大的一笔支出' : insight.key === 'structure' ? '花得最多的一类' : insight.key === 'voucher' ? '有凭证的账目' : insight.key === 'records' ? '本期记录' : '记账提示'}</p><p className="mt-1 break-words text-xs leading-5 text-text-gray">{insight.detail}</p></div>{insight.value && <span className="max-w-24 shrink-0 pt-1 text-right text-xs font-medium text-brand-red">{insight.value}</span>}</div>)}</div> : <AnalyticsEmpty />}
           </AnalyticsPanel>}
           {modules.members && <AnalyticsMembers rows={data.members} />}
+          {modules.cashFlow && <AnalyticsCashFlow summary={summary} />}
         </>
       )}
-      <AnalyticsScopeNote ownOnly={Boolean(data?.scope.ownViewLedgerCount)} capitalCount={books.reduce((sum, book) => sum + book.capitalRecordCount, 0)} pendingCount={data?.scope.pendingExcludedCount || 0} />
+      <AnalyticsScopeNote ownOnly={Boolean(data?.scope.ownViewLedgerCount)} capitalCount={books.reduce((sum, book) => sum + book.capitalRecordCount, 0)} pendingCount={data?.scope.pendingExcludedCount || 0} ledgers={books} />
     </div>
   );
 }

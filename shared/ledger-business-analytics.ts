@@ -1,9 +1,15 @@
 export const BUSINESS_PERIOD_OPTIONS = [
+  { value: 'last7days', label: '近7天' },
+  { value: 'last30days', label: '近30天' },
   { value: 'today', label: '今天' },
   { value: 'week', label: '本周' },
   { value: 'month', label: '本月' },
   { value: 'quarter', label: '本季度' },
+  { value: 'halfYear', label: '本半年' },
   { value: 'year', label: '本年' },
+  { value: 'lastMonth', label: '上月' },
+  { value: 'lastQuarter', label: '上季度' },
+  { value: 'lastYear', label: '去年' },
   { value: 'custom', label: '自定义' },
 ] as const;
 export type BusinessPeriod = typeof BUSINESS_PERIOD_OPTIONS[number]['value'];
@@ -53,10 +59,25 @@ export function daysInclusive(start: string, end: string): number { return Math.
 export function getAnalyticsDateRange(period: BusinessPeriod, today = beijingToday(), customStart?: string, customEnd?: string): AnalyticsDateRange {
   const y = Number(today.slice(0, 4)); const m = Number(today.slice(5, 7));
   let start = today; let end = today; let label = '今天';
+  if (period === 'last7days' || period === 'last30days') { start = addDays(today, period === 'last7days' ? -6 : -29); label = period === 'last7days' ? '近7天' : '近30天'; }
   if (period === 'week') { const offset = (utcDate(today).getUTCDay() + 6) % 7; start = addDays(today, -offset); label = '本周'; }
   if (period === 'month') { start = `${y}-${String(m).padStart(2, '0')}-01`; label = `${y}年${m}月`; }
   if (period === 'quarter') { const qm = Math.floor((m - 1) / 3) * 3 + 1; start = `${y}-${String(qm).padStart(2, '0')}-01`; label = `${y}年第${Math.floor((m - 1) / 3) + 1}季度`; }
+  if (period === 'halfYear') { start = `${y}-${m <= 6 ? '01' : '07'}-01`; label = `${y}年${m <= 6 ? '上半年' : '下半年'}`; }
   if (period === 'year') { start = `${y}-01-01`; label = `${y}年`; }
+  if (period === 'lastMonth' || period === 'lastQuarter' || period === 'lastYear') {
+    const offset = period === 'lastMonth' ? 1 : period === 'lastQuarter' ? 3 : 12;
+    const previous = new Date(Date.UTC(y, m - 1 - offset, 1));
+    const py = previous.getUTCFullYear(); const pm = previous.getUTCMonth() + 1;
+    if (period === 'lastYear') { start = `${py}-01-01`; end = `${py}-12-31`; label = `${py}年`; }
+    else {
+      const span = period === 'lastQuarter' ? 3 : 1;
+      const firstMonth = Math.floor((pm - 1) / span) * span + 1;
+      start = `${py}-${String(firstMonth).padStart(2, '0')}-01`;
+      end = addDays(`${firstMonth + span === 13 ? py + 1 : py}-${String(firstMonth + span === 13 ? 1 : firstMonth + span).padStart(2, '0')}-01`, -1);
+      label = period === 'lastMonth' ? `${py}年${pm}月` : `${py}年第${Math.floor((pm - 1) / 3) + 1}季度`;
+    }
+  }
   if (period === 'custom') {
     if (!customStart || !customEnd || !validDate(customStart) || !validDate(customEnd) || customStart > customEnd) throw new Error('请选择有效的起止日期');
     start = customStart; end = customEnd; label = '自定义周期';

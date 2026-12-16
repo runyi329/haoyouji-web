@@ -1486,6 +1486,15 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
   border: 1px solid var(--analytics-border);
   background: var(--bg-white);
 }
+.ledger-analytics-dashboard .analytics-period-trigger,
+.ledger-analytics-dashboard .analytics-period-trigger:hover,
+.ledger-analytics-dashboard .analytics-period-trigger:focus {
+  color: #fff;
+  background-color: rgb(255 255 255 / 10%);
+  border: 1px solid rgb(255 255 255 / 20%);
+  box-shadow: none;
+}
+.ledger-analytics-dashboard .analytics-period-trigger:hover { background-color: rgb(255 255 255 / 15%); }
 .ledger-analytics-dashboard .analytics-control {
   border: 1px solid var(--analytics-border);
   background: var(--bg-white);
