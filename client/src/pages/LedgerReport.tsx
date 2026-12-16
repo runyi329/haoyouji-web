@@ -30,7 +30,7 @@ export default function LedgerReport() {
   const [activeTab, setActiveTab] = useState<TabType>("chart");
 
   // 获取账本信息
-  const { data: ledgerData } = trpc.ledger.getById.useQuery({ ledgerId });
+  const { data: ledgerData, isLoading: ledgerLoading } = trpc.ledger.getById.useQuery({ ledgerId });
   const [configOpen, setConfigOpen] = useState(false);
   const analyticsPreferences = trpc.ledger.getAnalyticsPreferences.useQuery({ ledgerId }, { enabled: ledgerId > 0 && ledgerData?.type === 'business', staleTime: 0, retry: 1 });
   const analyticsEnabled = Boolean(ledgerData) && ledgerData?.type === 'business' && (analyticsPreferences.data ? analyticsPreferences.data.enabled : isLedgerAnalyticsEnabled(ledgerId));
@@ -87,6 +87,11 @@ export default function LedgerReport() {
   const dailyData = useMemo(() => {
     return reportData?.dailyStats || [];
   }, [reportData]);
+
+  // 先确认页面版本再渲染，避免异步配置返回时从旧报表跳成新版。
+  if (ledgerLoading || (ledgerData?.type === 'business' && analyticsPreferences.isLoading)) {
+    return <LedgerReportLoading />;
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -184,6 +189,31 @@ export default function LedgerReport() {
         )}
       </div>
       {ledgerData?.type === 'business' && analyticsPreferences.data?.canManage && <AnalyticsConfigDialog ledgerId={ledgerId} open={configOpen} onClose={() => setConfigOpen(false)} />}
+    </div>
+  );
+}
+
+function LedgerReportLoading() {
+  return (
+    <div className="flex min-h-screen flex-col" role="status" aria-busy="true" aria-label="正在加载账本数据">
+      <span className="sr-only">正在加载账本数据</span>
+      <div className="bg-brand-red text-white" aria-hidden="true">
+        <div className="flex items-center gap-2 px-4 pb-2 pt-3">
+          <div className="h-7 w-7 shrink-0 rounded-md bg-white/15" />
+          <div className="flex min-w-0 flex-1 justify-center">
+            <div className="h-4 w-32 animate-pulse rounded bg-white/20" />
+          </div>
+          <div className="h-7 w-16 shrink-0 animate-pulse rounded-lg bg-white/15" />
+        </div>
+        <div className="grid grid-cols-4 gap-1 px-4 pb-3">
+          {[0, 1, 2, 3].map(index => <div key={index} className="h-8 rounded-md bg-white/10" />)}
+        </div>
+      </div>
+      <main className="flex-1 space-y-4 bg-background p-4" aria-hidden="true">
+        <div className="h-40 animate-pulse rounded-xl bg-muted" />
+        <div className="h-28 animate-pulse rounded-xl bg-muted" />
+        <div className="h-56 animate-pulse rounded-xl bg-muted" />
+      </main>
     </div>
   );
 }
