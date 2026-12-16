@@ -80,6 +80,7 @@ import { publicProcedure, protectedProcedure, adminProcedure, router } from "./_
 import { compactT0JournalResponse } from "./t0-journal-response";
 import { projectLedger37OrdinaryReturnDto } from './ledger37-return-dto';
 import { z } from "zod";
+import { funderOnchainProofProcedures } from "./funder-onchain-proof";
 import { CRYPTO_ASSET_CODES } from "../shared/crypto-asset-catalog";
 import { getOrderCryptoQuoteSymbols } from "./crypto-order-quote-symbols";
 import { readWithinDisplayBudget } from "./read-only-display-budget";
@@ -12079,6 +12080,7 @@ ${klinesSummary}
   // 账本管理
   ledger: router({
     /** 只读公共现货行情；不返回任何用户、余额或订单，目录展开不会自动调用。 */
+    ...funderOnchainProofProcedures,
     getCryptoSpotQuotes: protectedProcedure
       .input(z.object({ symbols: z.array(z.enum(CRYPTO_ASSET_CODES)).max(CRYPTO_ASSET_CODES.length) }))
       .query(async ({ input }) => {

@@ -1,0 +1,54 @@
+export const FUNDER_ONCHAIN_PROOF_LEDGER_ID = 52;
+export const FUNDER_ONCHAIN_PROOF_CHAIN_ID = 1;
+export const FUNDER_ONCHAIN_PROOF_PRIMARY_SEGMENT = '__primary__';
+
+export const FUNDER_ONCHAIN_PROOF_TOKENS = [
+  { symbol: 'ETH', name: 'Ethereum', decimals: 18, contract: null },
+  { symbol: 'USDT', name: 'Tether USD', decimals: 6, contract: '0xdac17f958d2ee523a2206206994597c13d831ec7' },
+  { symbol: 'USDC', name: 'USD Coin', decimals: 6, contract: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' },
+  { symbol: 'WBTC', name: 'Wrapped Bitcoin', decimals: 8, contract: '0x2260fac5e5542a773aa44fbcfedf7c193bc2c599' },
+  { symbol: 'LINK', name: 'Chainlink', decimals: 18, contract: '0x514910771af9ca656af840dff83e8264ecf986ca' },
+] as const;
+
+export const FUNDER_ONCHAIN_PROOF_SYMBOLS = ['ETH', 'USDT', 'USDC', 'WBTC', 'LINK'] as const;
+export type FunderOnchainProofSymbol = (typeof FUNDER_ONCHAIN_PROOF_SYMBOLS)[number];
+export type FunderOnchainProofTokenBalance = {
+  symbol: FunderOnchainProofSymbol;
+  decimals: number;
+  /** 未成功查询时为空，绝不把失败或未查询显示为 0。 */
+  balance: string | null;
+};
+export type FunderOnchainProofResult = {
+  chainId: 1;
+  address: string;
+  tokens: FunderOnchainProofTokenBalance[];
+  updatedAt: string | null;
+  error: string | null;
+};
+export type FunderOnchainProofConfig = {
+  orderId: number;
+  segmentId: string;
+  chainId: 1;
+  address: string | null;
+  tokens: FunderOnchainProofSymbol[];
+  updatedAt: string | null;
+};
+
+export function normalizeFunderOnchainProofAddress(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const address = value.trim().toLowerCase();
+  return /^0x[a-f0-9]{40}$/.test(address) ? address : null;
+}
+
+export function normalizeFunderOnchainProofSegmentId(value: unknown): string | null {
+  if (value == null || value === '') return FUNDER_ONCHAIN_PROOF_PRIMARY_SEGMENT;
+  if (typeof value !== 'string' || value.length > 48 || !/^[a-zA-Z0-9_-]+$/.test(value)) return null;
+  return value;
+}
+
+export function normalizeFunderOnchainProofTokens(value: unknown): FunderOnchainProofSymbol[] | null {
+  if (!Array.isArray(value) || value.length > FUNDER_ONCHAIN_PROOF_SYMBOLS.length) return null;
+  const allowed = new Set<string>(FUNDER_ONCHAIN_PROOF_SYMBOLS);
+  if (value.some((symbol) => typeof symbol !== 'string' || !allowed.has(symbol))) return null;
+  return Array.from(new Set(value)) as FunderOnchainProofSymbol[];
+}

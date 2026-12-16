@@ -5,6 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { getUserDisplayName, getUserSearchLabel, matchesUserSearch } from "@/lib/userIdentity";
 import { ChevronDown, ChevronRight, Plus, Pencil, Trash2, TrendingUp, ChevronLeft as CalLeft, ChevronRight as CalRight, Users2, X, Check, Search, Pin, PinOff } from "lucide-react";
 import { CryptoAssetSelect } from "@/components/CryptoAssetSelect";
+import { FunderOnchainProofEditor } from "@/components/FunderOnchainProof";
 import { mergeDemandCryptoPrices, useDemandCryptoQuotes } from "@/hooks/useDemandCryptoQuotes";
 import { toast } from "sonner";
 import { FunderOrderCard, COIN_OPTIONS, COIN_COLORS, STATUS_OPTIONS, INTEREST_PAYMENT_OPTIONS, getBeijingToday, DatePicker, CoinType, INTEGER_COINS_FUNDER, formatFunderCollateralGap, refreshFunderSettlementQueries, type FunderCollateralFormulaPreview } from "@/components/FunderOrderCard";
@@ -6431,6 +6432,16 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                     </div>
                   )}
                 </div>
+              )}
+
+              {ledgerId === 52 && !isRestrictedParticipantEdit && isAdminUser
+                && (activeJointEditorSegment?.asset_type || formData.assetType) === 'crypto' && (
+                <FunderOnchainProofEditor
+                  key={`${Number(editingOrder?.id) || 'new'}:${activeJointEditorSegmentId}`}
+                  ledgerId={52}
+                  orderId={Number(editingOrder?.id) || undefined}
+                  segmentId={activeJointEditorSegmentId}
+                />
               )}
 
               {ledgerId === 52 && (

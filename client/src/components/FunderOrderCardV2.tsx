@@ -11,6 +11,7 @@ import { ChevronDown, ChevronUp, Copy } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { formatFunderAnnualRate } from "@/lib/funderAnnualRate";
+import { FunderOnchainProofView } from "@/components/FunderOnchainProof";
 import { resolveFunderInterestEndDate } from "@shared/funder-interest-period";
 import { RightMarginDetail } from "./RightMarginDetail";
 import { RightInterestDetail } from "./RightInterestDetail";
@@ -2217,6 +2218,13 @@ export function FunderOrderCardV2Silver({
         )}
       </div>
 
+      {Number(ledgerId) === 52 && order.asset_type === 'crypto' && (
+        <div className="px-4 pb-3">
+          <FunderOnchainProofView ledgerId={52} orderId={Number(order.id)}
+            segmentId={order.joint_segment_id || '__primary__'} compact />
+        </div>
+      )}
+
       {/* ── 行3：次要数据行（3列）── */}
       <div className="flex gap-0 px-5" style={{ fontFamily: SL_NUM_FONT, paddingTop: isOptionCard ? '6px' : '8px', paddingBottom: isOptionCard ? '6px' : '8px' }}>
         {isStockCard ? (
@@ -4018,6 +4026,13 @@ export function FunderLenderCardSilver({
           </div>
         </div>
       </div>
+
+      {Number(ledgerId) === 52 && order.asset_type === 'crypto' && (
+        <div className="px-4 pb-3">
+          <FunderOnchainProofView ledgerId={52} orderId={Number(order.id)}
+            segmentId={order.joint_segment_id || '__primary__'} compact />
+        </div>
+      )}
 
       {/* ── 行3：计息基数 / 计息天数 / 担保缺口 ── */}
       <div className="grid grid-cols-3 gap-0 px-4 py-2" style={{ fontFamily: SL_NUM_FONT }}>
