@@ -15008,6 +15008,24 @@ ${klinesSummary}
         );
       }),
         // 获取报表数据
+    getAnalyticsPreferences: protectedProcedure
+      .input(z.object({ ledgerId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        const { getLedgerAnalyticsPreferences } = await import('./ledger-analytics-preferences');
+        return getLedgerAnalyticsPreferences({ ...input, userId: ctx.user.id, userRole: ctx.user.role });
+      }),
+
+    saveAnalyticsPreferences: protectedProcedure
+      .input(z.object({
+        ledgerId: z.number().int().positive(),
+        enabled: z.boolean(),
+        modules: z.object({ cashFlow: z.boolean(), trend: z.boolean(), structure: z.boolean(), insights: z.boolean(), members: z.boolean(), globalComparison: z.boolean() }),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { saveLedgerAnalyticsPreferences } = await import('./ledger-analytics-preferences');
+        return saveLedgerAnalyticsPreferences({ ...input, userId: ctx.user.id, userRole: ctx.user.role });
+      }),
+
     getBusinessAnalytics: protectedProcedure
       .input(z.object({
         ledgerIds: z.array(z.number().int().positive()).max(8),

@@ -8,6 +8,8 @@ import {
 import { UserAvatar } from "@/components/UserAvatar";
 import { BusinessAnalyticsOverview } from "@/components/ledger-analytics/BusinessAnalyticsOverview";
 import { isLedgerAnalyticsEnabled } from "@/components/ledger-analytics/analytics-config";
+import { AnalyticsConfigButton, AnalyticsConfigDialog } from "@/components/ledger-analytics/AnalyticsConfigDialog";
+import { normalizeAnalyticsModules } from "@shared/ledger-analytics-modules";
 import {
   Select,
   SelectContent,
@@ -29,7 +31,10 @@ export default function LedgerReport() {
 
   // 获取账本信息
   const { data: ledgerData } = trpc.ledger.getById.useQuery({ ledgerId });
-  const analyticsEnabled = isLedgerAnalyticsEnabled(ledgerId) && Boolean(ledgerData);
+  const [configOpen, setConfigOpen] = useState(false);
+  const analyticsPreferences = trpc.ledger.getAnalyticsPreferences.useQuery({ ledgerId }, { enabled: ledgerId > 0 && ledgerData?.type === 'business', staleTime: 0, retry: 1 });
+  const analyticsEnabled = Boolean(ledgerData) && ledgerData?.type === 'business' && (analyticsPreferences.data ? analyticsPreferences.data.enabled : isLedgerAnalyticsEnabled(ledgerId));
+  const analyticsModules = normalizeAnalyticsModules(analyticsPreferences.data?.modules);
 
   // 获取报表数据
   const { data: reportData } = trpc.ledger.getReport.useQuery({ 
@@ -145,6 +150,7 @@ export default function LedgerReport() {
             )}
           </div>
         </div>
+        {ledgerData?.type === 'business' && analyticsPreferences.data?.canManage && (!analyticsEnabled || activeTab !== 'chart') && <div className="flex justify-end border-t border-white/10 px-3 py-1"><div className="rounded-lg bg-black/10"><AnalyticsConfigButton onOpen={() => setConfigOpen(true)} /></div></div>}
       </div>
 
       {/* 内容区域 */}
@@ -159,7 +165,7 @@ export default function LedgerReport() {
           />
         )}
         {activeTab === "chart" && (
-          analyticsEnabled ? <BusinessAnalyticsOverview ledgerId={ledgerId} /> : <ChartViewContent reportData={reportData} selectedYear={selectedYear} monthlyData={monthlyData} dailyData={dailyData} formatAmount={formatAmount} ledgerId={ledgerId} />
+          analyticsEnabled ? <BusinessAnalyticsOverview ledgerId={ledgerId} modules={analyticsModules} canManage={Boolean(analyticsPreferences.data?.canManage)} onConfigure={() => setConfigOpen(true)} /> : <ChartViewContent reportData={reportData} selectedYear={selectedYear} monthlyData={monthlyData} dailyData={dailyData} formatAmount={formatAmount} ledgerId={ledgerId} />
         )}
         {activeTab === "calendar" && (
           <CalendarViewContent
@@ -170,6 +176,7 @@ export default function LedgerReport() {
           <RewardStatsContent stats={rewardStats} />
         )}
       </div>
+      {ledgerData?.type === 'business' && analyticsPreferences.data?.canManage && <AnalyticsConfigDialog ledgerId={ledgerId} open={configOpen} onClose={() => setConfigOpen(false)} />}
     </div>
   );
 }
