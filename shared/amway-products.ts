@@ -138,6 +138,11 @@ import { amwayProduct77085 } from "./amway-batch8/77085";
 import { amwayProduct42114 } from "./amway-batch8/42114";
 import { amwayProduct42112 } from "./amway-batch8/42112";
 import { amwayProduct41532 } from "./amway-batch8/41532";
+import { amwayProduct41706 } from "./amway-batch12/41706";
+import { amwayProduct41300 } from "./amway-batch12/41300";
+import { amwayProduct40822 } from "./amway-batch12/40822";
+import { amwayProduct40830 } from "./amway-batch12/40830";
+import { amwayProduct42392 } from "./amway-batch12/42392";
 
 export {
   amwayProduct40370,
@@ -280,6 +285,11 @@ export {
   amwayProduct42114,
   amwayProduct42112,
   amwayProduct41532,
+  amwayProduct41706,
+  amwayProduct41300,
+  amwayProduct40822,
+  amwayProduct40830,
+  amwayProduct42392,
 };
 
 export type AmwayProductHighlightIcon =
@@ -1513,6 +1523,11 @@ export const amwayProducts: AmwayProduct[] = [
   amwayProduct42114,
   amwayProduct42112,
   amwayProduct41532,
+  amwayProduct41706,
+  amwayProduct41300,
+  amwayProduct40822,
+  amwayProduct40830,
+  amwayProduct42392,
 ];
 
 export function getAmwayProductBySkuCode(skuCode: string | undefined) {
