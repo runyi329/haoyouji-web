@@ -1,14 +1,14 @@
 import { ArrowDownLeft, ArrowUpRight, Landmark, TrendingUp, Wallet } from 'lucide-react';
 import { formatAnalyticsMoney, type AnalyticsMetric, type AnalyticsLedgerSummary } from '@shared/ledger-business-analytics';
 import { formatMoney, AnalyticsComparison, AnalyticsPanel } from './AnalyticsPrimitives';
-export function AnalyticsKpis({ summary, previous, previousHasData, label, bookCount }: { summary: AnalyticsMetric; previous: AnalyticsMetric; previousHasData: boolean; label: string; bookCount?: number }) {
+export function AnalyticsKpis({ summary, previous, previousHasData, label }: { summary: AnalyticsMetric; previous: AnalyticsMetric; previousHasData: boolean; label: string }) {
   const hasRevenue = summary.operatingIncome > 0;
   const profitChangeAvailable = hasRevenue && previous.operatingIncome > 0 && previousHasData;
   return (
     <>
       <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-red to-brand-red-dark text-white shadow-sm">
         <div className="p-5">
-          <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-xs text-white/80"><Wallet className="h-4 w-4" />{bookCount ? `${bookCount} 本账本经营结余` : '本期经营结余'}</span><span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] text-white/90">{label}</span></div>
+          <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 text-xs text-white/80"><Wallet className="h-4 w-4" />本期经营结余</span><span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] text-white/90">{label}</span></div>
           <div className="mt-3 flex items-baseline gap-1"><span className={`font-display font-semibold tracking-tight ${Math.abs(summary.operatingBalance) >= 1000000 ? 'text-[24px]' : 'text-[30px]'}`}>{formatMoney(summary.operatingBalance)}</span></div>
           <div className="mt-2 text-xs text-white/75">{hasRevenue ? `经营利润率 ${summary.operatingMargin?.toFixed(1) ?? '—'}% · 利润 = 经营收入 − 经营支出` : '本期尚无营业收入，启动资金不计入经营收入'}</div>
         </div>

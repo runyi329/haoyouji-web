@@ -19,9 +19,10 @@ describe('经营分析模块配置', () => {
     expect(normalizeAnalyticsModules(null)).toEqual(ALL_LEDGER_ANALYTICS_MODULES);
     expect(normalizeAnalyticsModules('{bad')).toEqual(ALL_LEDGER_ANALYTICS_MODULES);
     expect(normalizeAnalyticsModules([])).toEqual(ALL_LEDGER_ANALYTICS_MODULES);
-    const modules = normalizeAnalyticsModules({ cashFlow: false, unknown: true, globalComparison: false });
+    const modules = normalizeAnalyticsModules({ cashFlow: false, unknown: true, globalComparison: true });
     expect(modules.cashFlow).toBe(false);
-    expect(modules.globalComparison).toBe(false);
+    expect('globalComparison' in modules).toBe(false);
+    expect(LEDGER_ANALYTICS_MODULE_KEYS).toHaveLength(5);
     expect(modules.trend).toBe(true);
     expect(Object.keys(modules)).toEqual(LEDGER_ANALYTICS_MODULE_KEYS);
     expect(normalizeAnalyticsModules(JSON.stringify({ members: false })).members).toBe(false);

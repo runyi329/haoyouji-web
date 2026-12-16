@@ -15019,7 +15019,7 @@ ${klinesSummary}
       .input(z.object({
         ledgerId: z.number().int().positive(),
         enabled: z.boolean(),
-        modules: z.object({ cashFlow: z.boolean(), trend: z.boolean(), structure: z.boolean(), insights: z.boolean(), members: z.boolean(), globalComparison: z.boolean() }),
+        modules: z.object({ cashFlow: z.boolean(), trend: z.boolean(), structure: z.boolean(), insights: z.boolean(), members: z.boolean() }),
       }))
       .mutation(async ({ ctx, input }) => {
         const { saveLedgerAnalyticsPreferences } = await import('./ledger-analytics-preferences');
@@ -15028,7 +15028,7 @@ ${klinesSummary}
 
     getBusinessAnalytics: protectedProcedure
       .input(z.object({
-        ledgerIds: z.array(z.number().int().positive()).max(8),
+        ledgerId: z.number().int().positive(),
         startDate: z.string().max(10),
         endDate: z.string().max(10),
         previousStartDate: z.string().max(10),
@@ -15036,7 +15036,7 @@ ${klinesSummary}
       }))
       .query(async ({ ctx, input }) => {
         const { getBusinessAnalytics } = await import('./ledger-business-analytics');
-        return getBusinessAnalytics({ ...input, userId: ctx.user.id });
+        return getBusinessAnalytics({ userId: ctx.user.id, ledgerIds: [input.ledgerId], startDate: input.startDate, endDate: input.endDate, previousStartDate: input.previousStartDate, previousEndDate: input.previousEndDate });
       }),
 
     getReport: protectedProcedure

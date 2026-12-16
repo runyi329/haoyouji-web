@@ -5,7 +5,6 @@ import { ledgers, ledgerMembers, ledgerCategories, ledgerRecords, users } from '
 import { aggregateBusinessAnalytics, validDate, daysInclusive, type AnalyticsRecordInput } from '../shared/ledger-business-analytics';
 
 const MAX_RECORDS = 10000;
-const MAX_LEDGERS = 8;
 function voucherPresent(images: unknown, imageUrl: unknown): boolean {
   if (typeof imageUrl === 'string' && imageUrl.trim()) return true;
   if (Array.isArray(images)) return images.some(url => typeof url === 'string' && url.trim());
@@ -24,10 +23,12 @@ export async function getBusinessAnalytics(input: BusinessAnalyticsRequest) {
   if (duration < 1 || duration > 366 || duration !== daysInclusive(previousStartDate, previousEndDate) || previousEndDate !== addOneDayBefore(startDate)) {
     throw new TRPCError({ code: 'BAD_REQUEST', message: '统计周期无效，最长一年' });
   }
-  const requested = Array.from(new Set(input.ledgerIds.filter(id => Number.isSafeInteger(id) && id > 0))).slice(0, MAX_LEDGERS);
+  if (input.ledgerIds.length !== 1 || !Number.isSafeInteger(input.ledgerIds[0]) || input.ledgerIds[0] <= 0) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: '当前仅支持单一账本分析' });
+  }
+  const requested = [input.ledgerIds[0]];
   const empty = aggregateBusinessAnalytics({ startDate, endDate, previousStartDate, previousEndDate, records: [], ledgers: [] });
   const scope = { totalRecordCount: 0, pendingExcludedCount: 0, ownViewLedgerCount: 0, isPartialView: false, maxRecords: MAX_RECORDS, excludedLedgerCount: 0 };
-  if (!requested.length) return { ...empty, range: { startDate, endDate, previousStartDate, previousEndDate }, scope };
   const db = await getLedgerDb();
   if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '账本服务暂不可用' });
   const memberships = await db.select({ ledgerId: ledgerMembers.ledgerId, permissionView: ledgerMembers.permissionView }).from(ledgerMembers).where(and(eq(ledgerMembers.userId, input.userId), inArray(ledgerMembers.ledgerId, requested)));

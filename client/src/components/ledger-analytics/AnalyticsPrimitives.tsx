@@ -20,7 +20,7 @@ export function AnalyticsComparison({ current, previous, lowerIsBetter = false }
   const improving = lowerIsBetter ? change < 0 : change > 0;
   return <span className={`text-xs ${improving ? 'text-success' : change === 0 ? 'text-text-gray' : 'text-destructive'}`}>{change > 0 ? '+' : ''}{change.toFixed(1)}% 较上期</span>;
 }
-export function AnalyticsScopeNote({ isGlobal = false, ownOnly = false, capitalCount = 0, pendingCount = 0 }: { isGlobal?: boolean; ownOnly?: boolean; capitalCount?: number; pendingCount?: number }) {
+export function AnalyticsScopeNote({ ownOnly = false, capitalCount = 0, pendingCount = 0 }: { ownOnly?: boolean; capitalCount?: number; pendingCount?: number }) {
   return (
     <details className="rounded-2xl border border-border-gray bg-bg-white/70 px-4 py-3 text-xs text-text-gray">
       <summary className="flex cursor-pointer items-center gap-2 font-medium text-foreground"><Info className="h-4 w-4 text-text-gray" />经营数据口径</summary>
@@ -29,8 +29,7 @@ export function AnalyticsScopeNote({ isGlobal = false, ownOnly = false, capitalC
         <p>收入分类“备用金、资本金、股东投入、投资款”识别为资金投入，不计入营业收入；本期 {capitalCount} 笔资金投入已单列。未改任何历史账目。</p>
         <p>排除已删除、转账和“待结不计入统计”的账目；其余账目与首页统计同口径。凭证覆盖仅检查本期有凭证附件的经营记录。</p>
         {pendingCount > 0 && <p>有 {pendingCount} 笔待结账目未计入，可在明细中核对。</p>}
-        <p className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />{isGlobal ? '仅对比当前账户有查看权限的普通生意账本，不代表平台全体账本。' : ownOnly ? '当前权限为仅查看自己创建的账目，数据范围不是账本全量。' : '数据范围受账本成员查看权限控制。'}</p>
-        {isGlobal && <p>不纳入投资、家庭、专用业务等不可直接比较的账本；最多同时对比 8 本。</p>}
+        <p className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />{ownOnly ? '当前权限为仅查看自己创建的账目，数据范围不是账本全量。' : '数据范围受账本成员查看权限控制。'}</p>
       </div>
     </details>
   );

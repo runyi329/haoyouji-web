@@ -4,7 +4,7 @@ import { ChevronDown, UserRound } from 'lucide-react';
 import { ratio, type AnalyticsCategory, type AnalyticsMember } from '@shared/ledger-business-analytics';
 import { AnalyticsPanel, AnalyticsEmpty, formatMoney } from './AnalyticsPrimitives';
 const COLORS = ['var(--brand-red)', 'var(--brand-gold)', 'var(--brand-red-dark)', 'var(--analytics-muted)', 'var(--brand-red-light)', 'var(--analytics-tan)', 'var(--border-gray)', 'var(--text-gray)'];
-function CategoryDonut({ title, rows, total, global }: { title: string; rows: AnalyticsCategory[]; total: number; global: boolean }) {
+function CategoryDonut({ title, rows, total }: { title: string; rows: AnalyticsCategory[]; total: number }) {
   const [expanded, setExpanded] = useState(false);
   const [activeName, setActiveName] = useState<string | null>(null);
   const sorted = useMemo(() => [...rows].sort((a, b) => b.amount - a.amount), [rows]);
@@ -17,7 +17,7 @@ function CategoryDonut({ title, rows, total, global }: { title: string; rows: An
   }, [sorted]);
   return (
     <div className="space-y-3">
-      <p className="text-xs font-medium text-foreground">{title}{global && <span className="ml-2 font-normal text-text-gray">同名分类合并</span>}</p>
+      <p className="text-xs font-medium text-foreground">{title}</p>
       {sorted.length === 0 ? <AnalyticsEmpty title={title === '支出结构' ? '本期暂无经营支出' : '本期暂无经营收入'} detail={title === '支出结构' ? '记录实际经营支出后生成成本结构。' : '启动资金不计入经营收入，暂无营业流水。'} /> : <>
         <div className="flex items-center gap-3">
           <div className="relative h-36 w-36 shrink-0" aria-label={`${title}，共 ${sorted.length} 项，${formatMoney(total)}`}>
@@ -34,9 +34,9 @@ function CategoryDonut({ title, rows, total, global }: { title: string; rows: An
     </div>
   );
 }
-export function AnalyticsCategories({ rows, summary, global }: { rows: AnalyticsCategory[]; summary: { operatingIncome: number; operatingExpense: number }; global: boolean }) {
-  const grouped = useMemo(() => { const map = new Map<string, AnalyticsCategory>(); for (const row of rows) { const key = `${row.type}:${row.name}`; const item = map.get(key) || { ...row, amount: 0, count: 0, percentage: 0 }; item.amount += row.amount; item.count += row.count; item.percentage = ratio(item.amount, row.type === 'income' ? summary.operatingIncome : summary.operatingExpense) || 0; map.set(key, item); } return Array.from(map.values()); }, [rows, summary, global]);
-  return <AnalyticsPanel title="收入与成本结构" subtitle="看清钱从哪里来，主要花在哪里"><div className="space-y-6"><CategoryDonut title="支出结构" rows={grouped.filter(row => row.type === 'expense')} total={summary.operatingExpense} global={global} /><div className="border-t border-border-gray/60 pt-4"><CategoryDonut title="收入结构" rows={grouped.filter(row => row.type === 'income')} total={summary.operatingIncome} global={global} /></div></div></AnalyticsPanel>;
+export function AnalyticsCategories({ rows, summary }: { rows: AnalyticsCategory[]; summary: { operatingIncome: number; operatingExpense: number } }) {
+  const grouped = useMemo(() => { const map = new Map<string, AnalyticsCategory>(); for (const row of rows) { const key = `${row.type}:${row.name}`; const item = map.get(key) || { ...row, amount: 0, count: 0, percentage: 0 }; item.amount += row.amount; item.count += row.count; item.percentage = ratio(item.amount, row.type === 'income' ? summary.operatingIncome : summary.operatingExpense) || 0; map.set(key, item); } return Array.from(map.values()); }, [rows, summary]);
+  return <AnalyticsPanel title="收入与成本结构" subtitle="看清钱从哪里来，主要花在哪里"><div className="space-y-6"><CategoryDonut title="支出结构" rows={grouped.filter(row => row.type === 'expense')} total={summary.operatingExpense} /><div className="border-t border-border-gray/60 pt-4"><CategoryDonut title="收入结构" rows={grouped.filter(row => row.type === 'income')} total={summary.operatingIncome} /></div></div></AnalyticsPanel>;
 }
 export function AnalyticsMembers({ rows }: { rows: AnalyticsMember[] }) {
   const [expanded, setExpanded] = useState(false);
