@@ -3852,15 +3852,6 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                 <span className="font-mono truncate ml-2" style={{ color: '#4B5563' }}>{order.broker_account}</span>
               </div>
             )}
-            {Number(ledgerId) === 52 && order.asset_type === 'crypto' && (previewMode || jointSegmentMode || cardNearViewport) && (
-              <FunderOnchainProofView
-                ledgerId={52}
-                orderId={Number(order.id)}
-                segmentId={order.joint_segment_id || '__primary__'}
-                compact
-                draftConfig={onchainProofDraft}
-              />
-            )}
           </div>
         </div>
 
@@ -5423,6 +5414,18 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
           </div>
         </div>
       </div>
+      {Number(ledgerId) === 52 && order.asset_type === 'crypto' && (previewMode || jointSegmentMode || cardNearViewport) && (
+        <div className="border-t border-gray-100 px-4 py-2.5">
+          <FunderOnchainProofView
+            ledgerId={52}
+            orderId={Number(order.id)}
+            segmentId={order.joint_segment_id || '__primary__'}
+            compact
+            wide
+            draftConfig={onchainProofDraft}
+          />
+        </div>
+      )}
 
       {/* 内部备注 */}
       {order.admin_note && (

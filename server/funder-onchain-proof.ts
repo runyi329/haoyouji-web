@@ -9,6 +9,7 @@ import {
   FUNDER_ONCHAIN_PROOF_NETWORKS,
   FUNDER_ONCHAIN_PROOF_SYMBOLS,
   normalizeFunderOnchainProofAddress,
+  normalizeFunderOnchainProofAddresses,
   normalizeFunderOnchainProofSegmentId,
   normalizeFunderOnchainProofTokens,
   type FunderOnchainProofConfig,
@@ -19,7 +20,7 @@ import {
 } from '../shared/funder-onchain-proof';
 
 const TABLE = 'funder_onchain_proofs';
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 120_000;
 const cache = new Map<string, { value: FunderOnchainProofResult; expiresAt: number }>();
 let tableReady = false;
 let tablePromise: Promise<void> | null = null;
@@ -44,6 +45,12 @@ async function ensureTable() {
         PRIMARY KEY (order_id, joint_segment_id),
         INDEX proof_ledger_order_idx (ledger_id, order_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      // 多钱包地址：旧库补列，address 保留为第一个地址。
+      try {
+        await connection.execute(`ALTER TABLE ${TABLE} ADD COLUMN addresses_json TEXT NULL`);
+      } catch (error: any) {
+        if (!/Duplicate column/i.test(String(error?.message || ''))) throw error;
+      }
       tableReady = true;
     })().catch((error) => { tablePromise = null; throw error; });
   }
@@ -164,9 +171,12 @@ export async function readFunderOnchainProof(
   const network = FUNDER_ONCHAIN_PROOF_NETWORKS.find((item) => item.chainId === chainIdInput);
   if (!network) throw new TRPCError({ code: 'BAD_REQUEST', message: '仅支持以太坊主网和 BSC' });
   const chainId = network.chainId as FunderOnchainProofChainId;
-  const tokens = network.tokens.filter((token) => symbols.includes(token.symbol));
-  if (chainId === 56 && tokens.length !== 1) throw new TRPCError({ code: 'BAD_REQUEST', message: 'BSC 证明仅支持 ETH(BEP-20)' });
-  const key = `${chainId}:${address}:${symbols.join(',')}`;
+  // BSC 固定读取全部 BEP-20 币种与 BNB，不提供网络或币种选择。
+  const tokens = chainId === 56
+    ? network.tokens
+    : network.tokens.filter((token) => symbols.includes(token.symbol));
+  if (tokens.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '请至少选择一个支持币种' });
+  const key = `${chainId}:${address}:${tokens.map((token) => token.symbol).join(',')}`;
   const hit = cache.get(key);
   if (hit && hit.expiresAt > Date.now()) return hit.value;
   let lastError: unknown = new Error('链上节点暂不可用');
@@ -214,23 +224,33 @@ export async function readFunderOnchainProof(
 
 async function readConfig(conn: any, ledgerId: number, orderId: number, segmentId: string): Promise<FunderOnchainProofConfig> {
   const rows = rowsOf(await conn.execute(
-    `SELECT chain_id, address, tokens_json, updated_at FROM ${TABLE} WHERE ledger_id=? AND order_id=? AND joint_segment_id=? LIMIT 1`,
+    `SELECT chain_id, address, addresses_json, tokens_json, updated_at FROM ${TABLE} WHERE ledger_id=? AND order_id=? AND joint_segment_id=? LIMIT 1`,
     [ledgerId, orderId, segmentId],
   ));
   const row = rows[0];
-  if (!row || Number(row.chain_id) !== 1) return { orderId, segmentId, chainId: 1, address: null, tokens: [], updatedAt: null };
-  const address = normalizeFunderOnchainProofAddress(row.address);
-  if (!address) return { orderId, segmentId, chainId: 1, address: null, tokens: [], updatedAt: null };
+  const empty = { orderId, segmentId, chainId: 1 as const, addresses: [] as string[], address: null, tokens: [] as FunderOnchainProofSymbol[], updatedAt: null };
+  if (!row || Number(row.chain_id) !== 1) return empty;
+  let list: unknown = [];
+  try { list = JSON.parse(String(row.addresses_json || '[]')); } catch {}
+  let addresses = normalizeFunderOnchainProofAddresses(list) ?? [];
+  if (addresses.length === 0) {
+    const legacy = normalizeFunderOnchainProofAddress(row.address);
+    if (legacy) addresses = [legacy];
+  }
+  if (addresses.length === 0) return empty;
   let symbols: unknown = [];
   try { symbols = JSON.parse(String(row.tokens_json || '[]')); } catch {}
-  return { orderId, segmentId, chainId: 1, address, tokens: normalizeFunderOnchainProofTokens(symbols) || [], updatedAt: new Date(row.updated_at).toISOString() };
+  return {
+    orderId, segmentId, chainId: 1, addresses, address: addresses[0],
+    tokens: normalizeFunderOnchainProofTokens(symbols) || [], updatedAt: new Date(row.updated_at).toISOString(),
+  };
 }
 
 const addressInput = z.string().trim().min(42).max(42);
 const chainIdInput = z.union([z.literal(1), z.literal(56)]).default(1);
 export const funderOnchainProofProcedures = {
   funderReadOnchainBalances: protectedProcedure
-    .input(z.object({ ledgerId: z.number().int(), address: addressInput, tokens: z.array(z.enum(FUNDER_ONCHAIN_PROOF_SYMBOLS)).min(1).max(5), chainId: chainIdInput }))
+    .input(z.object({ ledgerId: z.number().int(), address: addressInput, tokens: z.array(z.enum(FUNDER_ONCHAIN_PROOF_SYMBOLS)).min(1).max(23), chainId: chainIdInput }))
     .query(async ({ ctx, input }) => {
       await orderContext(ctx, input); // 不传订单，也可在新建订单编辑阶段查询。
       return readFunderOnchainProof(input.address, input.tokens, input.chainId);
@@ -244,21 +264,26 @@ export const funderOnchainProofProcedures = {
       return readConfig(context.conn, input.ledgerId, input.orderId, context.segmentId);
     }),
   funderSaveOnchainProof: protectedProcedure
-    .input(z.object({ ledgerId: z.number().int(), orderId: z.number().int().positive(), segmentId: z.string().optional(), address: addressInput, tokens: z.array(z.enum(FUNDER_ONCHAIN_PROOF_SYMBOLS)).min(1).max(5) }))
+    .input(z.object({
+      ledgerId: z.number().int(), orderId: z.number().int().positive(), segmentId: z.string().optional(),
+      addresses: z.array(addressInput).min(1).max(10).optional(),
+      address: addressInput.optional(),
+      tokens: z.array(z.enum(FUNDER_ONCHAIN_PROOF_SYMBOLS)).min(1).max(23),
+    }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.isViewingAs) throw new TRPCError({ code: 'FORBIDDEN', message: '身份代入模式不能保存证明' });
       const context = await orderContext(ctx, input);
       if (!context.manager) throw new TRPCError({ code: 'FORBIDDEN', message: '仅账本管理员可保存证明' });
       await validateCryptoSegment(context);
-      const address = normalizeFunderOnchainProofAddress(input.address);
+      const addresses = normalizeFunderOnchainProofAddresses(input.addresses ?? (input.address ? [input.address] : []));
       const tokens = normalizeFunderOnchainProofTokens(input.tokens);
-      if (!address || !tokens?.length) throw new TRPCError({ code: 'BAD_REQUEST', message: '地址或币种格式不正确' });
+      if (!addresses || !tokens?.length) throw new TRPCError({ code: 'BAD_REQUEST', message: '地址或币种格式不正确' });
       await ensureTable();
       await context.conn.execute(
-        `INSERT INTO ${TABLE} (ledger_id, order_id, joint_segment_id, chain_id, address, tokens_json, updated_by)
-         VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE ledger_id=VALUES(ledger_id), chain_id=1,
-           address=VALUES(address), tokens_json=VALUES(tokens_json), updated_by=VALUES(updated_by), updated_at=CURRENT_TIMESTAMP`,
-        [input.ledgerId, input.orderId, context.segmentId, FUNDER_ONCHAIN_PROOF_CHAIN_ID, address, JSON.stringify(tokens), ctx.user.id],
+        `INSERT INTO ${TABLE} (ledger_id, order_id, joint_segment_id, chain_id, address, addresses_json, tokens_json, updated_by)
+         VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE ledger_id=VALUES(ledger_id), chain_id=1,
+           address=VALUES(address), addresses_json=VALUES(addresses_json), tokens_json=VALUES(tokens_json), updated_by=VALUES(updated_by), updated_at=CURRENT_TIMESTAMP`,
+        [input.ledgerId, input.orderId, context.segmentId, FUNDER_ONCHAIN_PROOF_CHAIN_ID, addresses[0], JSON.stringify(addresses), JSON.stringify(tokens), ctx.user.id],
       );
       return readConfig(context.conn, input.ledgerId, input.orderId, context.segmentId);
     }),

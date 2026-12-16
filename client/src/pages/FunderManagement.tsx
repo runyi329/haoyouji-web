@@ -2696,7 +2696,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       if (context.scope !== newOrderEditorScopeRef.current) return;
       if (context.proof) {
         await saveNewOrderProofMutation.mutateAsync({
-          ledgerId, orderId, segmentId: '__primary__', address: context.proof.address, tokens: [...context.proof.tokens],
+          ledgerId, orderId, segmentId: '__primary__', addresses: [...context.proof.addresses], tokens: [...context.proof.tokens],
         });
         if (context.scope !== newOrderEditorScopeRef.current) return;
         trpcUtils.ledger.funderGetOnchainProof.invalidate({ ledgerId, orderId, segmentId: '__primary__' });
@@ -4279,7 +4279,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
         scope: newOrderEditorScopeRef.current, ledgerId, userId: formData.userId,
         assets: collateralAssets.map(asset => ({ ...asset })),
         proof: ledgerId === 52 && formData.assetType === 'crypto' && newOrderOnchainProofDraft
-          ? { address: newOrderOnchainProofDraft.address, tokens: [...newOrderOnchainProofDraft.tokens] } : null,
+          ? { addresses: [...newOrderOnchainProofDraft.addresses], address: newOrderOnchainProofDraft.address, tokens: [...newOrderOnchainProofDraft.tokens] } : null,
       };
       if (isFunderSide) {
         createMutation.mutate({ userId: formData.userId, ...payload });
