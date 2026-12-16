@@ -417,6 +417,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const [showForm, setShowForm] = useState(false);
   const [editingOrder, setEditingOrder] = useState<any>(null);
   const [newOrderOnchainProofDraft, setNewOrderOnchainProofDraft] = useState<FunderOnchainProofDraft | null>(null);
+  const [onchainProofPreview, setOnchainProofPreview] = useState<{ key: string; config: FunderOnchainProofDraft | null } | null>(null);
   // 创建主体和冻结分属两次请求；主体已成功时禁止把失败重试变成第二张订单。
   const newOrderEditorScopeRef = useRef(0);
   const newOrderCreateContextRef = useRef<{ scope: number; ledgerId: number; userId: number; assets: { coin: string; qty: string; note?: string; source?: 'wallet' }[]; proof?: FunderOnchainProofDraft | null } | null>(null);
@@ -4350,6 +4351,8 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                 const previewDisplayInputAmount = previewIsOptionOrder ? previewOptionSummary?.totalInput || '' : amountInputValue || '';
                 // 预览与提交共用当前分成开关、类型和比例，不能再读取历史 commissionShare 文本。
                 const previewProfitShareDraft = buildProfitShareDraft(displayConfig.profitShare, formData.profitShareType, formData.profitShareRatio);
+                const proofPreviewKey = `${Number(editingOrder?.id) || 'new'}:${activeJointEditorSegmentId}`;
+                const liveOnchainProofDraft = onchainProofPreview?.key === proofPreviewKey ? onchainProofPreview.config : null;
                 const previewOrder: any = {
                   id: editingOrder?.id ?? -1,
                   ledger_id: ledgerId,
@@ -4442,6 +4445,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                   joint_segment_paid_totals: (editingOrder as any)?.joint_segment_paid_totals,
                   // 实时预览只显示固定区当前选择用户的联合子段；其他参与者的数据始终隔离。
                   joint_order_segments: previewJointOrderSegments,
+                  joint_segment_id: activeJointEditorSegmentId,
                 };
                 const rateValPreview = parseFloat(String(previewOrder.interest_rate_annual || '0'));
                 const previewHasJointOrderSegments = previewJointOrderSegments.length > 0;
@@ -4470,6 +4474,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                         showInterestTip={showPreviewInterestTip}
                         setShowInterestTip={setShowPreviewInterestTip}
                         onCollateralFormulaPreviewChange={handleCollateralFormulaPreviewChange}
+                        onchainProofDraft={liveOnchainProofDraft}
                       />
                     ) : (
                       <React.Suspense fallback={<div className="rounded-2xl border border-slate-100 bg-white py-8 text-center text-sm text-slate-400">加载订单预览...</div>}>
@@ -4483,6 +4488,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                             membersData={((ledgerData as any)?.members || funderUsers) as any[]}
                             currentUser={currentUser ? { id: (currentUser as any).id, name: (currentUser as any).name, username: (currentUser as any).username, avatar: (currentUser as any).avatar } : undefined}
                             isAdmin={isAdminUser}
+                            onchainProofDraft={liveOnchainProofDraft}
                           />
                         ) : (
                           <FunderOrderCardV2Silver
@@ -4494,6 +4500,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                             membersData={((ledgerData as any)?.members || funderUsers) as any[]}
                             currentUser={currentUser ? { id: (currentUser as any).id, name: (currentUser as any).name, username: (currentUser as any).username, avatar: (currentUser as any).avatar } : undefined}
                             isAdmin={isAdminUser}
+                            onchainProofDraft={liveOnchainProofDraft}
                           />
                         )}
                       </React.Suspense>
@@ -6461,6 +6468,10 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                   segmentId={activeJointEditorSegmentId}
                   draftConfig={!editingOrder?.id ? newOrderOnchainProofDraft : null}
                   onSaveDraft={!editingOrder?.id ? setNewOrderOnchainProofDraft : undefined}
+                  onDraftChange={(config) => setOnchainProofPreview({
+                    key: `${Number(editingOrder?.id) || 'new'}:${activeJointEditorSegmentId}`,
+                    config: config ? { address: config.address, tokens: [...config.tokens] } : null,
+                  })}
                 />
               )}
 

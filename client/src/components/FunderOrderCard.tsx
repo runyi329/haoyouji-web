@@ -8,6 +8,7 @@ import { AI_WALLET_ASSET_COLORS, AI_WALLET_SECURITIES_AND_COMMODITIES_ASSETS } f
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
 import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS, resolveFunderProfitShareCommissionShare } from '@shared/funder-joint-segments';
 import type { Ledger37OrderReferenceScope } from '@shared/ledger37-order-reference';
+import type { FunderOnchainProofDraft } from '@shared/funder-onchain-proof';
 // ===== FunderOrderCard 共享组件 =====
 // @refresh reset
 // 此文件由 FunderManagement.tsx 抽取，前后端统一使用此组件
@@ -925,6 +926,8 @@ export interface FunderOrderCardProps {
   setShowMarginInfo?: (v: boolean) => void;
   /** 预览模式：隐藏底部操作栏、公开备注区、状态操作弹窗 */
   previewMode?: boolean;
+  /** 编辑窗口实时地址和币种，不与正式证明混用。 */
+  onchainProofDraft?: FunderOnchainProofDraft | null;
   /** 编辑页浮动预览专用：多段订单仅展开当前指定段。 */
   previewSegmentFocusId?: string;
   /** 编辑页浮动预览专用：在浮窗内切换要展开的订单段。 */
@@ -1010,6 +1013,7 @@ export function FunderOrderCard({
   jointSegmentMode = false,
   onJointInternalRiskContributionChange,
   jointInternalRiskSegmentId,
+  onchainProofDraft = null,
 }: FunderOrderCardProps) {
   const cardExportRef = useRef<HTMLDivElement>(null);
   const manualStockPnlDetailExportRef = useRef<HTMLDivElement>(null);
@@ -3854,6 +3858,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                 orderId={Number(order.id)}
                 segmentId={order.joint_segment_id || '__primary__'}
                 compact
+                draftConfig={onchainProofDraft}
               />
             )}
           </div>

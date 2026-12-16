@@ -77,7 +77,8 @@ async function orderContext(ctx: any, input: { ledgerId: number; orderId?: numbe
   if (input.orderId != null) {
     if (!Number.isInteger(input.orderId) || input.orderId < 1) throw new TRPCError({ code: 'BAD_REQUEST', message: '订单编号无效' });
     const result = await conn.execute(
-      'SELECT id, ledger_id, user_id, asset_type, coin, joint_segment_id, deleted_at FROM ledger_orders WHERE id=? AND ledger_id=? LIMIT 1',
+      // 联合分段位于参与者快照，不在 ledger_orders 主表。
+      'SELECT id, ledger_id, user_id, asset_type, coin, deleted_at FROM ledger_orders WHERE id=? AND ledger_id=? LIMIT 1',
       [input.orderId, input.ledgerId],
     );
     order = rowsOf(result)[0];
@@ -101,7 +102,6 @@ function validOrderSegments(order: any, participantSnapshots: any[]) {
     : CRYPTO_ASSET_CODES.includes(String(order.coin || '')) ? 'crypto' : '';
   const segments = new Map<string, string | null>();
   segments.set('__primary__', primaryType);
-  if (order.joint_segment_id) segments.set(String(order.joint_segment_id), primaryType);
   for (const row of participantSnapshots) {
     let snapshot: any = row.order_snapshot;
     if (typeof snapshot === 'string') {

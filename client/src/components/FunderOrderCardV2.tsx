@@ -2,6 +2,7 @@ import { finitePositive, getUsdtCnyRateFromPrices, formatFxEstimate } from '@sha
 import { createFunderDisplayFormatter, getFunderUnknownEstimateText, selectFunderHistoricalDisplay, readFunderHistoricalNumber, readFunderHistoricalOptionQuote, hasValidFunderHistoricalGreeks, getFunderRegisteredPaidDisplay, getFunderRegisteredCommissionDisplay, getFunderRegisteredCurrencyUnit } from '@shared/funder-settled-display';
 import { readLedgerTagHoldingValue } from '@/lib/ledgerTagHoldingValue';
 import type { Ledger37OrderReferenceScope } from '@shared/ledger37-order-reference';
+import type { FunderOnchainProofDraft } from '@shared/funder-onchain-proof';
 // FunderOrderCardV2 —— OKX 深色风格订单卡片（资产感优先，服务费弱化）
 // 仅用于对比展示，不影响原有 FunderOrderCard
 import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
@@ -640,6 +641,7 @@ interface FunderOrderCardV2Props {
   sharedGapMap?: Record<number, number>;
   /** 卡片已确认的最终担保缺口（统一为 U），供同一拥有者的共享担保弹窗直接复用。 */
   onExposureGapChange?: (orderId: number, gap: number) => void;
+  onchainProofDraft?: FunderOnchainProofDraft | null;
 }
 
 // `Number(null) === 0` 会把尚未到齐的订单缺口错误伪装成 +0.00 U。
@@ -1350,6 +1352,7 @@ export function FunderOrderCardV2Silver({
   allOrders,
   sharedGapMap,
   onExposureGapChange,
+  onchainProofDraft = null,
 }: FunderOrderCardV2Props) {
   const displayInputs = getFunderCardDisplayInputs(order, sourceLivePrices, sourceCnyRate);
   const { livePrices, cnyRate } = displayInputs;
@@ -2221,7 +2224,7 @@ export function FunderOrderCardV2Silver({
       {Number(ledgerId) === 52 && order.asset_type === 'crypto' && (
         <div className="px-4 pb-3">
           <FunderOnchainProofView ledgerId={52} orderId={Number(order.id)}
-            segmentId={order.joint_segment_id || '__primary__'} compact />
+            segmentId={order.joint_segment_id || '__primary__'} compact draftConfig={onchainProofDraft} />
         </div>
       )}
 
@@ -3348,6 +3351,7 @@ export function FunderLenderCardSilver({
   currentUser,
   isAdmin = false,
   onExposureGapChange,
+  onchainProofDraft = null,
 }: FunderOrderCardV2Props) {
   const displayInputs = getFunderCardDisplayInputs(order, sourceLivePrices, sourceCnyRate);
   const { livePrices, cnyRate } = displayInputs;
@@ -4030,7 +4034,7 @@ export function FunderLenderCardSilver({
       {Number(ledgerId) === 52 && order.asset_type === 'crypto' && (
         <div className="px-4 pb-3">
           <FunderOnchainProofView ledgerId={52} orderId={Number(order.id)}
-            segmentId={order.joint_segment_id || '__primary__'} compact />
+            segmentId={order.joint_segment_id || '__primary__'} compact draftConfig={onchainProofDraft} />
         </div>
       )}
 

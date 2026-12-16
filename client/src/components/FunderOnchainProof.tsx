@@ -113,17 +113,20 @@ type Props = {
   /** 仅新建窗口内暂存；保存订单后由父级关联正式证明。 */
   draftConfig?: FunderOnchainProofDraft | null;
   onSaveDraft?: (draft: FunderOnchainProofDraft) => void;
+  /** 编辑窗口的实时配置；支持未保存订单与 -1 预览编号。 */
+  onDraftChange?: (draft: FunderOnchainProofDraft | null) => void;
 };
-export function FunderOnchainProofView({ ledgerId, orderId, segmentId = '__primary__', compact = false, className = '' }: Props) {
+export function FunderOnchainProofView({ ledgerId, orderId, segmentId = '__primary__', compact = false, className = '', draftConfig = null }: Props) {
+  const hasDraft = Boolean(draftConfig?.address);
   const configQuery = trpc.ledger.funderGetOnchainProof.useQuery(
     { ledgerId, orderId: orderId ?? 0, segmentId },
-    { enabled: Boolean(orderId), staleTime: 30_000, retry: false },
+    { enabled: Number(orderId) > 0 && !hasDraft, staleTime: 30_000, retry: false },
   );
-  const config = configQuery.data;
-  const address = config?.address ?? '';
+  const config = hasDraft ? draftConfig : configQuery.data;
+  const address = normalizeFunderOnchainProofAddress(config?.address);
   const mainTokens = Array.from(new Set<FunderOnchainProofSymbol>(['ETH', ...(config?.tokens?.length ? config.tokens : FUNDER_ONCHAIN_PROOF_SYMBOLS)]));
   const reads = useProofReads(ledgerId, address, mainTokens);
-  if (!orderId || !config?.address) return null;
+  if ((Number(orderId) <= 0 && !address) || !address) return null;
   const { ethereum, results, isFetching, isLoading, hasError, ethTotal, refetch } = reads;
   const otherTokens = ethereum.data?.tokens.filter((token) => token.symbol !== 'ETH') ?? [];
   const latestUpdatedAt = results.reduce<number | null>((latest, result) => {
@@ -135,7 +138,7 @@ export function FunderOnchainProofView({ ledgerId, orderId, segmentId = '__prima
     <section className={`min-w-0 overflow-hidden rounded-xl border border-sky-100 bg-sky-50/50 ${compact ? 'mt-3 space-y-2 p-2' : 'space-y-2 p-3'} ${className}`} aria-label="以太坊主网和 BSC 链上资产证明">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-800">
-          <ShieldCheck size={13} className="shrink-0" /> {compact ? '链上证明' : '链上资产证明'}
+          <ShieldCheck size={13} className="shrink-0" /> {compact ? '链上证明' : '链上资产证明'}{Number(orderId) <= 0 && ' · 实时预览'}
         </div>
         <button type="button" onClick={refetch} disabled={isFetching}
           className="flex shrink-0 items-center gap-1 rounded-md border border-sky-200 bg-white px-2 py-1 text-[10px] text-sky-700 disabled:opacity-50" aria-label="刷新两链余额">
@@ -180,12 +183,14 @@ export function FunderOnchainProofView({ ledgerId, orderId, segmentId = '__prima
   );
 }
 
-export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__primary__', draftConfig = null, onSaveDraft }: Props) {
+export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__primary__', draftConfig = null, onSaveDraft, onDraftChange }: Props) {
   const utils = trpc.useUtils();
   const [draftAddress, setDraftAddress] = useState('');
   const [committedAddress, setCommittedAddress] = useState('');
   const [selected, setSelected] = useState<FunderOnchainProofSymbol[]>([...FUNDER_ONCHAIN_PROOF_SYMBOLS]);
   const [saving, setSaving] = useState(false);
+  const draftChangeCallback = useRef(onDraftChange);
+  draftChangeCallback.current = onDraftChange;
   const autoSelectedAddress = useRef<string | null>(null);
   const hydratedKey = useRef('');
   const configQuery = trpc.ledger.funderGetOnchainProof.useQuery(
@@ -246,6 +251,11 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
   const otherTokens = FUNDER_ONCHAIN_PROOF_TOKENS.filter((token) => token.symbol !== 'ETH');
   const savedTokens = Array.from(new Set(['ETH', ...(draftConfig?.tokens ?? [])])).sort().join(',');
   const selectedTokens = Array.from(new Set(['ETH', ...selected])).sort().join(',');
+  useEffect(() => {
+    const address = normalizeFunderOnchainProofAddress(draftAddress);
+    draftChangeCallback.current?.(address ? { address, tokens: selectedTokens.split(',') as FunderOnchainProofSymbol[] } : null);
+    return () => draftChangeCallback.current?.(null);
+  }, [draftAddress, selectedTokens]);
   const draftSaved = !orderId && normalizeFunderOnchainProofAddress(draftConfig?.address) === normalizeFunderOnchainProofAddress(draftAddress)
     && Boolean(draftConfig?.address) && savedTokens === selectedTokens;
   async function saveProof() {
