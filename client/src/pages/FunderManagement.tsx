@@ -14,6 +14,7 @@ import { calculateFunderInterestDays, formatFunderPendingInterest as formatOrigi
 import { getFunderSettlementDraftError, readFunderSettlementOptionMarkInput } from '@shared/funder-settlement-input';
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
 import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS, buildFunderProfitShareCommissionShare } from '@shared/funder-joint-segments';
+import type { FunderOnchainProofDraft } from '@shared/funder-onchain-proof';
 import { resolveFunderJointSegmentCoin, resolveFunderJointSegmentEditorCoin } from '@/lib/funder-joint-segment-coin';
 function formatFunderPendingInterest(value: number, contract: boolean): string {
   return Number.isFinite(value) ? formatOriginalFunderPendingInterest(value, contract) : '汇率/估值待更新';
@@ -415,9 +416,10 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const [orderSearchText, setOrderSearchText] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingOrder, setEditingOrder] = useState<any>(null);
+  const [newOrderOnchainProofDraft, setNewOrderOnchainProofDraft] = useState<FunderOnchainProofDraft | null>(null);
   // 创建主体和冻结分属两次请求；主体已成功时禁止把失败重试变成第二张订单。
   const newOrderEditorScopeRef = useRef(0);
-  const newOrderCreateContextRef = useRef<{ scope: number; ledgerId: number; userId: number; assets: { coin: string; qty: string; note?: string; source?: 'wallet' }[] } | null>(null);
+  const newOrderCreateContextRef = useRef<{ scope: number; ledgerId: number; userId: number; assets: { coin: string; qty: string; note?: string; source?: 'wallet' }[]; proof?: FunderOnchainProofDraft | null } | null>(null);
   const [createdOrderRecovery, setCreatedOrderRecovery] = useState<{ orderId: number; userId: number } | null>(null);
   // 在同一编辑框中切换拥有者／参与者时，始终保留主订单视图以支持切回。
   const editorRootOrderRef = useRef<any>(null);
@@ -2673,6 +2675,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   // 预览卡片风险敞口直接复用上方的同一公式，避免编辑页两处展示出现不同结果。
   const previewExposure = computedCollateralGap;
 
+  const saveNewOrderProofMutation = trpc.ledger.funderSaveOnchainProof.useMutation();
   const completeNewOrderCreation = async (result: unknown) => {
     const context = newOrderCreateContextRef.current;
     const orderId = Number((result as any)?.orderId || 0);
@@ -2690,10 +2693,17 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
         await persistWalletCollateral(orderId, context.userId, context.assets);
       }
       if (context.scope !== newOrderEditorScopeRef.current) return;
+      if (context.proof) {
+        await saveNewOrderProofMutation.mutateAsync({
+          ledgerId, orderId, segmentId: '__primary__', address: context.proof.address, tokens: [...context.proof.tokens],
+        });
+        if (context.scope !== newOrderEditorScopeRef.current) return;
+        trpcUtils.ledger.funderGetOnchainProof.invalidate({ ledgerId, orderId, segmentId: '__primary__' });
+      }
       if (participants.length > 0) await persistParticipantViews(orderId);
     } catch {
       if (context.scope === newOrderEditorScopeRef.current) {
-        toast.error(`订单${orderId > 0 ? ` #${orderId}` : ''}主体已创建，但担保或成员设置未全部保存。请返回列表编辑该订单继续，不要重复添加。`);
+        toast.error(`订单${orderId > 0 ? ` #${orderId}` : ''}主体已创建，但担保、链上证明或成员设置未全部保存。请返回列表编辑该订单继续，不要重复添加。`);
       }
       refetchOrders();
       return;
@@ -2702,7 +2712,8 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     }
     if (context.scope !== newOrderEditorScopeRef.current) return;
     setCreatedOrderRecovery(null);
-    toast.success('创建成功');
+    setNewOrderOnchainProofDraft(null);
+    toast.success(context.proof ? '订单已创建，链上资产证明已保存' : '创建成功');
     setShowForm(false);
     refetchOrders();
     trpcUtils.ledger.funderGetAssetOrders.invalidate({ ledgerId });
@@ -3332,6 +3343,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const handleOpenCreate = () => {
     newOrderEditorScopeRef.current += 1;
     setCreatedOrderRecovery(null);
+    setNewOrderOnchainProofDraft(null);
     jointSegmentCoinTouchedRef.current = false;
     setActiveJointEditorSegmentId('__primary__');
     primaryEditorDraftRef.current = null;
@@ -4262,7 +4274,12 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       const selMember = allMembers.find((m: any) => m.userId === formData.userId);
       const selRole = String(selMember?.role || '').toLowerCase();
       const isFunderSide = selRole === 'owner' || selRole === 'admin';
-      newOrderCreateContextRef.current = { scope: newOrderEditorScopeRef.current, ledgerId, userId: formData.userId, assets: collateralAssets.map(asset => ({ ...asset })) };
+      newOrderCreateContextRef.current = {
+        scope: newOrderEditorScopeRef.current, ledgerId, userId: formData.userId,
+        assets: collateralAssets.map(asset => ({ ...asset })),
+        proof: ledgerId === 52 && formData.assetType === 'crypto' && newOrderOnchainProofDraft
+          ? { address: newOrderOnchainProofDraft.address, tokens: [...newOrderOnchainProofDraft.tokens] } : null,
+      };
       if (isFunderSide) {
         createMutation.mutate({ userId: formData.userId, ...payload });
       } else {
@@ -4285,6 +4302,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const closeOrderEditor = () => {
     newOrderEditorScopeRef.current += 1;
     setCreatedOrderRecovery(null);
+    setNewOrderOnchainProofDraft(null);
     primaryOrderDirtyRef.current = false;
     setActiveJointEditorSegmentId('__primary__');
     primaryEditorDraftRef.current = null;
@@ -6441,6 +6459,8 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                   ledgerId={52}
                   orderId={Number(editingOrder?.id) || undefined}
                   segmentId={activeJointEditorSegmentId}
+                  draftConfig={!editingOrder?.id ? newOrderOnchainProofDraft : null}
+                  onSaveDraft={!editingOrder?.id ? setNewOrderOnchainProofDraft : undefined}
                 />
               )}
 

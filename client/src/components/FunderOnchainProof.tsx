@@ -9,6 +9,7 @@ import {
   FUNDER_ONCHAIN_PROOF_TOKENS,
   normalizeFunderOnchainProofAddress,
   sumFunderOnchainProofEthBalances,
+  type FunderOnchainProofDraft,
   type FunderOnchainProofSymbol,
   type FunderOnchainProofResult,
 } from '@shared/funder-onchain-proof';
@@ -109,6 +110,9 @@ type Props = {
   /** 联合子卡逐段展示；父卡本身不重复显示。 */
   compact?: boolean;
   className?: string;
+  /** 仅新建窗口内暂存；保存订单后由父级关联正式证明。 */
+  draftConfig?: FunderOnchainProofDraft | null;
+  onSaveDraft?: (draft: FunderOnchainProofDraft) => void;
 };
 export function FunderOnchainProofView({ ledgerId, orderId, segmentId = '__primary__', compact = false, className = '' }: Props) {
   const configQuery = trpc.ledger.funderGetOnchainProof.useQuery(
@@ -176,7 +180,7 @@ export function FunderOnchainProofView({ ledgerId, orderId, segmentId = '__prima
   );
 }
 
-export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__primary__' }: Props) {
+export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__primary__', draftConfig = null, onSaveDraft }: Props) {
   const utils = trpc.useUtils();
   const [draftAddress, setDraftAddress] = useState('');
   const [committedAddress, setCommittedAddress] = useState('');
@@ -213,6 +217,14 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
     autoSelectedAddress.current = null;
   }, [orderId, segmentId, configQuery.isLoading, configAddress, config?.tokens]);
   useEffect(() => {
+    const address = normalizeFunderOnchainProofAddress(draftConfig?.address);
+    if (orderId || !address || !draftConfig?.tokens.length) return;
+    setDraftAddress(address);
+    setCommittedAddress(address);
+    setSelected(Array.from(new Set<FunderOnchainProofSymbol>(['ETH', ...draftConfig.tokens])));
+    autoSelectedAddress.current = address;
+  }, [orderId, segmentId, draftConfig?.address, draftConfig?.tokens.join(',')]);
+  useEffect(() => {
     const address = normalizeFunderOnchainProofAddress(draftAddress);
     if (!address) { setCommittedAddress(''); return; }
     // 已保存地址立即查询；手工输入时短暂等待，避免完整后才自动读取失败。
@@ -232,11 +244,24 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
   const hasBalance = Boolean(query.data?.tokens.some((token) => token.symbol !== 'ETH' && token.balance !== null && token.balance !== '0'))
     || results.some((result) => result.tokens.some((token) => token.balance !== null && token.balance !== '0'));
   const otherTokens = FUNDER_ONCHAIN_PROOF_TOKENS.filter((token) => token.symbol !== 'ETH');
+  const savedTokens = Array.from(new Set(['ETH', ...(draftConfig?.tokens ?? [])])).sort().join(',');
+  const selectedTokens = Array.from(new Set(['ETH', ...selected])).sort().join(',');
+  const draftSaved = !orderId && normalizeFunderOnchainProofAddress(draftConfig?.address) === normalizeFunderOnchainProofAddress(draftAddress)
+    && Boolean(draftConfig?.address) && savedTokens === selectedTokens;
   async function saveProof() {
-    if (!orderId || !addressValid || saving) return;
+    if (!addressValid || saving) return;
+    const address = normalizeFunderOnchainProofAddress(draftAddress)!;
+    if (!orderId) {
+      if (!onSaveDraft) { toast.error('当前窗口不能暂存，请刷新后重试'); return; }
+      autoSelectedAddress.current = address;
+      const tokens = Array.from(new Set<FunderOnchainProofSymbol>(['ETH', ...selected]));
+      onSaveDraft({ address, tokens });
+      setCommittedAddress(address);
+      toast.success('证明配置已暂存，保存订单后自动关联');
+      return;
+    }
     setSaving(true);
     try {
-      const address = normalizeFunderOnchainProofAddress(draftAddress)!;
       autoSelectedAddress.current = address;
       const saved = await saveMutation.mutateAsync({ ledgerId, orderId, segmentId, address, tokens: Array.from(new Set<FunderOnchainProofSymbol>(['ETH', ...selected])) });
       setSelected(saved.tokens);
@@ -249,7 +274,7 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
     } finally { setSaving(false); }
   }
   return (
-    <section className="space-y-3 rounded-xl border border-sky-100 bg-sky-50/50 p-4" aria-label="以太坊主网和 BSC 链上资产证明工作区">
+    <section className="my-4 space-y-3 rounded-xl border border-sky-100 bg-sky-50/50 p-4" aria-label="以太坊主网和 BSC 链上资产证明工作区">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-sky-900"><ShieldCheck size={16} /> 链上资产证明</h3>
         <NetworkTags editor />
@@ -313,11 +338,12 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
       )}
       <div className="space-y-2 border-t border-sky-100 pt-3">
         <p className="text-[10px] leading-4 text-gray-500">主网支持 ETH / USDT / USDC / WBTC / LINK；BSC 固定增加 ETH(BEP-20)。ETH 合计只是两链实际余额相加，不代表冻结、共享担保或计息金额。</p>
-        <button type="button" disabled={!orderId || !addressValid || saving || saveMutation.isPending} onClick={() => void saveProof()}
+        {draftSaved && <p className="rounded-lg bg-sky-100/70 px-3 py-2 text-[11px] text-sky-800" role="status">证明已暂存，保存下方订单后自动正式关联。</p>}
+        <button type="button" disabled={!addressValid || saving || saveMutation.isPending} onClick={() => void saveProof()}
           className="flex w-full items-center justify-center gap-2 rounded-lg !bg-sky-600 px-3 py-2.5 text-sm font-semibold !text-white transition-colors hover:!bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50">
-          {saving ? '保存中…' : '保存链上资产证明'}
+          {saving ? '保存中…' : orderId ? '保存链上资产证明' : draftSaved ? '更新暂存配置' : '暂存链上资产证明'}
         </button>
-        {!orderId && <p className="text-center text-[10px] text-gray-500">可先查询两链；提交并保存订单后，再保存证明展示配置。</p>}
+        {!orderId && <p className="text-center text-[10px] text-gray-500">先暂存地址和展示币种；点击下方保存订单后，自动关联正式证明。</p>}
       </div>
     </section>
   );

@@ -56,6 +56,11 @@ export type FunderOnchainProofConfig = {
   tokens: FunderOnchainProofSymbol[];
   updatedAt: string | null;
 };
+/** 新建订单前的窗口内暂存，订单创建成功后才关联正式记录。 */
+export type FunderOnchainProofDraft = {
+  address: string;
+  tokens: FunderOnchainProofSymbol[];
+};
 
 export function normalizeFunderOnchainProofAddress(value: unknown): string | null {
   if (typeof value !== 'string') return null;
