@@ -6,19 +6,19 @@ import { CRYPTO_ASSET_CODES } from '../shared/crypto-asset-catalog';
 import {
   FUNDER_ONCHAIN_PROOF_CHAIN_ID,
   FUNDER_ONCHAIN_PROOF_LEDGER_ID,
+  FUNDER_ONCHAIN_PROOF_NETWORKS,
   FUNDER_ONCHAIN_PROOF_SYMBOLS,
-  FUNDER_ONCHAIN_PROOF_TOKENS,
   normalizeFunderOnchainProofAddress,
   normalizeFunderOnchainProofSegmentId,
   normalizeFunderOnchainProofTokens,
   type FunderOnchainProofConfig,
+  type FunderOnchainProofChainId,
   type FunderOnchainProofResult,
   type FunderOnchainProofSymbol,
   type FunderOnchainProofTokenBalance,
 } from '../shared/funder-onchain-proof';
 
 const TABLE = 'funder_onchain_proofs';
-const RPC_URLS = ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com'];
 const CACHE_TTL_MS = 60_000;
 const cache = new Map<string, { value: FunderOnchainProofResult; expiresAt: number }>();
 let tableReady = false;
@@ -36,6 +36,7 @@ async function ensureTable() {
         joint_segment_id VARCHAR(48) NOT NULL DEFAULT '__primary__',
         chain_id INT NOT NULL DEFAULT 1,
         address VARCHAR(42) NOT NULL,
+        -- 单地址证明配置；运行时固定读取主网与 BSC，无需重复保存地址或网络选项。
         tokens_json TEXT NOT NULL,
         updated_by INT NOT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -153,18 +154,24 @@ async function rpcBatch(url: string, calls: any[]) {
   return new Map(json.map((row: any) => [row.id, row]));
 }
 
-export async function readFunderOnchainProof(addressInput: unknown, symbolsInput: unknown): Promise<FunderOnchainProofResult> {
+export async function readFunderOnchainProof(
+  addressInput: unknown, symbolsInput: unknown, chainIdInput: unknown = FUNDER_ONCHAIN_PROOF_CHAIN_ID,
+): Promise<FunderOnchainProofResult> {
   const address = normalizeFunderOnchainProofAddress(addressInput);
   if (!address) throw new TRPCError({ code: 'BAD_REQUEST', message: '请输入 0x 开头的 40 位以太坊地址' });
   const symbols = normalizeFunderOnchainProofTokens(symbolsInput);
   if (!symbols || symbols.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '请至少选择一个支持币种' });
-  const key = `${address}:${symbols.join(',')}`;
+  const network = FUNDER_ONCHAIN_PROOF_NETWORKS.find((item) => item.chainId === chainIdInput);
+  if (!network) throw new TRPCError({ code: 'BAD_REQUEST', message: '仅支持以太坊主网和 BSC' });
+  const chainId = network.chainId as FunderOnchainProofChainId;
+  const tokens = network.tokens.filter((token) => symbols.includes(token.symbol));
+  if (chainId === 56 && tokens.length !== 1) throw new TRPCError({ code: 'BAD_REQUEST', message: 'BSC 证明仅支持 ETH(BEP-20)' });
+  const key = `${chainId}:${address}:${symbols.join(',')}`;
   const hit = cache.get(key);
   if (hit && hit.expiresAt > Date.now()) return hit.value;
   let lastError: unknown = new Error('链上节点暂不可用');
-  for (const url of RPC_URLS) {
+  for (const url of network.rpcUrls) {
     try {
-      const tokens = FUNDER_ONCHAIN_PROOF_TOKENS.filter((token) => symbols.includes(token.symbol));
       const calls = [
         { jsonrpc: '2.0', id: 'chain', method: 'eth_chainId', params: [] },
         { jsonrpc: '2.0', id: 'block', method: 'eth_blockNumber', params: [] },
@@ -174,7 +181,9 @@ export async function readFunderOnchainProof(addressInput: unknown, symbolsInput
       ];
       const response = await rpcBatch(url, calls);
       const chain = response.get('chain');
-      if (chain?.error || chain?.result?.toLowerCase() !== '0x1' || response.get('block')?.error) throw new Error('以太坊主网节点验证失败');
+      if (chain?.error || chain?.result?.toLowerCase() !== `0x${chainId.toString(16)}` || response.get('block')?.error) {
+        throw new Error(`${network.label}节点验证失败`);
+      }
       const balances: FunderOnchainProofTokenBalance[] = tokens.map((token, id) => {
         const row = response.get(id);
         let balance: string | null = null;
@@ -184,7 +193,7 @@ export async function readFunderOnchainProof(addressInput: unknown, symbolsInput
         return { symbol: token.symbol as FunderOnchainProofSymbol, decimals: token.decimals, balance };
       });
       const result: FunderOnchainProofResult = {
-        chainId: 1, address, tokens: balances, updatedAt: new Date().toISOString(), error: null,
+        chainId, address, tokens: balances, updatedAt: new Date().toISOString(), error: null,
       };
       cache.set(key, { value: result, expiresAt: Date.now() + CACHE_TTL_MS });
       return result;
@@ -195,8 +204,8 @@ export async function readFunderOnchainProof(addressInput: unknown, symbolsInput
   }
   // 失败结果不缓存；不把失败或未查询返回为 0。
   const result: FunderOnchainProofResult = {
-    chainId: 1, address, updatedAt: null, error: '以太坊节点暂不可用，请稍后刷新',
-    tokens: FUNDER_ONCHAIN_PROOF_TOKENS.filter((token) => symbols.includes(token.symbol)).map((token) => ({
+    chainId, address, updatedAt: null, error: `${network.label}节点暂不可用，请稍后刷新`,
+    tokens: tokens.map((token) => ({
       symbol: token.symbol, decimals: token.decimals, balance: null,
     })),
   };
@@ -218,12 +227,13 @@ async function readConfig(conn: any, ledgerId: number, orderId: number, segmentI
 }
 
 const addressInput = z.string().trim().min(42).max(42);
+const chainIdInput = z.union([z.literal(1), z.literal(56)]).default(1);
 export const funderOnchainProofProcedures = {
   funderReadOnchainBalances: protectedProcedure
-    .input(z.object({ ledgerId: z.number().int(), address: addressInput, tokens: z.array(z.enum(FUNDER_ONCHAIN_PROOF_SYMBOLS)).min(1).max(5) }))
+    .input(z.object({ ledgerId: z.number().int(), address: addressInput, tokens: z.array(z.enum(FUNDER_ONCHAIN_PROOF_SYMBOLS)).min(1).max(5), chainId: chainIdInput }))
     .query(async ({ ctx, input }) => {
       await orderContext(ctx, input); // 不传订单，也可在新建订单编辑阶段查询。
-      return readFunderOnchainProof(input.address, input.tokens);
+      return readFunderOnchainProof(input.address, input.tokens, input.chainId);
     }),
   funderGetOnchainProof: protectedProcedure
     .input(z.object({ ledgerId: z.number().int(), orderId: z.number().int().positive(), segmentId: z.string().optional() }))
