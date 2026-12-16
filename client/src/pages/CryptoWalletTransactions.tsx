@@ -191,6 +191,7 @@ export default function CryptoWalletTransactions() {
   const query = new URLSearchParams(search);
   const isMiban = query.get("from") === "miban";
   const isWangka = query.get("from") === "wangka";
+  const isAmway = query.get("from") === "amway";
   const T = walletPageThemeForSearch(search);
   const theme = {
     bg: T.bg,
@@ -208,17 +209,21 @@ export default function CryptoWalletTransactions() {
     primaryGradient: T.primaryGradient,
     buttonText: T.buttonText,
   };
-  const viewAsUserId = isMiban || isWangka ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
-  const sourceLedgerId = isMiban || isWangka ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
+  const viewAsUserId = isMiban || isWangka || isAmway ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka || isAmway ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
   const walletQuery = isMiban
     ? `?from=miban&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : isWangka
     ? `?from=wangka&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : isAmway
+    ? `?from=amway&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : viewAsUserId
     ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}`
     : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
   const backTo = isWangka
     ? `/p/proj_cg22u3/wallet${walletQuery}`
+    : isAmway
+    ? `/p/proj_6nbd4c/wallet${walletQuery}`
     : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
   const queryInput = viewAsUserId ? { viewAsUserId } : undefined;
   const [period, setPeriod] = useState<PeriodFilter>("all");
@@ -231,12 +236,12 @@ export default function CryptoWalletTransactions() {
     sourceLedgerId === "52" && viewAsUserId
       ? { ledgerId: 52, viewAsUserId }
       : {},
-    { staleTime: 30_000 },
+    { staleTime: 30_000, retry: 1 },
   );
   const assetHistoryQuery = trpc.recharge.getMultiAssetHistory.useQuery(
     // 完整明细页读取更长的只读窗口；总览仍保留最近 10 笔，避免首页加载膨胀。
     { limit: 500, ...(queryInput || {}) },
-    { staleTime: 30_000 },
+    { staleTime: 30_000, retry: 1 },
   );
 
   const allEntries = useMemo<HistoryEntry[]>(() => {
@@ -291,14 +296,17 @@ export default function CryptoWalletTransactions() {
   };
 
   return (
-    <div className="min-h-screen pb-12" style={{ background: theme.bg }}>
+    <div className="min-h-screen pb-12" data-amway-wallet-page={isAmway ? "true" : undefined} style={{ background: theme.bg }}>
       <header className="sticky top-0 z-20 border-b px-4 py-3" style={{ background: theme.panel, borderColor: theme.border }}>
         <div className="flex items-center justify-between gap-3">
           <button onClick={() => setLocation(backTo)} className="rounded-full p-1.5" aria-label="返回数字币账户">
             <ArrowLeft className="h-6 w-6" style={{ color: theme.goldLight }} />
           </button>
           <div className="min-w-0 flex-1 text-center">
-            <p className="text-base font-semibold tracking-wide" style={{ color: theme.goldLight }}>资金明细</p>
+            <p className="flex items-center justify-center gap-1.5 text-base font-semibold tracking-wide" style={{ color: theme.goldLight }}>
+              {isAmway ? <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-amway/amway-official-logo.png" alt="链上安利" className="h-4 w-4 rounded-full" /> : null}
+              资金明细
+            </p>
             <p className="mt-0.5 text-[10px]" style={{ color: theme.muted }}>数字币账户 · 全部真实资金流水</p>
           </div>
           <button onClick={refresh} className="rounded-full p-2" aria-label="刷新资金明细">
@@ -319,10 +327,10 @@ export default function CryptoWalletTransactions() {
 
           <div className="mt-3">
             <p className="mb-1.5 text-[10px] font-medium" style={{ color: theme.muted }}>时段</p>
-            <div className="-mx-0.5 flex gap-1.5 overflow-x-auto px-0.5 pb-1">
+            <div className={`-mx-0.5 flex gap-1 px-0.5 pb-1 ${isAmway ? "flex-wrap" : "overflow-x-auto"}`}>
               {periodOptions.map((option) => {
                 const selected = period === option.value;
-                return <button key={option.value} type="button" onClick={() => setPeriod(option.value)} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold" style={{ background: selected ? theme.primaryGradient : theme.subtle, color: selected ? theme.buttonText : theme.muted, border: selected ? "1px solid transparent" : `1px solid ${theme.border}` }}>{option.label}</button>;
+                return <button key={option.value} type="button" onClick={() => setPeriod(option.value)} className="h-7 shrink-0 rounded-full px-2 text-[11px] font-semibold" style={{ background: selected ? theme.primaryGradient : theme.subtle, color: selected ? theme.buttonText : theme.muted, border: selected ? "1px solid transparent" : `1px solid ${theme.border}` }}>{option.label}</button>;
               })}
             </div>
             {period === "custom" && (
@@ -377,10 +385,10 @@ export default function CryptoWalletTransactions() {
 
           <div className="mt-2">
             <p className="mb-1.5 text-[10px] font-medium" style={{ color: theme.muted }}>类型</p>
-            <div className="-mx-0.5 flex gap-1.5 overflow-x-auto px-0.5 pb-1">
+            <div className={`-mx-0.5 flex gap-1.5 px-0.5 pb-1 ${isAmway ? "flex-wrap" : "overflow-x-auto"}`}>
               {typeOptions.map((option) => {
                 const selected = typeFilter === option.value;
-                return <button key={option.value} type="button" onClick={() => setTypeFilter(option.value)} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold" style={{ background: selected ? theme.accentSoft : theme.subtle, color: selected ? theme.goldLight : theme.muted, border: `1px solid ${selected ? theme.accent : theme.border}` }}>{option.label}</button>;
+                return <button key={option.value} type="button" onClick={() => setTypeFilter(option.value)} className="h-7 shrink-0 rounded-full px-3 text-[11px] font-semibold" style={{ background: selected ? theme.accentSoft : theme.subtle, color: selected ? theme.goldLight : theme.muted, border: `1px solid ${selected ? theme.gold : theme.border}` }}>{option.label}</button>;
               })}
             </div>
           </div>

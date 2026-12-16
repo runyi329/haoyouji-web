@@ -53,6 +53,7 @@ export default function MultiAssetWalletTransactions() {
   const query = new URLSearchParams(search);
   const isMiban = query.get("from") === "miban";
   const isWangka = query.get("from") === "wangka";
+  const isAmway = query.get("from") === "amway";
   const T = walletPageThemeForSearch(search);
   const theme = {
     bg: T.bg,
@@ -70,26 +71,32 @@ export default function MultiAssetWalletTransactions() {
     primaryGradient: T.primaryGradient,
     buttonText: T.buttonText,
   };
-  const viewAsUserId = isMiban || isWangka ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
-  const sourceLedgerId = isMiban || isWangka ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
+  const viewAsUserId = isMiban || isWangka || isAmway ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka || isAmway ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
   // 从单币种明细返回时保持数字币账户选中，不回退到默认稳定币账户。
   const walletQuery = isMiban
     ? `?from=miban&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : isWangka
     ? `?from=wangka&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : isAmway
+    ? `?from=amway&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : viewAsUserId
     ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}`
     : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
   const backTo = isWangka
     ? `/p/proj_cg22u3/wallet${walletQuery}`
+    : isAmway
+    ? `/p/proj_6nbd4c/wallet${walletQuery}`
     : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
   const walletQueryForAccount = (account: "USDT" | "CNY" | "CRYPTO") => {
     if (isMiban) return `?from=miban&account=${account === "USDT" ? "CRYPTO" : account}`;
     if (isWangka) return `?from=wangka&account=${account === "USDT" ? "CRYPTO" : account}`;
+    if (isAmway) return `?from=amway&account=${account === "USDT" ? "CRYPTO" : account}`;
     return viewAsUserId
       ? `?fromLedger=${sourceLedgerId}&account=${account}&viewAs=${viewAsUserId}`
       : `?fromLedger=${sourceLedgerId}&account=${account}`;
   };
+  const walletBase = isAmway ? "/p/proj_6nbd4c/wallet" : "/wallet";
   const requestedAsset = String(query.get("asset") || "BTC").toUpperCase();
   const assetCode = (AI_WALLET_SETTLEMENT_ASSETS as readonly string[]).includes(requestedAsset)
     ? requestedAsset as AiWalletSettlementAsset
@@ -114,22 +121,26 @@ export default function MultiAssetWalletTransactions() {
     .filter((code: string) => (AI_WALLET_SETTLEMENT_ASSETS as readonly string[]).includes(code));
 
   const handleAssetChange = (nextAsset: string) => {
-    if (nextAsset === "USDT") return setLocation(`/wallet/transactions${walletQueryForAccount("USDT")}`);
-    if (nextAsset === "CNY") return setLocation(`/wallet/cny-transactions${walletQueryForAccount("CNY")}`);
+    if (nextAsset === "USDT") return setLocation(`${walletBase}/transactions${walletQueryForAccount("USDT")}`);
+    if (nextAsset === "CNY") return setLocation(`${walletBase}/cny-transactions${walletQueryForAccount("CNY")}`);
     if (isMiban) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(nextAsset)}&from=miban&account=CRYPTO`);
     if (isWangka) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(nextAsset)}&from=wangka&account=CRYPTO`);
+    if (isAmway) return setLocation(`/p/proj_6nbd4c/wallet/asset-transactions?asset=${encodeURIComponent(nextAsset)}&from=amway&account=CRYPTO`);
     setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(nextAsset)}&fromLedger=${sourceLedgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ""}`);
   };
 
   return (
-    <div className="min-h-screen pb-12" style={{ background: theme.bg }}>
+    <div className="min-h-screen pb-12" data-amway-wallet-page={isAmway ? "true" : undefined} style={{ background: theme.bg }}>
       <header className="sticky top-0 z-10 border-b px-4 py-3" style={{ background: theme.panel, borderColor: theme.border }}>
         <div className="flex items-center justify-between gap-3">
           <button onClick={() => setLocation(backTo)} className="rounded-full p-1.5" aria-label="返回钱包">
             <ArrowLeft className="h-6 w-6" style={{ color: theme.goldLight }} />
           </button>
           <div className="min-w-0 flex-1 text-center">
-            <p className="text-base font-semibold tracking-wide" style={{ color: theme.goldLight }}>资产明细</p>
+            <p className="flex items-center justify-center gap-1.5 text-base font-semibold tracking-wide" style={{ color: theme.goldLight }}>
+              {isAmway ? <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-amway/amway-official-logo.png" alt="链上安利" className="h-4 w-4 rounded-full" /> : null}
+              资产明细
+            </p>
             <p className="mt-0.5 text-[10px]" style={{ color: theme.muted }}>单币种独立账本，不混合不同币种金额</p>
           </div>
           <button onClick={() => { void balancesQuery.refetch(); void historyQuery.refetch(); }} className="rounded-full p-2" aria-label="刷新">

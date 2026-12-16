@@ -49,6 +49,7 @@ export default function WalletReceive() {
   const search = useSearch();
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
   const isWangka = searchParams.get("from") === "wangka";
+  const isAmway = searchParams.get("from") === "amway";
   const T = walletPageThemeForSearch(search);
   const G = {
     bg: T.bg,
@@ -86,6 +87,10 @@ export default function WalletReceive() {
     }
     if (isWangka) {
       setLocation(`/p/proj_cg22u3/wallet?from=wangka&account=${account === "CNY" ? "CNY" : "CRYPTO"}`);
+      return;
+    }
+    if (isAmway) {
+      setLocation(`/p/proj_6nbd4c/wallet?from=amway&account=${account === "CNY" ? "CNY" : "CRYPTO"}`);
       return;
     }
     const fromLedger = searchParams.get("fromLedger");
@@ -141,7 +146,7 @@ export default function WalletReceive() {
   ] : [];
 
   return (
-    <div className="min-h-screen px-4 pb-10" style={{ background: G.bg, paddingTop: "calc(env(safe-area-inset-top, 44px) + 12px)" }}>
+    <div className="min-h-screen px-4 pb-10" data-amway-wallet-page={isAmway ? "true" : undefined} style={{ background: G.bg, paddingTop: "calc(env(safe-area-inset-top, 44px) + 12px)" }}>
       <div className="mx-auto w-full max-w-[480px]">
         <header className="mb-4 flex items-center justify-between">
           <button
@@ -153,7 +158,10 @@ export default function WalletReceive() {
             <ArrowLeft className="h-4 w-4" />
             返回钱包
           </button>
-          <div className="text-sm font-semibold" style={{ color: G.white }}>收款</div>
+          <div className="flex items-center gap-1.5 text-sm font-semibold" style={{ color: G.white }}>
+            {isAmway ? <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-amway/amway-official-logo.png" alt="链上安利" className="h-4 w-4 rounded-full" /> : null}
+            收款
+          </div>
           <div className="w-[82px]" aria-hidden="true" />
         </header>
 

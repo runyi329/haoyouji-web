@@ -69,13 +69,16 @@ export default function WalletTransactions() {
   const isYaban = params.get("from") === "yaban";
   const isMiban = params.get("from") === "miban";
   const isWangka = params.get("from") === "wangka";
+  const isAmway = params.get("from") === "amway";
   const theme = walletPageThemeForSearch(search);
-  const viewAsUserId = isMiban || isWangka ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
-  const sourceLedgerId = isMiban || isWangka ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
+  const viewAsUserId = isMiban || isWangka || isAmway ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka || isAmway ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
   const walletQuery = isMiban
     ? `?from=miban&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : isWangka
     ? `?from=wangka&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : isAmway
+    ? `?from=amway&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : viewAsUserId
     ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}`
     : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
@@ -83,6 +86,7 @@ export default function WalletTransactions() {
     const walletAccount = account === "USDT" ? "CRYPTO" : account;
     if (isMiban) return `?from=miban&account=${walletAccount}`;
     if (isWangka) return `?from=wangka&account=${walletAccount}`;
+    if (isAmway) return `?from=amway&account=${walletAccount}`;
     return viewAsUserId
       ? `?fromLedger=${sourceLedgerId}&account=${walletAccount}&viewAs=${viewAsUserId}`
       : `?fromLedger=${sourceLedgerId}&account=${walletAccount}`;
@@ -91,12 +95,16 @@ export default function WalletTransactions() {
     ? "/yaban/wallet"
     : isWangka
     ? `/p/proj_cg22u3/wallet${walletQuery}`
+    : isAmway
+    ? `/p/proj_6nbd4c/wallet${walletQuery}`
     : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
+  const walletBase = isAmway ? "/p/proj_6nbd4c/wallet" : "/wallet";
   const switchAsset = (asset: string) => {
     if (asset === "USDT") return;
-    if (asset === "CNY") return setLocation(`/wallet/cny-transactions${walletQueryForAccount("CNY")}`);
+    if (asset === "CNY") return setLocation(`${walletBase}/cny-transactions${walletQueryForAccount("CNY")}`);
     if (isMiban) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=miban&account=CRYPTO`);
     if (isWangka) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=wangka&account=CRYPTO`);
+    if (isAmway) return setLocation(`/p/proj_6nbd4c/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=amway&account=CRYPTO`);
     setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&fromLedger=${sourceLedgerId}&account=CRYPTO${viewAsUserId ? `&viewAs=${viewAsUserId}` : ""}`);
   };
 
@@ -106,7 +114,7 @@ export default function WalletTransactions() {
   // 统一走 afGetMyRechargeHistory（全局口径，不传 ledgerId）
   const historyQuery = trpc.ledger.afGetMyRechargeHistory.useQuery(
     { ...(viewAsUserId ? { viewAsUserId } : {}) },
-    { staleTime: 30000 }
+    { staleTime: 30000, retry: 1 }
   );
 
   const formatDate = (dateStr: string | Date) => {
@@ -132,6 +140,7 @@ export default function WalletTransactions() {
   });
 
   const isLoading = historyQuery.isLoading;
+  const hasLoadError = historyQuery.isError;
 
   // ============ 牙伴蓝白主题 ============
   if (isYaban) {
@@ -230,7 +239,7 @@ export default function WalletTransactions() {
 
   // ============ 全局钱包主题（旺咔为粉米白，其他保持黑金） ============
   return (
-    <div className="min-h-screen pb-20" style={{ background: theme.bgGradient }}>
+    <div className="min-h-screen pb-20" data-amway-wallet-page={isAmway ? "true" : undefined} style={{ background: theme.bgGradient }}>
       {/* 顶部导航 */}
       <div className="sticky top-0 z-10 border-b" style={{ background: theme.headerBg, borderColor: theme.divider }}>
         <div style={{ height: '2px', background: theme.topLine }} />
@@ -238,7 +247,10 @@ export default function WalletTransactions() {
           <button onClick={() => setLocation(backTo)} className="mr-3">
             <ArrowLeft className="w-6 h-6" style={{ color: theme.accentLight }} />
           </button>
-          <h1 className="text-lg font-semibold tracking-widest" style={{ color: theme.accentLight }}>交易明细</h1>
+          <h1 className="flex items-center gap-1.5 text-lg font-semibold tracking-widest" style={{ color: theme.accentLight }}>
+            {isAmway ? <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-amway/amway-official-logo.png" alt="链上安利" className="h-5 w-5 rounded-full" /> : null}
+            交易明细
+          </h1>
           <select value="USDT" onChange={(event) => switchAsset(event.target.value)} className="ml-auto max-w-[118px] rounded-lg border px-2 py-1 text-xs font-semibold outline-none" style={{ background: theme.card, borderColor: theme.border, color: theme.accentLight }} aria-label="切换明细币种">
             <option value="USDT">USDT</option><option value="CNY">CNY</option>{AI_WALLET_SETTLEMENT_ASSETS.map((asset) => <option key={asset} value={asset}>{asset}</option>)}
           </select>
@@ -272,6 +284,12 @@ export default function WalletTransactions() {
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin" style={{ color: theme.accent }} />
+          </div>
+        ) : hasLoadError ? (
+          <div className="px-5 py-16 text-center">
+            <p className="text-sm font-medium" style={{ color: theme.text }}>USDT 流水暂时无法读取</p>
+            <p className="mt-1 text-xs" style={{ color: theme.textMuted }}>请稍后重新加载；余额与流水不会因此被更改。</p>
+            <button type="button" onClick={() => void historyQuery.refetch()} className="mt-4 rounded-full px-4 py-2 text-xs font-semibold" style={{ background: theme.accent, color: theme.buttonText }}>重新加载</button>
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="text-center py-20" style={{ color: theme.textMuted }}>暂无交易记录</div>

@@ -128,7 +128,33 @@ const WANGKA_WALLET_THEME = {
   "--wallet-overlay": "rgba(101,58,73,0.38)",
 } as CSSProperties;
 
-type WalletAppearance = "default" | "miban" | "wangka";
+
+// 链上安利：深蓝 + 米白 + 暖金，与安利首页同一套色调；资金与流水仍走全局钱包。
+const AMWAY_WALLET_THEME = {
+  "--wallet-bg": "#F8F5EF",
+  "--wallet-card": "#FFFDFA",
+  "--wallet-card-border": "#DBE5EE",
+  "--wallet-accent": "#14355C",
+  "--wallet-accent-light": "#14355C",
+  "--wallet-accent-muted": "#69798B",
+  "--wallet-accent-faint": "#EDF5FB",
+  "--wallet-text": "#1B2A3B",
+  "--wallet-text-muted": "#69798B",
+  "--wallet-surface": "#F3F7FB",
+  "--wallet-divider": "#E1E7ED",
+  "--wallet-income": "#2E9E6B",
+  "--wallet-expense": "#C45A4A",
+  "--wallet-accent-rgb": "20,53,92",
+  "--wallet-neutral-rgb": "27,42,59",
+  "--wallet-selected-bg": "linear-gradient(135deg, #35699F 0%, #14355C 60%, #0E2948 100%)",
+  "--wallet-button-text": "#FFFFFF",
+  "--wallet-shadow": "0 4px 24px rgba(20,53,92,0.08)",
+  "--wallet-asset-surface": "#FBFCFE",
+  "--wallet-sheet-background": "#FFFDFA",
+  "--wallet-overlay": "rgba(14,41,72,0.42)",
+} as CSSProperties;
+
+type WalletAppearance = "default" | "miban" | "wangka" | "amway";
 
 // 以后新增版本只需在这里登记入口、返回位置和主题，不再复制钱包功能。
 const WALLET_VERSION_ENTRIES: Record<Exclude<WalletAppearance, "default">, {
@@ -146,6 +172,15 @@ const WALLET_VERSION_ENTRIES: Record<Exclude<WalletAppearance, "default">, {
     backLabel: "返回米伴首页",
     from: "miban",
     theme: MIBAN_WALLET_THEME,
+  },
+  amway: {
+    basePath: "/p/proj_6nbd4c/wallet",
+    returnPath: "/p/proj_6nbd4c/me",
+    backLabel: "返回链上安利 · 我的",
+    from: "amway",
+    theme: AMWAY_WALLET_THEME,
+    title: "链上安利钱包",
+    logoSrc: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-amway/amway-official-logo.png",
   },
   wangka: {
     basePath: "/p/proj_cg22u3/wallet",
@@ -991,9 +1026,15 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
     : null;
   // 地址参数优先；没有地址参数时恢复该用户上次主动选择的账户，首次使用仍默认数字币。
   const initialAccount: WalletAccountAsset = routeAccount ?? readWalletLastAccount(user?.id) ?? "CRYPTO";
-  const appendWalletAccount = (path: string, account: WalletAccountAsset) => appendViewAs(
-    `${path}${path.includes("?") ? "&" : "?"}account=${account}${walletEntryLedgerId ? `&fromLedger=${walletEntryLedgerId}` : ""}${versionEntry ? `&from=${versionEntry.from}` : ""}`,
-  );
+  const appendWalletAccount = (path: string, account: WalletAccountAsset) => {
+    // 安利门面的明细、收款页必须留在 /p/proj_6nbd4c/wallet 下，不能跳回全局钱包。
+    const resolvedPath = versionEntry?.from === "amway" && path.startsWith("/wallet")
+      ? `${walletBasePath}${path.slice("/wallet".length)}`
+      : path;
+    return appendViewAs(
+      `${resolvedPath}${resolvedPath.includes("?") ? "&" : "?"}account=${account}${walletEntryLedgerId ? `&fromLedger=${walletEntryLedgerId}` : ""}${versionEntry ? `&from=${versionEntry.from}` : ""}`,
+    );
+  };
   const [modal, setModal] = useState<ModalType>(null);
   const [hideBalance, setHideBalance] = useState(false);
   const [activeAsset, setActiveAsset] = useState<WalletAccountAsset>(initialAccount);
@@ -1167,7 +1208,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
     saveWalletLastAccount(user?.id, account);
     setActiveAsset(account);
     setIsAccountMenuOpen(false);
-    const params = versionEntry ? new URLSearchParams() : new URLSearchParams(searchParams);
+    const params = versionEntry ? new URLSearchParams({ from: versionEntry.from }) : new URLSearchParams(searchParams);
     const isDefaultAccount = account === "CRYPTO";
     if (isDefaultAccount) params.delete("account");
     else params.set("account", account);

@@ -140,34 +140,42 @@ export default function WalletCnyTransactions() {
   const isYaban = params.get("from") === "yaban";
   const isMiban = params.get("from") === "miban";
   const isWangka = params.get("from") === "wangka";
+  const isAmway = params.get("from") === "amway";
   const theme = walletPageThemeForSearch(search);
-  const viewAsUserId = isMiban || isWangka ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
-  const sourceLedgerId = isMiban || isWangka ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
+  const viewAsUserId = isMiban || isWangka || isAmway ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka || isAmway ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
   const walletQuery = isMiban
     ? `?from=miban&account=${params.get("account") === "CRYPTO" ? "CRYPTO" : "CNY"}`
     : isWangka
     ? `?from=wangka&account=${params.get("account") === "CRYPTO" ? "CRYPTO" : "CNY"}`
+    : isAmway
+    ? `?from=amway&account=${params.get("account") === "CRYPTO" ? "CRYPTO" : "CNY"}`
     : viewAsUserId
     ? `?fromLedger=${sourceLedgerId}&account=CNY&viewAs=${viewAsUserId}`
     : `?fromLedger=${sourceLedgerId}&account=CNY`;
   const backTo = isWangka
     ? `/p/proj_cg22u3/wallet${walletQuery}`
+    : isAmway
+    ? `/p/proj_6nbd4c/wallet${walletQuery}`
     : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
   const walletQueryForAccount = (account: "USDT" | "CNY" | "CRYPTO") => {
     if (isMiban) return `?from=miban&account=${account === "USDT" ? "CRYPTO" : account}`;
     if (isWangka) return `?from=wangka&account=${account === "USDT" ? "CRYPTO" : account}`;
+    if (isAmway) return `?from=amway&account=${account === "USDT" ? "CRYPTO" : account}`;
     return viewAsUserId
       ? `?fromLedger=${sourceLedgerId}&account=${account}&viewAs=${viewAsUserId}`
       : `?fromLedger=${sourceLedgerId}&account=${account}`;
   };
+  const walletBase = isAmway ? "/p/proj_6nbd4c/wallet" : "/wallet";
   const switchAsset = (asset: string) => {
     if (asset === "CNY") return;
-    if (asset === "USDT") return setLocation(`/wallet/transactions${walletQueryForAccount("USDT")}`);
+    if (asset === "USDT") return setLocation(`${walletBase}/transactions${walletQueryForAccount("USDT")}`);
     if (isMiban) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=miban&account=CRYPTO`);
     if (isWangka) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=wangka&account=CRYPTO`);
+    if (isAmway) return setLocation(`/p/proj_6nbd4c/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=amway&account=CRYPTO`);
     setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&fromLedger=${sourceLedgerId}&account=CRYPTO${viewAsUserId ? `&viewAs=${viewAsUserId}` : ""}`);
   };
-  const [historyParams, setHistoryParams] = useState<{ page: number; pageSize: number; filter: "all" | "in" | "out" }>({ page: 1, pageSize: 50, filter: "all" });
+  const [historyParams, setHistoryParams] = useState<{ page: number; pageSize: 20 | 50 | 100; filter: "all" | "in" | "out" }>({ page: 1, pageSize: 50, filter: "all" });
   const { page, pageSize, filter } = historyParams;
 
   const cnyBalanceQuery = trpc.recharge.getCnyBalance.useQuery();
@@ -185,7 +193,8 @@ export default function WalletCnyTransactions() {
   };
   const changePageSize = (nextPageSize: number) => {
     if (cnyHistoryQuery.isFetching) return;
-    setHistoryParams((previous) => ({ ...previous, pageSize: nextPageSize, page: 1 }));
+    const pageSize = nextPageSize === 20 || nextPageSize === 50 || nextPageSize === 100 ? nextPageSize : 50;
+    setHistoryParams((previous) => ({ ...previous, pageSize, page: 1 }));
   };
   const changePage = (nextPage: number) => {
     if (cnyHistoryQuery.isFetching) return;
@@ -370,7 +379,7 @@ export default function WalletCnyTransactions() {
 
   // ============ 全局钱包主题（旺咔为粉米白，其他保持黑金） ============
   return (
-    <div className="min-h-screen" style={{ background: theme.bg }}>
+    <div className="min-h-screen" data-amway-wallet-page={isAmway ? "true" : undefined} style={{ background: theme.bg }}>
       <div
         className="sticky top-0 z-20 flex items-center justify-between px-4 py-3"
         style={{ background: theme.headerBg, borderBottom: `1px solid ${theme.border}`, backdropFilter: "blur(10px)" }}
@@ -383,7 +392,10 @@ export default function WalletCnyTransactions() {
           <ArrowLeft className="w-5 h-5" style={{ color: theme.accentLight }} />
         </button>
         <div className="min-w-0 flex-1 text-center">
-          <p className="text-base font-semibold tracking-wide" style={{ color: theme.accentLight }}>资金明细</p>
+          <p className="flex items-center justify-center gap-1.5 text-base font-semibold tracking-wide" style={{ color: theme.accentLight }}>
+            {isAmway ? <img src="https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-amway/amway-official-logo.png" alt="链上安利" className="h-4 w-4 rounded-full" /> : null}
+            资金明细
+          </p>
           <p className="mt-0.5 text-[10px]" style={{ color: theme.textMuted }}>人民币账户 · 资金明细</p>
         </div>
         <button

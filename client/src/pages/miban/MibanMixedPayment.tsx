@@ -464,7 +464,7 @@ export function MibanWalletAvailableSummary({ payment, disabled = false, accent 
     return <div data-payment-summary data-payment-compact aria-busy={payment.refreshing} className="min-w-0 space-y-1 text-[11px]">
       <div data-payment-wallet-total data-balance-quoted-at={payment.quotedAt ?? ""} aria-live="polite" className="flex min-w-0 items-center justify-between gap-3 py-0.5">
         <span className="shrink-0 text-[11px] text-gray-500">钱包余额</span>
-        <span data-payment-wallet-total-usdt className="min-w-0 break-all text-[14px] font-bold leading-5 tabular-nums" style={{ color: accent }}>{hasBalance ? displayUsdt(payment.availableValueUsdt) : "--"} <span className="text-[10px] font-medium">u</span></span>
+        <span data-payment-wallet-total-usdt className="min-w-0 break-all text-[14px] font-bold leading-5 tabular-nums" style={{ color: accent }}>{hasBalance ? displayUsdt(payment.availableValueUsdt) : "--"} <span className="text-[10px] font-medium">U</span></span>
       </div>
       <div className="flex min-w-0 items-center justify-between gap-3 py-0.5">
         <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-gray-500">
