@@ -8,9 +8,8 @@ import { AnalyticsLoading, AnalyticsPanel, AnalyticsScopeNote, AnalyticsEmpty } 
 import { AnalyticsKpis, AnalyticsCashFlow, AnalyticsLedgerStrip } from './AnalyticsKpis';
 import { AnalyticsTrend } from './AnalyticsTrend';
 import { AnalyticsCategories, AnalyticsMembers } from './AnalyticsStructure';
-import { AnalyticsConfigButton } from './AnalyticsConfigDialog';
-type Props = { ledgerId: number; ledgerName?: string; modules: LedgerAnalyticsModules; canManage: boolean; onConfigure: () => void };
-export function BusinessAnalyticsOverview({ ledgerId, modules: configuredModules, canManage, onConfigure }: Props) {
+type Props = { ledgerId: number; ledgerName?: string; modules: LedgerAnalyticsModules };
+export function BusinessAnalyticsOverview({ ledgerId, modules: configuredModules }: Props) {
   const modules = normalizeAnalyticsModules(configuredModules);
   const today = beijingToday();
   const [value, setValue] = useState<AnalyticsPeriodValue>(() => {
@@ -29,7 +28,7 @@ export function BusinessAnalyticsOverview({ ledgerId, modules: configuredModules
   return (
     <div className="space-y-4 p-4 pb-8" aria-label="经营数据分析">
       <AnalyticsPeriodBar value={value} onChange={changePeriod} today={today} label={range.label} invalid={invalid} />
-      <div className="flex items-center justify-between gap-2 text-xs text-text-gray"><span className="shrink-0">数据总览 · 本账本真实数据</span><div className="flex shrink-0 items-center"><button disabled={query.isFetching} onClick={() => { void query.refetch(); }} aria-label="刷新经营分析" className="flex items-center gap-1 rounded-lg p-2 text-text-gray disabled:opacity-40"><RefreshCw className={`h-3.5 w-3.5 ${query.isFetching ? 'animate-spin' : ''}`} /><span className="text-[11px]">刷新</span></button>{canManage && <AnalyticsConfigButton onOpen={onConfigure} />}</div></div>
+      <div className="flex items-center justify-between gap-2 text-xs text-text-gray"><span className="shrink-0">数据总览 · 本账本真实数据</span><button disabled={query.isFetching} onClick={() => { void query.refetch(); }} aria-label="刷新经营分析" className="flex shrink-0 items-center gap-1 rounded-lg p-2 text-text-gray disabled:opacity-40"><RefreshCw className={`h-3.5 w-3.5 ${query.isFetching ? 'animate-spin' : ''}`} /><span className="text-[11px]">刷新</span></button></div>
       {query.isLoading ? <AnalyticsLoading /> : query.error ? <QueryError message={query.error.message} retry={() => void query.refetch()} /> : !data ? <AnalyticsEmpty title="暂无可分析的数据" /> : !books.length ? <AnalyticsEmpty title="暂无账本分析数据" detail="未找到有查看权限的账本。" /> : (
         <>
           <AnalyticsLedgerStrip books={books} />
