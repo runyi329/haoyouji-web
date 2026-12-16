@@ -97,12 +97,11 @@ export default function LedgerReport() {
     <div className="min-h-screen flex flex-col">
       {/* 顶部导航区 - 红色背景 */}
       {analyticsEnabled ? <div className="bg-brand-red text-white">
-        <div className="flex items-center gap-2 px-4 pb-2 pt-3">
+        <div className="flex items-center gap-2 px-4 pb-3 pt-3">
           <button onClick={() => setLocation(`/ledger/${ledgerId}`)} className="flex h-7 w-7 shrink-0 items-center justify-center" aria-label="返回账本"><ChevronLeft className="h-6 w-6" /></button>
           <div className="min-w-0 flex-1"><span className="block truncate text-center text-sm font-medium leading-tight" title={ledgerData?.name || "账本"}>{ledgerData?.name || "账本"}</span></div>
           {ledgerData?.type === 'business' && analyticsPreferences.data?.canManage ? <button onClick={() => setConfigOpen(true)} className="flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg bg-white/15 px-2 text-xs text-white" aria-label="数据配置"><Settings2 className="h-3.5 w-3.5" />数据配置</button> : <span className="h-7 w-7 shrink-0" aria-hidden="true" />}
         </div>
-        <div className="px-4 pb-3"><ReportTabs activeTab={activeTab} analyticsEnabled={analyticsEnabled} rewardEnabled={Boolean(rewardStats?.enabled)} onChange={setActiveTab} /></div>
       </div> : <div className="bg-brand-red text-white">
         {/* 顶部导航栏：返回 + 账本名称 + Tab切换 */}
         <div className="flex items-center px-4 py-3 gap-3">
@@ -165,6 +164,8 @@ export default function LedgerReport() {
         {ledgerData?.type === 'business' && analyticsPreferences.data?.canManage && <div className="flex justify-end border-t border-white/10 px-3 py-1"><div className="rounded-lg bg-black/10"><AnalyticsConfigButton onOpen={() => setConfigOpen(true)} /></div></div>}
       </div>}
 
+      {analyticsEnabled && <div className="border-b border-border-gray bg-bg-white px-4 py-2.5"><ReportTabs activeTab={activeTab} analyticsEnabled={analyticsEnabled} rewardEnabled={Boolean(rewardStats?.enabled)} onChange={setActiveTab} separate /></div>}
+
       {/* 内容区域 */}
       <div className="flex-1 bg-gray-50 overflow-auto">
         {activeTab === "list" && (
@@ -198,17 +199,15 @@ function LedgerReportLoading() {
     <div className="flex min-h-screen flex-col" role="status" aria-busy="true" aria-label="正在加载账本数据">
       <span className="sr-only">正在加载账本数据</span>
       <div className="bg-brand-red text-white" aria-hidden="true">
-        <div className="flex items-center gap-2 px-4 pb-2 pt-3">
+        <div className="flex items-center gap-2 px-4 pb-3 pt-3">
           <div className="h-7 w-7 shrink-0 rounded-md bg-white/15" />
           <div className="flex min-w-0 flex-1 justify-center">
             <div className="h-4 w-32 animate-pulse rounded bg-white/20" />
           </div>
           <div className="h-7 w-16 shrink-0 animate-pulse rounded-lg bg-white/15" />
         </div>
-        <div className="grid grid-cols-4 gap-1 px-4 pb-3">
-          {[0, 1, 2, 3].map(index => <div key={index} className="h-8 rounded-md bg-white/10" />)}
-        </div>
       </div>
+      <div className="border-b border-border-gray bg-bg-white px-4 py-2.5" aria-hidden="true"><div className="grid grid-cols-4 gap-1">{['分析', '日历', '年度', '奖励'].map(label => <div key={label} className="h-8 rounded-md bg-muted" />)}</div></div>
       <main className="flex-1 space-y-4 bg-background p-4" aria-hidden="true">
         <div className="h-40 animate-pulse rounded-xl bg-muted" />
         <div className="h-28 animate-pulse rounded-xl bg-muted" />
@@ -218,16 +217,18 @@ function LedgerReportLoading() {
   );
 }
 
-function ReportTabs({ activeTab, analyticsEnabled, rewardEnabled, onChange }: { activeTab: TabType; analyticsEnabled: boolean; rewardEnabled: boolean; onChange: (tab: TabType) => void }) {
+function ReportTabs({ activeTab, analyticsEnabled, rewardEnabled, onChange, separate = false }: { activeTab: TabType; analyticsEnabled: boolean; rewardEnabled: boolean; onChange: (tab: TabType) => void; separate?: boolean }) {
   const tabs: { key: TabType; label: string; show: boolean; icon?: typeof Award }[] = [
     { key: 'chart', label: analyticsEnabled ? '分析' : '图表', show: true },
     { key: 'calendar', label: '日历', show: true },
     { key: 'list', label: analyticsEnabled ? '年度' : '列表', show: true },
     { key: 'reward', label: '奖励', show: rewardEnabled, icon: Award },
   ];
-  return <div className="flex w-full items-center rounded-lg bg-white/15 p-0.5" role="tablist" aria-label="账本数据页面">{tabs.filter(tab => tab.show).map(tab => {
+  return <div className={`flex w-full items-center rounded-lg p-0.5 ${separate ? 'bg-transparent' : 'bg-white/15'}`} role="tablist" aria-label="账本数据页面">{tabs.filter(tab => tab.show).map(tab => {
     const Icon = tab.icon;
-    return <button key={tab.key} role="tab" aria-selected={activeTab === tab.key} onClick={() => onChange(tab.key)} className={`flex min-h-8 flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 text-sm ${activeTab === tab.key ? 'bg-white font-medium text-status-link' : 'text-white'}`}>{Icon && <Icon className="h-3.5 w-3.5" />}{tab.label}</button>;
+    const selectedClass = separate ? 'bg-brand-red-light font-medium text-brand-red' : 'bg-white font-medium text-status-link';
+    const idleClass = separate ? 'text-text-gray hover:bg-muted' : 'text-white';
+    return <button key={tab.key} role="tab" aria-selected={activeTab === tab.key} onClick={() => onChange(tab.key)} className={`flex min-h-8 flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 text-sm ${activeTab === tab.key ? selectedClass : idleClass}`}>{Icon && <Icon className="h-3.5 w-3.5" />}{tab.label}</button>;
   })}</div>;
 }
 
