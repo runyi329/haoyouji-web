@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import { useLocation, useRoute } from "wouter";
 import {
   ArrowLeft,
@@ -12,21 +13,23 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { toast } from "sonner";
-import { VENUE_105 } from "@/data/venue105";
+import { getVenueAddress, type VenueAddressData } from "@/data/venueAddress";
 
 const AMAP_TILE_URL =
   "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}";
 
-const PIN_HTML = `
+function pinHtml(venue: VenueAddressData) {
+  return `
   <div class="venue105-pin">
     <span class="venue105-pin__pulse"></span>
     <svg class="venue105-pin__svg" viewBox="0 0 40 52" aria-hidden="true">
-      <path d="M20 1.5C9.8 1.5 1.5 9.7 1.5 19.8c0 13.1 18.5 30.7 18.5 30.7s18.5-17.6 18.5-30.7C38.5 9.7 30.2 1.5 20 1.5Z" fill="#B71C1C" stroke="#FFFDF8" stroke-width="3"/>
+      <path d="M20 1.5C9.8 1.5 1.5 9.7 1.5 19.8c0 13.1 18.5 30.7 18.5 30.7s18.5-17.6 18.5-30.7C38.5 9.7 30.2 1.5 20 1.5Z" fill="${venue.theme.accent}" stroke="#FFFDF8" stroke-width="3"/>
       <circle cx="20" cy="19.8" r="6.4" fill="#FFFDF8"/>
-      <circle cx="20" cy="19.8" r="2.6" fill="#B98952"/>
+      <circle cx="20" cy="19.8" r="2.6" fill="${venue.theme.pinDot}"/>
     </svg>
   </div>
 `;
+}
 
 function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -43,7 +46,7 @@ function copyText(text: string) {
   return Promise.resolve();
 }
 
-function MapCanvas() {
+function MapCanvas({ venue }: { venue: VenueAddressData }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
 
@@ -51,8 +54,8 @@ function MapCanvas() {
     if (!containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
-      center: [VENUE_105.latitude, VENUE_105.longitude],
-      zoom: VENUE_105.mapZoom,
+      center: [venue.latitude, venue.longitude],
+      zoom: venue.mapZoom,
       minZoom: 14,
       maxZoom: 19,
       zoomControl: true,
@@ -72,22 +75,22 @@ function MapCanvas() {
 
     const icon = L.divIcon({
       className: "venue105-pin-host",
-      html: PIN_HTML,
+      html: pinHtml(venue),
       iconSize: [44, 56],
       iconAnchor: [22, 52],
       popupAnchor: [0, -48],
     });
 
-    L.marker([VENUE_105.latitude, VENUE_105.longitude], {
+    L.marker([venue.latitude, venue.longitude], {
       icon,
-      title: VENUE_105.name,
+      title: venue.name,
       riseOnHover: true,
     })
       .addTo(map)
       .bindPopup(
         `<div style="min-width: 156px; font-family: inherit; line-height: 1.55;">
-          <strong style="display:block; color:#2E1B10; font-size:13px;">${VENUE_105.name}</strong>
-          <span style="display:block; margin-top:2px; color:#8B6B4F; font-size:10px;">${VENUE_105.address}</span>
+          <strong style="display:block; color:#2E1B10; font-size:13px;">${venue.name}</strong>
+          <span style="display:block; margin-top:2px; color:#8B6B4F; font-size:10px;">${venue.address}</span>
         </div>`,
         { closeButton: false, offset: [0, -2] }
       );
@@ -100,43 +103,50 @@ function MapCanvas() {
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [venue]);
 
-  return <div ref={containerRef} className="venue105-map h-[330px] w-full" aria-label="祥盈羊肉炉地图定位" />;
+  return (
+    <div
+      ref={containerRef}
+      className="venue105-map h-[330px] w-full"
+      aria-label={`${venue.name}地图定位`}
+    />
+  );
 }
 
 export default function LedgerAddress() {
   const [, params] = useRoute("/ledger/:id/address");
   const [, setLocation] = useLocation();
   const ledgerId = params?.id ? Number(params.id) : 0;
-  const isVenue105 = ledgerId === VENUE_105.ledgerId;
+  const venue = getVenueAddress(ledgerId);
 
   useEffect(() => {
-    if (!isVenue105) return;
+    if (!venue) return;
     const previousTitle = document.title;
-    document.title = `门店地址 · ${VENUE_105.name}`;
+    document.title = `门店地址 · ${venue.name}`;
     return () => {
       document.title = previousTitle;
     };
-  }, [isVenue105]);
+  }, [venue]);
 
   const handleCopy = async () => {
+    if (!venue) return;
     try {
-      await copyText(VENUE_105.address);
+      await copyText(venue.address);
       toast.success("门店地址已复制");
     } catch {
       toast.error("复制失败，请长按地址手动复制");
     }
   };
 
-  if (!isVenue105) {
+  if (!venue) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F1E8] px-6 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#FFEBEE] text-[#B71C1C]">
           <MapPin className="h-7 w-7" strokeWidth={1.5} />
         </div>
         <h1 className="mt-4 text-lg font-bold text-[#2E1B10]">该账本暂无门店地址</h1>
-        <p className="mt-1 text-xs leading-6 text-[#8B6B4F]">门店地址页目前仅对 105 号羊肉炉账本开放。</p>
+        <p className="mt-1 text-xs leading-6 text-[#8B6B4F]">门店地址页目前仅对已配置门店资料的账本开放。</p>
         <button
           type="button"
           onClick={() => setLocation(`/ledger/${ledgerId || ""}`)}
@@ -148,8 +158,18 @@ export default function LedgerAddress() {
     );
   }
 
+  const themeVars = {
+    "--v-accent": venue.theme.accent,
+    "--v-accent-soft": venue.theme.accentSoft,
+    "--v-bg": venue.theme.bg,
+    "--v-pin-pulse": venue.theme.pinPulse,
+  } as CSSProperties;
+
   return (
-    <div className="min-h-screen bg-[#F6F1E8] pb-[calc(24px+env(safe-area-inset-bottom))]">
+    <div
+      className="min-h-screen bg-[var(--v-bg)] pb-[calc(24px+env(safe-area-inset-bottom))]"
+      style={themeVars}
+    >
       <header
         className="sticky top-0 z-30 border-b border-[#EADFCF] bg-[#FFFDF8]/95 backdrop-blur-md"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
@@ -166,14 +186,14 @@ export default function LedgerAddress() {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-[17px] font-bold text-[#2E1B10]">门店地址</h1>
-              <span className="flex-shrink-0 rounded-full bg-[#FFEBEE] px-2 py-0.5 text-[9px] font-semibold text-[#B71C1C]">
-                105
+              <span className="flex-shrink-0 rounded-full bg-[var(--v-accent-soft)] px-2 py-0.5 text-[9px] font-semibold text-[var(--v-accent)]">
+                {venue.ledgerId}
               </span>
             </div>
             <p className="mt-0.5 truncate text-[10px] text-[#9B8064]">到店导航 · 一键打开高德地图</p>
           </div>
           <a
-            href={VENUE_105.amapMarkerUrl}
+            href={venue.amapMarkerUrl}
             target="_blank"
             rel="noreferrer"
             className="flex flex-shrink-0 items-center gap-1 rounded-full border border-[#E4CFB1] bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#8A5A2B] active:scale-95"
@@ -186,25 +206,36 @@ export default function LedgerAddress() {
 
       <main className="mx-auto max-w-[620px] px-3 pt-3">
         <section className="overflow-hidden rounded-[26px] border border-[#EADFCF] bg-white shadow-[0_8px_28px_rgba(105,66,32,0.08)]">
-          <div className="relative aspect-[16/9] overflow-hidden bg-[#2E1B10]">
+          <div
+            className="relative overflow-hidden bg-[#2E1B10]"
+            style={{ aspectRatio: venue.theme.coverAspect ?? "16 / 9" }}
+          >
             <img
-              src={VENUE_105.coverImage}
-              alt={`${VENUE_105.name}门店环境`}
+              src={venue.coverImage}
+              alt={`${venue.name}门店环境`}
               className="h-full w-full object-cover object-center"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#1F0F08]/90 via-[#1F0F08]/10 to-black/5" />
+            <div
+              className="absolute inset-0"
+              style={{
+                background: `linear-gradient(to top, ${venue.theme.coverGradient}, ${venue.theme.coverGradientMid}, rgba(0,0,0,0.05))`,
+              }}
+            />
             <span className="absolute left-3 top-3 rounded-full border border-white/25 bg-black/30 px-2.5 py-1 text-[9px] font-medium tracking-[0.14em] text-white backdrop-blur-sm">
               门店外观
             </span>
             <div className="absolute inset-x-0 bottom-0 px-4 pb-4 pt-10 text-white">
-              <p className="text-[9px] font-medium tracking-[0.24em] text-[#F0D7A6]">VENUE · 105</p>
+              <p className="text-[9px] font-medium tracking-[0.24em] text-[#F0D7A6]">VENUE · {venue.ledgerId}</p>
               <div className="mt-1 flex items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="truncate text-[24px] font-bold leading-tight tracking-wide">{VENUE_105.name}</h2>
-                  <p className="mt-1 text-[11px] text-white/80">{VENUE_105.subtitle}</p>
+                  <h2 className="truncate text-[24px] font-bold leading-tight tracking-wide">{venue.name}</h2>
+                  <p className="mt-1 text-[11px] text-white/80">{venue.subtitle}</p>
                 </div>
-                <span className="flex-shrink-0 rounded-full border border-[#E8C98E]/50 bg-[#B71C1C]/75 px-2.5 py-1 text-[9px] font-semibold text-[#FFF3D8] backdrop-blur-sm">
-                  炭火现炖
+                <span
+                  className="flex-shrink-0 rounded-full border border-[#E8C98E]/50 px-2.5 py-1 text-[9px] font-semibold backdrop-blur-sm"
+                  style={{ backgroundColor: venue.theme.badgeBg, color: venue.theme.badgeFg }}
+                >
+                  {venue.badge}
                 </span>
               </div>
             </div>
@@ -212,22 +243,22 @@ export default function LedgerAddress() {
 
           <div className="px-4 pb-4 pt-3.5">
             <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#FFEBEE] text-[#B71C1C]">
+              <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[var(--v-accent-soft)] text-[var(--v-accent)]">
                 <MapPin className="h-4 w-4" strokeWidth={1.9} />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[9px] font-semibold tracking-[0.18em] text-[#B98952]">ADDRESS</p>
-                <p className="mt-0.5 text-[15px] font-semibold leading-6 text-[#2E1B10]">{VENUE_105.address}</p>
-                <p className="mt-0.5 text-[10px] text-[#9B8064]">导航搜索“祥盈羊肉炉”或“石镜街128号”</p>
+                <p className="mt-0.5 text-[15px] font-semibold leading-6 text-[#2E1B10]">{venue.address}</p>
+                <p className="mt-0.5 text-[10px] text-[#9B8064]">{venue.navHint}</p>
               </div>
             </div>
 
             <div className="mt-3 grid grid-cols-2 gap-2">
               <a
-                href={VENUE_105.amapNavigationUrl}
+                href={venue.amapNavigationUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#B71C1C] px-3 py-2.5 text-[12px] font-semibold text-white shadow-sm active:scale-[0.98]"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-[var(--v-accent)] px-3 py-2.5 text-[12px] font-semibold text-white shadow-sm active:scale-[0.98]"
               >
                 <Navigation className="h-4 w-4" strokeWidth={2} />
                 高德导航
@@ -248,13 +279,13 @@ export default function LedgerAddress() {
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#B71C1C]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--v-accent)]" />
                 <h3 className="text-[13px] font-bold text-[#2E1B10]">地图定位</h3>
               </div>
               <p className="mt-0.5 text-[10px] text-[#9B8064]">可拖动、缩放地图查看门店周边</p>
             </div>
             <a
-              href={VENUE_105.amapMarkerUrl}
+              href={venue.amapMarkerUrl}
               target="_blank"
               rel="noreferrer"
               className="flex flex-shrink-0 items-center gap-1 text-[10px] font-semibold text-[#B98952]"
@@ -264,44 +295,46 @@ export default function LedgerAddress() {
             </a>
           </div>
           <div className="relative border-t border-[#F1E7D9]">
-            <MapCanvas />
+            <MapCanvas venue={venue} />
             <span className="pointer-events-none absolute bottom-2 left-2 z-[500] rounded-md border border-[#EADFCF] bg-[#FFFDF8]/90 px-2 py-1 text-[9px] font-medium text-[#8B6B4F] shadow-sm backdrop-blur-sm">
               高德地图 · 门店定位
             </span>
           </div>
         </section>
 
-        <section className="mt-3 overflow-hidden rounded-[26px] border border-[#EADFCF] bg-white shadow-[0_8px_28px_rgba(105,66,32,0.07)]">
-          <a
-            href={`tel:${VENUE_105.phone}`}
-            className="flex items-center gap-3 px-4 py-3.5 active:bg-[#FFF9F0]"
-          >
-            <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-[#FFF3E0] text-[#B98952]">
-              <Phone className="h-[18px] w-[18px]" strokeWidth={1.8} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[9px] font-semibold tracking-[0.16em] text-[#B98952]">订餐热线</p>
-              <p className="mt-0.5 text-[15px] font-bold tabular-nums tracking-wide text-[#2E1B10]">
-                {VENUE_105.phoneDisplay}
-              </p>
-            </div>
-            <span className="flex flex-shrink-0 items-center gap-1 rounded-full bg-[#FFEBEE] px-2.5 py-1 text-[10px] font-semibold text-[#B71C1C]">
-              拨打电话
-              <ChevronRight className="h-3 w-3" />
-            </span>
-          </a>
-        </section>
+        {venue.phone && venue.phoneDisplay && (
+          <section className="mt-3 overflow-hidden rounded-[26px] border border-[#EADFCF] bg-white shadow-[0_8px_28px_rgba(105,66,32,0.07)]">
+            <a
+              href={`tel:${venue.phone}`}
+              className="flex items-center gap-3 px-4 py-3.5 active:bg-[#FFF9F0]"
+            >
+              <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-[#FFF3E0] text-[#B98952]">
+                <Phone className="h-[18px] w-[18px]" strokeWidth={1.8} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[9px] font-semibold tracking-[0.16em] text-[#B98952]">{venue.phoneLabel ?? "联系电话"}</p>
+                <p className="mt-0.5 text-[15px] font-bold tabular-nums tracking-wide text-[#2E1B10]">
+                  {venue.phoneDisplay}
+                </p>
+              </div>
+              <span className="flex flex-shrink-0 items-center gap-1 rounded-full bg-[var(--v-accent-soft)] px-2.5 py-1 text-[10px] font-semibold text-[var(--v-accent)]">
+                拨打电话
+                <ChevronRight className="h-3 w-3" />
+              </span>
+            </a>
+          </section>
+        )}
 
         <p className="mt-4 text-center text-[9px] leading-5 text-[#B29B82]">
-          105 号账本专属门店页
+          {venue.ledgerId} 号账本专属门店页
           <span className="mx-1.5 text-[#D9C7AE]">·</span>
-          到店前建议先电话确认营业时间
+          {venue.footerNote}
         </p>
       </main>
 
       <style>{`
         .venue105-map {
-          background: #F6F1E8;
+          background: var(--v-bg, #F6F1E8);
           font-family: inherit;
         }
         .venue105-map .leaflet-control-zoom {
@@ -361,7 +394,7 @@ export default function LedgerAddress() {
           height: 10px;
           transform: translateX(-50%);
           border-radius: 999px;
-          background: rgba(183, 28, 28, 0.24);
+          background: var(--v-pin-pulse, rgba(183, 28, 28, 0.24));
           animation: venue105Pulse 2.4s ease-out infinite;
         }
         @keyframes venue105Pulse {

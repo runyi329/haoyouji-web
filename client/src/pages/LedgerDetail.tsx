@@ -18,7 +18,7 @@ import aiTagAnimData from "@/assets/aitag-blue.json";
 import EthLeverageProduct from "@/components/EthLeverageProduct";
 import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
 import { VenueLedgerHeader, type VenueStatsPeriod } from "@/components/LedgerCover";
-import { VENUE_105 } from "@/data/venue105";
+import { getVenueAddress } from "@/data/venueAddress";
 import { getVenueLedger, isVenueLedger } from "@/data/venueLedgers";
 
 // 智能钱包动图（与首页保持一致）
@@ -2640,6 +2640,7 @@ export default function LedgerDetail() {
   const isCustomAJ = (ledgerData as any)?.type === 'custom_aj';
   const isVenue105 = isVenueLedger(ledgerId);
   const venueConfig = getVenueLedger(ledgerId);
+  const venueAddress = getVenueAddress(ledgerId);
   // AJ账本：查询当前用户（或视角用户）有权限的企业列表，用于判断是否允许进入报销申请单
   const { data: ajAccessibleCompanies } = trpc.ledger.ajGetMyCompanies.useQuery(
     { ledgerId: Number(ledgerId) },
@@ -4395,8 +4396,8 @@ export default function LedgerDetail() {
             subtitle={venueConfig?.subtitle}
             coverImage={venueConfig?.headerImage}
             coverPosition={venueConfig?.headerPosition}
-            address={Number(ledgerId) === 105 ? VENUE_105.headerAddress : undefined}
-            onAddress={Number(ledgerId) === 105 ? () => setLocation(`/ledger/${ledgerId}/address`) : undefined}
+            address={venueAddress?.headerAddress}
+            onAddress={venueAddress ? () => setLocation(`/ledger/${ledgerId}/address`) : undefined}
           />
         ) : (
           <>
