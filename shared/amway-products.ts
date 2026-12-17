@@ -189,6 +189,59 @@ import { amwayProduct41150 } from "./amway-batch14/41150";
 import { amwayProduct41420 } from "./amway-batch14/41420";
 import { amwayProduct87283 } from "./amway-batch14/87283";
 import { amwayProduct98453 } from "./amway-batch14/98453";
+import { amwayProduct40902 } from "./amway-batch15/40902";
+import { amwayProduct40517 } from "./amway-batch15/40517";
+import { amwayProduct40976 } from "./amway-batch15/40976";
+import { amwayProduct40814 } from "./amway-batch15/40814";
+import { amwayProduct30537 } from "./amway-batch15/30537";
+import { amwayProduct41377 } from "./amway-batch15/41377";
+import { amwayProduct42172 } from "./amway-batch15/42172";
+import { amwayProduct42185 } from "./amway-batch15/42185";
+import { amwayProduct40694 } from "./amway-batch15/40694";
+import { amwayProduct41060 } from "./amway-batch15/41060";
+import { amwayProduct41097 } from "./amway-batch15/41097";
+import { amwayProduct41462 } from "./amway-batch15/41462";
+import { amwayProduct41761 } from "./amway-batch15/41761";
+import { amwayProduct42395 } from "./amway-batch15/42395";
+import { amwayProduct29293 } from "./amway-batch15/29293";
+import { amwayProduct41392 } from "./amway-batch15/41392";
+import { amwayProduct41522 } from "./amway-batch15/41522";
+import { amwayProduct42260 } from "./amway-batch15/42260";
+import { amwayProduct42263 } from "./amway-batch15/42263";
+import { amwayProduct42398 } from "./amway-batch15/42398";
+import { amwayProduct98673 } from "./amway-batch15/98673";
+import { amwayProduct41365 } from "./amway-batch16/41365";
+import { amwayProduct41063 } from "./amway-batch16/41063";
+import { amwayProduct41898 } from "./amway-batch16/41898";
+import { amwayProduct42118 } from "./amway-batch16/42118";
+import { amwayProduct41103 } from "./amway-batch16/41103";
+import { amwayProduct42096 } from "./amway-batch16/42096";
+import { amwayProduct77573 } from "./amway-batch16/77573";
+import { amwayProduct40988 } from "./amway-batch16/40988";
+import { amwayProduct42008 } from "./amway-batch16/42008";
+import { amwayProduct42194 } from "./amway-batch16/42194";
+import { amwayProduct78086 } from "./amway-batch16/78086";
+import { amwayProduct41600 } from "./amway-batch17/41600";
+import { amwayProduct42093 } from "./amway-batch17/42093";
+import { amwayProduct74243 } from "./amway-batch17/74243";
+import { amwayProduct20510 } from "./amway-batch17/20510";
+import { amwayProduct24837 } from "./amway-batch17/24837";
+import { amwayProduct40698 } from "./amway-batch17/40698";
+import { amwayProduct40989 } from "./amway-batch17/40989";
+import { amwayProduct40990 } from "./amway-batch17/40990";
+import { amwayProduct41899 } from "./amway-batch17/41899";
+import { amwayProduct42010 } from "./amway-batch17/42010";
+import { amwayProduct42094 } from "./amway-batch17/42094";
+import { amwayProduct42095 } from "./amway-batch17/42095";
+import { amwayProduct42097 } from "./amway-batch17/42097";
+import { amwayProduct20502 } from "./amway-batch17/20502";
+import { amwayProduct40991 } from "./amway-batch17/40991";
+import { amwayProduct41424 } from "./amway-batch17/41424";
+import { amwayProduct41601 } from "./amway-batch17/41601";
+import { amwayProduct42009 } from "./amway-batch17/42009";
+import { amwayProduct42021 } from "./amway-batch17/42021";
+import { amwayProduct42256 } from "./amway-batch17/42256";
+import { amwayProduct42378 } from "./amway-batch17/42378";
 
 export {
   amwayProduct40370,
@@ -382,6 +435,59 @@ export {
   amwayProduct41420,
   amwayProduct87283,
   amwayProduct98453,
+  amwayProduct40902,
+  amwayProduct40517,
+  amwayProduct40976,
+  amwayProduct40814,
+  amwayProduct30537,
+  amwayProduct41377,
+  amwayProduct42172,
+  amwayProduct42185,
+  amwayProduct40694,
+  amwayProduct41060,
+  amwayProduct41097,
+  amwayProduct41462,
+  amwayProduct41761,
+  amwayProduct42395,
+  amwayProduct29293,
+  amwayProduct41392,
+  amwayProduct41522,
+  amwayProduct42260,
+  amwayProduct42263,
+  amwayProduct42398,
+  amwayProduct98673,
+  amwayProduct41365,
+  amwayProduct41063,
+  amwayProduct41898,
+  amwayProduct42118,
+  amwayProduct41103,
+  amwayProduct42096,
+  amwayProduct77573,
+  amwayProduct40988,
+  amwayProduct42008,
+  amwayProduct42194,
+  amwayProduct78086,
+  amwayProduct41600,
+  amwayProduct42093,
+  amwayProduct74243,
+  amwayProduct20510,
+  amwayProduct24837,
+  amwayProduct40698,
+  amwayProduct40989,
+  amwayProduct40990,
+  amwayProduct41899,
+  amwayProduct42010,
+  amwayProduct42094,
+  amwayProduct42095,
+  amwayProduct42097,
+  amwayProduct20502,
+  amwayProduct40991,
+  amwayProduct41424,
+  amwayProduct41601,
+  amwayProduct42009,
+  amwayProduct42021,
+  amwayProduct42256,
+  amwayProduct42378,
 };
 
 export type AmwayProductHighlightIcon =
@@ -1666,6 +1772,59 @@ export const amwayProducts: AmwayProduct[] = [
   amwayProduct41420,
   amwayProduct87283,
   amwayProduct98453,
+  amwayProduct40902,
+  amwayProduct40517,
+  amwayProduct40976,
+  amwayProduct40814,
+  amwayProduct30537,
+  amwayProduct41377,
+  amwayProduct42172,
+  amwayProduct42185,
+  amwayProduct40694,
+  amwayProduct41060,
+  amwayProduct41097,
+  amwayProduct41462,
+  amwayProduct41761,
+  amwayProduct42395,
+  amwayProduct29293,
+  amwayProduct41392,
+  amwayProduct41522,
+  amwayProduct42260,
+  amwayProduct42263,
+  amwayProduct42398,
+  amwayProduct98673,
+  amwayProduct41365,
+  amwayProduct41063,
+  amwayProduct41898,
+  amwayProduct42118,
+  amwayProduct41103,
+  amwayProduct42096,
+  amwayProduct77573,
+  amwayProduct40988,
+  amwayProduct42008,
+  amwayProduct42194,
+  amwayProduct78086,
+  amwayProduct41600,
+  amwayProduct42093,
+  amwayProduct74243,
+  amwayProduct20510,
+  amwayProduct24837,
+  amwayProduct40698,
+  amwayProduct40989,
+  amwayProduct40990,
+  amwayProduct41899,
+  amwayProduct42010,
+  amwayProduct42094,
+  amwayProduct42095,
+  amwayProduct42097,
+  amwayProduct20502,
+  amwayProduct40991,
+  amwayProduct41424,
+  amwayProduct41601,
+  amwayProduct42009,
+  amwayProduct42021,
+  amwayProduct42256,
+  amwayProduct42378,
 ];
 
 export function getAmwayProductBySkuCode(skuCode: string | undefined) {
