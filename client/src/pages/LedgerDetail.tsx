@@ -19,6 +19,7 @@ import EthLeverageProduct from "@/components/EthLeverageProduct";
 import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
 import { VenueLedgerHeader, type VenueStatsPeriod } from "@/components/LedgerCover";
 import { VENUE_105 } from "@/data/venue105";
+import { getVenueLedger, isVenueLedger } from "@/data/venueLedgers";
 
 // 智能钱包动图（与首页保持一致）
 const WalletLottie = React.memo(function WalletLottie() {
@@ -2637,7 +2638,8 @@ export default function LedgerDetail() {
   const isCustomAH = (ledgerData as any)?.type === 'custom_ah';
   const isCustomAI = (ledgerData as any)?.type === 'custom_ai';
   const isCustomAJ = (ledgerData as any)?.type === 'custom_aj';
-  const isVenue105 = Number(ledgerId) === 105;
+  const isVenue105 = isVenueLedger(ledgerId);
+  const venueConfig = getVenueLedger(ledgerId);
   // AJ账本：查询当前用户（或视角用户）有权限的企业列表，用于判断是否允许进入报销申请单
   const { data: ajAccessibleCompanies } = trpc.ledger.ajGetMyCompanies.useQuery(
     { ledgerId: Number(ledgerId) },
@@ -3281,7 +3283,7 @@ export default function LedgerDetail() {
   });
   // 105 号账本专属统计周期，不与普通账本的 statsPeriod 互相影响。
   const [venueStatsPeriod, setVenueStatsPeriod] = useState<VenueStatsPeriod>(() => {
-    const saved = localStorage.getItem("venueStatsPeriod_ledger_105");
+    const saved = localStorage.getItem(`venueStatsPeriod_ledger_${ledgerId}`);
     if (
       saved === "day" ||
       saved === "week" ||
@@ -3296,7 +3298,7 @@ export default function LedgerDetail() {
   });
   const [venueCustomRange, setVenueCustomRange] = useState<{ start: string; end: string }>(() => {
     try {
-      const saved = localStorage.getItem("venueCustomRange_ledger_105");
+      const saved = localStorage.getItem(`venueCustomRange_ledger_${ledgerId}`);
       const parsed = saved ? JSON.parse(saved) : null;
       if (parsed?.start && parsed?.end) {
         return { start: String(parsed.start), end: String(parsed.end) };
@@ -3397,10 +3399,10 @@ export default function LedgerDetail() {
   }, [statsPeriod]);
   // 保存 105 号账本专属统计周期和自定义日期范围。
   useEffect(() => {
-    localStorage.setItem("venueStatsPeriod_ledger_105", venueStatsPeriod);
+    localStorage.setItem(`venueStatsPeriod_ledger_${ledgerId}`, venueStatsPeriod);
   }, [venueStatsPeriod]);
   useEffect(() => {
-    localStorage.setItem("venueCustomRange_ledger_105", JSON.stringify(venueCustomRange));
+    localStorage.setItem(`venueCustomRange_ledger_${ledgerId}`, JSON.stringify(venueCustomRange));
   }, [venueCustomRange]);
   // 保存AJ账本统计周期到 localStorage
   useEffect(() => {
@@ -4390,8 +4392,11 @@ export default function LedgerDetail() {
             onSearch={() => setLocation(`/ledger/${ledgerId}/filter`)}
             onReport={() => setLocation(`/ledger/${ledgerId}/report`)}
             onSettings={canOpenSettings ? () => setLocation(`/ledger/${ledgerId}/settings`) : undefined}
-            address={VENUE_105.headerAddress}
-            onAddress={() => setLocation(`/ledger/${ledgerId}/address`)}
+            subtitle={venueConfig?.subtitle}
+            coverImage={venueConfig?.headerImage}
+            coverPosition={venueConfig?.headerPosition}
+            address={Number(ledgerId) === 105 ? VENUE_105.headerAddress : undefined}
+            onAddress={Number(ledgerId) === 105 ? () => setLocation(`/ledger/${ledgerId}/address`) : undefined}
           />
         ) : (
           <>
@@ -5355,7 +5360,7 @@ export default function LedgerDetail() {
                 </button>
               )}
             </div>
-            <button
+            {venueConfig?.hasMenu && <button
               type="button"
               aria-label="打开饭店菜单"
               onClick={() => setLocation(`/ledger/${ledgerId}/menu`)}
@@ -5363,7 +5368,7 @@ export default function LedgerDetail() {
             >
               <UtensilsCrossed className="h-3 w-3" strokeWidth={1.9} />
               <span>菜单</span>
-            </button>
+            </button>}
           </div>
         </div>
       )}

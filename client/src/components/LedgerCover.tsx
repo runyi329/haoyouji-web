@@ -13,8 +13,8 @@ import {
   X,
 } from "lucide-react";
 import { UserAvatar } from "@/components/UserAvatar";
-import cardCover from "@/assets/ledger-cover/card-105.jpg";
-import headerCover from "@/assets/ledger-cover/header-105.jpg";
+import { getVenueLedger } from "@/data/venueLedgers";
+import fallbackHeaderCover from "@/assets/ledger-cover/header-105.jpg";
 
 type VenueLedger = {
   id: number;
@@ -79,6 +79,7 @@ export function VenueLedgerCard({
   onClick,
   onTogglePin,
 }: VenueLedgerCardProps) {
+  const venue = getVenueLedger(ledger.id);
   const days = getCalendarDaysSince(ledger.createdAt);
   const memberCount = ledger.memberCount || 0;
   const recordCount = ledger.recordCount || 0;
@@ -100,8 +101,8 @@ export function VenueLedgerCard({
       }}
     >
       <img
-        src={cardCover}
-        alt={`${ledger.name || "羊肉炉"}门头`}
+        src={venue?.cardImage}
+        alt={`${ledger.name || venue?.name || ""}门头`}
         className="absolute inset-0 h-full w-full object-cover"
         style={{ objectPosition: "center 50%" }}
       />
@@ -137,7 +138,7 @@ export function VenueLedgerCard({
               textShadow: "0 1px 6px rgba(0,0,0,0.62)",
             }}
           >
-            {ledger.name || "羊肉炉"}
+            {ledger.name || venue?.name}
           </span>
           {showNumber && (
             <span
@@ -164,7 +165,7 @@ export function VenueLedgerCard({
             textShadow: "0 1px 6px rgba(0,0,0,0.74)",
           }}
         >
-          药膳羊肉炉 · 东北烧烤
+          {venue?.subtitle}
         </div>
         <div className="flex items-center justify-between" style={{ gap: 8, marginTop: 1 }}>
           <div
@@ -287,7 +288,9 @@ export function VenueLedgerHeader({
   height = 190,
   address,
   onAddress,
-}: VenueLedgerHeaderProps) {
+  coverImage,
+  coverPosition,
+}: VenueLedgerHeaderProps & { coverImage?: string; coverPosition?: string }) {
   const [showCustomRange, setShowCustomRange] = useState(false);
   const [draftStart, setDraftStart] = useState(customStartDate);
   const [draftEnd, setDraftEnd] = useState(customEndDate);
@@ -333,9 +336,9 @@ export function VenueLedgerHeader({
       style={{
         height,
         color: "#FFFFFF",
-        backgroundImage: `url(${headerCover})`,
+        backgroundImage: `url(${coverImage || fallbackHeaderCover})`,
         backgroundSize: "cover",
-        backgroundPosition: "center 45%",
+        backgroundPosition: coverPosition || "center 45%",
         marginBottom: 16,
       }}
     >
