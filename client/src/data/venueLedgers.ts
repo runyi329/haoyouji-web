@@ -34,7 +34,7 @@ const CUSTOM_CONFIG: Record<number, VenueLedgerConfig> = {
   105: { ledgerId: 105, name: "羊肉炉", subtitle: "药膳羊肉炉 · 东北烧烤", cardImage: card105, headerImage: header105, hasMenu: true },
   108: { ledgerId: 108, name: "沐颜", subtitle: "皮肤管理 · SPA · 美肌", cardImage: card108, headerImage: header108, hasMenu: false, headerPosition: "center 0%" },
   109: { ledgerId: 109, name: "恒愿齿科", subtitle: "博雅口腔门诊部 · 24h门诊", cardImage: card109, headerImage: header109, hasMenu: false, headerPosition: "center 30%" },
-  110: { ledgerId: 110, name: "恒愿齿科", subtitle: "口腔诊所 · 种植修复", cardImage: card110, headerImage: header110, hasMenu: false },
+  110: { ledgerId: 110, name: "恒愿口腔", subtitle: "口腔诊所 · 种植修复", cardImage: card110, headerImage: header110, hasMenu: false },
 };
 
 export function getVenueLedger(id: unknown): VenueLedgerConfig | null {

@@ -1,5 +1,7 @@
 import { VENUE_105 } from "@/data/venue105";
 import { VENUE_108 } from "@/data/venue108";
+import { VENUE_109 } from "@/data/venue109";
+import { VENUE_110 } from "@/data/venue110";
 
 /**
  * 门店地址页的通用数据与配色。
@@ -47,6 +49,19 @@ export type VenueAddressData = {
   theme: VenueAddressTheme;
 };
 
+const THEME_DENTAL: VenueAddressTheme = {
+  accent: "#2F8F86",
+  accentSoft: "#E6F4F2",
+  bg: "#F4F7F5",
+  pinPulse: "rgba(47, 143, 134, 0.26)",
+  pinDot: "#D9B26A",
+  coverGradient: "rgba(10, 42, 40, 0.9)",
+  coverGradientMid: "rgba(10, 42, 40, 0.08)",
+  badgeBg: "rgba(47, 143, 134, 0.82)",
+  badgeFg: "#FFF6E6",
+  coverAspect: "780 / 380",
+};
+
 const THEME_105: VenueAddressTheme = {
   accent: "#B71C1C",
   accentSoft: "#FFEBEE",
@@ -88,6 +103,22 @@ const VENUE_ADDRESS: Record<number, VenueAddressData> = {
     navHint: "导航搜索“沐颜”或“共康路538号”",
     footerNote: "到店前建议先在高德地图查看营业信息",
     theme: THEME_108,
+  },
+  109: {
+    ...VENUE_109,
+    headerAddress: VENUE_109.headerAddress,
+    badge: "24h门诊",
+    navHint: "导航搜索“博雅口腔”或“清峪路242号”",
+    footerNote: "到店前建议先在高德地图查看营业信息",
+    theme: THEME_DENTAL,
+  },
+  110: {
+    ...VENUE_110,
+    headerAddress: VENUE_110.headerAddress,
+    badge: "种植修复",
+    navHint: "导航搜索“恒愿口腔”或“秦皇岛路56号”",
+    footerNote: "门店在三楼，到店前建议先在高德地图查看营业信息",
+    theme: THEME_DENTAL,
   },
 };
 
