@@ -10178,7 +10178,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     setOpeningEditSaveSafetyReview(null);
     setClosingSourceTrade(null);
     setEditingOriginalTrade(trade);
-    setEntryProfitShareEditTarget(null);
     setPartialOpeningAttributionDraft(null);
     setPartialOpeningAttributionScope(null);
     setPartialOpeningAttributionError(null);
@@ -10644,7 +10643,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       // 不再打开空白的“速记一笔”表单，避免管理员误以为还要再次保存。
       setClosingSourceTrade(null);
       setEditingOriginalTrade(null);
-      setEntryProfitShareEditTarget(null);
       setShowEntrySheet(false);
       if (canManage) setAdminLadderDisplayMode(entrySheetLadderDisplayModeRef.current);
       // 重新读取服务端已落库的数据，保障持续提醒等后台字段在报价单上即时同步。
@@ -10674,7 +10672,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       setPartialOpeningAttributionError(null);
       setClosingSourceTrade(null);
       setEditingOriginalTrade(null);
-      setEntryProfitShareEditTarget(null);
       setShowEntrySheet(false);
       if (canManage) setAdminLadderDisplayMode(entrySheetLadderDisplayModeRef.current);
       void t0JournalQuery.refetch();
@@ -10697,7 +10694,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       setPartialOpeningAttributionError(null);
       setClosingSourceTrade(null);
       setEditingOriginalTrade(null);
-      setEntryProfitShareEditTarget(null);
       setShowEntrySheet(false);
       if (canManage) setAdminLadderDisplayMode(entrySheetLadderDisplayModeRef.current);
       void t0JournalQuery.refetch();

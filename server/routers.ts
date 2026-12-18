@@ -13317,6 +13317,31 @@ ${klinesSummary}
         const rules = await import('./ledger52-t0-allocation-rule-store');
         return rules.setLedger52T0AllocationRules({ actorUserId: ctx.user.id, expectedVersion: input.expectedVersion, weightedOrder: input.weightedOrder, contribution: input.contribution, market: input.market });
       }),
+    // 本金加权曲线规则：AI共享收益试算读取/保存；历史订单与已确认分配不追溯。GET保持只读，缺表时返回默认规则。
+    t0GetSharedIncomePrincipalRule: protectedProcedure
+      .input(z.object({ ledgerId: z.literal(52) }))
+      .query(async ({ ctx }) => {
+        const journal = await import('./ledger52-t0-journal');
+        await journal.assertLedger52T0JournalAccess({ id: ctx.user.id, role: ctx.user.role, isViewingAs: ctx.isViewingAs });
+        if (ctx.isViewingAs) throw new TRPCError({ code: 'FORBIDDEN', message: '代入成员视角不可访问共享分配规则' });
+        return journal.getLedger52T0SharedIncomePrincipalRule({ skipTableEnsure: true });
+      }),
+    t0SetSharedIncomePrincipalRule: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(52),
+        curve: z.enum(['linear', 'balanced', 'strong']),
+        influencePercentage: z.number().int().min(0).max(100),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const journal = await import('./ledger52-t0-journal');
+        await journal.assertLedger52T0JournalAccess({ id: ctx.user.id, role: ctx.user.role, isViewingAs: ctx.isViewingAs });
+        if (ctx.isViewingAs) throw new TRPCError({ code: 'FORBIDDEN', message: '代入成员视角不可保存共享分配规则' });
+        return journal.setLedger52T0SharedIncomePrincipalRule({
+          actorUserId: ctx.user.id,
+          curve: input.curve,
+          influencePercentage: input.influencePercentage,
+        });
+      }),
     // 目标年化用户目录单独读取全量T+0参与用户，不扩大报价页近期名单或共享分配资格。
     t0GetSharedIncomeAnnualizedUsers: protectedProcedure
       .input(z.object({ ledgerId: z.literal(52) }))
