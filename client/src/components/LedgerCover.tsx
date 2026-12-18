@@ -10,11 +10,11 @@ import {
   Notebook,
   Search,
   Settings,
+  Image as ImageIcon,
   X,
 } from "lucide-react";
 import { UserAvatar } from "@/components/UserAvatar";
-import { getVenueLedger } from "@/data/venueLedgers";
-import fallbackHeaderCover from "@/assets/ledger-cover/header-105.jpg";
+import { getVenueLedger, resolveVenueCover } from "@/data/venueLedgers";
 
 type VenueLedger = {
   id: number;
@@ -23,6 +23,9 @@ type VenueLedger = {
   recordCount?: number | null;
   createdAt?: string | Date | null;
   campaign?: any;
+  venueCardUrl?: string | null;
+  venueHeaderUrl?: string | null;
+  venueSubtitle?: string | null;
 };
 
 type VenueMember = {
@@ -79,7 +82,7 @@ export function VenueLedgerCard({
   onClick,
   onTogglePin,
 }: VenueLedgerCardProps) {
-  const venue = getVenueLedger(ledger.id);
+  const { config: venue, cardImage, subtitle } = resolveVenueCover(ledger.id, ledger);
   const days = getCalendarDaysSince(ledger.createdAt);
   const memberCount = ledger.memberCount || 0;
   const recordCount = ledger.recordCount || 0;
@@ -100,12 +103,24 @@ export function VenueLedgerCard({
         if (event.key === "Enter" || event.key === " ") onClick();
       }}
     >
-      <img
-        src={venue?.cardImage}
-        alt={`${ledger.name || venue?.name || ""}门头`}
-        className="absolute inset-0 h-full w-full object-cover"
-        style={{ objectPosition: "center 50%" }}
-      />
+      {cardImage ? (
+        <img
+          src={cardImage}
+          alt={`${ledger.name || venue?.name || ""}门头`}
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{ objectPosition: "center 50%" }}
+        />
+      ) : (
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center gap-1"
+          style={{
+            background: "radial-gradient(circle at 78% 30%, rgba(231,179,106,0.30), transparent 52%), linear-gradient(135deg, #3A0D08 0%, #1A0A00 60%, #0E0500 100%)",
+          }}
+        >
+          <ImageIcon aria-hidden="true" style={{ width: 26, height: 26, color: "rgba(231,179,106,0.78)" }} strokeWidth={1.5} />
+          <span style={{ fontSize: 10, lineHeight: "14px", color: "rgba(240,212,160,0.82)", letterSpacing: "0.08em" }}>上传封面 · 门头照片</span>
+        </div>
+      )}
       <div
         className="absolute inset-0"
         style={{
@@ -165,7 +180,7 @@ export function VenueLedgerCard({
             textShadow: "0 1px 6px rgba(0,0,0,0.74)",
           }}
         >
-          {venue?.subtitle}
+          {subtitle}
         </div>
         <div className="flex items-center justify-between" style={{ gap: 8, marginTop: 1 }}>
           <div
@@ -250,6 +265,8 @@ interface VenueLedgerHeaderProps {
   height?: number;
   address?: string | null;
   onAddress?: () => void;
+  /** 相册入口（菜单融合在相册里）。 */
+  onGallery?: () => void;
 }
 
 const headerButtonStyle: CSSProperties = {
@@ -284,10 +301,11 @@ export function VenueLedgerHeader({
   onSettings,
   showStats = true,
   showActions = true,
-  subtitle = "药膳羊肉炉 · 东北烧烤",
+  subtitle = "",
   height = 190,
   address,
   onAddress,
+  onGallery,
   coverImage,
   coverPosition,
 }: VenueLedgerHeaderProps & { coverImage?: string; coverPosition?: string }) {
@@ -336,9 +354,8 @@ export function VenueLedgerHeader({
       style={{
         height,
         color: "#FFFFFF",
-        backgroundImage: `url(${coverImage || fallbackHeaderCover})`,
-        backgroundSize: "cover",
-        backgroundPosition: coverPosition || "center 45%",
+        ...(coverImage ? { backgroundImage: `url(${coverImage})`, backgroundSize: "cover", backgroundPosition: coverPosition || "center 45%" } : {}),
+        background: coverImage ? undefined : "radial-gradient(circle at 80% 18%, rgba(231,179,106,0.26), transparent 52%), linear-gradient(160deg, #4A100A 0%, #1A0A00 62%, #0D0400 100%)",
         marginBottom: 16,
       }}
     >
@@ -451,6 +468,11 @@ export function VenueLedgerHeader({
           <button type="button" aria-label="查看统计" onClick={onReport} style={headerButtonStyle}>
             <BarChart3 style={{ width: 14, height: 14 }} />
           </button>
+          {onGallery && (
+            <button type="button" aria-label="打开门店相册" onClick={onGallery} style={headerButtonStyle}>
+              <ImageIcon style={{ width: 14, height: 14 }} />
+            </button>
+          )}
           {onSettings && (
             <button type="button" aria-label="账本设置" onClick={onSettings} style={headerButtonStyle}>
               <Settings style={{ width: 14, height: 14 }} />

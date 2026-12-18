@@ -19,7 +19,7 @@ import EthLeverageProduct from "@/components/EthLeverageProduct";
 import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
 import { VenueLedgerHeader, type VenueStatsPeriod } from "@/components/LedgerCover";
 import { getVenueAddress } from "@/data/venueAddress";
-import { getVenueLedger, isVenueLedger } from "@/data/venueLedgers";
+import { getVenueLedger, isVenueLedger, resolveVenueCover } from "@/data/venueLedgers";
 
 // 智能钱包动图（与首页保持一致）
 const WalletLottie = React.memo(function WalletLottie() {
@@ -2641,6 +2641,7 @@ export default function LedgerDetail() {
   const isVenue105 = isVenueLedger(ledgerId);
   const venueConfig = getVenueLedger(ledgerId);
   const venueAddress = getVenueAddress(ledgerId);
+  const venueCover = resolveVenueCover(ledgerId, (ledgerData as any) || null);
   // AJ账本：查询当前用户（或视角用户）有权限的企业列表，用于判断是否允许进入报销申请单
   const { data: ajAccessibleCompanies } = trpc.ledger.ajGetMyCompanies.useQuery(
     { ledgerId: Number(ledgerId) },
@@ -4393,9 +4394,10 @@ export default function LedgerDetail() {
             onSearch={() => setLocation(`/ledger/${ledgerId}/filter`)}
             onReport={() => setLocation(`/ledger/${ledgerId}/report`)}
             onSettings={canOpenSettings ? () => setLocation(`/ledger/${ledgerId}/settings`) : undefined}
-            subtitle={venueConfig?.subtitle}
-            coverImage={venueConfig?.headerImage}
-            coverPosition={venueConfig?.headerPosition}
+            subtitle={venueCover.subtitle}
+            coverImage={venueCover.headerImage || undefined}
+            coverPosition={venueCover.config?.headerPosition}
+            onGallery={() => setLocation(`/ledger/${ledgerId}/gallery`)}
             address={venueAddress?.headerAddress}
             onAddress={venueAddress ? () => setLocation(`/ledger/${ledgerId}/address`) : undefined}
           />
@@ -5361,15 +5363,7 @@ export default function LedgerDetail() {
                 </button>
               )}
             </div>
-            {venueConfig?.hasMenu && <button
-              type="button"
-              aria-label="打开饭店菜单"
-              onClick={() => setLocation(`/ledger/${ledgerId}/menu`)}
-              className="flex h-8 flex-shrink-0 items-center gap-1 rounded-full border border-[#B71C1C]/20 bg-[#FCEBEA] px-2.5 text-[10px] font-semibold text-[#B71C1C] transition active:scale-[0.97]"
-            >
-              <UtensilsCrossed className="h-3 w-3" strokeWidth={1.9} />
-              <span>菜单</span>
-            </button>}
+
           </div>
         </div>
       )}

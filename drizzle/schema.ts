@@ -606,6 +606,10 @@ export const ledgers = mysqlTable("ledgers", {
 	enablePending: tinyint("enable_pending").default(0).notNull(),
 	pendingDefaultIncludeStats: tinyint("pending_default_include_stats").default(1).notNull(),
 	requireImage: tinyint("require_image").default(0).notNull(),
+	// 门店账本：卡片图、详情页头图、副标题（商家上传的封面）
+	venueCardUrl: varchar("venue_card_url", { length: 1000 }),
+	venueHeaderUrl: varchar("venue_header_url", { length: 1000 }),
+	venueSubtitle: varchar("venue_subtitle", { length: 160 }),
 	defaultPermissionView: mysqlEnum("default_permission_view", ['all','own','none']).default('own').notNull(),
 	defaultPermissionAdd: mysqlEnum("default_permission_add", ['all','own','none']).default('own').notNull(),
 	defaultPermissionEdit: mysqlEnum("default_permission_edit", ['all','own','none']).default('own').notNull(),

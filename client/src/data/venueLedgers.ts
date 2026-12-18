@@ -4,31 +4,64 @@ import card108 from "@/assets/ledger-cover/card-108.jpg";
 import header108 from "@/assets/ledger-cover/header-108.jpg";
 
 /**
- * 定制门店账本（列表卡片 + 详情页头图）配置。
- * 105 号羊肉炉、108 号沐颜；新增门店只需在这里加一项。
- * 仅影响展示样式，不改变账本内记账、成员与分类逻辑（分类由商家自己建）。
+ * 门店账本（列表卡片 + 详情页头图 + 相册）配置。
+ *
+ * - 105、108 有内置封面图；109-128 等新门店未上传封面时，显示默认的深色占位卡片，
+ *   商家上传封面（ledgers.venue_card_url / venue_header_url）后自动替换。
+ * - 所有门店账本共用同一套页面结构，菜单作为相册里的「菜单」分类。
+ * - 仅影响展示样式，不改变记账、成员与分类逻辑（分类由商家自己建）。
  */
 export type VenueLedgerConfig = {
   ledgerId: number;
   name: string;
   subtitle: string;
-  cardImage: string;
-  headerImage: string;
-  /** 是否显示「菜单」入口（饭店菜单，仅餐饮门店需要）。 */
+  cardImage: string | null;
+  headerImage: string | null;
+  /** 是否显示菜单入口（饭店菜单，仅餐饮门店需要；相册里的「菜单」分类沿用）。 */
   hasMenu: boolean;
   /** 详情页头图背景定位，默认 "center 45%"。 */
   headerPosition?: string;
 };
 
-export const VENUE_LEDGER_CONFIG: Record<number, VenueLedgerConfig> = {
+/** 门店账本编号：105、108 及 109-128。 */
+export const VENUE_LEDGER_IDS: number[] = [105, 108, ...Array.from({ length: 20 }, (_, i) => 109 + i)];
+
+const CUSTOM_CONFIG: Record<number, VenueLedgerConfig> = {
   105: { ledgerId: 105, name: "羊肉炉", subtitle: "药膳羊肉炉 · 东北烧烤", cardImage: card105, headerImage: header105, hasMenu: true },
   108: { ledgerId: 108, name: "沐颜", subtitle: "皮肤管理 · SPA · 美肌", cardImage: card108, headerImage: header108, hasMenu: false, headerPosition: "center 0%" },
 };
 
 export function getVenueLedger(id: unknown): VenueLedgerConfig | null {
   const num = Number(id);
-  return Number.isFinite(num) ? VENUE_LEDGER_CONFIG[num] ?? null : null;
+  if (!VENUE_LEDGER_IDS.includes(num)) return null;
+  return CUSTOM_CONFIG[num] ?? {
+    ledgerId: num,
+    name: "",
+    subtitle: "",
+    cardImage: null,
+    headerImage: null,
+    hasMenu: false,
+  };
 }
+
 export function isVenueLedger(id: unknown): boolean {
   return getVenueLedger(id) !== null;
+}
+
+/** 账本记录里带的门店封面（商家上传后由 ledger.list 返回）。 */
+export type VenueLedgerCoverFields = {
+  venueCardUrl?: string | null;
+  venueHeaderUrl?: string | null;
+  venueSubtitle?: string | null;
+};
+
+/** 取门店账本最终使用的封面图与副标题：上传的封面优先，其次内置配置。 */
+export function resolveVenueCover(id: unknown, ledger?: VenueLedgerCoverFields | null) {
+  const config = getVenueLedger(id);
+  return {
+    config,
+    cardImage: ledger?.venueCardUrl || config?.cardImage || null,
+    headerImage: ledger?.venueHeaderUrl || config?.headerImage || null,
+    subtitle: (ledger?.venueSubtitle && ledger.venueSubtitle.trim()) || config?.subtitle || "",
+  };
 }
