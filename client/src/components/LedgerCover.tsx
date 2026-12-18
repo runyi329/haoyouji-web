@@ -41,6 +41,15 @@ interface VenueLedgerCardProps {
   showNumber: boolean;
   onClick: () => void;
   onTogglePin: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** 下拉展开的六个操作（搜索、共享、报表、导出、设置、封存） */
+  expanded?: boolean;
+  onToggleExpand?: () => void;
+  onSearch?: () => void;
+  onShare?: () => void;
+  onReport?: () => void;
+  onExport?: () => void;
+  onSettings?: () => void;
+  onArchive?: () => void;
 }
 
 const CARD_NAME_FONT = '"Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif';
@@ -81,7 +90,23 @@ export function VenueLedgerCard({
   showNumber,
   onClick,
   onTogglePin,
+  expanded = false,
+  onToggleExpand,
+  onSearch,
+  onShare,
+  onReport,
+  onExport,
+  onSettings,
+  onArchive,
 }: VenueLedgerCardProps) {
+  const actions = [
+    { label: "搜索", run: onSearch },
+    { label: "共享", run: onShare },
+    { label: "报表", run: onReport },
+    { label: "导出", run: onExport },
+    { label: "设置", run: onSettings },
+    { label: "封存", run: onArchive },
+  ].filter((a) => typeof a.run === "function");
   const { config: venue, cardImage, subtitle } = resolveVenueCover(ledger.id, ledger);
   const days = getCalendarDaysSince(ledger.createdAt);
   const memberCount = ledger.memberCount || 0;
@@ -89,14 +114,20 @@ export function VenueLedgerCard({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      className="relative w-full cursor-pointer overflow-hidden transition-shadow hover:shadow-md"
+      className="w-full overflow-hidden"
       style={{
-        height: 136,
         borderRadius: 18,
         background: "#1A0A00",
         boxShadow: "0 2px 9px rgba(84,45,25,0.12)",
+      }}
+    >
+    <div
+      role="button"
+      tabIndex={0}
+      className="relative w-full cursor-pointer transition-shadow hover:shadow-md"
+      style={{
+        height: 136,
+        background: "#1A0A00",
       }}
       onClick={onClick}
       onKeyDown={(event) => {
@@ -202,6 +233,41 @@ export function VenueLedgerCard({
             <span>开账 {days} 天</span>
             <span style={{ width: 1, height: 10, background: "rgba(255,255,255,0.32)" }} />
             <span>{recordCount} 条账目</span>
+            {onToggleExpand && (
+              <button
+                type="button"
+                aria-label={expanded ? "收起操作" : "展开操作"}
+                aria-expanded={expanded}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleExpand();
+                }}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 20,
+                  height: 20,
+                  flexShrink: 0,
+                  marginLeft: 1,
+                  padding: 0,
+                  border: "none",
+                  background: "transparent",
+                  color: "#E7B36A",
+                  cursor: "pointer",
+                }}
+              >
+                <ChevronDown
+                  aria-hidden="true"
+                  style={{
+                    width: 12,
+                    height: 12,
+                    transition: "transform 0.2s ease",
+                    transform: expanded ? "rotate(180deg)" : "none",
+                  }}
+                />
+              </button>
+            )}
           </div>
           <div className="flex flex-shrink-0 items-center" style={{ gap: 6 }}>
             {ledger.campaign && (
@@ -237,6 +303,24 @@ export function VenueLedgerCard({
           </div>
         </div>
       </div>
+    </div>
+      {expanded && actions.length > 0 && (
+        <div className="grid grid-cols-3 gap-2 border-t border-gray-100 bg-white p-3" onClick={(event) => event.stopPropagation()}>
+          {actions.map((action) => (
+            <button
+              key={action.label}
+              type="button"
+              className="h-8 rounded-xl bg-[#FAF3ED] text-xs font-medium text-[#757575] transition-colors hover:bg-gray-100"
+              onClick={(event) => {
+                event.stopPropagation();
+                action.run?.();
+              }}
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

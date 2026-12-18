@@ -8,7 +8,7 @@ export const VENUE_109 = {
   name: "博雅口腔",
   subtitle: "口腔门诊 · 24h门诊",
   address: "上海市普陀区清峪路242号",
-  headerAddress: "普陀区清峪路242号",
+  headerAddress: "上海市普陀区清峪路242号",
   latitude: 31.239645,
   longitude: 121.371924,
   coverImage: headerCover,

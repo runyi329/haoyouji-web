@@ -8,7 +8,7 @@ export const VENUE_110 = {
   name: "恒愿口腔",
   subtitle: "口腔诊所 · 种植修复",
   address: "上海市杨浦区秦皇岛路56号3楼",
-  headerAddress: "杨浦区秦皇岛路56号3楼",
+  headerAddress: "上海市杨浦区秦皇岛路56号3楼",
   latitude: 31.252054,
   longitude: 121.516988,
   coverImage: headerCover,

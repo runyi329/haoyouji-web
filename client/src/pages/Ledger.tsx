@@ -13,6 +13,7 @@ import { pinyin } from "pinyin-pro";
 import BottomNav from "@/components/BottomNav";
 import { isInformationCollectionOwner } from "@shared/informationCollection";
 import { VenueLedgerCard } from "@/components/LedgerCover";
+import LedgerSortableList from "@/components/LedgerSortableList";
 import { isVenueLedger } from "@/data/venueLedgers";
 
 
@@ -73,27 +74,44 @@ export default function Ledger() {
   const [assigningLedgerId, setAssigningLedgerId] = useState<number | null>(null);
   const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<number>>(new Set());
 
-  // 置顶功能：用 localStorage 持久化置顶的账本 ID 集合
-  const [pinnedLedgerIds, setPinnedLedgerIds] = useState<Set<number>>(() => {
+  // 置顶功能：localStorage 持久化，数组顺序 = 置顶先后，最新的在最前面
+  const [pinnedIds, setPinnedIds] = useState<number[]>(() => {
     try {
       const saved = localStorage.getItem('pinnedLedgerIds');
-      if (saved) return new Set(JSON.parse(saved) as number[]);
+      if (saved) {
+        const arr = JSON.parse(saved) as number[];
+        // 旧版本存的是 Set 序列化的数组（按点击先后），倒序使最新置顶排最前
+        return arr.slice().reverse();
+      }
     } catch (e) {}
-    return new Set();
+    return [];
   });
+  // 用户手动排序（长按拖动 / 置顶）后的账本顺序，localStorage 持久化
+  const [customOrder, setCustomOrderState] = useState<number[]>(() => {
+    try {
+      const saved = localStorage.getItem('ledgerCustomOrder');
+      if (saved) return JSON.parse(saved) as number[];
+    } catch (e) {}
+    return [];
+  });
+  const saveCustomOrder = (next: number[]) => {
+    setCustomOrderState(next);
+    try { localStorage.setItem('ledgerCustomOrder', JSON.stringify(next)); } catch (e) {}
+  };
+  const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  const isPinned = (id: number) => pinnedSet.has(id);
 
   const togglePin = (ledgerId: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    setPinnedLedgerIds(prev => {
-      const next = new Set(prev);
-      if (next.has(ledgerId)) {
-        next.delete(ledgerId);
-      } else {
-        next.add(ledgerId);
-      }
-      try { localStorage.setItem('pinnedLedgerIds', JSON.stringify([...next])); } catch (e) {}
-      return next;
-    });
+    const wasPinned = pinnedSet.has(ledgerId);
+    const nextPinned = wasPinned ? pinnedIds.filter(id => id !== ledgerId) : [ledgerId, ...pinnedIds.filter(id => id !== ledgerId)];
+    setPinnedIds(nextPinned);
+    try { localStorage.setItem('pinnedLedgerIds', JSON.stringify([...nextPinned].reverse())); } catch (e) {}
+    if (!wasPinned) {
+      // 置顶的账本移动到列表最前面（最新的置顶在最上面）
+      const base = customOrder.length ? customOrder : filteredLedgers.map(l => l.id);
+      saveCustomOrder([ledgerId, ...base.filter(id => id !== ledgerId)]);
+    }
   };
 
   // 持久化排序设置的包装函数
@@ -233,15 +251,9 @@ export default function Ledger() {
       );
     }
     
-    // 排序：置顶账本最优先，其次最近点击，再按自定义排序
+    // 基础排序：最近点击优先，再按选择的排序方式
     result = [...result].sort((a, b) => {
-      // 第一优先级：手动置顶（不受筛选排序影响）
-      const aPinned = pinnedLedgerIds.has(a.id);
-      const bPinned = pinnedLedgerIds.has(b.id);
-      if (aPinned && !bPinned) return -1;
-      if (!aPinned && bPinned) return 1;
-
-      // 第二优先级：最近点击的账本置顶
+      // 最近点击的账本置顶
       if (lastClickedLedgerId !== null) {
         if (a.id === lastClickedLedgerId && b.id !== lastClickedLedgerId) return -1;
         if (b.id === lastClickedLedgerId && a.id !== lastClickedLedgerId) return 1;
@@ -263,9 +275,50 @@ export default function Ledger() {
       }
       return sortOrder === "asc" ? -comparison : comparison;
     });
-    
+
+    // 手动顺序（置顶、长按拖动）优先：排在前面的按顺序显示，新账本排在后面
+    if (customOrder.length > 0) {
+      const orderIndex = new Map(customOrder.map((id, i) => [id, i] as const));
+      result = [...result].sort((a, b) => {
+        const ia = orderIndex.get(a.id);
+        const ib = orderIndex.get(b.id);
+        if (ia !== undefined && ib !== undefined) return ia - ib;
+        if (ia !== undefined) return -1;
+        if (ib !== undefined) return 1;
+        return 0;
+      });
+    } else if (pinnedIds.length > 0) {
+      const pinIndex = new Map(pinnedIds.map((id, i) => [id, i] as const));
+      result = [...result].sort((a, b) => {
+        const ia = pinIndex.get(a.id);
+        const ib = pinIndex.get(b.id);
+        if (ia !== undefined && ib !== undefined) return ia - ib;
+        if (ia !== undefined) return -1;
+        if (ib !== undefined) return 1;
+        return 0;
+      });
+    }
+
     return result;
-  }, [ledgers, searchQuery, selectedMember, sortBy, sortOrder, lastClickedLedgerId, pinnedLedgerIds]);
+  }, [ledgers, searchQuery, selectedMember, sortBy, sortOrder, lastClickedLedgerId, customOrder, pinnedIds]);
+
+  // 长按拖动结束：把某一组（分组内或未分组）的新顺序合并进全局手动顺序
+  const handleReorder = (groupIds: number[]) => (newGroupIds: number[]) => {
+    const global = filteredLedgers.map(l => l.id);
+    const inGroup = new Set(groupIds);
+    const result: number[] = [];
+    const queue = [...newGroupIds];
+    let firstPlaced = false;
+    global.forEach(id => {
+      if (inGroup.has(id)) {
+        if (!firstPlaced) { result.push(...queue); firstPlaced = true; }
+      } else {
+        result.push(id);
+      }
+    });
+    saveCustomOrder(result);
+  };
+  const dragDisabled = !!searchQuery || !!selectedMember;
 
   // 封存账本的mutation
   const archiveMutation = trpc.ledger.archive.useMutation({
@@ -1019,27 +1072,35 @@ export default function Ledger() {
                     <ChevronDown className={`w-4 h-4 text-gray-400 ml-auto transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
                   </button>
                   {!isCollapsed && (
-                    <div className="space-y-3">
+                    <LedgerSortableList ids={groupLedgers.map(l => l.id)} disabled={dragDisabled} onReorder={handleReorder(groupLedgers.map(l => l.id))}>
                       {groupLedgers.map(ledger => {
-                        const isPinned = pinnedLedgerIds.has(ledger.id);
+                        const isPinnedFlag = isPinned(ledger.id);
                         if (isVenueLedger(ledger.id)) {
                           return (
                             <VenueLedgerCard
                               key={ledger.id}
                               ledger={ledger as any}
-                              isPinned={isPinned}
+                              isPinned={isPinnedFlag}
                               showNumber={canViewLedgerNumber}
                               onClick={() => {
                                 handleLedgerClick(ledger.id, (ledger as any).type);
                                 setLocation(`/ledger/${ledger.id}`);
                               }}
                               onTogglePin={(event) => togglePin(ledger.id, event)}
+                            expanded={expandedLedgerIds.has(ledger.id)}
+                            onToggleExpand={() => setExpandedLedgerIds(prev => { const s = new Set(prev); if (s.has(ledger.id)) s.delete(ledger.id); else s.add(ledger.id); return s; })}
+                            onSearch={() => setLocation(`/ledger/${ledger.id}/filter`)}
+                            onShare={() => { setInvitingLedgerId(ledger.id); setShowInviteDialog(true); }}
+                            onReport={() => setLocation(`/ledger/${ledger.id}/report`)}
+                            onExport={() => handleOpenExportDialog(ledger.id)}
+                            onSettings={() => setLocation(`/ledger/${ledger.id}/settings`)}
+                            onArchive={() => { setArchivingLedgerId(ledger.id); setShowArchiveDialog(true); }}
                             />
                           );
                         }
                         return (
                         <div key={ledger.id} className="cursor-pointer" onClick={() => { if ((ledger as any).type === 'opinion_book_demo') { setLocation(`/demo/opinion/${ledger.id}`); return; } if ((ledger as any).type === 'opinion_book') { setLocation(`/opinion/${ledger.id}`); return; } handleLedgerClick(ledger.id, (ledger as any).type); setLocation(`/ledger/${ledger.id}`); }}>
-                          <div className="rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow border-l-4 border-[#D32F2F]" style={{ backgroundColor: isPinned ? '#FFFBF0' : '#FFFFFF', outline: isPinned ? '1px solid #F5E6C0' : 'none' }}>
+                          <div className="rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow border-l-4 border-[#D32F2F]" style={{ backgroundColor: isPinnedFlag ? '#FFFBF0' : '#FFFFFF', outline: isPinnedFlag ? '1px solid #F5E6C0' : 'none' }}>
                             <div className="px-4 py-4">
                               <div className="mb-3">
                                 <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1060,10 +1121,10 @@ export default function Ledger() {
                                 {/* 置顶按钮 - 线框风格 */}
                                 <button
                                   className="flex-shrink-0 h-6 px-2 rounded-md text-[10px] font-medium transition-colors border"
-                                  style={isPinned ? { backgroundColor: '#FFF8E8', borderColor: '#D4A017', color: '#D4A017' } : { backgroundColor: 'transparent', borderColor: '#E0E0E0', color: '#9E9E9E' }}
+                                  style={isPinnedFlag ? { backgroundColor: '#FFF8E8', borderColor: '#D4A017', color: '#D4A017' } : { backgroundColor: 'transparent', borderColor: '#E0E0E0', color: '#9E9E9E' }}
                                   onClick={(e) => togglePin(ledger.id, e)}
                                 >
-                                  {isPinned ? '已置顶' : '置顶'}
+                                  {isPinnedFlag ? '已置顶' : '置顶'}
                                 </button>
                               </div>
                               {!((ledger as any).type === 'custom_aa' && user?.role !== 'super_admin') && !((ledger as any).type === 'custom_af' && ((ledger as any).userRole === 'member' || (ledger as any).userRole === 'funder')) && (
@@ -1098,7 +1159,7 @@ export default function Ledger() {
                         </div>
                       );
                       })}
-                    </div>
+                    </LedgerSortableList>
                   )}
                 </div>
               );
@@ -1116,27 +1177,35 @@ export default function Ledger() {
                       <span className="text-xs text-gray-400">({ungrouped.length})</span>
                     </div>
                   )}
-                  <div className="space-y-3">
+                  <LedgerSortableList ids={ungrouped.map(l => l.id)} disabled={dragDisabled} onReorder={handleReorder(ungrouped.map(l => l.id))}>
                     {ungrouped.map(ledger => {
-                      const isPinned = pinnedLedgerIds.has(ledger.id);
+                      const isPinnedFlag = isPinned(ledger.id);
                       if (isVenueLedger(ledger.id)) {
                         return (
                           <VenueLedgerCard
                             key={ledger.id}
                             ledger={ledger as any}
-                            isPinned={isPinned}
+                            isPinned={isPinnedFlag}
                             showNumber={canViewLedgerNumber}
                             onClick={() => {
                               handleLedgerClick(ledger.id, (ledger as any).type);
                               setLocation(`/ledger/${ledger.id}`);
                             }}
                             onTogglePin={(event) => togglePin(ledger.id, event)}
+                            expanded={expandedLedgerIds.has(ledger.id)}
+                            onToggleExpand={() => setExpandedLedgerIds(prev => { const s = new Set(prev); if (s.has(ledger.id)) s.delete(ledger.id); else s.add(ledger.id); return s; })}
+                            onSearch={() => setLocation(`/ledger/${ledger.id}/filter`)}
+                            onShare={() => { setInvitingLedgerId(ledger.id); setShowInviteDialog(true); }}
+                            onReport={() => setLocation(`/ledger/${ledger.id}/report`)}
+                            onExport={() => handleOpenExportDialog(ledger.id)}
+                            onSettings={() => setLocation(`/ledger/${ledger.id}/settings`)}
+                            onArchive={() => { setArchivingLedgerId(ledger.id); setShowArchiveDialog(true); }}
                           />
                         );
                       }
                       return (
                       <div key={ledger.id} className="cursor-pointer" onClick={() => { if ((ledger as any).type === 'opinion_book_demo') { setLocation(`/demo/opinion/${ledger.id}`); return; } if ((ledger as any).type === 'opinion_book') { setLocation(`/opinion/${ledger.id}`); return; } handleLedgerClick(ledger.id, (ledger as any).type); setLocation(`/ledger/${ledger.id}`); }}>
-                        <div className="rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow" style={{ backgroundColor: isPinned ? '#FFFBF0' : '#FFFFFF', border: isPinned ? '1px solid #F5E6C0' : 'none' }}>
+                        <div className="rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow" style={{ backgroundColor: isPinnedFlag ? '#FFFBF0' : '#FFFFFF', border: isPinnedFlag ? '1px solid #F5E6C0' : 'none' }}>
                           <div className="px-4 py-4">
                             <div className="mb-3">
                               <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1157,10 +1226,10 @@ export default function Ledger() {
                                 {/* 置顶按钮 - 线框风格 */}
                                 <button
                                   className="flex-shrink-0 h-6 px-2 rounded-md text-[10px] font-medium transition-colors border"
-                                  style={isPinned ? { backgroundColor: '#FFF8E8', borderColor: '#D4A017', color: '#D4A017' } : { backgroundColor: 'transparent', borderColor: '#E0E0E0', color: '#9E9E9E' }}
+                                  style={isPinnedFlag ? { backgroundColor: '#FFF8E8', borderColor: '#D4A017', color: '#D4A017' } : { backgroundColor: 'transparent', borderColor: '#E0E0E0', color: '#9E9E9E' }}
                                   onClick={(e) => togglePin(ledger.id, e)}
                                 >
-                                  {isPinned ? '已置顶' : '置顶'}
+                                  {isPinnedFlag ? '已置顶' : '置顶'}
                                 </button>
                               </div>
                               {!((ledger as any).type === 'custom_aa' && user?.role !== 'super_admin') && !((ledger as any).type === 'custom_af' && ((ledger as any).userRole === 'member' || (ledger as any).userRole === 'funder')) && (
@@ -1195,7 +1264,7 @@ export default function Ledger() {
                       </div>
                     );
                     })}
-                  </div>
+                  </LedgerSortableList>
                 </div>
               );
             })()}
