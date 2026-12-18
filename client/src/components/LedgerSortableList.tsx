@@ -23,7 +23,14 @@ type DragState = {
   itemH: number;
   activated: boolean;
   timer: number | null;
+  scrollStart: number;
 };
+
+const BLOCK_OPTS: AddEventListenerOptions = { passive: false };
+const blockTouch = (e: TouchEvent) => {
+  if (dragRefActivated) e.preventDefault();
+};
+let dragRefActivated = false;
 
 /**
  * 移动端长按拖动排序列表：DOM 顺序保持不变，激活后用 transform 平移卡片，
@@ -50,6 +57,8 @@ export default function LedgerSortableList({ ids, disabled, onReorder, children 
     const d = dragRef.current;
     if (d?.timer) window.clearTimeout(d.timer);
     dragRef.current = null;
+    dragRefActivated = false;
+    window.removeEventListener("touchmove", blockTouch, BLOCK_OPTS);
     try { document.body.classList.remove("ledger-sorting"); } catch {}
     setActiveId(null);
     setOffsetY(0);
@@ -71,8 +80,12 @@ export default function LedgerSortableList({ ids, disabled, onReorder, children 
     d.rects = rects;
     d.itemH = rects[idx].height + GAP;
     d.timer = null;
+    dragRefActivated = true;
     try { root.setPointerCapture(pointerId); } catch {}
     try { document.body.classList.add("ledger-sorting"); } catch {}
+    d.scrollStart = window.scrollY;
+    // 长按激活后阻止页面滚动（移动端浏览器在 pointerdown 时已锁定 touch-action，必须拦截 touchmove）
+    window.addEventListener("touchmove", blockTouch, BLOCK_OPTS);
     setRectH(rects.map((r) => r.height));
     setOverIndex(idx);
     setActiveId(d.id);
@@ -88,7 +101,7 @@ export default function LedgerSortableList({ ids, disabled, onReorder, children 
     const id = Number(el.dataset.sortableId);
     const idx = idsRef.current.indexOf(id);
     if (idx < 0) return;
-    const d: DragState = { pointerId: e.pointerId, id, startX: e.clientX, startY: e.clientY, origIndex: idx, overIndex: idx, rects: [], itemH: 0, activated: false, timer: null };
+    const d: DragState = { pointerId: e.pointerId, id, startX: e.clientX, startY: e.clientY, origIndex: idx, overIndex: idx, rects: [], itemH: 0, activated: false, timer: null, scrollStart: 0 };
     d.timer = window.setTimeout(() => { if (dragRef.current === d) activate(e.pointerId); }, LONG_PRESS_MS);
     dragRef.current = d;
   };
@@ -103,16 +116,20 @@ export default function LedgerSortableList({ ids, disabled, onReorder, children 
     e.preventDefault();
     const dy = e.clientY - d.startY;
     setOffsetY(dy);
+    // 拖到屏幕边缘时自动滚动列表
     const py = e.clientY;
+    const vh = window.innerHeight;
+    if (py < 90) window.scrollBy(0, -12);
+    else if (py > vh - 110) window.scrollBy(0, 12);
+    const scrollDelta = window.scrollY - d.scrollStart;
+    const center = (i: number) => d.rects[i].top - scrollDelta + d.rects[i].height / 2;
     let target = d.origIndex;
     for (let i = 0; i < d.origIndex; i++) {
-      const c = d.rects[i].top + d.rects[i].height / 2;
-      if (py < c) { target = i; break; }
+      if (py < center(i)) { target = i; break; }
     }
     if (target === d.origIndex) {
       for (let i = d.origIndex + 1; i < d.rects.length; i++) {
-        const c = d.rects[i].top + d.rects[i].height / 2;
-        if (py > c) target = i; else break;
+        if (py > center(i)) target = i; else break;
       }
     }
     if (target !== d.overIndex) { d.overIndex = target; setOverIndex(target); }
