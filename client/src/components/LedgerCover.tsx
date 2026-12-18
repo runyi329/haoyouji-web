@@ -354,8 +354,9 @@ export function VenueLedgerHeader({
       style={{
         height,
         color: "#FFFFFF",
-        ...(coverImage ? { backgroundImage: `url(${coverImage})`, backgroundSize: "cover", backgroundPosition: coverPosition || "center 45%" } : {}),
-        background: coverImage ? undefined : "radial-gradient(circle at 80% 18%, rgba(231,179,106,0.26), transparent 52%), linear-gradient(160deg, #4A100A 0%, #1A0A00 62%, #0D0400 100%)",
+        ...(coverImage
+          ? { backgroundImage: `url(${coverImage})`, backgroundSize: "cover", backgroundPosition: coverPosition || "center 45%" }
+          : { background: "radial-gradient(circle at 80% 18%, rgba(231,179,106,0.26), transparent 52%), linear-gradient(160deg, #4A100A 0%, #1A0A00 62%, #0D0400 100%)" }),
         marginBottom: 16,
       }}
     >
