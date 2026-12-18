@@ -4,11 +4,13 @@ import card108 from "@/assets/ledger-cover/card-108.jpg";
 import header108 from "@/assets/ledger-cover/header-108.jpg";
 import card109 from "@/assets/ledger-cover/card-109.jpg";
 import header109 from "@/assets/ledger-cover/header-109.jpg";
+import header110 from "@/assets/ledger-cover/header-110.jpg";
+import card110 from "@/assets/ledger-cover/card-110.jpg";
 
 /**
  * 门店账本（列表卡片 + 详情页头图 + 相册）配置。
  *
- * - 105、108 有内置封面图；109-128 等新门店未上传封面时，显示默认的深色占位卡片，
+ * - 105、108、109、110 有内置封面图；其余 111-128 新门店未上传封面时，显示默认的深色占位卡片，
  *   商家上传封面（ledgers.venue_card_url / venue_header_url）后自动替换。
  * - 所有门店账本共用同一套页面结构，菜单作为相册里的「菜单」分类。
  * - 仅影响展示样式，不改变记账、成员与分类逻辑（分类由商家自己建）。
@@ -32,6 +34,7 @@ const CUSTOM_CONFIG: Record<number, VenueLedgerConfig> = {
   105: { ledgerId: 105, name: "羊肉炉", subtitle: "药膳羊肉炉 · 东北烧烤", cardImage: card105, headerImage: header105, hasMenu: true },
   108: { ledgerId: 108, name: "沐颜", subtitle: "皮肤管理 · SPA · 美肌", cardImage: card108, headerImage: header108, hasMenu: false, headerPosition: "center 0%" },
   109: { ledgerId: 109, name: "恒愿齿科", subtitle: "博雅口腔门诊部 · 24h门诊", cardImage: card109, headerImage: header109, hasMenu: false, headerPosition: "center 30%" },
+  110: { ledgerId: 110, name: "恒愿齿科", subtitle: "口腔诊所 · 种植修复", cardImage: card110, headerImage: header110, hasMenu: false },
 };
 
 export function getVenueLedger(id: unknown): VenueLedgerConfig | null {
