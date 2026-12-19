@@ -464,14 +464,22 @@ export function buildCryptoPortfolioDailyPayload(input: CryptoCalendarInput): Cr
       if (calendarStart > businessDate && assignedAt >= publicationCutoff
         && (input.sealedPublicationHistory || updatedAt >= assignedAt)) continue;
       // Mutable source rows edited after the historical publication cutoff cannot reconstruct that day.
+      // Exception: the row was only touched to register sales that all happened AFTER this
+      // business day. The position as of this day is then unchanged (later closures are filtered
+      // by closeDate below, and remaining+closed=allocated is still enforced), so the day stays verifiable.
       const incoming = transfers.incoming.has(p.id);
+      const rowClosures = input.closures.filter(c => c.participationId === p.id);
+      const lateOnlyByLaterSales = rowClosures.length > 0 && rowClosures.every(c =>
+        !!c.closeDate && isStockSessionDate(c.closeDate) && c.closeDate > businessDate
+        && validQuantity(lot.symbol, c.quantity) && finite(c.salePrice) && c.salePrice > 0);
       if ((incoming ? assignedAt > publicationCutoff : assignedAt >= publicationCutoff)
         || (!input.sealedPublicationHistory
-          && (incoming ? updatedAt > publicationCutoff : updatedAt >= publicationCutoff)))
+          && (incoming ? updatedAt > publicationCutoff : updatedAt >= publicationCutoff))
+        && !(lateOnlyByLaterSales && !incoming && assignedAt < publicationCutoff && updatedAt >= assignedAt))
         throw new Error('unverifiable_allocation_history');
       if (calendarStart > businessDate) continue;
       const asOf = p.pauseDate && p.pauseDate < cutoff ? p.pauseDate : cutoff;
-      const closures = input.closures.filter(c => c.participationId === p.id);
+      const closures = rowClosures;
       if (closures.some(c => !c.closeDate || !isStockSessionDate(c.closeDate) || !validQuantity(lot.symbol, c.quantity)
         || !finite(c.salePrice) || c.salePrice <= 0)) throw new Error('invalid_closure_history');
       const transferClosures = transfers.outgoing.get(p.id) ?? [];

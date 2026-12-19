@@ -232,10 +232,17 @@ export function buildLegacyCryptoPublicationHistory(input: CryptoPublicationHist
       const incoming = transferClosures.filter(c => c.recipientParticipationId === p.id);
       const calendarStart = incoming.reduce((d, c) => !d || c.settlementDate > d ? c.settlementDate : d, start);
       const trulyFuture = !!calendarStart && calendarStart > businessDate && assigned >= cutoff && time(next.updatedAt) >= assigned;
+      // Same exception as buildCryptoPortfolioDailyPayload: a later updatedAt is acceptable when it
+      // only registered sales dated after this business day (position as of this day is unchanged).
+      const lateOnlyByLaterSales = !incoming.length && allClosed.length > 0 && allClosed.every(c => {
+        const symbol = allLots.get(p.lotId)?.symbol;
+        return !!symbol && !!c.closeDate && isStockSessionDate(c.closeDate) && c.closeDate > businessDate
+          && Number.isFinite(c.quantity) && c.quantity > 0 && Number.isFinite(c.salePrice) && c.salePrice > 0;
+      });
       if (unknownLots.has(p.lotId) || unknownClosureIds.has(p.id) || unknownTransferIds.has(p.id) || !conservative
         || !trulyFuture && (!Number.isFinite(assigned) || !Number.isFinite(time(next.updatedAt))
           || (incoming.length ? assigned > cutoff || time(next.updatedAt) > cutoff
-            : assigned >= cutoff || time(next.updatedAt) >= cutoff))) badMemberIds.add(p.userId);
+            : assigned >= cutoff || time(next.updatedAt) >= cutoff && !(lateOnlyByLaterSales && assigned < cutoff)))) badMemberIds.add(p.userId);
       return next;
     });
     const observations = source.observations.filter(o => keptLots.has(o.lotId));
