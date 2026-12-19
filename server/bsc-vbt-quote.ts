@@ -31,6 +31,8 @@ const RPC_ENDPOINTS = [
   "https://bsc-mainnet.public.blastapi.io",
   "https://bsc-rpc.publicnode.com",
   "https://1rpc.io/bnb",
+  "https://bsc-dataseed.bnbchain.org",
+  "https://bsc-dataseed2.bnbchain.org",
 ] as const;
 // 只有归档节点能在历史区块上执行 eth_call；BlastAPI 公共节点可覆盖账本候选日期。
 const ARCHIVE_RPC_ENDPOINTS = ["https://bsc-mainnet.public.blastapi.io"] as const;
@@ -305,21 +307,51 @@ async function blockTimestamp(endpoint: string, block: number): Promise<number> 
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) throw new Error("BSC block timestamp invalid");
   return timestamp * 1_000;
 }
+/** 区块时间只读、与节点状态无关：单个公共节点超时/限流时依次换节点，避免整日缺 VBT 收盘价。 */
+async function blockTimestampWithFailover(primary: string, block: number): Promise<number> {
+  const endpoints = [primary, ...RPC_ENDPOINTS.filter((endpoint) => endpoint !== primary)];
+  let lastError: unknown = null;
+  for (const endpoint of endpoints) {
+    try { return await blockTimestamp(endpoint, block); }
+    catch (error) { lastError = error; }
+  }
+  throw lastError ?? new Error("BSC block timestamp unavailable");
+}
 
 /** 找到第一个时间戳 >= 截止时刻的区块；日结取该区块及之前的最后一个 Sync。 */
+let blockTimeCalibration: { block: number; timestamp: number } | null = null;
 async function findBlockAtOrAfter(endpoint: string, latest: number, cutoffMs: number): Promise<number | null> {
-  const latestTimestamp = await blockTimestamp(endpoint, latest);
+  const latestTimestamp = await blockTimestampWithFailover(endpoint, latest);
   if (latestTimestamp < cutoffMs) return null;
   // BSC 出块速度随升级变化（约 0.45-3 秒），按时间差估算会偏数千个区块；
-  // 直接对区块号二分，约 27 次轻量 eth_getBlockByNumber 即可精确落到边界。
+  // 全范围二分需约 27 次 eth_getBlockByNumber，国内访问公共 RPC 每次数百毫秒，
+  // 日结高峰时单次超时即导致整日缺 VBT 收盘价。先用最近一次成功标定的平均出块时间
+  // 估算目标区块，校验括号后只在小区间内二分；括号不成立时退回全范围二分。
   let low = 0;
   let high = latest;
+  const calibration = blockTimeCalibration;
+  if (calibration && calibration.block > 0 && calibration.block < latest && calibration.timestamp > 0
+    && calibration.timestamp < latestTimestamp) {
+    const perBlock = (latestTimestamp - calibration.timestamp) / (latest - calibration.block);
+    const estimate = Math.round(calibration.block + (cutoffMs - calibration.timestamp) / perBlock);
+    const span = Math.max(64, Math.ceil((latest - calibration.block) * 0.002));
+    const bracketLow = Math.max(0, Math.min(latest, estimate - span));
+    const bracketHigh = Math.max(0, Math.min(latest, estimate + span));
+    try {
+      const lowTs = bracketLow === 0 ? 0 : await blockTimestampWithFailover(endpoint, bracketLow - 1);
+      if (lowTs < cutoffMs) {
+        const highTs = bracketHigh === latest ? latestTimestamp : await blockTimestampWithFailover(endpoint, bracketHigh);
+        if (highTs >= cutoffMs) { low = bracketLow; high = bracketHigh; }
+      }
+    } catch { /* 标定区间读取失败时退回全范围二分 */ }
+  }
   while (low < high) {
     const mid = Math.floor((low + high) / 2);
-    const timestamp = await blockTimestamp(endpoint, mid);
+    const timestamp = await blockTimestampWithFailover(endpoint, mid);
     if (timestamp >= cutoffMs) high = mid;
     else low = mid + 1;
   }
+  blockTimeCalibration = { block: latest, timestamp: latestTimestamp };
   return low;
 }
 
