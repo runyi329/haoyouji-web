@@ -229,11 +229,15 @@ async function savedCryptoStockAnchor(conn: any, categoryId: number, anchor: str
     // The latest earlier immutable row may carry those EXACT symbol/date proofs only;
     // it must never supply this day's stock anchor, FX, daily baseline or crypto close.
     if (!rows.length && pauseRequests.length) {
-      const [earlier] = await conn.execute(`SELECT ledger_id,category_id,policy_version,
-        DATE_FORMAT(snapshot_date,'%Y-%m-%d') AS snapshot_date,payload FROM ledger_crypto_portfolio_daily_snapshots
-        WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date<?
-        ORDER BY snapshot_date DESC LIMIT 1`, [LEDGER_ID, categoryId, POLICY, anchor]);
-      const sourceDate = earlier[0]?.snapshot_date;
+      // 先取最大日期再按主键读取：直接 ORDER BY 大 payload 会触发 sort_buffer_size 溢出。
+      const [latest] = await conn.execute(`SELECT DATE_FORMAT(MAX(snapshot_date),'%Y-%m-%d') AS snapshot_date
+        FROM ledger_crypto_portfolio_daily_snapshots
+        WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date<?`, [LEDGER_ID, categoryId, POLICY, anchor]);
+      const sourceDate = latest[0]?.snapshot_date;
+      const earlier: any[] = sourceDate ? (await conn.execute(`SELECT ledger_id,category_id,policy_version,payload
+        FROM ledger_crypto_portfolio_daily_snapshots
+        WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date=?`,
+        [LEDGER_ID, categoryId, POLICY, sourceDate]))[0].map((row: any) => ({ ...row, snapshot_date: sourceDate })) : [];
       if (isStockSessionDate(sourceDate) && sourceDate < anchor) evidence.pauseQuotes = readCryptoPublishedPauseQuotes(
         earlier, { ledgerId: LEDGER_ID, categoryId, anchor: sourceDate }, pauseRequests);
     }

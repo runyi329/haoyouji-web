@@ -411,8 +411,12 @@ export async function fetchCryptoPortfolioCloseQuotes(symbols: string[], snapsho
   const normalized = normalizeSymbols(symbols);
   if (cutoff === null || !normalized.length) return {};
   // VBT/BTY 不依赖 Gate/HTX 目录；只要请求中包含特殊资产，就不能因为目录失败整批返回空。
+  // 但含普通币时必须等目录加载完成再逐个解析身份：提前返回会让普通币在本轮竞速中漏价
+  // （37号含VBT时曾因此每日缺 ENA/LDO 等收盘价，日结连续失败）。纯特殊资产请求仍不拉目录。
   const hasSpecial = normalized.some(symbol => liveInstrument(symbol)?.special);
-  if (!hasSpecial && !await getDirectory()) return {};
+  const hasOrdinary = normalized.some(symbol => !liveInstrument(symbol)?.special);
+  const directory = hasOrdinary ? await getDirectory() : null;
+  if (hasOrdinary && !directory && !hasSpecial) return {};
   const result: Record<string, CryptoPortfolioQuote> = {};
   await Promise.all(normalized.map(async (symbol) => {
     const instrument = liveInstrument(symbol);
