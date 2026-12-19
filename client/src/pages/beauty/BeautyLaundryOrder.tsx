@@ -104,7 +104,7 @@ export default function BeautyLaundryOrder() {
     if (!validate()) return;
     setSubmitting(true);
     const subject = encodeURIComponent(`尤亮洗衣-${pkg.label}-${cardLabel}`);
-    const url = `https://jiangyuchen.cn/api/alipay/quick-pay?amount=${pkg.price}&subject=${subject}`;
+    const url = `/api/alipay/quick-pay?amount=${pkg.price}&subject=${subject}`;
     window.location.href = url;
   };
 

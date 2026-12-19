@@ -410,7 +410,7 @@ export function registerDappTokenPrices(app: Express) {
     const host = String(req.get("host") || "").trim();
     const origin = /^[a-z0-9.-]+(?::\d+)?$/i.test(host)
       ? `${protocol}://${host}`
-      : "https://www.jiangyuchen.cn";
+      : "https://jiangyuchen.cn";
     res.setHeader("Cache-Control", "public, max-age=60");
     res.setHeader("Vary", "Host");
     res.json({

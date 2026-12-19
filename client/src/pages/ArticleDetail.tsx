@@ -2,7 +2,8 @@ import React from "react";
 import { Link, useParams } from "wouter";
 import { Share2, Check, X } from "lucide-react";
 
-const BASE_URL = "https://www.jiangyuchen.cn";
+// 分享链接跟随当前访问域名，避免 www / 非 www 混用（iPhone 主屏幕 App 跨域会跳出到 Safari）
+const BASE_URL = typeof window !== "undefined" ? window.location.origin : "https://jiangyuchen.cn";
 
 // 模块级图片预览桥接：articles 数组为模块级常量，其 JSX 内的图片点击
 // 无法直接访问组件状态，故通过此桥接函数转发到组件内的 setPreviewImage。

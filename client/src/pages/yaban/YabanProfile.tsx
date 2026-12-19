@@ -56,7 +56,7 @@ type RowItem = {
 
 // ─── 邀请二维码弹窗 ─────────────────────────────────────────────────────────
 function InviteQrModal({ inviteCode, onClose }: { inviteCode: string; onClose: () => void }) {
-  const inviteLink = inviteCode ? `https://jiangyuchen.cn/login?invite=${inviteCode}` : "";
+  const inviteLink = inviteCode ? `${typeof window !== "undefined" ? window.location.origin : "https://jiangyuchen.cn"}/login?invite=${inviteCode}` : "";
   const [qrUrl, setQrUrl] = useState("");
   const [copied, setCopied] = useState(false);
 

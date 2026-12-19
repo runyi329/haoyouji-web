@@ -1637,11 +1637,10 @@ function TeamTab() {
     mtrpc.agent.myReferrals.useQuery();
   const { data: inviteInfo } = mtrpc.invite.getMyInviteInfo.useQuery();
 
-  const inviteLink =
-    inviteInfo?.inviteLink ??
-    (inviteInfo?.inviteCode
-      ? `https://jiangyuchen.cn/login?invite=${inviteInfo.inviteCode}`
-      : "");
+  // 邀请链接统一使用当前访问域名，避免旧数据里的 www 域名导致 iPhone 主屏幕 App 跳出到 Safari
+  const inviteLink = inviteInfo?.inviteCode
+    ? `${typeof window !== "undefined" ? window.location.origin : "https://jiangyuchen.cn"}/login?invite=${inviteInfo.inviteCode}`
+    : "";
 
   function copyLink() {
     if (!inviteLink) return;

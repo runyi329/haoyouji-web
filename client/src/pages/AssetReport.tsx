@@ -4,7 +4,8 @@ import { Loader2, ChevronDown, ArrowLeft, Share2, Check } from "lucide-react";
 import { Link } from "wouter";
 import { useState as useReactState, useEffect } from "react";
 
-const BASE_URL = "https://www.jiangyuchen.cn";
+// 分享链接跟随当前访问域名，避免 www / 非 www 混用（iPhone 主屏幕 App 跨域会跳出到 Safari）
+const BASE_URL = typeof window !== "undefined" ? window.location.origin : "https://jiangyuchen.cn";
 
 // 保存图片到相册
 const saveImageToAlbum = async (imageUrl: string) => {

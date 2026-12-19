@@ -29,7 +29,8 @@ export const WK = {
 
 export const WK_BASE = "/p/proj_cg22u3";
 export const WK_BRAND = "旺咔";
-export const WK_PUBLIC_ORIGIN = "https://www.jiangyuchen.cn";
+// 跟随当前访问域名（避免 www / 非 www 混用）
+export const WK_PUBLIC_ORIGIN = typeof window !== "undefined" ? window.location.origin : "https://jiangyuchen.cn";
 export const WK_BRAND_LOGO = "/icons/chongban-logo-symbol-v3.webp";
 export const WK_BRAND_CARD = "/miban-wangka/wangka-real-products-abundant-ingredients-v9.webp";
 /** 首页宠物相册横幅比例，固定为 16:9，手机上高度适中。 */

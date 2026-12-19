@@ -6415,7 +6415,7 @@ export default function LedgerDetail() {
           {/* 12. 底部购买按钮（吸底固定） */}
           <div className="fixed bottom-0 left-0 right-0 px-4 py-3 z-50" style={{ background: '#fff', boxShadow: '0 -2px 12px rgba(0,0,0,0.08)' }}>
             <button
-              onClick={() => { window.location.href = 'https://jiangyuchen.cn/api/alipay/quick-pay?amount=4&subject=脉动桃子口味运动饮料400ml'; }}
+              onClick={() => { window.location.href = '/api/alipay/quick-pay?amount=4&subject=脉动桃子口味运动饮料400ml'; }}
               className="w-full py-3.5 rounded-full text-white font-bold text-base"
               style={{ background: 'linear-gradient(90deg, #FF6B35 0%, #FF4500 100%)' }}
             >
@@ -6780,7 +6780,7 @@ export default function LedgerDetail() {
               onClick={() => {
                 const amount = (Number(aiProduct.basePrice) * aiProductQty).toFixed(2);
                 const subject = aiProduct.name;
-                window.location.href = `https://jiangyuchen.cn/api/alipay/quick-pay?amount=${amount}&subject=${encodeURIComponent(subject)}`;
+                window.location.href = `/api/alipay/quick-pay?amount=${amount}&subject=${encodeURIComponent(subject)}`;
               }}
               className="flex-1 py-3.5 rounded-full text-white font-bold text-base"
               style={{ background: 'linear-gradient(90deg, #FF6B9D 0%, #E91E63 100%)' }}

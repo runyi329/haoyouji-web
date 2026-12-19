@@ -195,7 +195,7 @@ export function InvitationManager() {
       toast.error("该用户还没有邀请码");
       return;
     }
-    const link = `https://jiangyuchen.cn/login?invite=${code}`;
+    const link = `${typeof window !== "undefined" ? window.location.origin : "https://jiangyuchen.cn"}/login?invite=${code}`;
     navigator.clipboard.writeText(link);
     toast.success("邀请链接已复制");
   };
@@ -896,7 +896,7 @@ export function InvitationManager() {
                                 onClick={() => handleCopyLink(user.inviteCode)}
                                 className="mt-1 flex items-center gap-1.5 h-9 w-full px-2.5 rounded-md border bg-background font-mono text-xs hover:bg-gray-50 transition-colors"
                               >
-                                <span className="truncate text-muted-foreground">{`https://jiangyuchen.cn/login?invite=${user.inviteCode}`}</span>
+                                <span className="truncate text-muted-foreground">{`${typeof window !== "undefined" ? window.location.origin : "https://jiangyuchen.cn"}/login?invite=${user.inviteCode}`}</span>
                                 <Copy className="w-3.5 h-3.5 text-muted-foreground shrink-0 ml-auto" />
                               </button>
                             </div>

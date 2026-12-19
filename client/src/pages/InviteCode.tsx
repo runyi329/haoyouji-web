@@ -15,6 +15,11 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 
+// 邀请链接统一去掉 www，避免 iPhone 主屏幕 App 跳到另一个域名后被 Safari 打开
+function normalizeInviteLink(link: string) {
+  return link.replace("://www.jiangyuchen.cn", "://jiangyuchen.cn");
+}
+
 export default function InviteCode() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
@@ -44,7 +49,7 @@ export default function InviteCode() {
   // 复制邀请链接
   const copyInviteLink = () => {
     if (inviteInfo?.inviteLink) {
-      navigator.clipboard.writeText(inviteInfo.inviteLink);
+      navigator.clipboard.writeText(normalizeInviteLink(inviteInfo.inviteLink));
       toast.success("邀请链接已复制");
     }
   };
@@ -58,7 +63,7 @@ export default function InviteCode() {
         await navigator.share({
           title: '邀请您加入',
           text: `使用我的邀请码 ${inviteInfo.inviteCode} 注册`,
-          url: inviteInfo.inviteLink,
+          url: normalizeInviteLink(inviteInfo.inviteLink),
         });
         toast.success("分享成功");
       } catch (error) {
@@ -73,7 +78,7 @@ export default function InviteCode() {
   // 分享到微信(复制链接并提示)
   const shareToWechat = () => {
     if (inviteInfo?.inviteLink) {
-      navigator.clipboard.writeText(inviteInfo.inviteLink);
+      navigator.clipboard.writeText(normalizeInviteLink(inviteInfo.inviteLink));
       toast.success(
         "链接已复制!\n请打开微信粘贴分享给好友",
         { duration: 4000 }
@@ -85,7 +90,7 @@ export default function InviteCode() {
   const copyFullInviteText = () => {
     if (!inviteInfo) return;
     
-    const inviteText = `🎉 邀请您加入脉动网\n\n我的专属邀请码: ${inviteInfo.inviteCode}\n\n点击链接注册: ${inviteInfo.inviteLink}\n\n使用邀请码注册,一起管理人脉关系!`;
+    const inviteText = `🎉 邀请您加入脉动网\n\n我的专属邀请码: ${inviteInfo.inviteCode}\n\n点击链接注册: ${normalizeInviteLink(inviteInfo.inviteLink)}\n\n使用邀请码注册,一起管理人脉关系!`;
     
     navigator.clipboard.writeText(inviteText);
     toast.success(
@@ -226,7 +231,7 @@ export default function InviteCode() {
             <h3 className="font-semibold text-lg mb-4">专属邀请链接</h3>
             <div className="space-y-3">
               <div className="bg-gray-50 dark:bg-gray-800 p-3 rounded-lg break-all text-sm font-mono">
-                {inviteInfo?.inviteLink || "https://jiangyuchen.cn/login?invite=------"}
+                {inviteInfo?.inviteLink ? normalizeInviteLink(inviteInfo.inviteLink) : "https://jiangyuchen.cn/login?invite=------"}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button

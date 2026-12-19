@@ -52,7 +52,8 @@ import {
 } from "@/components/ui/alert-dialog";
 
 // 正式对外域名（腾讯云部署）
-const SITE_ORIGIN = "https://www.jiangyuchen.cn";
+// 跟随当前访问域名（避免 www / 非 www 混用）
+const SITE_ORIGIN = typeof window !== "undefined" ? window.location.origin : "https://jiangyuchen.cn";
 
 // 生成随机 versionKey（小写字母/数字/下划线，符合后端正则 ^[a-z0-9_]+$）
 function genVersionKey(): string {
