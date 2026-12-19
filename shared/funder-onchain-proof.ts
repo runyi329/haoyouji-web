@@ -78,6 +78,104 @@ export type FunderOnchainProofResult = {
   error: string | null;
 };
 export const FUNDER_ONCHAIN_PROOF_MAX_ADDRESSES = 10;
+/** Aster（币安钱包永续的底层交易所）公开链上查询：只需地址，不需要密钥。 */
+export const ASTER_PERP_PUBLIC_RPC_URL = 'https://tapi.asterdex.com/info';
+/** Aster 官方地址查询页：余额、持仓与链上交易记录，任何人可用地址打开核对。 */
+export const ASTER_PERP_EXPLORER_URL = 'https://www.asterdex.com/en/explorer/address';
+/** Aster 官方查询页背后的公开接口：持仓额外带开仓成本价与杠杆（无密钥）。 */
+export const ASTER_PERP_EXPLORER_API_URL = 'https://explorer.asterdex.com/explorer';
+/** Aster 永续公开行情接口（fapi）：读取实时标记价 markPrice，无需密钥。 */
+export const ASTER_PERP_FAPI_URL = 'https://fapi.asterdex.com';
+export type FunderAsterPerpAsset = { asset: string; walletBalance: number };
+export type FunderAsterPerpPosition = {
+  tradingProduct: 'perps' | 'shieldmode' | string;
+  symbol: string;
+  positionSide: 'BOTH' | 'LONG' | 'SHORT' | string;
+  /** perps：持仓数量；shieldmode：qty。 */
+  positionAmount: string | null;
+  /** perps：名义价值（USDT）；shieldmode 不返回。 */
+  notionalValue: string | null;
+  /** perps：未实现盈亏（USDT）；shieldmode：pnl2usdt。 */
+  unrealizedProfit: string | null;
+  /** perps：累计已实现盈亏；shieldmode：pnlPercentage。 */
+  cumRealized: string | null;
+  leverage: number | null;
+  margin: string | null;
+  marginAsset: string | null;
+  entryPrice: string | null;
+  liqPrice: string | null;
+  /** 逐仓 ISOLATED / 全仓 CROSSED：来自 Aster 区块浏览器的 AdjustMarginType 记录，未知为 null。 */
+  marginType?: 'ISOLATED' | 'CROSSED' | null;
+  cumFundingFee: string | null;
+  createTime: number | null;
+  openChainHash: string | null;
+};
+export type FunderAsterPerpResult = {
+  address: string;
+  /** enabled 时 Aster 只返回地址和该状态，不返回任何余额与持仓。 */
+  accountPrivacy: 'enabled' | 'disabled' | string;
+  perpAssets: FunderAsterPerpAsset[];
+  positions: FunderAsterPerpPosition[];
+  updatedAt: string | null;
+  /** 接口不可用或返回异常时的原因；失败绝不显示为 0。 */
+  error: string | null;
+};
+
+/**
+ * 强平价估算：Aster 公开接口不返回强平价（positionRisk 需要签名），
+ * 只能按全仓 USDT 保证金规则从钱包余额与开仓成本价反推：
+ * P = (Σ多仓数量×成本价 − Σ空仓数量×成本价 − 钱包余额) / (净仓位 − 维持保证金率 × 总仓位)
+ * 维持保证金率取 0.25%，与测试地址单方向持仓时币安钱包显示的强平价一致；
+ * 风险限额分档与大仓位可能不同，展示时必须注明“估算”。
+ */
+export const ASTER_PERP_ESTIMATED_MAINTENANCE_MARGIN_RATE = 0.0025;
+/** 净敞口占总仓位低于该比例视为多空对冲，此时强平价由余额微小波动决定，没有参考意义。 */
+export const ASTER_PERP_HEDGED_EXPOSURE_RATIO = 0.3;
+export type FunderAsterLiquidationEstimate =
+  | { kind: 'estimate'; price: number }
+  | { kind: 'hedged' }
+  | { kind: 'unavailable' };
+
+export function estimateFunderAsterLiquidation(
+  positions: FunderAsterPerpPosition[],
+  assets: FunderAsterPerpAsset[],
+): FunderAsterLiquidationEstimate {
+  const perps = positions.filter((position) => position.tradingProduct === 'perps');
+  if (perps.length === 0) return { kind: 'unavailable' };
+  // 全仓账户里多个合约共享余额，各合约强平价相互联动，公开数据无法反推。
+  if (new Set(perps.map((position) => position.symbol)).size !== 1) return { kind: 'unavailable' };
+  // 逐仓：每个仓位单独分配保证金，公开接口不返回逐仓保证金，无法反推。
+  // 保证金模式未知（区块浏览器补充失败）时也不估算，避免把逐仓当全仓算错。
+  if (perps.some((position) => !position.marginType || position.marginType === 'ISOLATED')) return { kind: 'unavailable' };
+  const usdt = assets.filter((asset) => asset.asset === 'USDT');
+  if (usdt.length !== 1 || !(usdt[0].walletBalance > 0)) return { kind: 'unavailable' };
+  let longQty = 0, longCost = 0, shortQty = 0, shortCost = 0, mark = 0;
+  for (const position of perps) {
+    const quantity = Math.abs(Number(position.positionAmount));
+    const entry = Number(position.entryPrice);
+    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(entry) || entry <= 0) return { kind: 'unavailable' };
+    const notional = Number(position.notionalValue);
+    if (Number.isFinite(notional) && notional > 0) mark = Math.max(mark, notional / quantity);
+    if (position.positionSide === 'LONG') { longQty += quantity; longCost += quantity * entry; }
+    else if (position.positionSide === 'SHORT') { shortQty += quantity; shortCost += quantity * entry; }
+    else return { kind: 'unavailable' };
+  }
+  const total = longQty + shortQty;
+  const net = longQty - shortQty;
+  if (total <= 0) return { kind: 'unavailable' };
+  if (Math.abs(net) < total * ASTER_PERP_HEDGED_EXPOSURE_RATIO) return { kind: 'hedged' };
+  const price = (longCost - shortCost - usdt[0].walletBalance)
+    / (net - ASTER_PERP_ESTIMATED_MAINTENANCE_MARGIN_RATE * total);
+  if (!Number.isFinite(price) || price <= 0) return { kind: 'unavailable' };
+  // 与标记价相差超过 5 倍的估算没有参考意义（通常是对冲残余或保证金率档位不同）。
+  if (mark > 0 && price > mark * 5) return { kind: 'unavailable' };
+  return { kind: 'estimate', price };
+}
+/** 永续开仓均价的来源：默认读取 Aster；手动时为约定均价（客户前端标注“约定”）。 */
+export const FUNDER_ASTER_ENTRY_PRICE_MODES = ['auto', 'manual'] as const;
+export type FunderAsterEntryPriceMode = (typeof FUNDER_ASTER_ENTRY_PRICE_MODES)[number];
+export const FUNDER_ASTER_MANUAL_ENTRY_PRICE_MAX = 50;
+
 export type FunderOnchainProofConfig = {
   orderId: number;
   segmentId: string;
@@ -86,6 +184,14 @@ export type FunderOnchainProofConfig = {
   addresses: string[];
   address: string | null;
   tokens: FunderOnchainProofSymbol[];
+  /** 同时查询该地址在 Aster 的永续账户余额与持仓（默认关闭）。 */
+  queryPerps: boolean;
+  /** 永续开仓均价来源，默认读取 Aster。 */
+  entryPriceMode: FunderAsterEntryPriceMode;
+  /** 手动模式下的约定均价，按合约（如 ETHUSDT）索引。 */
+  manualEntryPrices: Record<string, string>;
+  /** 客户前端是否显示推算的预估强平价（默认显示）；关闭时标注以区块浏览器为准。 */
+  showLiquidationPrice: boolean;
   updatedAt: string | null;
 };
 /** 新建订单前的窗口内暂存，订单创建成功后才关联正式记录。 */
@@ -93,7 +199,27 @@ export type FunderOnchainProofDraft = {
   addresses: string[];
   address: string;
   tokens: FunderOnchainProofSymbol[];
+  queryPerps?: boolean;
+  entryPriceMode?: FunderAsterEntryPriceMode;
+  manualEntryPrices?: Record<string, string>;
+  showLiquidationPrice?: boolean;
 };
+
+/** 约定均价：合约名 2–40 位大写字母数字，价格为正数；空值视为未设置；任一非法返回 null。 */
+export function normalizeFunderAsterManualEntryPrices(value: unknown): Record<string, string> | null {
+  if (value == null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) return null;
+  const out: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof raw !== 'string') return null;
+    const price = raw.trim();
+    if (!price) continue;
+    if (!/^[A-Z0-9]{2,40}$/.test(key)) return null;
+    if (!/^\d{1,12}(\.\d{1,12})?$/.test(price) || !(Number(price) > 0)) return null;
+    out[key] = price;
+  }
+  return Object.keys(out).length > FUNDER_ASTER_MANUAL_ENTRY_PRICE_MAX ? null : out;
+}
 
 export function normalizeFunderOnchainProofAddress(value: unknown): string | null {
   if (typeof value !== 'string') return null;

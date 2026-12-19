@@ -2696,7 +2696,8 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       if (context.scope !== newOrderEditorScopeRef.current) return;
       if (context.proof) {
         await saveNewOrderProofMutation.mutateAsync({
-          ledgerId, orderId, segmentId: '__primary__', addresses: [...context.proof.addresses], tokens: [...context.proof.tokens],
+          ledgerId, orderId, segmentId: '__primary__', addresses: [...context.proof.addresses], tokens: [...context.proof.tokens], queryPerps: Boolean(context.proof.queryPerps),
+          entryPriceMode: context.proof.entryPriceMode === 'manual' ? 'manual' : 'auto', manualEntryPrices: { ...(context.proof.manualEntryPrices ?? {}) }, showLiquidationPrice: context.proof.showLiquidationPrice !== false,
         });
         if (context.scope !== newOrderEditorScopeRef.current) return;
         trpcUtils.ledger.funderGetOnchainProof.invalidate({ ledgerId, orderId, segmentId: '__primary__' });
@@ -4279,7 +4280,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
         scope: newOrderEditorScopeRef.current, ledgerId, userId: formData.userId,
         assets: collateralAssets.map(asset => ({ ...asset })),
         proof: ledgerId === 52 && formData.assetType === 'crypto' && newOrderOnchainProofDraft
-          ? { addresses: [...newOrderOnchainProofDraft.addresses], address: newOrderOnchainProofDraft.address, tokens: [...newOrderOnchainProofDraft.tokens] } : null,
+          ? { addresses: [...newOrderOnchainProofDraft.addresses], address: newOrderOnchainProofDraft.address, tokens: [...newOrderOnchainProofDraft.tokens], queryPerps: Boolean(newOrderOnchainProofDraft.queryPerps) } : null,
       };
       if (isFunderSide) {
         createMutation.mutate({ userId: formData.userId, ...payload });
@@ -6470,7 +6471,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                   onSaveDraft={!editingOrder?.id ? setNewOrderOnchainProofDraft : undefined}
                   onDraftChange={(config) => setOnchainProofPreview({
                     key: `${Number(editingOrder?.id) || 'new'}:${activeJointEditorSegmentId}`,
-                    config: config ? { address: config.address, tokens: [...config.tokens] } : null,
+                    config: config ? { addresses: [...config.addresses], address: config.address, tokens: [...config.tokens], queryPerps: Boolean(config.queryPerps) } : null,
                   })}
                 />
               )}

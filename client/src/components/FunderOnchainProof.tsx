@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, ExternalLink, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, PencilLine, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { getCryptoAssetIconSrc } from '@/lib/cryptoAssetIcons';
 import {
+  ASTER_PERP_EXPLORER_URL,
   FUNDER_ONCHAIN_PROOF_BSC_SYMBOLS,
   FUNDER_ONCHAIN_PROOF_MAX_ADDRESSES,
   FUNDER_ONCHAIN_PROOF_NETWORKS,
   FUNDER_ONCHAIN_PROOF_SYMBOLS,
   FUNDER_ONCHAIN_PROOF_TOKENS,
+  estimateFunderAsterLiquidation,
+  normalizeFunderAsterManualEntryPrices,
   normalizeFunderOnchainProofAddress,
   normalizeFunderOnchainProofAddresses,
+  type FunderAsterEntryPriceMode,
   type FunderOnchainProofDraft,
   type FunderOnchainProofSymbol,
   type FunderOnchainProofResult,
+  type FunderAsterPerpResult,
 } from '@shared/funder-onchain-proof';
 
 const MAINNET_TOKENS = FUNDER_ONCHAIN_PROOF_TOKENS.map((token) => token.symbol);
@@ -152,6 +157,238 @@ function useProofReads(ledgerId: number, addresses: string[]) {
 }
 type ProofReads = ReturnType<typeof useProofReads>;
 
+/** 只读查询每个地址在 Aster 的永续账户与持仓；开关关闭时不发请求。 */
+function usePerpReads(ledgerId: number, addresses: string[], enabled: boolean) {
+  const queries = trpc.useQueries((t) => addresses.map((address) => (
+    t.ledger.funderReadAsterPerps({ ledgerId, address }, { enabled: enabled && addresses.length > 0, ...REFRESH })
+  )));
+  return {
+    results: queries.map((query) => query.data).filter((result): result is FunderAsterPerpResult => Boolean(result)),
+    isFetching: queries.some((query) => query.isFetching),
+    refetch: () => void Promise.all(queries.map((query) => query.refetch())),
+  };
+}
+/** Aster 实时标记价：每 15 秒刷新；失败时返回空对象，卡片回退到持仓名义价值换算的价格。 */
+function usePerpMarks(ledgerId: number, symbols: string[], enabled: boolean) {
+  const unique = Array.from(new Set(symbols)).sort();
+  const query = trpc.ledger.funderGetAsterMarkPrices.useQuery(
+    { ledgerId, symbols: unique },
+    { enabled: enabled && unique.length > 0, refetchInterval: 15_000, refetchOnWindowFocus: true, retry: false, staleTime: 5_000 },
+  );
+  return query.data ?? {};
+}
+/** 编辑页永续展示设置：开仓均价来源二选一（读取 Aster / 手动约定），以及是否显示推算的预估强平价。 */
+function AsterEntryPriceEditor({ symbols, asterEntries, mode, values, onChange, showLiquidation, onShowLiquidationChange }: {
+  symbols: string[]; asterEntries: Record<string, string>; mode: FunderAsterEntryPriceMode; values: Record<string, string>;
+  onChange: (mode: FunderAsterEntryPriceMode, values: Record<string, string>) => void;
+  showLiquidation: boolean; onShowLiquidationChange: (value: boolean) => void;
+}) {
+  const unique = Array.from(new Set(symbols)).sort((a, b) => Number(asterBaseSymbol(b) === 'ETH') - Number(asterBaseSymbol(a) === 'ETH') || a.localeCompare(b));
+  return (
+    <div className="space-y-2 rounded-lg border border-sky-200 bg-white px-3 py-2.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-gray-800">开仓均价来源</div>
+          <p className="mt-0.5 text-[10px] leading-4 text-gray-500">默认读取 Aster。手动设置后，客户前端标注“开仓均价（约定）”，收益额与收益率按约定均价计算；预估强平价仍按 Aster 实际数据估算。</p>
+        </div>
+        <div className="flex shrink-0 rounded-lg border border-sky-200 bg-sky-50/60 p-0.5" role="radiogroup" aria-label="开仓均价来源">
+          {([['auto', '读取 Aster'], ['manual', '手动设置']] as const).map(([value, label]) => (
+            <button key={value} type="button" role="radio" aria-checked={mode === value} onClick={() => onChange(value, values)}
+              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${mode === value ? 'bg-sky-600 text-white' : 'text-sky-700'}`}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-start justify-between gap-3 border-t border-sky-100 pt-2">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-gray-800">预估强平价</div>
+          <p className="mt-0.5 text-[10px] leading-4 text-gray-500">显示：按 Aster 全仓规则推算（仅供参考，逐仓仍以区块浏览器为准）；不显示：客户前端标注“以区块浏览器为准”。</p>
+        </div>
+        <div className="flex shrink-0 rounded-lg border border-sky-200 bg-sky-50/60 p-0.5" role="radiogroup" aria-label="预估强平价显示">
+          {([[true, '显示'], [false, '不显示']] as const).map(([value, label]) => (
+            <button key={label} type="button" role="radio" aria-checked={showLiquidation === value} onClick={() => onShowLiquidationChange(value)}
+              className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${showLiquidation === value ? 'bg-sky-600 text-white' : 'text-sky-700'}`}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {mode === 'manual' ? (
+        <div className="space-y-1.5 border-t border-sky-100 pt-2">
+          {unique.length === 0 ? <p className="text-[11px] text-gray-400">当前地址暂无未平仓合约，开仓后在此填写约定均价。</p> : null}
+          {unique.map((symbol) => {
+            const value = values[symbol] ?? '';
+            const invalid = value.trim() !== '' && !normalizeFunderAsterManualEntryPrices({ [symbol]: value });
+            const hint = asterEntries[symbol];
+            return (
+              <label key={symbol} className="flex items-center gap-2">
+                <span className="flex w-24 shrink-0 items-center gap-1 text-xs font-semibold text-gray-700"><PencilLine size={12} className="shrink-0 text-sky-600" />{symbol}</span>
+                <input value={value} inputMode="decimal" autoComplete="off" spellCheck={false} maxLength={26}
+                  onChange={(event) => onChange(mode, { ...values, [symbol]: event.target.value })}
+                  placeholder={hint ? `Aster 读取：${hint}` : '约定开仓均价（USDT）'}
+                  aria-label={`${symbol} 约定开仓均价`}
+                  className={`min-w-0 flex-1 rounded-lg border bg-white px-3 py-2 font-mono text-xs text-gray-800 outline-none focus:border-sky-500 ${invalid ? 'border-red-300' : 'border-sky-200'}`} />
+              </label>
+            );
+          })}
+          <p className="text-[10px] leading-4 text-gray-400">留空的合约仍读取 Aster 的开仓均价。约定均价按合约保存，多个地址的同一合约共用。</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+function formatPerpNumber(value: string | null, digits = 8): string {
+  if (value === null || !/^-?\d+(\.\d+)?$/.test(value.trim())) return '—';
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '—';
+  return number.toLocaleString('en-US', { maximumFractionDigits: digits });
+}
+function formatSigned(value: string | null): { text: string; tone: string } | null {
+  if (value === null || !/^-?\d+(\.\d+)?$/.test(value.trim())) return null;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  const sign = number > 0 ? '+' : '';
+  return {
+    text: `${sign}${number.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`,
+    tone: number > 0 ? 'text-green-600' : number < 0 ? 'text-red-600' : 'text-gray-500',
+  };
+}
+function formatPercent(value: number): string {
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  return `${sign}${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+}
+function sideLabel(side: string) {
+  return side === 'LONG' ? '多' : side === 'SHORT' ? '空' : '双向';
+}
+/** 合约主标的（ETHUSDT → ETH），用于标题与单位。 */
+function asterBaseSymbol(symbol: string) {
+  return symbol.replace(/(USDT|USDC|USD|BUSD)$/i, '') || symbol;
+}
+/** 空头数量为负，展示绝对值，方向由标签表达。 */
+/** 与现货行 formatBalance 同款：空头取绝对值，最多 8 位小数并去掉末尾 0。 */
+function perpQuantity(value: string | null): string {
+  if (value === null || !/^-?\d+(\.\d+)?$/.test(value.trim())) return '暂未获取';
+  const [integer, fraction] = value.trim().replace(/^-/, '').split('.');
+  if (!fraction) return integer;
+  return `${integer}.${fraction.slice(0, 8).replace(/0+$/, '')}`.replace(/\.$/, '');
+}
+/** 仓位卡片的单个数据格：上方灰色小标签，下方数值；无公开数据时用灰色小字说明。 */
+function PerpField({ label, value, muted = false, testId }: { label: string; value: string; muted?: boolean; testId?: string }) {
+  return (
+    <div className="min-w-0" data-testid={testId}>
+      <div className="truncate text-[10px] leading-4 text-gray-400">{label}</div>
+      <div className={`truncate tabular-nums leading-5 ${muted ? 'text-[11px] text-gray-400' : 'font-mono text-[13px] font-semibold text-gray-900'}`}>{value}</div>
+    </div>
+  );
+}
+function AsterPerpBlock({ result, address, loading, index, total, className = '', showNote = false, markPrices = {}, entryPriceMode = 'auto', manualEntryPrices = {}, showLiquidation = true }: {
+  result?: FunderAsterPerpResult; address?: string; loading: boolean; index: number; total: number; className?: string; showNote?: boolean;
+  markPrices?: Record<string, number>; entryPriceMode?: FunderAsterEntryPriceMode; manualEntryPrices?: Record<string, string>;
+  showLiquidation?: boolean;
+}) {
+  const privacy = result?.accountPrivacy === 'enabled';
+  const ready = !loading && Boolean(result) && !result?.error && !privacy;
+  // 以太坊永续排在最前；其余持仓保持 Aster 返回顺序。
+  const positions = ready && result
+    ? [...result.positions].sort((a, b) => Number(asterBaseSymbol(b.symbol) === 'ETH') - Number(asterBaseSymbol(a.symbol) === 'ETH'))
+    : [];
+  const assets = ready && result ? result.perpAssets : [];
+  // 强平价只能反推：单合约、USDT 保证金且未对冲时估算，多空对冲时不显示数值。
+  const liquidation = ready && result ? estimateFunderAsterLiquidation(positions, result.perpAssets) : null;
+  return (
+    <div className={`space-y-1 border-t border-gray-100 pt-1.5 ${className}`} data-testid="aster-perp-block">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-gray-500">永续合约 · Aster{total > 1 ? ` ${index + 1}` : ''}</span>
+        <span className="text-[10px] text-gray-400">{result?.updatedAt ? `更新于 ${formatAgo(result.updatedAt)}` : ''}</span>
+      </div>
+      {loading ? <p className="text-[11px] text-gray-400">正在读取永续合约…</p> : null}
+      {!loading && result?.error ? <p className="text-[11px] text-amber-700">{result.error}</p> : null}
+      {!loading && privacy ? <p className="text-[11px] text-amber-700">该地址已开启 Aster 账户隐私，余额与持仓不公开。</p> : null}
+      {ready && positions.length === 0 ? (
+        <div className={rowClass}><span className={labelClass}>持仓</span><span className="text-gray-500">暂无未平仓合约</span></div>
+      ) : null}
+      {positions.map((position, positionIndex) => {
+        const base = asterBaseSymbol(position.symbol);
+        const quantity = Math.abs(Number(position.positionAmount));
+        const notional = Number(position.notionalValue);
+        // 标记价格用 Aster 实时价；行情不可用时退回持仓名义价值换算。
+        const liveMark = Number(markPrices[position.symbol]);
+        const hasLiveMark = Number.isFinite(liveMark) && liveMark > 0;
+        const markPrice = hasLiveMark ? formatPerpNumber(String(liveMark), 2)
+          : quantity > 0 && Number.isFinite(notional) && notional > 0
+          ? formatPerpNumber(String(notional / quantity), 2) : '—';
+        // 实时价可用时按实时价重算收益额，与标记价格同步变化。
+        const signedQty = Number(position.positionAmount);
+        const asterEntry = Number(position.entryPrice);
+        // 手动模式下有约定均价的仓位：客户前端标注“约定”，收益按约定价计算，与显示的均价保持一致。
+        const agreedEntry = entryPriceMode === 'manual' ? manualEntryPrices[position.symbol] : undefined;
+        const entry = agreedEntry ? Number(agreedEntry) : asterEntry;
+        const pnlSource = hasLiveMark && Number.isFinite(signedQty) && signedQty !== 0 && entry > 0
+          ? String((liveMark - entry) * signedQty) : position.unrealizedProfit;
+        const pnl = formatSigned(pnlSource);
+        // 收益率 = 收益额 ÷ 初始保证金；初始保证金公开接口不返回，按当前名义价值 ÷ 杠杆估算（无实时价时用接口名义价值）。
+        const leverageValue = Number(position.leverage);
+        const marginNotional = hasLiveMark ? liveMark * quantity : notional;
+        const estimatedMargin = quantity > 0 && Number.isFinite(leverageValue) && leverageValue > 0
+          && Number.isFinite(marginNotional) && marginNotional > 0
+          ? marginNotional / leverageValue : null;
+        const pnlNumber = pnl && typeof pnlSource === 'string' && /^-?\d+(\.\d+)?$/.test(pnlSource.trim()) ? Number(pnlSource) : null;
+        const pnlPercent = pnlNumber !== null && estimatedMargin && estimatedMargin > 0
+          ? formatPercent((pnlNumber / estimatedMargin) * 100) : null;
+        const realized = formatSigned(position.cumRealized)?.text ?? '0.00';
+        const isolated = position.marginType === 'ISOLATED';
+        const walletUsdt = assets.filter((asset) => asset.asset === 'USDT')
+          .map((asset) => formatPerpNumber(String(asset.walletBalance), 6)).join('、');
+        // 逐仓保证金由账户单独分配，公开接口不返回；全仓时账户钱包余额即保证金。
+        const marginText = isolated ? '逐仓分配' : walletUsdt || '—';
+        // 编辑页关闭“显示预估强平价”后，客户前端统一标注以区块浏览器为准。
+        const liquidationText = !showLiquidation || isolated ? '以区块浏览器为准'
+          : liquidation?.kind === 'estimate' ? formatPerpNumber(String(liquidation.price), 2)
+          : liquidation?.kind === 'hedged' ? '多空对冲' : '—';
+        const liquidationMuted = !showLiquidation || isolated || liquidation?.kind !== 'estimate';
+        return (
+          <div key={`pos-${position.symbol}-${position.positionSide}-${positionIndex}`}
+            className={`space-y-1.5 ${positionIndex > 0 ? 'border-t border-gray-100 pt-2' : 'pt-0.5'}`} data-testid="aster-perp-position">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="min-w-0 truncate text-xs font-semibold text-gray-800">{position.symbol} 永续</span>
+              <span className="shrink-0 text-[10px] text-gray-400">收益额（USDT）</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1">
+                <span className={`shrink-0 rounded px-1 text-[9px] font-bold leading-4 ${position.positionSide === 'SHORT' ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-700'}`}>{sideLabel(position.positionSide)}</span>
+                {position.marginType ? (
+                  <span className="shrink-0 rounded border border-gray-200 bg-gray-50 px-1 text-[9px] font-semibold leading-4 text-gray-600">{isolated ? '逐仓' : '全仓'}</span>
+                ) : null}
+                {position.leverage ? <span className="shrink-0 text-[10px] font-semibold text-gray-500">{position.leverage}x</span> : null}
+              </span>
+              {pnl ? (
+                <span className={`min-w-0 truncate text-right font-mono text-sm font-semibold tabular-nums ${pnl.tone}`}>
+                  {pnl.text}{pnlPercent ? ` (${pnlPercent})` : ''}
+                </span>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-3 gap-x-2 gap-y-1.5">
+              <PerpField label={`持仓量（${base}）`} value={perpQuantity(position.positionAmount)} />
+              <PerpField label={agreedEntry ? '开仓均价（约定）' : '开仓均价'} value={entry > 0 ? formatPerpNumber(String(entry), 4) : '—'} testId={agreedEntry ? 'aster-entry-agreed' : 'aster-entry'} />
+              <PerpField label="标记价格" value={markPrice} />
+              <PerpField label="保证金（USDT）" value={marginText} muted={isolated || !walletUsdt} />
+              <PerpField label="已实现收益（USDT）" value={realized} />
+              <PerpField label="预估强平价" value={liquidationText} muted={liquidationMuted} testId="aster-liq" />
+            </div>
+          </div>
+        );
+      })}
+      {address && (
+        <div className={rowClass}>
+          <span className={labelClass}>区块浏览器</span>
+          <span className="flex min-w-0 items-center justify-end gap-2.5 text-[11px]">
+            <a href={`${ASTER_PERP_EXPLORER_URL}/${address}`} target="_blank" rel="noopener noreferrer"
+              className="flex shrink-0 items-center gap-0.5 text-sky-600">Aster Explorer<ExternalLink size={10} /></a>
+          </span>
+        </div>
+      )}
+      {showNote ? <p className="text-[10px] leading-4 text-gray-400">数据来源：Aster 公开链上查询，无需密钥；任何人可用此地址在 Aster 自行核对。收益率按名义价值 ÷ 杠杆估算保证金计算；全仓且只有一个方向持仓时按全仓规则估算强平价，逐仓以区块浏览器为准；均仅供参考。手动设置均价后，前端标注“开仓均价（约定）”，收益额与收益率按约定均价计算，预估强平价仍按 Aster 实际数据估算。</p> : null}
+    </div>
+  );
+}
+
 /** 单币种跨全部地址、全部网络合计；任一读取失败则合计为 null（失败不计为 0）。 */
 function symbolTotal(reads: ProofReads, symbol: FunderOnchainProofSymbol) {
   const chains = SYMBOL_CHAINS[symbol];
@@ -221,7 +458,19 @@ export function FunderOnchainProofView({ ledgerId, orderId, segmentId = '__prima
   const config = hasDraft ? draftConfig : configQuery.data;
   const addresses = normalizeFunderOnchainProofAddresses(config?.addresses?.length ? config.addresses : config?.address ? [config.address] : []) ?? [];
   const reads = useProofReads(ledgerId, addresses);
+  // Hooks 必须在任何 return 之前无条件调用（地址数量会随草稿/配置变化）。
+  const queryPerps = Boolean(config?.queryPerps);
+  const perpReads = usePerpReads(ledgerId, queryPerps ? addresses : [], queryPerps);
+  const perpSymbols = perpReads.results.flatMap((result) => result.positions.map((position) => position.symbol));
+  const perpMarks = usePerpMarks(ledgerId, perpSymbols, queryPerps && perpSymbols.length > 0);
   if (addresses.length === 0) return null;
+  const perpBlocks = queryPerps ? addresses.map((address, index) => (
+    <AsterPerpBlock key={`perp-${address}`} index={index} total={addresses.length} address={address} markPrices={perpMarks}
+      entryPriceMode={config?.entryPriceMode === 'manual' ? 'manual' : 'auto'} manualEntryPrices={config?.manualEntryPrices ?? {}}
+      showLiquidation={config?.showLiquidationPrice !== false}
+      result={perpReads.results.find((result) => result.address.toLowerCase() === address.toLowerCase())}
+      loading={!perpReads.results.some((result) => result.address.toLowerCase() === address.toLowerCase())} />
+  )) : [];
   const rows: ReactNode[] = [];
   addresses.forEach((address, index) => rows.push(
     <div key={`address-${address}`} className={rowClass}>
@@ -290,6 +539,7 @@ export function FunderOnchainProofView({ ledgerId, orderId, segmentId = '__prima
   return (
     <div className={`text-xs ${className}`} aria-label="链上钱包与两链资产">
       {reads.isLoading ? <p className="text-[11px] text-gray-400">正在读取两链余额…</p> : <div className="space-y-1">{rows}</div>}
+      {perpBlocks.length > 0 && <div className="mt-1.5 space-y-1.5">{perpBlocks}</div>}
       {reads.hasError && <p className="mt-1 text-[10px] leading-4 text-amber-700">部分链暂未获取；失败不会计为 0。</p>}
     </div>
   );
@@ -300,6 +550,10 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
   const [draftAddresses, setDraftAddresses] = useState<string[]>(['']);
   const [committed, setCommitted] = useState<string[]>([]);
   const [selected, setSelected] = useState<FunderOnchainProofSymbol[]>([...FUNDER_ONCHAIN_PROOF_SYMBOLS]);
+  const [queryPerps, setQueryPerps] = useState(false);
+  const [entryPriceMode, setEntryPriceMode] = useState<FunderAsterEntryPriceMode>('auto');
+  const [manualEntryPrices, setManualEntryPrices] = useState<Record<string, string>>({});
+  const [showLiquidation, setShowLiquidation] = useState(true);
   const [saving, setSaving] = useState(false);
   const draftChangeCallback = useRef(onDraftChange);
   draftChangeCallback.current = onDraftChange;
@@ -310,6 +564,9 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
   );
   const reads = useProofReads(ledgerId, committed);
   const { prices, isFetching, isLoading, hasError, refetch } = reads;
+  const perpReads = usePerpReads(ledgerId, committed, queryPerps);
+  const editorPerpSymbols = perpReads.results.flatMap((result) => result.positions.map((position) => position.symbol));
+  const editorPerpMarks = usePerpMarks(ledgerId, editorPerpSymbols, queryPerps && editorPerpSymbols.length > 0);
   const saveMutation = trpc.ledger.funderSaveOnchainProof.useMutation();
   const config = configQuery.data;
   const configAddresses = (config?.addresses?.length ? config.addresses : config?.address ? [config.address] : []).join(',');
@@ -323,6 +580,10 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
         setDraftAddresses(['']);
         setCommitted([]);
         setSelected([...FUNDER_ONCHAIN_PROOF_SYMBOLS]);
+        setQueryPerps(false);
+        setEntryPriceMode('auto');
+        setManualEntryPrices({});
+        setShowLiquidation(true);
       }
     }
     if (!orderId) { hydratedKey.current = key; return; }
@@ -332,16 +593,24 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
     setDraftAddresses(list);
     setCommitted(configAddresses ? list : []);
     setSelected(Array.from(new Set<FunderOnchainProofSymbol>(['ETH', ...(configAddresses && config?.tokens?.length ? config.tokens : FUNDER_ONCHAIN_PROOF_SYMBOLS)])));
+    setQueryPerps(Boolean(config?.queryPerps));
+    setEntryPriceMode(config?.entryPriceMode === 'manual' ? 'manual' : 'auto');
+    setManualEntryPrices({ ...(config?.manualEntryPrices ?? {}) });
+    setShowLiquidation(config?.showLiquidationPrice !== false);
     autoSelectedFor.current = '';
-  }, [orderId, segmentId, configQuery.isLoading, configAddresses, config?.tokens]);
+  }, [orderId, segmentId, configQuery.isLoading, configAddresses, config?.tokens, config?.entryPriceMode, config?.manualEntryPrices, config?.showLiquidationPrice]);
   useEffect(() => {
     const list = normalizeFunderOnchainProofAddresses(draftConfig?.addresses ?? []);
     if (orderId || !list || !draftConfig?.tokens.length) return;
     setDraftAddresses(list);
     setCommitted(list);
     setSelected(Array.from(new Set<FunderOnchainProofSymbol>(['ETH', ...draftConfig.tokens])));
+    setQueryPerps(Boolean(draftConfig.queryPerps));
+    setEntryPriceMode(draftConfig?.entryPriceMode === 'manual' ? 'manual' : 'auto');
+    setManualEntryPrices({ ...(draftConfig?.manualEntryPrices ?? {}) });
+    setShowLiquidation(draftConfig?.showLiquidationPrice !== false);
     autoSelectedFor.current = list.join(',');
-  }, [orderId, segmentId, (draftConfig?.addresses ?? []).join(','), draftConfig?.tokens.join(',')]);
+  }, [orderId, segmentId, (draftConfig?.addresses ?? []).join(','), draftConfig?.tokens.join(','), draftConfig?.entryPriceMode, draftConfig?.showLiquidationPrice]);
 
   const nonEmpty = draftAddresses.map((address) => address.trim()).filter(Boolean);
   const addressesValid = nonEmpty.length >= 1 && nonEmpty.every((address) => Boolean(normalizeFunderOnchainProofAddress(address)))
@@ -368,22 +637,33 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
 
   const savedTokens = Array.from(new Set(['ETH', ...(draftConfig?.tokens ?? [])])).sort().join(',');
   const selectedTokens = Array.from(new Set(['ETH', ...selected])).sort().join(',');
-  const draftSaved = !orderId && Boolean(draftConfig?.addresses?.length) && (draftConfig?.addresses ?? []).join(',') === normalizedKey && savedTokens === selectedTokens;
+  const draftSaved = !orderId && Boolean(draftConfig?.addresses?.length) && (draftConfig?.addresses ?? []).join(',') === normalizedKey && savedTokens === selectedTokens && Boolean(draftConfig?.queryPerps) === queryPerps;
+  const manualEntryKey = JSON.stringify(normalizeFunderAsterManualEntryPrices(manualEntryPrices) ?? {});
+  const savedManualEntryKey = JSON.stringify(normalizeFunderAsterManualEntryPrices(draftConfig?.manualEntryPrices ?? {}) ?? {});
+  const entrySaved = (draftConfig?.entryPriceMode ?? 'auto') === entryPriceMode && savedManualEntryKey === manualEntryKey
+    && (draftConfig?.showLiquidationPrice !== false) === showLiquidation;
+  const draftUpToDate = draftSaved && entrySaved;
   useEffect(() => {
     draftChangeCallback.current?.(canSave && normalizedKey
-      ? { addresses: normalizedKey.split(','), address: normalizedKey.split(',')[0], tokens: selectedTokens.split(',') as FunderOnchainProofSymbol[] }
+      ? {
+        addresses: normalizedKey.split(','), address: normalizedKey.split(',')[0], tokens: selectedTokens.split(',') as FunderOnchainProofSymbol[], queryPerps,
+        entryPriceMode, manualEntryPrices: normalizeFunderAsterManualEntryPrices(manualEntryPrices) ?? manualEntryPrices,
+        showLiquidationPrice: showLiquidation,
+      }
       : null);
     return () => draftChangeCallback.current?.(null);
-  }, [canSave, normalizedKey, selectedTokens]);
+  }, [canSave, normalizedKey, selectedTokens, queryPerps, entryPriceMode, manualEntryKey, showLiquidation]);
 
   async function saveProof() {
     if (!canSave || saving) return;
     const addresses = normalizedKey.split(',');
     const tokens = Array.from(new Set<FunderOnchainProofSymbol>(['ETH', ...selected]));
+    const normalizedManual = normalizeFunderAsterManualEntryPrices(manualEntryPrices);
+    if (!normalizedManual) { toast.error('约定开仓均价格式不正确，请输入正数'); return; }
     if (!orderId) {
       if (!onSaveDraft) { toast.error('当前窗口不能暂存，请刷新后重试'); return; }
       autoSelectedFor.current = normalizedKey;
-      onSaveDraft({ addresses, address: addresses[0], tokens });
+      onSaveDraft({ addresses, address: addresses[0], tokens, queryPerps, entryPriceMode, manualEntryPrices: normalizedManual, showLiquidationPrice: showLiquidation });
       setCommitted(addresses);
       toast.success('配置已暂存，保存订单后自动关联');
       return;
@@ -391,7 +671,7 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
     setSaving(true);
     try {
       autoSelectedFor.current = normalizedKey;
-      const saved = await saveMutation.mutateAsync({ ledgerId, orderId, segmentId, addresses, tokens });
+      const saved = await saveMutation.mutateAsync({ ledgerId, orderId, segmentId, addresses, tokens, queryPerps, entryPriceMode, manualEntryPrices: normalizedManual, showLiquidationPrice: showLiquidation });
       setSelected(saved.tokens);
       setCommitted(addresses);
       utils.ledger.funderGetOnchainProof.invalidate({ ledgerId, orderId, segmentId });
@@ -428,6 +708,36 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
           onClick={() => setDraftAddresses((previous) => [...previous, ''])}
           className="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-sky-300 bg-white/70 px-3 py-2 text-[11px] text-sky-700 disabled:opacity-40"><Plus size={13} /> 添加钱包地址</button>
       </div>
+      <div className="flex items-start justify-between gap-3 rounded-lg border border-sky-200 bg-white px-3 py-2.5">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-gray-800">同时查询永续合约（Aster）</div>
+          <p className="mt-0.5 text-[10px] leading-4 text-gray-500">默认关闭。打开后，订单中显示该地址在 Aster（币安钱包永续）的永续账户余额和未平仓合约；Aster 公开接口无需密钥，任何人可用该地址自行核对。</p>
+        </div>
+        <button type="button" role="switch" aria-checked={queryPerps} aria-label="同时查询永续合约"
+          onClick={() => setQueryPerps((previous) => !previous)}
+          className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${queryPerps ? 'bg-sky-600' : 'bg-gray-300'}`}>
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${queryPerps ? 'left-[22px]' : 'left-0.5'}`} />
+        </button>
+      </div>
+      {queryPerps && committed.length > 0 && (
+        <div className="space-y-2">
+          <AsterEntryPriceEditor symbols={editorPerpSymbols} mode={entryPriceMode} values={manualEntryPrices}
+            showLiquidation={showLiquidation} onShowLiquidationChange={setShowLiquidation}
+            asterEntries={perpReads.results.flatMap((result) => result.positions).reduce<Record<string, string>>((hints, position) => {
+              if (!position.entryPrice) return hints;
+              const hint = `${sideLabel(position.positionSide)} ${formatPerpNumber(position.entryPrice, 4)}`;
+              hints[position.symbol] = hints[position.symbol] ? `${hints[position.symbol]} · ${hint}` : hint;
+              return hints;
+            }, {})}
+            onChange={(mode, values) => { setEntryPriceMode(mode); setManualEntryPrices(values); }} />
+          {committed.map((address, index) => (
+            <AsterPerpBlock key={`editor-perp-${address}`} index={index} total={committed.length} address={address} showNote markPrices={editorPerpMarks}
+              entryPriceMode={entryPriceMode} manualEntryPrices={manualEntryPrices} showLiquidation={showLiquidation}
+              result={perpReads.results.find((result) => result.address.toLowerCase() === address.toLowerCase())}
+              loading={!perpReads.results.some((result) => result.address.toLowerCase() === address.toLowerCase())} />
+          ))}
+        </div>
+      )}
       {draftAddresses.some((value) => value.trim() && !normalizeFunderOnchainProofAddress(value.trim())) && <p className="text-[11px] text-red-500">请输入完整有效的 42 位以太坊地址</p>}
       {canSave && (
         <>
@@ -467,10 +777,10 @@ export function FunderOnchainProofEditor({ ledgerId, orderId, segmentId = '__pri
       )}
       <div className="space-y-2 border-t border-sky-100 pt-3">
         <p className="text-[10px] leading-4 text-gray-500">主网支持 ETH / USDT / USDC / WBTC / LINK；BSC 固定增加 BNB、ETH(BEP-20)、USDT、USDC、WBTC。余额只代表链上实际数量，不代表冻结、共享担保或计息金额。</p>
-        {draftSaved && <p className="rounded-lg bg-sky-100/70 px-3 py-2 text-[11px] text-sky-800" role="status">配置已暂存，保存下方订单后自动正式关联。</p>}
+        {draftUpToDate && <p className="rounded-lg bg-sky-100/70 px-3 py-2 text-[11px] text-sky-800" role="status">配置已暂存，保存下方订单后自动正式关联。</p>}
         <button type="button" disabled={!canSave || saving || saveMutation.isPending} onClick={() => void saveProof()}
           className="flex w-full items-center justify-center gap-2 rounded-lg !bg-sky-600 px-3 py-2.5 text-sm font-semibold !text-white transition-colors hover:!bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50">
-          {saving ? '保存中…' : orderId ? '保存链上钱包' : draftSaved ? '更新暂存配置' : '暂存链上钱包'}
+          {saving ? '保存中…' : orderId ? '保存链上钱包' : draftUpToDate ? '更新暂存配置' : '暂存链上钱包'}
         </button>
         {!orderId && <p className="text-center text-[10px] text-gray-500">先暂存地址和展示币种；点击下方保存订单后，自动关联正式配置。</p>}
       </div>
