@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-20
+// 生成时间：2026-12-21
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10438,5 +10438,10 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-12-19T11:12:06Z", type: "fix", cleanMessage: "含VBT时等待现货目录后再取收盘价，锚点历史改为主键读取避免排序溢出" },
     { date: "2026-12-19T11:30:36Z", type: "fix", cleanMessage: "VBT链上收盘价区块时间读取跨节点容错，并按标定出块时间收窄二分" },
     { date: "2026-12-19T13:13:31Z", type: "fix", cleanMessage: "记录仅因业务日之后的卖出而更新时，仍可核实该日历史" },
+  ],
+  "2026-12-20": [
+    { date: "2026-12-19T20:37:50Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-20T05:24:37Z", type: "other", cleanMessage: "门店账本新增库存入库：钱/货分离、扫码/选物品入库、出库、补货预警与首页库存表" },
+    { date: "2026-12-20T06:21:43Z", type: "other", cleanMessage: "门店账本：钱/货切换改为红栏圆圈按钮，去掉加号弹框与+物品文字，新增物品入口移到库存列表" },
   ],
 };
