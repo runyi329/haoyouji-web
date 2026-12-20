@@ -111,6 +111,7 @@ import * as dbLedger from "./db-ledger";
 import { ledgerRewardCampaignRouter } from "./ledger-reward-campaigns-router";
 import { ledgerMenuRouter } from "./ledger-menu-router";
 import { ledgerGalleryRouter } from "./ledger-gallery-router";
+import { ledgerInventoryRouter } from "./ledger-inventory-router";
 import { assertLedger37Owner, assertLedger37ResourceOwner, assertLedger37SelfRead,
   getLedger37Access, calendarNumberCategoriesSchema, calendarNumberSchema, saveCalendarNumberSchema,
   getCalendarNumberCategories, getCalendarNumber, saveCalendarNumber, prepareLedger37PersonalConfigPatch } from './ledger37-calendar-recorder';
@@ -3368,6 +3369,7 @@ export const appRouter = router({
   ledgerCampaign: ledgerRewardCampaignRouter,
   ledgerMenu: ledgerMenuRouter,
   ledgerGallery: ledgerGalleryRouter,
+  ledgerInventory: ledgerInventoryRouter,
   workLog: router({
     getWorkLogs: publicProcedure
       .query(async () => {
@@ -15220,21 +15222,44 @@ ${klinesSummary}
         ajCompanyName: z.string().optional(), // AJ账本开票企业名称
         stockCodes: z.array(z.object({ code: z.string(), name: z.string() })).optional(), // 股票代码
         overwriteExisting: z.boolean().optional(), // 37号账本：用户确认后覆盖同日同标签记录
+        // 共享账本：记账时顺手入库的物品明细（账目生成后写入库存，入库失败不影响账目）
+        inventoryLines: z.array(z.object({
+          itemId: z.number().int().positive(),
+          qty: z.number().gt(0).max(99999999),
+          unitPrice: z.number().min(0).max(999999999).nullable().optional(),
+        })).max(50).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         await assertLedger37Owner(ctx, input.ledgerId);
         if (input.ledgerId === 37 && input.viewAsUserId !== undefined && input.viewAsUserId !== ctx.user.id) throw new TRPCError({ code: 'FORBIDDEN', message: '37号通用交易不允许代录身份参数' });
-        const { viewAsUserId, ...rest } = input;
+        const { viewAsUserId, inventoryLines, ...rest } = input;
         // 如果是管理员以业务员视角提交，验证权限后用viewAsUserId作为createdBy
         let effectiveUserId = ctx.user.id;
         if (viewAsUserId && (ctx.user.role === 'admin' || ctx.user.role === 'super_admin')) {
           effectiveUserId = viewAsUserId;
         }
         try {
-          return await dbLedger.addTransaction({
+          const created = await dbLedger.addTransaction({
             ...rest,
             userId: effectiveUserId,
           });
+          if (inventoryLines && inventoryLines.length > 0 && rest.type === 'expense') {
+            try {
+              const { createInventoryInbound } = await import('./ledger-inventory');
+              const inbound = await createInventoryInbound({
+                ledgerId: rest.ledgerId,
+                actor: { id: effectiveUserId, role: ctx.user.role },
+                items: inventoryLines,
+                source: 'manual',
+                note: rest.description || null,
+                recordId: (created as any)?.id || null,
+              });
+              return { ...(created as any), inventory: { ok: true, totalQty: inbound.totalQty, totalAmount: inbound.totalAmount } };
+            } catch (inventoryError: any) {
+              return { ...(created as any), inventory: { ok: false, message: inventoryError?.message || '入库失败' } };
+            }
+          }
+          return created;
         } catch (error: any) {
           if (error?.message?.startsWith('AA_DUPLICATE_TRANSACTION:')) {
             throw new TRPCError({

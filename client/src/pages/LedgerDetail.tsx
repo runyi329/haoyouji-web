@@ -18,6 +18,7 @@ import aiTagAnimData from "@/assets/aitag-blue.json";
 import EthLeverageProduct from "@/components/EthLeverageProduct";
 import { Ledger52Web3Entry } from "@/components/Ledger52Web3Entry";
 import { VenueLedgerHeader, type VenueStatsPeriod } from "@/components/LedgerCover";
+import { LedgerGoodsBoard } from "@/components/LedgerGoodsBoard";
 import { getVenueAddress } from "@/data/venueAddress";
 import { getVenueLedger, isVenueLedger, resolveVenueCover } from "@/data/venueLedgers";
 
@@ -2500,6 +2501,37 @@ export default function LedgerDetail() {
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   // 105号账本首页：账本内搜索
   const [venueSearch, setVenueSearch] = useState('');
+  // 首页“钱（账本）/ 货（库存）”流水切换：默认钱，记忆每个账本上次的选择
+  const [homeView, setHomeView] = useState<'money' | 'goods'>(() => {
+    try {
+      return localStorage.getItem(`ledger_home_view_${ledgerId}`) === 'goods' ? 'goods' : 'money';
+    } catch {
+      return 'money';
+    }
+  });
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`ledger_home_view_${ledgerId}`) === 'goods' ? 'goods' : 'money';
+      setHomeView(saved);
+    } catch {
+      setHomeView('money');
+    }
+  }, [ledgerId]);
+  // 门店账本：待补货数量，用于“钱/货”切换按钮上的小红点
+  const goodsWarnQuery = trpc.ledgerInventory.get.useQuery(
+    { ledgerId },
+    { enabled: isVenueLedger(ledgerId), staleTime: 60_000, refetchOnWindowFocus: false },
+  );
+  const goodsWarnCount = Number((goodsWarnQuery.data as any)?.summary?.warnCount) || 0;
+  const toggleHomeView = () => {
+    setHomeView((prev) => {
+      const next = prev === 'money' ? 'goods' : 'money';
+      try {
+        localStorage.setItem(`ledger_home_view_${ledgerId}`, next);
+      } catch {}
+      return next;
+    });
+  };
   useEffect(() => {
     setVenueSearch('');
   }, [ledgerId]);
@@ -3390,6 +3422,7 @@ export default function LedgerDetail() {
   // 持股结构快照：展开时固定一次，不再实时滚动
   const [shareholdingSnapshot, setShareholdingSnapshot] = useState<{ angel: number; market: number } | null>(null);
   const [showShareholdingModal, setShowShareholdingModal] = useState(false); // 持股结构弹窗
+  const [showGoodsMenu, setShowGoodsMenu] = useState(false); // 货视图：加号选择入库/出库
   const [showEquityHistory, setShowEquityHistory] = useState(false); // 股权流水弹窗
   const [equityHistoryUserId, setEquityHistoryUserId] = useState<number | null>(null); // 查看哪个用户的流水（null=自己）
   const foodFileInputRef = useRef<HTMLInputElement>(null); // 文件选择器
@@ -5347,7 +5380,7 @@ export default function LedgerDetail() {
               <input
                 value={venueSearch}
                 onChange={(event) => setVenueSearch(event.target.value)}
-                placeholder="搜索账本内容"
+                placeholder={homeView === 'goods' ? '搜索物品' : '搜索账本内容'}
                 inputMode="search"
                 enterKeyHint="search"
                 className="h-8 w-full rounded-full border border-[#E7D8C6] bg-[#FFFDF9] pl-8 pr-8 text-[11px] text-[#3A2418] outline-none placeholder:text-[#B9A58C] focus:border-[#C9A471]"
@@ -5363,6 +5396,27 @@ export default function LedgerDetail() {
                 </button>
               )}
             </div>
+            <button
+              type="button"
+              aria-label={homeView === 'money' ? '切换到货（库存）流水' : '切换到钱（账本）流水'}
+              title={homeView === 'money' ? '看货（库存）流水' : '看钱（账本）流水'}
+              onClick={toggleHomeView}
+              className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border text-[13px] font-semibold transition-colors active:scale-95"
+              style={homeView === 'goods'
+                ? { background: 'linear-gradient(135deg, #E2C27A, #C9A471)', borderColor: '#C9A471', color: '#3A2418' }
+                : { background: '#FFFDF9', borderColor: '#D32F2F', color: '#D32F2F' }}
+            >
+              {homeView === 'goods' ? '货' : '钱'}
+              {goodsWarnCount > 0 && homeView === 'money' && (
+                <span
+                  aria-label={`${goodsWarnCount} 样物品待补货`}
+                  className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-white px-0.5 text-[9px] font-semibold text-white"
+                  style={{ background: '#D32F2F' }}
+                >
+                  {goodsWarnCount > 9 ? '9+' : goodsWarnCount}
+                </span>
+              )}
+            </button>
 
           </div>
         </div>
@@ -6826,7 +6880,15 @@ export default function LedgerDetail() {
       )}
 
       {/* 记账记录列表 —— 非 custom_ae / custom_af / custom_ah / custom_ai 账本显示；AJ账本切换到资方视角时也隐藏 */}
-      {!isCustomAE && !isCustomAF && !isCustomAH && !isCustomAI && !(isCustomAJ && (((isAdmin || isOwner) && ajViewMode === 'owner') || isFunder) && !viewAsUserId) && <div className={`flex-1 pb-20 space-y-3${isVenue105 ? ' px-3' : ''}`}>
+      {isVenue105 && homeView === 'goods' ? (
+        <div className="flex-1 pb-20 space-y-3 px-3">
+          <LedgerGoodsBoard
+            ledgerId={ledgerId}
+            keyword={venueSearch}
+            onOpenInventory={(itemId) => setLocation(itemId ? `/ledger/${ledgerId}/inventory?item=${itemId}` : `/ledger/${ledgerId}/inventory`)}
+          />
+        </div>
+      ) : !isCustomAE && !isCustomAF && !isCustomAH && !isCustomAI && !(isCustomAJ && (((isAdmin || isOwner) && ajViewMode === 'owner') || isFunder) && !viewAsUserId) && <div className={`flex-1 pb-20 space-y-3${isVenue105 ? ' px-3' : ''}`}>
         {/* 搜索结果汇总卡片：仅在有搜索条件时显示 */}
         {(() => {
           const isSearchActive = !!(urlParams.has('startDate') || urlParams.has('endDate') || urlParams.has('note') || urlParams.has('type') || urlParams.has('amountMin') || urlParams.has('amountMax') || urlParams.has('categoryIds') || urlParams.has('memberIds') || urlParams.has('allTime'));
@@ -7339,7 +7401,16 @@ export default function LedgerDetail() {
       {/* 底部添加按鈕：非定制账本显示 */}
       {!isCustomAE && !isDiet && !isCustomAF && !isCustomAH && !isCustomAI && !isCustomAJ && (
         <button
-          onClick={() => setLocation(`/ledger/${ledgerId}/add`)}
+          onClick={() => {
+            if ((ledgerData as any)?.type === "business") {
+              // 钱视图加号 → 记账（收入/支出）；货视图加号 → 出入库（入库/出库）
+              if (homeView === 'goods') {
+                setShowGoodsMenu(true);
+                return;
+              }
+            }
+            setLocation(`/ledger/${ledgerId}/add`);
+          }}
           className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all inline-flex items-center justify-center"
           style={{ backgroundColor: '#D32F2F', color: '#FFFFFF' }}
         >
@@ -7361,6 +7432,47 @@ export default function LedgerDetail() {
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
         </button>
+      )}
+
+      {/* 货视图：加号后选择入库还是出库 */}
+      {showGoodsMenu && (
+        <div
+          className="fixed inset-0 z-[280] flex items-end justify-center"
+          style={{ background: "rgba(0,0,0,0.42)" }}
+          onClick={() => setShowGoodsMenu(false)}
+        >
+          <div className="w-full max-w-md rounded-t-2xl bg-white px-4 pt-4 pb-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <span className="text-base font-semibold text-[#222222]">这次做什么？</span>
+              <button type="button" aria-label="关闭" onClick={() => setShowGoodsMenu(false)} className="p-1 text-gray-400 text-lg leading-none">×</button>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => { setShowGoodsMenu(false); setLocation(`/ledger/${ledgerId}/inventory?tab=inbound&dir=in`); }}
+                className="rounded-2xl border border-[#D32F2F] px-3 py-4 text-left active:bg-red-50"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-9 w-9 rounded-full flex items-center justify-center text-white text-base font-semibold" style={{ background: "#D32F2F" }}>入</span>
+                  <span className="text-sm font-semibold text-[#222222]">入库<span className="text-xs font-normal text-gray-400">（进货、补货）</span></span>
+                </div>
+                <div className="mt-2 text-[11px] leading-4 text-gray-500">扫码或点物品，库存增加，可同时记一笔支出</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setShowGoodsMenu(false); setLocation(`/ledger/${ledgerId}/inventory?tab=inbound&dir=out`); }}
+                className="rounded-2xl border px-3 py-4 text-left active:bg-amber-50"
+                style={{ borderColor: "#C9A84C" }}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="h-9 w-9 rounded-full flex items-center justify-center text-white text-base font-semibold" style={{ background: "#C9A84C" }}>出</span>
+                  <span className="text-sm font-semibold text-[#222222]">出库<span className="text-xs font-normal text-gray-400">（领用、消耗）</span></span>
+                </div>
+                <div className="mt-2 text-[11px] leading-4 text-gray-500">领用、消耗，只扣库存，不记账目</div>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 成员列表弹窗 */}

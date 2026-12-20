@@ -847,6 +847,13 @@ async function startServer() {
   } catch (error) {
     console.error("[账本菜单] 初始化失败，菜单功能暂不可用:", error instanceof Error ? error.message : error);
   }
+  // 共享账本库存：启动时确保物品与入库流水表存在。
+  try {
+    const { ensureLedgerInventoryTables } = await import("../ledger-inventory");
+    await ensureLedgerInventoryTables();
+  } catch (error) {
+    console.error("[账本库存] 初始化失败，库存功能暂不可用:", error instanceof Error ? error.message : error);
+  }
   // 紫鼎商业联盟使用项目独立表；在热预览和生产启动时均确保结构可用。
   await ensureZidingCommerceTables();
   // 旺咔商品主档是米伴、旺咔与代理店的唯一名称/售价来源；启动时完成建表与静态商品播种。

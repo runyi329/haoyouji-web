@@ -45,6 +45,9 @@ import { getBeijingLedgerRecordToday, getLedgerRecordDateError } from "@shared/l
 import { formatLedgerRecordDate, getLedgerRecordInitialDate } from "@/lib/ledgerRecordDate";
 import { Ledger37PresentationGate, useLedger37PresentationContext } from "@/components/Ledger37AiHome";
 import AJInvoiceAIPanel from "@/components/AJInvoiceAIPanel";
+import { LedgerInventoryQuickLink, type InventoryQuickLine } from "@/components/LedgerInventoryQuickLink";
+import { MoneyGoodsTabs } from "@/components/MoneyGoodsTabs";
+import { isVenueLedger } from "@/data/venueLedgers";
 
 type TransactionType = "expense" | "income" | "transfer";
 
@@ -198,6 +201,12 @@ const AddTransaction = () => {
 
   const [transactionType, setTransactionType] = useState<TransactionType>("expense");
   const [amount, setAmount] = useState("");
+  // 共享账本：记账时顺手入库
+  const isBusinessLedger = (ledger as any)?.type === "business";
+  // 库存只对有封面的门店账本（105、108-128）开放
+  const inventoryAvailable = isBusinessLedger && isVenueLedger(ledgerId);
+  const [inventoryEnabled, setInventoryEnabled] = useState(false);
+  const [inventoryLines, setInventoryLines] = useState<InventoryQuickLine[]>([]);
 
   // AJ 实际报销用途复用 note，并原样写入 description；未知保留空白。
 
@@ -944,6 +953,13 @@ const AddTransaction = () => {
     onSuccess: (result) => {
       ajNewSubmitLock.current = false;
       toast.success(result?.overwritten ? "已覆盖原记录，只保留一条数据" : "记账成功！");
+      const inventoryResult = (result as any)?.inventory;
+      if (inventoryResult?.ok) {
+        toast.success(`已同时入库，共 ${inventoryResult.totalQty} 件`);
+        utils.ledgerInventory.get.invalidate({ ledgerId });
+      } else if (inventoryResult && !inventoryResult.ok) {
+        toast.error(`账目已保存，但入库失败：${inventoryResult.message}`);
+      }
       if ((result as any)?.campaignReward) {
         const reward = (result as any).campaignReward;
         const wallet = Number(reward.walletCreditUsdt ?? reward.rewardUsdt ?? 0);
@@ -1183,6 +1199,17 @@ const AddTransaction = () => {
       pendingType: pendingType || undefined, // 添加待结类型
       pendingIncludeStats: pendingType ? pendingIncludeStats : undefined, // 添加待结统计模式
     };
+    // 共享账本：本次进货同时入库（仅新增支出时）
+    if (!isEditMode && inventoryAvailable && transactionType === "expense" && inventoryEnabled) {
+      const validLines = inventoryLines
+        .map((line) => ({
+          itemId: line.itemId,
+          qty: Number(line.qty),
+          unitPrice: line.unitPrice === "" ? null : Number(line.unitPrice),
+        }))
+        .filter((line) => line.qty > 0);
+      if (validLines.length > 0) payload.inventoryLines = validLines;
+    }
     
     // 只有当accountId是有效数字时才添加
     if (!isNaN(accountIdNum)) {
@@ -1301,6 +1328,9 @@ const AddTransaction = () => {
         )}
         <div className="w-5" /> {/* 占位 */}
       </div>
+
+      {/* 共享账本：钱（账本）/ 货（库存）主切换 */}
+      {inventoryAvailable && !isEditMode && <MoneyGoodsTabs ledgerId={ledgerId} active="money" />}
 
       {/* 类型标签页 - 独立白色容器，custom_aa/custom_aj 账本不显示 */}
       {!isCustomAA && !isCustomAJ && <div className="px-4 py-3 flex-shrink-0">
@@ -2541,6 +2571,18 @@ const AddTransaction = () => {
               )}
             </div>
           </div>
+        )}
+
+        {/* 共享账本：进货同时入库快捷衔接 */}
+        {!isCustomAA && inventoryAvailable && !isEditMode && transactionType === "expense" && (
+          <LedgerInventoryQuickLink
+            ledgerId={ledgerId}
+            amount={Math.abs(parseFloat(amount) || 0)}
+            enabled={inventoryEnabled}
+            onEnabledChange={setInventoryEnabled}
+            lines={inventoryLines}
+            onLinesChange={setInventoryLines}
+          />
         )}
 
         {/* 备注输入 - custom_aa 不显示 */}

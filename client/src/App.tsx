@@ -133,6 +133,7 @@ const LedgerGallery = lazy(() => import("./pages/LedgerGallery"));
 const LedgerOverview = lazy(() => import("./pages/LedgerOverview"));
 const LedgerDetail = lazy(() => import("./pages/LedgerDetail"));
 const AddTransaction = lazy(() => import("./pages/AddTransaction"));
+const LedgerInventory = lazy(() => import("./pages/LedgerInventory"));
 const LedgerCategories = lazy(() => import("./pages/LedgerCategories"));
 const LedgerFeatures = lazy(() => import("./pages/LedgerFeatures"));
 const LedgerGuide = lazy(() => import("./pages/LedgerGuide"));
@@ -773,6 +774,7 @@ function Router() {
         <Route path="/ledger/:id/calendar" component={LedgerCalendar} />
         <Route path="/ledger/:id/images" component={LedgerImages} />
         <Route path="/ledger/:id/add" component={AddTransaction} />
+        <Route path="/ledger/:id/inventory" component={LedgerInventory} />
         <Route path="/ledger/:id/categories" component={LedgerCategories} />
         <Route path="/ledger/:id/features" component={LedgerFeatures} />
         <Route path="/ledger/:id/deleted-records" component={DeletedRecords} />
