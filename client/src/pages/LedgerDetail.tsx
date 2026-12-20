@@ -3422,7 +3422,6 @@ export default function LedgerDetail() {
   // 持股结构快照：展开时固定一次，不再实时滚动
   const [shareholdingSnapshot, setShareholdingSnapshot] = useState<{ angel: number; market: number } | null>(null);
   const [showShareholdingModal, setShowShareholdingModal] = useState(false); // 持股结构弹窗
-  const [showGoodsMenu, setShowGoodsMenu] = useState(false); // 货视图：加号选择入库/出库
   const [showEquityHistory, setShowEquityHistory] = useState(false); // 股权流水弹窗
   const [equityHistoryUserId, setEquityHistoryUserId] = useState<number | null>(null); // 查看哪个用户的流水（null=自己）
   const foodFileInputRef = useRef<HTMLInputElement>(null); // 文件选择器
@@ -7403,9 +7402,9 @@ export default function LedgerDetail() {
         <button
           onClick={() => {
             if ((ledgerData as any)?.type === "business") {
-              // 钱视图加号 → 记账（收入/支出）；货视图加号 → 出入库（入库/出库）
+              // 钱视图加号 → 记账（收入/支出）；货视图加号 → 直接进入库（入库/出库在页面内切换）
               if (homeView === 'goods') {
-                setShowGoodsMenu(true);
+                setLocation(`/ledger/${ledgerId}/inventory?tab=inbound&dir=in`);
                 return;
               }
             }
@@ -7432,47 +7431,6 @@ export default function LedgerDetail() {
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
         </button>
-      )}
-
-      {/* 货视图：加号后选择入库还是出库 */}
-      {showGoodsMenu && (
-        <div
-          className="fixed inset-0 z-[280] flex items-end justify-center"
-          style={{ background: "rgba(0,0,0,0.42)" }}
-          onClick={() => setShowGoodsMenu(false)}
-        >
-          <div className="w-full max-w-md rounded-t-2xl bg-white px-4 pt-4 pb-6" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <span className="text-base font-semibold text-[#222222]">这次做什么？</span>
-              <button type="button" aria-label="关闭" onClick={() => setShowGoodsMenu(false)} className="p-1 text-gray-400 text-lg leading-none">×</button>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => { setShowGoodsMenu(false); setLocation(`/ledger/${ledgerId}/inventory?tab=inbound&dir=in`); }}
-                className="rounded-2xl border border-[#D32F2F] px-3 py-4 text-left active:bg-red-50"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="h-9 w-9 rounded-full flex items-center justify-center text-white text-base font-semibold" style={{ background: "#D32F2F" }}>入</span>
-                  <span className="text-sm font-semibold text-[#222222]">入库<span className="text-xs font-normal text-gray-400">（进货、补货）</span></span>
-                </div>
-                <div className="mt-2 text-[11px] leading-4 text-gray-500">扫码或点物品，库存增加，可同时记一笔支出</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => { setShowGoodsMenu(false); setLocation(`/ledger/${ledgerId}/inventory?tab=inbound&dir=out`); }}
-                className="rounded-2xl border px-3 py-4 text-left active:bg-amber-50"
-                style={{ borderColor: "#C9A84C" }}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="h-9 w-9 rounded-full flex items-center justify-center text-white text-base font-semibold" style={{ background: "#C9A84C" }}>出</span>
-                  <span className="text-sm font-semibold text-[#222222]">出库<span className="text-xs font-normal text-gray-400">（领用、消耗）</span></span>
-                </div>
-                <div className="mt-2 text-[11px] leading-4 text-gray-500">领用、消耗，只扣库存，不记账目</div>
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* 成员列表弹窗 */}

@@ -46,7 +46,6 @@ import { formatLedgerRecordDate, getLedgerRecordInitialDate } from "@/lib/ledger
 import { Ledger37PresentationGate, useLedger37PresentationContext } from "@/components/Ledger37AiHome";
 import AJInvoiceAIPanel from "@/components/AJInvoiceAIPanel";
 import { LedgerInventoryQuickLink, type InventoryQuickLine } from "@/components/LedgerInventoryQuickLink";
-import { MoneyGoodsTabs } from "@/components/MoneyGoodsTabs";
 import { isVenueLedger } from "@/data/venueLedgers";
 
 type TransactionType = "expense" | "income" | "transfer";
@@ -1326,11 +1325,22 @@ const AddTransaction = () => {
         ) : (
           <h1 className="text-base font-semibold">{isCustomAJ ? "修改报销申请" : (isEditMode ? "修改账目" : "添加账目")}</h1>
         )}
-        <div className="w-5" /> {/* 占位 */}
+        {inventoryAvailable && !isEditMode ? (
+          // 门店账本：红栏右侧“货”按钮，一键切到入库
+          <button
+            type="button"
+            aria-label="切换到货（入库）"
+            title="去入库"
+            onClick={() => setLocation(`/ledger/${ledgerId}/inventory?tab=inbound&dir=in`)}
+            className="flex h-7 w-7 items-center justify-center rounded-full border text-[12px] font-semibold active:scale-95"
+            style={{ background: "#FFFDF9", borderColor: "rgba(255,255,255,0.75)", color: "#D32F2F" }}
+          >
+            货
+          </button>
+        ) : (
+          <div className="w-5" /> /* 占位 */
+        )}
       </div>
-
-      {/* 共享账本：钱（账本）/ 货（库存）主切换 */}
-      {inventoryAvailable && !isEditMode && <MoneyGoodsTabs ledgerId={ledgerId} active="money" />}
 
       {/* 类型标签页 - 独立白色容器，custom_aa/custom_aj 账本不显示 */}
       {!isCustomAA && !isCustomAJ && <div className="px-4 py-3 flex-shrink-0">

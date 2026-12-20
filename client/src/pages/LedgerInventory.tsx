@@ -17,7 +17,6 @@ import {
   X,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
-import { MoneyGoodsTabs } from "@/components/MoneyGoodsTabs";
 import { isVenueLedger } from "@/data/venueLedgers";
 
 const CameraScanner = lazy(() =>
@@ -571,20 +570,20 @@ export default function LedgerInventory() {
           <ChevronLeft className="w-5 h-5" />
         </button>
         <span className="text-base font-semibold">库存</span>
-        <button
-          type="button"
-          aria-label="新增物品"
-          onClick={() => {
-            setEditingItem(null);
-            setEditorOpen(true);
-          }}
-          className="flex items-center gap-1 text-sm"
-        >
-          <Plus className="w-4 h-4" /> 物品
-        </button>
+        <div className="flex items-center gap-2.5">
+          {/* 红栏右侧“钱”按钮，一键切回记账 */}
+          <button
+            type="button"
+            aria-label="切换到钱（记账）"
+            title="去记账"
+            onClick={() => setLocation(`/ledger/${ledgerId}/add`)}
+            className="flex h-7 w-7 items-center justify-center rounded-full border text-[12px] font-semibold active:scale-95"
+            style={{ background: "#FFFDF9", borderColor: "rgba(255,255,255,0.75)", color: RED }}
+          >
+            钱
+          </button>
+        </div>
       </div>
-
-      <MoneyGoodsTabs ledgerId={ledgerId} active="goods" />
 
       <div className="px-4 flex-shrink-0">
         <div className="grid grid-cols-3 rounded-xl bg-white overflow-hidden shadow-sm">
@@ -626,9 +625,24 @@ export default function LedgerInventory() {
         {tab === "stock" && !query.isLoading && (
           <div className="space-y-3">
             {items.length > 0 && (
-              <div className="flex items-center gap-2 h-9 rounded-lg bg-white px-3 shadow-sm">
-                <Search className="w-4 h-4 text-gray-400" />
-                <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜索物品" className="flex-1 bg-transparent text-sm outline-none" />
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 h-9 flex-1 rounded-lg bg-white px-3 shadow-sm">
+                  <Search className="w-4 h-4 text-gray-400" />
+                  <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜索物品" className="flex-1 bg-transparent text-sm outline-none" />
+                </div>
+                <button
+                  type="button"
+                  aria-label="新增物品"
+                  title="新增物品"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setEditorOpen(true);
+                  }}
+                  className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-white shadow-sm active:scale-95"
+                  style={{ background: RED }}
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
               </div>
             )}
             {items.length === 0 && (
