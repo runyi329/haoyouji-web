@@ -59,15 +59,26 @@ export type VenueLedgerCoverFields = {
   venueCardUrl?: string | null;
   venueHeaderUrl?: string | null;
   venueSubtitle?: string | null;
+  /** ledger.list 的 SELECT * 返回的是数据库原始列名，这里一并兼容。 */
+  venue_card_url?: string | null;
+  venue_header_url?: string | null;
+  venue_subtitle?: string | null;
 };
+
+function cleanText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
 
 /** 取门店账本最终使用的封面图与副标题：上传的封面优先，其次内置配置。 */
 export function resolveVenueCover(id: unknown, ledger?: VenueLedgerCoverFields | null) {
   const config = getVenueLedger(id);
+  const cardUrl = cleanText(ledger?.venueCardUrl) || cleanText(ledger?.venue_card_url);
+  const headerUrl = cleanText(ledger?.venueHeaderUrl) || cleanText(ledger?.venue_header_url);
+  const subtitle = cleanText(ledger?.venueSubtitle) || cleanText(ledger?.venue_subtitle);
   return {
     config,
-    cardImage: ledger?.venueCardUrl || config?.cardImage || null,
-    headerImage: ledger?.venueHeaderUrl || config?.headerImage || null,
-    subtitle: (ledger?.venueSubtitle && ledger.venueSubtitle.trim()) || config?.subtitle || "",
+    cardImage: cardUrl || config?.cardImage || null,
+    headerImage: headerUrl || config?.headerImage || null,
+    subtitle: subtitle || config?.subtitle || "",
   };
 }
