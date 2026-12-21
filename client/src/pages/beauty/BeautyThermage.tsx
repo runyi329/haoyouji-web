@@ -211,10 +211,10 @@ const RESULTS = [
 ];
 
 const TIPS = [
-  { name: "面部治疗头", en: "TOTAL TIP 4.0", dot: "bg-pink-500", area: "4.0 cm²", shots: "600 / 900 发", use: "全脸、下颌、颈部" },
-  { name: "精细治疗头", en: "TOTAL TIP 3.0", dot: "bg-blue-500", area: "3.0 cm²", shots: "900 / 1200 发", use: "局部精细部位" },
-  { name: "眼部治疗头", en: "EYE TIP 0.25", dot: "bg-green-500", area: "0.25 cm²", shots: "450 发", use: "上下眼睑、眼周" },
-  { name: "身体治疗头", en: "BODY TIP 16.0", dot: "bg-amber-500", area: "16.0 cm²", shots: "1200 发", use: "腹部、手臂、大腿" },
+  { name: "面部治疗头", en: "TOTAL TIP 4.0", dot: "#EC4899", area: "4.0 cm²", shots: "600 / 900 发", use: "全脸、下颌、颈部" },
+  { name: "精细治疗头", en: "TOTAL TIP 3.0", dot: "#3B82F6", area: "3.0 cm²", shots: "900 / 1200 发", use: "局部精细部位" },
+  { name: "眼部治疗头", en: "EYE TIP 0.25", dot: "#22C55E", area: "0.25 cm²", shots: "450 发", use: "上下眼睑、眼周" },
+  { name: "身体治疗头", en: "BODY TIP 16.0", dot: "#F59E0B", area: "16.0 cm²", shots: "1200 发", use: "腹部、手臂、大腿" },
 ];
 
 const WHY = [
@@ -225,11 +225,11 @@ const WHY = [
 ];
 
 const AREAS = [
-  { name: "眼周", detail: "眼周细纹 · 上眼睑松弛", dot: "bg-green-500", tip: "眼部治疗头" },
-  { name: "额头 · 法令纹", detail: "抬头纹 · 法令纹 · 口角纹", dot: "bg-pink-500", tip: "面部治疗头" },
-  { name: "下颌 · 颈部", detail: "下颌缘 · 颈部横纹", dot: "bg-pink-500", tip: "面部治疗头" },
-  { name: "手臂", detail: "上臂皮肤松弛", dot: "bg-amber-500", tip: "身体治疗头" },
-  { name: "腹部", detail: "腹部皮肤松弛 · 妊娠纹", dot: "bg-amber-500", tip: "身体治疗头" },
+  { name: "眼周", detail: "眼周细纹 · 上眼睑松弛", dot: "#22C55E", tip: "眼部治疗头" },
+  { name: "额头 · 法令纹", detail: "抬头纹 · 法令纹 · 口角纹", dot: "#EC4899", tip: "面部治疗头" },
+  { name: "下颌 · 颈部", detail: "下颌缘 · 颈部横纹", dot: "#EC4899", tip: "面部治疗头" },
+  { name: "手臂", detail: "上臂皮肤松弛", dot: "#F59E0B", tip: "身体治疗头" },
+  { name: "腹部", detail: "腹部皮肤松弛 · 妊娠纹", dot: "#F59E0B", tip: "身体治疗头" },
 ];
 
 const PROTOCOL = [
@@ -551,7 +551,7 @@ export default function BeautyThermage() {
           <div className="mx-6 border-t border-stone-200">
             {TIPS.map(t => (
               <div key={t.name} className="flex items-center gap-3 border-b border-stone-200 py-3">
-                <span className={`h-3 w-3 flex-shrink-0 rounded-full ${t.dot}`} />
+                <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: t.dot }} />
                 <div className="w-[96px] flex-shrink-0">
                   <p className="text-[13px] font-semibold text-stone-900">{t.name}</p>
                   <p className="text-[9px] tracking-wider text-stone-400">{t.en}</p>
@@ -607,7 +607,7 @@ export default function BeautyThermage() {
                     <p className="mt-1 text-[12px] text-stone-500">{a.detail}</p>
                   </div>
                   <div className="flex flex-shrink-0 items-center gap-1.5 pb-0.5">
-                    <span className={`h-2 w-2 rounded-full ${a.dot}`} />
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: a.dot }} />
                     <span className="text-[11px] text-stone-500">{a.tip}</span>
                   </div>
                 </div>

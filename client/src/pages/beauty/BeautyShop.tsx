@@ -14,6 +14,7 @@ import BottomNav from "@/components/BottomNav";
 import { FALLBACK_PRODUCTS, FALLBACK_BRANDS } from "./beauty-fallback-data";
 import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 import { THERMAGE_IMAGES } from "./thermage-assets";
+import { ULTRA_IMAGES } from "./ultra-assets";
 
 /** 自绘细线箭头（不使用通用图标） */
 function ThinChevron({ className = "" }: { className?: string }) {
@@ -24,14 +25,14 @@ function ThinChevron({ className = "" }: { className?: string }) {
   );
 }
 
-/** 五代热玛吉：商城中的一张商品卡，图片铺满整卡（无价格、不可购买） */
-function ThermageProjectCard() {
+/** 医美项目介绍卡：图片铺满整卡（无价格、不可购买） */
+function ProjectCard({ href, src, alt }: { href: string; src: string; alt: string }) {
   return (
-    <Link href="/beauty/thermage" className="block h-full">
+    <Link href={href} className="block h-full">
       <Card className="relative h-full min-h-[220px] border-0 shadow-sm overflow-hidden bg-[#f2f2f4]">
         <img
-          src={THERMAGE_IMAGES.probeCardV}
-          alt="超玛吉 FLX"
+          src={src}
+          alt={alt}
           loading="lazy"
           className="absolute inset-0 h-full w-full object-cover object-left"
         />
@@ -144,7 +145,13 @@ export default function BeautyShop() {
           <div className="text-center py-12 text-gray-400 text-sm">暂无商品</div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
-            {selectedBrand === null && <ThermageProjectCard />}
+            {selectedBrand === null && (
+              <>
+                <ProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
+                <ProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
+                <ProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+              </>
+            )}
             {filteredProducts.map((p) => (
               <Card key={p.id} className="relative border-0 shadow-sm overflow-hidden">
                 <Link href={isFallback ? `/beauty/product/fallback-${p.id}` : `/beauty/product/${p.id}`}>

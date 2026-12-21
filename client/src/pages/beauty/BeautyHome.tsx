@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
 import { THERMAGE_IMAGES } from "./thermage-assets";
+import { ULTRA_IMAGES } from "./ultra-assets";
 
 // 根据标题关键词自动匹配分类标签
 function getCategory(title: string): { label: string; color: string; bg: string } {
@@ -405,6 +406,22 @@ export default function BeautyHome() {
                   />
                 </Card>
               </Link>
+              {/* 超声炮 / 超声刀：同样铺满整卡 */}
+              {[
+                { href: "/beauty/ultrasound-cannon", src: ULTRA_IMAGES.cannonCardV, alt: "超声炮" },
+                { href: "/beauty/ultrasound-knife", src: ULTRA_IMAGES.knifeCardV, alt: "超声刀" },
+              ].map((it) => (
+                <Link key={it.href} href={it.href} className="block h-full">
+                  <Card className="relative h-full min-h-[220px] border-0 shadow-sm hover:shadow-md transition-shadow cursor-pointer overflow-hidden bg-[#f2f2f4]">
+                    <img
+                      src={it.src}
+                      alt={it.alt}
+                      loading="lazy"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  </Card>
+                </Link>
+              ))}
               {products.slice(0, 3).map((p) => (
                 <Link key={p.id} href={dbProducts.length > 0 ? `/beauty/product/${p.id}` : `/beauty/product/fallback-${p.id}`}>
                   <Card className="border-0 shadow-sm hover:shadow-md transition-shadow cursor-pointer overflow-hidden">
