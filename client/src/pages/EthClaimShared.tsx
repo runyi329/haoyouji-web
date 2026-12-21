@@ -288,7 +288,13 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   );
 }
 
-export function BottomSheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function BottomSheet({ open, onClose, title, children, footer }: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center" style={{ backgroundColor: "var(--ec-overlay)" }} onClick={onClose}>
@@ -304,7 +310,8 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="max-h-[72vh] overflow-y-auto">{children}</div>
+        <div className="max-h-[66vh] overflow-y-auto">{children}</div>
+        {footer && <div className="pt-3">{footer}</div>}
       </div>
     </div>
   );

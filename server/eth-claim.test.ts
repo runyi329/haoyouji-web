@@ -103,7 +103,7 @@ describe("ETH 时间认领：calcClaim 展示计算", () => {
   });
 
   it("状态文案符合规格", () => {
-    expect(statusMessage("active", null, 0)).toBe("继续付款，扩大你的拥有比例");
+    expect(statusMessage("active", null, 0)).toBe("可随时追加资金，扩大拥有比例");
     expect(statusMessage("full_paid", 67.8, 101775)).toBe("本金已还清，还差约 67.8 天时间费");
     expect(statusMessage("settled", null, 0)).toBe("时间已还清，可提现");
     expect(statusMessage("sold", 7.68, 28335)).toBe("卖出款留在公司抵扣时间，还差约 7.7 天");

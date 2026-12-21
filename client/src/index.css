@@ -1561,6 +1561,7 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
   --ec-gold: #CBA471;
   --ec-gold-strong: #E6C28C;
   --ec-gold-soft: rgba(203, 164, 113, 0.12);
+  --ec-gold-line: rgba(203, 164, 113, 0.35);
   --ec-text: #F5F1EA;
   --ec-muted: #98A2B3;
   --ec-up: #FF5C5C;

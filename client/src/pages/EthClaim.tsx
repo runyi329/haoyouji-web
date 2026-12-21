@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import { useLocation, useParams } from "wouter";
-import { ArrowLeft, AlertTriangle, Minus, Plus, Receipt, Settings2, Wallet } from "lucide-react";
+import { ArrowLeft, AlertTriangle, ArrowRight, Minus, Plus, Receipt, Settings2, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -562,7 +562,7 @@ function ClaimDetail({ claimId, onOpenRecords }: { claimId: number; onOpenRecord
     utils.ethClaim.entries.invalidate();
   };
   const payMut = trpc.ethClaim.pay.useMutation({
-    onSuccess: () => { toast.success("付款成功"); setPayOpen(false); refresh(); },
+    onSuccess: () => { toast.success("追加成功，已从钱包余额扣除"); setPayOpen(false); refresh(); },
     onError: (e) => toast.error(e.message),
   });
   const sellMut = trpc.ethClaim.sell.useMutation({
@@ -714,7 +714,7 @@ function ClaimDetail({ claimId, onOpenRecords }: { claimId: number; onOpenRecord
         {(canPay || canSell || canWithdraw) && (
           <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: `repeat(${[canPay, canSell, canWithdraw].filter(Boolean).length}, minmax(0, 1fr))` }}>
             {canPay && (
-              <button type="button" onClick={() => setPayOpen(true)} className="ec-btn-primary h-11 text-[15px]">付款</button>
+              <button type="button" onClick={() => setPayOpen(true)} className="ec-btn-primary h-11 text-[15px]">追加资金</button>
             )}
             {canSell && (
               <button type="button" onClick={() => setSellOpen(true)} disabled={!data.price} className="ec-btn-ghost h-11 text-[15px]">卖出</button>
@@ -816,7 +816,7 @@ function ClaimDetail({ claimId, onOpenRecords }: { claimId: number; onOpenRecord
   );
 }
 
-// ── 付款 ──────────────────────────────────────────────────────────────────
+// ── 追加资金 ──────────────────────────────────────────────────────────────
 
 function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, onSubmit }: {
   claim: ClaimView;
@@ -830,64 +830,205 @@ function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, on
   const [draft, setDraft] = useState("");
   const target = claim.p0 * claim.qty;
   const remaining = Math.max(0, target - claim.totalPaid);
-  const amount = Number(draft || 0);
+  const fullPaid = remaining <= 1e-9;
   const min = Number(minPay);
   const max = maxPay ? Number(maxPay) : null;
-  const mAfter = claim.balance + amount;
-  const progressAfter = target > 0 ? Math.min(1, (claim.totalPaid + amount) / target) : 0;
+  const amount = draft ? Number(draft) : 0;
+  const hasAmount = Boolean(draft) && Number.isFinite(amount) && amount > 0;
+
+  const progressBefore = target > 0 ? Math.min(1, claim.totalPaid / target) : 0;
+  const progressAfter = target > 0 ? Math.min(1, (claim.totalPaid + (hasAmount ? amount : 0)) / target) : 0;
+  const gain = progressAfter - progressBefore;
+  const mAfter = claim.balance + (hasAmount ? amount : 0);
+  const remainAfter = Math.max(0, remaining - (hasAmount ? amount : 0));
+  const daysBefore = claim.gap > 0 && claim.balance > 0 ? claim.gap / claim.balance : 0;
+  const daysAfter = claim.gap > 0 && mAfter > 0 ? claim.gap / mAfter : 0;
+  const daysSaved = daysBefore - daysAfter;
+
   let error: string | null = null;
-  if (draft && (!Number.isFinite(amount) || amount <= 0)) error = "请输入正确的付款金额";
-  else if (draft && amount < min) error = `单笔最低付款 ${fmtSmart(min)} U`;
-  else if (draft && max != null && amount > max) error = `单笔付款不超过 ${fmtSmart(max)} U`;
+  if (draft && (!Number.isFinite(amount) || amount <= 0)) error = "请输入正确的追加金额";
+  else if (draft && Number.isFinite(min) && amount < min) error = `单笔最低追加 ${fmtSmart(min)} U`;
+  else if (draft && max != null && amount > max) error = `单笔追加不超过 ${fmtSmart(max)} U`;
   else if (draft && walletAvailable != null && amount > walletAvailable + 1e-9) error = "钱包余额不足";
 
-  const quick = [min, 10, 100].filter((v, i, arr) => Number.isFinite(v) && v > 0 && arr.indexOf(v) === i).map(v => fmtSmart(v));
+  const quick: { label: string; value: string }[] = [];
+  if (Number.isFinite(min) && min > 0) quick.push({ label: "最低金额", value: String(Number(min.toFixed(8))) });
+  if (remaining > 0) quick.push({ label: "付满剩余", value: String(Number(remaining.toFixed(8))) });
+  if (walletAvailable != null && walletAvailable > 0) quick.push({ label: "全部余额", value: String(Number(walletAvailable.toFixed(8))) });
+
+  const submit = () => {
+    if (remaining > 0 && Math.abs(amount - remaining) <= 1e-6) return onSubmit(remaining.toFixed(8));
+    if (walletAvailable != null && walletAvailable > 0 && Math.abs(amount - walletAvailable) <= 1e-6) return onSubmit(walletAvailable.toFixed(8));
+    onSubmit(draft);
+  };
+
+  const beforePct = progressBefore * 100;
+  const gainPct = Math.max(0, Math.min(1 - progressBefore, gain)) * 100;
 
   return (
-    <BottomSheet open onClose={onClose} title="付款">
-      <div className="text-[12px]" style={{ color: "var(--ec-muted)" }}>付款金额</div>
-      <div className="ec-input mt-1.5 flex h-12 items-center px-3">
+    <BottomSheet
+      open
+      onClose={onClose}
+      title="追加资金"
+      footer={
+        <>
+          <div className="mb-2.5 flex items-center justify-between text-[12px]">
+            <span className="flex items-center gap-1" style={{ color: "var(--ec-muted)" }}>
+              <Wallet className="h-3.5 w-3.5" />
+              钱包可用
+            </span>
+            <span className="ec-num font-semibold" style={{ color: "var(--ec-text)" }}>{walletAvailable == null ? "--" : `${fmtAmount(walletAvailable)} U`}</span>
+          </div>
+          {error && <p className="mb-2 text-center text-[12px]" style={{ color: "var(--ec-danger)" }}>{error}</p>}
+          <button
+            type="button"
+            disabled={pending || !hasAmount || Boolean(error)}
+            onClick={submit}
+            className="ec-btn-primary h-12 w-full text-base"
+          >
+            {pending ? "追加中" : hasAmount ? `确认追加 ${fmtAmount(amount)} U` : "确认追加"}
+          </button>
+        </>
+      }
+    >
+      {/* 当前状态与追加后结果 */}
+      <div className="ec-panel-top p-4">
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[12px]" style={{ color: "var(--ec-muted)" }}>{fullPaid ? "当前剩余时间费" : "当前拥有进度"}</div>
+            <div className="ec-num mt-1 text-[28px] font-bold leading-none">
+              {fullPaid ? `${fmtDays(daysBefore)} 天` : fmtPctRatio(progressBefore, 1)}
+            </div>
+          </div>
+          <ArrowRight className="mb-1.5 h-4 w-4 shrink-0" style={{ color: "var(--ec-muted)" }} />
+          <div className="min-w-0 text-right">
+            <div className="text-[12px]" style={{ color: "var(--ec-gold)" }}>追加后</div>
+            <div className="ec-num mt-1 text-[28px] font-bold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
+              {!hasAmount ? "--" : fullPaid ? `${fmtDays(daysAfter)} 天` : fmtPctRatio(progressAfter, 1)}
+            </div>
+          </div>
+        </div>
+        {!fullPaid && (
+          <div className="ec-progress-track relative mt-3 h-2 w-full">
+            <div className="absolute inset-y-0 left-0" style={{ width: `${beforePct}%`, backgroundColor: "var(--ec-gold)", opacity: 0.45 }} />
+            {hasAmount && (
+              <div className="absolute inset-y-0" style={{ left: `${beforePct}%`, width: `${gainPct}%`, backgroundColor: "var(--ec-gold-strong)" }} />
+            )}
+          </div>
+        )}
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]" style={{ color: "var(--ec-muted)" }}>
+          <span className="ec-num min-w-0 truncate">
+            {fullPaid ? `时间费差额 ${fmtAmount(claim.gap, 0)} ÷ 每日抵扣` : `累计付款 ${fmtAmount(claim.totalPaid)} U ÷ 目标 ${fmtAmount(target)} U`}
+          </span>
+          {hasAmount && fullPaid && daysSaved > 0.05 ? (
+            <span className="ec-num shrink-0 font-bold" style={{ color: "var(--ec-gold-strong)" }}>缩短 {fmtDays(daysSaved)} 天</span>
+          ) : hasAmount && !fullPaid && gain > 0.0005 ? (
+            <span className="ec-num shrink-0 font-bold" style={{ color: "var(--ec-gold-strong)" }}>提升 {fmtPctRatio(gain, 1)}</span>
+          ) : fullPaid ? (
+            <span className="shrink-0">已付满本金</span>
+          ) : (
+            <span className="ec-num shrink-0">还差 {fmtAmount(remaining)} U</span>
+          )}
+        </div>
+      </div>
+
+      {/* 金额输入 */}
+      <div className="mt-4 text-[13px] font-semibold">追加金额</div>
+      <div className="ec-input mt-2 flex h-16 items-center px-3.5">
         <input
           autoFocus
-          aria-label="付款金额"
+          aria-label="追加金额"
           inputMode="decimal"
-          placeholder={`最低 ${minPay} U`}
+          placeholder="0"
           value={draft}
           onChange={(e) => { if (isAmountDraft(e.target.value)) setDraft(e.target.value); }}
-          className="ec-num h-full min-w-0 flex-1 bg-transparent text-xl font-bold outline-none"
+          className="ec-num h-full min-w-0 flex-1 bg-transparent text-[34px] font-bold outline-none"
           style={{ color: "var(--ec-text)" }}
         />
-        <span className="text-sm" style={{ color: "var(--ec-muted)" }}>U</span>
+        <span className="mr-1 text-base font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
+        {draft && (
+          <button type="button" aria-label="清空金额" onClick={() => setDraft("")} className="p-1" style={{ color: "var(--ec-muted)" }}>
+            <X className="h-5 w-5" />
+          </button>
+        )}
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        {quick.map(v => (
-          <button key={v} type="button" onClick={() => setDraft(v)} className="ec-chip px-3 py-1 text-[12px]">+{v}</button>
+        {quick.map((q) => (
+          <button key={q.label} type="button" onClick={() => setDraft(q.value)} className={`ec-chip px-3 py-1 text-[12px] ${draft === q.value ? "ec-chip-active" : ""}`}>{q.label}</button>
         ))}
-        {remaining > 0 && (
-          <button type="button" onClick={() => setDraft(String(Number(remaining.toFixed(8))))} className="ec-chip px-3 py-1 text-[12px]">付满本金</button>
-        )}
-        {walletAvailable != null && walletAvailable > 0 && (
-          <button type="button" onClick={() => setDraft(String(Number(walletAvailable.toFixed(8))))} className="ec-chip px-3 py-1 text-[12px]">全部余额</button>
-        )}
       </div>
-      <div className="mt-3 space-y-1.5 rounded-xl p-3 text-[12px]" style={{ backgroundColor: "var(--ec-surface-2)" }}>
-        <div className="flex justify-between"><span style={{ color: "var(--ec-muted)" }}>付款后客户资金 M</span><span className="ec-num">{fmtAmount(mAfter)} U</span></div>
-        <div className="flex justify-between"><span style={{ color: "var(--ec-muted)" }}>拥有进度</span><span className="ec-num">{fmtPctRatio(progressAfter, 1)}</span></div>
-        {walletAvailable != null && (
-          <div className="flex justify-between"><span style={{ color: "var(--ec-muted)" }}>钱包可用</span><span className="ec-num">{fmtAmount(walletAvailable)} U</span></div>
-        )}
-        <p style={{ color: "var(--ec-muted)" }}>付款从第二天起计入客户时间，用于抵扣时间费。</p>
+
+      {/* 追加前 / 追加后 */}
+      <div className="mt-4 flex items-stretch">
+        <div className="min-w-0 flex-1 rounded-2xl p-3" style={{ backgroundColor: "var(--ec-surface-2)" }}>
+          <div className="text-[12px] font-semibold" style={{ color: "var(--ec-muted)" }}>追加前</div>
+          <div className="mt-2.5 space-y-2.5">
+            {!fullPaid && <CompareItem label="拥有进度" value={fmtPctRatio(progressBefore, 1)} />}
+            {fullPaid ? (
+              <CompareItem label="剩余时间费" value={`${fmtDays(daysBefore)} 天`} />
+            ) : (
+              <CompareItem label="距付满" value={`${fmtAmount(remaining)} U`} />
+            )}
+            <CompareItem label="每日抵扣" value={`${fmtAmount(claim.balance)} U`} />
+          </div>
+        </div>
+        <div className="relative z-10 -mx-2 flex items-center">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: "var(--ec-gold)", color: "var(--ec-bg)" }}>
+            <ArrowRight className="h-4 w-4" />
+          </span>
+        </div>
+        <div className="min-w-0 flex-1 rounded-2xl p-3" style={{ backgroundColor: "var(--ec-gold-soft)", border: "1px solid var(--ec-gold-line)" }}>
+          <div className="text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>追加后</div>
+          <div className="mt-2.5 space-y-2.5">
+            {!fullPaid && (
+              <CompareItem
+                label="拥有进度"
+                value={hasAmount ? fmtPctRatio(progressAfter, 1) : "--"}
+                highlight
+              />
+            )}
+            {fullPaid ? (
+              <CompareItem
+                label="剩余时间费"
+                value={hasAmount ? `${fmtDays(daysAfter)} 天` : "--"}
+                highlight
+                badge={hasAmount && daysSaved > 0.05 ? `缩短 ${fmtDays(daysSaved)} 天` : undefined}
+              />
+            ) : (
+              <CompareItem
+                label="距付满"
+                value={hasAmount ? `${fmtAmount(remainAfter)} U` : "--"}
+                highlight
+                badge={hasAmount && amount >= remaining - 1e-9 ? "付满本金" : undefined}
+              />
+            )}
+            <CompareItem
+              label="每日抵扣"
+              value={hasAmount ? `${fmtAmount(mAfter)} U` : "--"}
+              highlight
+              badge={hasAmount ? `+${fmtAmount(amount)}` : undefined}
+            />
+          </div>
+        </div>
       </div>
-      {error && <p className="mt-2 text-[12px]" style={{ color: "var(--ec-danger)" }}>{error}</p>}
-      <button
-        type="button"
-        disabled={pending || !draft || Boolean(error)}
-        onClick={() => onSubmit(draft)}
-        className="ec-btn-primary mt-4 h-12 w-full text-base"
-      >
-        {pending ? "付款中" : "确认付款"}
-      </button>
+      {fullPaid && (
+        <p className="mt-2.5 text-[11px]" style={{ color: "var(--ec-muted)" }}>天数按差额除以每日抵扣估算，以每日 00:00 UTC 结算为准</p>
+      )}
     </BottomSheet>
+  );
+}
+
+function CompareItem({ label, value, highlight, badge }: { label: string; value: string; highlight?: boolean; badge?: string }) {
+  return (
+    <div>
+      <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>{label}</div>
+      <div className="ec-num mt-0.5 truncate text-[15px] font-bold" style={{ color: highlight ? "var(--ec-gold-strong)" : "var(--ec-text)" }}>{value}</div>
+      {badge && (
+        <span className="ec-num mt-1 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold" style={{ color: "var(--ec-gold-strong)", backgroundColor: "var(--ec-gold-line)" }}>
+          {badge}
+        </span>
+      )}
+    </div>
   );
 }
 

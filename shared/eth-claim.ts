@@ -440,7 +440,7 @@ export function calcClaim(input: EthClaimCalcInput): EthClaimCalcResult {
 export function statusMessage(status: EthClaimStatus, settleDays: number | null, gap: number): string {
   switch (status) {
     case 'active':
-      return '继续付款，扩大你的拥有比例';
+      return '可随时追加资金，扩大拥有比例';
     case 'full_paid':
       return settleDays != null ? `本金已还清，还差${daysPhrase(settleDays)}时间费` : '本金已还清，等待每日结算';
     case 'sold':
