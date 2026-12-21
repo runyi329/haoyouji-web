@@ -3,7 +3,7 @@
  * 规则依据：《ETH 时间认领：规则书与前端开发规格》v1.0。
  * 所有业务参数来自后端 eth_claim_config，前端不做硬编码。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "wouter";
 import { ArrowLeft, AlertTriangle, ArrowRight, Minus, Plus, Receipt, Settings2, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
@@ -169,16 +169,30 @@ function LoginRequired() {
   );
 }
 
-// ── 首页玩法演示 ──────────────────────────────────────────────────────────
+// ── 首页产品说明 ──────────────────────────────────────────────────────────
+
+function examplePlan(price: number, entryPct: number, days: number, gain: number) {
+  const qty = 1;
+  const target = price * qty;
+  const entry = target * entryPct;
+  const daily = (target - entry) / days;
+  const ct = target * days;
+  const ut = days * entry + (daily * days * (days - 1)) / 2;
+  const gap = Math.max(0, ct - ut);
+  const sellPrice = price + gain;
+  const proceeds = sellPrice * qty;
+  const m = target + proceeds;
+  const settleDays = m > 0 ? gap / m : 0;
+  const safety = price - entry / qty;
+  return { qty, target, entry, daily, days, gap, sellPrice, proceeds, m, settleDays, gain: proceeds - target, safety };
+}
 
 function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: number; onStart: () => void }) {
   const entryBps = entryBpsOf(data.config, "standard", 1);
   const entryPct = entryBps / 10_000;
-  const entryAmount = price * entryPct;
-  const target = price;
   const safetyEnabled = data.config.safetyLine.enabled;
   const change = data.price.change24hPct;
-  const settleTime = data.config.product.settleTimeUtc;
+  const plan = price > 0 ? examplePlan(price, entryPct, 30, 500) : null;
 
   return (
     <section className="ec-panel-top px-4 pb-4 pt-4">
@@ -189,16 +203,14 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
         </div>
       </div>
       <div className="mt-1 flex items-end justify-between gap-3">
-        <div className="ec-num min-w-0 truncate text-[34px] font-bold leading-none" style={{ color: "var(--ec-text)" }}>
+        <div className="ec-num min-w-0 truncate text-[30px] font-bold leading-none" style={{ color: "var(--ec-text)" }}>
           {price > 0 ? fmtAmount(price) : "--"}
           <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
         </div>
         <div className="ec-num pb-0.5 text-base font-bold" style={{ color: changeColor(change) }}>{changeText(change)}</div>
       </div>
-      <div className="mt-3 text-[16px] font-bold">时间费用时间抵扣</div>
-      <p className="mt-1 text-[12px] leading-relaxed" style={{ color: "var(--ec-muted)" }}>
-        不收利息，没有截止日。追加的资金变成客户时间，抵扣公司时间，还清后可卖出提现。
-      </p>
+      <div className="mt-3 text-[20px] font-bold leading-tight">时间费用时间抵扣</div>
+      <p className="mt-1.5 text-[12px]" style={{ color: "var(--ec-muted)" }}>按认领价锁定 ETH · 不收利息 · 没有截止日 · ETH 涨多少赚多少</p>
 
       {data.price.paused && (
         <div className="mt-2 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px]" style={{ color: "var(--ec-warn)", backgroundColor: "rgba(245, 165, 36, 0.1)" }}>
@@ -207,162 +219,99 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
         </div>
       )}
 
-      <TimeRaceDemo price={price} entryAmount={entryAmount} target={target} settleTime={settleTime} />
+      {/* 举例 */}
+      <div className="mt-3 rounded-2xl p-3.5" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
+        <div className="text-[13px] font-semibold" style={{ color: "var(--ec-gold)" }}>举个例子</div>
+        {!plan ? (
+          <p className="mt-2 text-[12px]" style={{ color: "var(--ec-muted)" }}>行情加载中</p>
+        ) : (
+          <>
+            <p className="mt-1 text-[12px]" style={{ color: "var(--ec-muted)" }}>
+              认领 {plan.qty} 个 ETH，认领价 <b className="ec-num" style={{ color: "var(--ec-text)" }}>{fmtAmount(plan.target)} U</b>
+            </p>
+            <ol className="mt-3 space-y-2.5">
+              <ExampleStep n={1} label="入场" text={<>付 <b>{fmtAmount(plan.entry)} U</b>（{pctText(entryBps)}），锁定认领价</>} />
+              <ExampleStep n={2} label="追加" text={<>每天追加 <b>{fmtAmount(plan.daily)} U</b>，第 {plan.days} 天付满 <b>{fmtAmount(plan.target)} U</b></>} />
+              <ExampleStep n={3} label="卖出" text={<>ETH 涨到 <b>{fmtAmount(plan.sellPrice)} U</b> 卖出，卖出款留在公司抵扣时间</>} />
+            </ol>
 
+            <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--ec-surface-3)" }}>
+              <div style={{ width: `${(plan.days / (plan.days + plan.settleDays)) * 100}%`, backgroundColor: "var(--ec-gold)" }} />
+              <div style={{ width: `${(plan.settleDays / (plan.days + plan.settleDays)) * 100}%`, backgroundColor: "var(--ec-gold-strong)", opacity: 0.55 }} />
+            </div>
+            <div className="mt-1.5 flex items-center justify-between text-[11px]" style={{ color: "var(--ec-muted)" }}>
+              <span>付满 {plan.days} 天</span>
+              <span>时间还清 <b className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>{fmtDays(plan.settleDays)} 天</b></span>
+            </div>
 
-      <div className="mt-3 flex items-center justify-between text-[12px]">
-        <span className="flex items-center gap-1" style={{ color: "var(--ec-muted)" }}>
-          <Wallet className="h-3.5 w-3.5" />
-          钱包可用
-        </span>
-        <span className="ec-num font-semibold" style={{ color: "var(--ec-text)" }}>{fmtAmount(data.wallet.available)} U</span>
+            <div className="ec-divider my-3 border-t" />
+            <div className="flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>时间还清后提现</div>
+                <div className="ec-num mt-0.5 text-[26px] font-bold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
+                  {fmtAmount(plan.proceeds)}
+                  <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
+                </div>
+              </div>
+              <div className="shrink-0 text-right">
+                <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>净赚</div>
+                <div className="ec-num mt-0.5 text-[18px] font-bold leading-none" style={{ color: "var(--ec-up)" }}>+{fmtAmount(plan.gain)} U</div>
+              </div>
+            </div>
+          </>
+        )}
       </div>
+
+      {/* 优点 */}
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {[
+          { title: "不收利息", desc: "0 利息" },
+          { title: "随时追加", desc: "有钱就加" },
+          { title: "没有截止日", desc: "还清就提现" },
+        ].map((s) => (
+          <div key={s.title} className="rounded-xl px-2 py-2.5 text-center" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
+            <div className="text-[13px] font-semibold" style={{ color: "var(--ec-gold)" }}>{s.title}</div>
+            <div className="mt-0.5 text-[11px]" style={{ color: "var(--ec-muted)" }}>{s.desc}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* 付出与风险 */}
+      {plan && (
+        <div className="mt-3 space-y-1.5 text-[12px]" style={{ color: "var(--ec-muted)" }}>
+          <p>你要付出：累计付款 <b className="ec-num" style={{ color: "var(--ec-text)" }}>{fmtAmount(plan.target)} U</b>，就是 {plan.qty} 个 ETH 的认领价，不另收利息。</p>
+          {safetyEnabled && (
+            <p>要注意：ETH 跌到 <b className="ec-num" style={{ color: "var(--ec-warn)" }}>{fmtAmount(plan.safety)} U</b>（入场时的安全线）以下，认领自动结束，<b style={{ color: "var(--ec-danger)" }}>已付金额不退</b>。</p>
+          )}
+        </div>
+      )}
 
       <button
         type="button"
         onClick={onStart}
         disabled={!data.price.price || data.price.paused}
-        className="ec-btn-primary mt-3 h-12 w-full text-base"
+        className="ec-btn-primary mt-4 h-12 w-full text-base"
       >
         开始认领
       </button>
-      {safetyEnabled && (
-        <p className="mt-2 text-center text-[11px]" style={{ color: "var(--ec-muted)" }}>ETH 跌到安全线会自动结束，已付金额不退</p>
-      )}
-
-      <ol className="mt-4 grid grid-cols-3 gap-2">
-        {[
-          { n: 1, title: "按比例入场", desc: `支付认领价的 ${pctText(entryBps)}，锁定 ETH 认领价` },
-          { n: 2, title: "每天追加", desc: "随时可追加资金，金额越大抵扣越快" },
-          { n: 3, title: "还清后提现", desc: "时间还清后可卖出，提现超出认领价的部分" },
-        ].map((s) => (
-          <li key={s.n} className="rounded-xl p-2.5" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
-            <div className="ec-num text-[18px] font-bold leading-none" style={{ color: "var(--ec-gold)" }}>{s.n}</div>
-            <div className="mt-1.5 text-[12px] font-semibold">{s.title}</div>
-            <div className="mt-0.5 text-[11px] leading-snug" style={{ color: "var(--ec-muted)" }}>{s.desc}</div>
-          </li>
-        ))}
-      </ol>
     </section>
   );
 }
 
-function TimeRaceDemo({ price, entryAmount, target, settleTime }: {
-  price: number;
-  entryAmount: number;
-  target: number;
-  settleTime: string;
-}) {
-  const [daily, setDaily] = useState<number | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [running, setRunning] = useState(false);
-  const ready = price > 0 && target > 0 && entryAmount > 0;
-  const minDaily = entryAmount;
-  const maxDaily = target * 2;
-  const current = daily ?? entryAmount;
-  const slider = Math.max(minDaily, Math.min(current, maxDaily));
-
-  useEffect(() => {
-    setProgress(0);
-    setRunning(false);
-  }, [daily, target]);
-
-  useEffect(() => {
-    if (!running || !ready || current <= 0) return;
-    const step = 1 / Math.max(4, Math.ceil(target / current));
-    const timer = window.setInterval(() => {
-      setProgress((p) => Math.min(1, p + step));
-    }, 360);
-    return () => window.clearInterval(timer);
-  }, [running, ready, current, target]);
-
-  useEffect(() => {
-    if (progress >= 1 && running) setRunning(false);
-  }, [progress, running]);
-
-  const totalDays = ready && current > 0 ? target / current : 0;
-  const done = progress >= 1;
-  const remainDays = done ? 0 : Math.max(1, Math.ceil(totalDays * (1 - progress)));
-  const donePct = Math.round(progress * 100);
-  const quick = [
-    { label: "入场金额", value: minDaily },
-    { label: "付满本金", value: target },
-    { label: "双倍资金", value: maxDaily },
-  ];
-
+function ExampleStep({ n, label, text }: { n: number; label: string; text: ReactNode }) {
   return (
-    <div className="mt-3 rounded-2xl p-3" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold">玩法演示</span>
-        <span className="ec-num text-[11px]" style={{ color: "var(--ec-muted)" }}>认领 1 个 ETH · 认领价 {fmtSmart(price)} U</span>
+    <li className="flex items-start gap-2.5">
+      <span
+        className="ec-num mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
+        style={{ backgroundColor: "var(--ec-gold)", color: "var(--ec-bg)" }}
+      >
+        {n}
+      </span>
+      <div className="min-w-0 text-[13px] leading-relaxed">
+        <span className="mr-1.5 font-semibold">{label}</span>
+        <span style={{ color: "var(--ec-muted)" }}>{text}</span>
       </div>
-
-      <div className="mt-3 text-[11px]" style={{ color: "var(--ec-muted)" }}>每天追加资金</div>
-      <div className="ec-num mt-0.5 text-[26px] font-bold leading-tight" style={{ color: "var(--ec-gold-strong)" }}>
-        {ready ? fmtAmount(current) : "--"}
-        <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
-      </div>
-      <input
-        type="range"
-        aria-label="每天追加资金"
-        min={ready ? minDaily : 0}
-        max={ready ? maxDaily : 1}
-        step={ready ? (maxDaily - minDaily) / 40 : 1}
-        value={ready ? slider : 0}
-        disabled={!ready}
-        onChange={(e) => setDaily(Number(e.target.value))}
-        className="ec-range mt-2 w-full"
-      />
-      <div className="mt-2 flex flex-wrap gap-2">
-        {quick.map((q) => (
-          <button
-            key={q.label}
-            type="button"
-            disabled={!ready}
-            onClick={() => setDaily(q.value)}
-            className={`ec-chip px-3 py-1 text-[12px] ${ready && Math.abs(slider - q.value) < 1e-6 ? "ec-chip-active" : ""}`}
-          >
-            {q.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-3 flex items-center justify-between text-[11px]" style={{ color: "var(--ec-muted)" }}>
-        <span>客户时间 UT 已抵扣 <b className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>{donePct}%</b></span>
-        <span>公司时间剩余 <b className="ec-num">{100 - donePct}%</b></span>
-      </div>
-      <div className="ec-progress-track relative mt-1.5 h-3 w-full">
-        <div
-          className="absolute inset-y-0 left-0"
-          style={{ width: `${donePct}%`, background: "linear-gradient(90deg, var(--ec-gold) 0%, var(--ec-gold-strong) 100%)", transition: "width 0.3s ease" }}
-        />
-      </div>
-
-      <div className="mt-3.5 flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>{done ? "时间状态" : "剩余时间费"}</div>
-          <div className="ec-num mt-0.5 text-[28px] font-bold leading-none" style={{ color: done ? "var(--ec-success)" : "var(--ec-gold-strong)" }}>
-            {!ready ? "--" : done ? "已还清" : `${remainDays} 天`}
-          </div>
-        </div>
-        <button
-          type="button"
-          disabled={!ready}
-          onClick={() => {
-            if (done || progress === 0) setProgress(0);
-            setRunning(!running && !done);
-          }}
-          className="ec-btn-ghost h-10 shrink-0 px-4 text-[13px]"
-        >
-          {!ready ? "行情加载中" : running ? "演示中" : done ? "重新演示" : progress > 0 ? "继续演示" : "开始演示"}
-        </button>
-      </div>
-      <p className="mt-2.5 text-[11px] leading-relaxed" style={{ color: "var(--ec-muted)" }}>
-        {done
-          ? "时间还清。现在可以卖出 ETH，卖出款超出认领价的部分可以提现。"
-          : `每天 ${settleTime} UTC 结算一次：公司时间增加认领金额，客户时间增加每日追加资金。追加越多，越快还清。`}
-      </p>
-    </div>
+    </li>
   );
 }
 
