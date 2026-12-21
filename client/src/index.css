@@ -1667,3 +1667,47 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
 .eth-claim-theme .ec-switch-on {
   background: var(--ec-gold);
 }
+
+.eth-claim-theme .ec-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 22px;
+  background: transparent;
+  accent-color: var(--ec-gold);
+}
+
+.eth-claim-theme .ec-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--ec-surface-3);
+}
+
+.eth-claim-theme .ec-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -7px;
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: var(--ec-gold-strong);
+  border: 2px solid var(--ec-bg);
+  box-shadow: 0 0 0 1px var(--ec-border-strong);
+}
+
+.eth-claim-theme .ec-range:disabled::-webkit-slider-thumb {
+  background: var(--ec-surface-3);
+}
+
+.eth-claim-theme .ec-range::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--ec-surface-3);
+}
+
+.eth-claim-theme .ec-range::-moz-range-thumb {
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: var(--ec-gold-strong);
+  border: 2px solid var(--ec-bg);
+}
