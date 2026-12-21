@@ -1511,3 +1511,41 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
 .ledger-analytics-dashboard .analytics-refresh:hover {
   background: var(--analytics-soft);
 }
+
+/* 苹果宣传风页面字体：Inter（英文，最接近 SF Pro 的开源字体）+ MiSans（中文，最接近苹方的免费商用字体）
+ * MiSans 仅在热玛吉页由组件动态加载（小米官方 CDN），其它页面不受影响 */
+@font-face {
+  font-family: 'Inter Apple';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/fonts/inter/inter-latin-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Inter Apple';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/fonts/inter/inter-latin-500.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Inter Apple';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/fonts/inter/inter-latin-600.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Inter Apple';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/fonts/inter/inter-latin-700.woff2) format('woff2');
+}
+
+.font-apple,
+.font-apple * {
+  font-family: 'Inter Apple', 'MiSans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Arial, 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

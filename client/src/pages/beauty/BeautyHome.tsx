@@ -13,6 +13,7 @@ import {
   Sparkles, MapPin, Clock, Train, Car, ChevronRight, Brain, ExternalLink, Loader2, Heart, Gift, User, LogOut, Share2, BarChart3, WashingMachine, Check, ChevronsUpDown
 } from "lucide-react";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
+import { THERMAGE_IMAGES } from "./thermage-assets";
 
 // 根据标题关键词自动匹配分类标签
 function getCategory(title: string): { label: string; color: string; bg: string } {
@@ -383,16 +384,28 @@ export default function BeautyHome() {
         )}
 
         {/* 热门商品 */}
-        {products.length > 0 && (
-          <div>
+        <div>
             <div className="flex items-center justify-between px-1 mb-2">
               <h2 className="text-sm font-semibold text-gray-700">热门商品</h2>
-              <Link href="/beauty/shop">
-                <span className="text-xs text-rose-500 flex items-center gap-0.5">查看全部 <ChevronRight className="w-3 h-3" /></span>
-              </Link>
+              {products.length > 0 && (
+                <Link href="/beauty/shop">
+                  <span className="text-xs text-rose-500 flex items-center gap-0.5">查看全部 <ChevronRight className="w-3 h-3" /></span>
+                </Link>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
-              {products.slice(0, 4).map((p) => (
+              {/* 五代热玛吉：一行两个中的一张，图片铺满整卡，无文字、无留白 */}
+              <Link href="/beauty/thermage" className="block h-full">
+                <Card className="relative h-full min-h-[220px] border-0 shadow-sm hover:shadow-md transition-shadow cursor-pointer overflow-hidden bg-[#f2f2f4]">
+                  <img
+                    src={THERMAGE_IMAGES.probeCardV}
+                    alt="超玛吉 FLX"
+                    loading="lazy"
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                </Card>
+              </Link>
+              {products.slice(0, 3).map((p) => (
                 <Link key={p.id} href={dbProducts.length > 0 ? `/beauty/product/${p.id}` : `/beauty/product/fallback-${p.id}`}>
                   <Card className="border-0 shadow-sm hover:shadow-md transition-shadow cursor-pointer overflow-hidden">
                     <div className="h-28 bg-gradient-to-br from-rose-50 to-pink-50 flex items-center justify-center">
@@ -412,8 +425,7 @@ export default function BeautyHome() {
                 </Link>
               ))}
             </div>
-          </div>
-        )}
+        </div>
 
         {/* 健康资讯预览 */}
         <div>

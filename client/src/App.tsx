@@ -819,6 +819,7 @@ function Router() {
         <Route path="/beauty/settings" component={BeautySettings} />
         <Route path="/beauty/showcase" component={BeautyShowcase} />
         <Route path="/beauty/showcase/share" component={BeautyShowcaseShare} />
+        <Route path="/beauty/thermage" component={lazy(() => import("./pages/beauty/BeautyThermage"))} />
         <Route path="/beauty/material" component={BeautyMaterial} />
         <Route path="/beauty/material/share" component={BeautyMaterialShare} />
         <Route path="/beauty/laundry" component={BeautyLaundry} />
