@@ -186,6 +186,43 @@ function vitePluginManusDebugCollector(): Plugin {
 // 代码仍可按需由开发者重启预览，用户填写表单时不会被容器的周期刷新清空。
 const stablePreview = process.env.MANUS_STABLE_PREVIEW === "true";
 
+// 热链接预览兜底：iPhone Safari 上 HMR 长连接断开时，前端轮询此端点自动整页刷新。
+// 仅开发服务器生效，不进入生产构建。
+function devAutoReloadStamp(): Plugin {
+  return {
+    name: "dev-auto-reload-stamp",
+    apply: "serve",
+    configureServer(server: ViteDevServer) {
+      const root = path.resolve(import.meta.dirname);
+      const dirs = [path.resolve(root, "client", "src"), path.resolve(root, "shared"), path.resolve(root, "client", "index.html")];
+      const walk = (p: string, acc: { max: number; count: number }) => {
+        let st: fs.Stats;
+        try { st = fs.statSync(p); } catch { return; }
+        if (st.isDirectory()) {
+          let entries: string[] = [];
+          try { entries = fs.readdirSync(p); } catch { return; }
+          for (const name of entries) walk(path.join(p, name), acc);
+          return;
+        }
+        acc.max = Math.max(acc.max, st.mtimeMs);
+        acc.count += 1;
+      };
+      let cache = { at: 0, value: "" };
+      server.middlewares.use("/__dev_stamp", (_req, res) => {
+        const now = Date.now();
+        if (now - cache.at > 800) {
+          const acc = { max: 0, count: 0 };
+          for (const d of dirs) walk(d, acc);
+          cache = { at: now, value: `${Math.round(acc.max)}-${acc.count}` };
+        }
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.end(cache.value);
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command }) => {
   // 预览运行时会向 HTML 注入大型同步脚本；它只用于本地调试，不能进入真实用户的首屏。
   const useManusRuntime = command === "serve" && !stablePreview;
@@ -195,6 +232,7 @@ export default defineConfig(({ command }) => {
     react(),
     tailwindcss(),
     jsxLocPlugin(),
+    ...(command === "serve" ? [devAutoReloadStamp()] : []),
     ...(useManusRuntime ? [vitePluginManusRuntime(), vitePluginManusDebugCollector()] : []),
   ],
   resolve: {

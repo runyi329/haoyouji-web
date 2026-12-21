@@ -12,6 +12,7 @@ import {
   requireEthClaimAdmin,
   runEthClaimSettlement,
   saveEthClaimConfig,
+  sellAllEthClaims,
   sellEthClaim,
   withdrawEthClaim,
 } from "./eth-claim";
@@ -31,7 +32,7 @@ export const ethClaimRouter = router({
     .query(({ ctx, input }) => getEthClaimDetail(ctx.user, { claimId: input.claimId })),
 
   create: protectedProcedure
-    .input(z.object({ qty: z.number().int().min(1).max(100000), tier: z.enum(["standard", "experience"]) }))
+    .input(z.object({ qty: z.number().int().min(1).max(100000), tier: z.enum(["standard", "experience"]), symbol: z.enum(["ETH", "SOL"]).optional() }))
     .mutation(({ ctx, input }) => createEthClaim(ctx.user, input)),
 
   pay: protectedProcedure
@@ -41,6 +42,11 @@ export const ethClaimRouter = router({
   sell: protectedProcedure
     .input(z.object({ claimId: z.number().int().positive() }))
     .mutation(({ ctx, input }) => sellEthClaim(ctx.user, input)),
+
+  /** 一键平仓：按市价卖出全部持仓。 */
+  sellAll: protectedProcedure
+    .input(z.object({ symbol: z.enum(["ETH", "SOL"]).optional() }))
+    .mutation(({ ctx, input }) => sellAllEthClaims(ctx.user, input)),
 
   withdraw: protectedProcedure
     .input(z.object({ claimId: z.number().int().positive(), amount: amountSchema }))

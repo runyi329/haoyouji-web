@@ -3,6 +3,14 @@ import { CircleCheck, Lock } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { ErrorPanel, FullScreenSheet, LoadingPanel, fmtAmount } from "./EthClaimShared";
 
+/** “12月22日 01:10”。 */
+function monthDayTime(ms: number | null | undefined): string {
+  if (!ms) return "--";
+  const d = new Date(Number(ms));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /** “26-12-20” 这样的短日期（年份后两位 + 月日）。 */
 function shortDay(date: string): string {
   return date.length >= 10 ? `${date.slice(2, 4)}-${date.slice(5, 10)}` : date;
@@ -24,6 +32,10 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
   const gap = data ? Math.max(0, data.claim.gap) : 0;
   const cleared = data ? gap <= 1e-9 && data.claim.fullPaidAt != null : false;
   const tone = cleared ? "var(--ec-success)" : "var(--ec-gold-strong)";
+  const trade = (data as any)?.trade as {
+    openAt: number; openPrice: number; closeAt: number | null; closePrice: number | null;
+    buyFee: number; sellFee: number | null; profit: number | null;
+  } | undefined;
   return (
     <FullScreenSheet open={claimId != null} onClose={onClose} title="时间元账本">
       {q.isLoading ? (
@@ -50,9 +62,6 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                   {fmtAmount(gap)}
                   <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>时元</span>
                 </div>
-                <div className="mt-auto pt-3 text-[11px]" style={{ color: "var(--ec-muted)" }}>
-                  单位：时元，1 时元 = 1 U × 1 天
-                </div>
               </div>
               <div
                 className="flex shrink-0 flex-col items-end justify-between border-l pl-4 text-right"
@@ -74,6 +83,46 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                 </div>
               </div>
             </div>
+
+            {/* 交易信息：开仓/平仓时间与价格、手续费（买卖各千分之一）、本单利润 */}
+            {trade && (
+              <div
+                className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t pt-3"
+                style={{ borderColor: "var(--ec-border)" }}
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>开仓</div>
+                  <div className="ec-num mt-0.5 text-[13px] font-semibold">{monthDayTime(trade.openAt)}</div>
+                  <div className="ec-num text-[12px]" style={{ color: "var(--ec-gold-strong)" }}>{fmtAmount(trade.openPrice)} U</div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>平仓</div>
+                  {trade.closeAt != null ? (
+                    <>
+                      <div className="ec-num mt-0.5 text-[13px] font-semibold">{monthDayTime(trade.closeAt)}</div>
+                      <div className="ec-num text-[12px]" style={{ color: "var(--ec-gold-strong)" }}>{trade.closePrice != null ? `${fmtAmount(trade.closePrice)} U` : "--"}</div>
+                    </>
+                  ) : (
+                    <div className="mt-0.5 text-[13px]" style={{ color: "var(--ec-muted)" }}>未平仓</div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>手续费</div>
+                  <div className="ec-num mt-0.5 text-[13px] font-semibold">−{fmtAmount(trade.buyFee + (trade.sellFee ?? 0))} U</div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>本单利润</div>
+                  {trade.profit != null ? (
+                    <div className="ec-num mt-0.5 text-[13px] font-bold" style={{ color: trade.profit >= 0 ? "var(--ec-up)" : "var(--ec-down)" }}>
+                      {trade.profit >= 0 ? "+" : ""}{fmtAmount(trade.profit)} U
+                    </div>
+                  ) : (
+                    <div className="mt-0.5 text-[13px]" style={{ color: "var(--ec-muted)" }}>平仓后显示</div>
+                  )}
+                </div>
+                <div className="col-span-2 text-[11px]" style={{ color: "var(--ec-muted)" }}>单位：时元，1 时元 = 1 U × 1 天</div>
+              </div>
+            )}
           </section>
 
           {/* 每日一行：公司贷出 − 已付 = 剩余欠 */}
@@ -89,7 +138,7 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
             </div>
             {data.days.length === 0 ? (
               <div className="px-4 py-8 text-center text-[13px]" style={{ color: "var(--ec-muted)" }}>
-                今天刚购买，每天 00:00 UTC 自动记账
+                每天 00:00（北京时间）自动记账
               </div>
             ) : (
               <div>

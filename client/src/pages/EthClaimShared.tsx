@@ -5,6 +5,8 @@ import type { EthClaimConfig, EthClaimStatus, EthClaimTier } from "@shared/eth-c
 export interface ClaimView {
   orderNo: string;
   id: number;
+  symbol?: "ETH" | "SOL";
+  timeOwed?: number;
   tier: EthClaimTier;
   status: EthClaimStatus;
   statusLabel: string;
@@ -52,11 +54,20 @@ export interface PriceInfo {
   usableCount: number;
 }
 
+export interface SolPriceInfo {
+  price: string | null;
+  change24hPct: string | null;
+  updatedAt: number;
+  paused: boolean;
+  pauseReason: string | null;
+}
+
 export interface OverviewData {
   isAdmin: boolean;
   ledgerRole: string | null;
   realNameVerified: boolean;
   price: PriceInfo;
+  sol?: SolPriceInfo | null;
   config: {
     product: EthClaimConfig["product"];
     tiers: EthClaimConfig["tiers"];

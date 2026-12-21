@@ -209,3 +209,105 @@ export async function getEthClaimPrice(config: EthClaimConfig, options: { force?
   }).finally(() => { inFlight = null; });
   return inFlight;
 }
+
+// ── SOL 行情（仅首页展示，不参与 ETH 购买结算）────────────────────────────
+
+export interface EthClaimSolSnapshot {
+  price: string | null;
+  change24hPct: string | null;
+  updatedAt: number;
+  paused: boolean;
+  pauseReason: string | null;
+}
+
+const SOL_CACHE_TTL_MS = 30_000;
+let solCache: { at: number; snap: EthClaimSolSnapshot } | null = null;
+let solPending: Promise<EthClaimSolSnapshot> | null = null;
+
+type SolQuote = { price: number; changePct: number | null };
+
+async function solBinance(): Promise<SolQuote> {
+  let lastError: unknown = null;
+  for (const url of [
+    'https://data-api.binance.vision/api/v3/ticker/24hr?symbol=SOLUSDT',
+    'https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT',
+  ]) {
+    try {
+      const json = await fetchJson(url);
+      const price = parsePositive(json?.lastPrice);
+      if (price == null) throw new Error('价格缺失');
+      const change = Number(json?.priceChangePercent);
+      return { price, changePct: Number.isFinite(change) ? change : null };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('请求失败');
+}
+
+async function solOkx(): Promise<SolQuote> {
+  const json = await fetchJson('https://www.okx.com/api/v5/market/ticker?instId=SOL-USDT');
+  const row = json?.data?.[0];
+  const price = parsePositive(row?.last);
+  if (price == null) throw new Error('价格缺失');
+  const open = parsePositive(row?.open24h);
+  return { price, changePct: open ? ((price - open) / open) * 100 : null };
+}
+
+async function solGate(): Promise<SolQuote> {
+  const json = await fetchJson('https://api.gateio.ws/api/v4/spot/tickers?currency_pair=SOL_USDT');
+  const row = Array.isArray(json) ? json[0] : null;
+  const price = parsePositive(row?.last);
+  if (price == null) throw new Error('价格缺失');
+  const change = Number(row?.change_percentage);
+  return { price, changePct: Number.isFinite(change) ? change : null };
+}
+
+async function solLbank(): Promise<SolQuote> {
+  const json = await fetchJson('https://api.lbkex.com/v2/ticker.do?symbol=sol_usdt');
+  const ticker = json?.data?.[0]?.ticker;
+  const price = parsePositive(ticker?.latest);
+  if (price == null) throw new Error('价格缺失');
+  const change = Number(ticker?.change);
+  return { price, changePct: Number.isFinite(change) ? change : null };
+}
+
+async function solCoinbase(): Promise<SolQuote> {
+  const json = await fetchJson('https://api.exchange.coinbase.com/products/SOL-USD/stats');
+  const price = parsePositive(json?.last);
+  if (price == null) throw new Error('价格缺失');
+  const open = parsePositive(json?.open);
+  return { price, changePct: open ? ((price - open) / open) * 100 : null };
+}
+
+/** SOL 现价：多源取中位数，30 秒缓存。仅展示用。 */
+export async function getSolUsdtPrice(): Promise<EthClaimSolSnapshot> {
+  const now = Date.now();
+  if (solCache && now - solCache.at < SOL_CACHE_TTL_MS) return solCache.snap;
+  if (solPending) return solPending;
+  solPending = (async () => {
+    const results = (await Promise.allSettled([solBinance(), solOkx(), solGate(), solLbank(), solCoinbase()]))
+      .filter((r): r is PromiseFulfilledResult<SolQuote> => r.status === 'fulfilled' && r.value.price > 0)
+      .map(r => r.value);
+    let snap: EthClaimSolSnapshot;
+    if (results.length === 0) {
+      snap = solCache?.snap ?? { price: null, change24hPct: null, updatedAt: now, paused: true, pauseReason: 'SOL 行情暂时获取失败' };
+    } else {
+      const prices = results.map(r => r.price).sort((a, b) => a - b);
+      const mid = prices[Math.floor(prices.length / 2)];
+      const near = results.filter(r => Math.abs(r.price - mid) / mid <= 0.05);
+      const changes = near.map(r => r.changePct).filter((v): v is number => v != null);
+      const avgChange = changes.length ? changes.reduce((s, v) => s + v, 0) / changes.length : null;
+      snap = {
+        price: mid.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''),
+        change24hPct: avgChange == null ? null : avgChange.toFixed(4),
+        updatedAt: now,
+        paused: false,
+        pauseReason: null,
+      };
+    }
+    solCache = { at: now, snap };
+    return snap;
+  })().finally(() => { solPending = null; });
+  return solPending;
+}

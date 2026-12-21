@@ -15,6 +15,30 @@ import { isAdminWalletRequest } from "@/lib/adminWalletRequests";
 import { isT0JournalRequest } from "@/lib/t0JournalRequests";
 import { getD07Csrf } from "@/lib/d07-csrf";
 
+// 热链接预览兜底：HMR 长连接断开时（如 iPhone Safari 息屏），轮询前端改动时间戳自动刷新。
+if (import.meta.env.DEV && typeof window !== "undefined") {
+  let known = "";
+  let reloading = false;
+  const check = async () => {
+    if (reloading) return;
+    // 确认框/购买中等操作进行中时不刷新，避免打断正在提交的请求。
+    if (document.querySelector("[data-dev-hold]")) return;
+    try {
+      const res = await fetch(`/__dev_stamp?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const stamp = (await res.text()).trim();
+      if (!stamp) return;
+      if (!known) { known = stamp; return; }
+      if (stamp !== known) { reloading = true; window.location.reload(); }
+    } catch {
+      // 网络暂不可用，下一轮再试
+    }
+  };
+  window.setTimeout(check, 1500);
+  window.setInterval(check, 2500);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
