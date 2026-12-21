@@ -585,7 +585,7 @@ export default function LedgerInventory() {
         </div>
       </div>
 
-      <div className="px-4 flex-shrink-0">
+      <div className="px-4 mt-3 flex-shrink-0">
         <div className="grid grid-cols-3 rounded-xl bg-white overflow-hidden shadow-sm">
           <div className="py-2.5 text-center">
             <div className="text-[11px] text-gray-400">物品</div>
@@ -1247,4 +1247,3 @@ function ItemPickRow({ item, line, onAdd }: { item: Item; line?: Line; onAdd: ()
     </button>
   );
 }
-
