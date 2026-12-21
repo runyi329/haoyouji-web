@@ -313,7 +313,7 @@ export function validateEthClaimConfig(input: unknown): { config: EthClaimConfig
     realHedgeRatio: pickDecimal(riskIn, 'realHedgeRatio', def.risk.realHedgeRatio, errors, '真实 ETH 仓位比例'),
     reservePctMin: pickPct(riskIn, 'reservePctMin', def.risk.reservePctMin, errors, '准备金比例下限'),
     reservePctMax: pickPct(riskIn, 'reservePctMax', def.risk.reservePctMax, errors, '准备金比例上限'),
-    platformMaxClaims: pickInt(riskIn, 'platformMaxClaims', def.risk.platformMaxClaims, 0, 10_000_000, errors, '平台认领总数量上限（0 为不限）'),
+    platformMaxClaims: pickInt(riskIn, 'platformMaxClaims', def.risk.platformMaxClaims, 0, 10_000_000, errors, '平台购买总数量上限（0 为不限）'),
     singleStandardMaxQty: pickInt(riskIn, 'singleStandardMaxQty', def.risk.singleStandardMaxQty, 0, 10_000_000, errors, '单客户标准档上限（0 为不限）'),
     dailyReconcile: typeof riskIn.dailyReconcile === 'boolean' ? riskIn.dailyReconcile : def.risk.dailyReconcile,
     kycRequired: typeof riskIn.kycRequired === 'boolean' ? riskIn.kycRequired : def.risk.kycRequired,
@@ -449,9 +449,9 @@ export function statusMessage(status: EthClaimStatus, settleDays: number | null,
     case 'settled':
       return '时间已还清，可提现';
     case 'terminated':
-      return '认领已结束';
+      return '已结束';
     case 'closed':
-      return '认领已关闭';
+      return '已关闭';
     default:
       return '';
   }

@@ -277,7 +277,7 @@ export async function resolveEthClaimAccess(user: { id: number; role?: string } 
 
 export async function requireEthClaimMember(user: { id: number; role?: string } | null | undefined): Promise<EthClaimAccess> {
   const access = await resolveEthClaimAccess(user);
-  if (!access.isMember) throw new TRPCError({ code: "FORBIDDEN", message: "仅 52 号账本成员可参与时间认领" });
+  if (!access.isMember) throw new TRPCError({ code: "FORBIDDEN", message: "仅 52 号账本成员可参与时间购买" });
   return access;
 }
 
@@ -585,10 +585,10 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
   const tier: EthClaimTier = input.tier === "experience" ? "experience" : "standard";
   const tierConfig = config.tiers[tier];
   const qty = Number(input.qty);
-  if (!Number.isInteger(qty) || qty < 1) throw new TRPCError({ code: "BAD_REQUEST", message: "认领数量须为正整数" });
-  if (qty > tierConfig.maxQty) throw new TRPCError({ code: "BAD_REQUEST", message: `单笔最多认领 ${tierConfig.maxQty} 个` });
+  if (!Number.isInteger(qty) || qty < 1) throw new TRPCError({ code: "BAD_REQUEST", message: "购买数量须为正整数" });
+  if (qty > tierConfig.maxQty) throw new TRPCError({ code: "BAD_REQUEST", message: `单笔最多购买 ${tierConfig.maxQty} 个` });
   if (config.risk.kycRequired && !(access.realName && access.realName.trim())) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "请先完成实名认证（KYC）后再认领" });
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "请先完成实名认证（KYC）后再购买" });
   }
   const snapshot = await getEthClaimPrice(config, { force: false });
   const priceText = requirePriceForTrade(snapshot);
@@ -612,7 +612,7 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
       ) as any[];
       const used = num((expRows as any[])[0]?.qty);
       if (used + qty > config.access.experienceMaxPerUser) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `体验档每人最多认领 ${config.access.experienceMaxPerUser} 个` });
+        throw new TRPCError({ code: "BAD_REQUEST", message: `体验档每人最多购买 ${config.access.experienceMaxPerUser} 个` });
       }
     }
     if (tier === "standard" && config.risk.singleStandardMaxQty > 0) {
@@ -623,7 +623,7 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
       ) as any[];
       const used = num((stdRows as any[])[0]?.qty);
       if (used + qty > config.risk.singleStandardMaxQty) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `标准档每人最多认领 ${config.risk.singleStandardMaxQty} 个` });
+        throw new TRPCError({ code: "BAD_REQUEST", message: `标准档每人最多购买 ${config.risk.singleStandardMaxQty} 个` });
       }
     }
     if (tier === "standard" && config.risk.platformMaxClaims > 0) {
@@ -633,10 +633,10 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
       ) as any[];
       const used = num((platRows as any[])[0]?.qty);
       if (used + qty > config.risk.platformMaxClaims) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "平台认领总量已达上限，暂不可认领" });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "平台购买总量已达上限，暂不可购买" });
       }
     }
-    const walletAfter = await debitWalletInTx(tx, access.userId, 0, entryAmount, `ETH时间认领入场 ${qty} 个 @${priceText}`);
+    const walletAfter = await debitWalletInTx(tx, access.userId, 0, entryAmount, `ETH时间购买入场 ${qty} 个 @${priceText}`);
     const [result] = await tx.execute(
       `INSERT INTO eth_claims (user_id, ledger_id, created_at_ms, updated_at_ms, p0, qty, entry_pct, entry_bps, tier, status,
           total_paid, balance, company_time, client_time, ct_frozen, last_settle_date, withdrawn_total)
@@ -648,7 +648,7 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
     await insertEntryInTx(tx, {
       claimId: newId, userId: access.userId, type: "entry", amount: entryAmount, price: priceText,
       atMs: now, balanceAfter: entryAmount, walletBalanceAfter: walletAfter,
-      note: `${tier === "experience" ? "体验档" : "标准档"}入场，认领价 ${priceText} U`,
+      note: `${tier === "experience" ? "体验档" : "标准档"}入场，价格 ${priceText} U`,
     });
     return newId;
   });
@@ -662,7 +662,7 @@ async function loadClaimForUpdate(tx: any, claimId: number, userId?: number): Pr
   sql += " FOR UPDATE";
   const [rows] = await tx.execute(sql, params) as any[];
   const row = (rows as any[])[0];
-  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "认领不存在" });
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "购买不存在" });
   return row as EthClaimRow;
 }
 
@@ -690,7 +690,7 @@ export async function payEthClaim(user: { id: number; role?: string }, input: { 
     if (row.status !== "active" && row.status !== "full_paid") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "当前状态不可付款" });
     }
-    const walletAfter = await debitWalletInTx(tx, access.userId, row.id, amount, `ETH时间认领付款 #${row.id}`);
+    const walletAfter = await debitWalletInTx(tx, access.userId, row.id, amount, `ETH时间购买付款 #${row.id}`);
     const balance = toUnits(row.balance) + amount;
     const totalPaid = toUnits(row.total_paid) + amount;
     const target = toUnits(row.p0) * BigInt(num(row.qty));
@@ -750,7 +750,7 @@ export async function withdrawEthClaim(user: { id: number; role?: string }, inpu
   return await withGlobalWalletTransaction(access.userId, async (tx: any) => {
     const row = await loadClaimForUpdate(tx, Number(input.claimId), access.userId);
     if (row.status !== "settled" && row.status !== "terminated") {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "时间还清或认领终止后才可提现" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "时间还清或购买终止后才可提现" });
     }
     const qty = BigInt(num(row.qty));
     const target = toUnits(row.p0) * qty;
@@ -767,7 +767,7 @@ export async function withdrawEthClaim(user: { id: number; role?: string }, inpu
       ? positiveBig(nextBalance + terminatedPrice * qty - target)
       : positiveBig(nextBalance - target);
     const nextStatus: EthClaimStatus = remaining <= 0n ? "closed" : row.status;
-    const walletAfter = await creditWalletInTx(tx, access.userId, row.id, amount, `ETH时间认领提现 #${row.id}`);
+    const walletAfter = await creditWalletInTx(tx, access.userId, row.id, amount, `ETH时间购买提现 #${row.id}`);
     await tx.execute(
       "UPDATE eth_claims SET balance = ?, withdrawn_total = withdrawn_total + ?, status = ?, updated_at_ms = ? WHERE id = ?",
       [fromUnits(nextBalance), fromUnits(amount), nextStatus, now, row.id],
@@ -775,7 +775,7 @@ export async function withdrawEthClaim(user: { id: number; role?: string }, inpu
     await insertEntryInTx(tx, {
       claimId: row.id, userId: access.userId, type: "withdraw", amount: -amount, price: null,
       atMs: now, balanceAfter: nextBalance, walletBalanceAfter: walletAfter,
-      note: nextStatus === "closed" ? "全额提现，认领关闭" : "提现到钱包余额",
+      note: nextStatus === "closed" ? "全额提现，购买关闭" : "提现到钱包余额",
     });
     return { success: true as const, status: nextStatus };
   });
@@ -813,7 +813,7 @@ export async function getEthClaimDetail(user: { id: number; role?: string }, inp
   const [rows] = await (pool as any).execute("SELECT * FROM eth_claims WHERE id = ? LIMIT 1", [Number(input.claimId)]) as any[];
   const row = (rows as any[])[0] as EthClaimRow | undefined;
   if (!row || (row.user_id !== access.userId && !access.isAdmin)) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "认领不存在" });
+    throw new TRPCError({ code: "NOT_FOUND", message: "购买不存在" });
   }
   const [snapRows] = await (pool as any).execute(
     "SELECT * FROM eth_claim_daily_snapshots WHERE claim_id = ? ORDER BY date DESC LIMIT 10",
@@ -1127,7 +1127,7 @@ async function settleOneClaim(claimId: number, settleDate: string, priceText: st
         atMs: now,
         balanceAfter: toUnits(row.balance),
         walletBalanceAfter: null,
-        note: `市价触及安全线 ${settleDate} 结算价 ${priceText} U，认领自动结束`,
+        note: `市价触及安全线 ${settleDate} 结算价 ${priceText} U，购买自动结束`,
       });
     }
     await tx.execute(
@@ -1213,7 +1213,7 @@ export async function runEthClaimSettlement(options: { now?: number; force?: boo
       price: snapshot.price,
       changePct: snapshot.change24hPct,
       sourcesJson: JSON.stringify(snapshot.sources),
-      reason: failed > 0 ? `${failed} 个认领结算失败，稍后自动重试` : null,
+      reason: failed > 0 ? `${failed} 个购买结算失败，稍后自动重试` : null,
       processed,
       failed,
       finished: true,
