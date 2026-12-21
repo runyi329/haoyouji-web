@@ -1549,3 +1549,120 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* ETH 时间认领（52 号账本）：深色底 + 金色强调，颜色统一走 CSS 变量 */
+.eth-claim-theme {
+  --ec-bg: #0B0E13;
+  --ec-surface: #141922;
+  --ec-surface-2: #1B2230;
+  --ec-surface-3: #232B3A;
+  --ec-border: rgba(203, 164, 113, 0.22);
+  --ec-border-strong: rgba(203, 164, 113, 0.55);
+  --ec-gold: #CBA471;
+  --ec-gold-strong: #E6C28C;
+  --ec-gold-soft: rgba(203, 164, 113, 0.12);
+  --ec-text: #F5F1EA;
+  --ec-muted: #98A2B3;
+  --ec-up: #FF5C5C;
+  --ec-down: #2FBF71;
+  --ec-warn: #F5A524;
+  --ec-danger: #FF5C5C;
+  --ec-success: #2FBF71;
+  --ec-overlay: rgba(4, 6, 10, 0.82);
+  background: var(--ec-bg);
+  color: var(--ec-text);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.eth-claim-theme .ec-panel {
+  background: var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 1.25rem;
+}
+
+.eth-claim-theme .ec-panel-top {
+  background: linear-gradient(180deg, var(--ec-gold-soft) 0%, transparent 70%), var(--ec-surface);
+  border: 1px solid var(--ec-border);
+  border-radius: 1.25rem;
+}
+
+.eth-claim-theme .ec-divider {
+  border-color: var(--ec-border);
+}
+
+.eth-claim-theme .ec-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.eth-claim-theme .ec-btn-primary {
+  background: linear-gradient(180deg, var(--ec-gold-strong) 0%, var(--ec-gold) 100%);
+  color: #1A1408;
+  border-radius: 0.9rem;
+  font-weight: 700;
+}
+
+.eth-claim-theme .ec-btn-primary:active { opacity: 0.88; }
+.eth-claim-theme .ec-btn-primary:disabled { opacity: 0.4; }
+
+.eth-claim-theme .ec-btn-ghost {
+  background: transparent;
+  color: var(--ec-gold);
+  border: 1px solid var(--ec-border-strong);
+  border-radius: 0.9rem;
+  font-weight: 600;
+}
+
+.eth-claim-theme .ec-btn-ghost:active { background: var(--ec-gold-soft); }
+.eth-claim-theme .ec-btn-ghost:disabled { opacity: 0.4; }
+
+.eth-claim-theme .ec-chip {
+  border: 1px solid var(--ec-border);
+  color: var(--ec-muted);
+  background: transparent;
+  border-radius: 9999px;
+}
+
+.eth-claim-theme .ec-chip-active {
+  border: 1px solid var(--ec-gold);
+  color: var(--ec-gold-strong);
+  background: var(--ec-gold-soft);
+  border-radius: 9999px;
+}
+
+.eth-claim-theme .ec-input {
+  background: var(--ec-surface-2);
+  border: 1px solid var(--ec-border);
+  color: var(--ec-text);
+  border-radius: 0.75rem;
+  outline: none;
+}
+
+.eth-claim-theme .ec-input:focus { border-color: var(--ec-gold); }
+
+.eth-claim-theme input[type="number"]::-webkit-outer-spin-button,
+.eth-claim-theme input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.eth-claim-theme .ec-progress-track {
+  background: var(--ec-surface-3);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.eth-claim-theme .ec-progress-fill {
+  background: linear-gradient(90deg, var(--ec-gold) 0%, var(--ec-gold-strong) 100%);
+  border-radius: 9999px;
+}
+
+.eth-claim-theme .ec-switch {
+  background: var(--ec-surface-3);
+  border: 1px solid var(--ec-border);
+}
+
+.eth-claim-theme .ec-switch-on {
+  background: var(--ec-gold);
+}

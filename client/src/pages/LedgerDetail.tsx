@@ -5840,8 +5840,8 @@ export default function LedgerDetail() {
       {isCustomAF && !effectiveIsFunder && (
         <div className="flex-1 px-4 pb-20">
           <div className="space-y-3 mt-2">
-              {/* 谷底增筹 / 融资付息 左右两个入口按鈕 */}
-              <div className="flex gap-3">
+              {/* 谷底增筹 / 融资付息 / 时间认领 三个入口按鈕 */}
+              <div className="grid grid-cols-3 gap-2">
                 {/* 谷底增筹 */}
                 <button
                   onClick={() => setLocation(`/ledger/${ledgerId}/crypto-prediction?hideTab=1${viewAsUserId ? `&viewAs=${viewAsUserId}` : ''}`)}
@@ -5857,6 +5857,14 @@ export default function LedgerDetail() {
                   style={{ backgroundColor: '#FFFFFF', border: '1px solid #E0E8FF', boxShadow: '0 2px 8px rgba(26,86,219,0.08)', minHeight: '64px' }}
                 >
                   <span className="text-sm font-semibold" style={{ color: '#1A2340' }}>融资付息</span>
+                </button>
+                {/* 时间认领 */}
+                <button
+                  onClick={() => setLocation(`/ledger/${ledgerId}/eth-claim${viewAsUserId ? `?viewAs=${viewAsUserId}` : ''}`)}
+                  className="flex-1 rounded-2xl flex items-center justify-center shadow-sm active:opacity-90"
+                  style={{ backgroundColor: '#FFFFFF', border: '1px solid #E0E8FF', boxShadow: '0 2px 8px rgba(26,86,219,0.08)', minHeight: '64px' }}
+                >
+                  <span className="text-sm font-semibold" style={{ color: '#1A2340' }}>时间认领</span>
                 </button>
               </div>
 

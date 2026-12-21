@@ -308,6 +308,8 @@ const PaymentResult = lazy(() => import("./pages/PaymentResult"));
 const LotteryCreate = lazy(() => import("./pages/LotteryCreate"));
 // AF 加密货币竞猜
 const CryptoPrediction = lazy(() => import("./pages/CryptoPrediction"));
+// ETH 时间认领（52号账本）
+const EthClaim = lazy(() => import("./pages/EthClaim"));
 // ETH 持仓计算
 const PositionCalc = lazy(() => import("./pages/PositionCalc"));
 const OrderFlowPage = lazy(() => import("./pages/OrderFlowPage"));
@@ -861,6 +863,11 @@ function Router() {
         <Route path="/lottery/create" component={LotteryCreate} />
         {/* AF 加密货币竞猜 */}
         <Route path="/ledger/:id/crypto-prediction" component={CryptoPrediction} />
+        {/* 52号账本 ETH 时间认领 */}
+        <Route path="/ledger/:id/eth-claim/config" component={EthClaim} />
+        <Route path="/ledger/:id/eth-claim/records" component={EthClaim} />
+        <Route path="/ledger/:id/eth-claim/:claimId" component={EthClaim} />
+        <Route path="/ledger/:id/eth-claim" component={EthClaim} />
         {/* ETH 持仓计算 */}
         <Route path="/ledger/:id/position-calc" component={PositionCalc} />
         <Route path="/ledger/:id/order-flow" component={OrderFlowPage} />

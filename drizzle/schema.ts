@@ -2771,3 +2771,6 @@ export const dappWalletBooks = mysqlTable("dapp_wallet_books", {
 	createdAt: timestamp("created_at", { mode: "string" }).default("CURRENT_TIMESTAMP").notNull(),
 	updatedAt: timestamp("updated_at", { mode: "string" }).defaultNow().onUpdateNow().notNull(),
 });
+
+// ETH 时间认领（52 号账本）：纯 schema 定义，建表由 server/eth-claim.ts 运行时幂等完成。
+export * from "../server/eth-claim-schema";

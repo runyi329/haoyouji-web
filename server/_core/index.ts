@@ -936,6 +936,10 @@ async function startServer() {
     // 启动实时价格扫描器（每60秒刷新 BTC/ETH/SOL 现货价格）
     startPriceScanner();
 
+    // ETH 时间认领：每日 00:00 UTC 多源中位价结算（52 号账本）
+    import('../eth-claim').then(({ startEthClaimSettlementScheduler }) => startEthClaimSettlementScheduler())
+      .catch((error: any) => console.error('[EthClaim] 结算调度器启动失败:', error?.message || error));
+
     // 必须紧跟行情扫描启动：不能等待商城等无关生命周期任务完成，
     // 否则其网络或数据库延迟会让已存在的 T+0 挂单错过整段行情。
     startLedger52T0PendingOrderScanner();

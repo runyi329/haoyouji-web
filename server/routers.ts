@@ -109,6 +109,7 @@ import * as dbTagAnalytics from "./db-tag-analytics";
 import { addPointsForAction } from "./db-point-system";
 import * as dbLedger from "./db-ledger";
 import { ledgerRewardCampaignRouter } from "./ledger-reward-campaigns-router";
+import { ethClaimRouter } from "./eth-claim-router";
 import { ledgerMenuRouter } from "./ledger-menu-router";
 import { ledgerGalleryRouter } from "./ledger-gallery-router";
 import { ledgerInventoryRouter } from "./ledger-inventory-router";
@@ -3366,6 +3367,7 @@ async function ensureLedger37PauseSettlementActionTable() {
 const mibanD12ApplicationEntries = createMibanD12ApplicationEntries();
 
 export const appRouter = router({
+  ethClaim: ethClaimRouter,
   ledgerCampaign: ledgerRewardCampaignRouter,
   ledgerMenu: ledgerMenuRouter,
   ledgerGallery: ledgerGalleryRouter,

@@ -1,0 +1,1254 @@
+/**
+ * ETH 时间认领：业务实现（52 号账本）。
+ * 规则依据：《ETH 时间认领：规则书与前端开发规格》v1.0。
+ *
+ * - 入场 / 付款从用户统一 USDT 钱包余额扣除（af_manual_balances [consume]，ledger_id=52），
+ *   提现退回同一钱包（[refund]）。所有资金变动与认领行更新在同一数据库事务中完成。
+ * - 精确金额计算使用 1e-8 最小单位 bigint，数据库以 DECIMAL(36,18) 存储。
+ * - 每日 00:00 UTC 结算：active 增加公司时间 CT；active/full_paid/sold 增加客户时间 UT；
+ *   CT 冻结且 G=0 转时间还清；active 且结算价 ≤ 安全线转终止。
+ */
+import { TRPCError } from "@trpc/server";
+import { getDbConnection, getDbTransactionConnection } from "./db";
+import { assertGlobalWalletDebit, getGlobalWalletFundingBalance, withGlobalWalletTransaction } from "./wallet-funding-guard";
+import {
+  ETH_CLAIM_LEDGER_ID,
+  calcClaim,
+  decimalToNumber,
+  isDecimalText,
+  normalizeEthClaimConfig,
+  resolveEntryBps,
+  statusMessage,
+  validateEthClaimConfig,
+  type EthClaimConfig,
+  type EthClaimStatus,
+  type EthClaimTier,
+} from "../shared/eth-claim";
+import { aggregateEthClaimPrice, getEthClaimPrice, type EthClaimPriceSnapshot } from "./eth-claim-price";
+
+const SCALE = 100_000_000n;
+const DAY_MS = 86_400_000;
+const MAX_PAY_AMOUNT = 1_000_000_000n * SCALE; // 单笔金额绝对上限，防止异常输入
+const SETTLEMENT_RETRY_MS = 10 * 60 * 1000;
+const SETTLEMENT_MAX_ATTEMPTS = 6;
+
+const TABLE_DDL = [
+  `CREATE TABLE IF NOT EXISTS eth_claim_config (
+    id INT NOT NULL PRIMARY KEY,
+    config_json MEDIUMTEXT NOT NULL,
+    updated_by INT NULL,
+    updated_at_ms BIGINT NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS eth_claims (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    ledger_id INT NOT NULL,
+    created_at_ms BIGINT NOT NULL,
+    updated_at_ms BIGINT NOT NULL,
+    p0 DECIMAL(36,18) NOT NULL,
+    qty INT NOT NULL,
+    entry_pct DECIMAL(12,6) NOT NULL,
+    entry_bps INT NOT NULL,
+    tier VARCHAR(16) NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    total_paid DECIMAL(36,18) NOT NULL DEFAULT 0,
+    balance DECIMAL(36,18) NOT NULL DEFAULT 0,
+    company_time DECIMAL(40,8) NOT NULL DEFAULT 0,
+    client_time DECIMAL(40,8) NOT NULL DEFAULT 0,
+    ct_frozen TINYINT NOT NULL DEFAULT 0,
+    last_settle_date VARCHAR(10) NOT NULL,
+    full_paid_at_ms BIGINT NULL,
+    sold_at_ms BIGINT NULL,
+    sale_proceeds DECIMAL(36,18) NULL,
+    terminated_at_ms BIGINT NULL,
+    terminated_price DECIMAL(36,18) NULL,
+    withdrawn_total DECIMAL(36,18) NOT NULL DEFAULT 0,
+    KEY idx_user_updated (user_id, updated_at_ms),
+    KEY idx_status_settle (status, last_settle_date)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS eth_claim_ledger_entries (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    claim_id INT NOT NULL,
+    user_id INT NOT NULL,
+    type VARCHAR(16) NOT NULL,
+    amount DECIMAL(36,18) NOT NULL,
+    price DECIMAL(36,18) NULL,
+    at_ms BIGINT NOT NULL,
+    balance_after DECIMAL(36,18) NOT NULL,
+    wallet_balance_after DECIMAL(36,18) NULL,
+    note VARCHAR(255) NULL,
+    KEY idx_claim_at (claim_id, at_ms),
+    KEY idx_user_at (user_id, at_ms)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS eth_claim_daily_snapshots (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    claim_id INT NOT NULL,
+    date VARCHAR(10) NOT NULL,
+    price DECIMAL(36,18) NOT NULL,
+    balance DECIMAL(36,18) NOT NULL,
+    company_time DECIMAL(40,8) NOT NULL,
+    client_time DECIMAL(40,8) NOT NULL,
+    gap DECIMAL(40,8) NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    created_at_ms BIGINT NOT NULL,
+    UNIQUE KEY uq_claim_date (claim_id, date)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS eth_claim_settlement_runs (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    settle_date VARCHAR(10) NOT NULL UNIQUE,
+    status VARCHAR(16) NOT NULL,
+    price DECIMAL(36,18) NULL,
+    change_pct DECIMAL(16,6) NULL,
+    sources_json TEXT NULL,
+    reason VARCHAR(500) NULL,
+    processed INT NOT NULL DEFAULT 0,
+    failed INT NOT NULL DEFAULT 0,
+    attempts INT NOT NULL DEFAULT 0,
+    last_attempt_ms BIGINT NOT NULL,
+    finished_at_ms BIGINT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+];
+
+let ensured = false;
+let ensuring: Promise<void> | null = null;
+
+export async function ensureEthClaimInfrastructure(): Promise<void> {
+  if (ensured) return;
+  if (ensuring) return ensuring;
+  ensuring = (async () => {
+    const pool = await getDbConnection();
+    if (!pool) throw new Error("数据库连接失败");
+    for (const ddl of TABLE_DDL) await (pool as any).execute(ddl);
+    ensured = true;
+  })().finally(() => { ensuring = null; });
+  return ensuring;
+}
+
+// ── 单位换算 ──────────────────────────────────────────────────────────────
+
+export function toUnits(value: string | number | bigint | null | undefined): bigint {
+  if (value == null || value === "") return 0n;
+  if (typeof value === "bigint") return value;
+  let text = typeof value === "number" ? (Number.isFinite(value) ? value.toFixed(8).replace(/\.?0+$/, "") || "0" : "0") : String(value).trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) throw new Error("金额格式无效");
+  const negative = text.startsWith("-");
+  if (negative) text = text.slice(1);
+  const [intPart, fracPart = ""] = text.split(".");
+  if (intPart.length > 18) throw new Error("金额超出范围");
+  const frac = (fracPart + "00000000").slice(0, 8);
+  const units = BigInt(intPart || "0") * SCALE + BigInt(frac || "0");
+  return negative ? -units : units;
+}
+
+export function fromUnits(value: bigint): string {
+  const negative = value < 0n;
+  const abs = negative ? -value : value;
+  const intPart = abs / SCALE;
+  const frac = (abs % SCALE).toString().padStart(8, "0");
+  return `${negative ? "-" : ""}${intPart}.${frac}`;
+}
+
+function unitsNumber(value: bigint | string | number | null | undefined): number {
+  if (value == null) return 0;
+  try {
+    return Number(fromUnits(typeof value === "bigint" ? value : toUnits(value)));
+  } catch {
+    return 0;
+  }
+}
+
+function num(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function mulBps(value: bigint, bps: number): bigint {
+  return (value * BigInt(Math.max(0, Math.round(bps)))) / 10_000n;
+}
+
+function positiveBig(value: bigint): bigint {
+  return value > 0n ? value : 0n;
+}
+
+// ── UTC 日期 ──────────────────────────────────────────────────────────────
+
+export function utcDate(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+export function utcDayStartMs(date: string): number {
+  return Date.parse(`${date}T00:00:00.000Z`);
+}
+
+export function utcDaysBetween(fromDate: string, toDate: string): number {
+  const diff = utcDayStartMs(toDate) - utcDayStartMs(fromDate);
+  return Math.round(diff / DAY_MS);
+}
+
+function settleTimeMsFor(ms: number, hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  const day = utcDate(ms);
+  return utcDayStartMs(day) + (h || 0) * 3_600_000 + (m || 0) * 60_000;
+}
+
+// ── 配置 ──────────────────────────────────────────────────────────────────
+
+let configCache: { config: EthClaimConfig; at: number } | null = null;
+const CONFIG_TTL_MS = 30_000;
+
+export async function getEthClaimConfig(force = false): Promise<EthClaimConfig> {
+  await ensureEthClaimInfrastructure();
+  if (!force && configCache && Date.now() - configCache.at < CONFIG_TTL_MS) return configCache.config;
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await (pool as any).execute("SELECT config_json FROM eth_claim_config WHERE id = 1 LIMIT 1") as any[];
+  const row = (rows as any[])[0];
+  const config = row?.config_json ? normalizeEthClaimConfig(row.config_json) : normalizeEthClaimConfig(null);
+  if (!row) {
+    try {
+      await (pool as any).execute(
+        "INSERT IGNORE INTO eth_claim_config (id, config_json, updated_by, updated_at_ms) VALUES (1, ?, NULL, ?)",
+        [JSON.stringify(config), Date.now()],
+      );
+    } catch (error: any) {
+      console.error("[EthClaim] 初始化参数失败", error?.message);
+    }
+  }
+  configCache = { config, at: Date.now() };
+  return config;
+}
+
+export async function saveEthClaimConfig(input: unknown, userId: number): Promise<EthClaimConfig> {
+  await ensureEthClaimInfrastructure();
+  const { config, errors } = validateEthClaimConfig(input);
+  if (errors.length > 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: errors.join("；") });
+  }
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  await (pool as any).execute(
+    `INSERT INTO eth_claim_config (id, config_json, updated_by, updated_at_ms) VALUES (1, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE config_json = VALUES(config_json), updated_by = VALUES(updated_by), updated_at_ms = VALUES(updated_at_ms)`,
+    [JSON.stringify(config), userId, Date.now()],
+  );
+  configCache = { config, at: Date.now() };
+  return config;
+}
+
+// ── 权限 ──────────────────────────────────────────────────────────────────
+
+export interface EthClaimAccess {
+  userId: number;
+  ledgerRole: string | null;
+  isAdmin: boolean;
+  isMember: boolean;
+  displayName: string | null;
+  realName: string | null;
+}
+
+export async function resolveEthClaimAccess(user: { id: number; role?: string } | null | undefined): Promise<EthClaimAccess> {
+  if (!user?.id) throw new TRPCError({ code: "UNAUTHORIZED", message: "请先登录" });
+  await ensureEthClaimInfrastructure();
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [memberRows] = await (pool as any).execute(
+    `SELECT m.role AS ledgerRole, u.role AS userRole, u.name AS name, u.real_name AS realName
+       FROM users u LEFT JOIN ledger_members m ON m.userId = u.id AND m.ledgerId = ?
+      WHERE u.id = ? LIMIT 1`,
+    [ETH_CLAIM_LEDGER_ID, user.id],
+  ) as any[];
+  const row = (memberRows as any[])[0];
+  if (!row) throw new TRPCError({ code: "FORBIDDEN", message: "账户不可用" });
+  const ledgerRole: string | null = row.ledgerRole ?? null;
+  const systemRole = String(row.userRole ?? "");
+  const isSysAdmin = systemRole === "super_admin" || systemRole === "admin";
+  const isAdmin = ledgerRole === "owner" || isSysAdmin;
+  // 资方角色为资金方，不参与客户侧时间认领；系统管理员可代为查看。
+  const isMember = isAdmin || ledgerRole === "owner" || ledgerRole === "member";
+  return {
+    userId: user.id,
+    ledgerRole,
+    isAdmin,
+    isMember,
+    displayName: row.name ?? null,
+    realName: row.realName ?? null,
+  };
+}
+
+export async function requireEthClaimMember(user: { id: number; role?: string } | null | undefined): Promise<EthClaimAccess> {
+  const access = await resolveEthClaimAccess(user);
+  if (!access.isMember) throw new TRPCError({ code: "FORBIDDEN", message: "仅 52 号账本成员可参与时间认领" });
+  return access;
+}
+
+export async function requireEthClaimAdmin(user: { id: number; role?: string } | null | undefined): Promise<EthClaimAccess> {
+  const access = await resolveEthClaimAccess(user);
+  if (!access.isAdmin) throw new TRPCError({ code: "FORBIDDEN", message: "仅账本管理员可修改参数" });
+  return access;
+}
+
+// ── 钱包辅助（事务内） ────────────────────────────────────────────────────
+
+async function readWalletBalanceInTx(tx: any, userId: number): Promise<bigint> {
+  const [rows] = await tx.execute(
+    `SELECT COALESCE(u.balance, 0) + COALESCE((
+        SELECT SUM(m.amount) FROM af_manual_balances m
+         WHERE m.user_id = u.id
+           AND COALESCE(m.note, '') NOT LIKE '[CNY]%'
+           AND COALESCE(m.note, '') NOT LIKE '[BALANCE_BASE]%'), 0) AS total
+       FROM users u WHERE u.id = ? LIMIT 1`,
+    [userId],
+  ) as any[];
+  return toUnits((rows as any[])[0]?.total ?? "0");
+}
+
+async function debitWalletInTx(tx: any, userId: number, claimId: number, amount: bigint, note: string): Promise<bigint> {
+  if (amount <= 0n) throw new TRPCError({ code: "BAD_REQUEST", message: "扣款金额必须大于 0" });
+  await assertGlobalWalletDebit(tx, userId, "USDT", fromUnits(amount));
+  await tx.execute(
+    `INSERT INTO af_manual_balances (ledger_id, user_id, amount, note, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())`,
+    [ETH_CLAIM_LEDGER_ID, userId, fromUnits(-amount), `[consume] ${note}`.slice(0, 255)],
+  );
+  const after = await readWalletBalanceInTx(tx, userId);
+  await tx.execute(
+    `INSERT INTO balance_history (user_id, amount, type, related_id, balance, description) VALUES (?, ?, 'consume', ?, ?, ?)`,
+    [userId, fromUnits(-amount), claimId, fromUnits(after), note.slice(0, 500)],
+  );
+  return after;
+}
+
+async function creditWalletInTx(tx: any, userId: number, claimId: number, amount: bigint, note: string): Promise<bigint> {
+  if (amount <= 0n) throw new TRPCError({ code: "BAD_REQUEST", message: "入账金额必须大于 0" });
+  await tx.execute(
+    `INSERT INTO af_manual_balances (ledger_id, user_id, amount, note, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())`,
+    [ETH_CLAIM_LEDGER_ID, userId, fromUnits(amount), `[refund] ${note}`.slice(0, 255)],
+  );
+  const after = await readWalletBalanceInTx(tx, userId);
+  await tx.execute(
+    `INSERT INTO balance_history (user_id, amount, type, related_id, balance, description) VALUES (?, ?, 'refund', ?, ?, ?)`,
+    [userId, fromUnits(amount), claimId, fromUnits(after), note.slice(0, 500)],
+  );
+  return after;
+}
+
+async function insertEntryInTx(tx: any, params: {
+  claimId: number;
+  userId: number;
+  type: "entry" | "pay" | "sale" | "withdraw" | "terminate";
+  amount: bigint;
+  price: string | null;
+  atMs: number;
+  balanceAfter: bigint;
+  walletBalanceAfter: bigint | null;
+  note: string | null;
+}): Promise<void> {
+  await tx.execute(
+    `INSERT INTO eth_claim_ledger_entries (claim_id, user_id, type, amount, price, at_ms, balance_after, wallet_balance_after, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      params.claimId,
+      params.userId,
+      params.type,
+      fromUnits(params.amount),
+      params.price,
+      params.atMs,
+      fromUnits(params.balanceAfter),
+      params.walletBalanceAfter == null ? null : fromUnits(params.walletBalanceAfter),
+      params.note ? params.note.slice(0, 255) : null,
+    ],
+  );
+}
+
+// ── 视图 ──────────────────────────────────────────────────────────────────
+
+export interface EthClaimRow {
+  id: number;
+  user_id: number;
+  ledger_id: number;
+  created_at_ms: number;
+  updated_at_ms: number;
+  p0: string;
+  qty: number;
+  entry_pct: string;
+  entry_bps: number;
+  tier: EthClaimTier;
+  status: EthClaimStatus;
+  total_paid: string;
+  balance: string;
+  company_time: string;
+  client_time: string;
+  ct_frozen: number;
+  last_settle_date: string;
+  full_paid_at_ms: number | null;
+  sold_at_ms: number | null;
+  sale_proceeds: string | null;
+  terminated_at_ms: number | null;
+  terminated_price: string | null;
+  withdrawn_total: string;
+}
+
+export interface EthClaimView {
+  id: number;
+  tier: EthClaimTier;
+  status: EthClaimStatus;
+  statusLabel: string;
+  statusMessage: string;
+  createdAt: number;
+  updatedAt: number;
+  p0: number;
+  qty: number;
+  entryPct: number;
+  leverage: number;
+  entryAmount: number;
+  totalPaid: number;
+  balance: number;
+  companyTime: number;
+  clientTime: number;
+  ctFrozen: boolean;
+  lastSettleDate: string;
+  fullPaidAt: number | null;
+  soldAt: number | null;
+  saleProceeds: number | null;
+  terminatedAt: number | null;
+  terminatedPrice: number | null;
+  withdrawnTotal: number;
+  target: number;
+  gap: number;
+  equity: number;
+  progress: number;
+  settleDays: number | null;
+  canWithdraw: boolean;
+  withdrawable: number;
+  safetyPrice: number | null;
+  safetyDropPct: number | null;
+  holding: boolean;
+  price: number | null;
+  priceUpdatedAt: number;
+  displayName?: string | null;
+}
+
+const STATUS_LABEL: Record<EthClaimStatus, string> = {
+  active: "对拼期",
+  full_paid: "单向期",
+  sold: "已卖出",
+  settled: "时间还清",
+  terminated: "已终止",
+  closed: "已关闭",
+};
+
+export function buildClaimView(row: EthClaimRow, price: string | null, priceUpdatedAt: number, displayName?: string | null): EthClaimView {
+  const calc = calcClaim({
+    p0: row.p0,
+    qty: row.qty,
+    status: row.status,
+    totalPaid: row.total_paid,
+    balance: row.balance,
+    companyTime: row.company_time,
+    clientTime: row.client_time,
+    ctFrozen: row.ct_frozen,
+    price,
+    terminatedPrice: row.terminated_price,
+  });
+  const entryBps = num(row.entry_bps);
+  const entryAmount = mulBps(toUnits(row.p0) * BigInt(num(row.qty)), entryBps);
+  return {
+    id: row.id,
+    tier: row.tier,
+    status: row.status,
+    statusLabel: STATUS_LABEL[row.status] ?? row.status,
+    statusMessage: statusMessage(row.status, calc.settleDays, calc.gap),
+    createdAt: num(row.created_at_ms),
+    updatedAt: num(row.updated_at_ms),
+    p0: unitsNumber(row.p0),
+    qty: num(row.qty),
+    entryPct: entryBps / 10000,
+    leverage: entryBps > 0 ? 10000 / entryBps : 0,
+    entryAmount: unitsNumber(entryAmount),
+    totalPaid: unitsNumber(row.total_paid),
+    balance: unitsNumber(row.balance),
+    companyTime: unitsNumber(row.company_time),
+    clientTime: unitsNumber(row.client_time),
+    ctFrozen: num(row.ct_frozen) === 1,
+    lastSettleDate: row.last_settle_date,
+    fullPaidAt: row.full_paid_at_ms == null ? null : num(row.full_paid_at_ms),
+    soldAt: row.sold_at_ms == null ? null : num(row.sold_at_ms),
+    saleProceeds: row.sale_proceeds == null ? null : unitsNumber(row.sale_proceeds),
+    terminatedAt: row.terminated_at_ms == null ? null : num(row.terminated_at_ms),
+    terminatedPrice: row.terminated_price == null ? null : unitsNumber(row.terminated_price),
+    withdrawnTotal: unitsNumber(row.withdrawn_total),
+    target: calc.target,
+    gap: calc.gap,
+    equity: calc.equity,
+    progress: calc.progress,
+    settleDays: calc.settleDays,
+    canWithdraw: calc.canWithdraw,
+    withdrawable: calc.withdrawable,
+    safetyPrice: calc.safetyPrice,
+    safetyDropPct: calc.safetyDropPct,
+    holding: calc.holding,
+    price: price == null ? null : unitsNumber(price),
+    priceUpdatedAt,
+    displayName: displayName ?? null,
+  };
+}
+
+async function loadPriceSnapshot(config: EthClaimConfig): Promise<EthClaimPriceSnapshot> {
+  try {
+    return await getEthClaimPrice(config);
+  } catch (error: any) {
+    console.error("[EthClaim] 行情获取失败", error?.message);
+    return {
+      price: null, change24hPct: null, updatedAt: Date.now(), sources: [], usableIds: [], usableCount: 0,
+      outliers: [], paused: true, pauseReason: "行情获取失败",
+    };
+  }
+}
+
+// ── 产品概览（认领页） ────────────────────────────────────────────────────
+
+export async function getEthClaimOverview(user: { id: number; role?: string } | null | undefined) {
+  const access = await requireEthClaimMember(user);
+  const config = await getEthClaimConfig();
+  const priceSnapshot = await loadPriceSnapshot(config);
+  let wallet: { total: number; frozen: number; available: number } = { total: 0, frozen: 0, available: 0 };
+  try {
+    wallet = await getGlobalWalletFundingBalance(access.userId, "USDT");
+  } catch (error: any) {
+    console.warn("[EthClaim] 钱包余额读取失败", error?.message);
+  }
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [mine] = await (pool as any).execute(
+    `SELECT status, COUNT(*) AS cnt FROM eth_claims WHERE user_id = ? AND status NOT IN ('closed') GROUP BY status`,
+    [access.userId],
+  ) as any[];
+  const [expRows] = await (pool as any).execute(
+    `SELECT COALESCE(SUM(qty), 0) AS qty FROM eth_claims
+      WHERE user_id = ? AND tier = 'experience' AND status NOT IN ('terminated', 'closed')`,
+    [access.userId],
+  ) as any[];
+  const [platformRows] = await (pool as any).execute(
+    `SELECT COALESCE(SUM(qty), 0) AS qty, COUNT(*) AS cnt FROM eth_claims
+      WHERE status NOT IN ('terminated', 'closed') AND tier = 'standard'`,
+  ) as any[];
+  const [stdRows] = await (pool as any).execute(
+    `SELECT COALESCE(SUM(qty), 0) AS qty FROM eth_claims
+      WHERE user_id = ? AND tier = 'standard' AND status NOT IN ('terminated', 'closed')`,
+    [access.userId],
+  ) as any[];
+  return {
+    isAdmin: access.isAdmin,
+    ledgerRole: access.ledgerRole,
+    realNameVerified: Boolean(access.realName && String(access.realName).trim()),
+    price: {
+      price: priceSnapshot.price,
+      change24hPct: priceSnapshot.change24hPct,
+      updatedAt: priceSnapshot.updatedAt,
+      paused: priceSnapshot.paused,
+      pauseReason: priceSnapshot.pauseReason,
+      usableCount: priceSnapshot.usableCount,
+    },
+    config: {
+      product: config.product,
+      tiers: config.tiers,
+      qtyTiers: config.qtyTiers,
+      safetyLine: config.safetyLine,
+      price: { minSources: config.price.minSources, pauseDeviationPct: config.price.pauseDeviationPct, sourceCount: config.price.sources.length },
+      risk: { kycRequired: config.risk.kycRequired },
+      access: config.access,
+    },
+    wallet,
+    mine: {
+      activeCount: ((mine as any[]) ?? []).reduce((sum, r) => sum + num(r.cnt), 0),
+      byStatus: Object.fromEntries(((mine as any[]) ?? []).map(r => [r.status, num(r.cnt)])),
+    },
+    limits: {
+      experienceUsedQty: num((expRows as any[])[0]?.qty),
+      standardUsedQty: num((stdRows as any[])[0]?.qty),
+      platformUsedQty: num((platformRows as any[])[0]?.qty),
+    },
+  };
+}
+
+// ── 认领 ──────────────────────────────────────────────────────────────────
+
+function requirePriceForTrade(snapshot: EthClaimPriceSnapshot): string {
+  if (snapshot.paused || !snapshot.price) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: snapshot.pauseReason || "行情异常，暂不可操作" });
+  }
+  return snapshot.price;
+}
+
+export async function createEthClaim(user: { id: number; role?: string }, input: { qty: number; tier: EthClaimTier }) {
+  const access = await requireEthClaimMember(user);
+  const config = await getEthClaimConfig();
+  const tier: EthClaimTier = input.tier === "experience" ? "experience" : "standard";
+  const tierConfig = config.tiers[tier];
+  const qty = Number(input.qty);
+  if (!Number.isInteger(qty) || qty < 1) throw new TRPCError({ code: "BAD_REQUEST", message: "认领数量须为正整数" });
+  if (qty > tierConfig.maxQty) throw new TRPCError({ code: "BAD_REQUEST", message: `单笔最多认领 ${tierConfig.maxQty} 个` });
+  if (config.risk.kycRequired && !(access.realName && access.realName.trim())) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "请先完成实名认证（KYC）后再认领" });
+  }
+  const snapshot = await getEthClaimPrice(config, { force: false });
+  const priceText = requirePriceForTrade(snapshot);
+  const p0 = toUnits(priceText);
+  if (p0 <= 0n) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "行情价格异常" });
+  const entryBps = resolveEntryBps(config, tier, qty);
+  const target = p0 * BigInt(qty);
+  const entryAmount = mulBps(target, entryBps);
+  if (entryAmount <= 0n) throw new TRPCError({ code: "BAD_REQUEST", message: "入场金额过小" });
+  const now = Date.now();
+  const today = utcDate(now);
+  const entryPctText = (entryBps / 10000).toFixed(6);
+
+  const claimId = await withGlobalWalletTransaction(access.userId, async (tx: any) => {
+    const pool = tx;
+    if (tier === "experience" && config.access.experienceMaxPerUser > 0) {
+      const [expRows] = await pool.execute(
+        `SELECT COALESCE(SUM(qty), 0) AS qty FROM eth_claims
+          WHERE user_id = ? AND tier = 'experience' AND status NOT IN ('terminated', 'closed')`,
+        [access.userId],
+      ) as any[];
+      const used = num((expRows as any[])[0]?.qty);
+      if (used + qty > config.access.experienceMaxPerUser) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `体验档每人最多认领 ${config.access.experienceMaxPerUser} 个` });
+      }
+    }
+    if (tier === "standard" && config.risk.singleStandardMaxQty > 0) {
+      const [stdRows] = await pool.execute(
+        `SELECT COALESCE(SUM(qty), 0) AS qty FROM eth_claims
+          WHERE user_id = ? AND tier = 'standard' AND status NOT IN ('terminated', 'closed')`,
+        [access.userId],
+      ) as any[];
+      const used = num((stdRows as any[])[0]?.qty);
+      if (used + qty > config.risk.singleStandardMaxQty) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `标准档每人最多认领 ${config.risk.singleStandardMaxQty} 个` });
+      }
+    }
+    if (tier === "standard" && config.risk.platformMaxClaims > 0) {
+      const [platRows] = await pool.execute(
+        `SELECT COALESCE(SUM(qty), 0) AS qty FROM eth_claims
+          WHERE tier = 'standard' AND status NOT IN ('terminated', 'closed')`,
+      ) as any[];
+      const used = num((platRows as any[])[0]?.qty);
+      if (used + qty > config.risk.platformMaxClaims) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "平台认领总量已达上限，暂不可认领" });
+      }
+    }
+    const walletAfter = await debitWalletInTx(tx, access.userId, 0, entryAmount, `ETH时间认领入场 ${qty} 个 @${priceText}`);
+    const [result] = await tx.execute(
+      `INSERT INTO eth_claims (user_id, ledger_id, created_at_ms, updated_at_ms, p0, qty, entry_pct, entry_bps, tier, status,
+          total_paid, balance, company_time, client_time, ct_frozen, last_settle_date, withdrawn_total)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0, 0, 0, ?, 0)`,
+      [access.userId, ETH_CLAIM_LEDGER_ID, now, now, priceText, qty, entryPctText, entryBps, tier,
+        fromUnits(entryAmount), fromUnits(entryAmount), today],
+    ) as any[];
+    const newId = Number(result.insertId);
+    await insertEntryInTx(tx, {
+      claimId: newId, userId: access.userId, type: "entry", amount: entryAmount, price: priceText,
+      atMs: now, balanceAfter: entryAmount, walletBalanceAfter: walletAfter,
+      note: `${tier === "experience" ? "体验档" : "标准档"}入场，认领价 ${priceText} U`,
+    });
+    return newId;
+  });
+  return { claimId, price: priceText, entryAmount: unitsNumber(entryAmount) };
+}
+
+async function loadClaimForUpdate(tx: any, claimId: number, userId?: number): Promise<EthClaimRow> {
+  const params: any[] = [claimId];
+  let sql = "SELECT * FROM eth_claims WHERE id = ?";
+  if (userId != null) { sql += " AND user_id = ?"; params.push(userId); }
+  sql += " FOR UPDATE";
+  const [rows] = await tx.execute(sql, params) as any[];
+  const row = (rows as any[])[0];
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "认领不存在" });
+  return row as EthClaimRow;
+}
+
+function parseAmountInput(amount: unknown, label: string): bigint {
+  const text = typeof amount === "number" ? String(amount) : typeof amount === "string" ? amount.trim() : "";
+  if (!isDecimalText(text)) throw new TRPCError({ code: "BAD_REQUEST", message: `${label}格式无效，最多 8 位小数` });
+  const units = toUnits(text);
+  if (units <= 0n) throw new TRPCError({ code: "BAD_REQUEST", message: `${label}必须大于 0` });
+  if (units > MAX_PAY_AMOUNT) throw new TRPCError({ code: "BAD_REQUEST", message: `${label}超出范围` });
+  return units;
+}
+
+export async function payEthClaim(user: { id: number; role?: string }, input: { claimId: number; amount: string | number }) {
+  const access = await requireEthClaimMember(user);
+  const config = await getEthClaimConfig();
+  const amount = parseAmountInput(input.amount, "付款金额");
+  const minPay = toUnits(config.product.minPay);
+  if (amount < minPay) throw new TRPCError({ code: "BAD_REQUEST", message: `单笔最低付款 ${config.product.minPay} U` });
+  if (config.product.maxPay && amount > toUnits(config.product.maxPay)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: `单笔付款不超过 ${config.product.maxPay} U` });
+  }
+  const now = Date.now();
+  await withGlobalWalletTransaction(access.userId, async (tx: any) => {
+    const row = await loadClaimForUpdate(tx, Number(input.claimId), access.userId);
+    if (row.status !== "active" && row.status !== "full_paid") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "当前状态不可付款" });
+    }
+    const walletAfter = await debitWalletInTx(tx, access.userId, row.id, amount, `ETH时间认领付款 #${row.id}`);
+    const balance = toUnits(row.balance) + amount;
+    const totalPaid = toUnits(row.total_paid) + amount;
+    const target = toUnits(row.p0) * BigInt(num(row.qty));
+    const fullPaidAt = row.full_paid_at_ms != null || totalPaid >= target ? (row.full_paid_at_ms ?? now) : null;
+    await tx.execute(
+      "UPDATE eth_claims SET balance = ?, total_paid = ?, full_paid_at_ms = ?, updated_at_ms = ? WHERE id = ?",
+      [fromUnits(balance), fromUnits(totalPaid), fullPaidAt, now, row.id],
+    );
+    await insertEntryInTx(tx, {
+      claimId: row.id, userId: access.userId, type: "pay", amount, price: null,
+      atMs: now, balanceAfter: balance, walletBalanceAfter: walletAfter,
+      note: fullPaidAt != null && row.full_paid_at_ms == null ? "付款已付满本金" : null,
+    });
+  });
+  return { success: true as const };
+}
+
+export async function sellEthClaim(user: { id: number; role?: string }, input: { claimId: number }) {
+  const access = await requireEthClaimMember(user);
+  const config = await getEthClaimConfig();
+  const snapshot = await getEthClaimPrice(config, { force: true });
+  const priceText = requirePriceForTrade(snapshot);
+  const price = toUnits(priceText);
+  const now = Date.now();
+  return await withGlobalWalletTransaction(access.userId, async (tx: any) => {
+    const row = await loadClaimForUpdate(tx, Number(input.claimId), access.userId);
+    if (row.status !== "active" && row.status !== "full_paid") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "当前状态不可卖出" });
+    }
+    const qty = BigInt(num(row.qty));
+    const proceeds = price * qty;
+    const balance = toUnits(row.balance) + proceeds;
+    const ct = toUnits(row.company_time);
+    const ut = toUnits(row.client_time);
+    const gap = positiveBig(ct - ut);
+    const nextStatus: EthClaimStatus = gap === 0n ? "settled" : "sold";
+    await tx.execute(
+      `UPDATE eth_claims SET balance = ?, sold_at_ms = ?, sale_proceeds = ?, ct_frozen = 1, status = ?, updated_at_ms = ? WHERE id = ?`,
+      [fromUnits(balance), now, fromUnits(proceeds), nextStatus, now, row.id],
+    );
+    await insertEntryInTx(tx, {
+      claimId: row.id, userId: access.userId, type: "sale", amount: proceeds, price: priceText,
+      atMs: now, balanceAfter: balance, walletBalanceAfter: null,
+      note: `卖出 ${num(row.qty)} 个 ETH，卖出款留在公司抵扣时间费`,
+    });
+    return { success: true as const, price: priceText, proceeds: unitsNumber(proceeds), status: nextStatus };
+  });
+}
+
+export async function withdrawEthClaim(user: { id: number; role?: string }, input: { claimId: number; amount: string | number }) {
+  const access = await requireEthClaimMember(user);
+  const config = await getEthClaimConfig();
+  const amount = parseAmountInput(input.amount, "提现金额");
+  const withdrawMin = toUnits(config.product.withdrawMin);
+  if (amount < withdrawMin) throw new TRPCError({ code: "BAD_REQUEST", message: `最低提现 ${config.product.withdrawMin} U` });
+  const now = Date.now();
+  return await withGlobalWalletTransaction(access.userId, async (tx: any) => {
+    const row = await loadClaimForUpdate(tx, Number(input.claimId), access.userId);
+    if (row.status !== "settled" && row.status !== "terminated") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "时间还清或认领终止后才可提现" });
+    }
+    const qty = BigInt(num(row.qty));
+    const target = toUnits(row.p0) * qty;
+    const balance = toUnits(row.balance);
+    const terminatedPrice = row.terminated_price == null ? 0n : toUnits(row.terminated_price);
+    const withdrawable = row.status === "terminated"
+      ? positiveBig(balance + terminatedPrice * qty - target)
+      : positiveBig(balance - target);
+    if (amount > withdrawable) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `可提现余额不足，当前可提现 ${fromUnits(withdrawable)} U` });
+    }
+    const nextBalance = balance - amount;
+    const remaining = row.status === "terminated"
+      ? positiveBig(nextBalance + terminatedPrice * qty - target)
+      : positiveBig(nextBalance - target);
+    const nextStatus: EthClaimStatus = remaining <= 0n ? "closed" : row.status;
+    const walletAfter = await creditWalletInTx(tx, access.userId, row.id, amount, `ETH时间认领提现 #${row.id}`);
+    await tx.execute(
+      "UPDATE eth_claims SET balance = ?, withdrawn_total = withdrawn_total + ?, status = ?, updated_at_ms = ? WHERE id = ?",
+      [fromUnits(nextBalance), fromUnits(amount), nextStatus, now, row.id],
+    );
+    await insertEntryInTx(tx, {
+      claimId: row.id, userId: access.userId, type: "withdraw", amount: -amount, price: null,
+      atMs: now, balanceAfter: nextBalance, walletBalanceAfter: walletAfter,
+      note: nextStatus === "closed" ? "全额提现，认领关闭" : "提现到钱包余额",
+    });
+    return { success: true as const, status: nextStatus };
+  });
+}
+
+// ── 查询 ──────────────────────────────────────────────────────────────────
+
+const ALL_STATUSES: EthClaimStatus[] = ["active", "full_paid", "sold", "settled", "terminated", "closed"];
+
+export async function listEthClaims(user: { id: number; role?: string }, input: { status?: string | null }) {
+  const access = await requireEthClaimMember(user);
+  const config = await getEthClaimConfig();
+  const snapshot = await loadPriceSnapshot(config);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const status = input.status && (ALL_STATUSES as string[]).includes(input.status) ? input.status : null;
+  const [rows] = await (pool as any).execute(
+    `SELECT * FROM eth_claims WHERE user_id = ? ${status ? "AND status = ?" : ""} ORDER BY updated_at_ms DESC LIMIT 200`,
+    status ? [access.userId, status] : [access.userId],
+  ) as any[];
+  return {
+    price: snapshot.price,
+    change24hPct: snapshot.change24hPct,
+    priceUpdatedAt: snapshot.updatedAt,
+    claims: (rows as any[]).map(r => buildClaimView(r as EthClaimRow, snapshot.price, snapshot.updatedAt)),
+  };
+}
+
+export async function getEthClaimDetail(user: { id: number; role?: string }, input: { claimId: number }) {
+  const access = await requireEthClaimMember(user);
+  const config = await getEthClaimConfig();
+  const snapshot = await loadPriceSnapshot(config);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await (pool as any).execute("SELECT * FROM eth_claims WHERE id = ? LIMIT 1", [Number(input.claimId)]) as any[];
+  const row = (rows as any[])[0] as EthClaimRow | undefined;
+  if (!row || (row.user_id !== access.userId && !access.isAdmin)) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "认领不存在" });
+  }
+  const [snapRows] = await (pool as any).execute(
+    "SELECT * FROM eth_claim_daily_snapshots WHERE claim_id = ? ORDER BY date DESC LIMIT 10",
+    [row.id],
+  ) as any[];
+  const [entryRows] = await (pool as any).execute(
+    "SELECT * FROM eth_claim_ledger_entries WHERE claim_id = ? ORDER BY at_ms DESC, id DESC LIMIT 50",
+    [row.id],
+  ) as any[];
+  let displayName: string | null = null;
+  if (row.user_id !== access.userId) {
+    const [uRows] = await (pool as any).execute("SELECT name, username FROM users WHERE id = ? LIMIT 1", [row.user_id]) as any[];
+    displayName = (uRows as any[])[0]?.name || (uRows as any[])[0]?.username || null;
+  }
+  return {
+    price: snapshot.price,
+    change24hPct: snapshot.change24hPct,
+    priceUpdatedAt: snapshot.updatedAt,
+    pricePaused: snapshot.paused,
+    pricePauseReason: snapshot.pauseReason,
+    claim: buildClaimView(row, snapshot.price, snapshot.updatedAt, displayName),
+    isAdmin: access.isAdmin,
+    isOwnerView: row.user_id === access.userId,
+    config: {
+      product: config.product,
+      safetyLine: config.safetyLine,
+    },
+    snapshots: (snapRows as any[]).map(s => ({
+      date: s.date,
+      price: unitsNumber(s.price),
+      balance: unitsNumber(s.balance),
+      companyTime: unitsNumber(s.company_time),
+      clientTime: unitsNumber(s.client_time),
+      gap: unitsNumber(s.gap),
+      status: s.status as EthClaimStatus,
+    })),
+    entries: (entryRows as any[]).map(e => ({
+      id: num(e.id),
+      type: e.type as "entry" | "pay" | "sale" | "withdraw" | "terminate",
+      amount: unitsNumber(e.amount),
+      price: e.price == null ? null : unitsNumber(e.price),
+      at: num(e.at_ms),
+      balanceAfter: unitsNumber(e.balance_after),
+      note: e.note ?? null,
+    })),
+  };
+}
+
+export async function listEthClaimEntries(user: { id: number; role?: string }, input: { claimId?: number | null }) {
+  const access = await requireEthClaimMember(user);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const claimId = input.claimId ? Number(input.claimId) : null;
+  const [rows] = await (pool as any).execute(
+    `SELECT * FROM eth_claim_ledger_entries WHERE user_id = ? ${claimId ? "AND claim_id = ?" : ""} ORDER BY at_ms DESC, id DESC LIMIT 200`,
+    claimId ? [access.userId, claimId] : [access.userId],
+  ) as any[];
+  return {
+    entries: (rows as any[]).map(e => ({
+      id: num(e.id),
+      claimId: num(e.claim_id),
+      type: e.type as "entry" | "pay" | "sale" | "withdraw" | "terminate",
+      amount: unitsNumber(e.amount),
+      price: e.price == null ? null : unitsNumber(e.price),
+      at: num(e.at_ms),
+      balanceAfter: unitsNumber(e.balance_after),
+      walletBalanceAfter: e.wallet_balance_after == null ? null : unitsNumber(e.wallet_balance_after),
+      note: e.note ?? null,
+    })),
+  };
+}
+
+// ── 管理员视图 ────────────────────────────────────────────────────────────
+
+export async function getEthClaimAdminState(user: { id: number; role?: string }) {
+  const access = await requireEthClaimAdmin(user);
+  const config = await getEthClaimConfig(true);
+  const snapshot = await loadPriceSnapshot(config);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [runRows] = await (pool as any).execute(
+    "SELECT * FROM eth_claim_settlement_runs ORDER BY settle_date DESC LIMIT 14",
+  ) as any[];
+  const [statRows] = await (pool as any).execute(
+    `SELECT status, tier, COUNT(*) AS cnt, COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(balance), 0) AS balance
+       FROM eth_claims GROUP BY status, tier`,
+  ) as any[];
+  const [todayRows] = await (pool as any).execute(
+    "SELECT COUNT(*) AS cnt FROM eth_claims WHERE created_at_ms >= ?",
+    [utcDayStartMs(utcDate(Date.now()))],
+  ) as any[];
+  const [userRows] = await (pool as any).execute(
+    "SELECT COUNT(DISTINCT user_id) AS cnt FROM eth_claims",
+  ) as any[];
+  return {
+    isAdmin: access.isAdmin,
+    config,
+    price: snapshot,
+    settlementRuns: (runRows as any[]).map(r => ({
+      settleDate: r.settle_date,
+      status: r.status,
+      price: r.price == null ? null : unitsNumber(r.price),
+      changePct: r.change_pct == null ? null : num(r.change_pct),
+      sources: safeParse(r.sources_json),
+      reason: r.reason ?? null,
+      processed: num(r.processed),
+      failed: num(r.failed),
+      attempts: num(r.attempts),
+      lastAttemptAt: num(r.last_attempt_ms),
+      finishedAt: r.finished_at_ms == null ? null : num(r.finished_at_ms),
+    })),
+    stats: {
+      openClaims: ((statRows as any[]) ?? []).filter(r => r.status !== "closed" && r.status !== "terminated"),
+      todayNewClaims: num((todayRows as any[])[0]?.cnt),
+      totalUsers: num((userRows as any[])[0]?.cnt),
+    },
+  };
+}
+
+function safeParse(text: unknown): unknown {
+  if (typeof text !== "string") return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+// ── 每日结算 ──────────────────────────────────────────────────────────────
+
+export interface SettlementResult {
+  ran: boolean;
+  reason: string;
+  settleDate: string;
+  processed?: number;
+  failed?: number;
+  price?: string | null;
+}
+
+interface ClaimSettlementOutcome {
+  status: EthClaimStatus;
+  companyTime: bigint;
+  clientTime: bigint;
+  gap: bigint;
+  terminated: boolean;
+}
+
+/**
+ * 单个认领的结算计算（纯函数，便于测试）。
+ * - active：CT 按天数增加；若已付满，CT 只计到付满日 00:00（付满当天不计公司时间）并冻结。
+ * - active / full_paid / sold：UT 按天数累加当前 M（CT 冻结后 UT 继续累加，直至差额归零）。
+ * - CT 冻结且 G=0 → settled。
+ * - active 且结算价 ≤ 安全线 → terminated。
+ */
+export function settleClaimMath(params: {
+  status: EthClaimStatus;
+  p0: bigint;
+  qty: number;
+  balance: bigint;
+  companyTime: bigint;
+  clientTime: bigint;
+  lastSettleDate: string;
+  settleDate: string;
+  fullPaidDay: string | null;
+  safetyEnabled: boolean;
+  price: bigint;
+}): ClaimSettlementOutcome {
+  const { p0, qty, balance, safetyEnabled, price } = params;
+  const gapDays = Math.max(0, utcDaysBetween(params.lastSettleDate, params.settleDate));
+  const daily = p0 * BigInt(qty);
+  let status = params.status;
+  let ct = params.companyTime;
+  let ut = params.clientTime;
+  let ctFrozen = status !== "active" || (params.fullPaidDay != null);
+
+  if (status === "active") {
+    if (params.fullPaidDay != null) {
+      const capDays = Math.max(0, utcDaysBetween(params.lastSettleDate, params.fullPaidDay));
+      ct += daily * BigInt(Math.min(gapDays, capDays));
+      status = "full_paid";
+    } else {
+      ct += daily * BigInt(gapDays);
+    }
+  }
+  if (status === "active" || status === "full_paid" || status === "sold") {
+    ut += balance * BigInt(gapDays);
+  }
+  const gap = positiveBig(ct - ut);
+  if (ctFrozen && gap === 0n && (status === "full_paid" || status === "sold")) status = "settled";
+
+  let terminated = false;
+  if (status === "active" && safetyEnabled) {
+    const q = BigInt(qty);
+    // S = P0 − M/q；结算价 ≤ S  ⇔  结算价 × q ≤ P0 × q − M
+    if (q > 0n && price * q <= p0 * q - balance) {
+      status = "terminated";
+      terminated = true;
+    }
+  }
+  return { status, companyTime: ct, clientTime: ut, gap, terminated };
+}
+
+async function reserveSettlementRun(settleDate: string, now: number, force: boolean): Promise<{ ok: boolean; reason: string }> {
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new Error("数据库连接失败");
+  const tx = conn as any;
+  try {
+    await tx.beginTransaction();
+    const [rows] = await tx.execute("SELECT * FROM eth_claim_settlement_runs WHERE settle_date = ? FOR UPDATE", [settleDate]) as any[];
+    const run = (rows as any[])[0];
+    if (run) {
+      const status = String(run.status);
+      const attempts = num(run.attempts);
+      const lastAttempt = num(run.last_attempt_ms);
+      if (status === "done") { await tx.rollback(); return { ok: false, reason: "done" }; }
+      if ((status === "running" || status === "partial") && now - lastAttempt < SETTLEMENT_RETRY_MS) { await tx.rollback(); return { ok: false, reason: status }; }
+      if (status === "paused" && attempts >= SETTLEMENT_MAX_ATTEMPTS && !force) { await tx.rollback(); return { ok: false, reason: "paused" }; }
+      if (status === "paused" && now - lastAttempt < SETTLEMENT_RETRY_MS && !force) { await tx.rollback(); return { ok: false, reason: "retry_wait" }; }
+      await tx.execute(
+        "UPDATE eth_claim_settlement_runs SET status = 'running', attempts = attempts + 1, last_attempt_ms = ? WHERE settle_date = ?",
+        [now, settleDate],
+      );
+    } else {
+      await tx.execute(
+        "INSERT INTO eth_claim_settlement_runs (settle_date, status, attempts, last_attempt_ms) VALUES (?, 'running', 1, ?)",
+        [settleDate, now],
+      );
+    }
+    await tx.commit();
+    return { ok: true, reason: "reserved" };
+  } catch (error) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw error;
+  } finally {
+    try { tx.release?.(); } catch { /* ignore */ }
+  }
+}
+
+async function markRun(settleDate: string, patch: {
+  status: string; price?: string | null; changePct?: string | null; sourcesJson?: string | null;
+  reason?: string | null; processed?: number; failed?: number; finished?: boolean;
+}): Promise<void> {
+  const pool = await getDbConnection();
+  if (!pool) return;
+  await (pool as any).execute(
+    `UPDATE eth_claim_settlement_runs SET status = ?, price = ?, change_pct = ?, sources_json = ?, reason = ?, processed = ?, failed = ?, finished_at_ms = ?
+      WHERE settle_date = ?`,
+    [
+      patch.status,
+      patch.price ?? null,
+      patch.changePct ?? null,
+      patch.sourcesJson ?? null,
+      patch.reason ? patch.reason.slice(0, 500) : null,
+      patch.processed ?? 0,
+      patch.failed ?? 0,
+      patch.finished ? Date.now() : null,
+      settleDate,
+    ],
+  );
+}
+
+async function settleOneClaim(claimId: number, settleDate: string, priceText: string, config: EthClaimConfig, now: number): Promise<boolean> {
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new Error("数据库连接失败");
+  const tx = conn as any;
+  try {
+    await tx.beginTransaction();
+    const row = await loadClaimForUpdate(tx, claimId);
+    if (row.last_settle_date >= settleDate || !["active", "full_paid", "sold"].includes(row.status)) {
+      await tx.rollback();
+      return true;
+    }
+    const price = toUnits(priceText);
+    const fullPaidDay = row.full_paid_at_ms != null && toUnits(row.total_paid) >= toUnits(row.p0) * BigInt(num(row.qty))
+      ? utcDate(num(row.full_paid_at_ms))
+      : null;
+    const outcome = settleClaimMath({
+      status: row.status,
+      p0: toUnits(row.p0),
+      qty: num(row.qty),
+      balance: toUnits(row.balance),
+      companyTime: toUnits(row.company_time),
+      clientTime: toUnits(row.client_time),
+      lastSettleDate: row.last_settle_date,
+      settleDate,
+      fullPaidDay,
+      safetyEnabled: config.safetyLine.enabled,
+      price,
+    });
+    const frozen = outcome.status !== "active" || fullPaidDay != null;
+    await tx.execute(
+      `UPDATE eth_claims SET company_time = ?, client_time = ?, status = ?, ct_frozen = ?, last_settle_date = ?, updated_at_ms = ?,
+          terminated_at_ms = ?, terminated_price = ? WHERE id = ?`,
+      [
+        fromUnits(outcome.companyTime),
+        fromUnits(outcome.clientTime),
+        outcome.status,
+        frozen ? 1 : 0,
+        settleDate,
+        now,
+        outcome.terminated ? now : row.terminated_at_ms ?? null,
+        outcome.terminated ? priceText : row.terminated_price ?? null,
+        row.id,
+      ],
+    );
+    if (outcome.terminated) {
+      const target = toUnits(row.p0) * BigInt(num(row.qty));
+      const saleValue = price * BigInt(num(row.qty));
+      await insertEntryInTx(tx, {
+        claimId: row.id,
+        userId: row.user_id,
+        type: "terminate",
+        amount: saleValue - target,
+        price: priceText,
+        atMs: now,
+        balanceAfter: toUnits(row.balance),
+        walletBalanceAfter: null,
+        note: `市价触及安全线 ${settleDate} 结算价 ${priceText} U，认领自动结束`,
+      });
+    }
+    await tx.execute(
+      `INSERT INTO eth_claim_daily_snapshots (claim_id, date, price, balance, company_time, client_time, gap, status, created_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE price = VALUES(price), balance = VALUES(balance), company_time = VALUES(company_time),
+         client_time = VALUES(client_time), gap = VALUES(gap), status = VALUES(status), created_at_ms = VALUES(created_at_ms)`,
+      [
+        row.id, settleDate, priceText, row.balance,
+        fromUnits(outcome.companyTime), fromUnits(outcome.clientTime), fromUnits(outcome.gap), outcome.status, now,
+      ],
+    );
+    await tx.commit();
+    return true;
+  } catch (error) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw error;
+  } finally {
+    try { tx.release?.(); } catch { /* ignore */ }
+  }
+}
+
+let settlementRunning = false;
+
+export async function runEthClaimSettlement(options: { now?: number; force?: boolean } = {}): Promise<SettlementResult> {
+  const now = options.now ?? Date.now();
+  const force = Boolean(options.force);
+  const settleDate = utcDate(now);
+  if (settlementRunning) return { ran: false, reason: "busy", settleDate };
+  settlementRunning = true;
+  try {
+    await ensureEthClaimInfrastructure();
+    const config = await getEthClaimConfig(true);
+    if (!force && now < settleTimeMsFor(now, config.product.settleTimeUtc)) {
+      return { ran: false, reason: "not_due", settleDate };
+    }
+    const reservation = await reserveSettlementRun(settleDate, now, force);
+    if (!reservation.ok) return { ran: false, reason: reservation.reason, settleDate };
+
+    let snapshot: EthClaimPriceSnapshot;
+    try {
+      snapshot = await aggregateEthClaimPrice(config);
+    } catch (error: any) {
+      const reason = `行情聚合失败：${error?.message || error}`;
+      await markRun(settleDate, { status: "paused", reason, finished: true });
+      return { ran: false, reason: "price_unavailable", settleDate };
+    }
+    if (snapshot.paused || !snapshot.price) {
+      await markRun(settleDate, {
+        status: "paused",
+        reason: snapshot.pauseReason || "行情异常，结算暂停",
+        sourcesJson: JSON.stringify(snapshot.sources),
+        finished: true,
+      });
+      console.warn(`[EthClaim] ${settleDate} 结算暂停：${snapshot.pauseReason}`);
+      return { ran: false, reason: "paused", settleDate };
+    }
+
+    const pool = await getDbConnection();
+    if (!pool) throw new Error("数据库连接失败");
+    let processed = 0;
+    let failed = 0;
+    const batchSize = 200;
+    for (;;) {
+      const [rows] = await (pool as any).execute(
+        `SELECT id FROM eth_claims WHERE status IN ('active', 'full_paid', 'sold') AND last_settle_date < ? ORDER BY id LIMIT ${batchSize}`,
+        [settleDate],
+      ) as any[];
+      if (!(rows as any[]).length) break;
+      for (const r of rows as any[]) {
+        try {
+          const ok = await settleOneClaim(num(r.id), settleDate, snapshot.price, config, Date.now());
+          if (ok) processed += 1;
+        } catch (error: any) {
+          failed += 1;
+          console.error(`[EthClaim] 认领 #${r.id} 结算失败：${error?.message || error}`);
+        }
+      }
+    }
+    const status = failed > 0 ? "partial" : "done";
+    await markRun(settleDate, {
+      status,
+      price: snapshot.price,
+      changePct: snapshot.change24hPct,
+      sourcesJson: JSON.stringify(snapshot.sources),
+      reason: failed > 0 ? `${failed} 个认领结算失败，稍后自动重试` : null,
+      processed,
+      failed,
+      finished: true,
+    });
+    console.log(`[EthClaim] ${settleDate} 结算完成：价格 ${snapshot.price}，处理 ${processed}，失败 ${failed}`);
+    return { ran: true, reason: status, settleDate, processed, failed, price: snapshot.price };
+  } catch (error: any) {
+    console.error("[EthClaim] 每日结算失败", error?.message || error);
+    try { await markRun(settleDate, { status: "partial", reason: `结算异常：${error?.message || error}`, finished: true }); } catch { /* ignore */ }
+    return { ran: false, reason: "error", settleDate };
+  } finally {
+    settlementRunning = false;
+  }
+}
+
+let schedulerStarted = false;
+
+export function startEthClaimSettlementScheduler(): void {
+  if (schedulerStarted) return;
+  schedulerStarted = true;
+  const tick = async () => {
+    try {
+      const result = await runEthClaimSettlement();
+      if (result.ran) console.log(`[EthClaim] 调度结算：${result.settleDate} ${result.reason}`);
+    } catch (error: any) {
+      console.error("[EthClaim] 调度异常", error?.message || error);
+    }
+  };
+  setTimeout(tick, 20_000);
+  setInterval(tick, 60_000);
+  console.log("[EthClaim] ETH 时间认领每日结算调度器已启动（00:00 UTC 结算，每分钟检查）");
+}
+
+export function ethClaimAmountNumber(value: bigint): number {
+  return unitsNumber(value);
+}
+
+export { decimalToNumber };

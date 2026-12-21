@@ -1,0 +1,211 @@
+/**
+ * ETH 时间认领：多源 ETH/USDT 现价聚合。
+ * 规则书要求：至少 3 家行情源取中位数；单源价格偏离中位数超过阈值（默认 2%）暂停结算。
+ * 服务器实测可达：Binance Vision（data-api.binance.vision）、Gate.io、LBank；
+ * OKX、Coinbase 作为海外可达时的补充源，默认配置中一并启用，不可达时自动剔除。
+ */
+import {
+  ETH_CLAIM_PRICE_SOURCE_LABEL,
+  type EthClaimConfig,
+  type EthClaimPriceSourceId,
+  decimalToNumber,
+} from "../shared/eth-claim";
+
+export interface EthClaimPriceSourceResult {
+  id: EthClaimPriceSourceId;
+  label: string;
+  ok: boolean;
+  price: string | null;
+  changePct: string | null;
+  error: string | null;
+}
+
+export interface EthClaimPriceSnapshot {
+  price: string | null;
+  change24hPct: string | null;
+  updatedAt: number;
+  sources: EthClaimPriceSourceResult[];
+  usableIds: EthClaimPriceSourceId[];
+  usableCount: number;
+  outliers: EthClaimPriceSourceId[];
+  paused: boolean;
+  pauseReason: string | null;
+}
+
+const REQUEST_TIMEOUT_MS = 6_000;
+const CACHE_TTL_MS = 10_000;
+
+async function fetchJson(url: string): Promise<any> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json', 'User-Agent': 'haoyouji-eth-claim/1.0' },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function parsePositive(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function pctText(value: number | null): string | null {
+  return value == null || !Number.isFinite(value) ? null : value.toFixed(4);
+}
+
+async function fetchBinance(): Promise<{ price: number; changePct: number | null }> {
+  const endpoints = [
+    'https://data-api.binance.vision/api/v3/ticker/24hr?symbol=ETHUSDT',
+    'https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT',
+  ];
+  let lastError: unknown = null;
+  for (const url of endpoints) {
+    try {
+      const json = await fetchJson(url);
+      const price = parsePositive(json?.lastPrice);
+      if (price == null) throw new Error('价格缺失');
+      const change = Number(json?.priceChangePercent);
+      return { price, changePct: Number.isFinite(change) ? change : null };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('请求失败');
+}
+
+async function fetchGate(): Promise<{ price: number; changePct: number | null }> {
+  const json = await fetchJson('https://api.gateio.ws/api/v4/spot/tickers?currency_pair=ETH_USDT');
+  const row = Array.isArray(json) ? json[0] : null;
+  const price = parsePositive(row?.last);
+  if (price == null) throw new Error('价格缺失');
+  const change = Number(row?.change_percentage);
+  return { price, changePct: Number.isFinite(change) ? change : null };
+}
+
+async function fetchLbank(): Promise<{ price: number; changePct: number | null }> {
+  const json = await fetchJson('https://api.lbkex.com/v2/ticker.do?symbol=eth_usdt');
+  const ticker = json?.data?.[0]?.ticker;
+  const price = parsePositive(ticker?.latest);
+  if (price == null) throw new Error('价格缺失');
+  const change = Number(ticker?.change);
+  return { price, changePct: Number.isFinite(change) ? change : null };
+}
+
+async function fetchOkx(): Promise<{ price: number; changePct: number | null }> {
+  const json = await fetchJson('https://www.okx.com/api/v5/market/ticker?instId=ETH-USDT');
+  const row = json?.data?.[0];
+  const price = parsePositive(row?.last);
+  if (price == null) throw new Error('价格缺失');
+  const open = parsePositive(row?.open24h);
+  return { price, changePct: open ? ((price - open) / open) * 100 : null };
+}
+
+async function fetchCoinbase(): Promise<{ price: number; changePct: number | null }> {
+  const json = await fetchJson('https://api.exchange.coinbase.com/products/ETH-USD/stats');
+  const price = parsePositive(json?.last);
+  if (price == null) throw new Error('价格缺失');
+  const open = parsePositive(json?.open);
+  return { price, changePct: open ? ((price - open) / open) * 100 : null };
+}
+
+const FETCHERS: Record<EthClaimPriceSourceId, () => Promise<{ price: number; changePct: number | null }>> = {
+  binance: fetchBinance,
+  gate: fetchGate,
+  lbank: fetchLbank,
+  okx: fetchOkx,
+  coinbase: fetchCoinbase,
+};
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function toFixed8(value: number): string {
+  return value.toFixed(8);
+}
+
+export async function aggregateEthClaimPrice(config: EthClaimConfig): Promise<EthClaimPriceSnapshot> {
+  const ids = config.price.sources.length > 0 ? config.price.sources : (['binance', 'gate', 'lbank'] as EthClaimPriceSourceId[]);
+  const results = await Promise.all(ids.map(async (id): Promise<EthClaimPriceSourceResult> => {
+    const fetcher = FETCHERS[id];
+    const base = { id, label: ETH_CLAIM_PRICE_SOURCE_LABEL[id] };
+    if (!fetcher) return { ...base, ok: false, price: null, changePct: null, error: '未知行情源' };
+    try {
+      const data = await fetcher();
+      return { ...base, ok: true, price: toFixed8(data.price), changePct: pctText(data.changePct), error: null };
+    } catch (error: any) {
+      const message = error?.name === 'AbortError' ? '请求超时' : (error?.message || '请求失败');
+      return { ...base, ok: false, price: null, changePct: null, error: String(message).slice(0, 120) };
+    }
+  }));
+
+  const okRows = results.filter(r => r.ok && r.price != null);
+  const prices = okRows.map(r => decimalToNumber(r.price));
+  const med = median(prices);
+  const deviationLimit = decimalToNumber(config.price.pauseDeviationPct);
+  const outliers: EthClaimPriceSourceId[] = [];
+  const usable: EthClaimPriceSourceResult[] = [];
+  if (med != null) {
+    for (const row of okRows) {
+      const p = decimalToNumber(row.price);
+      if (deviationLimit > 0 && Math.abs(p - med) / med > deviationLimit) outliers.push(row.id);
+      else usable.push(row);
+    }
+  }
+
+  const minSources = Math.max(1, Math.min(config.price.minSources || 3, ids.length));
+  let pauseReason: string | null = null;
+  if (usable.length < minSources) {
+    pauseReason = outliers.length > 0
+      ? `单源价格偏离中位数超过 ${(deviationLimit * 100).toFixed(2)}%，结算暂停`
+      : `可用行情源不足 ${minSources} 家，结算暂停`;
+  }
+
+  const usablePrices = usable.map(r => decimalToNumber(r.price));
+  const usableChanges = usable.map(r => Number(r.changePct)).filter(n => Number.isFinite(n));
+  const finalMedian = median(usablePrices);
+  const changeMedian = median(usableChanges);
+
+  return {
+    price: finalMedian != null && finalMedian > 0 ? toFixed8(finalMedian) : (med != null && med > 0 ? toFixed8(med) : null),
+    change24hPct: pctText(changeMedian),
+    updatedAt: Date.now(),
+    sources: results,
+    usableIds: usable.map(r => r.id),
+    usableCount: usable.length,
+    outliers,
+    paused: pauseReason != null,
+    pauseReason,
+  };
+}
+
+let cached: { snapshot: EthClaimPriceSnapshot; at: number } | null = null;
+let inFlight: Promise<EthClaimPriceSnapshot> | null = null;
+
+export async function getEthClaimPrice(config: EthClaimConfig, options: { force?: boolean } = {}): Promise<EthClaimPriceSnapshot> {
+  const fresh = cached && Date.now() - cached.at <= CACHE_TTL_MS;
+  if (options.force) {
+    if (inFlight) return inFlight;
+    inFlight = aggregateEthClaimPrice(config).then(snapshot => {
+      cached = { snapshot, at: Date.now() };
+      return snapshot;
+    }).finally(() => { inFlight = null; });
+    return inFlight;
+  }
+  if (fresh) return cached!.snapshot;
+  if (inFlight) return inFlight;
+  inFlight = aggregateEthClaimPrice(config).then(snapshot => {
+    cached = { snapshot, at: Date.now() };
+    return snapshot;
+  }).finally(() => { inFlight = null; });
+  return inFlight;
+}
