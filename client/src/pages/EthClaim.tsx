@@ -184,7 +184,7 @@ function examplePlan(price: number, entryPct: number, days: number, gain: number
   const m = target + proceeds;
   const settleDays = m > 0 ? gap / m : 0;
   const safety = price - entry / qty;
-  return { qty, target, entry, daily, days, gap, sellPrice, proceeds, m, settleDays, gain: proceeds - target, safety };
+  return { qty, target, entry, daily, days, ct, ut, gap, sellPrice, proceeds, m, settleDays, gain: proceeds - target, safety };
 }
 
 function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: number; onStart: () => void }) {
@@ -195,7 +195,7 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
   const plan = price > 0 ? examplePlan(price, entryPct, 30, 500) : null;
 
   return (
-    <section className="ec-panel-top px-4 pb-4 pt-4">
+    <section className="ec-panel-top px-4 pb-4 pt-3.5">
       <div className="flex items-start justify-between">
         <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>ETH 现价</div>
         <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>
@@ -209,8 +209,8 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
         </div>
         <div className="ec-num pb-0.5 text-base font-bold" style={{ color: changeColor(change) }}>{changeText(change)}</div>
       </div>
-      <div className="mt-3 text-[20px] font-bold leading-tight">时间费用时间抵扣</div>
-      <p className="mt-1.5 text-[12px]" style={{ color: "var(--ec-muted)" }}>按认领价锁定 ETH · 不收利息 · 没有截止日 · ETH 涨多少赚多少</p>
+      <div className="mt-2.5 text-[20px] font-bold leading-tight">时间费用时间抵扣</div>
+      <p className="mt-1 text-[12px]" style={{ color: "var(--ec-muted)" }}>按认领价锁定 ETH · 不收利息 · 没有截止日 · ETH 涨多少赚多少</p>
 
       {data.price.paused && (
         <div className="mt-2 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px]" style={{ color: "var(--ec-warn)", backgroundColor: "rgba(245, 165, 36, 0.1)" }}>
@@ -220,8 +220,11 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
       )}
 
       {/* 举例 */}
-      <div className="mt-3 rounded-2xl p-3.5" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
-        <div className="text-[13px] font-semibold" style={{ color: "var(--ec-gold)" }}>举个例子</div>
+      <div className="mt-2.5 rounded-2xl p-3" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[13px] font-semibold" style={{ color: "var(--ec-gold)" }}>举个例子</div>
+          <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>1 时元 = 1 U × 1 天</div>
+        </div>
         {!plan ? (
           <p className="mt-2 text-[12px]" style={{ color: "var(--ec-muted)" }}>行情加载中</p>
         ) : (
@@ -229,22 +232,35 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
             <p className="mt-1 text-[12px]" style={{ color: "var(--ec-muted)" }}>
               认领 {plan.qty} 个 ETH，认领价 <b className="ec-num" style={{ color: "var(--ec-text)" }}>{fmtAmount(plan.target)} U</b>
             </p>
-            <ol className="mt-3 space-y-2.5">
+            <ol className="mt-2.5 space-y-2">
               <ExampleStep n={1} label="入场" text={<>付 <b>{fmtAmount(plan.entry)} U</b>（{pctText(entryBps)}），锁定认领价</>} />
               <ExampleStep n={2} label="追加" text={<>每天追加 <b>{fmtAmount(plan.daily)} U</b>，第 {plan.days} 天付满 <b>{fmtAmount(plan.target)} U</b></>} />
               <ExampleStep n={3} label="卖出" text={<>ETH 涨到 <b>{fmtAmount(plan.sellPrice)} U</b> 卖出，卖出款留在公司抵扣时间</>} />
             </ol>
 
-            <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--ec-surface-3)" }}>
+            <div className="mt-2.5 space-y-0.5 text-[12px] leading-snug">
+              <div className="flex items-center justify-between">
+                <span style={{ color: "var(--ec-muted)" }}>公司时间</span>
+                <span className="ec-num">{fmtAmount(plan.ct)} 时元</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span style={{ color: "var(--ec-muted)" }}>客户时间（每天追加累计）</span>
+                <span className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>− {fmtAmount(plan.ut)} 时元</span>
+              </div>
+              <div className="flex items-center justify-between font-semibold">
+                <span>还差</span>
+                <span className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>
+                  {fmtAmount(plan.gap)} 时元 <span className="font-normal" style={{ color: "var(--ec-muted)" }}>≈ {fmtDays(plan.settleDays)} 天还清</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--ec-surface-3)" }}>
               <div style={{ width: `${(plan.days / (plan.days + plan.settleDays)) * 100}%`, backgroundColor: "var(--ec-gold)" }} />
               <div style={{ width: `${(plan.settleDays / (plan.days + plan.settleDays)) * 100}%`, backgroundColor: "var(--ec-gold-strong)", opacity: 0.55 }} />
             </div>
-            <div className="mt-1.5 flex items-center justify-between text-[11px]" style={{ color: "var(--ec-muted)" }}>
-              <span>付满 {plan.days} 天</span>
-              <span>时间还清 <b className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>{fmtDays(plan.settleDays)} 天</b></span>
-            </div>
 
-            <div className="ec-divider my-3 border-t" />
+            <div className="ec-divider my-2.5 border-t" />
             <div className="flex items-end justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>时间还清后提现</div>
@@ -263,13 +279,13 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
       </div>
 
       {/* 优点 */}
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className="mt-2.5 grid grid-cols-3 gap-2">
         {[
           { title: "不收利息", desc: "0 利息" },
           { title: "随时追加", desc: "有钱就加" },
           { title: "没有截止日", desc: "还清就提现" },
         ].map((s) => (
-          <div key={s.title} className="rounded-xl px-2 py-2.5 text-center" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
+          <div key={s.title} className="rounded-xl px-2 py-2 text-center" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
             <div className="text-[13px] font-semibold" style={{ color: "var(--ec-gold)" }}>{s.title}</div>
             <div className="mt-0.5 text-[11px]" style={{ color: "var(--ec-muted)" }}>{s.desc}</div>
           </div>
@@ -278,7 +294,7 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
 
       {/* 付出与风险 */}
       {plan && (
-        <div className="mt-3 space-y-1.5 text-[12px]" style={{ color: "var(--ec-muted)" }}>
+        <div className="mt-2.5 space-y-1 text-[12px]" style={{ color: "var(--ec-muted)" }}>
           <p>你要付出：累计付款 <b className="ec-num" style={{ color: "var(--ec-text)" }}>{fmtAmount(plan.target)} U</b>，就是 {plan.qty} 个 ETH 的认领价，不另收利息。</p>
           {safetyEnabled && (
             <p>要注意：ETH 跌到 <b className="ec-num" style={{ color: "var(--ec-warn)" }}>{fmtAmount(plan.safety)} U</b>（入场时的安全线）以下，认领自动结束，<b style={{ color: "var(--ec-danger)" }}>已付金额不退</b>。</p>
@@ -290,7 +306,7 @@ function ClaimIntro({ data, price, onStart }: { data: OverviewData; price: numbe
         type="button"
         onClick={onStart}
         disabled={!data.price.price || data.price.paused}
-        className="ec-btn-primary mt-4 h-12 w-full text-base"
+        className="ec-btn-primary mt-3 h-12 w-full text-base"
       >
         开始认领
       </button>
@@ -414,7 +430,7 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
       <section className="ec-panel-top px-4 pb-4 pt-4">
         <button type="button" onClick={() => setView("intro")} className="mb-3 flex items-center gap-1 text-[12px]" style={{ color: "var(--ec-gold)" }}>
           <ArrowLeft className="h-3.5 w-3.5" />
-          返回玩法
+          返回说明
         </button>
         <div className="flex items-start justify-between">
           <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>ETH 现价</div>
@@ -682,6 +698,7 @@ function ClaimConfirmDialog({ qty, tier, price, entryAmount, entryBps, safetyEna
             <p style={{ color: "var(--ec-warn)" }}>平台当前未启用安全线参数，请留意 ETH 价格波动风险。</p>
           )}
           <p>不收利息，时间费用时间抵扣，没有截止日。</p>
+          <p className="text-[12px]" style={{ color: "var(--ec-muted)" }}>1 时元 = 1 U × 1 天，公司时间与客户时间每日 00:00 UTC 结算一次。</p>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <button type="button" onClick={onCancel} disabled={pending} className="ec-btn-ghost h-11 text-[14px]">取消</button>
@@ -793,8 +810,8 @@ function ClaimDetail({ claimId, onOpenRecords }: { claimId: number; onOpenRecord
 
         <div className="ec-divider my-4 border-t" />
         <div className="grid grid-cols-3 gap-2">
-          <RowItem label="公司时间 CT" value={fmtAmount(c.companyTime)} />
-          <RowItem label="客户时间 UT" value={fmtAmount(c.clientTime)} />
+          <RowItem label="公司时间 CT" value={`${fmtAmount(c.companyTime, 0)} 时元`} />
+          <RowItem label="客户时间 UT" value={`${fmtAmount(c.clientTime, 0)} 时元`} />
           <RowItem
             label="剩余时间费 D"
             value={c.settleDays != null ? `${fmtDays(c.settleDays)} 天` : c.status === "active" && !c.ctFrozen ? "对拼中" : c.gap <= 0 ? "0 天" : "--"}
@@ -916,6 +933,9 @@ function ClaimDetail({ claimId, onOpenRecords }: { claimId: number; onOpenRecord
                 ))}
               </tbody>
             </table>
+          )}
+          {data.snapshots.length > 0 && (
+            <p className="px-3 pb-2 text-[11px]" style={{ color: "var(--ec-muted)" }}>CT、UT、差额单位为时元</p>
           )}
         </div>
       </section>
@@ -1123,7 +1143,7 @@ function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, on
             ) : (
               <CompareItem label="距付满" value={`${fmtAmount(remaining)} U`} />
             )}
-            <CompareItem label="每日抵扣" value={`${fmtAmount(claim.balance)} U`} />
+            <CompareItem label="每日抵扣" value={`${fmtAmount(claim.balance)} 时元`} />
           </div>
         </div>
         <div className="relative z-10 -mx-2 flex items-center">
@@ -1158,7 +1178,7 @@ function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, on
             )}
             <CompareItem
               label="每日抵扣"
-              value={hasAmount ? `${fmtAmount(mAfter)} U` : "--"}
+              value={hasAmount ? `${fmtAmount(mAfter)} 时元` : "--"}
               highlight
               badge={hasAmount ? `+${fmtAmount(amount)}` : undefined}
             />
