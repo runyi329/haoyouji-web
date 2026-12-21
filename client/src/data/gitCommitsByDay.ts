@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-21
+// 生成时间：2026-12-22
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10443,5 +10443,25 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-12-19T20:37:50Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
     { date: "2026-12-20T05:24:37Z", type: "other", cleanMessage: "门店账本新增库存入库：钱/货分离、扫码/选物品入库、出库、补货预警与首页库存表" },
     { date: "2026-12-20T06:21:43Z", type: "other", cleanMessage: "门店账本：钱/货切换改为红栏圆圈按钮，去掉加号弹框与+物品文字，新增物品入口移到库存列表" },
+  ],
+  "2026-12-21": [
+    { date: "2026-12-20T20:48:37Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-21T02:34:39Z", type: "feat", cleanMessage: "新增超玛吉 FLX（Thermage FLX）项目介绍长页" },
+    { date: "2026-12-21T06:30:16Z", type: "feat", cleanMessage: "新增超声炮、超声刀项目介绍长页" },
+    { date: "2026-12-21T06:34:08Z", type: "fix", cleanMessage: "库存页红栏与统计卡片之间增加间距" },
+    { date: "2026-12-21T06:43:10Z", type: "fix", cleanMessage: "门店账本列表卡片兼容 ledger.list 下划线字段，111 一起汤咖喱封面正常显示" },
+    { date: "2026-12-21T08:19:59Z", type: "feat", cleanMessage: "52 号账本新增 ETH 时间认领独立页面" },
+    { date: "2026-12-21T08:35:19Z", type: "feat", cleanMessage: "追加资金面板改为随时追加、输入即显示前后对比" },
+    { date: "2026-12-21T08:57:26Z", type: "feat", cleanMessage: "首页改为玩法演示页，讲清时间费用时间抵扣" },
+    { date: "2026-12-21T09:15:49Z", type: "feat", cleanMessage: "首页改为举例式产品说明，一屏讲清做什么、付出什么、得到什么" },
+    { date: "2026-12-21T09:42:24Z", type: "feat", cleanMessage: "111 一起汤咖喱门店地址（惠州市惠城区南坛路2-2号）及地址页" },
+    { date: "2026-12-21T10:00:27Z", type: "feat", cleanMessage: "新增时间计量单位「时元」并压缩说明页首屏" },
+    { date: "2026-12-21T10:17:31Z", type: "other", cleanMessage: "活动奖励指定成员支持多人按百分比分成" },
+    { date: "2026-12-21T10:24:34Z", type: "feat", cleanMessage: "精简全流程页面文字，降低操作门槛" },
+    { date: "2026-12-21T10:52:20Z", type: "feat", cleanMessage: "前台改为“购买/尾款”说法，首页新增“新买一批/支付尾款”双入口" },
+    { date: "2026-12-21T15:42:41Z", type: "feat", cleanMessage: "时间元账本（每日公司贷出/客户已还/尚欠）、订单号、支付尾款页改版，入口更名“时间元”" },
+  ],
+  "2026-12-22": [
+    { date: "2026-12-21T17:53:27Z", type: "feat", cleanMessage: "双币价格与购买、Solana、平仓、手续费与时间元交易信息" },
   ],
 };
