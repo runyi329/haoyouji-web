@@ -959,7 +959,18 @@ const AddTransaction = () => {
       } else if (inventoryResult && !inventoryResult.ok) {
         toast.error(`账目已保存，但入库失败：${inventoryResult.message}`);
       }
-      if ((result as any)?.campaignReward) {
+      const campaignRewards = Array.isArray((result as any)?.campaignRewards) ? ((result as any).campaignRewards as any[]) : [];
+      if (campaignRewards.length > 1) {
+        const formatRewardMulti = (value: number) => Number(value || 0).toFixed(8).replace(/\.?0+$/, '');
+        const parts = campaignRewards.map((item: any) => {
+          const wallet = Number(item.walletCreditUsdt ?? item.rewardUsdt ?? 0);
+          const offset = Number(item.offsetUsdt || 0);
+          const who = item.recipientName ? `${item.recipientName} ` : '';
+          const share = item.sharePercent && Number(item.sharePercent) !== 100 ? `${Number(item.sharePercent)}%·` : '';
+          return `${who}${share}${formatRewardMulti(wallet)} U 到账${offset > 0 ? `（另抵扣欠款 ${formatRewardMulti(offset)} U）` : ''}`;
+        });
+        toast.success(`活动奖励已分成发放：${parts.join('；')}`, { duration: 8000 });
+      } else if ((result as any)?.campaignReward) {
         const reward = (result as any).campaignReward;
         const wallet = Number(reward.walletCreditUsdt ?? reward.rewardUsdt ?? 0);
         const offset = Number(reward.offsetUsdt || 0);

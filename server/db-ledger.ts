@@ -3107,6 +3107,7 @@ export async function addTransaction(data: {
   // 活动奖励：仅对新插入、且不处于待审批的账目发放；覆盖旧记录不重复奖励。
   // 奖励失败不回滚账目，但把明确错误返回给前端，避免静默丢失。
   let campaignReward: CampaignRewardResult | null = null;
+  let campaignRewards: CampaignRewardResult[] = [];
   let campaignRewardError: string | null = null;
   if (!overwritten && approvalStatus !== 'pending') {
     try {
@@ -3121,6 +3122,7 @@ export async function addTransaction(data: {
         hasImages: hasLedgerRecordImages(data.images, data.imageUrl),
       });
       campaignReward = granted.reward;
+      campaignRewards = granted.rewards || (granted.reward ? [granted.reward] : []);
       campaignRewardError = granted.error;
     } catch (error: any) {
       campaignRewardError = `活动奖励发放失败：${error?.message || '未知错误'}`;
@@ -3135,6 +3137,7 @@ export async function addTransaction(data: {
     approverIds,
     overwritten,
     campaignReward,
+    campaignRewards,
     campaignRewardError,
   };
 }
@@ -4642,6 +4645,7 @@ export async function approveTransaction(
           hasImages: hasLedgerRecordImages(record.images, record.imageUrl),
         });
         campaignReward = granted.reward;
+        campaignRewards = granted.rewards || (granted.reward ? [granted.reward] : []);
         campaignRewardError = granted.error;
       }
     } catch (error: any) {
@@ -4650,7 +4654,7 @@ export async function approveTransaction(
     }
   }
 
-  return { success: true, allApproved, anyRejected, campaignReward, campaignRewardError };
+  return { success: true, allApproved, anyRejected, campaignReward, campaignRewards, campaignRewardError };
 }
 
 /**

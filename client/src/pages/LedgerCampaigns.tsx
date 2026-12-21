@@ -9,8 +9,10 @@ import {
   History,
   ImagePlus,
   Play,
+  Plus,
   Search,
   Settings2,
+  Trash2,
   Sparkles,
   Users,
   Wallet,
@@ -26,6 +28,17 @@ type RecipientKind = "recorder" | "designated" | "random";
 type TriggerType = "income" | "all";
 type CampaignStatus = "active" | "paused" | "ended";
 
+interface CampaignShare {
+  userId: number;
+  percent: number;
+  name?: string | null;
+}
+
+interface ShareRow {
+  userId: number | null;
+  percent: string;
+}
+
 interface CampaignSummary {
   id: number;
   name: string;
@@ -35,6 +48,7 @@ interface CampaignSummary {
   percentage: number | null;
   noImagePercentage: number;
   designatedUserId: number | null;
+  shares?: CampaignShare[];
   triggerType: TriggerType;
   backfillReward: boolean;
   rewardVersion: number;
@@ -84,6 +98,142 @@ interface RewardGrant {
   createdAt: string;
 }
 
+function memberLabel(members: LedgerMember[], userId: number | null, fallback?: string | null): string {
+  if (!userId) return "未选择成员";
+  const member = members.find((item) => Number(item.userId) === Number(userId));
+  return member?.name || member?.nickname || member?.username || fallback || `用户#${userId}`;
+}
+
+function shareSummaryText(shares: CampaignShare[] | undefined, members: LedgerMember[]): string {
+  if (!shares || shares.length <= 1) return "";
+  return shares
+    .map((share) => `${share.name || memberLabel(members, share.userId, share.name)} ${Number(share.percent)}%`)
+    .join("、");
+}
+
+function validateShareRows(rows: ShareRow[]): { ok: true; shares: { userId: number; percent: number }[] } | { ok: false; message: string } {
+  if (rows.length === 0) return { ok: false, message: "请至少添加一名指定收款成员" };
+  const seen = new Set<number>();
+  const shares: { userId: number; percent: number }[] = [];
+  let total = 0;
+  for (const row of rows) {
+    if (!row.userId) return { ok: false, message: "请为每个分成成员选择账本成员" };
+    if (seen.has(row.userId)) return { ok: false, message: "同一成员不能重复设置分成比例" };
+    seen.add(row.userId);
+    const raw = String(row.percent ?? "").trim();
+    const percent = Number(raw);
+    if (!raw || !Number.isInteger(percent) || percent < 1 || percent > 100) {
+      return { ok: false, message: "分成比例必须是1%到100%的整数" };
+    }
+    total += percent;
+    shares.push({ userId: row.userId, percent });
+  }
+  if (total !== 100) return { ok: false, message: `分成比例合计必须等于100%（当前${total}%）` };
+  return { ok: true, shares };
+}
+
+function ShareEditor({
+  rows,
+  onChange,
+  members,
+  loading,
+}: {
+  rows: ShareRow[];
+  onChange: (rows: ShareRow[]) => void;
+  members: LedgerMember[];
+  loading?: boolean;
+}) {
+  const total = rows.reduce((sum, row) => {
+    const value = Number(String(row.percent ?? "").trim());
+    return sum + (Number.isFinite(value) ? value : 0);
+  }, 0);
+  const usedIds = new Set(rows.map((row) => row.userId).filter(Boolean) as number[]);
+  const addRow = () => {
+    if (rows.length === 0) {
+      onChange([{ userId: null, percent: "100" }]);
+      return;
+    }
+    if (rows.length === 1 && Number(rows[0].percent) === 100) {
+      onChange([{ ...rows[0], percent: "50" }, { userId: null, percent: "50" }]);
+      return;
+    }
+    onChange([...rows, { userId: null, percent: "" }]);
+  };
+  const updateRow = (index: number, patch: Partial<ShareRow>) => {
+    onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  };
+  const removeRow = (index: number) => onChange(rows.filter((_, i) => i !== index));
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-3">
+      <div className="flex items-center justify-between">
+        <label className="text-xs font-medium text-gray-600">指定收款成员（可多人分成）</label>
+        <span className={`text-[11px] font-semibold ${total === 100 ? "text-emerald-600" : "text-[#D32F2F]"}`}>
+          合计 {total}%
+        </span>
+      </div>
+      {loading && <p className="mt-2 text-[10px] text-gray-400">加载成员...</p>}
+      <div className="mt-2 space-y-2">
+        {rows.length === 0 && (
+          <p className="rounded-lg bg-[#FAF7F4] px-3 py-2 text-[11px] text-gray-500">还没有添加成员，点击下方按钮添加。</p>
+        )}
+        {rows.map((row, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <select
+              className="h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-2 text-sm"
+              value={row.userId || ""}
+              onChange={(event) => updateRow(index, { userId: event.target.value ? Number(event.target.value) : null })}
+            >
+              <option value="">请选择账本真实成员</option>
+              {members.map((member) => (
+                <option
+                  key={member.userId}
+                  value={member.userId}
+                  disabled={usedIds.has(member.userId) && member.userId !== row.userId}
+                >
+                  {member.name || member.nickname || member.username || `用户#${member.userId}`}
+                </option>
+              ))}
+            </select>
+            <div className="relative w-[92px] flex-shrink-0">
+              <Input
+                type="number"
+                min={1}
+                max={100}
+                step={1}
+                inputMode="numeric"
+                className="h-10 rounded-xl pr-6 text-sm"
+                value={row.percent}
+                onChange={(event) => updateRow(index, { percent: event.target.value.replace(/[^\d]/g, "").slice(0, 3) })}
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => removeRow(index)}
+              aria-label="移除成员"
+              className="flex h-10 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-gray-200 text-gray-400"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={addRow}
+        disabled={rows.length >= 50}
+        className="mt-2 flex h-9 w-full items-center justify-center gap-1 rounded-xl border border-dashed border-[#D32F2F]/40 text-xs font-medium text-[#D32F2F] disabled:opacity-40"
+      >
+        <Plus className="h-3.5 w-3.5" />
+        添加分成成员
+      </button>
+      <p className="mt-2 text-[10px] leading-relaxed text-gray-400">
+        每笔奖励按比例分给这些成员，比例精确到1%，合计必须等于100%。单人收款时比例填100%即可。
+      </p>
+    </div>
+  );
+}
+
 function formatU(value: unknown): string {
   const number = Number(value);
   if (!Number.isFinite(number)) return "0";
@@ -109,7 +259,9 @@ function rewardRuleText(campaign: CampaignSummary): string {
     campaign.recipientKind === "recorder"
       ? "发给记账人"
       : campaign.recipientKind === "designated"
-        ? "发给指定成员"
+        ? campaign.shares && campaign.shares.length > 1
+          ? `分给指定成员（${campaign.shares.map((share) => `${share.name || `用户#${share.userId}`} ${Number(share.percent)}%`).join("、")}）`
+          : "发给指定成员"
         : "随机发给一名账本成员";
   const trigger = campaign.triggerType === "income" ? "仅收入账目" : "所有新账目";
   const backfill = campaign.backfillReward ? "补登记历史账目也有奖励" : "仅登记当天账目有奖励";
@@ -165,6 +317,7 @@ export default function LedgerCampaigns() {
   const [percentage, setPercentage] = useState("10");
   const [noImagePercentage, setNoImagePercentage] = useState("100");
   const [designatedUserId, setDesignatedUserId] = useState<number | null>(null);
+  const [shares, setShares] = useState<ShareRow[]>([]);
   const [triggerType, setTriggerType] = useState<TriggerType>("income");
   const [backfillReward, setBackfillReward] = useState(false);
   const [adjustCampaign, setAdjustCampaign] = useState<{ campaign: CampaignSummary; ledger: CampaignLedger } | null>(null);
@@ -174,6 +327,7 @@ export default function LedgerCampaigns() {
   const [adjustNoImagePercentage, setAdjustNoImagePercentage] = useState("100");
   const [adjustRecipientKind, setAdjustRecipientKind] = useState<RecipientKind>("recorder");
   const [adjustDesignatedUserId, setAdjustDesignatedUserId] = useState<number | null>(null);
+  const [adjustShares, setAdjustShares] = useState<ShareRow[]>([]);
   const [adjustTriggerType, setAdjustTriggerType] = useState<TriggerType>("income");
   const [adjustBackfill, setAdjustBackfill] = useState(false);
 
@@ -252,8 +406,20 @@ export default function LedgerCampaigns() {
       rewardKind === "fixed"
         ? `每笔奖励 ${fixedAmount || "0"} U`
         : `每笔奖励账目金额的 ${percentage || "0"}%`;
+    const shareText = recipientKind === "designated"
+      ? shareSummaryText(
+          shares
+            .filter((row) => row.userId)
+            .map((row) => ({ userId: row.userId as number, percent: Number(row.percent) || 0 })),
+          members,
+        )
+      : "";
     const recipient =
-      recipientKind === "recorder" ? "记账人" : recipientKind === "designated" ? "指定成员" : "随机一名成员";
+      recipientKind === "recorder"
+        ? "记账人"
+        : recipientKind === "designated"
+          ? shareText ? `指定成员（${shareText}）` : "指定成员"
+          : "随机一名成员";
     const backfill = backfillReward ? "补登记历史日期也发奖励" : "仅登记当天有奖励，补登记旧日期不发";
     const imageRule =
       Number(noImagePercentage) >= 100
@@ -262,7 +428,7 @@ export default function LedgerCampaigns() {
           ? "仅上传图片的账目有奖励"
           : `有图片按100%奖励，无图片按${noImagePercentage || "0"}%奖励`;
     return `${base}，${imageRule}，发给${recipient}；${triggerType === "income" ? "仅收入账目" : "所有新账目"}触发；${backfill}。奖励实时进入全局钱包。`;
-  }, [rewardKind, fixedAmount, percentage, noImagePercentage, recipientKind, triggerType, backfillReward]);
+  }, [rewardKind, fixedAmount, percentage, noImagePercentage, recipientKind, triggerType, backfillReward, shares, members]);
 
   const openCreate = (ledger: CampaignLedger) => {
     setCreateLedger(ledger);
@@ -273,6 +439,7 @@ export default function LedgerCampaigns() {
     setPercentage("10");
     setNoImagePercentage("100");
     setDesignatedUserId(null);
+    setShares([]);
     setTriggerType("income");
     setBackfillReward(false);
   };
@@ -290,7 +457,12 @@ export default function LedgerCampaigns() {
     if (!Number.isFinite(noImagePct) || noImagePct < 0 || noImagePct > 100) {
       return toast.error("无图片奖励比例必须在0到100之间");
     }
-    if (recipientKind === "designated" && !designatedUserId) return toast.error("请选择指定收款成员");
+    let sharePayload: { userId: number; percent: number }[] | null = null;
+    if (recipientKind === "designated") {
+      const checked = validateShareRows(shares);
+      if (!checked.ok) return toast.error(checked.message);
+      sharePayload = checked.shares;
+    }
     createMutation.mutate({
       ledgerId: createLedger.ledgerId,
       name: name.trim(),
@@ -299,7 +471,8 @@ export default function LedgerCampaigns() {
       fixedAmountUsdt: rewardKind === "fixed" ? fixed : null,
       percentage: rewardKind === "percentage" ? pct : null,
       noImagePercentage: noImagePct,
-      designatedUserId: recipientKind === "designated" ? designatedUserId : null,
+      designatedUserId: recipientKind === "designated" ? sharePayload?.[0]?.userId ?? designatedUserId : null,
+      shares: sharePayload,
       triggerType,
       backfillReward,
     });
@@ -313,6 +486,13 @@ export default function LedgerCampaigns() {
     setAdjustNoImagePercentage(String(campaign.noImagePercentage ?? 100));
     setAdjustRecipientKind(campaign.recipientKind);
     setAdjustDesignatedUserId(campaign.designatedUserId);
+    setAdjustShares(
+      campaign.shares && campaign.shares.length > 0
+        ? campaign.shares.map((share) => ({ userId: share.userId, percent: String(Math.round(Number(share.percent))) }))
+        : campaign.designatedUserId
+          ? [{ userId: campaign.designatedUserId, percent: "100" }]
+          : [],
+    );
     setAdjustTriggerType(campaign.triggerType);
     setAdjustBackfill(campaign.backfillReward);
   };
@@ -329,8 +509,11 @@ export default function LedgerCampaigns() {
     if (!Number.isFinite(adjustNoImagePct) || adjustNoImagePct < 0 || adjustNoImagePct > 100) {
       return toast.error("无图片奖励比例必须在0到100之间");
     }
-    if (adjustRecipientKind === "designated" && !adjustDesignatedUserId) {
-      return toast.error("请选择指定收款成员");
+    let adjustSharePayload: { userId: number; percent: number }[] | null = null;
+    if (adjustRecipientKind === "designated") {
+      const checked = validateShareRows(adjustShares);
+      if (!checked.ok) return toast.error(checked.message);
+      adjustSharePayload = checked.shares;
     }
     updateMutation.mutate({
       campaignId: adjustCampaign.campaign.id,
@@ -339,7 +522,8 @@ export default function LedgerCampaigns() {
       percentage: adjustKind === "percentage" ? pct : null,
       noImagePercentage: adjustNoImagePct,
       recipientKind: adjustRecipientKind,
-      designatedUserId: adjustRecipientKind === "designated" ? adjustDesignatedUserId : null,
+      designatedUserId: adjustRecipientKind === "designated" ? adjustSharePayload?.[0]?.userId ?? adjustDesignatedUserId : null,
+      shares: adjustSharePayload,
       triggerType: adjustTriggerType,
       backfillReward: adjustBackfill,
     });
@@ -664,22 +848,7 @@ export default function LedgerCampaigns() {
             </div>
 
             {recipientKind === "designated" && (
-              <div>
-                <label className="text-xs font-medium text-gray-600 mb-1.5 block">指定收款成员</label>
-                <select
-                  className="w-full h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm"
-                  value={designatedUserId || ""}
-                  onChange={(event) => setDesignatedUserId(event.target.value ? Number(event.target.value) : null)}
-                >
-                  <option value="">请选择账本真实成员</option>
-                  {members.map((member) => (
-                    <option key={member.userId} value={member.userId}>
-                      {member.name || member.nickname || member.username || `用户#${member.userId}`}
-                    </option>
-                  ))}
-                </select>
-                {membersQuery.isLoading && <p className="text-[10px] text-gray-400 mt-1">加载成员...</p>}
-              </div>
+              <ShareEditor rows={shares} onChange={setShares} members={members} loading={membersQuery.isLoading} />
             )}
 
             <div>
@@ -826,22 +995,7 @@ export default function LedgerCampaigns() {
             </div>
 
             {adjustRecipientKind === "designated" && (
-              <div>
-                <label className="text-xs font-medium text-gray-600 mb-1.5 block">指定收款成员</label>
-                <select
-                  className="w-full h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm"
-                  value={adjustDesignatedUserId || ""}
-                  onChange={(event) => setAdjustDesignatedUserId(event.target.value ? Number(event.target.value) : null)}
-                >
-                  <option value="">请选择账本真实成员</option>
-                  {adjustMembers.map((member) => (
-                    <option key={member.userId} value={member.userId}>
-                      {member.name || member.nickname || member.username || `用户#${member.userId}`}
-                    </option>
-                  ))}
-                </select>
-                {adjustMembersQuery.isLoading && <p className="text-[10px] text-gray-400 mt-1">加载成员...</p>}
-              </div>
+              <ShareEditor rows={adjustShares} onChange={setAdjustShares} members={adjustMembers} loading={adjustMembersQuery.isLoading} />
             )}
 
             <div>

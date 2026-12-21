@@ -81,6 +81,10 @@ export const ledgerRewardCampaignRouter = router({
       percentage: z.number().positive().max(100).optional().nullable(),
       noImagePercentage: z.number().min(0).max(100).optional().nullable(),
       designatedUserId: z.number().int().positive().optional().nullable(),
+      shares: z.array(z.object({
+        userId: z.number().int().positive(),
+        percent: z.number().int().min(1).max(100),
+      })).max(50).optional().nullable(),
       triggerType: z.enum(["income", "all"]).optional().default("income"),
       backfillReward: z.boolean().optional().default(false),
     }))
@@ -95,6 +99,7 @@ export const ledgerRewardCampaignRouter = router({
         percentage: input.percentage,
         noImagePercentage: input.noImagePercentage,
         designatedUserId: input.designatedUserId,
+        shares: input.shares,
         triggerType: input.triggerType,
         backfillReward: input.backfillReward,
         createdBy: ctx.user.id,
@@ -111,6 +116,10 @@ export const ledgerRewardCampaignRouter = router({
       noImagePercentage: z.number().min(0).max(100).optional().nullable(),
       recipientKind: z.enum(["recorder", "designated", "random"]).optional(),
       designatedUserId: z.number().int().positive().optional().nullable(),
+      shares: z.array(z.object({
+        userId: z.number().int().positive(),
+        percent: z.number().int().min(1).max(100),
+      })).max(50).optional().nullable(),
       triggerType: z.enum(["income", "all"]).optional(),
       backfillReward: z.boolean().optional(),
     }))

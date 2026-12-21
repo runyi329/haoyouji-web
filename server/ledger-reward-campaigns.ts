@@ -23,6 +23,16 @@ import {
 export type RewardKind = "fixed" | "percentage";
 export type RecipientKind = "recorder" | "designated" | "random";
 export type TriggerType = "income" | "all";
+/** 指定成员收款时的分成配置：percent 为 1%~100% 的整数，所有分配合计必须等于 100%。 */
+export interface CampaignShare {
+  userId: number;
+  percent: number;
+  name?: string | null;
+}
+export interface CampaignShareInput {
+  userId: number;
+  percent: number;
+}
 export type CampaignStatus = "active" | "paused" | "ended";
 
 export interface CampaignRow {
@@ -35,6 +45,7 @@ export interface CampaignRow {
   percentage: number | null;
   noImagePercentage: number;
   designatedUserId: number | null;
+  shares: CampaignShare[];
   triggerType: TriggerType;
   backfillReward: boolean;
   rewardVersion: number;
@@ -51,6 +62,8 @@ export interface CampaignRewardResult {
   recipientName: string | null;
   rewardUsdt: number;
   rewardPercentage: number;
+  /** 该收款人分到的比例（%），单人或非指定收款时为 100。 */
+  sharePercent: number;
   hasImages: boolean;
   walletCreditUsdt: number;
   offsetUsdt: number;
@@ -67,6 +80,7 @@ export interface CampaignSummary {
   percentage: number | null;
   noImagePercentage: number;
   designatedUserId: number | null;
+  shares: CampaignShare[];
   triggerType: TriggerType;
   backfillReward: boolean;
   rewardVersion: number;
@@ -123,6 +137,7 @@ function mapCampaign(row: any): CampaignRow {
     percentage: toNullableNumber(row.percentage),
     noImagePercentage: Math.max(0, Math.min(100, toNumber(row.no_image_percentage, 100))),
     designatedUserId: toNullableNumber(row.designated_user_id),
+    shares: [],
     triggerType: row.trigger_type === "all" ? "all" : "income",
     backfillReward: Number(row.backfill_reward) === 1,
     rewardVersion: Math.max(1, Number(row.reward_version || 1)),
@@ -144,6 +159,7 @@ function mapSummary(row: any): CampaignSummary {
     percentage: campaign.percentage,
     noImagePercentage: campaign.noImagePercentage,
     designatedUserId: campaign.designatedUserId,
+    shares: campaign.shares,
     triggerType: campaign.triggerType,
     backfillReward: campaign.backfillReward,
     rewardVersion: campaign.rewardVersion,
@@ -271,6 +287,35 @@ export async function ensureLedgerRewardCampaignTables(): Promise<void> {
   `);
 
   await conn.execute(`
+    CREATE TABLE IF NOT EXISTS ledger_reward_campaign_shares (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      campaign_id BIGINT UNSIGNED NOT NULL,
+      user_id INT NOT NULL,
+      percent DECIMAL(5,2) NOT NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_ledger_reward_campaign_share (campaign_id, user_id),
+      KEY idx_ledger_reward_campaign_share_campaign (campaign_id, sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // 指定成员可以多人分成：把“同一账目只能发一次”的唯一键扩展为包含收款人，
+  // 旧数据每个收款人本来就只有一行，迁移不会冲突。
+  const grantIndex = await conn.execute("SHOW INDEX FROM ledger_reward_grants");
+  const legacyUk = rowsOf(grantIndex).filter((row: any) => row.Key_name === "uk_ledger_reward_grant_campaign_record");
+  if (legacyUk.length > 0 && !legacyUk.some((row: any) => row.Column_name === "recipient_user_id")) {
+    await conn.execute("ALTER TABLE ledger_reward_grants DROP INDEX uk_ledger_reward_grant_campaign_record");
+  }
+  const grantIndexAfter = await conn.execute("SHOW INDEX FROM ledger_reward_grants");
+  if (!rowsOf(grantIndexAfter).some((row: any) => row.Key_name === "uk_ledger_reward_grant_campaign_record_recipient")) {
+    await conn.execute(
+      "ALTER TABLE ledger_reward_grants ADD UNIQUE KEY uk_ledger_reward_grant_campaign_record_recipient (campaign_id, record_id, recipient_user_id)",
+    );
+  }
+
+  await conn.execute(`
     UPDATE ledger_reward_grants
     SET adjusted_reward_usdt = reward_usdt,
         wallet_credit_usdt = reward_usdt
@@ -315,6 +360,90 @@ async function isRealLedgerMember(conn: any, ledgerId: number, userId: number): 
   return rowsOf(result).length > 0;
 }
 
+async function loadCampaignShares(conn: any, campaignId: number): Promise<CampaignShare[]> {
+  const result = await conn.execute(
+    `SELECT s.user_id, s.percent, u.name, u.username
+     FROM ledger_reward_campaign_shares s
+     LEFT JOIN users u ON u.id = s.user_id
+     WHERE s.campaign_id = ?
+     ORDER BY s.sort_order ASC, s.id ASC`,
+    [campaignId],
+  );
+  return rowsOf(result).map((row: any) => ({
+    userId: Number(row.user_id),
+    percent: Number(row.percent),
+    name: row.name ? String(row.name) : row.username ? String(row.username) : null,
+  }));
+}
+
+async function attachShares<T extends { id: number; shares: CampaignShare[] }>(conn: any, rows: T[]): Promise<T[]> {
+  if (rows.length === 0) return rows;
+  for (const row of rows) {
+    row.shares = await loadCampaignShares(conn, row.id);
+  }
+  return rows;
+}
+
+/** 校验并规范化指定成员分成；未传分成时按单人或原指定成员 100% 处理。 */
+async function normalizeCampaignShares(
+  conn: any,
+  ledgerId: number,
+  shares: CampaignShareInput[] | null | undefined,
+  fallbackUserId: number | null,
+): Promise<CampaignShare[]> {
+  if (!shares || shares.length === 0) {
+    const userId = Number(fallbackUserId || 0);
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "请选择指定收款人" });
+    }
+    if (!(await isRealLedgerMember(conn, ledgerId, userId))) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "指定收款人必须是该账本的真实成员" });
+    }
+    return [{ userId, percent: 100 }];
+  }
+  if (shares.length > 50) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "一个活动最多设置50个分成成员" });
+  }
+  const seen = new Set<number>();
+  let total = 0;
+  const result: CampaignShareInput[] = [];
+  for (const share of shares) {
+    const userId = Number(share?.userId);
+    const percent = Number(share?.percent);
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "请选择有效的分成成员" });
+    }
+    if (seen.has(userId)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "同一成员不能重复设置分成比例" });
+    }
+    seen.add(userId);
+    if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "分成比例必须是1%到100%的整数" });
+    }
+    if (!(await isRealLedgerMember(conn, ledgerId, userId))) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "指定收款人必须是该账本的真实成员" });
+    }
+    total += percent;
+    result.push({ userId, percent });
+  }
+  if (total !== 100) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: `分成比例合计必须等于100%（当前${total}%）` });
+  }
+  return result;
+}
+
+async function saveCampaignShares(conn: any, campaignId: number, shares: CampaignShare[]): Promise<void> {
+  await conn.execute(`DELETE FROM ledger_reward_campaign_shares WHERE campaign_id = ?`, [campaignId]);
+  let sort = 10;
+  for (const share of shares) {
+    await conn.execute(
+      `INSERT INTO ledger_reward_campaign_shares (campaign_id, user_id, percent, sort_order) VALUES (?, ?, ?, ?)`,
+      [campaignId, share.userId, Number(share.percent).toFixed(2), sort],
+    );
+    sort += 10;
+  }
+}
+
 export async function createLedgerRewardCampaign(input: {
   ledgerId: number;
   name: string;
@@ -324,6 +453,7 @@ export async function createLedgerRewardCampaign(input: {
   percentage?: number | null;
   noImagePercentage?: number | null;
   designatedUserId?: number | null;
+  shares?: CampaignShareInput[] | null;
   triggerType?: TriggerType;
   backfillReward?: boolean;
   createdBy: number;
@@ -372,14 +502,10 @@ export async function createLedgerRewardCampaign(input: {
   }
 
   let designatedUserId: number | null = null;
+  let campaignShares: CampaignShare[] = [];
   if (input.recipientKind === "designated") {
-    designatedUserId = Number(input.designatedUserId);
-    if (!Number.isSafeInteger(designatedUserId) || designatedUserId <= 0) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "请选择指定收款人" });
-    }
-    if (!(await isRealLedgerMember(conn, input.ledgerId, designatedUserId))) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "指定收款人必须是该账本的真实成员" });
-    }
+    campaignShares = await normalizeCampaignShares(conn, input.ledgerId, input.shares, Number(input.designatedUserId) || null);
+    designatedUserId = campaignShares[0].userId;
   }
 
   try {
@@ -404,6 +530,7 @@ export async function createLedgerRewardCampaign(input: {
     );
     const insertId = Number(headerOf(result)?.insertId || 0);
     if (!insertId) throw new Error("活动创建失败：数据库未返回活动ID");
+    if (campaignShares.length > 0) await saveCampaignShares(conn, insertId, campaignShares);
     const campaign = await getLedgerRewardCampaign(insertId);
     if (!campaign) throw new Error("活动创建后读取失败");
     return campaign;
@@ -423,7 +550,10 @@ export async function getLedgerRewardCampaign(campaignId: number): Promise<Campa
     [campaignId],
   );
   const row = rowsOf(result)[0];
-  return row ? mapCampaign(row) : null;
+  if (!row) return null;
+  const campaign = mapCampaign(row);
+  campaign.shares = await loadCampaignShares(conn, campaign.id);
+  return campaign;
 }
 
 export async function listLedgerRewardCampaigns(ledgerId: number): Promise<CampaignSummary[]> {
@@ -458,7 +588,7 @@ export async function listLedgerRewardCampaigns(ledgerId: number): Promise<Campa
      ORDER BY FIELD(c.status, 'active', 'paused', 'ended'), c.created_at DESC`,
     [ledgerId],
   );
-  return rowsOf(result).map(mapSummary);
+  return attachShares(conn, rowsOf(result).map(mapSummary));
 }
 
 export async function setLedgerRewardCampaignStatus(
@@ -554,7 +684,7 @@ export async function listCampaignLedgers(query?: string): Promise<CampaignLedge
     params,
   );
 
-  return rowsOf(result).map((row) => ({
+  const ledgers: CampaignLedgerRow[] = rowsOf(result).map((row) => ({
     ledgerId: Number(row.ledger_id),
     ledgerName: String(row.ledger_name || ""),
     ledgerType: String(row.ledger_type || ""),
@@ -587,6 +717,11 @@ export async function listCampaignLedgers(query?: string): Promise<CampaignLedge
         })
       : null,
   }));
+  const withShares = ledgers.filter((ledger) => ledger.activeCampaign && ledger.activeCampaign.id);
+  for (const ledger of withShares) {
+    ledger.activeCampaign!.shares = await loadCampaignShares(conn, ledger.activeCampaign!.id);
+  }
+  return ledgers;
 }
 
 export async function getCampaignSummaryMap(ledgerIds: number[]): Promise<Map<number, CampaignSummary>> {
@@ -616,9 +751,11 @@ export async function getCampaignSummaryMap(ledgerIds: number[]): Promise<Map<nu
      WHERE c.ledger_id IN (${placeholders}) AND c.status = 'active'`,
     ids,
   );
-  for (const row of rowsOf(result)) {
-    map.set(Number(row.ledger_id), mapSummary(row));
-  }
+  const summaryRows = rowsOf(result);
+  const summaries = await attachShares(conn, summaryRows.map(mapSummary));
+  summaryRows.forEach((row: any, index: number) => {
+    map.set(Number(row.ledger_id), summaries[index]);
+  });
   return map;
 }
 
@@ -631,6 +768,27 @@ export async function attachCampaignSummaries<T extends { id: number }>(
     ...ledger,
     campaign: map.get(Number(ledger.id)) || null,
   }));
+}
+
+/**
+ * 按整数单位（1e-8 U）拆分奖励：前 N-1 人向下取整，最后一人收尾数，
+ * 保证各份合计与应发奖励完全一致，且不会多发。
+ */
+export function splitRewardUnits(totalUnits: number, percents: number[]): number[] {
+  if (percents.length === 0) return [];
+  if (percents.length === 1) return [totalUnits];
+  const units: number[] = [];
+  let allocated = 0;
+  percents.forEach((percent, index) => {
+    if (index === percents.length - 1) {
+      units.push(totalUnits - allocated);
+    } else {
+      const part = Math.floor((totalUnits * percent) / 100);
+      units.push(part);
+      allocated += part;
+    }
+  });
+  return units;
 }
 
 async function resolveRecipient(
@@ -821,9 +979,9 @@ export async function grantLedgerRewardForRecord(input: {
   recordAmount: number;
   recordDate?: string | Date | null;
   hasImages?: boolean;
-}): Promise<{ reward: CampaignRewardResult | null; error: string | null }> {
+}): Promise<{ reward: CampaignRewardResult | null; rewards: CampaignRewardResult[]; error: string | null }> {
   const conn = await getDbConnection();
-  if (!conn) return { reward: null, error: "数据库连接失败，活动奖励未发放" };
+  if (!conn) return { reward: null, rewards: [], error: "数据库连接失败，活动奖励未发放" };
 
   const campaignRows = await conn.execute(
     `SELECT * FROM ledger_reward_campaigns
@@ -832,126 +990,159 @@ export async function grantLedgerRewardForRecord(input: {
     [input.ledgerId],
   );
   const campaignRow = rowsOf(campaignRows)[0];
-  if (!campaignRow) return { reward: null, error: null };
+  if (!campaignRow) return { reward: null, rewards: [], error: null };
   const campaign = mapCampaign(campaignRow);
+  if (campaign.recipientKind === "designated") {
+    campaign.shares = await loadCampaignShares(conn, campaign.id);
+  }
 
   if (campaign.triggerType === "income" && input.recordType !== "income") {
-    return { reward: null, error: null };
+    return { reward: null, rewards: [], error: null };
   }
 
   if (!isRewardDateEligible(campaign, input.recordDate)) {
-    return { reward: null, error: null };
+    return { reward: null, rewards: [], error: null };
   }
 
   const amount = Math.abs(Number(input.recordAmount));
   const hasImages = input.hasImages ?? true;
   const { amount: rewardAmount, rewardPercentage } = calculateReward(campaign, amount, hasImages);
-  if (rewardAmount <= 0) return { reward: null, error: null };
+  if (rewardAmount <= 0) return { reward: null, rewards: [], error: null };
 
-  try {
+  let recipients: CampaignShare[];
+  if (campaign.recipientKind === "designated" && campaign.shares.length > 0) {
+    // 指定成员多人分成：每个成员都必须是当前账本真实成员，否则跳过该成员。
+    recipients = [];
+    for (const share of campaign.shares) {
+      if (!(await isRealLedgerMember(conn, campaign.ledgerId, share.userId))) continue;
+      const result = await conn.execute(`SELECT name FROM users WHERE id = ? LIMIT 1`, [share.userId]);
+      recipients.push({ ...share, name: rowsOf(result)[0]?.name || share.name || null });
+    }
+    if (recipients.length === 0) {
+      return { reward: null, rewards: [], error: "活动未找到符合条件的收款人，本次未发放奖励" };
+    }
+  } else {
     const recipient = await resolveRecipient(conn, campaign, input.sourceUserId);
     if (!recipient) {
-      return { reward: null, error: "活动未找到符合条件的收款人，本次未发放奖励" };
+      return { reward: null, rewards: [], error: "活动未找到符合条件的收款人，本次未发放奖励" };
     }
+    recipients = [{ userId: recipient.userId, percent: 100, name: recipient.name }];
+  }
 
-    const rewardText = fundingAmountText(rewardAmount);
-    const note = `[活动奖励] ${campaign.name} · 账本#${input.ledgerId} · 账目#${input.recordId}`;
+  const totalUnits = Math.round(rewardAmount * 1e8);
+  const shareUnits = splitRewardUnits(totalUnits, recipients.map((share) => Number(share.percent)));
 
-    const paid = await withGlobalWalletTransaction(recipient.userId, async (transaction: any) => {
-      const existing = await transaction.execute(
-        `SELECT id FROM ledger_reward_grants
-         WHERE campaign_id = ? AND record_id = ?
-         LIMIT 1 FOR UPDATE`,
-        [campaign.id, input.recordId],
-      );
-      if (rowsOf(existing).length > 0) return null;
+  const noteBase = `[活动奖励] ${campaign.name}`;
+  const rewards: CampaignRewardResult[] = [];
+  const failures: string[] = [];
 
-      const inserted = await transaction.execute(
-        `INSERT INTO ledger_reward_grants
-          (campaign_id, ledger_id, record_id, source_user_id, recipient_user_id,
-           reward_usdt, adjusted_reward_usdt, wallet_credit_usdt, offset_usdt,
-           record_amount_usdt, reward_version, status, reward_kind, recipient_kind, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?)`,
-        [
-          campaign.id,
-          input.ledgerId,
-          input.recordId,
-          input.sourceUserId,
-          recipient.userId,
-          rewardText,
-          rewardText,
-          fundingAmountText(amount),
-          campaign.rewardVersion,
-          campaign.rewardKind,
-          campaign.recipientKind,
+  for (let index = 0; index < recipients.length; index += 1) {
+    const recipient = recipients[index];
+    const units = shareUnits[index];
+    if (units <= 0) continue;
+    const shareAmount = units / 1e8;
+    const rewardText = fundingAmountText(shareAmount);
+    const shareSuffix = recipients.length > 1 ? ` · 分成${recipient.percent}%` : "";
+    const note = `${noteBase}${shareSuffix} · 账本#${input.ledgerId} · 账目#${input.recordId}`;
+
+    try {
+      const paid = await withGlobalWalletTransaction(recipient.userId, async (transaction: any) => {
+        const existing = await transaction.execute(
+          `SELECT id FROM ledger_reward_grants
+           WHERE campaign_id = ? AND record_id = ? AND recipient_user_id = ?
+           LIMIT 1 FOR UPDATE`,
+          [campaign.id, input.recordId, recipient.userId],
+        );
+        if (rowsOf(existing).length > 0) return null;
+
+        const inserted = await transaction.execute(
+          `INSERT INTO ledger_reward_grants
+            (campaign_id, ledger_id, record_id, source_user_id, recipient_user_id,
+             reward_usdt, adjusted_reward_usdt, wallet_credit_usdt, offset_usdt,
+             record_amount_usdt, reward_version, status, reward_kind, recipient_kind, note)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, 'active', ?, ?, ?)`,
+          [
+            campaign.id,
+            input.ledgerId,
+            input.recordId,
+            input.sourceUserId,
+            recipient.userId,
+            rewardText,
+            rewardText,
+            fundingAmountText(amount),
+            campaign.rewardVersion,
+            campaign.rewardKind,
+            campaign.recipientKind,
+            note,
+          ],
+        );
+        const grantId = Number(headerOf(inserted)?.insertId || 0);
+        if (!grantId) throw new Error("奖励流水写入失败：数据库未返回记录ID");
+
+        const consumed = await consumeRewardAgainstDebts(transaction, {
+          campaignId: campaign.id,
+          grantId,
+          ledgerId: input.ledgerId,
+          recordId: input.recordId,
+          recipientUserId: recipient.userId,
+          grossAmount: shareAmount,
           note,
-        ],
-      );
-      const grantId = Number(headerOf(inserted)?.insertId || 0);
-      if (!grantId) throw new Error("奖励流水写入失败：数据库未返回记录ID");
+          createdBy: campaign.createdBy,
+        });
 
-      const consumed = await consumeRewardAgainstDebts(transaction, {
-        campaignId: campaign.id,
-        grantId,
-        ledgerId: input.ledgerId,
-        recordId: input.recordId,
-        recipientUserId: recipient.userId,
-        grossAmount: rewardAmount,
-        note,
-        createdBy: campaign.createdBy,
+        if (consumed.netUnits > 0n) {
+          await insertWalletFlow(transaction, input.ledgerId, recipient.userId, consumed.netText, note);
+        }
+        await transaction.execute(
+          `UPDATE ledger_reward_grants
+           SET wallet_credit_usdt = ?, offset_usdt = ?
+           WHERE id = ?`,
+          [consumed.netText, consumed.offsetText, grantId],
+        );
+
+        return {
+          grantId,
+          walletCreditText: consumed.netText,
+          offsetText: consumed.offsetText,
+        };
       });
 
-      if (consumed.netUnits > 0n) {
-        await insertWalletFlow(transaction, input.ledgerId, recipient.userId, consumed.netText, note);
-      }
-      await transaction.execute(
-        `UPDATE ledger_reward_grants
-         SET wallet_credit_usdt = ?, offset_usdt = ?
-         WHERE id = ?`,
-        [consumed.netText, consumed.offsetText, grantId],
-      );
+      if (!paid) continue;
 
-      return {
-        grantId,
-        walletCreditText: consumed.netText,
-        offsetText: consumed.offsetText,
-      };
-    });
-
-    if (!paid) return { reward: null, error: null };
-
-    return {
-      reward: {
+      rewards.push({
         campaignId: campaign.id,
-        campaignName: campaign.name,
+        campaignName: String(campaign.name ?? ""),
         recipientUserId: recipient.userId,
         recipientName: recipient.name,
         rewardUsdt: Number(rewardText),
         rewardPercentage,
+        sharePercent: recipients.length > 1 ? Number(recipient.percent) : 100,
         hasImages,
         walletCreditUsdt: Number(paid.walletCreditText),
         offsetUsdt: Number(paid.offsetText),
         ledgerId: input.ledgerId,
         recordId: input.recordId,
-      },
-      error: null,
-    };
-  } catch (error: any) {
-    if (error?.code === "ER_DUP_ENTRY") {
-      // 并发下另一个请求已经发过同一账目的奖励，按幂等处理。
-      return { reward: null, error: null };
+      });
+    } catch (error: any) {
+      if (error?.code === "ER_DUP_ENTRY") continue; // 并发下已发过，按幂等处理
+      console.error("[账本活动] 奖励发放失败:", {
+        ledgerId: input.ledgerId,
+        recordId: input.recordId,
+        campaignId: campaign.id,
+        recipientUserId: recipient.userId,
+        message: error?.message || error,
+      });
+      failures.push(`${recipient.name || `用户#${recipient.userId}`}：${error?.message || "未知错误"}`);
     }
-    console.error("[账本活动] 奖励发放失败:", {
-      ledgerId: input.ledgerId,
-      recordId: input.recordId,
-      campaignId: campaign.id,
-      message: error?.message || error,
-    });
-    return {
-      reward: null,
-      error: `活动奖励发放失败：${error?.message || "未知错误"}。账目已保存，请联系超级管理员核对。`,
-    };
   }
+
+  return {
+    reward: rewards[0] ?? null,
+    rewards,
+    error: failures.length > 0
+      ? `活动奖励部分发放失败（${failures.join("；")}）。账目已保存，请联系超级管理员核对。`
+      : null,
+  };
 }
 
 /**
@@ -1087,6 +1278,7 @@ export async function updateLedgerRewardCampaign(input: {
   noImagePercentage?: number | null;
   recipientKind?: RecipientKind;
   designatedUserId?: number | null;
+  shares?: CampaignShareInput[] | null;
   triggerType?: TriggerType;
   backfillReward?: boolean;
   createdBy?: number | null;
@@ -1137,14 +1329,16 @@ export async function updateLedgerRewardCampaign(input: {
 
   const recipientKind = input.recipientKind ?? existing.recipientKind;
   let designatedUserId: number | null = null;
+  let campaignShares: CampaignShare[] = [];
   if (recipientKind === "designated") {
-    designatedUserId = Number(input.designatedUserId ?? existing.designatedUserId);
-    if (!Number.isSafeInteger(designatedUserId) || designatedUserId <= 0) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "请选择指定收款人" });
-    }
-    if (!(await isRealLedgerMember(conn, existing.ledgerId, designatedUserId))) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "指定收款人必须是该账本的真实成员" });
-    }
+    const fallbackShares = existing.shares.length > 0 ? existing.shares : null;
+    campaignShares = await normalizeCampaignShares(
+      conn,
+      existing.ledgerId,
+      input.shares ?? fallbackShares,
+      Number(input.designatedUserId ?? existing.designatedUserId) || null,
+    );
+    designatedUserId = campaignShares[0].userId;
   }
 
   const triggerType = input.triggerType ?? existing.triggerType;
@@ -1168,6 +1362,12 @@ export async function updateLedgerRewardCampaign(input: {
       input.campaignId,
     ],
   );
+
+  if (recipientKind === "designated") {
+    await saveCampaignShares(conn, input.campaignId, campaignShares);
+  } else if (existing.shares.length > 0) {
+    await conn.execute(`DELETE FROM ledger_reward_campaign_shares WHERE campaign_id = ?`, [input.campaignId]);
+  }
 
   const campaign = await getLedgerRewardCampaign(input.campaignId);
   if (!campaign) throw new Error("活动更新后读取失败");
