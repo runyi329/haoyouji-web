@@ -1,24 +1,22 @@
 /**
- * ETH 时间认领（52 号账本）：认领首页、我的购买、认领详情、卖出确认、提现、资金记录。
+ * ETH 时间购买（52 号账本）：购买首页、我的资产、购买详情、支付尾款、卖出、提现。
  * 规则依据：《ETH 时间认领：规则书与前端开发规格》v1.0。
  * 所有业务参数来自后端 eth_claim_config，前端不做硬编码。
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "wouter";
-import { ArrowLeft, AlertTriangle, ArrowRight, ChevronRight, Minus, Plus, Receipt, Settings2, Wallet, X } from "lucide-react";
+import { ArrowLeft, AlertTriangle, ArrowRight, CircleCheck, CircleHelp, Hourglass, Lock, Minus, Plus, ReceiptText, Unlock, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
+import { UserAvatar } from "@/components/UserAvatar";
 import {
-  ETH_CLAIM_ENTRY_TYPE_LABEL,
   ETH_CLAIM_STATUS_LABEL,
   ETH_CLAIM_TIER_LABEL,
   resolveEntryBps,
-  type EthClaimStatus,
   type EthClaimTier,
 } from "@shared/eth-claim";
-import EthClaimAdmin from "./EthClaimAdmin";
 import {
   BottomSheet,
   ErrorPanel,
@@ -27,23 +25,20 @@ import {
   ProgressBar,
   RowItem,
   StatusBadge,
-  STATUS_ORDER,
   fmtAmount,
   fmtDateTime,
   fmtDays,
-  fmtLeverage,
   fmtPctRatio,
-  fmtSignedAmount,
   fmtSmart,
   fmtUtcTime,
   isAmountDraft,
   isIntDraft,
   type ClaimDetailData,
   type ClaimView,
-  type EntryRow,
   type ListClaimsData,
   type OverviewData,
 } from "./EthClaimShared";
+import { TimeDailySheet } from "./EthClaimTimeDaily";
 
 const ETH_CLAIM_LEDGER = 52;
 
@@ -84,24 +79,30 @@ function changeText(pct: string | number | null | undefined): string {
 export default function EthClaimPage() {
   const params = useParams<{ id?: string }>();
   const [location, setLocation] = useLocation();
+  // 点任意订单打开“时间元明细”全屏弹出框（带返回）。
+  const [dailyId, setDailyId] = useState<number | null>(null);
   const ledgerId = Number(params.id);
   const base = `/ledger/${ledgerId}/eth-claim`;
   const pathname = location.split("?")[0];
   const rest = pathname.startsWith(base) ? pathname.slice(base.length) : "";
   const segment = rest.split("/").filter(Boolean)[0] ?? "";
   const isDetail = /^\d+$/.test(segment);
-  const isConfig = segment === "config";
-  const isRecords = segment === "records";
+  const subPage = segment === "assets" || segment === "pay" ? segment : null;
+  const fromParam = new URLSearchParams(window.location.search).get("from");
   const goHome = () => setLocation(base);
   const goLedger = () => setLocation(`/ledger/${ledgerId}`);
 
-  const title = isConfig ? "参数设置" : isRecords ? "资金记录" : isDetail ? `购买详情 #${segment}` : "ETH 时间购买";
-  const back = isDetail || isRecords || isConfig ? goHome : goLedger;
+  const title = isDetail ? `购买详情 #${segment}` : subPage === "assets" ? "我的资产" : subPage === "pay" ? "支付尾款" : "";
+  // 详情页返回来源页（支付尾款页 / 我的资产页 / 首页）。
+  const detailBackPath = fromParam === "pay" ? `${base}/pay` : fromParam === "assets" ? `${base}/assets` : base;
+  const back = isDetail ? () => setLocation(detailBackPath) : subPage ? goHome : goLedger;
+  const openFrom = (origin: string) => (id: number, pay?: boolean) =>
+    setLocation(`${base}/${id}?${pay ? "pay=1&" : ""}from=${origin}`);
 
   if (!Number.isFinite(ledgerId) || ledgerId !== ETH_CLAIM_LEDGER) {
     return (
       <div className="eth-claim-theme">
-        <ErrorPanel message="ETH 时间购买仅在 52 号账本开放" onRetry={goLedger} />
+        <ErrorPanel message="ETH 时间元仅在 52 号账本开放" onRetry={goLedger} />
       </div>
     );
   }
@@ -113,49 +114,106 @@ export default function EthClaimPage() {
         style={{ backgroundColor: "var(--ec-bg)", borderBottom: "1px solid var(--ec-border)" }}
       >
         <div className="mx-auto flex h-12 max-w-[480px] items-center justify-between px-3">
-          <button type="button" onClick={back} aria-label="返回" className="p-1" style={{ color: "var(--ec-text)" }}>
+          <button type="button" onClick={back} aria-label="返回" className="shrink-0 p-1" style={{ color: "var(--ec-text)" }}>
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <div className="min-w-0 text-center">
-            <div className="truncate text-[15px] font-semibold">{title}</div>
-            <div className="text-[10px]" style={{ color: "var(--ec-muted)" }}>52 号账本 · 时间费用时间抵扣</div>
+          <div className="min-w-0 flex-1 text-center">
+            {title && <div className="truncate text-[15px] font-semibold">{title}</div>}
           </div>
-          <div className="flex items-center gap-1">
-            {!isRecords && !isConfig && (
-              <button
-                type="button"
-                aria-label="资金记录"
-                onClick={() => setLocation(`${base}/records`)}
-                className="p-1"
-                style={{ color: "var(--ec-gold)" }}
-              >
-                <Receipt className="h-5 w-5" />
-              </button>
-            )}
-          </div>
+          <EthClaimWalletButton returnPath={pathname} />
         </div>
       </header>
 
       <main className="mx-auto max-w-[480px] px-4 pb-[calc(env(safe-area-inset-bottom)+32px)] pt-3">
-        {isConfig ? (
-          <EthClaimAdmin ledgerId={ledgerId} onBack={goHome} />
-        ) : isRecords ? (
-          <ClaimRecords />
-        ) : isDetail ? (
+        {isDetail ? (
           <ClaimDetail
             claimId={Number(segment)}
             autoPay={typeof window !== "undefined" && new URLSearchParams(window.location.search).get("pay") === "1"}
-            onOpenRecords={() => setLocation(`${base}/records?claimId=${segment}`)}
+            backPath={detailBackPath}
           />
+        ) : subPage === "assets" ? (
+          <ClaimAssetsPage onOpenClaim={openFrom("assets")} onShowDaily={setDailyId} />
+        ) : subPage === "pay" ? (
+          <ClaimPayPage onOpenClaim={openFrom("pay")} onShowDaily={setDailyId} />
         ) : (
           <ClaimHome
             onOpenClaim={(id, pay) => setLocation(`${base}/${id}${pay ? "?pay=1" : ""}`)}
-            onOpenConfig={() => setLocation(`${base}/config`)}
-            onOpenRecords={() => setLocation(`${base}/records`)}
+            onOpenPay={() => setLocation(`${base}/pay`)}
+            onOpenAssets={() => setLocation(`${base}/assets`)}
           />
         )}
       </main>
+      <TimeDailySheet claimId={dailyId} onClose={() => setDailyId(null)} />
     </div>
+  );
+}
+
+/**
+ * 右上角：头像 + 钱包 USDT 可用余额（参考 37 号身份头的“头像 + 钱包”格式）。
+ * 购买、支付尾款、追加资金只从钱包扣 USDT，出入都体现在钱包明细里，页面不再单设资金记录。
+ * 管理员与普通用户看到的完全相同。
+ */
+function EthClaimWalletButton({ returnPath }: { returnPath: string }) {
+  const { user } = useAuth();
+  const overviewQ = trpc.ethClaim.overview.useQuery(undefined, {
+    enabled: Boolean(user),
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+  const available = (overviewQ.data as OverviewData | undefined)?.wallet.available;
+
+  // 账本内的身份代入只跟随当前会话；钱包子页面需从 URL 恢复，且请求头优先取 URL 的 viewAs。
+  const viewAsId = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    const fromUrl = new URLSearchParams(window.location.search).get("viewAs");
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem("view-as-user-id"); } catch { /* 禁用存储时只依赖 URL */ }
+    const id = fromUrl && /^\d+$/.test(fromUrl) ? fromUrl : saved && /^\d+$/.test(saved) ? saved : "";
+    return id && user && Number(id) === user.id ? "" : id;
+  }, [user]);
+
+  const href = `/wallet?fromLedger=52&returnTo=${encodeURIComponent(returnPath)}${viewAsId ? `&viewAs=${viewAsId}` : ""}`;
+  const name = user?.name || user?.nickname || user?.username || "";
+  const amount = typeof available === "number" && Number.isFinite(available)
+    ? `${fmtAmount(available)} U`
+    : overviewQ.isLoading ? "…" : "--";
+
+  if (!user) {
+    return (
+      <a
+        href={href}
+        aria-label="打开钱包"
+        className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 active:opacity-80"
+        style={{ border: "1px solid var(--ec-border-strong)", backgroundColor: "var(--ec-surface-2)", color: "var(--ec-gold-strong)" }}
+      >
+        <Wallet className="h-4 w-4" />
+        <span className="text-[13px] font-semibold">钱包</span>
+      </a>
+    );
+  }
+
+  return (
+    <a
+      href={href}
+      aria-label={`打开${name}的钱包`}
+      title="钱包：购买只从钱包扣 USDT"
+      className="flex shrink-0 items-center gap-2 rounded-full py-0.5 pl-0.5 pr-2.5 active:opacity-80"
+      style={{ border: "1px solid var(--ec-border-strong)", backgroundColor: "var(--ec-surface-2)" }}
+    >
+      <UserAvatar
+        size="sm"
+        username={user?.username}
+        nickname={user?.nickname}
+        avatar={user?.avatar}
+        className="shrink-0"
+        style={{ border: "1.5px solid var(--ec-gold)" }}
+      />
+      <div className="grid min-w-0 leading-tight">
+        <span className="max-w-[72px] truncate text-[10px]" style={{ color: "var(--ec-muted)" }}>{name || "钱包"}</span>
+        <span className="ec-num whitespace-nowrap text-[12px] font-bold" style={{ color: "var(--ec-gold-strong)" }}>{amount}</span>
+      </div>
+    </a>
   );
 }
 
@@ -191,21 +249,8 @@ function examplePlan(price: number, entryPct: number, days: number, gain: number
   return { qty, target, entry, daily, days, ct, ut, gap, sellPrice, proceeds, m, settleDays, gain: proceeds - target, safety };
 }
 
-function ClaimIntro({ data, price, onStart, onPay, payCount, payTotal, payLoaded }: {
-  data: OverviewData;
-  price: number;
-  onStart: () => void;
-  onPay: () => void;
-  payCount: number;
-  payTotal: number;
-  payLoaded: boolean;
-}) {
-  const entryBps = entryBpsOf(data.config, "standard", 1);
-  const entryPct = entryBps / 10_000;
-  const safetyEnabled = data.config.safetyLine.enabled;
+function ClaimIntro({ data, price, onHelp }: { data: OverviewData; price: number; onHelp: () => void }) {
   const change = data.price.change24hPct;
-  const plan = price > 0 ? examplePlan(price, entryPct, 30, 500) : null;
-
   return (
     <section className="ec-panel-top px-4 pb-4 pt-3.5">
       <div className="flex items-start justify-between">
@@ -221,7 +266,12 @@ function ClaimIntro({ data, price, onStart, onPay, payCount, payTotal, payLoaded
         </div>
         <div className="ec-num pb-0.5 text-base font-bold" style={{ color: changeColor(change) }}>{changeText(change)}</div>
       </div>
-      <div className="mt-2.5 text-[20px] font-bold leading-tight">时间费用时间抵扣</div>
+      <div className="mt-2.5 flex items-center gap-1.5">
+        <span className="text-[20px] font-bold leading-tight">时间费用时间抵扣</span>
+        <button type="button" aria-label="举例说明" onClick={onHelp} className="p-0.5 active:opacity-70" style={{ color: "var(--ec-gold)" }}>
+          <CircleHelp className="h-[18px] w-[18px]" />
+        </button>
+      </div>
       <p className="mt-1 text-[12px]" style={{ color: "var(--ec-muted)" }}>按购买价锁定 ETH，涨多少赚多少</p>
 
       {data.price.paused && (
@@ -231,101 +281,83 @@ function ClaimIntro({ data, price, onStart, onPay, payCount, payTotal, payLoaded
         </div>
       )}
 
-      {/* 两个入口 */}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={onStart}
-          disabled={!data.price.price || data.price.paused}
-          className="ec-btn-primary h-12 text-base"
-        >
-          新买一批
-        </button>
-        <button
-          type="button"
-          onClick={onPay}
-          disabled={payLoaded && payCount === 0}
-          className="ec-btn-ghost flex h-12 flex-col items-center justify-center leading-tight"
-        >
-          <span className="text-[15px]">支付尾款</span>
-          <span className="ec-num text-[10px] font-normal" style={{ color: "var(--ec-muted)" }}>
-            {!payLoaded ? " " : payCount > 0 ? `${payCount} 笔 · ${fmtAmount(payTotal)} U` : "暂无尾款"}
-          </span>
-        </button>
-      </div>
-
-      {/* 举例 */}
-      <div className="mt-3 rounded-2xl p-3" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-[13px] font-semibold" style={{ color: "var(--ec-gold)" }}>举个例子</div>
-          <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>1 时元 = 1 U × 1 天</div>
-        </div>
-        {!plan ? (
-          <p className="mt-2 text-[12px]" style={{ color: "var(--ec-muted)" }}>行情加载中</p>
-        ) : (
-          <>
-            <ol className="mt-2.5 space-y-2">
-              <ExampleStep n={1} label="入场" text={<>付 <b>{fmtAmount(plan.entry)} U</b>，锁定 {plan.qty} 个 ETH，价格 <b>{fmtAmount(plan.target)} U</b></>} />
-              <ExampleStep n={2} label="尾款" text={<>每天付 <b>{fmtAmount(plan.daily)} U</b>，{plan.days} 天付满</>} />
-              <ExampleStep n={3} label="卖出" text={<>涨到 <b>{fmtAmount(plan.sellPrice)} U</b> 卖出，卖款抵扣时间</>} />
-            </ol>
-
-            <div className="mt-2.5 space-y-0.5 text-[12px] leading-snug">
-              <div className="flex items-center justify-between">
-                <span style={{ color: "var(--ec-muted)" }}>公司时间</span>
-                <span className="ec-num">{fmtAmount(plan.ct)} 时元</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span style={{ color: "var(--ec-muted)" }}>客户时间</span>
-                <span className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>− {fmtAmount(plan.ut)} 时元</span>
-              </div>
-              <div className="flex items-center justify-between font-semibold">
-                <span>还差</span>
-                <span className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>
-                  {fmtAmount(plan.gap)} 时元 <span className="font-normal" style={{ color: "var(--ec-muted)" }}>≈ {fmtDays(plan.settleDays)} 天还清</span>
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--ec-surface-3)" }}>
-              <div style={{ width: `${(plan.days / (plan.days + plan.settleDays)) * 100}%`, backgroundColor: "var(--ec-gold)" }} />
-              <div style={{ width: `${(plan.settleDays / (plan.days + plan.settleDays)) * 100}%`, backgroundColor: "var(--ec-gold-strong)", opacity: 0.55 }} />
-            </div>
-
-            <div className="ec-divider my-2.5 border-t" />
-            <div className="flex items-end justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>时间还清后提现</div>
-                <div className="ec-num mt-0.5 text-[26px] font-bold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
-                  {fmtAmount(plan.proceeds)}
-                  <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
-                </div>
-              </div>
-              <div className="shrink-0 text-right">
-                <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>净赚</div>
-                <div className="ec-num mt-0.5 text-[18px] font-bold leading-none" style={{ color: "var(--ec-up)" }}>+{fmtAmount(plan.gain)} U</div>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* 优点 */}
-      <div className="mt-2.5 grid grid-cols-3 gap-2">
-        {["不收利息", "随时付尾款", "没有截止日"].map((t) => (
-          <div key={t} className="rounded-xl py-2 text-center text-[13px] font-semibold" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)", color: "var(--ec-gold)" }}>
-            {t}
-          </div>
-        ))}
-      </div>
-
-      {/* 风险 */}
-      {plan && safetyEnabled && (
-        <p className="mt-2.5 text-[12px]" style={{ color: "var(--ec-muted)" }}>
-          跌破 <b className="ec-num" style={{ color: "var(--ec-warn)" }}>{fmtAmount(plan.safety)} U</b> 自动结束，<b style={{ color: "var(--ec-danger)" }}>已付不退</b>
-        </p>
-      )}
     </section>
+  );
+}
+
+function ExampleSheet({ plan, entryBps, safetyEnabled, onClose }: {
+  plan: ReturnType<typeof examplePlan> | null;
+  entryBps: number;
+  safetyEnabled: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <BottomSheet open onClose={onClose} title="举个例子">
+      {!plan ? (
+        <p className="py-6 text-center text-[12px]" style={{ color: "var(--ec-muted)" }}>行情加载中</p>
+      ) : (
+        <>
+          <div className="flex items-center justify-end text-[11px]" style={{ color: "var(--ec-muted)" }}>1 时元 = 1 U × 1 天</div>
+          <ol className="mt-1.5 space-y-2">
+            <ExampleStep n={1} label="购买" text={<>首付 <b>{fmtAmount(plan.entry)} U</b>，锁定 {plan.qty} 个 ETH，价格 <b>{fmtAmount(plan.target)} U</b></>} />
+            <ExampleStep n={2} label="尾款" text={<>每天付 <b>{fmtAmount(plan.daily)} U</b>，{plan.days} 天付满</>} />
+            <ExampleStep n={3} label="卖出" text={<>涨到 <b>{fmtAmount(plan.sellPrice)} U</b> 卖出，卖款抵扣时间</>} />
+          </ol>
+
+          <div className="mt-2.5 space-y-0.5 text-[12px] leading-snug">
+            <div className="flex items-center justify-between">
+              <span style={{ color: "var(--ec-muted)" }}>公司时间</span>
+              <span className="ec-num">{fmtAmount(plan.ct)} 时元</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span style={{ color: "var(--ec-muted)" }}>客户时间</span>
+              <span className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>− {fmtAmount(plan.ut)} 时元</span>
+            </div>
+            <div className="flex items-center justify-between font-semibold">
+              <span>还差</span>
+              <span className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>
+                {fmtAmount(plan.gap)} 时元 <span className="font-normal" style={{ color: "var(--ec-muted)" }}>≈ {fmtDays(plan.settleDays)} 天还清</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: "var(--ec-surface-3)" }}>
+            <div style={{ width: `${(plan.days / (plan.days + plan.settleDays)) * 100}%`, backgroundColor: "var(--ec-gold)" }} />
+            <div style={{ width: `${(plan.settleDays / (plan.days + plan.settleDays)) * 100}%`, backgroundColor: "var(--ec-gold-strong)", opacity: 0.55 }} />
+          </div>
+
+          <div className="ec-divider my-2.5 border-t" />
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>时间还清后提现</div>
+              <div className="ec-num mt-0.5 text-[26px] font-bold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
+                {fmtAmount(plan.proceeds)}
+                <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
+              </div>
+            </div>
+            <div className="shrink-0 text-right">
+              <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>净赚</div>
+              <div className="ec-num mt-0.5 text-[18px] font-bold leading-none" style={{ color: "var(--ec-up)" }}>+{fmtAmount(plan.gain)} U</div>
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {["不收利息", "随时付尾款", "没有截止日"].map((t) => (
+              <div key={t} className="rounded-xl py-2 text-center text-[13px] font-semibold" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)", color: "var(--ec-gold)" }}>
+                {t}
+              </div>
+            ))}
+          </div>
+
+          {safetyEnabled && (
+            <p className="mt-2.5 text-[12px]" style={{ color: "var(--ec-muted)" }}>
+              跌破 <b className="ec-num" style={{ color: "var(--ec-warn)" }}>{fmtAmount(plan.safety)} U</b> 自动结束，<b style={{ color: "var(--ec-danger)" }}>已付不退</b>
+              <span className="ml-1">（购买金额 {pctText(entryBps)}）</span>
+            </p>
+          )}
+        </>
+      )}
+    </BottomSheet>
   );
 }
 
@@ -346,12 +378,12 @@ function ExampleStep({ n, label, text }: { n: number; label: string; text: React
   );
 }
 
-// ── 首页：认领 + 我的购买 ──────────────────────────────────────────────────
+// ── 首页：认领 + 我的资产 ──────────────────────────────────────────────────
 
-function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
+function ClaimHome({ onOpenPay, onOpenAssets }: {
   onOpenClaim: (id: number, pay?: boolean) => void;
-  onOpenConfig: () => void;
-  onOpenRecords: () => void;
+  onOpenPay: () => void;
+  onOpenAssets: () => void;
 }) {
   const { user } = useAuth();
   const overviewQ = trpc.ethClaim.overview.useQuery(undefined, {
@@ -360,13 +392,13 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
     retry: 1,
   });
   const [view, setView] = useState<"intro" | "claim">("intro");
-  const [tier, setTier] = useState<EthClaimTier>("standard");
+  // 只有一种购买方式，不再分档位；数量至少 1 个。
+  const tier: EthClaimTier = "standard";
   const [qty, setQty] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<EthClaimStatus | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [payPickOpen, setPayPickOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const utils = trpc.useUtils();
-  const claimsQ = trpc.ethClaim.listClaims.useQuery({ status: statusFilter }, {
+  const claimsQ = trpc.ethClaim.listClaims.useQuery({ status: null }, {
     enabled: Boolean(user),
     refetchInterval: 15_000,
     retry: 1,
@@ -374,7 +406,7 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
   const createMut = trpc.ethClaim.create.useMutation({
     onSuccess: (res) => {
       setConfirmOpen(false);
-      toast.success(`购买成功，入场 ${fmtSmart(res.entryAmount)} U`);
+      toast.success(`购买成功，已付 ${fmtSmart(res.entryAmount)} U`);
       utils.ethClaim.overview.invalidate();
       utils.ethClaim.listClaims.invalidate();
       onOpenClaim(res.claimId);
@@ -385,36 +417,24 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
   const data = overviewQ.data as OverviewData | undefined;
   const list = claimsQ.data as ListClaimsData | undefined;
   const price = Number(data?.price.price ?? 0);
-  const payList = (list?.claims ?? []).filter((c) => c.status === "active" && c.progress < 1 - 1e-9);
-  const payTotal = payList.reduce((sum, c) => sum + Math.max(0, c.p0 * c.qty - c.totalPaid), 0);
+  const holding = (list?.claims ?? []).filter((c) => c.status === "active" || c.status === "full_paid" || c.status === "sold");
+  const holdingQty = holding.reduce((sum, c) => sum + c.qty, 0);
   const tierMax = data ? maxQtyOf(data.config, tier, data.limits) : 100;
   const currentQty = Math.max(1, Math.min(qty, Math.max(1, tierMax)));
   const entryBps = data ? entryBpsOf(data.config, tier, currentQty) : 1000;
   const entryPct = entryBps / 10_000;
-  const leverage = entryBps > 0 ? 10_000 / entryBps : 0;
   const entryAmount = price > 0 ? price * currentQty * entryPct : 0;
-  const safetyPrice = price * (1 - entryPct);
-  const safetyEnabled = data?.config.safetyLine.enabled ?? true;
 
   const blockReason = useMemo(() => {
     if (!data) return null;
     if (data.price.paused) return data.price.pauseReason || "行情异常，暂停购买";
     if (data.config.risk.kycRequired && !data.realNameVerified) return "请先完成实名认证（KYC）";
-    if (tier === "experience" && tierMax < 1) return `体验档每人最多购买 ${data.config.access.experienceMaxPerUser} 个`;
-    if (tier === "standard" && data.config.risk.singleStandardMaxQty > 0
-      && data.limits.standardUsedQty + currentQty > data.config.risk.singleStandardMaxQty) return "已超出单客户标准档上限";
-    if (tier === "standard" && data.config.risk.platformMaxClaims > 0
+    if (data.config.risk.singleStandardMaxQty > 0
+      && data.limits.standardUsedQty + currentQty > data.config.risk.singleStandardMaxQty) return "已超出单人购买上限";
+    if (data.config.risk.platformMaxClaims > 0
       && data.limits.platformUsedQty + currentQty > data.config.risk.platformMaxClaims) return "平台购买总量已达上限";
     return null;
-  }, [data, tier, tierMax, currentQty]);
-
-  const changeTier = (next: EthClaimTier) => {
-    setTier(next);
-    if (data) {
-      const max = maxQtyOf(data.config, next, data.limits);
-      setQty(Math.max(1, Math.min(currentQty, Math.max(1, max))));
-    }
-  };
+  }, [data, currentQty]);
 
   const setQtyDraft = (text: string) => {
     if (!isIntDraft(text)) return;
@@ -443,21 +463,18 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
   return (
     <div className="space-y-4">
       {view === "intro" ? (
-        <ClaimIntro
-          data={data}
-          price={price}
-          onStart={() => setView("claim")}
-          onPay={() => setPayPickOpen(true)}
-          payCount={payList.length}
-          payTotal={payTotal}
-          payLoaded={Boolean(list)}
-        />
+        <ClaimIntro data={data} price={price} onHelp={() => setHelpOpen(true)} />
       ) : (
       <section className="ec-panel-top px-4 pb-4 pt-4">
-        <button type="button" onClick={() => setView("intro")} className="mb-3 flex items-center gap-1 text-[12px]" style={{ color: "var(--ec-gold)" }}>
-          <ArrowLeft className="h-3.5 w-3.5" />
-          返回说明
-        </button>
+        <div className="mb-3 flex items-center justify-between">
+          <button type="button" onClick={() => setView("intro")} className="flex items-center gap-1 text-[12px]" style={{ color: "var(--ec-gold)" }}>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            返回
+          </button>
+          <button type="button" aria-label="举例说明" onClick={() => setHelpOpen(true)} className="p-0.5 active:opacity-70" style={{ color: "var(--ec-gold)" }}>
+            <CircleHelp className="h-[18px] w-[18px]" />
+          </button>
+        </div>
         <div className="flex items-start justify-between">
           <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>ETH 现价</div>
           <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>
@@ -480,29 +497,13 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
 
         <div className="ec-divider my-3.5 border-t" />
 
-        {/* 档位 */}
-        <div className="flex items-center justify-between">
-          <span className="text-[13px]" style={{ color: "var(--ec-muted)" }}>档位</span>
-          <div className="flex rounded-full p-0.5" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
-            {(["standard", "experience"] as EthClaimTier[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => changeTier(t)}
-                className="rounded-full px-3.5 py-1 text-[12px] font-semibold transition-colors"
-                style={tier === t ? { backgroundColor: "var(--ec-gold)", color: "#1A1408" } : { color: "var(--ec-muted)" }}
-              >
-                {ETH_CLAIM_TIER_LABEL[t]}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* 数量 */}
-        <div className="mt-3 flex items-center justify-between">
-          <span className="text-[13px]" style={{ color: "var(--ec-muted)" }}>购买数量</span>
+        <div className="flex items-center justify-between">
+          <div className="min-w-0 shrink-0 leading-tight">
+            <div className="text-[13px]" style={{ color: "var(--ec-muted)" }}>购买数量</div>
+            <div className="ec-num text-[10px]" style={{ color: "var(--ec-muted)" }}>最少 1 个，最多 {Math.max(1, tierMax)} 个</div>
+          </div>
           <div className="flex items-center gap-3">
-            <span className="text-[11px] ec-num" style={{ color: "var(--ec-muted)" }}>1–{Math.max(1, tierMax)}</span>
             <button
               type="button"
               aria-label="减少数量"
@@ -535,26 +536,17 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
 
         <div className="ec-divider my-3.5 border-t" />
 
-        {/* 入场金额 */}
-        <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>入场金额 · {pctText(entryBps)}</div>
+        {/* 购买金额 */}
+        <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--ec-muted)" }}>
+          <span>购买金额</span>
+          <span>首付 {pctText(entryBps)}，剩下的付尾款</span>
+        </div>
         <div className="ec-num mt-0.5 text-[30px] font-bold leading-tight" style={{ color: "var(--ec-gold-strong)" }}>
           {price > 0 ? fmtAmount(entryAmount) : "--"}
           <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
         </div>
-        <div className="mt-1.5 grid grid-cols-2 gap-2 text-[12px]">
-          <div className="ec-num">
-            <span style={{ color: "var(--ec-muted)" }}>杠杆 </span>
-            <span className="font-bold" style={{ color: "var(--ec-text)" }}>{fmtLeverage(leverage)} 倍</span>
-          </div>
-          {safetyEnabled && (
-            <div className="ec-num text-right">
-              <span style={{ color: "var(--ec-muted)" }}>安全线 </span>
-              <span className="font-bold" style={{ color: "var(--ec-warn)" }}>{fmtSmart(safetyPrice)} U</span>
-            </div>
-          )}
-        </div>
 
-        <div className="mt-3 flex items-center justify-between text-[12px]">
+        <div className="mt-2.5 flex items-center justify-between text-[12px]">
           <span className="flex items-center gap-1" style={{ color: "var(--ec-muted)" }}>
             <Wallet className="h-3.5 w-3.5" />
             钱包可用
@@ -576,46 +568,47 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
       </section>
       )}
 
-      {/* 管理员入口 */}
-      {data.isAdmin && (
+      {/* 两个入口：新买一笔 / 支付尾款 */}
+      {view === "intro" && (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={onOpenConfig} className="ec-btn-ghost flex h-10 items-center justify-center gap-1.5 text-[13px]">
-            <Settings2 className="h-4 w-4" />
-            参数设置
+          <button
+            type="button"
+            onClick={() => setView("claim")}
+            disabled={!data.price.price || data.price.paused}
+            className="ec-btn-primary h-12 text-base"
+          >
+            新买一笔
           </button>
-          <button type="button" onClick={onOpenRecords} className="ec-btn-ghost flex h-10 items-center justify-center gap-1.5 text-[13px]">
-            <Receipt className="h-4 w-4" />
-            资金记录
+          <button
+            type="button"
+            onClick={onOpenPay}
+            className="ec-btn-primary h-12 text-base"
+          >
+            支付尾款
           </button>
         </div>
       )}
 
-      {/* 我的购买 */}
+      {/* 我的资产 */}
       <section>
         <div className="mb-2 flex items-center justify-between px-1">
-          <h2 className="text-[15px] font-semibold">我的购买</h2>
-          <span className="ec-num text-[12px]" style={{ color: "var(--ec-muted)" }}>
-            {list ? `${list.claims.length} 个` : ""}
-          </span>
-        </div>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2" style={{ scrollbarWidth: "none" }}>
-          <button
-            type="button"
-            onClick={() => setStatusFilter(null)}
-            className={`ec-chip flex-shrink-0 px-3 py-1 text-[12px] ${statusFilter == null ? "ec-chip-active" : ""}`}
-          >
-            全部
-          </button>
-          {STATUS_ORDER.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setStatusFilter(s)}
-              className={`ec-chip flex-shrink-0 px-3 py-1 text-[12px] ${statusFilter === s ? "ec-chip-active" : ""}`}
-            >
-              {ETH_CLAIM_STATUS_LABEL[s]}
-            </button>
-          ))}
+          <h2 className="text-[15px] font-semibold">我的资产</h2>
+          <div className="flex items-center gap-2.5">
+            <span className="ec-num text-[12px]" style={{ color: "var(--ec-muted)" }}>
+              {list ? (holdingQty > 0 ? `共 ${holding.length} 笔` : "暂无持有") : ""}
+            </span>
+            {list && list.claims.length > 0 && (
+              <button
+                type="button"
+                onClick={onOpenAssets}
+                className="flex items-center gap-0.5 text-[12px] active:opacity-70"
+                style={{ color: "var(--ec-gold)" }}
+              >
+                <ReceiptText className="h-3.5 w-3.5" />
+                明细
+              </button>
+            )}
+          </div>
         </div>
         {claimsQ.isLoading ? (
           <LoadingPanel text="加载购买" />
@@ -623,148 +616,407 @@ function ClaimHome({ onOpenClaim, onOpenConfig, onOpenRecords }: {
           <ErrorPanel message={claimsQ.error.message} onRetry={() => claimsQ.refetch()} />
         ) : !list || list.claims.length === 0 ? (
           <div className="ec-panel px-4 py-8 text-center text-[13px]" style={{ color: "var(--ec-muted)" }}>
-            {statusFilter ? "没有该状态的购买" : "还没有购买"}
+            还没有购买
           </div>
         ) : (
-          <div className="space-y-2">
-            {list.claims.map((c) => (
-              <ClaimCard key={c.id} claim={c} onClick={() => onOpenClaim(c.id)} />
-            ))}
-          </div>
+          <ClaimSummaryCard
+            claims={holding.length > 0 ? holding : list.claims}
+            price={price}
+            onClick={onOpenAssets}
+          />
         )}
       </section>
 
-      {/* 认领确认弹窗：风险提示必须在确认前完整展示 */}
+      {/* 购买确认：现价、数量、购买时间、付款比例与首付金额 */}
       {confirmOpen && (
         <ClaimConfirmDialog
           qty={currentQty}
-          tier={tier}
           price={price}
           entryAmount={entryAmount}
           entryBps={entryBps}
-          safetyEnabled={safetyEnabled}
-          walletAvailable={data.wallet.available}
           pending={createMut.isPending}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={() => createMut.mutate({ qty: currentQty, tier })}
         />
       )}
 
-      {payPickOpen && (
-        <PayPickSheet
-          claims={payList}
-          loading={claimsQ.isLoading}
-          onClose={() => setPayPickOpen(false)}
-          onPick={(id) => { setPayPickOpen(false); onOpenClaim(id, true); }}
+      {helpOpen && (
+        <ExampleSheet
+          plan={price > 0 ? examplePlan(price, entryBpsOf(data.config, "standard", 1) / 10_000, 30, 500) : null}
+          entryBps={entryBpsOf(data.config, "standard", 1)}
+          safetyEnabled={data.config.safetyLine.enabled}
+          onClose={() => setHelpOpen(false)}
         />
       )}
+
     </div>
   );
 }
 
-function ClaimCard({ claim, onClick }: { claim: ClaimView; onClick: () => void }) {
+/** 多笔购买合并为一张汇总卡：钱包式资产行（数量、价值）+ 下方已付款与剩余尾款。 */
+function ClaimSummaryCard({ claims, price, onClick }: { claims: ClaimView[]; price: number; onClick: () => void }) {
+  const qty = claims.reduce((sum, c) => sum + c.qty, 0);
+  const avg = qty > 0 ? claims.reduce((sum, c) => sum + c.p0 * c.qty, 0) / qty : 0;
+  const paid = claims.reduce((sum, c) => sum + c.totalPaid, 0);
+  const due = claims.reduce((sum, c) => sum + Math.max(0, c.p0 * c.qty - c.totalPaid), 0);
+  const value = price > 0 ? price * qty : null;
+  const total = claims.reduce((sum, c) => sum + c.p0 * c.qty, 0);
+  const progress = total > 0 ? Math.min(1, paid / total) : 0;
   return (
     <button type="button" onClick={onClick} className="ec-panel block w-full p-4 text-left active:opacity-90">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="ec-num text-[15px] font-bold">ETH × {claim.qty}</span>
-          <span className="rounded px-1.5 py-0.5 text-[10px]" style={{ color: "var(--ec-gold)", backgroundColor: "var(--ec-gold-soft)" }}>
-            {ETH_CLAIM_TIER_LABEL[claim.tier]}
-          </span>
-          {claim.displayName && <span className="truncate text-[11px]" style={{ color: "var(--ec-muted)" }}>{claim.displayName}</span>}
+      <div className="flex items-center gap-3">
+        <EthIcon size={36} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold">ETH</span>
+            <span className="ec-num text-right text-xl font-bold leading-6">{value !== null ? `${fmtAmount(value)} U` : "--"}</span>
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] leading-4" style={{ color: "var(--ec-muted)" }}>
+            <span className="ec-num text-[13px]">{qty.toFixed(4)}</span>
+            <span className="ec-num shrink-0 text-right">均价 {fmtAmount(avg)} U</span>
+          </div>
         </div>
-        <StatusBadge status={claim.status} label={claim.statusLabel} />
       </div>
-      <div className="mt-2.5 grid grid-cols-2 gap-2">
-        <RowItem label="购买价" value={`${fmtAmount(claim.p0)} U`} />
-        <RowItem label="当前权益" value={`${fmtAmount(claim.equity)} U`} tone="var(--ec-gold-strong)" />
+      <div className="ec-divider my-3 border-t" />
+      <div className="grid grid-cols-2 gap-2">
+        <RowItem label="已付款" value={`${fmtAmount(paid)} U`} tone="var(--ec-gold-strong)" />
+        <div className="min-w-0 text-right">
+          <RowItem label="剩余尾款" value={`${fmtAmount(due)} U`} />
+        </div>
       </div>
-      <div className="mt-3 flex items-center gap-2">
-        <ProgressBar value={claim.progress} />
-        <span className="ec-num w-12 text-right text-[12px] font-semibold" style={{ color: "var(--ec-gold)" }}>
-          {fmtPctRatio(claim.progress, 1)}
-        </span>
+      <div className="mt-3">
+        <div className="mb-1 flex items-center justify-between text-[11px]" style={{ color: "var(--ec-muted)" }}>
+          <span>已付款比例</span>
+          <span className="ec-num font-semibold" style={{ color: "var(--ec-gold-strong)" }}>{fmtPctRatio(progress, 2)}</span>
+        </div>
+        <ProgressBar value={progress} />
       </div>
     </button>
   );
 }
 
-function PayPickSheet({ claims, loading, onClose, onPick }: {
-  claims: ClaimView[];
-  loading: boolean;
-  onClose: () => void;
-  onPick: (id: number) => void;
-}) {
+/** 以太坊圆形图标（本地资源，加载快）。 */
+function EthIcon({ size = 28 }: { size?: number }) {
   return (
-    <BottomSheet open onClose={onClose} title="支付尾款">
-      {loading ? (
+    <img
+      src="/eth-circle-icon.webp"
+      alt=""
+      aria-hidden="true"
+      width={size}
+      height={size}
+      className="shrink-0 rounded-full"
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
+/** 共用：首页、我的资产、支付尾款页的订单列表查询。 */
+function useClaimsList() {
+  const { user } = useAuth();
+  return trpc.ethClaim.listClaims.useQuery({ status: null }, {
+    enabled: Boolean(user),
+    refetchInterval: 15_000,
+    retry: 1,
+  });
+}
+
+function useOverview() {
+  const { user } = useAuth();
+  return trpc.ethClaim.overview.useQuery(undefined, {
+    enabled: Boolean(user),
+    refetchInterval: 15_000,
+    retry: 1,
+  });
+}
+
+/**
+ * 时间是否已还清：settled，或公司时间已还完；
+ * 公司时间为 0 且已付满（付满当天不计公司时间）也视为不欠公司时间。
+ */
+function isTimeCleared(c: ClaimView): boolean {
+  return c.status === "settled"
+    || (c.companyTime > 0 ? c.gap <= 1e-9 : c.fullPaidAt != null);
+}
+
+/**
+ * 时间归还状态：文字靠右（与“已付清全款”上下对齐），文字前面一根进度条。
+ * 未还清显示沙漏“时间归还中”，还清后显示解锁“时间已还清”。
+ */
+function TimeRepayBar({ claim: c }: { claim: ClaimView }) {
+  const cleared = isTimeCleared(c);
+  const ratio = c.companyTime > 0 ? Math.max(0, Math.min(1, c.clientTime / c.companyTime)) : 0;
+  const pct = cleared ? 1 : ratio;
+  const color = cleared ? "var(--ec-success)" : "var(--ec-gold)";
+  // 没还清显示锁，已还清显示绿色打钩。
+  const Icon = cleared ? CircleCheck : Lock;
+  return (
+    <div className="flex w-full items-center gap-2">
+      <div className="ec-progress-track h-1.5 min-w-0 flex-1">
+        <div className="h-1.5 rounded-full" style={{ width: `${pct * 100}%`, backgroundColor: color }} />
+      </div>
+      <span className="flex shrink-0 items-center gap-1 text-[12px] font-semibold" style={{ color }}>
+        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        {cleared ? "时间已还清" : "时间归还中"}
+      </span>
+    </div>
+  );
+}
+
+/** 独立页面：支付尾款。只做逐笔支付：点某一笔直接在本页打开支付表单，付完留在本页继续付下一笔。 */
+function ClaimPayPage({ onShowDaily }: { onOpenClaim: (id: number, pay?: boolean) => void; onShowDaily: (id: number) => void }) {
+  const { user } = useAuth();
+  const overviewQ = useOverview();
+  const claimsQ = useClaimsList();
+  const utils = trpc.useUtils();
+  const [active, setActive] = useState<ClaimView | null>(null);
+  // 本次进入页面后付清的订单，留在列表里显示“已付清尾款”。
+  const [doneIds, setDoneIds] = useState<number[]>([]);
+  const payMut = trpc.ethClaim.pay.useMutation({
+    onSuccess: (_res, vars) => {
+      toast.success("尾款支付成功，已从钱包余额扣除");
+      setActive(null);
+      setDoneIds((prev) => [vars.claimId, ...prev.filter((x) => x !== vars.claimId)]);
+      utils.ethClaim.listClaims.invalidate();
+      utils.ethClaim.overview.invalidate();
+      utils.ethClaim.entries.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  if (!user) return <LoginRequired />;
+  const data = overviewQ.data as OverviewData | undefined;
+  const list = claimsQ.data as ListClaimsData | undefined;
+  const all = list?.claims ?? [];
+  const claims = all.filter((c) => c.status === "active" && c.progress < 1 - 1e-9);
+  const doneIdSet = new Set(doneIds);
+  const doneList = all
+    .filter((c) => doneIdSet.has(c.id)
+      || c.status === "full_paid"
+      || c.status === "settled"
+      || (c.status === "active" && c.progress >= 1 - 1e-9 && c.fullPaidAt != null))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 10)
+    // “时间归还中”的排在上面，“时间已还清”的自动往下排（稳定排序，同组保持时间倒序）。
+    .sort((a, b) => Number(isTimeCleared(a)) - Number(isTimeCleared(b)));
+  const totalDue = claims.reduce((sum, c) => sum + Math.max(0, c.p0 * c.qty - c.totalPaid), 0);
+  const canPay = Boolean(data) && !overviewQ.isLoading;
+  return (
+    <div className="space-y-4">
+      {!claimsQ.isLoading && !claimsQ.error && (
+        <section className="ec-panel px-4 py-3.5">
+          <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>待付尾款 · {claims.length} 笔</div>
+          <div className="ec-num mt-1 text-[28px] font-bold leading-tight" style={{ color: "var(--ec-gold-strong)" }}>
+            {fmtAmount(totalDue)}
+            <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
+          </div>
+        </section>
+      )}
+      {claimsQ.isLoading ? (
         <LoadingPanel text="加载尾款" />
-      ) : claims.length === 0 ? (
-        <p className="py-8 text-center text-[13px]" style={{ color: "var(--ec-muted)" }}>暂无待付尾款</p>
-      ) : (
-        <div className="space-y-2">
+      ) : claimsQ.error ? (
+        <ErrorPanel message={claimsQ.error.message} onRetry={() => claimsQ.refetch()} />
+      ) : claims.length === 0 ? null : (
+        <div className="space-y-3">
           {claims.map((c) => {
             const due = Math.max(0, c.p0 * c.qty - c.totalPaid);
+            const open = active?.id === c.id;
             return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onPick(c.id)}
-                className="ec-panel flex w-full items-center gap-3 p-3.5 text-left active:opacity-90"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="ec-num text-[15px] font-bold">ETH × {c.qty}</span>
-                    <span className="ec-num text-[11px]" style={{ color: "var(--ec-muted)" }}>已付 {fmtPctRatio(c.progress, 1)}</span>
-                  </div>
-                  <div className="mt-2 flex items-center gap-2">
-                    <ProgressBar value={c.progress} />
-                    <span className="shrink-0 text-[11px]" style={{ color: "var(--ec-muted)" }}>尾款</span>
-                    <span className="ec-num shrink-0 text-[15px] font-bold" style={{ color: "var(--ec-gold-strong)" }}>{fmtAmount(due)} U</span>
+              <div key={c.id} className="ec-panel overflow-hidden">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onShowDaily(c.id)}
+                  className="flex cursor-pointer items-center gap-3 p-3.5 active:opacity-90"
+                >
+                  <EthIcon size={36} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="ec-num shrink-0 text-[15px] font-bold">ETH × {c.qty}</span>
+                      <span className="ec-num min-w-0 flex-1 truncate text-[11px]" style={{ color: "var(--ec-muted)" }}>{c.orderNo}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setActive(open ? null : c); }}
+                        className="ec-chip ec-chip-active shrink-0 px-3 py-1 text-[12px] font-semibold active:opacity-80"
+                      >
+                        还款
+                      </button>
+                    </div>
+                    {/* 全款未付清的订单不显示时间归还（款结清后才开始还时间）。 */}
+                    {/* 已付金额与剩余尾款同一行：标签和金额各自靠在一起，两端对齐。 */}
+                    <div className="mt-2.5 flex items-baseline justify-between gap-3 text-[13px]">
+                      <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                        <span style={{ color: "var(--ec-muted)" }}>已付</span>
+                        <span className="ec-num font-semibold" style={{ color: "var(--ec-gold-strong)" }}>{fmtAmount(c.totalPaid)} U</span>
+                      </span>
+                      <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                        <span style={{ color: "var(--ec-muted)" }}>剩余尾款</span>
+                        <span className="ec-num font-semibold">{fmtAmount(due)} U</span>
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ec-muted)" }} />
-              </button>
+                {open && canPay && (
+                  <div className="px-4 pb-4">
+                    <div className="ec-divider mb-4 border-t" />
+                    <PaySheet
+                      inline
+                      claim={c}
+                      minPay={data!.config.product.minPay}
+                      maxPay={data!.config.product.maxPay}
+                      walletAvailable={overviewQ.data?.wallet.available ?? null}
+                      pending={payMut.isPending && active?.id === c.id}
+                      onClose={() => setActive(null)}
+                      onSubmit={(amount) => payMut.mutate({ claimId: c.id, amount })}
+                    />
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
       )}
-    </BottomSheet>
+
+      {/* 已付清尾款：保留显示，绿色标记 */}
+      {doneList.length > 0 && (
+        <div className="space-y-2">
+          {doneList.map((c) => (
+            <div
+              key={c.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => onShowDaily(c.id)}
+              className="ec-panel flex cursor-pointer items-center gap-3 p-3.5 active:opacity-90"
+              style={{ borderColor: "var(--ec-success-line)", backgroundColor: "var(--ec-success-soft)" }}
+            >
+              <EthIcon size={36} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="ec-num shrink-0 text-[15px] font-bold">ETH × {c.qty}</span>
+                  <span className="ec-num min-w-0 flex-1 truncate text-[11px]" style={{ color: "var(--ec-muted)" }}>{c.orderNo}</span>
+                  <span className="flex items-center gap-1 text-[12px] font-semibold" style={{ color: "var(--ec-success)" }}>
+                    <CircleCheck className="h-4 w-4" />
+                    已付清全款
+                  </span>
+                </div>
+                <div className="mt-2">
+                  <TimeRepayBar claim={c} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
-function ClaimConfirmDialog({ qty, tier, price, entryAmount, entryBps, safetyEnabled, walletAvailable, pending, onCancel, onConfirm }: {
+/** 独立页面：我的资产。顶部汇总卡，下方逐笔购买明细，点某笔进入详情。 */
+function ClaimAssetsPage({ onOpenClaim: _onOpenClaim, onShowDaily }: { onOpenClaim: (id: number, pay?: boolean) => void; onShowDaily: (id: number) => void }) {
+  const { user } = useAuth();
+  const overviewQ = useOverview();
+  const claimsQ = useClaimsList();
+  if (!user) return <LoginRequired />;
+  if (overviewQ.isLoading || claimsQ.isLoading) return <LoadingPanel text="加载资产" />;
+  if (overviewQ.error) return <ErrorPanel message={overviewQ.error.message} onRetry={() => overviewQ.refetch()} />;
+  if (claimsQ.error) return <ErrorPanel message={claimsQ.error.message} onRetry={() => claimsQ.refetch()} />;
+  const price = Number((overviewQ.data as OverviewData | undefined)?.price.price ?? 0);
+  const all = ((claimsQ.data as ListClaimsData | undefined)?.claims ?? []);
+  if (all.length === 0) {
+    return <div className="ec-panel px-4 py-10 text-center text-[13px]" style={{ color: "var(--ec-muted)" }}>还没有购买</div>;
+  }
+  const holding = all.filter((c) => c.status === "active" || c.status === "full_paid" || c.status === "sold");
+  const ordered = [...all].sort((a, b) => b.createdAt - a.createdAt);
+  return (
+    <div className="space-y-4">
+      <ClaimSummaryCard claims={holding.length > 0 ? holding : all} price={price} onClick={() => {}} />
+      <section>
+        <h2 className="mb-2 px-1 text-[15px] font-semibold">购买明细</h2>
+        <div className="space-y-2">
+          {ordered.map((c) => (
+            <ClaimListRow key={c.id} claim={c} onClick={() => onShowDaily(c.id)} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** 单笔购买明细行：购买时间、购买价格、已付款、剩余尾款。 */
+function ClaimListRow({ claim: c, onClick }: { claim: ClaimView; onClick: () => void }) {
+  const due = Math.max(0, c.p0 * c.qty - c.totalPaid);
+  const closedText = c.status === "sold" ? "已卖出" : c.status === "terminated" ? "已终止" : null;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="ec-panel block w-full p-3.5 text-left active:opacity-90"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2">
+          <EthIcon />
+          <span className="ec-num text-[15px] font-bold">ETH × {c.qty}</span>
+          <span className="ec-num truncate text-[10px]" style={{ color: "var(--ec-muted)" }}>{c.orderNo}</span>
+        </span>
+        <span className="ec-num text-[11px]" style={{ color: "var(--ec-muted)" }}>{fmtDateTime(c.createdAt)}</span>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        <RowItem label="购买价格" value={`${fmtAmount(c.p0)} U`} />
+        <RowItem label="已付款" value={`${fmtAmount(c.totalPaid)} U`} tone="var(--ec-gold-strong)" />
+        {closedText ? (
+          <div className="min-w-0 text-right">
+            <RowItem label="状态" value={closedText} />
+          </div>
+        ) : (
+          <div className="min-w-0 text-right">
+            <RowItem label="剩余尾款" value={`${fmtAmount(due)} U`} />
+          </div>
+        )}
+      </div>
+    </button>
+  );
+}
+
+function ClaimConfirmDialog({ qty, price, entryAmount, entryBps, pending, onCancel, onConfirm }: {
   qty: number;
-  tier: EthClaimTier;
   price: number;
   entryAmount: number;
   entryBps: number;
-  safetyEnabled: boolean;
-  walletAvailable: number;
   pending: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const leverage = entryBps > 0 ? 10_000 / entryBps : 0;
-  const safetyPrice = price * (1 - entryBps / 10_000);
-  const remain = walletAvailable - entryAmount;
+  // 确认框打开时刻即本次购买的记录时间。
+  const [at] = useState(() => Date.now());
+  const d = new Date(at);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const timeText = `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const rows: Array<[string, string]> = [
+    ["以太坊现价", `${fmtAmount(price)} U`],
+    ["购买数量", `${qty} 个`],
+    ["购买时间", timeText],
+    ["付款比例", pctText(entryBps)],
+  ];
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center px-4" style={{ backgroundColor: "var(--ec-overlay)" }}>
       <div className="w-full max-w-[420px] rounded-3xl p-5" style={{ backgroundColor: "var(--ec-surface)", border: "1px solid var(--ec-border-strong)" }}>
-        <div className="flex items-center gap-2">
-          <AlertTriangle className="h-5 w-5" style={{ color: "var(--ec-warn)" }} />
-          <h3 className="text-base font-bold">购买确认</h3>
+        <h3 className="text-center text-base font-bold">购买确认</h3>
+        <div className="mt-4 rounded-2xl px-4" style={{ backgroundColor: "var(--ec-surface-2)" }}>
+          {rows.map(([label, value], i) => (
+            <div
+              key={label}
+              className="flex items-center justify-between py-3 text-[14px]"
+              style={i > 0 ? { borderTop: "1px solid var(--ec-border)" } : undefined}
+            >
+              <span style={{ color: "var(--ec-muted)" }}>{label}</span>
+              <span className="ec-num font-semibold">{value}</span>
+            </div>
+          ))}
         </div>
-        <div className="mt-3 flex items-center justify-between text-[12px]">
-          <span style={{ color: "var(--ec-muted)" }}>{ETH_CLAIM_TIER_LABEL[tier]}</span>
-          <span className="ec-num" style={{ color: "var(--ec-muted)" }}>入场后余额 {fmtAmount(remain)} U</span>
-        </div>
-        <div className="mt-3 space-y-3 rounded-2xl p-4 text-[14px] leading-relaxed" style={{ backgroundColor: "var(--ec-surface-2)" }}>
-          <p>入场 <b className="ec-num" style={{ color: "var(--ec-gold-strong)" }}>{fmtSmart(entryAmount)} U</b>，购买 <b className="ec-num">{qty} 个 ETH</b>，价格 <b className="ec-num">{fmtSmart(price)} U</b>。</p>
-          <p><b className="ec-num" style={{ color: "var(--ec-up)" }}>{fmtLeverage(leverage)} 倍杠杆</b>，涨了归你。</p>
-          {safetyEnabled && (
-            <p>跌破 <b className="ec-num" style={{ color: "var(--ec-warn)" }}>{fmtSmart(safetyPrice)} U</b> 自动结束，<b style={{ color: "var(--ec-danger)" }}>已付不退</b>。</p>
-          )}
+        <div className="mt-4 flex items-end justify-between px-1">
+          <span className="text-[13px]" style={{ color: "var(--ec-muted)" }}>首付</span>
+          <span className="ec-num text-[26px] font-bold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
+            {fmtSmart(entryAmount)}
+            <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
+          </span>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <button type="button" onClick={onCancel} disabled={pending} className="ec-btn-ghost h-11 text-[14px]">取消</button>
@@ -779,8 +1031,9 @@ function ClaimConfirmDialog({ qty, tier, price, entryAmount, entryBps, safetyEna
 
 // ── 详情 ──────────────────────────────────────────────────────────────────
 
-function ClaimDetail({ claimId, autoPay, onOpenRecords }: { claimId: number; autoPay: boolean; onOpenRecords: () => void }) {
+function ClaimDetail({ claimId, autoPay, backPath }: { claimId: number; autoPay: boolean; backPath: string }) {
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const detailQ = trpc.ethClaim.getClaim.useQuery({ claimId }, {
     enabled: Boolean(user) && Number.isFinite(claimId) && claimId > 0,
     refetchInterval: 15_000,
@@ -788,10 +1041,11 @@ function ClaimDetail({ claimId, autoPay, onOpenRecords }: { claimId: number; aut
   });
   const overviewQ = trpc.ethClaim.overview.useQuery(undefined, { enabled: Boolean(user), staleTime: 15_000 });
   const [payOpen, setPayOpen] = useState(autoPay);
-  // 从“支付尾款”列表进入时自动打开支付面板；打开后去掉 URL 参数，刷新不再弹出。
+  // 从“支付尾款”列表进入时自动打开支付面板；打开后去掉 pay 参数（保留 from），刷新不再弹出。
   useEffect(() => {
     if (!autoPay) return;
-    window.history.replaceState(window.history.state, "", window.location.pathname);
+    const from = new URLSearchParams(window.location.search).get("from");
+    window.history.replaceState(window.history.state, "", window.location.pathname + (from ? `?from=${from}` : ""));
   }, [autoPay]);
   const [sellOpen, setSellOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
@@ -804,7 +1058,13 @@ function ClaimDetail({ claimId, autoPay, onOpenRecords }: { claimId: number; aut
     utils.ethClaim.entries.invalidate();
   };
   const payMut = trpc.ethClaim.pay.useMutation({
-    onSuccess: () => { toast.success("追加成功，已从钱包余额扣除"); setPayOpen(false); refresh(); },
+    onSuccess: () => {
+      toast.success("追加成功，已从钱包余额扣除");
+      setPayOpen(false);
+      refresh();
+      // 从支付尾款页进入的，支付完成后回到支付尾款页。
+      if (/\/pay$/.test(backPath)) setLocation(backPath);
+    },
     onError: (e) => toast.error(e.message),
   });
   const sellMut = trpc.ethClaim.sell.useMutation({
@@ -851,7 +1111,7 @@ function ClaimDetail({ claimId, autoPay, onOpenRecords }: { claimId: number; aut
       <section className="ec-panel-top px-4 pb-4 pt-4">
         <div className="flex items-center justify-between">
           <span className="text-[12px]" style={{ color: "var(--ec-muted)" }}>
-            {ETH_CLAIM_TIER_LABEL[c.tier]} · ETH × {c.qty}
+            {c.tier === "experience" ? `${ETH_CLAIM_TIER_LABEL.experience} · ` : ""}ETH × {c.qty}
           </span>
           <StatusBadge status={c.status} label={c.statusLabel} size="lg" />
         </div>
@@ -1011,21 +1271,6 @@ function ClaimDetail({ claimId, autoPay, onOpenRecords }: { claimId: number; aut
         </div>
       </section>
 
-      {/* 本认领资金记录 */}
-      <section>
-        <div className="mb-2 flex items-center justify-between px-1">
-          <h2 className="text-[15px] font-semibold">购买资金记录</h2>
-          <button type="button" onClick={onOpenRecords} className="text-[12px]" style={{ color: "var(--ec-gold)" }}>全部记录</button>
-        </div>
-        <div className="ec-panel divide-y" style={{ borderColor: "var(--ec-border)" }}>
-          {data.entries.length === 0 ? (
-            <div className="px-4 py-5 text-center text-[12px]" style={{ color: "var(--ec-muted)" }}>暂无记录</div>
-          ) : data.entries.map((e) => (
-            <EntryLine key={e.id} entry={e as EntryRow} showClaim={false} />
-          ))}
-        </div>
-      </section>
-
       {payOpen && (
         <PaySheet
           claim={c}
@@ -1063,7 +1308,7 @@ function ClaimDetail({ claimId, autoPay, onOpenRecords }: { claimId: number; aut
 
 // ── 追加资金 ──────────────────────────────────────────────────────────────
 
-function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, onSubmit }: {
+function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, onSubmit, inline }: {
   claim: ClaimView;
   minPay: string;
   maxPay: string | null;
@@ -1071,6 +1316,7 @@ function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, on
   pending: boolean;
   onClose: () => void;
   onSubmit: (amount: string) => void;
+  inline?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const target = claim.p0 * claim.qty;
@@ -1095,12 +1341,16 @@ function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, on
   if (draft && (!Number.isFinite(amount) || amount <= 0)) error = "请输入正确金额";
   else if (draft && Number.isFinite(min) && amount < min) error = `单笔最低 ${fmtSmart(min)} U`;
   else if (draft && max != null && amount > max) error = `单笔不超过 ${fmtSmart(max)} U`;
+  else if (draft && !fullPaid && amount > remaining + 1e-9) error = `超过剩余尾款，最多 ${fmtAmount(remaining)} U`;
   else if (draft && walletAvailable != null && amount > walletAvailable + 1e-9) error = "钱包余额不足";
 
   const quick: { label: string; value: string }[] = [];
   if (remaining > 0) quick.push({ label: "付清尾款", value: String(Number(remaining.toFixed(8))) });
   if (Number.isFinite(min) && min > 0) quick.push({ label: "最低金额", value: String(Number(min.toFixed(8))) });
-  if (walletAvailable != null && walletAvailable > 0) quick.push({ label: "全部余额", value: String(Number(walletAvailable.toFixed(8))) });
+  // 未付清时，全部余额只有在不超过剩余尾款时才提供，避免超付。
+  if (walletAvailable != null && walletAvailable > 0 && (fullPaid || walletAvailable <= remaining + 1e-9)) {
+    quick.push({ label: "全部余额", value: String(Number(walletAvailable.toFixed(8))) });
+  }
 
   const submit = () => {
     if (remaining > 0 && Math.abs(amount - remaining) <= 1e-6) return onSubmit(remaining.toFixed(8));
@@ -1111,34 +1361,31 @@ function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, on
   const beforePct = progressBefore * 100;
   const gainPct = Math.max(0, Math.min(1 - progressBefore, gain)) * 100;
 
-  return (
-    <BottomSheet
-      open
-      onClose={onClose}
-      title={fullPaid ? "追加资金" : "支付尾款"}
-      footer={
-        <>
-          <div className="mb-2.5 flex items-center justify-between text-[12px]">
-            <span className="flex items-center gap-1" style={{ color: "var(--ec-muted)" }}>
-              <Wallet className="h-3.5 w-3.5" />
-              钱包可用
-            </span>
-            <span className="ec-num font-semibold" style={{ color: "var(--ec-text)" }}>{walletAvailable == null ? "--" : `${fmtAmount(walletAvailable)} U`}</span>
-          </div>
-          {error && <p className="mb-2 text-center text-[12px]" style={{ color: "var(--ec-danger)" }}>{error}</p>}
-          <button
-            type="button"
-            disabled={pending || !hasAmount || Boolean(error)}
-            onClick={submit}
-            className="ec-btn-primary h-12 w-full text-base"
-          >
-            {pending ? `${payWord}中` : hasAmount ? `确认${payWord} ${fmtAmount(amount)} U` : `确认${payWord}`}
-          </button>
-        </>
-      }
-    >
+  const footerContent = (
+    <>
+      <div className="mb-2.5 flex items-center justify-between text-[12px]">
+        <span className="flex items-center gap-1" style={{ color: "var(--ec-muted)" }}>
+          <Wallet className="h-3.5 w-3.5" />
+          钱包可用
+        </span>
+        <span className="ec-num font-semibold" style={{ color: "var(--ec-text)" }}>{walletAvailable == null ? "--" : `${fmtAmount(walletAvailable)} U`}</span>
+      </div>
+      {error && <p className="mb-2 text-center text-[12px]" style={{ color: "var(--ec-danger)" }}>{error}</p>}
+      <button
+        type="button"
+        disabled={pending || !hasAmount || Boolean(error)}
+        onClick={submit}
+        className="ec-btn-primary h-12 w-full text-base"
+      >
+        {pending ? `${payWord}中` : hasAmount ? `确认${payWord} ${fmtAmount(amount)} U` : `确认${payWord}`}
+      </button>
+    </>
+  );
+
+  const body = (
+    <>
       {/* 当前状态与追加后结果 */}
-      <div className="ec-panel-top p-4">
+      <div className={inline ? "" : "ec-panel-top p-4"}>
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[12px]" style={{ color: "var(--ec-muted)" }}>{fullPaid ? "剩余时间费" : "已付进度"}</div>
@@ -1212,6 +1459,37 @@ function PaySheet({ claim, minPay, maxPay, walletAvailable, pending, onClose, on
           badge={hasAmount ? `+${fmtAmount(amount)}` : undefined}
         />
       </div>
+    </>
+  );
+
+  // 内嵌模式：直接展开在支付尾款页的卡片下方，不弹窗、不跳页。
+  if (inline) {
+    return (
+      <div>
+        {body}
+        <div className="mt-4">
+          {footerContent}
+          <button
+            type="button"
+            onClick={onClose}
+            className="mt-2 h-11 w-full rounded-xl text-[14px]"
+            style={{ border: "1px solid var(--ec-border-strong)", color: "var(--ec-muted)" }}
+          >
+            取消
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <BottomSheet
+      open
+      onClose={onClose}
+      title={fullPaid ? "追加资金" : "支付尾款"}
+      footer={footerContent}
+    >
+      {body}
     </BottomSheet>
   );
 }
@@ -1354,55 +1632,4 @@ function WithdrawSheet({ claim, withdrawMin, pending, onClose, onSubmit }: {
   );
 }
 
-// ── 资金记录 ──────────────────────────────────────────────────────────────
-
-function ClaimRecords() {
-  const { user } = useAuth();
-  const [location, setLocation] = useLocation();
-  const claimIdParam = new URLSearchParams(location.split("?")[1] ?? "").get("claimId");
-  const claimId = claimIdParam && /^\d+$/.test(claimIdParam) ? Number(claimIdParam) : null;
-  const entriesQ = trpc.ethClaim.entries.useQuery({ claimId }, { enabled: Boolean(user), retry: 1 });
-
-  if (!user) return <LoginRequired />;
-  return (
-    <div className="space-y-3">
-      <div className="flex gap-2">
-        <button type="button" onClick={() => setLocation(location.split("?")[0])} className={`ec-chip px-3 py-1 text-[12px] ${!claimId ? "ec-chip-active" : ""}`}>全部</button>
-        {claimId && <span className="ec-chip ec-chip-active px-3 py-1 text-[12px]">购买 #{claimId}</span>}
-      </div>
-      <div className="ec-panel divide-y" style={{ borderColor: "var(--ec-border)" }}>
-        {entriesQ.isLoading ? (
-          <LoadingPanel />
-        ) : entriesQ.error ? (
-          <ErrorPanel message={entriesQ.error.message} onRetry={() => entriesQ.refetch()} />
-        ) : !entriesQ.data || entriesQ.data.entries.length === 0 ? (
-          <div className="px-4 py-8 text-center text-[12px]" style={{ color: "var(--ec-muted)" }}>暂无资金记录</div>
-        ) : (
-          entriesQ.data.entries.map((e) => <EntryLine key={e.id} entry={e as EntryRow} showClaim />)
-        )}
-      </div>
-    </div>
-  );
-}
-
-function EntryLine({ entry, showClaim }: { entry: EntryRow; showClaim: boolean }) {
-  const amount = Number(entry.amount);
-  const tone = amount > 0 ? "var(--ec-gold-strong)" : amount < 0 ? "var(--ec-text)" : "var(--ec-muted)";
-  return (
-    <div className="flex items-start justify-between gap-3 px-4 py-3">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="text-[13px] font-semibold">{ETH_CLAIM_ENTRY_TYPE_LABEL[entry.type] ?? entry.type}</span>
-          {showClaim && <span className="ec-num text-[11px]" style={{ color: "var(--ec-muted)" }}>购买 #{entry.claimId}</span>}
-          {entry.price != null && <span className="ec-num text-[11px]" style={{ color: "var(--ec-muted)" }}>{fmtSmart(entry.price)} U</span>}
-        </div>
-        <div className="ec-num mt-0.5 text-[11px]" style={{ color: "var(--ec-muted)" }}>{fmtDateTime(entry.at)}</div>
-        {entry.note && <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--ec-muted)" }}>{entry.note}</div>}
-      </div>
-      <div className="flex-shrink-0 text-right">
-        <div className="ec-num text-[14px] font-bold" style={{ color: tone }}>{fmtSignedAmount(amount)} U</div>
-        <div className="ec-num text-[11px]" style={{ color: "var(--ec-muted)" }}>余额 {fmtAmount(entry.balanceAfter)}</div>
-      </div>
-    </div>
-  );
-}
+// 资金记录不再单设页面：购买扣款、卖出、提现均直接写入钱包 USDT 明细。

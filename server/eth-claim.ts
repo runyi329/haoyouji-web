@@ -41,6 +41,7 @@ const TABLE_DDL = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS eth_claims (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    order_no VARCHAR(8) NULL,
     user_id INT NOT NULL,
     ledger_id INT NOT NULL,
     created_at_ms BIGINT NOT NULL,
@@ -63,6 +64,7 @@ const TABLE_DDL = [
     terminated_at_ms BIGINT NULL,
     terminated_price DECIMAL(36,18) NULL,
     withdrawn_total DECIMAL(36,18) NOT NULL DEFAULT 0,
+    UNIQUE KEY uk_eth_claim_order_no (order_no),
     KEY idx_user_updated (user_id, updated_at_ms),
     KEY idx_status_settle (status, last_settle_date)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
@@ -112,6 +114,28 @@ const TABLE_DDL = [
 let ensured = false;
 let ensuring: Promise<void> | null = null;
 
+/** 订单号字母：去掉容易混淆的 I、O。 */
+const ORDER_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/**
+ * ETH 时间购买订单号：E + 1 位字母 + 4 位数字（6 位），
+ * 与 52 号账本融资付息（F + 字母 + 4 位数字）同一标准；E 开头不会与融资付息重复。
+ */
+export function makeEthClaimOrderNo(random: () => number = Math.random): string {
+  const letter = ORDER_LETTERS[Math.floor(random() * ORDER_LETTERS.length)] ?? "A";
+  const digits = Math.floor(random() * 10000);
+  return `E${letter}${String(digits).padStart(4, "0")}`;
+}
+
+async function uniqueEthClaimOrderNo(pool: any): Promise<string> {
+  for (let i = 0; i < 30; i += 1) {
+    const no = makeEthClaimOrderNo();
+    const [rows] = await pool.execute("SELECT 1 FROM eth_claims WHERE order_no = ? LIMIT 1", [no]) as any[];
+    if (!(rows as any[]).length) return no;
+  }
+  throw new Error("订单号生成失败，请重试");
+}
+
 export async function ensureEthClaimInfrastructure(): Promise<void> {
   if (ensured) return;
   if (ensuring) return ensuring;
@@ -119,6 +143,22 @@ export async function ensureEthClaimInfrastructure(): Promise<void> {
     const pool = await getDbConnection();
     if (!pool) throw new Error("数据库连接失败");
     for (const ddl of TABLE_DDL) await (pool as any).execute(ddl);
+    // 老库补齐订单号列（已存在时忽略）。
+    for (const alter of [
+      "ALTER TABLE eth_claims ADD COLUMN order_no VARCHAR(8) NULL",
+      "ALTER TABLE eth_claims ADD UNIQUE KEY uk_eth_claim_order_no (order_no)",
+    ]) {
+      try {
+        await (pool as any).execute(alter);
+      } catch (error: any) {
+        if (!/Duplicate column|Duplicate key name/i.test(String(error?.message ?? error))) throw error;
+      }
+    }
+    // 存量订单回填订单号。
+    const [missing] = await (pool as any).execute("SELECT id FROM eth_claims WHERE order_no IS NULL OR order_no = ''") as any[];
+    for (const r of (missing as any[])) {
+      await (pool as any).execute("UPDATE eth_claims SET order_no = ? WHERE id = ?", [await uniqueEthClaimOrderNo(pool), num(r.id)]);
+    }
     ensured = true;
   })().finally(() => { ensuring = null; });
   return ensuring;
@@ -363,6 +403,7 @@ async function insertEntryInTx(tx: any, params: {
 
 export interface EthClaimRow {
   id: number;
+  order_no: string | null;
   user_id: number;
   ledger_id: number;
   created_at_ms: number;
@@ -389,6 +430,7 @@ export interface EthClaimRow {
 
 export interface EthClaimView {
   id: number;
+  orderNo: string;
   tier: EthClaimTier;
   status: EthClaimStatus;
   statusLabel: string;
@@ -453,6 +495,7 @@ export function buildClaimView(row: EthClaimRow, price: string | null, priceUpda
   const entryAmount = mulBps(toUnits(row.p0) * BigInt(num(row.qty)), entryBps);
   return {
     id: row.id,
+    orderNo: row.order_no ?? `#${row.id}`,
     tier: row.tier,
     status: row.status,
     statusLabel: STATUS_LABEL[row.status] ?? row.status,
@@ -597,12 +640,12 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
   const entryBps = resolveEntryBps(config, tier, qty);
   const target = p0 * BigInt(qty);
   const entryAmount = mulBps(target, entryBps);
-  if (entryAmount <= 0n) throw new TRPCError({ code: "BAD_REQUEST", message: "入场金额过小" });
+  if (entryAmount <= 0n) throw new TRPCError({ code: "BAD_REQUEST", message: "购买金额过小" });
   const now = Date.now();
   const today = utcDate(now);
   const entryPctText = (entryBps / 10000).toFixed(6);
 
-  const claimId = await withGlobalWalletTransaction(access.userId, async (tx: any) => {
+  const claimResult = await withGlobalWalletTransaction(access.userId, async (tx: any) => {
     const pool = tx;
     if (tier === "experience" && config.access.experienceMaxPerUser > 0) {
       const [expRows] = await pool.execute(
@@ -636,23 +679,24 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
         throw new TRPCError({ code: "BAD_REQUEST", message: "平台购买总量已达上限，暂不可购买" });
       }
     }
-    const walletAfter = await debitWalletInTx(tx, access.userId, 0, entryAmount, `ETH时间购买入场 ${qty} 个 @${priceText}`);
+    const walletAfter = await debitWalletInTx(tx, access.userId, 0, entryAmount, `ETH时间元首付 ${qty} 个 @${priceText}`);
+    const orderNo = await uniqueEthClaimOrderNo(pool);
     const [result] = await tx.execute(
-      `INSERT INTO eth_claims (user_id, ledger_id, created_at_ms, updated_at_ms, p0, qty, entry_pct, entry_bps, tier, status,
+      `INSERT INTO eth_claims (order_no, user_id, ledger_id, created_at_ms, updated_at_ms, p0, qty, entry_pct, entry_bps, tier, status,
           total_paid, balance, company_time, client_time, ct_frozen, last_settle_date, withdrawn_total)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0, 0, 0, ?, 0)`,
-      [access.userId, ETH_CLAIM_LEDGER_ID, now, now, priceText, qty, entryPctText, entryBps, tier,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0, 0, 0, ?, 0)`,
+      [orderNo, access.userId, ETH_CLAIM_LEDGER_ID, now, now, priceText, qty, entryPctText, entryBps, tier,
         fromUnits(entryAmount), fromUnits(entryAmount), today],
     ) as any[];
     const newId = Number(result.insertId);
     await insertEntryInTx(tx, {
       claimId: newId, userId: access.userId, type: "entry", amount: entryAmount, price: priceText,
       atMs: now, balanceAfter: entryAmount, walletBalanceAfter: walletAfter,
-      note: `${tier === "experience" ? "体验档" : "标准档"}入场，价格 ${priceText} U`,
+      note: `${tier === "experience" ? "体验档" : ""}购买，价格 ${priceText} U`,
     });
-    return newId;
+    return { newId, orderNo };
   });
-  return { claimId, price: priceText, entryAmount: unitsNumber(entryAmount) };
+  return { claimId: claimResult.newId, orderNo: claimResult.orderNo, price: priceText, entryAmount: unitsNumber(entryAmount) };
 }
 
 async function loadClaimForUpdate(tx: any, claimId: number, userId?: number): Promise<EthClaimRow> {
@@ -690,11 +734,16 @@ export async function payEthClaim(user: { id: number; role?: string }, input: { 
     if (row.status !== "active" && row.status !== "full_paid") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "当前状态不可付款" });
     }
-    const walletAfter = await debitWalletInTx(tx, access.userId, row.id, amount, `ETH时间购买付款 #${row.id}`);
+    // 未付清时，付款金额不能超过剩余尾款，避免超付。
+    const payTarget = toUnits(row.p0) * BigInt(num(row.qty));
+    const remainingDue = positiveBig(payTarget - toUnits(row.total_paid));
+    if (remainingDue > 0n && amount > remainingDue) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `超过剩余尾款，最多 ${Number(fromUnits(remainingDue))} U` });
+    }
+    const walletAfter = await debitWalletInTx(tx, access.userId, row.id, amount, `ETH时间元付款 #${row.id}`);
     const balance = toUnits(row.balance) + amount;
     const totalPaid = toUnits(row.total_paid) + amount;
-    const target = toUnits(row.p0) * BigInt(num(row.qty));
-    const fullPaidAt = row.full_paid_at_ms != null || totalPaid >= target ? (row.full_paid_at_ms ?? now) : null;
+    const fullPaidAt = row.full_paid_at_ms != null || totalPaid >= payTarget ? (row.full_paid_at_ms ?? now) : null;
     await tx.execute(
       "UPDATE eth_claims SET balance = ?, total_paid = ?, full_paid_at_ms = ?, updated_at_ms = ? WHERE id = ?",
       [fromUnits(balance), fromUnits(totalPaid), fullPaidAt, now, row.id],
@@ -767,7 +816,7 @@ export async function withdrawEthClaim(user: { id: number; role?: string }, inpu
       ? positiveBig(nextBalance + terminatedPrice * qty - target)
       : positiveBig(nextBalance - target);
     const nextStatus: EthClaimStatus = remaining <= 0n ? "closed" : row.status;
-    const walletAfter = await creditWalletInTx(tx, access.userId, row.id, amount, `ETH时间购买提现 #${row.id}`);
+    const walletAfter = await creditWalletInTx(tx, access.userId, row.id, amount, `ETH时间元提现 #${row.id}`);
     await tx.execute(
       "UPDATE eth_claims SET balance = ?, withdrawn_total = withdrawn_total + ?, status = ?, updated_at_ms = ? WHERE id = ?",
       [fromUnits(nextBalance), fromUnits(amount), nextStatus, now, row.id],
@@ -883,6 +932,114 @@ export async function listEthClaimEntries(user: { id: number; role?: string }, i
       walletBalanceAfter: e.wallet_balance_after == null ? null : unitsNumber(e.wallet_balance_after),
       note: e.note ?? null,
     })),
+  };
+}
+
+/**
+ * 时间元每日明细（纯函数，只读重算，规则与 settleClaimMath 一致）：
+ * - 购买当天就是第一天；每天 00:00 UTC 结算一次。
+ * - 公司时间 CT：每天增加 购买价 × 数量（第一天全部贷出）；付满日当天不计，付满后冻结。
+ * - 已付时间 UT：每天增加当天结算时的已付总额 M（购买当天已含首付，
+ *   所以第一天：公司贷 100%，客户付 10%，剩余欠 90%）。
+ * - 当天剩余欠款 = 前一天剩余 + 公司新增 − 客户已付（最低为 0）。
+ * - payAdd / pays：当天（00:00–24:00 UTC）客户新付入的金额，用于标出“还款”的日子。
+ * 只列出已结算的天（截至 lastSettleDate，不含）。
+ */
+export function buildTimeDaily(input: {
+  createdAt: number;
+  p0: number;
+  qty: number;
+  fullPaidAt: number | null;
+  lastSettleDate: string;
+  companyTime: number;
+  clientTime: number;
+  payments: { at: number; amount: number; balanceAfter: number; kind: "entry" | "pay" }[];
+}): { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number }[] {
+  const daily = Math.max(0, input.p0 * input.qty);
+  const firstDay = utcDate(input.createdAt);
+  const firstMs = utcDayStartMs(firstDay);
+  const endMs = utcDayStartMs(input.lastSettleDate);
+  const totalDays = Math.max(0, Math.min(3660, Math.round((endMs - firstMs) / DAY_MS)));
+  const fullPaidDay = input.fullPaidAt != null ? utcDate(input.fullPaidAt) : null;
+  const pays = [...input.payments].sort((a, b) => a.at - b.at);
+  const rows: { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number }[] = [];
+  let ctCum = 0;
+  let utCum = 0;
+  let remaining = 0;
+  let pi = 0;
+  let bal = 0;
+  for (let i = 0; i < totalDays; i += 1) {
+    const ms = firstMs + i * DAY_MS;
+    const nextMs = ms + DAY_MS;
+    const date = utcDate(ms);
+    let payAdd = 0;
+    while (pi < pays.length && pays[pi].at < nextMs) {
+      bal = pays[pi].balanceAfter;
+      if (pays[pi].at >= ms) payAdd += Math.max(0, pays[pi].amount);
+      pi += 1;
+    }
+    // 公司时间以实际累计 CT 封顶（终止、卖出、付满后不再增加）。
+    const ctAdd = fullPaidDay == null || date < fullPaidDay
+      ? Math.min(daily, Math.max(0, input.companyTime - ctCum))
+      : 0;
+    const clientAdd = Math.min(bal, Math.max(0, input.clientTime - utCum));
+    ctCum += ctAdd;
+    utCum += clientAdd;
+    remaining = Math.max(0, remaining + ctAdd - clientAdd);
+    rows.push({ date, companyAdd: ctAdd, clientAdd, remaining, payAdd });
+    // 付满后不再有公司贷出，只有客户还；还清当天算给客户，还清即结束，之后不再列出。
+    if (fullPaidDay != null && remaining <= 1e-6) break;
+  }
+  return rows;
+}
+
+export async function getEthClaimTimeDaily(user: { id: number; role?: string }, input: { claimId: number }) {
+  const access = await requireEthClaimMember(user);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await (pool as any).execute("SELECT * FROM eth_claims WHERE id = ? LIMIT 1", [Number(input.claimId)]) as any[];
+  const row = (rows as any[])[0] as EthClaimRow | undefined;
+  if (!row || (row.user_id !== access.userId && !access.isAdmin)) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "购买不存在" });
+  }
+  const [entryRows] = await (pool as any).execute(
+    "SELECT type, amount, at_ms, balance_after FROM eth_claim_ledger_entries WHERE claim_id = ? AND type IN ('entry','pay') ORDER BY at_ms ASC, id ASC",
+    [row.id],
+  ) as any[];
+  const claim = buildClaimView(row, null, 0);
+  const days = buildTimeDaily({
+    createdAt: num(row.created_at_ms),
+    p0: unitsNumber(row.p0),
+    qty: num(row.qty),
+    fullPaidAt: row.full_paid_at_ms == null ? null : num(row.full_paid_at_ms),
+    lastSettleDate: row.last_settle_date,
+    companyTime: unitsNumber(row.company_time),
+    clientTime: unitsNumber(row.client_time),
+    payments: (entryRows as any[]).map(e => ({
+      at: num(e.at_ms),
+      amount: unitsNumber(e.amount),
+      balanceAfter: unitsNumber(e.balance_after),
+      kind: e.type === "entry" ? "entry" as const : "pay" as const,
+    })),
+  });
+  return {
+    claim: {
+      id: claim.id,
+      orderNo: claim.orderNo,
+      qty: claim.qty,
+      p0: claim.p0,
+      status: claim.status,
+      createdAt: claim.createdAt,
+      totalPaid: claim.totalPaid,
+      companyTime: claim.companyTime,
+      clientTime: claim.clientTime,
+      gap: claim.gap,
+      fullPaidAt: claim.fullPaidAt,
+      lastSettleDate: claim.lastSettleDate,
+    },
+    dailyAmount: Math.max(0, claim.p0 * claim.qty),
+    // 最新的天排在最上面。
+    days: days.reverse(),
   };
 }
 

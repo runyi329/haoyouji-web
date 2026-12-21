@@ -1013,6 +1013,9 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
   const isLedger52WalletEntry = !versionEntry && searchParams.get("fromLedger") === "52";
   const isLedger37WalletEntry = !versionEntry && searchParams.get("fromLedger") === "37";
   const isGlobalWalletLedgerEntry = isLedger52WalletEntry || isLedger37WalletEntry;
+  // 52 号 ETH 时间购买页从右上角进入钱包，返回时回到原页面；只接受该页面自身的站内路径。
+  const returnToParam = !versionEntry && isLedger52WalletEntry ? searchParams.get("returnTo") : null;
+  const walletReturnTo = returnToParam && /^\/ledger\/52\/eth-claim(?:\/\d+)?$/.test(returnToParam) ? returnToParam : null;
   // 钱包资产仅按用户隔离，不按进入的项目隔离；任意入口均显示同一套数字币和人民币账户。
   const isGlobalWalletView = true;
   const walletEntryLedgerId = isLedger52WalletEntry ? "52" : isLedger37WalletEntry ? "37" : null;
@@ -1032,7 +1035,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
       ? `${walletBasePath}${path.slice("/wallet".length)}`
       : path;
     return appendViewAs(
-      `${resolvedPath}${resolvedPath.includes("?") ? "&" : "?"}account=${account}${walletEntryLedgerId ? `&fromLedger=${walletEntryLedgerId}` : ""}${versionEntry ? `&from=${versionEntry.from}` : ""}`,
+      `${resolvedPath}${resolvedPath.includes("?") ? "&" : "?"}account=${account}${walletEntryLedgerId ? `&fromLedger=${walletEntryLedgerId}` : ""}${walletReturnTo ? `&returnTo=${encodeURIComponent(walletReturnTo)}` : ""}${versionEntry ? `&from=${versionEntry.from}` : ""}`,
     );
   };
   const [modal, setModal] = useState<ModalType>(null);
@@ -1054,7 +1057,7 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
   }, [operationReceipt?.id]);
   // 转账能力属于全局统一钱包；从37、52号账本进入时使用同一套钱包档案与操作入口。
   const walletReturnPath = appendViewAs(
-    versionEntry?.returnPath ?? (isLedger52WalletEntry ? "/ledger/52" : isLedger37WalletEntry ? "/ledger/37" : "/"),
+    walletReturnTo ?? versionEntry?.returnPath ?? (isLedger52WalletEntry ? "/ledger/52" : isLedger37WalletEntry ? "/ledger/37" : "/"),
   );
   const walletPolicyQuery = trpc.aiWallet.runtimeProfile.useQuery(
     { targetKey: "ledger:52" },

@@ -3,6 +3,7 @@ import { ArrowLeft, Loader2, X } from "lucide-react";
 import type { EthClaimConfig, EthClaimStatus, EthClaimTier } from "@shared/eth-claim";
 
 export interface ClaimView {
+  orderNo: string;
   id: number;
   tier: EthClaimTier;
   status: EthClaimStatus;

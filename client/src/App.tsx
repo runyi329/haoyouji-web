@@ -864,8 +864,6 @@ function Router() {
         {/* AF 加密货币竞猜 */}
         <Route path="/ledger/:id/crypto-prediction" component={CryptoPrediction} />
         {/* 52号账本 ETH 时间认领 */}
-        <Route path="/ledger/:id/eth-claim/config" component={EthClaim} />
-        <Route path="/ledger/:id/eth-claim/records" component={EthClaim} />
         <Route path="/ledger/:id/eth-claim/:claimId" component={EthClaim} />
         <Route path="/ledger/:id/eth-claim" component={EthClaim} />
         {/* ETH 持仓计算 */}

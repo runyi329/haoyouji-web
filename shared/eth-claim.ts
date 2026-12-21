@@ -34,7 +34,7 @@ export const ETH_CLAIM_STATUS_LABEL: Record<EthClaimStatus, string> = {
 };
 
 export const ETH_CLAIM_ENTRY_TYPE_LABEL: Record<EthClaimEntryType, string> = {
-  entry: '入场',
+  entry: '购买',
   pay: '付款',
   sale: '卖出',
   withdraw: '提现',

@@ -1557,6 +1557,7 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
   --ec-surface-2: #1B2230;
   --ec-surface-3: #232B3A;
   --ec-border: rgba(203, 164, 113, 0.22);
+  --ec-line-thin: rgba(203, 164, 113, 0.13);
   --ec-border-strong: rgba(203, 164, 113, 0.55);
   --ec-gold: #CBA471;
   --ec-gold-strong: #E6C28C;
@@ -1569,6 +1570,8 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
   --ec-warn: #F5A524;
   --ec-danger: #FF5C5C;
   --ec-success: #2FBF71;
+  --ec-success-soft: rgba(47, 191, 113, 0.10);
+  --ec-success-line: rgba(47, 191, 113, 0.45);
   --ec-overlay: rgba(4, 6, 10, 0.82);
   background: var(--ec-bg);
   color: var(--ec-text);

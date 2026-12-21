@@ -5,6 +5,7 @@ import {
   getEthClaimAdminState,
   getEthClaimDetail,
   getEthClaimOverview,
+  getEthClaimTimeDaily,
   listEthClaimEntries,
   listEthClaims,
   payEthClaim,
@@ -48,6 +49,11 @@ export const ethClaimRouter = router({
   entries: protectedProcedure
     .input(z.object({ claimId: z.number().int().positive().nullable().optional() }))
     .query(({ ctx, input }) => listEthClaimEntries(ctx.user, { claimId: input.claimId ?? null })),
+
+  /** 时间元每日明细：共欠多少 + 每天 公司贷给 / 已付 / 剩余 */
+  timeDaily: protectedProcedure
+    .input(z.object({ claimId: z.number().int().positive() }))
+    .query(({ ctx, input }) => getEthClaimTimeDaily(ctx.user, { claimId: input.claimId })),
 
   /** 管理员：完整参数、行情源状态、结算记录、风控统计 */
   adminState: protectedProcedure.query(async ({ ctx }) => {

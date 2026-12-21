@@ -5864,7 +5864,7 @@ export default function LedgerDetail() {
                   className="flex-1 rounded-2xl flex items-center justify-center shadow-sm active:opacity-90"
                   style={{ backgroundColor: '#FFFFFF', border: '1px solid #E0E8FF', boxShadow: '0 2px 8px rgba(26,86,219,0.08)', minHeight: '64px' }}
                 >
-                  <span className="text-sm font-semibold" style={{ color: '#1A2340' }}>时间购买</span>
+                  <span className="text-sm font-semibold" style={{ color: '#1A2340' }}>时间元</span>
                 </button>
               </div>
 
