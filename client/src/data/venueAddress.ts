@@ -2,6 +2,7 @@ import { VENUE_105 } from "@/data/venue105";
 import { VENUE_108 } from "@/data/venue108";
 import { VENUE_109 } from "@/data/venue109";
 import { VENUE_110 } from "@/data/venue110";
+import { VENUE_111 } from "@/data/venue111";
 
 /**
  * 门店地址页的通用数据与配色。
@@ -119,6 +120,14 @@ const VENUE_ADDRESS: Record<number, VenueAddressData> = {
     navHint: "导航搜索“恒愿口腔”或“秦皇岛路56号”",
     footerNote: "门店在三楼，到店前建议先在高德地图查看营业信息",
     theme: THEME_DENTAL,
+  },
+  111: {
+    ...VENUE_111,
+    headerAddress: VENUE_111.headerAddress,
+    badge: "汤咖喱",
+    navHint: "导航搜索“一起汤咖喱”或“南坛路2-2号”",
+    footerNote: "到店前建议先在高德地图查看营业信息",
+    theme: THEME_105,
   },
 };
 
