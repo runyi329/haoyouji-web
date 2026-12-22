@@ -172,9 +172,25 @@ jobs:
           fi
           echo "同步本次构建的静态资源到共享目录…"
           ${SSH_CMD} "${REMOTE}" "mkdir -p '${SHARED_ASSETS_DIR}'"
-          (cd dist/public/assets && find . -type f -print0 | rsync -az --from0 --files-from=- -e "${SSH_CMD}" . "${REMOTE}:${SHARED_ASSETS_DIR}/")
+          # 文件列表写入临时文件：经管道传入时 SSH 子进程会抢读 stdin，导致入口脚本漏传。
+          # SSH 加 -n 禁用标准输入；-c 按内容校验，同名同内容直接跳过，内容不同必传。
+          SHARED_ASSETS_LIST="$(mktemp)"
+          (cd dist/public/assets && find . -type f | sed 's|^\./||' | LC_ALL=C sort) > "$SHARED_ASSETS_LIST"
+          (cd dist/public/assets && rsync -ac --files-from="$SHARED_ASSETS_LIST" -e "${SSH_CMD} -n" . "${REMOTE}:${SHARED_ASSETS_DIR}/")
+          rm -f "$SHARED_ASSETS_LIST"
           # 新 release 的 assets 指向共享目录；旧 release 通过各自的软链接继续可读。
           ${SSH_CMD} "${REMOTE}" "rm -rf '${RELEASE_DIR}/public/assets' && ln -s '${SHARED_ASSETS_DIR}' '${RELEASE_DIR}/public/assets'"
+          # 切换 dist 之前确认本次入口脚本已经落在共享目录里，缺文件就停止发布，不影响线上版本。
+          RELEASE_ENTRY="$(grep -oE '/assets/[^" ]+\.js' dist/public/index.html | head -n 1)"
+          if [ -z "$RELEASE_ENTRY" ]; then
+            echo "未能从 index.html 定位入口脚本，停止发布。" >&2
+            exit 1
+          fi
+          if ! ${SSH_CMD} "${REMOTE}" "test -s '${RELEASE_DIR}/public${RELEASE_ENTRY}'"; then
+            echo "共享静态资源缺少本次入口脚本 ${RELEASE_ENTRY}，停止发布。" >&2
+            exit 1
+          fi
+          echo "入口脚本已就绪：${RELEASE_ENTRY}"
           rsync -az -e "${SSH_CMD}" package.json pnpm-lock.yaml "${REMOTE}:${APP_DIR}/"
           rsync -az -e "${SSH_CMD}" server/git-log.json "${REMOTE}:${APP_DIR}/server/git-log.json"
           rsync -az -e "${SSH_CMD}" nginx.conf "${REMOTE}:${APP_DIR}/nginx.conf"
