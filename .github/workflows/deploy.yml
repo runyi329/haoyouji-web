@@ -173,10 +173,11 @@ jobs:
           echo "同步本次构建的静态资源到共享目录…"
           ${SSH_CMD} "${REMOTE}" "mkdir -p '${SHARED_ASSETS_DIR}'"
           # 文件列表写入临时文件：经管道传入时 SSH 子进程会抢读 stdin，导致入口脚本漏传。
-          # SSH 加 -n 禁用标准输入；-c 按内容校验，同名同内容直接跳过，内容不同必传。
+          # 不要给 SSH 加 -n，它会切断 rsync 与 SSH 的双向数据通道。
+          # -c 按内容校验，同名同内容直接跳过，内容不同必传。
           SHARED_ASSETS_LIST="$(mktemp)"
           (cd dist/public/assets && find . -type f | sed 's|^\./||' | LC_ALL=C sort) > "$SHARED_ASSETS_LIST"
-          (cd dist/public/assets && rsync -ac --files-from="$SHARED_ASSETS_LIST" -e "${SSH_CMD} -n" . "${REMOTE}:${SHARED_ASSETS_DIR}/")
+          (cd dist/public/assets && rsync -ac --files-from="$SHARED_ASSETS_LIST" -e "${SSH_CMD}" . "${REMOTE}:${SHARED_ASSETS_DIR}/")
           rm -f "$SHARED_ASSETS_LIST"
           # 新 release 的 assets 指向共享目录；旧 release 通过各自的软链接继续可读。
           ${SSH_CMD} "${REMOTE}" "rm -rf '${RELEASE_DIR}/public/assets' && ln -s '${SHARED_ASSETS_DIR}' '${RELEASE_DIR}/public/assets'"
