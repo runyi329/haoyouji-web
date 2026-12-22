@@ -5,7 +5,34 @@
 import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { getDb } from "./db";
+import { getDb, getDbConnection } from "./db";
+import {
+  createBeautyProduct,
+  getBeautyStorefrontProduct,
+  listBeautyAdminProducts,
+  listBeautyCategories,
+  listBeautyStorefrontProducts,
+  setBeautyProductStatus,
+  updateBeautyProduct,
+  type BeautyProductActor,
+} from "./beauty-commerce-products";
+import {
+  addBeautyCartItem,
+  cancelBeautyOrder,
+  clearBeautyCart,
+  completeBeautyOrder,
+  createBeautyOrder,
+  deleteBeautyOrder,
+  getBeautyOrder,
+  listBeautyCart,
+  listBeautyOrdersForAdmin,
+  listBeautyOrdersForUser,
+  requestBeautyOrderCancel,
+  removeBeautyCartItem,
+  reviewBeautyOrderCancel,
+  shipBeautyOrder,
+  updateBeautyCartQuantity,
+} from "./beauty-commerce";
 import {
   beautyServices,
   beautyAppointments,
@@ -15,9 +42,6 @@ import {
   beautyProductEffects,
   beautyProducts,
   beautyProductEffectMappings,
-  beautyCartItems,
-  beautyOrders,
-  beautyOrderItems,
   beautyPoints,
   beautyPointsLog,
   beautyMemberCards,
@@ -32,10 +56,8 @@ import {
   beautyAiPromptCategories,
   users,
 } from "../drizzle/schema";
-import { merchantProducts } from "../drizzle/merchant-schema";
 import { eq, and, desc, asc, sql, ne } from "drizzle-orm";
 import { hasFeaturePermission } from "./db-permissions";
-import { nanoid } from "nanoid";
 
 
 // 超管权限检查（复用脉动网的 super_admin 角色）
@@ -44,6 +66,73 @@ const adminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
     throw new TRPCError({ code: "FORBIDDEN", message: "仅超级管理员可访问" });
   }
   return next({ ctx });
+});
+
+/** 奢贝门店管理员：平台超管，或商家代码 liulifan 的归属账号。 */
+const BEAUTY_MERCHANT_CODE = "liulifan";
+
+async function resolveBeautyManager(user: any): Promise<{ ok: boolean; actor: BeautyProductActor }> {
+  const actor: BeautyProductActor = { id: user?.id ? Number(user.id) : null, label: String(user?.username || "") };
+  if (!user) return { ok: false, actor };
+  if (user.role === "super_admin") return { ok: true, actor };
+  const conn = await getDbConnection();
+  if (!conn) return { ok: false, actor };
+  try {
+    const [userRows] = await conn.execute("SELECT username FROM users WHERE id=? LIMIT 1", [Number(user.id)]);
+    const username = String((Array.isArray(userRows) ? userRows : [])[0]?.username || "");
+    if (username && username === BEAUTY_MERCHANT_CODE) return { ok: true, actor: { ...actor, label: username } };
+    const [merchantRows] = await conn.execute(
+      "SELECT userId FROM merchants WHERE merchantCode=? AND status='active' LIMIT 1",
+      [BEAUTY_MERCHANT_CODE]
+    );
+    const ownerId = Number((Array.isArray(merchantRows) ? merchantRows : [])[0]?.userId || 0);
+    return { ok: ownerId > 0 && ownerId === Number(user.id), actor };
+  } catch {
+    return { ok: false, actor };
+  } finally {
+    try { await conn.end(); } catch { /* ignore */ }
+  }
+}
+
+const beautyManagerProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  const access = await resolveBeautyManager(ctx.user);
+  if (!access.ok) throw new TRPCError({ code: "FORBIDDEN", message: "仅奢贝门店管理员可访问" });
+  return next({ ctx: { ...ctx, beautyActor: access.actor } });
+});
+
+async function withDb<T>(fn: (conn: any) => Promise<T>): Promise<T> {
+  const conn = await getDbConnection();
+  if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
+  try {
+    return await fn(conn);
+  } finally {
+    try { await conn.end(); } catch { /* ignore */ }
+  }
+}
+
+const beautySkuInput = z.object({
+  skuId: z.string().trim().max(80).optional(),
+  name: z.string().trim().min(1).max(100),
+  spec: z.string().trim().max(200).optional(),
+  priceCny: z.number().min(0.01).max(9999999),
+  stockQty: z.number().int().min(0).max(1000000).optional(),
+  preserveStock: z.boolean().optional(),
+  maxPurchaseQty: z.number().int().min(1).max(999).optional(),
+  unitLabel: z.string().trim().max(16).optional(),
+  isActive: z.boolean().optional(),
+});
+
+const beautyProductInput = z.object({
+  title: z.string().trim().min(1).max(120),
+  subtitle: z.string().trim().max(300).optional(),
+  category: z.string().trim().max(80).optional(),
+  badge: z.string().trim().max(60).optional(),
+  highlights: z.array(z.string().trim().max(60)).max(10).optional(),
+  imageUrl: z.string().trim().min(1).max(1024),
+  detailImages: z.array(z.string().trim().max(1024)).max(40).optional(),
+  description: z.string().max(20000).optional(),
+  status: z.enum(["on_sale", "off_sale"]).optional(),
+  skus: z.array(beautySkuInput).min(1).max(30),
 });
 
 export const beautyRouter = router({
@@ -270,258 +359,167 @@ export const beautyRouter = router({
         return rows[0] ?? null;
       }),
 
-    // 商品列表（从商品库 merchant_products 读取，ownerMerchantId=2 为奢贝美容院）
+    // 商品列表：统一商品主档（brand_store_key='beauty'），与米伴、旺咔共用同一套商品库
     products: publicProcedure
-      .input(z.object({ brandId: z.number().optional(), categoryId: z.number().optional() }).optional())
-      .query(async ({ input }) => {
-        const db = await getDb();
-        if (!db) return [];
-        const rows = await db
-          .select()
-          .from(merchantProducts)
-          .where(and(
-            eq(merchantProducts.ownerMerchantId, 2),
-            eq(merchantProducts.status, 'active')
-          ))
-          .orderBy(asc(merchantProducts.sortOrder));
-        // 映射字段以兼容前端现有结构
-        return rows.map(p => ({
-          id: p.id,
-          name: p.name,
-          description: p.description ?? '',
-          price: p.basePrice,
-          imageUrl: p.mainImageUrl ?? '',
-          specification: p.subtitle ?? '',
-          stock: p.stock,
-          isActive: p.status === 'active' ? 1 : 0,
-          sortOrder: p.sortOrder,
-          brandId: 1,
-          categoryId: 1,
-        }));
-      }),
+      .input(z.object({ category: z.string().optional(), brandId: z.number().optional(), categoryId: z.number().optional() }).optional())
+      .query(async ({ input }) => withDb((conn) => listBeautyStorefrontProducts(conn, { category: input?.category?.trim() || undefined }))),
 
-    // 商品详情（从商品库读取）
+    // 商品详情
     getProduct: publicProcedure
-      .input(z.object({ id: z.number() }))
+      .input(z.object({ id: z.number().optional(), productKey: z.string().optional() }))
       .query(async ({ input }) => {
-        const db = await getDb();
-        if (!db) return null;
-        const rows = await db
-          .select()
-          .from(merchantProducts)
-          .where(and(
-            eq(merchantProducts.id, input.id),
-            eq(merchantProducts.ownerMerchantId, 2)
-          ))
-          .limit(1);
-        if (!rows[0]) return null;
-        const p = rows[0];
-        return {
-          id: p.id,
-          name: p.name,
-          description: p.description ?? '',
-          price: p.basePrice,
-          imageUrl: p.mainImageUrl ?? '',
-          specification: p.subtitle ?? '',
-          stock: p.stock,
-          isActive: p.status === 'active' ? 1 : 0,
-          sortOrder: p.sortOrder,
-          brandId: 1,
-          categoryId: 1,
-        };
+        if (!input.id && !input.productKey) return null;
+        return withDb((conn) => getBeautyStorefrontProduct(conn, input));
       }),
 
-    // 商品分类
-    categories: publicProcedure.query(async () => {
-      const db = await getDb();
-      if (!db) return [];
-      return db
-        .select()
-        .from(beautyProductCategories)
-        .where(eq(beautyProductCategories.isActive, 1))
-        .orderBy(asc(beautyProductCategories.sortOrder));
-    }),
+    // 商品分类（来自统一主档）
+    categories: publicProcedure.query(async () => withDb((conn) => listBeautyCategories(conn))),
 
-    // 购物车：获取
-    getCart: protectedProcedure.query(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) return [];
-      const rows = await db
-        .select({
-          id: beautyCartItems.id,
-          productId: beautyCartItems.productId,
-          quantity: beautyCartItems.quantity,
-          productName: beautyProducts.name,
-          productPrice: beautyProducts.price,
-          productImageUrl: beautyProducts.imageUrl,
-          productSpec: beautyProducts.specification,
-        })
-        .from(beautyCartItems)
-        .leftJoin(beautyProducts, eq(beautyCartItems.productId, beautyProducts.id))
-        .where(eq(beautyCartItems.userId, ctx.user.id));
-      return rows;
-    }),
+    // 购物车：获取（按统一主档实时取价）
+    getCart: protectedProcedure.query(async ({ ctx }) => listBeautyCart(ctx.user.id)),
 
     // 购物车：添加
     addToCart: protectedProcedure
-      .input(z.object({ productId: z.number(), quantity: z.number().min(1).default(1) }))
-      .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
-        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
-        // 检查是否已在购物车
-        const existing = await db
-          .select()
-          .from(beautyCartItems)
-          .where(and(eq(beautyCartItems.userId, ctx.user.id), eq(beautyCartItems.productId, input.productId)))
-          .limit(1);
-        if (existing.length > 0) {
-          await db
-            .update(beautyCartItems)
-            .set({ quantity: existing[0].quantity + input.quantity })
-            .where(eq(beautyCartItems.id, existing[0].id));
-        } else {
-          await db.insert(beautyCartItems).values({
-            userId: ctx.user.id,
-            productId: input.productId,
-            quantity: input.quantity,
-          });
-        }
-        return { success: true };
-      }),
+      .input(z.object({ productKey: z.string().min(1).max(80), skuId: z.string().min(1).max(80), quantity: z.number().int().min(1).max(999).default(1) }))
+      .mutation(async ({ ctx, input }) => addBeautyCartItem(ctx.user.id, input.productKey, input.skuId, input.quantity)),
 
     // 购物车：更新数量
     updateCartItem: protectedProcedure
-      .input(z.object({ id: z.number(), quantity: z.number().min(1) }))
-      .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
-        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
-        await db
-          .update(beautyCartItems)
-          .set({ quantity: input.quantity })
-          .where(and(eq(beautyCartItems.id, input.id), eq(beautyCartItems.userId, ctx.user.id)));
-        return { success: true };
-      }),
+      .input(z.object({ id: z.number(), quantity: z.number().int().min(1).max(999) }))
+      .mutation(async ({ ctx, input }) => updateBeautyCartQuantity(ctx.user.id, input.id, input.quantity)),
 
     // 购物车：删除
     removeCartItem: protectedProcedure
       .input(z.object({ id: z.number() }))
-      .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
-        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
-        await db
-          .delete(beautyCartItems)
-          .where(and(eq(beautyCartItems.id, input.id), eq(beautyCartItems.userId, ctx.user.id)));
-        return { success: true };
-      }),
+      .mutation(async ({ ctx, input }) => removeBeautyCartItem(ctx.user.id, input.id)),
 
-    // 下单
-    checkout: protectedProcedure
-      .input(z.object({ shippingAddress: z.string().optional(), notes: z.string().optional() }))
-      .mutation(async ({ ctx, input }) => {
-        const db = await getDb();
-        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
-        const cartItems = await db
-          .select({
-            id: beautyCartItems.id,
-            productId: beautyCartItems.productId,
-            quantity: beautyCartItems.quantity,
-            productName: beautyProducts.name,
-            productPrice: beautyProducts.price,
-          })
-          .from(beautyCartItems)
-          .leftJoin(beautyProducts, eq(beautyCartItems.productId, beautyProducts.id))
-          .where(eq(beautyCartItems.userId, ctx.user.id));
+    // 购物车：清空
+    clearCart: protectedProcedure.mutation(async ({ ctx }) => clearBeautyCart(ctx.user.id)),
 
-        if (cartItems.length === 0) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "购物车为空" });
-        }
+    // 订单：全局钱包支付，下单即扣款并同步统一订单中心
+    order: router({
+      create: protectedProcedure
+        .input(z.object({
+          items: z.array(z.object({
+            productKey: z.string().min(1).max(80),
+            skuId: z.string().min(1).max(80),
+            qty: z.number().int().min(1).max(999),
+          })).min(1).max(50),
+          receiverName: z.string().trim().min(1).max(60),
+          receiverPhone: z.string().trim().regex(/^[0-9+\-\s]{5,30}$/, "联系电话格式不正确"),
+          receiverAddress: z.string().trim().min(5).max(500),
+          buyerNote: z.string().trim().max(500).optional(),
+          paymentAssets: z.array(z.object({ assetCode: z.string().min(1).max(16), amount: z.string().min(1).max(80) })).max(10).optional(),
+          paymentQuoteToken: z.string().min(1).max(4000).optional(),
+        }))
+        .mutation(async ({ ctx, input }) => createBeautyOrder({ ...input, userId: ctx.user.id, buyerNote: input.buyerNote || "" })),
 
-        const totalAmount = cartItems
-          .reduce((sum, item) => sum + parseFloat(item.productPrice ?? "0") * item.quantity, 0)
-          .toFixed(2);
+      myOrders: protectedProcedure.query(async ({ ctx }) => listBeautyOrdersForUser(ctx.user.id)),
 
-        const orderNumber = `SB${Date.now()}${nanoid(4).toUpperCase()}`;
+      detail: protectedProcedure
+        .input(z.object({ id: z.number() }))
+        .query(async ({ ctx, input }) => {
+          const order = await getBeautyOrder(input.id);
+          if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+          const manager = await resolveBeautyManager(ctx.user);
+          if (order.id && !manager.ok) {
+            const orders = await listBeautyOrdersForUser(ctx.user.id);
+            if (!orders.some((row) => row.id === order.id)) throw new TRPCError({ code: "FORBIDDEN", message: "无权查看此订单" });
+          }
+          return order;
+        }),
 
-        const result = await db.insert(beautyOrders).values({
-          userId: ctx.user.id,
-          orderNumber,
-          totalAmount,
-          status: "pending",
-          shippingAddress: input.shippingAddress ?? null,
-          notes: input.notes ?? null,
-        });
+      cancel: protectedProcedure
+        .input(z.object({ id: z.number() }))
+        .mutation(async ({ ctx, input }) => cancelBeautyOrder({ orderId: input.id, actorUserId: ctx.user.id, requireOwner: ctx.user.id, reason: "用户取消" })),
 
-        const orderId = Number((result as any).insertId ?? (result as any)[0]?.insertId ?? 0);
+      requestCancel: protectedProcedure
+        .input(z.object({ id: z.number(), reason: z.string().trim().min(2, "请填写撤销原因").max(300) }))
+        .mutation(async ({ ctx, input }) => requestBeautyOrderCancel({ orderId: input.id, userId: ctx.user.id, reason: input.reason })),
 
-        for (const item of cartItems) {
-          const subtotal = (parseFloat(item.productPrice ?? "0") * item.quantity).toFixed(2);
-          await db.insert(beautyOrderItems).values({
-            orderId,
-            productId: item.productId,
-            productName: item.productName ?? "",
-            price: item.productPrice ?? "0",
-            quantity: item.quantity,
-            subtotal,
-          });
-        }
+      complete: protectedProcedure
+        .input(z.object({ id: z.number() }))
+        .mutation(async ({ ctx, input }) => completeBeautyOrder({ orderId: input.id, requireOwner: ctx.user.id })),
 
-        // 清空购物车
-        await db.delete(beautyCartItems).where(eq(beautyCartItems.userId, ctx.user.id));
-
-        return { orderId, orderNumber, totalAmount, success: true };
-      }),
-
-    // 我的订单
-    getOrders: protectedProcedure.query(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) return [];
-      return db
-        .select()
-        .from(beautyOrders)
-        .where(eq(beautyOrders.userId, ctx.user.id))
-        .orderBy(desc(beautyOrders.createdAt));
+      delete: protectedProcedure
+        .input(z.object({ id: z.number() }))
+        .mutation(async ({ ctx, input }) => deleteBeautyOrder({ orderId: input.id, requireOwner: ctx.user.id })),
     }),
 
-    // 管理员：创建品牌
-    createBrand: adminProcedure
-      .input(z.object({ name: z.string().min(1), description: z.string().optional(), logoUrl: z.string().optional(), bannerUrl: z.string().optional() }))
-      .mutation(async ({ input }) => {
-        const db = await getDb();
-        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
-        await db.insert(beautyBrands).values({ name: input.name, description: input.description ?? null, logoUrl: input.logoUrl ?? null, bannerUrl: input.bannerUrl ?? null, isActive: 1, sortOrder: 0 });
-        return { success: true };
+    // 旧结算接口已下线：请在购物车选择收货地址并使用全局钱包支付
+    checkout: protectedProcedure
+      .input(z.object({ shippingAddress: z.string().optional(), notes: z.string().optional() }).optional())
+      .mutation(async () => {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "请在购物车中选择收货地址并使用钱包支付" });
       }),
 
-    // 管理员：创建商品
-    createProduct: adminProcedure
-      .input(z.object({ name: z.string().min(1), price: z.string(), description: z.string().optional(), imageUrl: z.string().optional(), brandId: z.number(), categoryId: z.number(), specification: z.string().optional(), stock: z.number().default(0), sortOrder: z.number().optional() }))
-      .mutation(async ({ input }) => {
-        const db = await getDb();
-        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
-        await db.insert(beautyProducts).values({ ...input, description: input.description ?? null, imageUrl: input.imageUrl ?? null, specification: input.specification ?? null, isActive: 1, sortOrder: input.sortOrder ?? 0 });
-        return { success: true };
-      }),
+    // 我的订单（兼容旧调用）
+    getOrders: protectedProcedure.query(async ({ ctx }) => listBeautyOrdersForUser(ctx.user.id)),
 
-    // 管理员：更新商品
-    updateProduct: adminProcedure
-      .input(z.object({ id: z.number(), name: z.string().min(1).optional(), price: z.string().optional(), description: z.string().optional(), imageUrl: z.string().optional(), specification: z.string().optional(), sortOrder: z.number().optional(), isActive: z.number().optional() }))
-      .mutation(async ({ input }) => {
-        const db = await getDb();
-        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
-        const { id, ...updates } = input;
-        await db.update(beautyProducts).set(updates).where(eq(beautyProducts.id, id));
-        return { success: true };
-      }),
+    // 门店后台：商品与订单管理
+    admin: router({
+      products: beautyManagerProcedure.query(async () => withDb((conn) => listBeautyAdminProducts(conn))),
 
-    // 管理员：删除商品
-    deleteProduct: adminProcedure
-      .input(z.object({ id: z.number() }))
-      .mutation(async ({ input }) => {
-        const db = await getDb();
-        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "数据库连接失败" });
-        await db.delete(beautyProducts).where(eq(beautyProducts.id, input.id));
-        return { success: true };
-      }),
+      uploadProductImage: beautyManagerProcedure
+        .input(z.object({ imageData: z.string().min(20).max(15_000_000) }))
+        .mutation(async ({ input }) => {
+          const { uploadImageToCOS } = await import("./cos-upload");
+          const url = await uploadImageToCOS(input.imageData, "beauty-products");
+          return { url };
+        }),
+
+      createProduct: beautyManagerProcedure
+        .input(beautyProductInput)
+        .mutation(async ({ ctx, input }) => withDb((conn) => createBeautyProduct(conn, ctx.beautyActor, input))),
+
+      updateProduct: beautyManagerProcedure
+        .input(beautyProductInput.extend({ productKey: z.string().min(1).max(80), version: z.number().int().min(1) }))
+        .mutation(async ({ ctx, input }) => withDb((conn) => updateBeautyProduct(conn, ctx.beautyActor, input))),
+
+      setProductStatus: beautyManagerProcedure
+        .input(z.object({ productKey: z.string().min(1).max(80), status: z.enum(["on_sale", "off_sale"]) }))
+        .mutation(async ({ ctx, input }) => withDb((conn) => setBeautyProductStatus(conn, ctx.beautyActor, input))),
+
+      orders: beautyManagerProcedure
+        .input(z.object({
+          status: z.string().max(24).optional(),
+          search: z.string().max(80).optional(),
+          limit: z.number().int().min(1).max(200).optional(),
+        }).optional())
+        .query(async ({ input }) => listBeautyOrdersForAdmin(input || {})),
+
+      orderDetail: beautyManagerProcedure
+        .input(z.object({ id: z.number() }))
+        .query(async ({ input }) => {
+          const order = await getBeautyOrder(input.id);
+          if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+          return order;
+        }),
+
+      ship: beautyManagerProcedure
+        .input(z.object({ id: z.number(), trackingNo: z.string().trim().min(3).max(80), trackingCompany: z.string().trim().max(60).optional() }))
+        .mutation(async ({ ctx, input }) => shipBeautyOrder({ orderId: input.id, actorUserId: ctx.user.id, trackingNo: input.trackingNo, trackingCompany: input.trackingCompany })),
+
+      cancelOrder: beautyManagerProcedure
+        .input(z.object({ id: z.number(), reason: z.string().trim().max(200).optional() }))
+        .mutation(async ({ ctx, input }) => cancelBeautyOrder({ orderId: input.id, actorUserId: ctx.user.id, reason: input.reason || "门店撤销" })),
+
+      reviewCancel: beautyManagerProcedure
+        .input(z.object({
+          id: z.number(),
+          approve: z.boolean(),
+          note: z.string().trim().max(500).optional(),
+        }))
+        .mutation(async ({ ctx, input }) => reviewBeautyOrderCancel({ orderId: input.id, actorUserId: ctx.user.id, approve: input.approve, note: input.note })),
+
+      completeOrder: beautyManagerProcedure
+        .input(z.object({ id: z.number() }))
+        .mutation(async ({ ctx, input }) => completeBeautyOrder({ orderId: input.id })),
+
+      deleteOrder: beautyManagerProcedure
+        .input(z.object({ id: z.number() }))
+        .mutation(async ({ ctx, input }) => deleteBeautyOrder({ orderId: input.id })),
+    }),
   }),
 
   // ===== 健康资讯（天行数据代理）=====

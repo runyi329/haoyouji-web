@@ -55,6 +55,7 @@ const SOURCE_STATUS_LABEL: Record<string, string> = {
 const STORE_META: Record<string, { short: string; badge: string; accent: string }> = {
   miban: { short: "米伴精选", badge: "bg-orange-50 text-orange-700", accent: "#C2703D" },
   wangka: { short: "旺咔宠物", badge: "bg-pink-50 text-pink-700", accent: "#B83367" },
+  beauty: { short: "奢贝美容院", badge: "bg-rose-50 text-rose-800", accent: "#8A1C3B" },
 };
 const STORE_LOGOS: Record<string, string> = {
   miban: "/icons/versions/miban-96.webp",
@@ -256,7 +257,7 @@ function OrderDetailSheet({ orderId, onClose }: { orderId: number; onClose: () =
                 </div>
                 <div className="text-right text-[10px] text-gray-400">
                   <div>{detail.itemCount} 件商品</div>
-                  <div className="mt-1">来源 {detail.source === "wangka" ? "旺咔商城" : "米伴精选"}</div>
+                  <div className="mt-1">来源 {detail.source === "wangka" ? "旺咔商城" : detail.source === "beauty" ? "奢贝美容院" : "米伴精选"}</div>
                 </div>
               </div>
               <div className="mt-3 border-t border-gray-100 pt-1">

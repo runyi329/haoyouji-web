@@ -10,11 +10,12 @@ import { randomInt } from "node:crypto";
 import { getDbConnection } from "./db";
 
 type DbConn = any;
-type CommerceSource = "miban" | "wangka";
+type CommerceSource = "miban" | "wangka" | "beauty";
 
 const STORE_SEEDS = [
   { key: "miban", name: "米伴精选", prefix: "MB", sortOrder: 0 },
   { key: "wangka", name: "旺咔宠物", prefix: "WK", sortOrder: 1 },
+  { key: "beauty", name: "奢贝美容院", prefix: "SB", sortOrder: 2 },
 ];
 
 const MIBAN_NORMALIZED_STATUS: Record<string, string> = {
@@ -35,6 +36,15 @@ const WANGKA_NORMALIZED_STATUS: Record<string, string> = {
   completed: "delivered",
   cancelled: "cancelled",
   revoked: "cancelled",
+};
+
+const BEAUTY_NORMALIZED_STATUS: Record<string, string> = {
+  pending: "pending",
+  paid: "confirmed",
+  refund_requested: "confirmed",
+  shipped: "shipped",
+  completed: "delivered",
+  cancelled: "cancelled",
 };
 
 const COMMERCE_TABLES = [
@@ -226,9 +236,9 @@ async function ensureCommerceOrderColumn(conn: DbConn, column: string, definitio
 }
 
 function normalizeStatus(source: CommerceSource, status: string): string {
-  return source === "miban"
-    ? MIBAN_NORMALIZED_STATUS[status] || "pending"
-    : WANGKA_NORMALIZED_STATUS[status] || "pending";
+  if (source === "miban") return MIBAN_NORMALIZED_STATUS[status] || "pending";
+  if (source === "beauty") return BEAUTY_NORMALIZED_STATUS[status] || "pending";
+  return WANGKA_NORMALIZED_STATUS[status] || "pending";
 }
 
 function storeKeyForMibanItems(items: any[]): string {
@@ -257,7 +267,7 @@ async function readStore(conn: DbConn, storeKey: string): Promise<{ id: number; 
 }
 
 async function readStoreBySource(conn: DbConn, source: CommerceSource): Promise<{ id: number; store_key: string; name: string; order_prefix: string }> {
-  return readStore(conn, source === "wangka" ? "wangka" : "miban");
+  return readStore(conn, source === "wangka" ? "wangka" : source === "beauty" ? "beauty" : "miban");
 }
 
 async function readCommerceOrderId(conn: DbConn, source: CommerceSource, sourceOrderId: number): Promise<number | null> {
@@ -321,6 +331,18 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
     );
   } catch (error: any) {
     if (!isMissingTableError(error)) console.warn("[Commerce] wangka store members seed skipped:", error?.message || error);
+  }
+  try {
+    // 奢贝美容院：设备版商家（merchants.id=2，商家代码 liulifan）负责人进入统一订单中心门店视图。
+    await conn.execute(
+      `INSERT IGNORE INTO commerce_store_members (store_id, user_id, role, active)
+       SELECT s.id, m.userId, 'owner', 1
+       FROM commerce_stores s
+       JOIN merchants m ON m.id=2 AND m.status='active'
+       WHERE s.store_key='beauty'`
+    );
+  } catch (error: any) {
+    if (!isMissingTableError(error)) console.warn("[Commerce] beauty store members seed skipped:", error?.message || error);
   }
   try {
     await conn.execute(
@@ -584,18 +606,20 @@ async function ensureCommerceSchemaOn(conn: DbConn): Promise<void> {
         FROM commerce_orders co WHERE co.source='wangka' AND co.source_order_id=NEW.id;
       END IF;
     END`);
+  // v2 使用 CASE NEW.status ... ELSE status END，在 MariaDB 中会把比较表达式
+  // 推断为 DECIMAL，导致 "UPDATE ... status='confirmed'" 报
+  // Truncated incorrect DECIMAL value。v3 改为 IF 分支，MySQL / MariaDB 行为一致。
   await conn.query("DROP TRIGGER IF EXISTS commerce_orders_au_reservations_v1");
-  await ensureTrigger(conn, `CREATE TRIGGER commerce_orders_au_reservations_v2 AFTER UPDATE ON commerce_orders
+  await conn.query("DROP TRIGGER IF EXISTS commerce_orders_au_reservations_v2");
+  await ensureTrigger(conn, `CREATE TRIGGER commerce_orders_au_reservations_v3 AFTER UPDATE ON commerce_orders
     FOR EACH ROW
-    UPDATE commerce_inventory_reservations SET
-      status = CASE NEW.status
-        WHEN 'cancelled' THEN 'released'
-        WHEN 'shipped' THEN 'deducted'
-        WHEN 'delivered' THEN 'deducted'
-        WHEN NEW.wallet_deduct_cny > 0 OR NEW.wallet_deduct_usdt > 0 THEN 'deducted'
-        ELSE status END,
-      updated_at = NOW()
-    WHERE commerce_order_id=NEW.id`);
+    BEGIN
+      IF NEW.status = 'cancelled' THEN
+        UPDATE commerce_inventory_reservations SET status='released', updated_at=NOW() WHERE commerce_order_id=NEW.id;
+      ELSEIF NEW.status IN ('shipped','delivered') OR NEW.wallet_deduct_cny > 0 OR NEW.wallet_deduct_usdt > 0 THEN
+        UPDATE commerce_inventory_reservations SET status='deducted', updated_at=NOW() WHERE commerce_order_id=NEW.id;
+      END IF;
+    END`);
   await ensureTrigger(conn, `CREATE TRIGGER commerce_orders_au_settlements_v1 AFTER UPDATE ON commerce_orders
     FOR EACH ROW
     INSERT INTO commerce_settlements
@@ -747,7 +771,8 @@ async function syncReservations(
   const paidOrFulfilled = walletDeductCny > 0
     || normalizedStatus === "shipped"
     || normalizedStatus === "delivered"
-    || (source === "wangka" && sourceStatus === "paid");
+    || (source === "wangka" && sourceStatus === "paid")
+    || (source === "beauty" && sourceStatus === "paid");
   const reservationStatus = normalizedStatus === "cancelled" ? "released" : paidOrFulfilled ? "deducted" : "reserved";
   for (const item of items) {
     if (!item?.productKey || !item?.skuId) continue;
@@ -802,7 +827,11 @@ async function syncPayments(
 }
 
 async function readWalletPayments(conn: DbConn, source: CommerceSource, orderId: number): Promise<any[]> {
-  const table = source === "miban" ? "miban_order_wallet_payments" : "wangka_order_wallet_payments";
+  const table = source === "miban"
+    ? "miban_order_wallet_payments"
+    : source === "beauty"
+      ? "beauty_order_wallet_payments"
+      : "wangka_order_wallet_payments";
   try {
     const [rows] = await conn.execute(
       `SELECT id, order_id, asset_code, amount, cny_value, refunded, payment_entry_id
@@ -967,6 +996,71 @@ export async function recordWangkaOrderInCommerce(conn: DbConn, orderId: number)
   return commerceOrderId;
 }
 
+/** 奢贝美容院订单：下单、取消、发货、完成、删除后全量刷新统一订单。 */
+export async function recordBeautyOrderInCommerce(conn: DbConn, orderId: number): Promise<number | null> {
+  const [rows] = await conn.execute(`SELECT * FROM beauty_orders WHERE id=? LIMIT 1`, [orderId]);
+  const row = (rows as any[])[0];
+  if (!row) return null;
+  const [itemRows] = await conn.execute(
+    `SELECT *
+     FROM beauty_order_items WHERE orderId=? ORDER BY id`,
+    [orderId]
+  );
+  const items = (Array.isArray(itemRows) ? itemRows : []).map((item: any) => ({
+    id: `beauty-${orderId}-${toInt(item.id)}`,
+    productKey: String(item.product_key || ""),
+    skuId: String(item.sku_id || ""),
+    name: String(item.productName || item.product_name || "商品"),
+    skuName: String(item.sku_name || ""),
+    imageUrl: String(item.image_url || ""),
+    priceCny: money(item.price ?? item.price_cny),
+    qty: toInt(item.quantity ?? item.qty),
+    subtotalCny: money(item.subtotal ?? item.subtotal_cny),
+  }));
+  const walletPayments = await readWalletPayments(conn, "beauty", orderId);
+  const activeWalletPayments = walletPayments.filter((payment) => !payment.refunded);
+  const walletDeductCny = money(activeWalletPayments.reduce((sum, payment) => sum + Number(payment.cnyValue || 0), 0));
+  const walletDeductUsdt = Number(activeWalletPayments.filter((payment) => payment.assetCode === "USDT").reduce((sum, payment) => sum + Number(payment.amount || 0), 0).toFixed(8));
+  const store = await readStoreBySource(conn, "beauty");
+  const sourceStatus = String(row.status || "pending");
+  const normalizedStatus = normalizeStatus("beauty", sourceStatus);
+  const commerceOrderId = await insertCommerceOrder(conn, {
+    source: "beauty",
+    sourceOrderId: orderId,
+    store,
+    userId: toInt(row.userId ?? row.user_id),
+    status: normalizedStatus,
+    sourceStatus,
+    totalCny: money(row.totalAmount ?? row.total_cny),
+    itemCount: items.reduce((sum, item) => sum + item.qty, 0),
+    items,
+    walletPayments,
+    receiverName: String(row.receiver_name || ""),
+    receiverPhone: String(row.receiver_phone || ""),
+    receiverAddress: String(row.shippingAddress || row.receiver_address || ""),
+    trackingNo: String(row.tracking_no || ""),
+    trackingCompany: String(row.tracking_company || ""),
+    walletDeductCny,
+    walletDeductUsdt,
+    legacyOrderNo: String(row.orderNumber || row.order_no || ""),
+    buyerNote: String(row.buyer_note || row.notes || ""),
+    adminNote: String(row.admin_note || ""),
+    paidAt: row.paid_at || null,
+    shippedAt: row.shipped_at || null,
+    completedAt: row.completed_at || null,
+    cancelledAt: normalizedStatus === "cancelled" ? row.cancelled_at || row.updatedAt || new Date() : null,
+    createdAt: row.createdAt || new Date(),
+  });
+  await recordEvent(conn, commerceOrderId, "order_synced", null, normalizedStatus, toInt(row.userId ?? row.user_id), {
+    source: "beauty",
+    sourceOrderId: orderId,
+    orderNo: row.orderNumber || row.order_no,
+  });
+  await syncReservations(conn, commerceOrderId, store.id, items, normalizedStatus, "beauty", sourceStatus, walletDeductCny);
+  await syncPayments(conn, commerceOrderId, "beauty", orderId, walletPayments);
+  return commerceOrderId;
+}
+
 export async function syncCommerceOrderPayments(
   conn: DbConn,
   source: CommerceSource,
@@ -975,6 +1069,7 @@ export async function syncCommerceOrderPayments(
   const ids = [...new Set(orderIds.map(toInt).filter((id) => id > 0))];
   for (const orderId of ids) {
     if (source === "miban") await recordMibanOrderInCommerce(conn, orderId);
+    else if (source === "beauty") await recordBeautyOrderInCommerce(conn, orderId);
     else await recordWangkaOrderInCommerce(conn, orderId);
   }
 }
@@ -1002,6 +1097,7 @@ export async function syncCommerceOrderStatus(
   const current = (rows as any[])[0];
   if (!current) {
     if (source === "miban") await recordMibanOrderInCommerce(conn, sourceOrderId);
+    else if (source === "beauty") await recordBeautyOrderInCommerce(conn, sourceOrderId);
     else await recordWangkaOrderInCommerce(conn, sourceOrderId);
     return;
   }
@@ -1033,7 +1129,7 @@ export async function syncCommerceOrderStatus(
   }
 }
 
-export async function backfillCommerceOrders(connection?: DbConn): Promise<{ miban: number; wangka: number }> {
+export async function backfillCommerceOrders(connection?: DbConn): Promise<{ miban: number; wangka: number; beauty: number }> {
   const conn = connection ?? await getDbConnection();
   if (!conn) throw new Error("统一订单中心数据库连接不可用");
   const ownsConnection = !connection;
@@ -1067,6 +1163,24 @@ export async function backfillCommerceOrders(connection?: DbConn): Promise<{ mib
         console.warn(`[Commerce] wangka backfill skipped #${(row as any).id}:`, error?.message || error);
       }
     }
+    let beauty = 0;
+    try {
+      const [beautyRows] = await conn.execute(
+        `SELECT o.id FROM beauty_orders o
+         LEFT JOIN commerce_orders c ON c.source='beauty' AND c.source_order_id=o.id
+         WHERE c.id IS NULL ORDER BY o.id ASC LIMIT 20000`
+      );
+      for (const row of Array.isArray(beautyRows) ? beautyRows : []) {
+        try {
+          await recordBeautyOrderInCommerce(conn, toInt((row as any).id));
+          beauty += 1;
+        } catch (error: any) {
+          console.warn(`[Commerce] beauty backfill skipped #${(row as any).id}:`, error?.message || error);
+        }
+      }
+    } catch (error: any) {
+      if (!isMissingTableError(error)) throw error;
+    }
     await conn.execute(
       `INSERT IGNORE INTO commerce_settlements
         (store_id, commerce_order_id, gross_cny, platform_fee_cny, store_net_cny, status)
@@ -1079,7 +1193,7 @@ export async function backfillCommerceOrders(connection?: DbConn): Promise<{ mib
               co.merchant_store_id=COALESCE(co.merchant_store_id, co.store_id)
         WHERE co.seller_store_id IS NULL OR co.merchant_store_id IS NULL`
     );
-    return { miban, wangka };
+    return { miban, wangka, beauty };
   } finally {
     if (ownsConnection) {
       try { await conn.end(); } catch {}
@@ -1088,7 +1202,7 @@ export async function backfillCommerceOrders(connection?: DbConn): Promise<{ mib
 }
 
 export function commerceLegacyUrl(source: string, sourceOrderId: number): string {
-  return source === "wangka"
-    ? `/p/proj_cg22u3/admin?tab=orders&orderId=${sourceOrderId}`
-    : `/p/proj_hzxm2t/admin?tab=orders&orderId=${sourceOrderId}`;
+  if (source === "wangka") return `/p/proj_cg22u3/admin?tab=orders&orderId=${sourceOrderId}`;
+  if (source === "beauty") return `/beauty/admin/orders?orderId=${sourceOrderId}`;
+  return `/p/proj_hzxm2t/admin?tab=orders&orderId=${sourceOrderId}`;
 }

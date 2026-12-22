@@ -870,6 +870,20 @@ async function startServer() {
   } catch (error) {
     console.error("[旺咔商品主档] 初始化失败，米伴目录将回退静态模板:", error instanceof Error ? error.message : error);
   }
+  // 奢贝美容院（设备版）商品迁入统一商品主档，并与米伴、旺咔共用同一套库存与订单。
+  try {
+    const [{ ensureBeautyCommerceCatalog }, { getDbConnection: beautyDbConn }] = await Promise.all([
+      import("../beauty-commerce-products"),
+      import("../db"),
+    ]);
+    const beautyDb = await beautyDbConn();
+    if (beautyDb) {
+      try { await ensureBeautyCommerceCatalog(beautyDb as any); }
+      finally { await beautyDb.end(); }
+    }
+  } catch (error) {
+    console.error("[奢贝商品主档] 初始化失败，设备版商城将回退前端兜底数据:", error instanceof Error ? error.message : error);
+  }
 
   // tRPC API
   app.use(

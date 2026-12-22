@@ -218,7 +218,7 @@ export const commerceRouter = router({
     .input(z.object({
       storeKey: z.string().trim().max(32).optional().default("all"),
       status: z.string().trim().max(24).optional().default("all"),
-      source: z.enum(["all", "miban", "wangka"]).optional().default("all"),
+      source: z.enum(["all", "miban", "wangka", "beauty"]).optional().default("all"),
       search: z.string().trim().max(80).optional().default(""),
       page: z.number().int().min(1).max(10000).optional().default(1),
       pageSize: z.number().int().min(5).max(100).optional().default(20),
