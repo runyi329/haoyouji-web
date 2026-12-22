@@ -200,6 +200,7 @@ jobs:
           rsync -az -e "${SSH_CMD}" scripts/prepare-miban-supplier-deploy.cjs "${REMOTE}:${RELEASE_DIR}/prepare-miban-supplier-deploy.cjs"
           rsync -az -e "${SSH_CMD}" scripts/configure-miban-logistics-env.py scripts/prepare-miban-logistics-deploy.cjs "${REMOTE}:${RELEASE_DIR}/"
           rsync -az -e "${SSH_CMD}" scripts/prepare-miban-runtime-deploy.cjs scripts/miban-deploy-rollback.sh "${REMOTE}:${RELEASE_DIR}/"
+          rsync -az -e "${SSH_CMD}" scripts/prune-shared-assets.py "${REMOTE}:${RELEASE_DIR}/"
           # Secret只经标准输入进入配置器；不进入命令行、源码或部署日志。
           test -n "${TUSHARE_TOKEN}"
           printf '%s' "${TUSHARE_TOKEN}" | ${SSH_CMD} "${REMOTE}" "python3 '${RELEASE_DIR}/configure-tushare-env.py' '${APP_DIR}/.env'"
@@ -342,6 +343,11 @@ jobs:
             fi
             echo "Nginx 静态资源访问与长期缓存校验通过。"
           fi
+
+          # 清理共享资源目录中不再被当前版本引用的历史文件；近 24 小时的新文件保留，
+          # 兼顾其他发布与旧会话懒加载。只删文件、不动目录；失败不阻断已完成的发布。
+          echo "清理共享静态资源中的历史文件…"
+          python3 "$RELEASE_DIR/prune-shared-assets.py" "$RELEASE_DIR/public" "$APP_DIR/shared-assets" 24 || echo "共享资源清理失败（不影响本次发布）。"
 
           # 仅一次本机非锁定行情读取，建立或恢复部署目录外的市场检查点。
           # 不采集外部行情、不补写日线、不更改业务数据或内存保护上限。
