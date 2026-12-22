@@ -80,7 +80,12 @@ export default function EthClaimPage() {
   const params = useParams<{ id?: string }>();
   const [location, setLocation] = useLocation();
   // 点任意订单打开“时间元明细”全屏弹出框（带返回）。
-  const [dailyId, setDailyId] = useState<number | null>(null);
+  const [dailyId, setDailyId] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    const params = new URLSearchParams(window.location.search);
+    const seg = window.location.pathname.split("/").filter(Boolean).pop() ?? "";
+    return params.get("daily") === "1" && /^\d+$/.test(seg) ? Number(seg) : null;
+  });
   const ledgerId = Number(params.id);
   const base = `/ledger/${ledgerId}/eth-claim`;
   const pathname = location.split("?")[0];
@@ -342,7 +347,7 @@ function ClaimIntro({ data, price, totalOwed, onHelp }: { data: OverviewData; pr
           <span className="ec-num text-[15px] font-bold leading-none" style={{ color: totalOwed > 0 ? "var(--ec-up)" : "var(--ec-text)" }}>{fmtAmount(totalOwed, 2)}</span>
           <span className="text-[11px]" style={{ color: "var(--ec-muted)" }}>时元</span>
         </span>
-        <button type="button" aria-label="举例说明" onClick={onHelp} className="ml-auto p-0.5 active:opacity-70" style={{ color: "var(--ec-gold)" }}>
+        <button type="button" aria-label="时间元规则" onClick={onHelp} className="ml-auto p-0.5 active:opacity-70" style={{ color: "var(--ec-gold)" }}>
           <CircleHelp className="h-[18px] w-[18px]" />
         </button>
       </div>
@@ -377,19 +382,80 @@ function ClaimIntro({ data, price, totalOwed, onHelp }: { data: OverviewData; pr
   );
 }
 
-function ExampleSheet({ plan, entryBps, safetyEnabled, onClose }: {
+function RuleBlock({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="text-[13px] font-bold" style={{ color: "var(--ec-gold)" }}>{title}</div>
+      <div className="mt-1.5 space-y-1 text-[12.5px] leading-relaxed" style={{ color: "var(--ec-muted)" }}>{children}</div>
+    </div>
+  );
+}
+
+/** 首页问号：时间元整套规则说明 + 举例。 */
+function TimeRuleSheet({ plan, entryBps, safetyEnabled, onClose }: {
   plan: ReturnType<typeof examplePlan> | null;
   entryBps: number;
   safetyEnabled: boolean;
   onClose: () => void;
 }) {
+  const hl = { color: "var(--ec-text)", fontWeight: 600 } as const;
+  const num = { color: "var(--ec-gold-strong)", fontWeight: 600 } as const;
   return (
-    <BottomSheet open onClose={onClose} title="举个例子">
+    <FullScreenSheet open onClose={onClose} title="时间元规则">
+      <style>{`.eth-rule-grid{display:grid;grid-template-columns:0.55fr 1fr 1.2fr;align-items:center}.eth-rule-grid>*+*{border-left:0.5px solid var(--ec-border)}`}</style>
+      <div className="space-y-3 pb-10">
+        <section className="ec-panel space-y-4 px-4 py-4">
+          <RuleBlock title="时间元">
+            <p>平台只负责撮合资金方和你，按规则记账，不代表任何一方。</p>
+            <p><b style={num}>1 时元 = 1 U × 1 天</b>。资金方借给你的钱，每 1 U 放 1 天算 1 时元；你放在平台的钱，每 1 U 放 1 天抵 1 时元。</p>
+            <p>每天 00:00（北京时间）记一天账，当天买入当天就记。当天买当天卖算 1 天，隔天卖算 2 天。</p>
+          </RuleBlock>
+          <RuleBlock title="借款与利润">
+            <p>你首付 10% 买下你要的资产，其余由资金方贷款（<b style={hl}>零利息</b>），记在你名下。</p>
+            <p><b style={hl}>涨了，本金是你的，利润也是你的</b>，这是你的权利。</p>
+            <p>你的义务是要归还资金方的贷款。</p>
+          </RuleBlock>
+          <RuleBlock title="持仓期间怎么记">
+            <p>资金方借给你的钱，每天按 1 时元 = 1 U × 1 天 累计时间元。</p>
+            <p>你自己付的首付和补进来的钱，每天按 1 时元 = 1 U × 1 天 抵扣。</p>
+            <p>持仓期间的未实现浮动盈利，<b style={hl}>不计入抵扣</b>。</p>
+          </RuleBlock>
+          <RuleBlock title="MRA 实时保证金重估">
+            <p>你的币是用贷款买的，和贷款买房一样：房价跌了，银行会重新评估抵押物，要求你补保证金。平台每天对你的资产做 <b style={hl}>MRA（Margin Revaluation）实时保证金重估</b>。</p>
+            <p>评估价取前一天（北京时间 00:00–24:00）的<b style={hl}>最低价</b>，每天 00:00 评估一次。高于开仓价，资产足值，按 <b style={num}>1 时元 = 1 U × 1 天</b> 计算。</p>
+            <p><b style={hl}>仓位跌破</b>，指前一天最低价<b style={hl}>低于你买入时的价格</b>。跌多少按买入价算。</p>
+            <p>当天的时间元：补了保证金，每 1 U 记 1 时元（1 时元 = 1 U × 1 天）；没补，每 1 U 在 1 时元基础上再乘补偿天数。</p>
+                        <div className="overflow-hidden rounded-xl text-[11px]" style={{ backgroundColor: "var(--ec-surface-2)", border: "1px solid var(--ec-border)" }}>
+              <div className="eth-rule-grid py-2 [&>*]:px-2">
+                <span className="font-semibold">仓位跌破</span>
+                <span className="font-semibold">方案 A 补了保证金</span>
+                <span className="font-semibold">方案 B 没补</span>
+              </div>
+              <div className="grid eth-rule-grid py-1.5 [&>*]:px-2 text-[11px]" style={{ borderTop: "0.5px solid var(--ec-border)" }}><span>1%</span><span className="whitespace-nowrap">1 U × 1 天 = 1 时元</span><span className="whitespace-nowrap">1 U × 1 天 × <b style={{ color: "var(--ec-gold-strong)" }}>2</b> = <b style={{ color: "var(--ec-gold-strong)" }}>2</b> 时元</span></div>
+              <div className="grid eth-rule-grid py-1.5 [&>*]:px-2 text-[11px]" style={{ borderTop: "0.5px solid var(--ec-border)" }}><span>2%</span><span className="whitespace-nowrap">1 U × 1 天 = 1 时元</span><span className="whitespace-nowrap">1 U × 1 天 × <b style={{ color: "var(--ec-gold-strong)" }}>3</b> = <b style={{ color: "var(--ec-gold-strong)" }}>3</b> 时元</span></div>
+              <div className="grid eth-rule-grid py-1.5 [&>*]:px-2 text-[11px]" style={{ borderTop: "0.5px solid var(--ec-border)" }}><span>3%</span><span className="whitespace-nowrap">1 U × 1 天 = 1 时元</span><span className="whitespace-nowrap">1 U × 1 天 × <b style={{ color: "var(--ec-gold-strong)" }}>4</b> = <b style={{ color: "var(--ec-gold-strong)" }}>4</b> 时元</span></div>
+              <div className="grid eth-rule-grid py-1.5 [&>*]:px-2 text-[11px]" style={{ borderTop: "0.5px solid var(--ec-border)" }}><span>5%</span><span className="whitespace-nowrap">1 U × 1 天 = 1 时元</span><span className="whitespace-nowrap">1 U × 1 天 × <b style={{ color: "var(--ec-gold-strong)" }}>6</b> = <b style={{ color: "var(--ec-gold-strong)" }}>6</b> 时元</span></div>
+              <div className="grid eth-rule-grid py-1.5 [&>*]:px-2 text-[11px]" style={{ borderTop: "0.5px solid var(--ec-border)" }}><span style={{ color: "var(--ec-muted)" }}>以此类推</span><span style={{ color: "var(--ec-muted)" }}>—</span><span style={{ color: "var(--ec-muted)" }}>1 U × 1 天 × <b>天数</b></span></div>
+            </div>
+            <p>方案 B 的补偿天数：每多跌 1%，多 1 天（金色数字）。方案 A 在“支付尾款”里补钱，把保证金比例补回首付比例即可，补进来的钱也直接参与抵扣。保证金只影响后面的账，前面已经结束的账无法调整。</p>
+            <p>例：你在 2000 U 买入，欠资金方 20 万 U。前一天最低价跌到 1900 U，比买入价低 5%：补了保证金，当天 20 万 U 记 20 万时元；没补，当天 20 万 U 记 20 万 × 6 = 120 万时元。</p>
+          </RuleBlock>
+          <RuleBlock title="平仓与归还">
+            <p>扣双边手续费后仍有利润，才能平仓。</p>
+            <p>平仓后，卖出款先归还资金方的借款；你的本金和利润（已扣手续费）留在平台进入时间元归还期，每天抵扣，还清后退回钱包。</p>
+          </RuleBlock>
+          <RuleBlock title="手续费">
+            <p>平台撮合成交，下单时一次扣买卖双边千分之二（0.2%）。</p>
+          </RuleBlock>
+        </section>
+
+        <section className="ec-panel px-4 py-4">
+          <div className="text-[13px] font-bold" style={{ color: "var(--ec-gold)" }}>举个例子</div>
       {!plan ? (
         <p className="py-6 text-center text-[12px]" style={{ color: "var(--ec-muted)" }}>行情加载中</p>
       ) : (
         <>
-          <div className="flex items-center justify-end text-[11px]" style={{ color: "var(--ec-muted)" }}>1 时元 = 1 U × 1 天</div>
+          <div className="mt-1.5 flex items-center justify-end text-[11px]" style={{ color: "var(--ec-muted)" }}>按现价 {fmtAmount(plan.target)} U 测算</div>
           <ol className="mt-1.5 space-y-2">
             <ExampleStep n={1} label="购买" text={<>首付 <b>{fmtAmount(plan.entry)} U</b>，锁定 {plan.qty} 个 ETH，价格 <b>{fmtAmount(plan.target)} U</b></>} />
             <ExampleStep n={2} label="尾款" text={<>每天付 <b>{fmtAmount(plan.daily)} U</b>，{plan.days} 天付满</>} />
@@ -398,7 +464,7 @@ function ExampleSheet({ plan, entryBps, safetyEnabled, onClose }: {
 
           <div className="mt-2.5 space-y-0.5 text-[12px] leading-snug">
             <div className="flex items-center justify-between">
-              <span style={{ color: "var(--ec-muted)" }}>公司时间</span>
+              <span style={{ color: "var(--ec-muted)" }}>资金方时间</span>
               <span className="ec-num">{fmtAmount(plan.ct)} 时元</span>
             </div>
             <div className="flex items-center justify-between">
@@ -449,7 +515,9 @@ function ExampleSheet({ plan, entryBps, safetyEnabled, onClose }: {
           )}
         </>
       )}
-    </BottomSheet>
+        </section>
+      </div>
+    </FullScreenSheet>
   );
 }
 
@@ -510,7 +578,7 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
   const closeAllMut = trpc.ethClaim.sellAll.useMutation({
     onSuccess: (res) => {
       setCloseSymbol(null);
-      const skipText = res.skipped > 0 ? `，${res.skipped} 笔现价低于开仓价未平仓` : "";
+      const skipText = res.skipped > 0 ? `，${res.skipped} 笔扣手续费后未盈利，未平仓` : "";
       toast.success(`平仓成功，共 ${res.count} 笔，卖出款 ${fmtSmart(res.totalProceeds)} U${skipText}`);
       utils.ethClaim.overview.invalidate();
       utils.ethClaim.listClaims.invalidate();
@@ -762,7 +830,8 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
 
       {closeSymbol && (() => {
         const sym = closeSymbol;
-        const coin = holding.filter((c) => (c.symbol ?? "ETH") === sym);
+        // 只对未平仓订单（持仓中）计算平仓。
+        const coin = holding.filter((c) => (c.symbol ?? "ETH") === sym && (c.status === "active" || c.status === "full_paid"));
         const qty = coin.reduce((sum, c) => sum + c.qty, 0);
         const coinPrice = sym === "SOL" ? solPrice : price;
         const estValue = coinPrice > 0 ? coinPrice * qty : 0;
@@ -771,14 +840,15 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
         const tradeProfits = coin.map((c) => {
           const cost = c.p0 * c.qty;
           const fee = cost * 2 / 1000;
-          const sellable = coinPrice > 0 && coinPrice >= c.p0;
-          // 平仓后进入时间元归还期：卖出款（含已付本金）+ 平仓当天抵扣后，剩余尚欠按冻结款每天抵扣。
+          // 扣双边手续费后仍盈利才可平仓。
+          const sellable = coinPrice > 0 && (coinPrice - c.p0) * c.qty - fee > 1e-9;
+          // 平仓后进入时间元归还期：卖出款先收回公司垫付的尾款，只有客户自有资金（已付本金 + 毛利润）按天抵扣时间元。
           const net = coinPrice > 0 ? coinPrice * c.qty : 0;
-          const owedBefore = Math.max(0, c.timeOwed ?? 0);
-          const owedAfter = Math.max(0, owedBefore - net);
-          const frozen = c.balance + net;
+          const target = c.p0 * c.qty;
+          const owedAfter = Math.max(0, c.timeOwed ?? 0);
+          const frozen = Math.max(0, c.balance + net - target);
           const repayDays = owedAfter <= 1e-9 ? 0 : frozen > 0 ? Math.ceil(owedAfter / frozen - 1e-9) : 999;
-          return { c, fee, sellable, owedAfter, repayDays, profit: coinPrice > 0 ? (coinPrice - c.p0) * c.qty - fee : 0 };
+          return { c, fee, sellable, owedAfter, frozen, repayDays, profit: coinPrice > 0 ? (coinPrice - c.p0) * c.qty - fee : 0 };
         });
         const maxRepayDays = tradeProfits.filter((t) => t.sellable).reduce((m, t) => Math.max(m, t.repayDays), 0);
         const totalProfit = tradeProfits.reduce((sum, t) => sum + (t.sellable ? t.profit : 0), 0);
@@ -790,13 +860,18 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
             footer={
               <div className="grid grid-cols-2 gap-3">
                 <button type="button" onClick={() => setCloseSymbol(null)} disabled={closeAllMut.isPending} className="ec-btn-ghost h-12 text-base">暂不平仓</button>
-                <button type="button" onClick={() => closeAllMut.mutate({ symbol: sym })} disabled={closeAllMut.isPending} className="ec-btn-primary h-12 text-base">
-                  {closeAllMut.isPending ? "平仓中" : "确认平仓"}
+                <button
+                  type="button"
+                  onClick={() => closeAllMut.mutate({ symbol: sym })}
+                  disabled={closeAllMut.isPending || !tradeProfits.some((t) => t.sellable)}
+                  className="ec-btn-primary h-12 text-base disabled:opacity-40"
+                >
+                  {closeAllMut.isPending ? "平仓中" : tradeProfits.some((t) => t.sellable) ? "确认平仓" : "暂无可平仓订单"}
                 </button>
               </div>
             }
           >
-            <p className="text-[12px]" style={{ color: "var(--ec-muted)" }}>只支持一键平仓，按市价卖出全部 {coinName} 持仓；现价低于开仓价的订单不能平仓。平仓后卖出款（卖出利润 + 已付本金）进入时间元归还期，按天抵扣尚欠的时间元，还清后本金和利润（已扣手续费）退回钱包</p>
+            <p className="text-[12px]" style={{ color: "var(--ec-muted)" }}>只支持一键平仓，按市价卖出全部 {coinName} 持仓；扣手续费后未盈利的订单不能平仓。平仓后卖出款先归还资金方借款，客户已付本金和利润留在平台按天抵扣时间元，还清后退回钱包</p>
             <div className="mt-3 rounded-2xl px-4" style={{ backgroundColor: "var(--ec-surface-2)" }}>
               <div className="flex items-center justify-between py-3 text-[14px]">
                 <span className="flex items-center gap-2"><CoinIcon symbol={sym} size={22} /><span style={{ color: "var(--ec-muted)" }}>{coinName}</span></span>
@@ -809,16 +884,16 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
             </div>
             {tradeProfits.length > 0 && (
               <div className="mt-3 rounded-2xl px-4" style={{ backgroundColor: "var(--ec-surface-2)" }}>
-                {tradeProfits.map(({ c, profit, sellable, repayDays }, i) => (
+                {tradeProfits.map(({ c, profit, sellable, repayDays, frozen }, i) => (
                   <div key={c.id} className="flex items-center justify-between gap-2 py-2.5" style={{ borderTop: i === 0 ? "none" : "1px solid var(--ec-border)" }}>
                     <div className="min-w-0 leading-tight">
                       <div className="ec-num text-[13px] font-semibold">{c.orderNo}</div>
                       <div className="ec-num mt-0.5 text-[11px]" style={{ color: "var(--ec-muted)" }}>
-                        {fmtAmount(c.qty, 4)} 个 · 开仓 {fmtAmount(c.p0)} U{sellable ? "" : " · 低于开仓价，不可平仓"}
+                        {fmtAmount(c.qty, 4)} 个 · 开仓 {fmtAmount(c.p0)} U{sellable ? "" : " · 未盈利，不可平仓"}
                       </div>
                       {sellable && (
                         <div className="mt-0.5 text-[11px]" style={{ color: "var(--ec-gold-strong)" }}>
-                          {repayDays === 0 ? "平仓当天即还清，本金和利润立即退回钱包" : `平仓后约需归还 ${repayDays} 天时间元`}
+                          {repayDays === 0 ? "平仓当天即还清，本金和利润立即退回钱包" : `客户资金 ${fmtAmount(frozen)} U 按天抵扣，约需归还 ${repayDays} 天时间元`}
                         </div>
                       )}
                     </div>
@@ -858,7 +933,7 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
       })()}
 
       {helpOpen && (
-        <ExampleSheet
+        <TimeRuleSheet
           plan={price > 0 ? examplePlan(price, entryBpsOf(data.config, "standard", 1) / 10_000, 30, 500) : null}
           entryBps={entryBpsOf(data.config, "standard", 1)}
           safetyEnabled={data.config.safetyLine.enabled}
@@ -1200,7 +1275,7 @@ function ClaimPayPage({ onShowDaily }: { onOpenClaim: (id: number, pay?: boolean
         <BottomSheet open onClose={() => setUnitHelpOpen(false)} title="时元说明">
           <div className="flex flex-col items-center py-4">
             <div className="ec-num text-[22px] font-bold" style={{ color: "var(--ec-gold-strong)" }}>1 时元 = 1 U × 1 天</div>
-            <p className="mt-2 text-[12px]" style={{ color: "var(--ec-muted)" }}>每天 00:00（北京时间）结算一次，欠公司的时元为负数显示</p>
+            <p className="mt-2 text-[12px]" style={{ color: "var(--ec-muted)" }}>每天 00:00（北京时间）结算一次，欠资金方的时元为负数显示</p>
           </div>
         </BottomSheet>
       )}
@@ -1446,7 +1521,7 @@ function ClaimDetail({ claimId, autoPay, backPath }: { claimId: number; autoPay:
 
         <div className="ec-divider my-4 border-t" />
         <div className="grid grid-cols-3 gap-2">
-          <RowItem label="公司时间" value={`${fmtAmount(c.companyTime, 0)} 时元`} />
+          <RowItem label="资金方时间" value={`${fmtAmount(c.companyTime, 0)} 时元`} />
           <RowItem label="客户时间" value={`${fmtAmount(c.clientTime, 0)} 时元`} />
           <RowItem
             label="剩余时间费"
@@ -1872,7 +1947,7 @@ function SellConfirm({ claim, price, pending, onClose, onConfirm }: {
       </div>
 
       <p className="mt-4 rounded-2xl p-4 text-[13px]" style={{ backgroundColor: "var(--ec-surface)", border: "1px solid var(--ec-border)", color: "var(--ec-warn)" }}>
-        卖出款留在公司抵扣时间，卖出后不再享受涨跌收益。
+        卖出款留在平台抵扣时间元，卖出后不再享受涨跌收益。
       </p>
     </FullScreenSheet>
   );

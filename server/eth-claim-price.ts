@@ -311,3 +311,47 @@ export async function getSolUsdtPrice(): Promise<EthClaimSolSnapshot> {
   })().finally(() => { solPending = null; });
   return solPending;
 }
+
+// ── 日最低价（北京时间 00:00–24:00 窗口内 1 小时 K 线的最低价） ─────────────
+
+async function lowHtx(sym: string, startMs: number, endMs: number): Promise<number | null> {
+  // 与 52 号账本统一行情同源：HTX（火币）。
+  for (const host of ["https://api.huobi.pro", "https://api.htx.com"]) {
+    try {
+      const json = await fetchJson(`${host}/market/history/kline?symbol=${sym.toLowerCase()}usdt&period=1hour&size=100`);
+      const rows = (json?.data ?? []).filter((k: any) => Number(k?.["id"]) * 1000 >= startMs && Number(k?.["id"]) * 1000 < endMs);
+      if (rows.length >= 20) return Math.min(...rows.map((k: any) => Number(k["low"])).filter(Number.isFinite));
+    } catch { /* 换下一个 */ }
+  }
+  return null;
+}
+
+async function lowOkx(sym: string, startMs: number, endMs: number): Promise<number | null> {
+  try {
+    const json = await fetchJson(`https://www.okx.com/api/v5/market/history-candles?instId=${sym}-USDT&bar=1H&after=${endMs}&before=${startMs}&limit=100`);
+    const rows = (json?.data ?? []).filter((k: any) => Number(k?.[0]) >= startMs && Number(k?.[0]) < endMs);
+    if (rows.length >= 20) return Math.min(...rows.map((k: any) => Number(k[4])).filter(Number.isFinite));
+  } catch { /* ignore */ }
+  return null;
+}
+
+async function lowGate(sym: string, startMs: number, endMs: number): Promise<number | null> {
+  try {
+    const json = await fetchJson(`https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=${sym}_USDT&from=${Math.floor(startMs / 1000)}&to=${Math.floor(endMs / 1000)}&interval=1h`);
+    const rows = (Array.isArray(json) ? json : []).filter((k: any) => Number(k?.[0]) * 1000 >= startMs && Number(k?.[0]) * 1000 < endMs);
+    if (rows.length >= 20) return Math.min(...rows.map((k: any) => Number(k[5])).filter(Number.isFinite));
+  } catch { /* ignore */ }
+  return null;
+}
+
+/** 取一个时间窗口内各行情源的最低价（Gate / HTX / OKX，与 52 号账本统一行情同源），多源取中位数；全部失败返回 null。 */
+export async function fetchWindowLow(symbol: string, startMs: number, endMs: number): Promise<{ low: number; sources: string[] } | null> {
+  const sym = symbol === "SOL" ? "SOL" : "ETH";
+  const results = await Promise.all([lowGate(sym, startMs, endMs), lowHtx(sym, startMs, endMs), lowOkx(sym, startMs, endMs)]);
+  const names = ["gate", "htx", "okx"];
+  const ok = results.map((v, i) => ({ v, n: names[i] })).filter(r => r.v != null && Number.isFinite(r.v) && r.v > 0) as { v: number; n: string }[];
+  if (ok.length === 0) return null;
+  ok.sort((a, b) => a.v - b.v);
+  const mid = ok.length >= 3 ? ok[1].v : ok[0].v;
+  return { low: mid, sources: ok.map(r => r.n) };
+}

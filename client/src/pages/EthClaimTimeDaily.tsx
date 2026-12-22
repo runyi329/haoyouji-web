@@ -3,27 +3,58 @@ import { CircleAlert, CircleCheck, Lock } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { ErrorPanel, FullScreenSheet, LoadingPanel, fmtAmount } from "./EthClaimShared";
 
-/** “12月22日 01:10”。 */
-function monthDayTime(ms: number | null | undefined): string {
-  if (!ms) return "--";
-  const d = new Date(Number(ms));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+type MraDay = {
+  date: string; low: number; dropPct: number; ratio: number; required: number;
+  enough: boolean; shortfall: number; days: number; mode: string;
+};
+
+function pct(v: number, digits = 2): string {
+  return `${(v * 100).toFixed(digits)}%`;
 }
 
-/** “26-12-20” 这样的短日期（年份后两位 + 月日）。 */
-function shortDay(date: string): string {
-  return date.length >= 10 ? `${date.slice(2, 4)}-${date.slice(5, 10)}` : date;
+/** 点日期后面的 MRA 标签：在账本这一行下面展开当天最低价、跌破多少、保证金够不够、当天怎么算。 */
+function MraDetail({ day, companyAdd }: { day: MraDay; companyAdd: number }) {
+  const dropFloor = Math.floor(day.dropPct + 1e-9);
+  const rows: [string, string, string?][] = [
+    ["当天最低价", `${fmtAmount(day.low)} U`],
+    ["跌破买入价", `${day.dropPct.toFixed(2)}%`, "var(--ec-down)"],
+    ["保证金要求", pct(day.required, 0)],
+    ["当天保证金", `${pct(Math.max(0, day.ratio))} ${day.enough ? "够" : "不够"}`, day.enough ? "var(--ec-success)" : "var(--ec-down)"],
+  ];
+  if (!day.enough) rows.push(["还差", `${fmtAmount(day.shortfall)} U`]);
+  return (
+    <div
+      className="ec-num px-3 py-2.5 text-[12px]"
+      style={{ backgroundColor: "var(--ec-surface-2)", borderTop: "1px solid var(--ec-border)", borderBottom: "1px solid var(--ec-border)" }}
+    >
+      <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: "var(--ec-gold-strong)" }}>
+        <span className="font-bold">MRA 实时保证金重估</span>
+        <span style={{ color: "var(--ec-muted)" }}>保证金只影响后面的账</span>
+      </div>
+      <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1.5">
+        {rows.map(([k, v, c]) => (
+          <div key={k} className="flex items-center justify-between gap-2">
+            <span style={{ color: "var(--ec-muted)" }}>{k}</span>
+            <span className="font-semibold" style={{ color: c ?? "var(--ec-text)" }}>{v}</span>
+          </div>
+        ))}
+      </div>
+      {!day.enough && (
+        <div className="mt-2 border-t pt-1.5 leading-6" style={{ borderColor: "var(--ec-border)" }}>
+          <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>当天怎么算</div>
+          <div>最低价跌破买入价 <span style={{ color: "var(--ec-down)" }}>{dropFloor}%</span>，当天时元按</div>
+          <div className="font-semibold" style={{ color: "var(--ec-gold-strong)" }}>1 U × 1 天 × {day.days} = {day.days} 时元</div>
+          {companyAdd > 0 && <div>当日贷出 = {fmtAmount(companyAdd)} 时元</div>}
+        </div>
+      )}
+    </div>
+  );
 }
 
-/**
- * 时间元账本：带返回的全屏弹出框。
- * 顶部：一共还欠公司多少时元；下面按天一行：公司贷出 − 客户已付 = 当天剩余欠款。
- * 有追加还款的日子醒目标出。
- */
 export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; onClose: () => void }) {
   // 点还款日绿色数字，显示当天还款了多少。
   const [tipDate, setTipDate] = useState<string | null>(null);
+  const [mraDate, setMraDate] = useState<string | null>(null);
   const q = trpc.ethClaim.timeDaily.useQuery(
     { claimId: claimId ?? 1 },
     { enabled: claimId != null, refetchOnWindowFocus: false },
@@ -35,6 +66,8 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
     refetchInterval: 15_000,
   });
   const data = q.data;
+  const mraDays = ((data as any)?.mraDays ?? []) as MraDay[];
+  const mraMap = new Map(mraDays.map((m) => [m.date, m]));
   const gap = data ? Math.max(0, data.claim.gap) : 0;
   const cleared = data ? gap <= 1e-9 && data.claim.fullPaidAt != null : false;
   const tone = cleared ? "var(--ec-success)" : "var(--ec-gold-strong)";
@@ -176,7 +209,20 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                           borderTop: "1px solid var(--ec-border)",
                         }}
                       >
-                        <div className="flex items-center font-semibold">{shortDay(d.date)}</div>
+                        <div className="flex items-center gap-1 font-semibold">
+                          {shortDay(d.date)}
+                          {(d.days ?? 1) > 1 && mraDays.some((m) => m.date === d.date) && (
+                            <button
+                              type="button"
+                              onClick={() => setMraDate(mraDate === d.date ? null : d.date)}
+                              className="rounded border px-1 text-[10px] font-bold leading-4"
+                              style={{ borderColor: "var(--ec-gold)", color: "var(--ec-gold-strong)", backgroundColor: "rgba(212,175,95,0.10)" }}
+                              aria-label="查看当天 MRA 实时保证金重估"
+                            >
+                              MRA
+                            </button>
+                          )}
+                        </div>
                         <div className="flex items-center justify-end border-l pl-2" style={{ borderColor: "var(--ec-line-thin)", color: "var(--ec-gold-strong)" }}>+{fmtAmount(d.companyAdd)}</div>
                         {/* 当天有还款：数字绿色 + 虚线，点虚线看当天还款多少 */}
                         <div
@@ -211,6 +257,9 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                           {fmtAmount(d.companyAdd - d.clientAdd)}
                         </div>
                       </div>
+                      {mraMap.has(d.date) && mraDate === d.date && (
+                        <MraDetail day={mraMap.get(d.date)!} companyAdd={d.companyAdd} />
+                      )}
                       {paidToday && tipDate === d.date && (
                         <div
                           className="ec-num px-3 py-1.5 text-[12px] font-semibold"

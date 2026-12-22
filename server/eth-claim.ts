@@ -24,7 +24,7 @@ import {
   type EthClaimStatus,
   type EthClaimTier,
 } from "../shared/eth-claim";
-import { aggregateEthClaimPrice, getEthClaimPrice, getSolUsdtPrice, type EthClaimPriceSnapshot } from "./eth-claim-price";
+import { aggregateEthClaimPrice, fetchWindowLow, getEthClaimPrice, getSolUsdtPrice, type EthClaimPriceSnapshot } from "./eth-claim-price";
 
 const SCALE = 100_000_000n;
 const DAY_MS = 86_400_000;
@@ -109,6 +109,22 @@ const TABLE_DDL = [
     attempts INT NOT NULL DEFAULT 0,
     last_attempt_ms BIGINT NOT NULL,
     finished_at_ms BIGINT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS eth_claim_daily_prices (
+    symbol VARCHAR(8) NOT NULL,
+    date VARCHAR(10) NOT NULL,
+    low DECIMAL(36,18) NOT NULL,
+    sources VARCHAR(64) NULL,
+    created_at_ms BIGINT NOT NULL,
+    PRIMARY KEY (symbol, date)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE IF NOT EXISTS eth_claim_day_factors (
+    claim_id INT NOT NULL,
+    date VARCHAR(10) NOT NULL,
+    low DECIMAL(36,18) NOT NULL,
+    days INT NOT NULL,
+    mode VARCHAR(4) NOT NULL,
+    PRIMARY KEY (claim_id, date)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 ];
 
@@ -277,6 +293,73 @@ export async function saveEthClaimConfig(input: unknown, userId: number): Promis
   );
   configCache = { config, at: Date.now() };
   return config;
+}
+
+
+// ── MRA 实时保证金重估：方案 A / 方案 B ───────────────────────────────────
+
+/**
+ * 单日 MRA 判定（纯函数）：
+ * - 前一天最低价不低于买入价，或当天结束时保证金比例 ≥ 首付比例 → 方案 A：1 U × 1 天。
+ * - 否则方案 B：1 U × 1 天 × 天数（跌破 1% → 2 天，跌破 5% → 6 天，每多 1% 多 1 天，不设上限）。
+ * 保证金比例 =（最低价 × 数量 − 欠资金方的钱）÷ 欠资金方的钱。
+ */
+export function mraDay(input: { p0: number; qty: number; low: number | null; debt: number; entryRatio: number }): { days: number; mode: "A" | "B" } {
+  const { p0, qty, low, entryRatio } = input;
+  const debt = Math.max(0, input.debt);
+  if (low == null || !(low > 0) || !(p0 > 0) || low >= p0 || debt <= 1e-9) return { days: 1, mode: "A" };
+  const ratio = (low * qty - debt) / debt;
+  if (ratio + 1e-9 >= entryRatio) return { days: 1, mode: "A" };
+  const dropPct = ((p0 - low) / p0) * 100;
+  // 跌破 1% 以内 1 天；跌破 1% 2 天；跌破 2% 3 天；跌破 5% 6 天……每多跌 1% 多 1 天，不设上限。
+  const days = dropPct + 1e-9 < 1 ? 1 : Math.floor(dropPct + 1e-9) + 1;
+  return { days, mode: "B" };
+}
+
+/** 读取（并补齐）每个北京日的最低价，键为 `SYMBOL|date`。任何一天取不到都返回缺失列表。 */
+async function ensureDailyLows(pool: any, symbols: string[], dates: string[]): Promise<{ lows: Map<string, number>; missing: string[] }> {
+  const lows = new Map<string, number>();
+  if (symbols.length === 0 || dates.length === 0) return { lows, missing: [] };
+  const syms = Array.from(new Set(symbols.map(x => (x === "SOL" ? "SOL" : "ETH"))));
+  for (const sym of syms) {
+    const [rows] = await pool.execute(
+      `SELECT date, low FROM eth_claim_daily_prices WHERE symbol = ? AND date >= ? AND date <= ?`,
+      [sym, dates[0], dates[dates.length - 1]],
+    ) as any[];
+    for (const r of rows as any[]) lows.set(`${sym}|${String(r.date)}`, unitsNumber(r.low));
+  }
+  const missing: string[] = [];
+  const todo: { sym: string; date: string; key: string }[] = [];
+  for (const sym of syms) {
+    for (const date of dates) {
+      const key = `${sym}|${date}`;
+      if (!lows.has(key)) todo.push({ sym, date, key });
+    }
+  }
+  // 并发 8 路拉取缺失日的最低价。
+  for (let i = 0; i < todo.length; i += 8) {
+    const batch = todo.slice(i, i + 8);
+    await Promise.all(batch.map(async ({ sym, date, key }) => {
+      const start = utcDayStartMs(date);
+      const got = await fetchWindowLow(sym, start, start + DAY_MS);
+      if (!got) { missing.push(key); return; }
+      lows.set(key, got.low);
+      await pool.execute(
+        `INSERT INTO eth_claim_daily_prices (symbol, date, low, sources, created_at_ms) VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE low = VALUES(low), sources = VALUES(sources)`,
+        [sym, date, got.low.toFixed(8), got.sources.join(","), Date.now()],
+      );
+    }));
+  }
+  return { lows, missing };
+}
+
+function dateRange(fromDate: string, toDateExclusive: string, limit = 3660): string[] {
+  const n = Math.max(0, Math.min(limit, utcDaysBetween(fromDate, toDateExclusive)));
+  const start = utcDayStartMs(fromDate);
+  const out: string[] = [];
+  for (let i = 0; i < n; i += 1) out.push(utcDate(start + i * DAY_MS));
+  return out;
 }
 
 // ── 权限 ──────────────────────────────────────────────────────────────────
@@ -640,6 +723,12 @@ const FEE_ONE_THOUSAND = 1000n;
 /** 买卖双边手续费：下单时一次扣掉（买入千分之一 + 卖出千分之一 = 千分之二）。 */
 const ROUND_TRIP_FEE_BPS = 2n;
 
+/** 扣买卖双边千分之二手续费后仍不盈利则不允许平仓：卖出价 × 数量 × 1000 ≤ 开仓价 × 数量 × 1002。 */
+function closeNotProfitable(price: bigint, p0Text: string, qtyNum: number | string): boolean {
+  const q = BigInt(num(qtyNum));
+  return price * q * 1000n <= toUnits(p0Text) * q * (1000n + ROUND_TRIP_FEE_BPS);
+}
+
 export async function createEthClaim(user: { id: number; role?: string }, input: { qty: number; tier: EthClaimTier; symbol?: "ETH" | "SOL" }) {
   const access = await requireEthClaimMember(user);
   const config = await getEthClaimConfig();
@@ -790,13 +879,11 @@ export async function payEthClaim(user: { id: number; role?: string }, input: { 
 }
 
 /**
- * 平仓款解锁：时间元还清后，退回钱包 = 客户全部投入本金 + 盈利 − 买卖手续费。
- * balance = 实付本金 + 卖出净额；target = 购买总价（p0×qty）；买入费 = target/1000。
- * release = balance − target − 买入费 = 本金 + (卖出额 − 总价 − 卖出费 − 买入费)。
+ * 平仓款解锁：时间元还清后，退回钱包 = 客户全部投入本金 + 盈利（手续费下单时已扣）。
+ * 平仓时 balance 只记客户自有资金（本金 + 毛利润），公司垫付尾款已由卖出款当场收回。
  */
 async function releaseSaleFundsInTx(tx: any, params: { claimId: number; userId: number; balance: bigint; target: bigint; symText: string; now: number }): Promise<bigint> {
-  // 双边手续费已在下单时扣掉，这里只扣购买总价。
-  const release = positiveBig(params.balance - params.target);
+  const release = positiveBig(params.balance);
   if (release <= 0n) return params.balance;
   const nextBalance = params.balance - release;
   const walletAfter = await creditWalletInTx(tx, params.userId, params.claimId, release, `${params.symText}时间元平仓解锁 #${params.claimId}`);
@@ -816,13 +903,45 @@ async function releaseSaleFundsInTx(tx: any, params: { claimId: number; userId: 
  * 平仓时的时间元天数（含首尾两天）：当天买当天卖 = 1 天，今天买明天卖 = 2 天。
  * active 单在平仓时把“上次结算日 ~ 平仓日”的天数补进公司贷出；full_paid 单的公司时间已冻结。
  */
-function closeDayCompanyTime(row: EthClaimRow, qty: bigint, now: number): bigint {
+async function closeDayCompanyTime(row: EthClaimRow, qty: bigint, now: number): Promise<{ companyTime: bigint; factors: { date: string; low: number; days: number }[] }> {
   const ct = toUnits(row.company_time);
-  if (row.status !== "active") return ct;
+  const factors: { date: string; low: number; days: number }[] = [];
+  if (row.status !== "active") return { companyTime: ct, factors };
   const ls = row.last_settle_date as unknown;
   const lastDay = typeof ls === "string" ? ls.slice(0, 10) : utcDate(new Date(ls as any).getTime());
-  const days = Math.max(0, utcDaysBetween(lastDay, utcDate(now)) + 1);
-  return ct + toUnits(row.p0) * qty * BigInt(days);
+  const today = utcDate(now);
+  // 已结束的天按 MRA（前一天最低价 + 当天结束时已付）算，今天照 1 天。
+  const completed = dateRange(lastDay, today);
+  let totalDays = completed.length + 1;
+  if (completed.length > 0) {
+    const pool = await getDbConnection();
+    if (!pool) throw new Error("数据库连接失败");
+    const symbol = row.symbol === "SOL" ? "SOL" : "ETH";
+    const got = await ensureDailyLows(pool, [symbol], completed);
+    if (got.missing.length > 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "行情数据暂未就绪，请稍后再试" });
+    const [payRows] = await pool.execute(
+      "SELECT type, amount, at_ms FROM eth_claim_ledger_entries WHERE claim_id = ? AND type IN ('entry','pay') ORDER BY at_ms ASC, id ASC",
+      [row.id],
+    ) as any[];
+    const pays = (payRows as any[]).map(e => ({ at: num(e.at_ms), amount: Math.max(0, unitsNumber(e.amount)) }));
+    const p0n = unitsNumber(row.p0);
+    const qtyn = num(row.qty);
+    const target = p0n * qtyn;
+    const entryRatio = Math.max(0, num(row.entry_bps)) / 10000;
+    let pi = 0;
+    let paid = 0;
+    for (const date of completed) {
+      const endMs = utcDayStartMs(date) + DAY_MS;
+      while (pi < pays.length && pays[pi].at < endMs) { paid += pays[pi].amount; pi += 1; }
+      const low = got.lows.get(`${symbol}|${date}`) ?? null;
+      const res = mraDay({ p0: p0n, qty: qtyn, low, debt: Math.max(0, target - paid), entryRatio });
+      if (res.days > 1) {
+        totalDays += res.days - 1;
+        factors.push({ date, low: low ?? 0, days: res.days });
+      }
+    }
+  }
+  return { companyTime: ct + toUnits(row.p0) * qty * BigInt(totalDays), factors };
 }
 
 export async function sellEthClaim(user: { id: number; role?: string }, input: { claimId: number }) {
@@ -842,30 +961,39 @@ export async function sellEthClaim(user: { id: number; role?: string }, input: {
       : requirePriceForTrade(snapshot);
     if (!priceText) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "SOL 行情暂时不可用，稍后再卖出" });
     const price = toUnits(priceText);
-    // 价格低于开仓价不允许平仓。
-    if (price < toUnits(row.p0)) throw new TRPCError({ code: "BAD_REQUEST", message: "现价低于开仓价，暂不能平仓" });
+    // 扣手续费后未盈利不允许平仓。
+    if (closeNotProfitable(price, row.p0, row.qty)) throw new TRPCError({ code: "BAD_REQUEST", message: "扣手续费后未盈利，暂不能平仓" });
     const qty = BigInt(num(row.qty));
     const proceeds = price * qty;
     const saleFee = 0n; // 双边手续费下单时已扣
     const net = proceeds;
-    const balance = toUnits(row.balance) + net;
     const target = toUnits(row.p0) * qty;
     const paid = toUnits(row.total_paid);
     const unpaid = positiveBig(target - paid);
+    // 平仓款 = 客户已付本金 + 卖出额；其中公司垫付的尾款当场收回，只有客户自有资金（本金 + 毛利润）留在账上抵扣时间元。
+    const balance = positiveBig(paid + net - target);
     const nextPaid = paid > target ? paid : target;
     const fullPaidAt = row.full_paid_at_ms ?? now;
-    const companyTime = closeDayCompanyTime(row, qty, now);
+    const closeCalc = await closeDayCompanyTime(row, qty, now);
+    const companyTime = closeCalc.companyTime;
     const gap = positiveBig(companyTime - toUnits(row.client_time));
     const nextStatus: EthClaimStatus = gap === 0n ? "settled" : "sold";
     await tx.execute(
       `UPDATE eth_claims SET balance = ?, total_paid = ?, full_paid_at_ms = ?, sold_at_ms = ?, sale_proceeds = ?, company_time = ?, ct_frozen = 1, status = ?, updated_at_ms = ? WHERE id = ?`,
       [fromUnits(balance), fromUnits(nextPaid), fullPaidAt, now, fromUnits(proceeds), fromUnits(companyTime), nextStatus, now, row.id],
     );
+    for (const f of closeCalc.factors) {
+      await tx.execute(
+        `INSERT INTO eth_claim_day_factors (claim_id, date, low, days, mode) VALUES (?, ?, ?, ?, 'B')
+         ON DUPLICATE KEY UPDATE low = VALUES(low), days = VALUES(days), mode = VALUES(mode)`,
+        [row.id, f.date, f.low.toFixed(8), f.days],
+      );
+    }
     if (unpaid > 0n) {
       await insertEntryInTx(tx, {
         claimId: row.id, userId: access.userId, type: "pay", amount: unpaid, price: null,
         atMs: now, balanceAfter: balance, walletBalanceAfter: null,
-        note: `平仓自动付清尾款 ${fromUnits(unpaid)} U`,
+        note: `平仓：卖出款中收回公司垫付尾款 ${fromUnits(unpaid)} U（不参与抵扣时间元）`,
       });
     }
     await insertEntryInTx(tx, {
@@ -910,36 +1038,45 @@ export async function sellAllEthClaims(user: { id: number; role?: string }, inpu
         : ethPriceText;
       if (!priceText) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "SOL 行情暂时不可用，稍后再平仓" });
       const price = toUnits(priceText);
-      // 价格低于开仓价不允许平仓：跳过该单，不写任何记录。
-      if (price < toUnits(row.p0)) continue;
+      // 扣手续费后未盈利不允许平仓：跳过该单，不写任何记录。
+      if (closeNotProfitable(price, row.p0, row.qty)) continue;
       const qty = BigInt(num(row.qty));
       const proceeds = price * qty;
       const saleFee = 0n; // 双边手续费下单时已扣
       const net = proceeds;
-      const balance = toUnits(row.balance) + net;
       const target = toUnits(row.p0) * qty;
       const paid = toUnits(row.total_paid);
       const unpaid = positiveBig(target - paid);
+      // 只留客户自有资金（本金 + 毛利润）抵扣时间元，公司垫付尾款当场收回。
+      const balance = positiveBig(paid + net - target);
       const nextPaid = paid > target ? paid : target;
       const fullPaidAt = row.full_paid_at_ms ?? now;
-      const companyTime = closeDayCompanyTime(row, qty, now);
+      const closeCalc = await closeDayCompanyTime(row, qty, now);
+    const companyTime = closeCalc.companyTime;
       const gap = positiveBig(companyTime - toUnits(row.client_time));
       const nextStatus: EthClaimStatus = gap === 0n ? "settled" : "sold";
       await tx.execute(
         `UPDATE eth_claims SET balance = ?, total_paid = ?, full_paid_at_ms = ?, sold_at_ms = ?, sale_proceeds = ?, company_time = ?, ct_frozen = 1, status = ?, updated_at_ms = ? WHERE id = ?`,
         [fromUnits(balance), fromUnits(nextPaid), fullPaidAt, now, fromUnits(proceeds), fromUnits(companyTime), nextStatus, now, row.id],
       );
+      for (const f of closeCalc.factors) {
+        await tx.execute(
+          `INSERT INTO eth_claim_day_factors (claim_id, date, low, days, mode) VALUES (?, ?, ?, ?, 'B')
+           ON DUPLICATE KEY UPDATE low = VALUES(low), days = VALUES(days), mode = VALUES(mode)`,
+          [row.id, f.date, f.low.toFixed(8), f.days],
+        );
+      }
       if (unpaid > 0n) {
         await insertEntryInTx(tx, {
           claimId: row.id, userId: access.userId, type: "pay", amount: unpaid, price: null,
           atMs: now, balanceAfter: balance, walletBalanceAfter: null,
-          note: `平仓自动付清尾款 ${fromUnits(unpaid)} U`,
+          note: `平仓：卖出款中收回公司垫付尾款 ${fromUnits(unpaid)} U（不参与抵扣时间元）`,
         });
       }
       await insertEntryInTx(tx, {
         claimId: row.id, userId: access.userId, type: "sale", amount: proceeds, price: priceText,
         atMs: now, balanceAfter: balance, walletBalanceAfter: null,
-        note: `平仓 ${num(row.qty)} 个 ${isSol ? "SOL" : "ETH"}，卖出款留在公司抵扣时间费`,
+        note: `平仓 ${num(row.qty)} 个 ${isSol ? "SOL" : "ETH"}，客户本金和利润留在公司抵扣时间元`,
       });
       if (nextStatus === "settled") {
         await releaseSaleFundsInTx(tx, { claimId: row.id, userId: access.userId, balance, target, symText: isSol ? "SOL" : "ETH", now });
@@ -950,7 +1087,7 @@ export async function sellAllEthClaims(user: { id: number; role?: string }, inpu
     }
     skipped = list.length - count;
     if (count === 0) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "现价低于开仓价，暂不能平仓" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "扣手续费后未盈利，暂不能平仓" });
     }
     return { count, totalProceeds: unitsNumber(total), ethQty, solQty, skipped };
   });
@@ -1031,6 +1168,7 @@ export async function listEthClaims(user: { id: number; role?: string }, input: 
       byClaim.get(k)!.push(e);
     }
     const owed = new Map<number, number>();
+    const factorMap = await loadDayDays(pool, ids);
     for (const r of openRows) {
       const days = buildTimeDaily({
         createdAt: num(r.created_at_ms),
@@ -1048,6 +1186,8 @@ export async function listEthClaims(user: { id: number; role?: string }, input: 
         })),
         status: r.status,
         balance: unitsNumber(r.balance),
+        soldAt: r.sold_at_ms == null ? null : num(r.sold_at_ms),
+        dayDays: factorMap.get(Number(r.id)),
       });
       owed.set(Number(r.id), days.length > 0 ? days[days.length - 1].remaining : 0);
     }
@@ -1166,7 +1306,11 @@ export function buildTimeDaily(input: {
   balance?: number;
   /** 可选：回填包含当天实时行的累计值（含未结算的今天）。 */
   totals?: { company: number; client: number };
-}): { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number }[] {
+  /** 可选：平仓时间；平仓当天公司照贷一天。 */
+  soldAt?: number | null;
+  /** 可选：MRA 方案 B 的风险日 → 当天天数（缺省 1）。 */
+  dayDays?: Map<string, number>;
+}): { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number; days: number }[] {
   const daily = Math.max(0, input.p0 * input.qty);
   const firstDay = utcDate(input.createdAt);
   const firstMs = utcDayStartMs(firstDay);
@@ -1178,7 +1322,7 @@ export function buildTimeDaily(input: {
   const totalDays = Math.max(0, Math.min(3660, Math.round((endMs - firstMs) / DAY_MS)));
   const fullPaidDay = input.fullPaidAt != null ? utcDate(input.fullPaidAt) : null;
   const pays = [...input.payments].sort((a, b) => a.at - b.at);
-  const rows: { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number }[] = [];
+  const rows: { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number; days: number }[] = [];
   let ctCum = 0;
   let utCum = 0;
   let remaining = 0;
@@ -1195,12 +1339,16 @@ export function buildTimeDaily(input: {
       pi += 1;
     }
     const live = ms >= liveStartMs;
-    // 公司时间以实际累计 CT 封顶（终止、卖出、付满后不再增加）。
-    const ctAdd = fullPaidDay != null && date >= fullPaidDay
-      ? 0
-      : live
-        ? (input.status === "active" ? daily : 0)
-        : Math.min(daily, Math.max(0, input.companyTime - ctCum));
+    // 公司时间以实际累计 CT 封顶（终止、卖出、付满后不再增加）；平仓当天公司照贷一天。
+    const soldDay = input.soldAt != null ? utcDate(input.soldAt) : null;
+    const dd = input.dayDays?.get(date) ?? 1;
+    const ctAdd = date === soldDay
+      ? daily
+      : fullPaidDay != null && date >= fullPaidDay
+        ? 0
+        : live
+          ? (input.status === "active" ? daily : 0)
+          : Math.min(daily * dd, Math.max(0, input.companyTime - ctCum));
     // 实时行：当天按当前余额抵扣一天（active 为首付+已付，sold 为冻结的平仓款）。
     const clientAdd = live
       ? Math.max(0, input.balance ?? bal)
@@ -1208,7 +1356,7 @@ export function buildTimeDaily(input: {
     ctCum += ctAdd;
     utCum += clientAdd;
     remaining = Math.max(0, remaining + ctAdd - clientAdd);
-    rows.push({ date, companyAdd: ctAdd, clientAdd, remaining, payAdd });
+    rows.push({ date, companyAdd: ctAdd, clientAdd, remaining, payAdd, days: live ? 1 : dd });
     // 付满后不再有公司贷出，只有客户还；还清当天算给客户，还清即结束，之后不再列出。
     if (fullPaidDay != null && remaining <= 1e-6) break;
   }
@@ -1217,6 +1365,34 @@ export function buildTimeDaily(input: {
     input.totals.client = utCum;
   }
   return rows;
+}
+
+async function loadDayDays(pool: any, claimIds: number[]): Promise<Map<number, Map<string, number>>> {
+  const out = new Map<number, Map<string, number>>();
+  if (claimIds.length === 0) return out;
+  const [rows] = await pool.execute(
+    `SELECT claim_id, date, days FROM eth_claim_day_factors WHERE claim_id IN (${claimIds.map(() => "?").join(",")})`,
+    claimIds,
+  ) as any[];
+  for (const r of rows as any[]) {
+    const k = Number(r.claim_id);
+    if (!out.has(k)) out.set(k, new Map());
+    out.get(k)!.set(String(r.date), Math.max(1, num(r.days)));
+  }
+  return out;
+}
+
+/** 读取方案 B 风险日明细（最低价、天数），用于账本 MRA 弹框。 */
+async function loadDayFactorRows(pool: any, claimId: number): Promise<Map<string, { low: number; days: number; mode: string }>> {
+  const out = new Map<string, { low: number; days: number; mode: string }>();
+  const [rows] = await pool.execute(
+    `SELECT date, low, days, mode FROM eth_claim_day_factors WHERE claim_id = ?`,
+    [claimId],
+  ) as any[];
+  for (const r of rows as any[]) {
+    out.set(String(r.date).slice(0, 10), { low: unitsNumber(r.low), days: Math.max(1, num(r.days)), mode: String(r.mode ?? "B") });
+  }
+  return out;
 }
 
 export async function getEthClaimTimeDaily(user: { id: number; role?: string }, input: { claimId: number }) {
@@ -1268,6 +1444,34 @@ export async function getEthClaimTimeDaily(user: { id: number; role?: string }, 
     }
   }
   const totals = { company: 0, client: 0 };
+  const dayDays = (await loadDayDays(pool, [Number(row.id)])).get(Number(row.id));
+  // MRA 风险日明细：当天最低价、跌破买入价幅度、当天保证金比例（不够时还需补多少 U）。
+  const factorRows = await loadDayFactorRows(pool, Number(row.id));
+  const paidEntries = (entryRows as any[]).filter(e => e.type === "entry" || e.type === "pay");
+  const mraDays: {
+    date: string; low: number; dropPct: number; ratio: number; required: number;
+    enough: boolean; shortfall: number; days: number; mode: string;
+  }[] = [];
+  for (const [date, f] of Array.from(factorRows.entries())) {
+    const nextMs = utcDayStartMs(date) + DAY_MS;
+    let paid = 0;
+    for (const e of paidEntries) if (num(e.at_ms) < nextMs) paid = unitsNumber(e.balance_after);
+    const debt = Math.max(0, claim.p0 * claim.qty - paid);
+    const ratio = debt > 1e-9 ? (f.low * claim.qty - debt) / debt : 0;
+    const required = 0.1;
+    const needU = Math.max(0, debt * (1 + required) - f.low * claim.qty);
+    mraDays.push({
+      date,
+      low: f.low,
+      dropPct: claim.p0 > 0 ? ((claim.p0 - f.low) / claim.p0) * 100 : 0,
+      ratio,
+      required,
+      enough: ratio + 1e-9 >= required,
+      shortfall: needU,
+      days: f.days,
+      mode: f.mode,
+    });
+  }
   const days = buildTimeDaily({
     totals,
     createdAt: num(row.created_at_ms),
@@ -1285,6 +1489,7 @@ export async function getEthClaimTimeDaily(user: { id: number; role?: string }, 
     })),
     status: row.status,
     balance: unitsNumber(row.balance),
+    dayDays,
   });
   return {
     claim: {
@@ -1305,6 +1510,7 @@ export async function getEthClaimTimeDaily(user: { id: number; role?: string }, 
     },
     dailyAmount: Math.max(0, claim.p0 * claim.qty),
     trade,
+    mraDays,
     // 最新的天排在最上面。
     days: days.reverse(),
   };
@@ -1400,9 +1606,15 @@ export function settleClaimMath(params: {
   fullPaidDay: string | null;
   safetyEnabled: boolean;
   price: bigint;
+  /** MRA：lastSettleDate 起每一天的天数（方案 A 为 1，方案 B 为跌破百分点数）；缺省全按 1。 */
+  dayDays?: number[];
+  /** 平仓单：平仓日（北京时间），公司时间只计到平仓日（含）。 */
+  soldDay?: string | null;
 }): ClaimSettlementOutcome {
   const { p0, qty, balance, safetyEnabled, price } = params;
   const gapDays = Math.max(0, utcDaysBetween(params.lastSettleDate, params.settleDate));
+  const dayAt = (i: number) => Math.max(1, Math.round(params.dayDays?.[i] ?? 1));
+  const sumDays = (count: number) => { let t = 0; for (let i = 0; i < count; i += 1) t += dayAt(i); return BigInt(t); };
   const daily = p0 * BigInt(qty);
   let status = params.status;
   let ct = params.companyTime;
@@ -1412,11 +1624,16 @@ export function settleClaimMath(params: {
   if (status === "active") {
     if (params.fullPaidDay != null) {
       const capDays = Math.max(0, utcDaysBetween(params.lastSettleDate, params.fullPaidDay));
-      ct += daily * BigInt(Math.min(gapDays, capDays));
+      ct += daily * sumDays(Math.min(gapDays, capDays));
       status = "full_paid";
     } else {
-      ct += daily * BigInt(gapDays);
+      ct += daily * sumDays(gapDays);
     }
+  }
+  if (status === "sold" && params.soldDay && params.lastSettleDate <= params.soldDay) {
+    // 平仓单：公司时间计到平仓日（含），之前多结算的天按比例回退。
+    const capDays = params.settleDate <= params.soldDay ? gapDays : Math.max(0, utcDaysBetween(params.lastSettleDate, params.soldDay) + 1);
+    ct += daily * sumDays(capDays);
   }
   if (status === "active" || status === "full_paid" || status === "sold") {
     ut += balance * BigInt(gapDays);
@@ -1495,7 +1712,7 @@ async function markRun(settleDate: string, patch: {
   );
 }
 
-async function settleOneClaim(claimId: number, settleDate: string, priceText: string, config: EthClaimConfig, now: number): Promise<boolean> {
+async function settleOneClaim(claimId: number, settleDate: string, priceText: string, config: EthClaimConfig, now: number, lows: Map<string, number>, options: { skipTermination?: boolean } = {}): Promise<boolean> {
   const conn = await getDbTransactionConnection();
   if (!conn) throw new Error("数据库连接失败");
   const tx = conn as any;
@@ -1510,6 +1727,37 @@ async function settleOneClaim(claimId: number, settleDate: string, priceText: st
     const fullPaidDay = row.full_paid_at_ms != null && toUnits(row.total_paid) >= toUnits(row.p0) * BigInt(num(row.qty))
       ? utcDate(num(row.full_paid_at_ms))
       : null;
+    // MRA：逐天按前一天最低价 + 当天结束时客户已付的钱，判定方案 A / 方案 B。
+    const symbol = row.symbol === "SOL" ? "SOL" : "ETH";
+    const p0n = unitsNumber(row.p0);
+    const qtyn = num(row.qty);
+    const target = p0n * qtyn;
+    const entryRatio = Math.max(0, num(row.entry_bps)) / 10000;
+    const [payRows] = await tx.execute(
+      "SELECT type, amount, at_ms FROM eth_claim_ledger_entries WHERE claim_id = ? AND type IN ('entry','pay') ORDER BY at_ms ASC, id ASC",
+      [row.id],
+    ) as any[];
+    const pays = (payRows as any[]).map(e => ({ at: num(e.at_ms), amount: Math.max(0, unitsNumber(e.amount)) }));
+    const soldDay = row.sold_at_ms != null ? utcDate(num(row.sold_at_ms)) : null;
+    const ctDays = row.status === "active"
+      ? dateRange(row.last_settle_date, settleDate)
+      : row.status === "sold" && soldDay
+        ? dateRange(row.last_settle_date, settleDate < utcDate(utcDayStartMs(soldDay) + DAY_MS) ? settleDate : utcDate(utcDayStartMs(soldDay) + DAY_MS))
+        : [];
+    const dayDays: number[] = [];
+    const factorRows: { date: string; low: number; days: number; mode: string }[] = [];
+    {
+      let pi = 0;
+      let paid = 0;
+      for (const date of ctDays) {
+        const endMs = utcDayStartMs(date) + DAY_MS;
+        while (pi < pays.length && pays[pi].at < endMs) { paid += pays[pi].amount; pi += 1; }
+        const low = lows.get(`${symbol}|${date}`) ?? null;
+        const res = mraDay({ p0: p0n, qty: qtyn, low, debt: Math.max(0, target - paid), entryRatio });
+        dayDays.push(res.days);
+        if (res.days > 1) factorRows.push({ date, low: low ?? 0, days: res.days, mode: res.mode });
+      }
+    }
     const outcome = settleClaimMath({
       status: row.status,
       p0: toUnits(row.p0),
@@ -1520,8 +1768,10 @@ async function settleOneClaim(claimId: number, settleDate: string, priceText: st
       lastSettleDate: row.last_settle_date,
       settleDate,
       fullPaidDay,
-      safetyEnabled: config.safetyLine.enabled,
+      safetyEnabled: config.safetyLine.enabled && !options.skipTermination,
       price,
+      dayDays,
+      soldDay,
     });
     const frozen = outcome.status !== "active" || fullPaidDay != null;
     await tx.execute(
@@ -1539,8 +1789,14 @@ async function settleOneClaim(claimId: number, settleDate: string, priceText: st
         row.id,
       ],
     );
+    for (const f of factorRows) {
+      await tx.execute(
+        `INSERT INTO eth_claim_day_factors (claim_id, date, low, days, mode) VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE low = VALUES(low), days = VALUES(days), mode = VALUES(mode)`,
+        [row.id, f.date, f.low.toFixed(8), f.days, f.mode],
+      );
+    }
     if (outcome.terminated) {
-      const target = toUnits(row.p0) * BigInt(num(row.qty));
       const saleValue = price * BigInt(num(row.qty));
       await insertEntryInTx(tx, {
         claimId: row.id,
@@ -1584,7 +1840,7 @@ async function settleOneClaim(claimId: number, settleDate: string, priceText: st
 
 let settlementRunning = false;
 
-export async function runEthClaimSettlement(options: { now?: number; force?: boolean } = {}): Promise<SettlementResult> {
+export async function runEthClaimSettlement(options: { now?: number; force?: boolean; skipTermination?: boolean } = {}): Promise<SettlementResult> {
   const now = options.now ?? Date.now();
   const force = Boolean(options.force);
   const settleDate = utcDate(now);
@@ -1620,6 +1876,27 @@ export async function runEthClaimSettlement(options: { now?: number; force?: boo
 
     const pool = await getDbConnection();
     if (!pool) throw new Error("数据库连接失败");
+    // 结算前先备齐所有待结算天数的最低价；任何一天取不到就暂停，不按错误价格记账。
+    const [needRows] = await (pool as any).execute(
+      `SELECT MIN(last_settle_date) AS mn FROM eth_claims WHERE status IN ('active', 'full_paid', 'sold') AND last_settle_date < ?`,
+      [settleDate],
+    ) as any[];
+    const mn = (needRows as any[])[0]?.mn ? String((needRows as any[])[0].mn) : null;
+    const lows = new Map<string, number>();
+    if (mn && mn < settleDate) {
+      const [symRows] = await (pool as any).execute(
+        "SELECT DISTINCT symbol FROM eth_claims WHERE status IN ('active', 'full_paid', 'sold') AND last_settle_date < ?",
+        [settleDate],
+      ) as any[];
+      const got = await ensureDailyLows(pool, (symRows as any[]).map(r => String(r.symbol ?? "ETH")), dateRange(mn, settleDate));
+      for (const [k, v] of Array.from(got.lows.entries())) lows.set(k, v);
+      if (got.missing.length > 0) {
+        const reason = `最低价获取失败（${got.missing.slice(0, 3).join("、")}），结算稍后重试`;
+        await markRun(settleDate, { status: "paused", reason, finished: true });
+        console.warn(`[EthClaim] ${settleDate} ${reason}`);
+        return { ran: false, reason: "low_unavailable", settleDate };
+      }
+    }
     let processed = 0;
     let failed = 0;
     const batchSize = 200;
@@ -1631,7 +1908,7 @@ export async function runEthClaimSettlement(options: { now?: number; force?: boo
       if (!(rows as any[]).length) break;
       for (const r of rows as any[]) {
         try {
-          const ok = await settleOneClaim(num(r.id), settleDate, snapshot.price, config, Date.now());
+          const ok = await settleOneClaim(num(r.id), settleDate, snapshot.price, config, Date.now(), lows, { skipTermination: options.skipTermination });
           if (ok) processed += 1;
         } catch (error: any) {
           failed += 1;
@@ -1684,3 +1961,42 @@ export function ethClaimAmountNumber(value: bigint): number {
 }
 
 export { decimalToNumber };
+
+/**
+ * 一次性回填：按 MRA 规则把全部订单的公司时间/客户时间从头重算。
+ * 重置后逐天重跑结算（不触发安全线自动结束），结果写入快照与风险日表。
+ */
+export async function backfillEthClaimMra(options: { dryRun?: boolean } = {}): Promise<{ claims: { id: number; orderNo: string | null; status: string }[]; days: string[] }> {
+  await ensureEthClaimInfrastructure();
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await pool.execute("SELECT id, order_no, status, created_at_ms, sold_at_ms, full_paid_at_ms FROM eth_claims ORDER BY id") as any[];
+  const claims: { id: number; orderNo: string | null; status: string }[] = [];
+  let minFirst: string | null = null;
+  for (const r of rows as any[]) {
+    if (String(r.status) === "terminated") { claims.push({ id: Number(r.id), orderNo: r.order_no ?? null, status: "terminated(跳过)" }); continue; }
+    const first = utcDate(num(r.created_at_ms));
+    if (minFirst == null || first < minFirst) minFirst = first;
+    const status = r.sold_at_ms != null ? "sold" : r.full_paid_at_ms != null ? "full_paid" : "active";
+    claims.push({ id: Number(r.id), orderNo: r.order_no ?? null, status });
+    if (options.dryRun) continue;
+    await pool.execute(
+      "UPDATE eth_claims SET company_time = 0, client_time = 0, last_settle_date = ?, status = ?, ct_frozen = 0 WHERE id = ?",
+      [first, status, Number(r.id)],
+    );
+    await pool.execute("DELETE FROM eth_claim_day_factors WHERE claim_id = ?", [Number(r.id)]);
+    await pool.execute("DELETE FROM eth_claim_daily_snapshots WHERE claim_id = ?", [Number(r.id)]);
+  }
+  const days: string[] = [];
+  if (options.dryRun || minFirst == null) return { claims, days };
+  await pool.execute("DELETE FROM eth_claim_settlement_runs WHERE settle_date >= ?", [minFirst]);
+  const today = utcDate(Date.now());
+  for (const date of dateRange(minFirst, utcDate(utcDayStartMs(today) + DAY_MS))) {
+    if (utcDaysBetween(minFirst, date) === 0) continue;
+    days.push(date);
+    const res = await runEthClaimSettlement({ now: utcDayStartMs(date) + DAY_MS / 2, force: true, skipTermination: true });
+    console.log(`[EthClaim][回填] ${date}`, res);
+    if (!res.ran && res.reason !== "done") throw new Error(`回填 ${date} 失败：${res.reason}`);
+  }
+  return { claims, days };
+}
