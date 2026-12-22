@@ -309,7 +309,7 @@ const COIN_TABS: Array<{ s: "ETH" | "SOL"; name: string }> = [
   { s: "SOL", name: "Solana" },
 ];
 
-function ClaimIntro({ data, price, onHelp }: { data: OverviewData; price: number; onHelp: () => void }) {
+function ClaimIntro({ data, price, totalOwed, onHelp }: { data: OverviewData; price: number; totalOwed: number; onHelp: () => void }) {
   const sol = data.sol;
   return (
     <section className="ec-panel-top px-4 pb-4 pt-3.5">
@@ -336,7 +336,13 @@ function ClaimIntro({ data, price, onHelp }: { data: OverviewData; price: number
       </div>
       <div className="mt-3.5 flex items-center gap-1.5" style={{ borderTop: "1px solid var(--ec-line-thin)", paddingTop: 12 }}>
         <span className="text-[20px] font-bold leading-tight">时间元</span>
-        <button type="button" aria-label="举例说明" onClick={onHelp} className="p-0.5 active:opacity-70" style={{ color: "var(--ec-gold)" }}>
+        {/* 时间元贷款：以太坊 + Solana 每一张订单的尚欠相加（已还的已扣除，含当天）。 */}
+        <span className="ml-2 flex items-baseline gap-1">
+          <span className="text-[13px] font-medium" style={{ color: "var(--ec-muted)" }}>贷款</span>
+          <span className="ec-num text-[15px] font-bold leading-none" style={{ color: totalOwed > 0 ? "var(--ec-up)" : "var(--ec-text)" }}>{fmtAmount(totalOwed, 2)}</span>
+          <span className="text-[11px]" style={{ color: "var(--ec-muted)" }}>时元</span>
+        </span>
+        <button type="button" aria-label="举例说明" onClick={onHelp} className="ml-auto p-0.5 active:opacity-70" style={{ color: "var(--ec-gold)" }}>
           <CircleHelp className="h-[18px] w-[18px]" />
         </button>
       </div>
@@ -485,6 +491,7 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const utils = trpc.useUtils();
+  const [buyOpen, setBuyOpen] = useState(false);
   const claimsQ = trpc.ethClaim.listClaims.useQuery({ status: null }, {
     enabled: Boolean(user),
     refetchInterval: 15_000,
@@ -569,12 +576,15 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
   if (!data) return <ErrorPanel message="数据加载失败" onRetry={() => overviewQ.refetch()} />;
 
   const change = data.price.change24hPct;
+  // 以太坊 + Solana 每一张订单的尚欠相加。
+  const homeOwed = ((list?.claims ?? []) as ClaimView[]).reduce((sum, c) => sum + Math.max(0, c.timeOwed ?? 0), 0);
 
   return (
     <div className="space-y-4">
-      <ClaimIntro data={data} price={price} onHelp={() => setHelpOpen(true)} />
+      <ClaimIntro data={data} price={price} totalOwed={homeOwed} onHelp={() => setHelpOpen(true)} />
 
-      {/* 新买一笔：首页直接选择币种与数量，点“新买一笔”即购买 */}
+      {/* 新买一笔：点按钮展开操作框，再点一次收拢；框内“确认购买”下单 */}
+      {buyOpen && (
       <section className="ec-panel px-4 py-3.5">
         <div className="grid grid-cols-2 gap-1 rounded-xl p-1" style={{ backgroundColor: "var(--ec-surface-2)" }}>
           {COIN_TABS.map((o) => {
@@ -662,17 +672,27 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
           </span>
           <span className="ec-num font-semibold" style={{ color: "var(--ec-text)" }}>{fmtAmount(data.wallet.available)} U</span>
         </div>
-      </section>
 
-      {/* 两个入口：新买一笔（直接按上方数量购买）/ 支付尾款 */}
-      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={handleClaimClick}
           disabled={createMut.isPending || !(ethUsable || solUsable)}
+          className="ec-btn-primary mt-3.5 h-11 w-full text-[15px]"
+        >
+          {createMut.isPending ? "购买中" : "确认购买"}
+        </button>
+      </section>
+      )}
+
+      {/* 两个入口：新买一笔（展开/收起操作框）/ 支付尾款 */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => { if (createMut.isPending) return; if (buyOpen) setBuyOpen(false); else setBuyOpen(true); }}
+          aria-expanded={buyOpen}
           className="ec-btn-primary h-12 text-base"
         >
-          {createMut.isPending ? "购买中" : "新买一笔"}
+          {buyOpen ? "收起" : "新买一笔"}
         </button>
         <button
           type="button"
@@ -747,6 +767,21 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
         const coinPrice = sym === "SOL" ? solPrice : price;
         const estValue = coinPrice > 0 ? coinPrice * qty : 0;
         const coinName = sym === "SOL" ? "Solana" : "以太坊";
+        // 每笔订单的平仓获利 =（市价 − 开仓价）× 数量 − 买卖双边手续费（下单时已扣）。
+        const tradeProfits = coin.map((c) => {
+          const cost = c.p0 * c.qty;
+          const fee = cost * 2 / 1000;
+          const sellable = coinPrice > 0 && coinPrice >= c.p0;
+          // 平仓后进入时间元归还期：卖出款（含已付本金）+ 平仓当天抵扣后，剩余尚欠按冻结款每天抵扣。
+          const net = coinPrice > 0 ? coinPrice * c.qty : 0;
+          const owedBefore = Math.max(0, c.timeOwed ?? 0);
+          const owedAfter = Math.max(0, owedBefore - net);
+          const frozen = c.balance + net;
+          const repayDays = owedAfter <= 1e-9 ? 0 : frozen > 0 ? Math.ceil(owedAfter / frozen - 1e-9) : 999;
+          return { c, fee, sellable, owedAfter, repayDays, profit: coinPrice > 0 ? (coinPrice - c.p0) * c.qty - fee : 0 };
+        });
+        const maxRepayDays = tradeProfits.filter((t) => t.sellable).reduce((m, t) => Math.max(m, t.repayDays), 0);
+        const totalProfit = tradeProfits.reduce((sum, t) => sum + (t.sellable ? t.profit : 0), 0);
         return (
           <BottomSheet
             open
@@ -761,7 +796,7 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
               </div>
             }
           >
-            <p className="text-[12px]" style={{ color: "var(--ec-muted)" }}>只支持一键平仓，按市价卖出全部 {coinName} 持仓；现价低于开仓价的订单不能平仓；卖出款留在公司抵扣时间费</p>
+            <p className="text-[12px]" style={{ color: "var(--ec-muted)" }}>只支持一键平仓，按市价卖出全部 {coinName} 持仓；现价低于开仓价的订单不能平仓。平仓后卖出款（卖出利润 + 已付本金）进入时间元归还期，按天抵扣尚欠的时间元，还清后本金和利润（已扣手续费）退回钱包</p>
             <div className="mt-3 rounded-2xl px-4" style={{ backgroundColor: "var(--ec-surface-2)" }}>
               <div className="flex items-center justify-between py-3 text-[14px]">
                 <span className="flex items-center gap-2"><CoinIcon symbol={sym} size={22} /><span style={{ color: "var(--ec-muted)" }}>{coinName}</span></span>
@@ -772,6 +807,29 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
                 <span className="ec-num font-semibold">{coinPrice > 0 ? `${fmtAmount(coinPrice)} U` : "--"}</span>
               </div>
             </div>
+            {tradeProfits.length > 0 && (
+              <div className="mt-3 rounded-2xl px-4" style={{ backgroundColor: "var(--ec-surface-2)" }}>
+                {tradeProfits.map(({ c, profit, sellable, repayDays }, i) => (
+                  <div key={c.id} className="flex items-center justify-between gap-2 py-2.5" style={{ borderTop: i === 0 ? "none" : "1px solid var(--ec-border)" }}>
+                    <div className="min-w-0 leading-tight">
+                      <div className="ec-num text-[13px] font-semibold">{c.orderNo}</div>
+                      <div className="ec-num mt-0.5 text-[11px]" style={{ color: "var(--ec-muted)" }}>
+                        {fmtAmount(c.qty, 4)} 个 · 开仓 {fmtAmount(c.p0)} U{sellable ? "" : " · 低于开仓价，不可平仓"}
+                      </div>
+                      {sellable && (
+                        <div className="mt-0.5 text-[11px]" style={{ color: "var(--ec-gold-strong)" }}>
+                          {repayDays === 0 ? "平仓当天即还清，本金和利润立即退回钱包" : `平仓后约需归还 ${repayDays} 天时间元`}
+                        </div>
+                      )}
+                    </div>
+                    <span className="ec-num shrink-0 text-[15px] font-bold" style={{ color: sellable && profit >= 0 ? "var(--ec-up)" : "var(--ec-down)" }}>
+                      {sellable && profit >= 0 ? "+" : ""}{sellable ? fmtAmount(profit) : "--"} U
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="mt-2 text-[11px]" style={{ color: "var(--ec-muted)" }}>获利已包含买卖双边千分之二手续费（下单时已扣）</p>
             <div className="mt-4 flex items-end justify-between px-1">
               <span className="text-[13px]" style={{ color: "var(--ec-muted)" }}>按市价估算</span>
               <span className="ec-num text-[24px] font-bold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
@@ -779,6 +837,22 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
                 <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
               </span>
             </div>
+            {tradeProfits.some((t) => t.sellable) && (
+              <div className="mt-2.5 flex items-center justify-between px-1">
+                <span className="text-[13px]" style={{ color: "var(--ec-muted)" }}>平仓获利合计</span>
+                <span className="ec-num text-[15px] font-bold" style={{ color: totalProfit >= 0 ? "var(--ec-up)" : "var(--ec-down)" }}>
+                  {totalProfit >= 0 ? "+" : ""}{fmtAmount(totalProfit)} U
+                </span>
+              </div>
+            )}
+            {tradeProfits.some((t) => t.sellable) && (
+              <div className="mt-2 flex items-center justify-between px-1">
+                <span className="text-[13px]" style={{ color: "var(--ec-muted)" }}>时间元归还期</span>
+                <span className="text-[15px] font-bold" style={{ color: "var(--ec-gold-strong)" }}>
+                  {maxRepayDays === 0 ? "当天还清" : `约 ${maxRepayDays} 天`}
+                </span>
+              </div>
+            )}
           </BottomSheet>
         );
       })()}
