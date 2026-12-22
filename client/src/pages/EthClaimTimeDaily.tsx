@@ -222,13 +222,13 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                           borderTop: "1px solid var(--ec-border)",
                         }}
                       >
-                        <div className="flex items-center gap-1 font-semibold">
-                          {shortDay(d.date)}
+                        <div className="flex min-w-0 items-center gap-1 whitespace-nowrap font-semibold">
+                          <span className="shrink-0">{shortDay(d.date)}</span>
                           {(d.days ?? 1) > 1 && mraDays.some((m) => m.date === d.date) && (
                             <button
                               type="button"
                               onClick={() => setMraDate(mraDate === d.date ? null : d.date)}
-                              className="rounded border px-1 text-[10px] font-bold leading-4"
+                              className="shrink-0 rounded border px-0.5 text-[9px] font-bold leading-[14px] tracking-tight"
                               style={{ borderColor: "var(--ec-gold)", color: "var(--ec-gold-strong)", backgroundColor: "rgba(212,175,95,0.10)" }}
                               aria-label="查看当天 MRA 实时保证金重估"
                             >
