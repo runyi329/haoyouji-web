@@ -1,4 +1,4 @@
-import { Children, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 
 type Props = {
   /** 当前顺序的账本 id，与 children 一一对应 */
@@ -8,8 +8,10 @@ type Props = {
   children: ReactNode;
 };
 
-const LONG_PRESS_MS = 360;
-const CANCEL_MOVE_PX = 8;
+// iOS 上用户习惯先按住再慢慢往上滑，长按判定太短/位移阈值太小会把正常滚动误判成长按拖动，
+// 导致页面“按住才能滑、松手又弹回”。这里放宽长按时长与位移阈值，并在页面滚动时取消。
+const LONG_PRESS_MS = 600;
+const CANCEL_MOVE_PX = 12;
 const GAP = 12;
 
 type DragState = {
@@ -46,6 +48,19 @@ export default function LedgerSortableList({ ids, disabled, onReorder, children 
   const [offsetY, setOffsetY] = useState(0);
   const [overIndex, setOverIndex] = useState<number | null>(null);
   const [rectH, setRectH] = useState<number[]>([]);
+
+  // 页面滚动中（包括惯性滚动）按住时，不触发长按拖动
+  useEffect(() => {
+    const cancelPending = () => {
+      const d = dragRef.current;
+      if (d && !d.activated) {
+        if (d.timer) window.clearTimeout(d.timer);
+        dragRef.current = null;
+      }
+    };
+    window.addEventListener("scroll", cancelPending, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", cancelPending, { capture: true });
+  }, []);
 
   const itemEls = () => {
     const root = containerRef.current;
@@ -94,6 +109,7 @@ export default function LedgerSortableList({ ids, disabled, onReorder, children 
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (disabled || dragRef.current || e.button > 0) return;
+    if (e.pointerType === "touch" && e.isPrimary === false) return;
     const target = e.target as HTMLElement;
     if (target.closest("button, a, input, select, textarea, [data-no-drag]")) return;
     const el = target.closest("[data-sortable-id]") as HTMLElement | null;

@@ -501,7 +501,7 @@ export default function Ledger() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF3ED] pb-20 max-w-md mx-auto relative shadow-2xl">
+    <div className="min-h-screen bg-[#FAF3ED] pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] max-w-md mx-auto relative shadow-2xl">
       {/* 顶部导航栏 */}
       <div className="bg-white shadow-sm sticky top-0 z-40">
         <div className="px-4 pt-3 pb-1 flex items-center">
