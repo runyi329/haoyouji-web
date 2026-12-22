@@ -13,7 +13,7 @@ import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
 import { THERMAGE_IMAGES } from "./thermage-assets";
 import { ULTRA_IMAGES } from "./ultra-assets";
-import { BEAUTY_UI, BeautyIconButton, BeautyShopTopBar, beautyCny } from "./beauty-shop-ui";
+import { BEAUTY_UI, BeautyIconButton, BeautyShopTopBar, beautyCny, beautyProductCardImage } from "./beauty-shop-ui";
 
 type ShopProduct = {
   id: number;
@@ -34,7 +34,7 @@ function ProjectCard({ href, src, alt }: { href: string; src: string; alt: strin
   return (
     <Link href={href} className="block h-full">
       <div className="relative h-full min-h-[200px] overflow-hidden bg-[#efece8]">
-        <img src={src} alt={alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover object-left" />
+        <img src={src} alt={alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover object-center" />
       </div>
     </Link>
   );
@@ -144,8 +144,12 @@ export default function BeautyShop() {
               <div className="grid grid-cols-2 gap-2">
                 <ProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
                 <div className="grid gap-2">
-                  <ProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
-                  <ProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+                  <div className="aspect-square">
+                    <ProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
+                  </div>
+                  <div className="aspect-square">
+                    <ProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -167,9 +171,9 @@ export default function BeautyShop() {
                   return (
                     <div key={`${product.id}-${product.productKey || ""}`} className="relative overflow-hidden bg-white">
                       <Link href={href}>
-                        <div className="relative aspect-square w-full bg-[#F1EEE9]">
+                        <div className="relative aspect-[3/4] w-full bg-[#F1EEE9]">
                           {product.imageUrl ? (
-                            <img src={product.imageUrl} alt={product.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                            <img src={beautyProductCardImage(product.imageUrl)} alt={product.name} loading="lazy" className="absolute inset-0 h-full w-full object-contain" />
                           ) : null}
                           {product.badge ? (
                             <span

@@ -724,7 +724,7 @@ function TreatmentProjectCard({ href, src, alt }: { href: string; src: string; a
   return (
     <Link href={href} className="block h-full">
       <div className="relative h-full min-h-[180px] overflow-hidden rounded-none" style={{ background: BEAUTY_UI.bg }}>
-        <img src={src} alt={alt} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover object-left" />
+        <img src={src} alt={alt} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover object-center" />
       </div>
     </Link>
   );
@@ -743,8 +743,12 @@ function TreatmentProjects() {
       <div className="grid grid-cols-2 gap-2">
         <TreatmentProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
         <div className="grid gap-2">
-          <TreatmentProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
-          <TreatmentProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+          <div className="aspect-square">
+            <TreatmentProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
+          </div>
+          <div className="aspect-square">
+            <TreatmentProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+          </div>
         </div>
       </div>
     </section>

@@ -27,6 +27,6 @@ export const THERMAGE_IMAGES = {
   homeBanner: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/beauty/thermage/home-banner.webp",
   // 首页热门商品卡片首图：手持探头棚拍
   probeCard: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/beauty/thermage/probe-card.webp",
-  // 竖版探头整卡图（首页 / 商城商品卡铺满）
-  probeCardV: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/beauty/thermage/probe-card-v.webp?v=2",
+  // 9:16 竖版探头整卡图（首页 / 商城项目卡，产品与标题完整居中）
+  probeCardV: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/assets/beauty/thermage/probe-card-v3.webp?v=3",
 };

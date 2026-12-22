@@ -27,6 +27,24 @@ export function beautyCny(value: number | string | null | undefined): string {
   return `¥${num.toLocaleString("zh-CN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * 列表卡专用封面：比例不是 3:4 的商品原图，统一换成 3:4 卡片图（图文完整居中）。
+ * key 为原图文件名中的标识，值为 COS 卡片图地址。
+ */
+const BEAUTY_CARD_COVERS: Array<{ match: string; src: string }> = [
+  {
+    match: "red-light/triple-main",
+    src: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/products/red-light/triple-card.webp?v=1",
+  },
+];
+
+/** 商品列表卡图片地址：有 3:4 专用封面时用专用封面，否则用原图。 */
+export function beautyProductCardImage(url: string | null | undefined): string {
+  if (!url) return "";
+  const hit = BEAUTY_CARD_COVERS.find((item) => url.includes(item.match));
+  return hit ? hit.src : url;
+}
+
 /** 订单行规格：去掉与商品名重复的前缀，避免同一行文字重复出现。 */
 export function beautySkuLine(item: { productName?: string | null; skuName?: string | null }): string {
   const sku = String(item.skuName || "").trim();

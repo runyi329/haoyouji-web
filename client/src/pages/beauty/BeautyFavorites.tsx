@@ -7,7 +7,7 @@ import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
 import { MibanImage } from "../miban/MibanImage";
 import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 import { mtrpc } from "../miban/mibanTrpc";
-import { BEAUTY_UI, BeautyPrimaryButton, BeautyShopTopBar, beautyCny } from "./beauty-shop-ui";
+import { BEAUTY_UI, BeautyPrimaryButton, BeautyShopTopBar, beautyCny, beautyProductCardImage } from "./beauty-shop-ui";
 
 /**
  * 美丽商城“我的收藏”。
@@ -90,14 +90,14 @@ export default function BeautyFavorites() {
                   style={{ border: `1px solid ${BEAUTY_UI.line}` }}
                 >
                   <Link href={productUrl} aria-label={`查看 ${item.productName}`}>
-                    <div className="relative aspect-square w-full" style={{ background: BEAUTY_UI.bg }}>
+                    <div className="relative aspect-[3/4] w-full" style={{ background: "#F1EEE9" }}>
                       {imageSrc ? (
                         <MibanImage
                           variant="thumbnail"
-                          src={imageSrc}
+                          src={beautyProductCardImage(imageSrc)}
                           alt={item.productName}
                           loading="lazy"
-                          className="absolute inset-0 h-full w-full object-cover"
+                          className="absolute inset-0 h-full w-full object-contain"
                         />
                       ) : (
                         <div className="grid h-full w-full place-items-center">

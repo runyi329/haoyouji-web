@@ -34,7 +34,7 @@ import { toast } from "sonner";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
 import { THERMAGE_IMAGES } from "./thermage-assets";
 import { ULTRA_IMAGES } from "./ultra-assets";
-import { BEAUTY_UI, beautyCny } from "./beauty-shop-ui";
+import { BEAUTY_UI, beautyCny, beautyProductCardImage } from "./beauty-shop-ui";
 import BeautyBottomTab from "./BeautyBottomTab";
 import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 
@@ -84,7 +84,7 @@ function ProjectCard({ href, src, alt }: { href: string; src: string; alt: strin
   return (
     <Link href={href} className="block h-full">
       <div className="relative h-full min-h-[160px] overflow-hidden bg-[#E9E5E0]">
-        <img src={src} alt={alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover object-left" />
+        <img src={src} alt={alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover object-center" />
       </div>
     </Link>
   );
@@ -427,8 +427,12 @@ export default function BeautyHome() {
             <ProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
             {/* 超声炮 / 超声刀 */}
             <div className="grid gap-2">
-              <ProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
-              <ProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+              <div className="aspect-square">
+                <ProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
+              </div>
+              <div className="aspect-square">
+                <ProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+              </div>
             </div>
             {/* 商品：与商城同一套卡片 */}
             {homeProducts.map((p) => {
@@ -436,9 +440,9 @@ export default function BeautyHome() {
               return (
                 <div key={`${p.id}-${p.productKey || ""}`} className="relative overflow-hidden" style={{ background: BEAUTY_UI.surface }}>
                   <Link href={href}>
-                    <div className="relative aspect-square w-full" style={{ background: "#F1EEE9" }}>
+                    <div className="relative aspect-[3/4] w-full" style={{ background: "#F1EEE9" }}>
                       {p.imageUrl ? (
-                        <img src={p.imageUrl} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                        <img src={beautyProductCardImage(p.imageUrl)} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-contain" />
                       ) : null}
                     </div>
                   </Link>
