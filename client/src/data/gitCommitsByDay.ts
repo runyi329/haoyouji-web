@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-22
+// 生成时间：2026-12-23
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10463,5 +10463,20 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
   ],
   "2026-12-22": [
     { date: "2026-12-21T17:53:27Z", type: "feat", cleanMessage: "双币价格与购买、Solana、平仓、手续费与时间元交易信息" },
+    { date: "2026-12-21T23:50:57Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-22T01:05:31Z", type: "other", cleanMessage: "时间元首页：标题行显示贷款合计、新买一笔展开收起；平仓弹窗显示实时获利、归还期与手续费说明" },
+    { date: "2026-12-22T01:56:15Z", type: "other", cleanMessage: "时间元账本：贷款总额/已结清银行式汇总、开仓价平仓价单行显示、未实现利润与持仓中实时显示、每日明细改为当日贷出/当日结清/剩余时元" },
+    { date: "2026-12-22T03:29:10Z", type: "other", cleanMessage: "修复主屏幕 APP 无法自动更新：sw.js/manifest.json 改由 Node 读取（nginx 无权限访问发布目录导致 404），SW 缓存版本升至 v2.3.16" },
+    { date: "2026-12-22T04:42:26Z", type: "fix", cleanMessage: "修复 iPhone 账本列表末尾卡片滑不到——长按排序误触发拦截滚动，底部留白计入安全区" },
+    { date: "2026-12-22T05:44:25Z", type: "other", cleanMessage: "设备版：接入米伴商城与统一订单，支持钱包人民币/USDT支付、撤销申请与库存回补" },
+    { date: "2026-12-22T05:49:45Z", type: "other", cleanMessage: "设备版：全站按奢贝风格重构，统一暖白底直角细线，加入少量玫瑰粉点缀" },
+    { date: "2026-12-22T05:57:22Z", type: "other", cleanMessage: "钱包子页面：按来源版本统一主题（米伴/安利/奢贝），返回路径保持在各版本内" },
+    { date: "2026-12-22T06:42:30Z", type: "other", cleanMessage: "时间元：MRA 实时保证金重估每日结算、价格三源最低价、账本 MRA 行内明细" },
+    { date: "2026-12-22T07:06:57Z", type: "other", cleanMessage: "修复时间元账本：补回日期格式化函数 monthDayTime/shortDay" },
+    { date: "2026-12-22T07:44:16Z", type: "other", cleanMessage: "账本分类管理重构：树形全展开+层级色标、内联新增/改名、四色独立操作栏、固定收支顺序并按最近记账类型切换、标签同级移动（带子标签与账目）、删除前逐标签迁移账目、普通账本改名仅同位置查重" },
+    { date: "2026-12-22T07:52:38Z", type: "other", cleanMessage: "设备版：热门商品图片图文完整居中，项目卡重出图、商品卡改 3:4 竖框、三次套餐专用封面" },
+    { date: "2026-12-22T08:28:13Z", type: "other", cleanMessage: "部署：共享静态资源改为临时文件列表同步，SSH 不读 stdin 并校验入口脚本，缺失时切换前停止发布" },
+    { date: "2026-12-22T08:34:18Z", type: "other", cleanMessage: "部署：共享资源同步去掉 SSH -n（会切断 rsync 数据通道）" },
+    { date: "2026-12-22T12:18:38Z", type: "other", cleanMessage: "部署：发布后自动清理共享静态资源中未引用的历史文件（保留近 24 小时）" },
   ],
 };
