@@ -154,7 +154,32 @@ const AMWAY_WALLET_THEME = {
   "--wallet-overlay": "rgba(14,41,72,0.42)",
 } as CSSProperties;
 
-type WalletAppearance = "default" | "miban" | "wangka" | "amway";
+// 奢贝美容院：暖白 + 近黑 + 酒红 + 细金线，与设备版商城同一体系；资金与流水完全复用全局钱包。
+const BEAUTY_WALLET_THEME = {
+  "--wallet-bg": "#F7F5F2",
+  "--wallet-card": "#FFFFFF",
+  "--wallet-card-border": "#E8E3DC",
+  "--wallet-accent": "#8A1C3B",
+  "--wallet-accent-light": "#5E1129",
+  "--wallet-accent-muted": "#8A7F75",
+  "--wallet-accent-faint": "#F6E9ED",
+  "--wallet-text": "#17130F",
+  "--wallet-text-muted": "#6F675F",
+  "--wallet-surface": "#F1EEE9",
+  "--wallet-divider": "#E8E3DC",
+  "--wallet-income": "#2E8A5F",
+  "--wallet-expense": "#B4373A",
+  "--wallet-accent-rgb": "138,28,59",
+  "--wallet-neutral-rgb": "23,19,15",
+  "--wallet-selected-bg": "linear-gradient(135deg, #A2264A 0%, #8A1C3B 55%, #5E1129 100%)",
+  "--wallet-button-text": "#FFFFFF",
+  "--wallet-shadow": "0 4px 24px rgba(23,19,15,0.06)",
+  "--wallet-asset-surface": "#FBF9F7",
+  "--wallet-sheet-background": "#FFFFFF",
+  "--wallet-overlay": "rgba(23,19,15,0.40)",
+} as CSSProperties;
+
+type WalletAppearance = "default" | "miban" | "wangka" | "amway" | "beauty";
 
 // 以后新增版本只需在这里登记入口、返回位置和主题，不再复制钱包功能。
 const WALLET_VERSION_ENTRIES: Record<Exclude<WalletAppearance, "default">, {
@@ -190,6 +215,14 @@ const WALLET_VERSION_ENTRIES: Record<Exclude<WalletAppearance, "default">, {
     theme: WANGKA_WALLET_THEME,
     title: "旺咔钱包",
     logoSrc: "/icons/chongban-logo-symbol-v3.webp",
+  },
+  beauty: {
+    basePath: "/beauty/wallet",
+    returnPath: "/beauty/profile",
+    backLabel: "返回奢贝 · 我的",
+    from: "beauty",
+    theme: BEAUTY_WALLET_THEME,
+    title: "奢贝钱包",
   },
 };
 
@@ -1030,8 +1063,8 @@ export default function Wallet({ appearance = "default" }: { appearance?: Wallet
   // 地址参数优先；没有地址参数时恢复该用户上次主动选择的账户，首次使用仍默认数字币。
   const initialAccount: WalletAccountAsset = routeAccount ?? readWalletLastAccount(user?.id) ?? "CRYPTO";
   const appendWalletAccount = (path: string, account: WalletAccountAsset) => {
-    // 安利门面的明细、收款页必须留在 /p/proj_6nbd4c/wallet 下，不能跳回全局钱包。
-    const resolvedPath = versionEntry?.from === "amway" && path.startsWith("/wallet")
+    // 安利、奢贝门面的明细、收款页必须留在各自钱包路径下，不能跳回全局钱包。
+    const resolvedPath = (versionEntry?.from === "amway" || versionEntry?.from === "beauty") && path.startsWith("/wallet")
       ? `${walletBasePath}${path.slice("/wallet".length)}`
       : path;
     return appendViewAs(

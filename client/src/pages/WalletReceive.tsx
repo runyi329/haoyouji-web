@@ -50,6 +50,7 @@ export default function WalletReceive() {
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
   const isWangka = searchParams.get("from") === "wangka";
   const isAmway = searchParams.get("from") === "amway";
+  const isBeauty = searchParams.get("from") === "beauty";
   const T = walletPageThemeForSearch(search);
   const G = {
     bg: T.bg,
@@ -91,6 +92,10 @@ export default function WalletReceive() {
     }
     if (isAmway) {
       setLocation(`/p/proj_6nbd4c/wallet?from=amway&account=${account === "CNY" ? "CNY" : "CRYPTO"}`);
+      return;
+    }
+    if (isBeauty) {
+      setLocation(`/beauty/wallet?from=beauty&account=${account === "CNY" ? "CNY" : "CRYPTO"}`);
       return;
     }
     const fromLedger = searchParams.get("fromLedger");
@@ -146,7 +151,7 @@ export default function WalletReceive() {
   ] : [];
 
   return (
-    <div className="min-h-screen px-4 pb-10" data-amway-wallet-page={isAmway ? "true" : undefined} style={{ background: G.bg, paddingTop: "calc(env(safe-area-inset-top, 44px) + 12px)" }}>
+    <div className="min-h-screen px-4 pb-10" data-amway-wallet-page={isAmway ? "true" : undefined} data-beauty-wallet-page={isBeauty ? "true" : undefined} style={{ background: G.bg, paddingTop: "calc(env(safe-area-inset-top, 44px) + 12px)" }}>
       <div className="mx-auto w-full max-w-[480px]">
         <header className="mb-4 flex items-center justify-between">
           <button

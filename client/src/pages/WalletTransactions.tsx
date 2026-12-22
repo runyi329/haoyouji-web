@@ -70,15 +70,18 @@ export default function WalletTransactions() {
   const isMiban = params.get("from") === "miban";
   const isWangka = params.get("from") === "wangka";
   const isAmway = params.get("from") === "amway";
+  const isBeauty = params.get("from") === "beauty";
   const theme = walletPageThemeForSearch(search);
-  const viewAsUserId = isMiban || isWangka || isAmway ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
-  const sourceLedgerId = isMiban || isWangka || isAmway ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
+  const viewAsUserId = isMiban || isWangka || isAmway || isBeauty ? undefined : restoreLedgerViewAsState(params.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka || isAmway || isBeauty ? undefined : params.get("fromLedger") === "37" ? "37" : "52";
   const walletQuery = isMiban
     ? `?from=miban&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : isWangka
     ? `?from=wangka&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : isAmway
     ? `?from=amway&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : isBeauty
+    ? `?from=beauty&account=${params.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : viewAsUserId
     ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}`
     : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
@@ -87,6 +90,7 @@ export default function WalletTransactions() {
     if (isMiban) return `?from=miban&account=${walletAccount}`;
     if (isWangka) return `?from=wangka&account=${walletAccount}`;
     if (isAmway) return `?from=amway&account=${walletAccount}`;
+    if (isBeauty) return `?from=beauty&account=${walletAccount}`;
     return viewAsUserId
       ? `?fromLedger=${sourceLedgerId}&account=${walletAccount}&viewAs=${viewAsUserId}`
       : `?fromLedger=${sourceLedgerId}&account=${walletAccount}`;
@@ -97,14 +101,17 @@ export default function WalletTransactions() {
     ? `/p/proj_cg22u3/wallet${walletQuery}`
     : isAmway
     ? `/p/proj_6nbd4c/wallet${walletQuery}`
+    : isBeauty
+    ? `/beauty/wallet${walletQuery}`
     : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
-  const walletBase = isAmway ? "/p/proj_6nbd4c/wallet" : "/wallet";
+  const walletBase = isBeauty ? "/beauty/wallet" : isAmway ? "/p/proj_6nbd4c/wallet" : "/wallet";
   const switchAsset = (asset: string) => {
     if (asset === "USDT") return;
     if (asset === "CNY") return setLocation(`${walletBase}/cny-transactions${walletQueryForAccount("CNY")}`);
     if (isMiban) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=miban&account=CRYPTO`);
     if (isWangka) return setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=wangka&account=CRYPTO`);
     if (isAmway) return setLocation(`/p/proj_6nbd4c/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=amway&account=CRYPTO`);
+    if (isBeauty) return setLocation(`/beauty/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&from=beauty&account=CRYPTO`);
     setLocation(`/wallet/asset-transactions?asset=${encodeURIComponent(asset)}&fromLedger=${sourceLedgerId}&account=CRYPTO${viewAsUserId ? `&viewAs=${viewAsUserId}` : ""}`);
   };
 
@@ -239,7 +246,7 @@ export default function WalletTransactions() {
 
   // ============ 全局钱包主题（旺咔为粉米白，其他保持黑金） ============
   return (
-    <div className="min-h-screen pb-20" data-amway-wallet-page={isAmway ? "true" : undefined} style={{ background: theme.bgGradient }}>
+    <div className="min-h-screen pb-20" data-amway-wallet-page={isAmway ? "true" : undefined} data-beauty-wallet-page={isBeauty ? "true" : undefined} style={{ background: theme.bgGradient }}>
       {/* 顶部导航 */}
       <div className="sticky top-0 z-10 border-b" style={{ background: theme.headerBg, borderColor: theme.divider }}>
         <div style={{ height: '2px', background: theme.topLine }} />

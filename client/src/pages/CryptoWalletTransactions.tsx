@@ -192,6 +192,7 @@ export default function CryptoWalletTransactions() {
   const isMiban = query.get("from") === "miban";
   const isWangka = query.get("from") === "wangka";
   const isAmway = query.get("from") === "amway";
+  const isBeauty = query.get("from") === "beauty";
   const T = walletPageThemeForSearch(search);
   const theme = {
     bg: T.bg,
@@ -209,14 +210,16 @@ export default function CryptoWalletTransactions() {
     primaryGradient: T.primaryGradient,
     buttonText: T.buttonText,
   };
-  const viewAsUserId = isMiban || isWangka || isAmway ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
-  const sourceLedgerId = isMiban || isWangka || isAmway ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
+  const viewAsUserId = isMiban || isWangka || isAmway || isBeauty ? undefined : restoreLedgerViewAsState(query.get("viewAs"));
+  const sourceLedgerId = isMiban || isWangka || isAmway || isBeauty ? undefined : query.get("fromLedger") === "37" ? "37" : "52";
   const walletQuery = isMiban
     ? `?from=miban&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : isWangka
     ? `?from=wangka&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : isAmway
     ? `?from=amway&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
+    : isBeauty
+    ? `?from=beauty&account=${query.get("account") === "CNY" ? "CNY" : "CRYPTO"}`
     : viewAsUserId
     ? `?fromLedger=${sourceLedgerId}&account=CRYPTO&viewAs=${viewAsUserId}`
     : `?fromLedger=${sourceLedgerId}&account=CRYPTO`;
@@ -224,6 +227,8 @@ export default function CryptoWalletTransactions() {
     ? `/p/proj_cg22u3/wallet${walletQuery}`
     : isAmway
     ? `/p/proj_6nbd4c/wallet${walletQuery}`
+    : isBeauty
+    ? `/beauty/wallet${walletQuery}`
     : `${isMiban ? "/p/proj_hzxm2t/wallet" : "/wallet"}${walletQuery}`;
   const queryInput = viewAsUserId ? { viewAsUserId } : undefined;
   const [period, setPeriod] = useState<PeriodFilter>("all");
@@ -296,7 +301,7 @@ export default function CryptoWalletTransactions() {
   };
 
   return (
-    <div className="min-h-screen pb-12" data-amway-wallet-page={isAmway ? "true" : undefined} style={{ background: theme.bg }}>
+    <div className="min-h-screen pb-12" data-amway-wallet-page={isAmway ? "true" : undefined} data-beauty-wallet-page={isBeauty ? "true" : undefined} style={{ background: theme.bg }}>
       <header className="sticky top-0 z-20 border-b px-4 py-3" style={{ background: theme.panel, borderColor: theme.border }}>
         <div className="flex items-center justify-between gap-3">
           <button onClick={() => setLocation(backTo)} className="rounded-full p-1.5" aria-label="返回数字币账户">
