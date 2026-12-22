@@ -14126,6 +14126,33 @@ ${klinesSummary}
       }))
       .mutation(async ({ ctx, input }) => {
         await assertLedger37Owner(ctx, input.ledgerId);
+        // 同一账本、同一收支类型、同一父分类下不允许重名，避免出现无法改名的重复分类。
+        const trimmedName = input.name.trim();
+        if (!trimmedName) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '分类名称不能为空' });
+        }
+        {
+          const dupConn = await getDbConnection();
+          if (!dupConn) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '数据库连接失败' });
+          const parentIdForCheck = input.parentId ?? null;
+          const [dupRows] = await dupConn.execute(
+            `SELECT id FROM ledger_categories WHERE ledgerId=? AND type=? AND name=? AND ((? IS NULL AND parentId IS NULL) OR parentId=?) LIMIT 1`,
+            [input.ledgerId, input.type, trimmedName, parentIdForCheck, parentIdForCheck]
+          );
+          if ((dupRows as any[]).length > 0) {
+            throw new TRPCError({ code: 'CONFLICT', message: `同一位置下已有同名分类“${trimmedName}”` });
+          }
+          if (input.copyToOtherType) {
+            const mirrorType = input.type === 'income' ? 'expense' : 'income';
+            const [mirrorRows] = await dupConn.execute(
+              `SELECT id FROM ledger_categories WHERE ledgerId=? AND type=? AND name=? LIMIT 1`,
+              [input.ledgerId, mirrorType, trimmedName]
+            );
+            if ((mirrorRows as any[]).length > 0) {
+              throw new TRPCError({ code: 'CONFLICT', message: `另一端的分类里已有“${trimmedName}”，不能复制` });
+            }
+          }
+        }
         if (input.copyToOtherType && input.accountingMode === 'stock_portfolio') {
           throw new TRPCError({ code: 'BAD_REQUEST', message: '股票持仓标签不可复制到另一端' });
         }
@@ -14762,6 +14789,28 @@ ${klinesSummary}
         );
       }),
 
+    // 删除前统计：该分类及子分类里还有账目的标签
+    categoryDeleteImpact: protectedProcedure
+      .input(z.object({ categoryId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        await assertLedger37ResourceOwner(ctx, 'category', input.categoryId);
+        return await dbLedger.getCategoryDeleteImpact(input.categoryId);
+      }),
+
+    // 先迁移账目再删除分类
+    migrateAndDeleteCategory: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+        moves: z.array(z.object({ fromCategoryId: z.number(), toCategoryId: z.number() })).min(1),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37ResourceOwner(ctx, 'category', input.categoryId);
+        for (const m of input.moves) {
+          await assertLedger37ResourceOwner(ctx, 'category', m.toCategoryId);
+        }
+        return await dbLedger.migrateAndDeleteLedgerCategory(input.categoryId, ctx.user.id, input.moves);
+      }),
+
     // 重命名分类
     updateCategory: protectedProcedure
       .input(z.object({
@@ -14771,6 +14820,22 @@ ${klinesSummary}
       .mutation(async ({ ctx, input }) => {
         await assertLedger37ResourceOwner(ctx, 'category', input.categoryId);
         return await dbLedger.updateLedgerCategory(input.categoryId, { name: input.name.trim() }, ctx.user.id);
+      }),
+
+    // 分类整体移动：把分类连同子分类和账目挂到另一个父分类下（null 表示移到一级）
+    moveCategory: protectedProcedure
+      .input(z.object({
+        ledgerId: z.number(),
+        categoryId: z.number(),
+        newParentId: z.number().nullable(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        await assertLedger37ResourceOwner(ctx, 'category', input.categoryId);
+        if (input.newParentId !== null) {
+          await assertLedger37ResourceOwner(ctx, 'category', input.newParentId);
+        }
+        return await dbLedger.moveLedgerCategory(input.ledgerId, input.categoryId, input.newParentId);
       }),
 
     // 批量替换分类
@@ -14805,6 +14870,28 @@ ${klinesSummary}
           input.categoryId,
           ctx.user.id
         );
+      }),
+
+    // 分类角标：各分类直接挂载的账目数（前端按三级树汇总）
+    getCategoryRecordCounts: protectedProcedure
+      .input(z.object({
+        ledgerId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const role = (ctx.user as any).role;
+        const isSystemAdmin = role === 'admin' || role === 'super_admin';
+        return await dbLedger.getCategoryRecordCounts(input.ledgerId, ctx.user.id, isSystemAdmin);
+      }),
+
+    // 分类页默认选中：返回该账本最近一笔记账的收入/支出类型
+    getLastRecordType: protectedProcedure
+      .input(z.object({
+        ledgerId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const role = (ctx.user as any).role;
+        const isSystemAdmin = role === 'admin' || role === 'super_admin';
+        return await dbLedger.getLastRecordType(input.ledgerId, ctx.user.id, isSystemAdmin);
       }),
 
     // 获取成员权限列表

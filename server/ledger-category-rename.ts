@@ -253,10 +253,15 @@ export async function renameLedgerCategoryPreservingConfig(
     if (!Number.isSafeInteger(ledgerId) || ledgerId <= 0)
       throw new Error("分类所属账本无效");
     const [ledgers] = await connection.execute(
-      "SELECT id FROM ledgers WHERE id = ? FOR UPDATE",
+      "SELECT id, type FROM ledgers WHERE id = ? FOR UPDATE",
       [ledgerId]
     );
     if (ledgers.length !== 1) throw new Error("账本不存在");
+    // 普通账本（门店、生意、建议本等）的账目按分类 ID 挂载，不同父分类/不同收支端
+    // 的同名分类互不影响，冲突只按“同一位置”判断；定制账本仍保留全账本严格查重，
+    // 因为它们有按标签名保存的数据（分红、利息等），无法区分同名标签。
+    const ledgerType = String((ledgers as any[])[0]?.type || "");
+    const locationScoped = !ledgerType.startsWith("custom");
     const [categories] = await connection.execute(
       "SELECT id, ledgerId, name, parentId FROM ledger_categories WHERE ledgerId = ? ORDER BY id FOR UPDATE",
       [ledgerId]
@@ -272,10 +277,15 @@ export async function renameLedgerCategoryPreservingConfig(
     // Use database equality too, so case/accent-insensitive collations cannot make
     // two names silently share a config namespace. All ledger categories are locked.
     for (const name of Array.from(new Set([oldName, newName]))) {
-      const [conflicts] = await connection.execute(
-        "SELECT id FROM ledger_categories WHERE ledgerId = ? AND name = ? AND id <> ? FOR UPDATE",
-        [ledgerId, name, categoryId]
-      );
+      const [conflicts] = locationScoped
+        ? await connection.execute(
+            "SELECT id FROM ledger_categories WHERE ledgerId = ? AND name = ? AND id <> ? AND type = ? AND ((? IS NULL AND parentId IS NULL) OR parentId = ?) FOR UPDATE",
+            [ledgerId, name, categoryId, target.type ?? null, target.parentId ?? null, target.parentId ?? null]
+          )
+        : await connection.execute(
+            "SELECT id FROM ledger_categories WHERE ledgerId = ? AND name = ? AND id <> ? FOR UPDATE",
+            [ledgerId, name, categoryId]
+          );
       if (conflicts.length)
         throw new Error(
           name === oldName

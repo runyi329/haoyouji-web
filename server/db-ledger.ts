@@ -1298,6 +1298,172 @@ export async function getCategoryUsageCount(
 }
 
 /**
+ * 分类角标：统计每个分类直接挂载的有效账目数（不含子分类），
+ * 前端按三级树自行汇总。系统管理员无需是账本成员。
+ */
+// 标签级移动：把分类连同其下所有子分类一起挂到新的父分类下。
+// 账目按 categoryId 关联，分类 ID 不变，因此账目会自动跟随。
+export async function moveLedgerCategory(
+  ledgerId: number,
+  categoryId: number,
+  newParentId: number | null
+): Promise<{ movedId: number; childCount: number }> {
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("Ledger database connection failed");
+
+  const [rows] = await conn.execute(
+    `SELECT id, name, type, parentId FROM ledger_categories WHERE ledgerId=?`,
+    [ledgerId]
+  );
+  const all = (rows as any[]).map(r => ({
+    id: Number(r.id),
+    name: String(r.name),
+    type: String(r.type),
+    parentId: r.parentId === null || r.parentId === undefined ? null : Number(r.parentId),
+  }));
+  const byId = new Map(all.map(c => [c.id, c]));
+  const src = byId.get(categoryId);
+  if (!src) throw new Error("分类不存在");
+  if ((src.parentId ?? null) === (newParentId ?? null)) throw new Error("已经在目标位置，无需移动");
+
+  const kids = new Map<number, number[]>();
+  all.forEach(c => {
+    if (c.parentId !== null) {
+      const arr = kids.get(c.parentId) || [];
+      arr.push(c.id);
+      kids.set(c.parentId, arr);
+    }
+  });
+  const depthOf = (id: number): number => {
+    let d = 1; let cur = byId.get(id);
+    const seen = new Set<number>();
+    while (cur && cur.parentId !== null && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      d += 1;
+      cur = byId.get(cur.parentId);
+    }
+    return d;
+  };
+  const heightOf = (id: number): number => {
+    const ch = kids.get(id) || [];
+    if (ch.length === 0) return 1;
+    return 1 + Math.max(...ch.map(heightOf));
+  };
+
+  let target: (typeof all)[number] | undefined;
+  if (newParentId !== null) {
+    target = byId.get(newParentId);
+    if (!target) throw new Error("目标分类不存在");
+    if (target.type !== src.type) throw new Error("收入分类与支出分类之间不能互相移动");
+    // 目标不能是自己或自己的子分类
+    let cur: (typeof all)[number] | undefined = target;
+    while (cur) {
+      if (cur.id === categoryId) throw new Error("不能移动到它自己或它的子分类下面");
+      cur = cur.parentId !== null ? byId.get(cur.parentId) : undefined;
+    }
+  }
+
+  const dup = all.find(c =>
+    c.id !== src.id && (c.parentId ?? null) === (newParentId ?? null) && c.type === src.type && c.name === src.name
+  );
+  if (dup) throw new Error(`目标位置下已有同名分类“${src.name}”`);
+
+  // 只能同级平移：移动后所在的层级必须与原来一致（不会把子标签挤成四级）
+  const srcDepth = depthOf(categoryId);
+  const targetDepth = newParentId === null ? 1 : depthOf(newParentId) + 1;
+  if (srcDepth === 1) throw new Error("一级标签不能移动");
+  if (targetDepth !== srcDepth) {
+    throw new Error(srcDepth === 2
+      ? "二级标签只能移到另一个一级标签下"
+      : "三级标签只能移到另一个二级标签下");
+  }
+  if (targetDepth + heightOf(categoryId) - 1 > 3) throw new Error("移动后层级会超过三级");
+
+  await conn.execute(
+    `UPDATE ledger_categories SET parentId=?, updatedAt=NOW() WHERE id=? AND ledgerId=?`,
+    [newParentId, categoryId, ledgerId]
+  );
+  return { movedId: categoryId, childCount: heightOf(categoryId) - 1 };
+}
+
+export async function getLastRecordType(
+  ledgerId: number,
+  userId: number,
+  isSystemAdmin: boolean
+): Promise<'income' | 'expense' | null> {
+  const db = await getLedgerDb();
+  if (!db) throw new Error("Ledger database connection failed");
+
+  if (!isSystemAdmin) {
+    const member = await db
+      .select()
+      .from(ledgerMembers)
+      .where(
+        and(
+          eq(ledgerMembers.ledgerId, ledgerId),
+          eq(ledgerMembers.userId, userId)
+        )
+      )
+      .limit(1);
+    if (member.length === 0) {
+      throw new Error("您不是该账本的成员");
+    }
+  }
+
+  const rows = await db
+    .select({ type: ledgerRecords.type })
+    .from(ledgerRecords)
+    .where(
+      and(eq(ledgerRecords.ledgerId, ledgerId), isNull(ledgerRecords.deletedAt))
+    )
+    .orderBy(desc(ledgerRecords.id))
+    .limit(1);
+  const t = (rows[0] as any)?.type;
+  return t === 'income' || t === 'expense' ? t : null;
+}
+
+export async function getCategoryRecordCounts(
+  ledgerId: number,
+  userId: number,
+  isSystemAdmin: boolean
+) {
+  const db = await getLedgerDb();
+  if (!db) throw new Error("Ledger database connection failed");
+
+  if (!isSystemAdmin) {
+    const member = await db
+      .select()
+      .from(ledgerMembers)
+      .where(
+        and(
+          eq(ledgerMembers.ledgerId, ledgerId),
+          eq(ledgerMembers.userId, userId)
+        )
+      )
+      .limit(1);
+    if (member.length === 0) {
+      throw new Error("您不是该账本的成员");
+    }
+  }
+
+  const rows = await db
+    .select({
+      categoryId: ledgerRecords.categoryId,
+      count: sql<number>`count(*)`,
+    })
+    .from(ledgerRecords)
+    .where(
+      and(eq(ledgerRecords.ledgerId, ledgerId), isNull(ledgerRecords.deletedAt))
+    )
+    .groupBy(ledgerRecords.categoryId);
+
+  return (rows as any[]).map(row => ({
+    categoryId: Number(row.categoryId),
+    count: Number(row.count) || 0,
+  }));
+}
+
+/**
  * 批量替换分类
  */
 export async function replaceLedgerCategory(
@@ -6397,4 +6563,90 @@ export async function initAfPayoutRatiosFromInviter(
       console.error('[initAfPayoutRatios] 降级写入也失败:', e2);
     }
   }
+}
+
+/**
+ * 删除分类前的“影响统计”：列出该分类及其所有子分类中仍有账目的标签及条数。
+ * 返回 [] 表示没有账目，可直接删除。
+ */
+export async function getCategoryDeleteImpact(categoryId: number): Promise<{
+  categoryId: number;
+  ledgerId: number;
+  sources: { id: number; name: string; path: string; count: number }[];
+  total: number;
+}> {
+  const db = await getLedgerDb();
+  if (!db) throw new Error("Ledger database connection failed");
+  const category = await db.select().from(ledgerCategories).where(eq(ledgerCategories.id, categoryId)).then((r: any[]) => r[0]);
+  if (!category) throw new Error("分类不存在");
+  const ledgerId = Number(category.ledgerId);
+  if (!ledgerId || ledgerId <= 0) throw new Error("分类数据异常：无法确定所属账本");
+  const childIds = await getAllChildCategoryIds(db, categoryId, ledgerId);
+  const ids = [categoryId, ...childIds];
+  const rows = await db
+    .select({ id: ledgerCategories.id, name: ledgerCategories.name, parentId: ledgerCategories.parentId, c: sql<number>`count(${ledgerRecords.id})` })
+    .from(ledgerCategories)
+    .leftJoin(ledgerRecords, and(
+      eq(ledgerRecords.categoryId, ledgerCategories.id),
+      eq(ledgerRecords.ledgerId, ledgerId),
+      isNull(ledgerRecords.deletedAt)
+    ))
+    .where(inArray(ledgerCategories.id, ids))
+    .groupBy(ledgerCategories.id, ledgerCategories.name, ledgerCategories.parentId);
+  const nameById = new Map<number, { name: string; parentId: number | null }>();
+  const all = await db.select({ id: ledgerCategories.id, name: ledgerCategories.name, parentId: ledgerCategories.parentId })
+    .from(ledgerCategories).where(eq(ledgerCategories.ledgerId, ledgerId));
+  all.forEach((c: any) => nameById.set(Number(c.id), { name: c.name, parentId: c.parentId === null ? null : Number(c.parentId) }));
+  const pathOf = (id: number): string => {
+    const parts: string[] = []; let cur = nameById.get(id); const seen = new Set<number>();
+    while (cur && !seen.has(Number(cur.id))) { seen.add(Number(cur.id)); parts.unshift(cur.name); cur = cur.parentId !== null ? nameById.get(cur.parentId) : undefined; }
+    return parts.join(' / ');
+  };
+  const sources = (rows as any[])
+    .map(r => ({ id: Number(r.id), name: String(r.name), path: pathOf(Number(r.id)), count: Number(r.c) || 0 }))
+    .filter(r => r.count > 0)
+    .sort((a, b) => (a.id === categoryId ? -1 : b.id === categoryId ? 1 : 0));
+  return { categoryId, ledgerId, sources, total: sources.reduce((s, r) => s + r.count, 0) };
+}
+
+/**
+ * 先迁移账目、再删除分类：每个有账目的来源标签必须指定同一账本、同类型的其他分类作为迁移目标。
+ */
+export async function migrateAndDeleteLedgerCategory(
+  categoryId: number,
+  userId: number,
+  moves: { fromCategoryId: number; toCategoryId: number }[]
+): Promise<{ movedRecords: number; deletedCount: number }> {
+  const impact = await getCategoryDeleteImpact(categoryId);
+  const db = await getLedgerDb();
+  if (!db) throw new Error("Ledger database connection failed");
+  const category = await db.select().from(ledgerCategories).where(eq(ledgerCategories.id, categoryId)).then((r: any[]) => r[0]);
+  const childIds = await getAllChildCategoryIds(db, categoryId, impact.ledgerId);
+  const deleting = new Set<number>([categoryId, ...childIds]);
+  const moveMap = new Map(moves.map(m => [Number(m.fromCategoryId), Number(m.toCategoryId)]));
+  for (const s of impact.sources) {
+    const to = moveMap.get(s.id);
+    if (!to) throw new Error(`「${s.name}」还有 ${s.count} 条账目，请先选择迁到哪里`);
+    if (deleting.has(to)) throw new Error(`「${s.name}」不能迁到即将删除的标签里`);
+  }
+  const toIds = Array.from(new Set(impact.sources.map(s => moveMap.get(s.id)!)));
+  const targets = await db.select().from(ledgerCategories).where(inArray(ledgerCategories.id, toIds));
+  for (const id of toIds) {
+    const t = targets.find((x: any) => Number(x.id) === id) as any;
+    if (!t || Number(t.ledgerId) !== impact.ledgerId) throw new Error("目标分类不存在");
+    if (t.type !== category.type) throw new Error("收入分类与支出分类之间不能互相迁移");
+  }
+  let moved = 0;
+  for (const s of impact.sources) {
+    await db.update(ledgerRecords)
+      .set({ categoryId: moveMap.get(s.id)! } as any)
+      .where(and(
+        eq(ledgerRecords.categoryId, s.id),
+        eq(ledgerRecords.ledgerId, impact.ledgerId),
+        isNull(ledgerRecords.deletedAt)
+      ));
+    moved += s.count;
+  }
+  const res = await deleteLedgerCategory(categoryId, userId, true, false);
+  return { movedRecords: moved, deletedCount: res.deletedCount };
 }
