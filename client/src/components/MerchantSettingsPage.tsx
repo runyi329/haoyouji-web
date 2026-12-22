@@ -19,7 +19,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import {
   ChevronLeft, Camera, Globe, Phone, MessageCircle,
-  FileText, Image, Settings, X, Check, Crop
+  FileText, Image, Settings, X, Check, Crop as CropIcon
 } from "lucide-react";
 import { toast } from "sonner";
 import ReactCrop, { type Crop, type PixelCrop, centerCrop, makeAspectCrop } from "react-image-crop";
@@ -300,7 +300,7 @@ export default function MerchantSettingsPage({
                   <>
                     <img src={settings.shareLogo || settings.shopLogoUrl!} alt="Logo" className="w-full h-full object-cover rounded-xl" />
                     <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity rounded-xl">
-                      <Crop className="w-5 h-5 text-white" />
+                      <CropIcon className="w-5 h-5 text-white" />
                     </div>
                   </>
                 ) : (
@@ -336,7 +336,7 @@ export default function MerchantSettingsPage({
                 <>
                   <img src={settings.shareCoverImage} alt="封面图" className="w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity gap-1">
-                    <Crop className="w-6 h-6 text-white" />
+                    <CropIcon className="w-6 h-6 text-white" />
                     <span className="text-white text-xs">点击更换/裁剪</span>
                   </div>
                 </>

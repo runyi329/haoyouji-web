@@ -813,6 +813,14 @@ function Router() {
         <Route path="/beauty/favorites" component={lazy(() => import("./pages/beauty/BeautyFavorites"))} />
         <Route path="/beauty/cart" component={BeautyCart} />
         <Route path="/beauty/product/:id" component={BeautyProductDetail} />
+        <Route path="/beauty/orders" component={lazy(() => import("./pages/beauty/BeautyOrders"))} />
+        <Route path="/beauty/admin" component={lazy(() => import("./pages/beauty/BeautyAdmin"))} />
+        <Route path="/beauty/wallet" component={lazy(() => import("./pages/beauty/BeautyWallet"))} />
+        <Route path="/beauty/wallet/receive" component={lazy(() => import("./pages/WalletReceive"))} />
+        <Route path="/beauty/wallet/transactions" component={WalletTransactions} />
+        <Route path="/beauty/wallet/cny-transactions" component={WalletCnyTransactions} />
+        <Route path="/beauty/wallet/crypto-transactions" component={CryptoWalletTransactions} />
+        <Route path="/beauty/wallet/asset-transactions" component={MultiAssetWalletTransactions} />
         <Route path="/share/beauty/product/:id" component={BeautyProductShare} />
         <Route path="/beauty/health" component={BeautyHealth} />
         <Route path="/beauty/ai-diet" component={BeautyAiDiet} />

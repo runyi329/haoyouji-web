@@ -6,9 +6,8 @@
  * 2. PPT对比Tab: 上传2个PPT，自动转成逐页图片，上下排列同步横向滑动对比
  * 3. 展示页: 每组照片/PPT显示为独立横向滑动轮播列表
  */
-import { Link } from "wouter";
+import { useLocation } from "wouter";
 import {
-  ChevronLeft,
   ImageIcon,
   Presentation,
   Plus,
@@ -32,13 +31,110 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import Cropper from "react-easy-crop";
 import type { Area } from "react-easy-crop";
+import {
+  BEAUTY_UI,
+  BeautyPrimaryButton,
+  BeautyShopTopBar,
+} from "./beauty-shop-ui";
+
+const managementButtonClass =
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1 border px-2 text-[11px] transition-colors active:opacity-70 disabled:opacity-40";
+const managementButtonStyle = {
+  borderColor: BEAUTY_UI.line,
+  background: BEAUTY_UI.surface,
+  color: BEAUTY_UI.sub,
+};
+const dangerButtonStyle = {
+  ...managementButtonStyle,
+  borderColor: BEAUTY_UI.accent,
+  color: BEAUTY_UI.accent,
+};
+const editorInputClass =
+  "h-9 min-w-0 flex-1 border px-2 text-[13px] outline-none";
+const editorInputStyle = {
+  borderColor: BEAUTY_UI.line,
+  background: BEAUTY_UI.surface,
+  color: BEAUTY_UI.ink,
+};
+
+function ShareDialog({
+  url,
+  onClose,
+  onCopy,
+}: {
+  url: string;
+  onClose: () => void;
+  onCopy: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="absolute inset-0"
+        style={{ background: BEAUTY_UI.ink, opacity: 0.35 }}
+      />
+      <div
+        className="relative z-10 w-full max-w-sm border p-4"
+        style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}
+        onClick={event => event.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h3
+            className="text-[14px] font-semibold"
+            style={{ color: BEAUTY_UI.ink }}
+          >
+            分享链接
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="关闭分享链接"
+            className={managementButtonClass}
+            style={managementButtonStyle}
+          >
+            <X className="h-4 w-4" strokeWidth={1.4} />
+          </button>
+        </div>
+        <div
+          className="mb-4 border p-3"
+          style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.bg }}
+        >
+          <p
+            className="select-all break-all text-[11px]"
+            style={{ color: BEAUTY_UI.sub }}
+          >
+            {url}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <BeautyPrimaryButton onClick={onCopy}>
+              <Copy className="h-4 w-4" strokeWidth={1.4} />
+              复制链接
+            </BeautyPrimaryButton>
+          </div>
+          <div className="flex-1">
+            <BeautyPrimaryButton
+              variant="ghost"
+              onClick={() => window.open(url, "_blank")}
+            >
+              打开预览
+            </BeautyPrimaryButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ===== 裁剪工具函数 =====
 function createImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.addEventListener("load", () => resolve(image));
-    image.addEventListener("error", (error) => reject(error));
+    image.addEventListener("error", error => reject(error));
     image.setAttribute("crossOrigin", "anonymous");
     image.src = url;
   });
@@ -84,11 +180,11 @@ async function getCroppedImg(
 
 // ===== 比例选项 =====
 const ASPECT_OPTIONS = [
-  { label: "横 16:9", value: 16 / 9, icon: "\u2B1C" },
-  { label: "横 4:3", value: 4 / 3, icon: "\u2B1C" },
-  { label: "1:1", value: 1, icon: "\u2B1B" },
-  { label: "竖 9:16", value: 9 / 16, icon: "\u25AE" },
-  { label: "竖 3:4", value: 3 / 4, icon: "\u25AE" },
+  { label: "横 16:9", value: 16 / 9 },
+  { label: "横 4:3", value: 4 / 3 },
+  { label: "1:1", value: 1 },
+  { label: "竖 9:16", value: 9 / 16 },
+  { label: "竖 3:4", value: 3 / 4 },
 ] as const;
 
 // ===== 裁剪弹窗组件 =====
@@ -131,54 +227,70 @@ function CropDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black flex flex-col">
+    <div
+      className="fixed inset-0 z-[100] flex flex-col"
+      style={{ background: BEAUTY_UI.surface, color: BEAUTY_UI.ink }}
+    >
       {/* 顶部操作栏 */}
-      <div className="flex items-center justify-between px-4 py-3 bg-black/80">
+      <div
+        className="flex items-center justify-between gap-3 border-b px-4 py-3"
+        style={{ borderColor: BEAUTY_UI.line }}
+      >
         <button
+          type="button"
           onClick={onCancel}
-          className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center"
+          aria-label="取消裁剪"
+          className={managementButtonClass}
+          style={managementButtonStyle}
         >
-          <X className="w-5 h-5 text-white" />
+          <X className="h-4 w-4" strokeWidth={1.4} />
+          取消
         </button>
-        <span className="text-white text-sm font-medium">
+        <span
+          className="text-[14px] font-semibold"
+          style={{ color: BEAUTY_UI.ink }}
+        >
           调整显示区域
         </span>
         <button
+          type="button"
           onClick={handleConfirm}
           disabled={processing}
-          className="w-9 h-9 rounded-full flex items-center justify-center"
-          style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1 border px-3 text-[12px] font-semibold disabled:opacity-40"
+          style={{
+            background: BEAUTY_UI.ink,
+            color: BEAUTY_UI.surface,
+            borderColor: BEAUTY_UI.ink,
+          }}
         >
           {processing ? (
-            <Loader2 className="w-5 h-5 text-white animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.4} />
           ) : (
-            <Check className="w-5 h-5 text-white" />
+            <Check className="h-4 w-4" strokeWidth={1.4} />
           )}
+          确认
         </button>
       </div>
 
       {/* 比例选择栏 */}
-      <div className="flex items-center justify-center gap-2 px-4 py-2 bg-black/80">
-        {ASPECT_OPTIONS.map((opt) => {
+      <div
+        className="scrollbar-hide flex items-center justify-center gap-1.5 overflow-x-auto border-b px-3 py-3"
+        style={{ borderColor: BEAUTY_UI.line }}
+      >
+        {ASPECT_OPTIONS.map(opt => {
           const isActive = selectedAspect === opt.value;
           return (
             <button
+              type="button"
               key={opt.label}
               onClick={() => handleAspectChange(opt.value)}
-              className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
+              className="h-8 shrink-0 border px-2 text-[11px] transition-colors"
               style={{
-                background: isActive
-                  ? "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)"
-                  : "rgba(255,255,255,0.12)",
-                color: isActive ? "#fff" : "rgba(255,255,255,0.6)",
-                border: isActive ? "none" : "1px solid rgba(255,255,255,0.2)",
+                background: isActive ? BEAUTY_UI.ink : BEAUTY_UI.surface,
+                color: isActive ? BEAUTY_UI.surface : BEAUTY_UI.sub,
+                borderColor: isActive ? BEAUTY_UI.ink : BEAUTY_UI.line,
               }}
             >
-              {opt.value > 1 ? (
-                <span style={{ display: "inline-block", width: 14, height: 9, border: "1.5px solid currentColor", borderRadius: 2, marginRight: 4, verticalAlign: "middle" }} />
-              ) : (
-                <span style={{ display: "inline-block", width: 9, height: 14, border: "1.5px solid currentColor", borderRadius: 2, marginRight: 4, verticalAlign: "middle" }} />
-              )}
               {opt.label}
             </button>
           );
@@ -197,28 +309,39 @@ function CropDialog({
           onCropComplete={onCropComplete}
           showGrid={true}
           style={{
-            containerStyle: { background: "#000" },
-            cropAreaStyle: { border: "2px solid #E91E63" },
+            containerStyle: { background: BEAUTY_UI.ink },
+            cropAreaStyle: { border: `1px solid ${BEAUTY_UI.rose}` },
           }}
         />
       </div>
 
       {/* 缩放滑块 */}
-      <div className="px-8 py-4 bg-black/80">
+      <div
+        className="border-t px-5 py-4"
+        style={{ borderColor: BEAUTY_UI.line }}
+      >
         <div className="flex items-center gap-3">
-          <span className="text-white/60 text-xs">缩小</span>
+          <span className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>
+            缩小
+          </span>
           <input
             type="range"
             min={1}
             max={3}
             step={0.01}
             value={zoom}
-            onChange={(e) => setZoom(Number(e.target.value))}
-            className="flex-1 h-1 accent-pink-500"
+            onChange={e => setZoom(Number(e.target.value))}
+            className="h-1 flex-1"
+            style={{ accentColor: BEAUTY_UI.ink }}
           />
-          <span className="text-white/60 text-xs">放大</span>
+          <span className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>
+            放大
+          </span>
         </div>
-        <p className="text-white/40 text-xs text-center mt-2">
+        <p
+          className="mt-2 text-center text-[11px]"
+          style={{ color: BEAUTY_UI.faint }}
+        >
           拖动照片调整位置，双指缩放调整大小
         </p>
       </div>
@@ -244,10 +367,13 @@ function PhotoGroupManager() {
   const deletePhotoMutation = trpc.beauty.showcase.deletePhoto.useMutation({
     onSuccess: () => utils.beauty.showcase.listGroups.invalidate(),
   });
-  const updateTitleMutation = trpc.beauty.showcase.updateGroupTitle.useMutation({
-    onSuccess: () => utils.beauty.showcase.listGroups.invalidate(),
-  });
-  const generateShareTokenMutation = trpc.beauty.showcase.generateShareToken.useMutation();
+  const updateTitleMutation = trpc.beauty.showcase.updateGroupTitle.useMutation(
+    {
+      onSuccess: () => utils.beauty.showcase.listGroups.invalidate(),
+    }
+  );
+  const generateShareTokenMutation =
+    trpc.beauty.showcase.generateShareToken.useMutation();
 
   const [cropImage, setCropImage] = useState<string | null>(null);
   const [uploadingGroupId, setUploadingGroupId] = useState<number | null>(null);
@@ -286,7 +412,7 @@ function PhotoGroupManager() {
     if (uploadingGroupId === null) return;
     setCropImage(null);
     try {
-      const group = groups.find((g) => g.id === uploadingGroupId);
+      const group = groups.find(g => g.id === uploadingGroupId);
       const sortOrder = group?.photos?.length || 0;
       await uploadPhotoMutation.mutateAsync({
         groupId: uploadingGroupId,
@@ -318,25 +444,31 @@ function PhotoGroupManager() {
 
   const handleShareGroup = async (groupId: number) => {
     try {
-      const { token } = await generateShareTokenMutation.mutateAsync({ groupId });
+      const { token } = await generateShareTokenMutation.mutateAsync({
+        groupId,
+      });
       const url = `${window.location.origin}/beauty/showcase/share?token=${token}&type=photo`;
       const group = groups.find(g => g.id === groupId);
-      const title = group?.title || '照片对比';
+      const title = group?.title || "照片对比";
       // 优先使用系统原生分享
       if (navigator.share) {
         try {
-          await navigator.share({ title, text: `${title} - 奢贝美容院素材展示`, url });
+          await navigator.share({
+            title,
+            text: `${title} - 奢贝美容院素材展示`,
+            url,
+          });
           return;
         } catch (e: any) {
           // 用户取消分享不算错误
-          if (e?.name === 'AbortError') return;
+          if (e?.name === "AbortError") return;
         }
       }
       // 降级：弹窗显示链接
       setShareUrl(url);
     } catch (err) {
-      console.error('生成分享链接失败:', err);
-      alert('生成分享链接失败，请重试');
+      console.error("生成分享链接失败:", err);
+      alert("生成分享链接失败，请重试");
     }
   };
 
@@ -344,18 +476,18 @@ function PhotoGroupManager() {
     if (!shareUrl) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      alert('链接已复制到剪贴板');
+      alert("链接已复制到剪贴板");
     } catch {
       try {
-        const ta = document.createElement('textarea');
+        const ta = document.createElement("textarea");
         ta.value = shareUrl;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        document.execCommand("copy");
         document.body.removeChild(ta);
-        alert('链接已复制到剪贴板');
+        alert("链接已复制到剪贴板");
       } catch {
         // 弹窗里已经有链接可以手动复制
       }
@@ -364,46 +496,24 @@ function PhotoGroupManager() {
 
   if (!user) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <p className="text-sm text-gray-500">请先登录后管理照片组</p>
+      <div
+        className="mx-3 flex flex-col items-center justify-center border py-16"
+        style={{ ...managementButtonStyle, color: BEAUTY_UI.sub }}
+      >
+        <p className="text-[13px]">请先登录后管理照片组</p>
       </div>
     );
   }
 
   return (
-    <div className="px-4 space-y-4">
+    <div className="space-y-3 px-3 pt-3">
       {/* 分享链接弹窗 */}
       {shareUrl && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50" onClick={() => setShareUrl(null)}>
-          <div className="bg-white rounded-2xl mx-6 p-5 max-w-sm w-full shadow-xl" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-gray-800">分享链接</h3>
-              <button onClick={() => setShareUrl(null)} className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
-                <X className="w-4 h-4 text-gray-500" />
-              </button>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-3 mb-4">
-              <p className="text-xs text-blue-600 break-all select-all">{shareUrl}</p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleCopyShareUrl}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: 'linear-gradient(135deg, #1976D2 0%, #42A5F5 100%)' }}
-              >
-                <Copy className="w-4 h-4" />
-                复制链接
-              </button>
-              <button
-                onClick={() => window.open(shareUrl, '_blank')}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: 'linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)' }}
-              >
-                打开预览
-              </button>
-            </div>
-          </div>
-        </div>
+        <ShareDialog
+          url={shareUrl}
+          onClose={() => setShareUrl(null)}
+          onCopy={handleCopyShareUrl}
+        />
       )}
 
       {/* 隐藏的文件输入 */}
@@ -431,16 +541,17 @@ function PhotoGroupManager() {
       <button
         onClick={handleCreateGroup}
         disabled={createGroupMutation.isPending}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium text-white"
+        className="flex h-10 w-full items-center justify-center gap-2 border text-[13px] font-semibold disabled:opacity-40"
         style={{
-          background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)",
-          boxShadow: "0 4px 12px rgba(233,30,99,0.3)",
+          background: BEAUTY_UI.ink,
+          color: BEAUTY_UI.surface,
+          borderColor: BEAUTY_UI.ink,
         }}
       >
         {createGroupMutation.isPending ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
+          <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.4} />
         ) : (
-          <Plus className="w-4 h-4" />
+          <Plus className="h-4 w-4" strokeWidth={1.4} />
         )}
         新建照片组
       </button>
@@ -448,82 +559,116 @@ function PhotoGroupManager() {
       {/* 加载中 */}
       {groupsQuery.isLoading && (
         <div className="flex justify-center py-8">
-          <Loader2 className="w-6 h-6 animate-spin" style={{ color: "#E91E63" }} />
+          <Loader2
+            className="h-6 w-6 animate-spin"
+            strokeWidth={1.4}
+            style={{ color: BEAUTY_UI.sub }}
+          />
         </div>
       )}
 
       {/* 照片组列表 */}
-      {groups.map((group) => (
+      {groups.map(group => (
         <div
           key={group.id}
-          className="rounded-2xl overflow-hidden"
-          style={{ background: "#fff", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}
+          className="border"
+          style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}
         >
           {/* 组头部 */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+          <div
+            className="flex items-center justify-between gap-2 border-b px-3 py-3"
+            style={{ borderColor: BEAUTY_UI.line }}
+          >
             {editingTitleId === group.id ? (
-              <div className="flex items-center gap-2 flex-1">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <input
                   value={editTitleValue}
-                  onChange={(e) => setEditTitleValue(e.target.value)}
-                  className="flex-1 text-sm border border-pink-200 rounded-lg px-2 py-1 outline-none focus:border-pink-400"
+                  onChange={e => setEditTitleValue(e.target.value)}
+                  className={editorInputClass}
+                  style={editorInputStyle}
                   autoFocus
                 />
                 <button
+                  type="button"
                   onClick={handleSaveTitle}
-                  className="w-7 h-7 rounded-full flex items-center justify-center"
-                  style={{ background: "#E91E63" }}
+                  aria-label="保存照片组名称"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center border"
+                  style={{
+                    background: BEAUTY_UI.ink,
+                    color: BEAUTY_UI.surface,
+                    borderColor: BEAUTY_UI.ink,
+                  }}
                 >
-                  <Check className="w-4 h-4 text-white" />
+                  <Check className="h-4 w-4" strokeWidth={1.4} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setEditingTitleId(null)}
-                  className="w-7 h-7 rounded-full bg-gray-200 flex items-center justify-center"
+                  aria-label="取消编辑照片组名称"
+                  className={managementButtonClass}
+                  style={managementButtonStyle}
                 >
-                  <X className="w-4 h-4 text-gray-500" />
+                  <X className="h-4 w-4" strokeWidth={1.4} />
                 </button>
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-gray-900">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <h3
+                    className="min-w-0 truncate text-[14px] font-semibold"
+                    style={{ color: BEAUTY_UI.ink }}
+                  >
                     {group.title || "未命名"}
                   </h3>
-                  <span className="text-xs text-gray-400">
+                  <span
+                    className="shrink-0 text-[11px]"
+                    style={{ color: BEAUTY_UI.faint }}
+                  >
                     {group.photos?.length || 0}张
                   </span>
                   <button
+                    type="button"
+                    aria-label="编辑照片组名称"
                     onClick={() =>
                       handleStartEditTitle(group.id, group.title || "")
                     }
-                    className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center border"
+                    style={managementButtonStyle}
                   >
-                    <Edit2 className="w-3 h-3 text-gray-400" />
+                    <Edit2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                   </button>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
+                    type="button"
                     onClick={() => handleShareGroup(group.id)}
                     disabled={generateShareTokenMutation.isPending}
-                    className="w-7 h-7 rounded-full flex items-center justify-center"
-                    style={{ background: "#E3F2FD" }}
+                    className={managementButtonClass}
+                    style={managementButtonStyle}
                     title="分享这组照片"
                   >
                     {generateShareTokenMutation.isPending ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: "#1976D2" }} />
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        strokeWidth={1.4}
+                      />
                     ) : (
-                      <Share2 className="w-3.5 h-3.5" style={{ color: "#1976D2" }} />
+                      <Share2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                     )}
+                    分享
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       if (window.confirm("确定删除这个照片组及其所有照片?")) {
                         deleteGroupMutation.mutate({ groupId: group.id });
                       }
                     }}
-                    className="w-7 h-7 rounded-full bg-red-50 flex items-center justify-center"
+                    className={managementButtonClass}
+                    style={dangerButtonStyle}
                   >
-                    <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
+                    删除
                   </button>
                 </div>
               </>
@@ -531,12 +676,16 @@ function PhotoGroupManager() {
           </div>
 
           {/* 组内照片 - 横向滚动 */}
-          <div className="px-4 py-3">
-            <div className="flex gap-2 overflow-x-auto pb-2" style={{ scrollbarWidth: "none" }}>
-              {group.photos?.map((photo) => (
+          <div className="px-3 py-3">
+            <div className="scrollbar-hide flex gap-2 overflow-x-auto pb-1">
+              {group.photos?.map(photo => (
                 <div
                   key={photo.id}
-                  className="relative flex-shrink-0 w-24 h-32 rounded-lg overflow-hidden bg-gray-100"
+                  className="relative h-32 w-24 shrink-0 overflow-hidden border"
+                  style={{
+                    background: BEAUTY_UI.surface,
+                    borderColor: BEAUTY_UI.line,
+                  }}
                 >
                   <img
                     src={photo.imageUrl}
@@ -546,14 +695,21 @@ function PhotoGroupManager() {
                     decoding="async"
                   />
                   <button
+                    type="button"
                     onClick={() => {
                       if (window.confirm("确定删除这张照片?")) {
                         deletePhotoMutation.mutate({ photoId: photo.id });
                       }
                     }}
-                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/50 flex items-center justify-center"
+                    aria-label="删除这张照片"
+                    className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center border"
+                    style={{
+                      background: BEAUTY_UI.surface,
+                      borderColor: BEAUTY_UI.accent,
+                      color: BEAUTY_UI.accent,
+                    }}
                   >
-                    <X className="w-3 h-3 text-white" />
+                    <X className="h-3.5 w-3.5" strokeWidth={1.4} />
                   </button>
                 </div>
               ))}
@@ -561,18 +717,29 @@ function PhotoGroupManager() {
               {/* 添加照片按钮（每组最多50张） */}
               {(!group.photos || group.photos.length < 50) && (
                 <button
+                  type="button"
                   onClick={() => handleSelectImage(group.id)}
-                  disabled={uploadPhotoMutation.isPending && uploadingGroupId === group.id}
-                  className="flex-shrink-0 w-24 h-32 rounded-lg border-2 border-dashed border-pink-200 flex flex-col items-center justify-center gap-1 bg-pink-50/50"
+                  disabled={
+                    uploadPhotoMutation.isPending &&
+                    uploadingGroupId === group.id
+                  }
+                  className="flex h-32 w-24 shrink-0 flex-col items-center justify-center gap-1.5 border border-dashed text-[11px] disabled:opacity-40"
+                  style={{
+                    background: BEAUTY_UI.surface,
+                    borderColor: BEAUTY_UI.line,
+                    color: BEAUTY_UI.sub,
+                  }}
                 >
-                  {uploadPhotoMutation.isPending && uploadingGroupId === group.id ? (
-                    <Loader2 className="w-5 h-5 animate-spin" style={{ color: "#E91E63" }} />
+                  {uploadPhotoMutation.isPending &&
+                  uploadingGroupId === group.id ? (
+                    <Loader2
+                      className="h-5 w-5 animate-spin"
+                      strokeWidth={1.4}
+                    />
                   ) : (
                     <>
-                      <Plus className="w-5 h-5" style={{ color: "#E91E63" }} />
-                      <span className="text-xs" style={{ color: "#E91E63" }}>
-                        添加
-                      </span>
+                      <Plus className="h-5 w-5" strokeWidth={1.4} />
+                      <span>添加照片</span>
                     </>
                   )}
                 </button>
@@ -584,19 +751,22 @@ function PhotoGroupManager() {
 
       {/* 空状态 */}
       {!groupsQuery.isLoading && groups.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-12">
-          <div
-            className="w-16 h-16 rounded-full flex items-center justify-center mb-4"
-            style={{
-              background: "linear-gradient(135deg, #FCE4EC 0%, #F8BBD0 100%)",
-            }}
+        <div
+          className="flex flex-col items-center justify-center border py-12"
+          style={managementButtonStyle}
+        >
+          <ImageIcon
+            className="mb-3 h-8 w-8"
+            strokeWidth={1.4}
+            style={{ color: BEAUTY_UI.sub }}
+          />
+          <p
+            className="text-[13px] font-medium"
+            style={{ color: BEAUTY_UI.ink }}
           >
-            <ImageIcon className="w-7 h-7" style={{ color: "#E91E63" }} />
-          </div>
-          <p className="text-sm font-medium text-gray-700">
             还没有照片组
           </p>
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="mt-1 text-[11px]" style={{ color: BEAUTY_UI.sub }}>
             点击上方按钮创建第一个照片组
           </p>
         </div>
@@ -606,7 +776,13 @@ function PhotoGroupManager() {
 }
 
 // ===== 自适应比例的照片卡片 =====
-function AutoAspectPhoto({ src, fixedHeight = 240 }: { src: string; fixedHeight?: number }) {
+function AutoAspectPhoto({
+  src,
+  fixedHeight = 240,
+}: {
+  src: string;
+  fixedHeight?: number;
+}) {
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
 
   const onLoad = useCallback((e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -621,8 +797,13 @@ function AutoAspectPhoto({ src, fixedHeight = 240 }: { src: string; fixedHeight?
 
   return (
     <div
-      className="rounded-xl overflow-hidden bg-gray-100 flex-shrink-0"
-      style={{ width: `${computedWidth}px`, height: `${fixedHeight}px` }}
+      className="shrink-0 overflow-hidden border"
+      style={{
+        width: `${computedWidth}px`,
+        height: `${fixedHeight}px`,
+        background: BEAUTY_UI.surface,
+        borderColor: BEAUTY_UI.line,
+      }}
     >
       <img
         src={src}
@@ -639,32 +820,39 @@ function AutoAspectPhoto({ src, fixedHeight = 240 }: { src: string; fixedHeight?
 // ===== 照片展示页面（多组横向轮播） =====
 function PhotoShowcase() {
   const groupsQuery = trpc.beauty.showcase.listGroups.useQuery();
-  const generateShareTokenMutation = trpc.beauty.showcase.generateShareToken.useMutation();
+  const generateShareTokenMutation =
+    trpc.beauty.showcase.generateShareToken.useMutation();
   const groups = (groupsQuery.data || []).filter(
-    (g) => g.photos && g.photos.length > 0
+    g => g.photos && g.photos.length > 0
   );
 
   const [shareUrl, setShareUrl] = useState<string | null>(null);
 
   const handleShare = async (groupId: number) => {
     try {
-      const { token } = await generateShareTokenMutation.mutateAsync({ groupId });
+      const { token } = await generateShareTokenMutation.mutateAsync({
+        groupId,
+      });
       const url = `${window.location.origin}/beauty/showcase/share?token=${token}&type=photo`;
       const group = groups.find(g => g.id === groupId);
-      const title = group?.title || '照片对比';
+      const title = group?.title || "照片对比";
       // 优先使用系统原生分享
       if (navigator.share) {
         try {
-          await navigator.share({ title, text: `${title} - 奢贝美容院素材展示`, url });
+          await navigator.share({
+            title,
+            text: `${title} - 奢贝美容院素材展示`,
+            url,
+          });
           return;
         } catch (e: any) {
-          if (e?.name === 'AbortError') return;
+          if (e?.name === "AbortError") return;
         }
       }
       // 降级：弹窗显示链接
       setShareUrl(url);
     } catch {
-      alert('生成分享链接失败，请重试');
+      alert("生成分享链接失败，请重试");
     }
   };
 
@@ -672,18 +860,18 @@ function PhotoShowcase() {
     if (!shareUrl) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      alert('链接已复制到剪贴板');
+      alert("链接已复制到剪贴板");
     } catch {
       try {
-        const ta = document.createElement('textarea');
+        const ta = document.createElement("textarea");
         ta.value = shareUrl;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        document.execCommand("copy");
         document.body.removeChild(ta);
-        alert('链接已复制到剪贴板');
+        alert("链接已复制到剪贴板");
       } catch {
         // 弹窗里已经有链接可以手动复制
       }
@@ -693,24 +881,30 @@ function PhotoShowcase() {
   if (groupsQuery.isLoading) {
     return (
       <div className="flex justify-center py-12">
-        <Loader2 className="w-6 h-6 animate-spin" style={{ color: "#E91E63" }} />
+        <Loader2
+          className="h-6 w-6 animate-spin"
+          strokeWidth={1.4}
+          style={{ color: BEAUTY_UI.sub }}
+        />
       </div>
     );
   }
 
   if (groups.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div
-          className="w-16 h-16 rounded-full flex items-center justify-center mb-4"
-          style={{
-            background: "linear-gradient(135deg, #FCE4EC 0%, #F8BBD0 100%)",
-          }}
-        >
-          <ImageIcon className="w-7 h-7" style={{ color: "#E91E63" }} />
-        </div>
-        <p className="text-sm font-medium text-gray-700">暂无照片数据</p>
-        <p className="text-xs text-gray-400 mt-1">
+      <div
+        className="mx-3 mt-3 flex flex-col items-center justify-center border py-16"
+        style={managementButtonStyle}
+      >
+        <ImageIcon
+          className="mb-3 h-8 w-8"
+          strokeWidth={1.4}
+          style={{ color: BEAUTY_UI.sub }}
+        />
+        <p className="text-[13px] font-medium" style={{ color: BEAUTY_UI.ink }}>
+          暂无照片数据
+        </p>
+        <p className="mt-1 text-[11px]" style={{ color: BEAUTY_UI.sub }}>
           请在"照片对比"中添加照片组
         </p>
       </div>
@@ -718,60 +912,47 @@ function PhotoShowcase() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 px-3 pt-3">
       {/* 分享链接弹窗 */}
       {shareUrl && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50" onClick={() => setShareUrl(null)}>
-          <div className="bg-white rounded-2xl mx-6 p-5 max-w-sm w-full shadow-xl" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-gray-800">分享链接</h3>
-              <button onClick={() => setShareUrl(null)} className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
-                <X className="w-4 h-4 text-gray-500" />
-              </button>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-3 mb-4">
-              <p className="text-xs text-blue-600 break-all select-all">{shareUrl}</p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleCopyShareUrl}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: 'linear-gradient(135deg, #1976D2 0%, #42A5F5 100%)' }}
-              >
-                <Copy className="w-4 h-4" />
-                复制链接
-              </button>
-              <button
-                onClick={() => window.open(shareUrl, '_blank')}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: 'linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)' }}
-              >
-                打开预览
-              </button>
-            </div>
-          </div>
-        </div>
+        <ShareDialog
+          url={shareUrl}
+          onClose={() => setShareUrl(null)}
+          onCopy={handleCopyShareUrl}
+        />
       )}
 
-      {groups.map((group) => (
-        <div key={group.id}>
+      {groups.map(group => (
+        <div
+          key={group.id}
+          className="border"
+          style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}
+        >
           {/* 组标题 + 分享按钮 */}
-          <div className="px-4 mb-2 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-gray-800">
-              {group.title || '未命名'}
+          <div className="mb-2 flex items-center justify-between gap-3 px-3 py-3">
+            <h3
+              className="min-w-0 truncate text-[14px] font-semibold"
+              style={{ color: BEAUTY_UI.ink }}
+            >
+              {group.title || "未命名"}
             </h3>
             <button
+              type="button"
               onClick={() => handleShare(group.id)}
               disabled={generateShareTokenMutation.isPending}
-              className="w-7 h-7 rounded-full flex items-center justify-center"
-              style={{ background: '#E3F2FD' }}
+              className={managementButtonClass}
+              style={managementButtonStyle}
               title="分享这组照片"
             >
               {generateShareTokenMutation.isPending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: '#1976D2' }} />
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  strokeWidth={1.4}
+                />
               ) : (
-                <Share2 className="w-3.5 h-3.5" style={{ color: '#1976D2' }} />
+                <Share2 className="h-3.5 w-3.5" strokeWidth={1.4} />
               )}
+              分享
             </button>
           </div>
 
@@ -784,12 +965,9 @@ function PhotoShowcase() {
               dragFree: true,
             }}
           >
-            <CarouselContent className="-ml-2 pl-4">
-              {group.photos?.map((photo) => (
-                <CarouselItem
-                  key={photo.id}
-                  className="pl-2 basis-auto"
-                >
+            <CarouselContent className="-ml-2 pl-3">
+              {group.photos?.map(photo => (
+                <CarouselItem key={photo.id} className="pl-2 basis-auto">
                   <AutoAspectPhoto src={photo.imageUrl} fixedHeight={240} />
                 </CarouselItem>
               ))}
@@ -797,8 +975,11 @@ function PhotoShowcase() {
           </Carousel>
 
           {/* 滑动提示 */}
-          <div className="px-4 mt-1.5">
-            <p className="text-xs text-gray-400">
+          <div
+            className="mt-2 border-t px-3 py-2.5"
+            style={{ borderColor: BEAUTY_UI.line }}
+          >
+            <p className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>
               左右滑动查看 ({group.photos?.length || 0}张)
             </p>
           </div>
@@ -825,12 +1006,23 @@ function PptCompareManager() {
   const updateGroupMutation = trpc.beauty.pptCompare.updateGroup.useMutation({
     onSuccess: () => utils.beauty.pptCompare.listGroups.invalidate(),
   });
-  const generateShareTokenMutation = trpc.beauty.pptCompare.generateShareToken.useMutation();
+  const generateShareTokenMutation =
+    trpc.beauty.pptCompare.generateShareToken.useMutation();
 
-  const uploadingSideRef = useRef<{ groupId: number; side: 'A' | 'B' } | null>(null); // 用ref同步记录uploadingSide，避免异步state导致上传函数读不到最新值
-  const [uploadingSide, setUploadingSide] = useState<{ groupId: number; side: 'A' | 'B' } | null>(null); // 仅用于UI显示
-  const pendingSideRef = useRef<{ groupId: number; side: 'A' | 'B' } | null>(null); // 用ref同步记录，避免React异步state更新导致handleFileChange读不到最新值
-  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
+  const uploadingSideRef = useRef<{ groupId: number; side: "A" | "B" } | null>(
+    null
+  ); // 用ref同步记录uploadingSide，避免异步state导致上传函数读不到最新值
+  const [uploadingSide, setUploadingSide] = useState<{
+    groupId: number;
+    side: "A" | "B";
+  } | null>(null); // 仅用于UI显示
+  const pendingSideRef = useRef<{ groupId: number; side: "A" | "B" } | null>(
+    null
+  ); // 用ref同步记录，避免React异步state更新导致handleFileChange读不到最新值
+  const [uploadProgress, setUploadProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
   const [editingTitleId, setEditingTitleId] = useState<number | null>(null);
   const [editTitleValue, setEditTitleValue] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -847,7 +1039,7 @@ function PptCompareManager() {
     await createGroupMutation.mutateAsync({ title: "新对比组" });
   };
 
-  const handleSelectImages = (groupId: number, side: 'A' | 'B') => {
+  const handleSelectImages = (groupId: number, side: "A" | "B") => {
     // 用ref同步记录，避免React异步state更新导致handleFileChange读不到最新值
     pendingSideRef.current = { groupId, side };
     fileInputRef.current?.click();
@@ -904,7 +1096,9 @@ function PptCompareManager() {
       // 传入当前已有图片数量，用于追加pageNum（用ref读取，避免stale state）
       const currentSide = uploadingSideRef.current;
       const existingCount = currentSide
-        ? (groups?.find((g: any) => g.id === currentSide.groupId)?.[currentSide.side === 'A' ? 'pagesA' : 'pagesB']?.length || 0)
+        ? groups?.find((g: any) => g.id === currentSide.groupId)?.[
+            currentSide.side === "A" ? "pagesA" : "pagesB"
+          ]?.length || 0
         : 0;
       handleUploadCroppedImages(newResults, existingCount);
     }
@@ -928,7 +1122,10 @@ function PptCompareManager() {
   };
 
   // 上传已裁剪的图片列表（追加模式，不清空旧图片）
-  const handleUploadCroppedImages = async (images: string[], existingCount: number = 0) => {
+  const handleUploadCroppedImages = async (
+    images: string[],
+    existingCount: number = 0
+  ) => {
     const currentSide = uploadingSideRef.current;
     if (!currentSide || images.length === 0) return;
     const { groupId, side } = currentSide;
@@ -976,24 +1173,30 @@ function PptCompareManager() {
 
   const handleShareGroup = async (groupId: number) => {
     try {
-      const { token } = await generateShareTokenMutation.mutateAsync({ groupId });
+      const { token } = await generateShareTokenMutation.mutateAsync({
+        groupId,
+      });
       const url = `${window.location.origin}/beauty/showcase/share?token=${token}&type=ppt`;
       const group = groups.find(g => g.id === groupId);
-      const title = group?.title || 'PPT对比';
+      const title = group?.title || "PPT对比";
       // 优先使用系统原生分享
       if (navigator.share) {
         try {
-          await navigator.share({ title, text: `${title} - 奢贝美容院素材展示`, url });
+          await navigator.share({
+            title,
+            text: `${title} - 奢贝美容院素材展示`,
+            url,
+          });
           return;
         } catch (e: any) {
-          if (e?.name === 'AbortError') return;
+          if (e?.name === "AbortError") return;
         }
       }
       // 降级：弹窗显示链接
       setPptShareUrl(url);
     } catch (err) {
-      console.error('生成分享链接失败:', err);
-      alert('生成分享链接失败，请重试');
+      console.error("生成分享链接失败:", err);
+      alert("生成分享链接失败，请重试");
     }
   };
 
@@ -1001,18 +1204,18 @@ function PptCompareManager() {
     if (!pptShareUrl) return;
     try {
       await navigator.clipboard.writeText(pptShareUrl);
-      alert('链接已复制到剪贴板');
+      alert("链接已复制到剪贴板");
     } catch {
       try {
-        const ta = document.createElement('textarea');
+        const ta = document.createElement("textarea");
         ta.value = pptShareUrl;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        document.execCommand("copy");
         document.body.removeChild(ta);
-        alert('链接已复制到剪贴板');
+        alert("链接已复制到剪贴板");
       } catch {
         // 弹窗里已经有链接可以手动复制
       }
@@ -1021,57 +1224,48 @@ function PptCompareManager() {
 
   if (!user) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <p className="text-sm text-gray-500">请先登录后管理对比组</p>
+      <div
+        className="mx-3 flex flex-col items-center justify-center border py-16"
+        style={managementButtonStyle}
+      >
+        <p className="text-[13px]" style={{ color: BEAUTY_UI.sub }}>
+          请先登录后管理对比组
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="px-4 space-y-4">
+    <div className="space-y-3 px-3 pt-3">
       {/* PPT分享链接弹窗 */}
       {pptShareUrl && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50" onClick={() => setPptShareUrl(null)}>
-          <div className="bg-white rounded-2xl mx-6 p-5 max-w-sm w-full shadow-xl" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-gray-800">分享链接</h3>
-              <button onClick={() => setPptShareUrl(null)} className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
-                <X className="w-4 h-4 text-gray-500" />
-              </button>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-3 mb-4">
-              <p className="text-xs text-blue-600 break-all select-all">{pptShareUrl}</p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleCopyPptShareUrl}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: 'linear-gradient(135deg, #1976D2 0%, #42A5F5 100%)' }}
-              >
-                <Copy className="w-4 h-4" />
-                复制链接
-              </button>
-              <button
-                onClick={() => window.open(pptShareUrl, '_blank')}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: 'linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)' }}
-              >
-                打开预览
-              </button>
-            </div>
-          </div>
-        </div>
+        <ShareDialog
+          url={pptShareUrl}
+          onClose={() => setPptShareUrl(null)}
+          onCopy={handleCopyPptShareUrl}
+        />
       )}
 
       {/* 裁剪弹窗：逐张裁剪队列 */}
       {isCropMode && cropQueue.length > 0 && (
         <div className="fixed inset-0 z-[200] flex flex-col">
           {/* 顶部进度提示 */}
-          <div className="absolute top-0 left-0 right-0 z-10 flex items-center justify-between px-4 pt-safe" style={{ paddingTop: 'env(safe-area-inset-top, 12px)' }}>
-            <div className="mt-2 px-3 py-1 rounded-full text-xs text-white" style={{ background: 'rgba(0,0,0,0.6)' }}>
+          <div
+            className="pointer-events-none absolute left-0 right-0 top-0 z-10 flex items-center justify-between gap-3 px-4 pt-safe"
+            style={{ paddingTop: "env(safe-area-inset-top, 12px)" }}
+          >
+            <div
+              className="pointer-events-auto mt-2 border px-3 py-2 text-[11px]"
+              style={{
+                background: BEAUTY_UI.surface,
+                borderColor: BEAUTY_UI.line,
+                color: BEAUTY_UI.ink,
+              }}
+            >
               第 {cropQueueIndex + 1} / {cropQueue.length} 张
             </div>
             <button
+              type="button"
               onClick={() => {
                 setIsCropMode(false);
                 if (croppedResults.length > 0) {
@@ -1082,8 +1276,12 @@ function PptCompareManager() {
                   setCroppedResults([]);
                 }
               }}
-              className="mt-2 px-3 py-1 rounded-full text-xs text-white"
-              style={{ background: 'rgba(0,0,0,0.6)' }}
+              className="pointer-events-auto mt-2 border px-3 py-2 text-[11px]"
+              style={{
+                background: BEAUTY_UI.ink,
+                borderColor: BEAUTY_UI.ink,
+                color: BEAUTY_UI.surface,
+              }}
             >
               完成({croppedResults.length}张)
             </button>
@@ -1110,108 +1308,158 @@ function PptCompareManager() {
       <button
         onClick={handleCreateGroup}
         disabled={createGroupMutation.isPending}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium text-white"
+        className="flex h-10 w-full items-center justify-center gap-2 border text-[13px] font-semibold disabled:opacity-40"
         style={{
-          background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)",
-          boxShadow: "0 4px 12px rgba(233,30,99,0.3)",
+          background: BEAUTY_UI.ink,
+          color: BEAUTY_UI.surface,
+          borderColor: BEAUTY_UI.ink,
         }}
       >
-        <Plus className="w-4 h-4" />
+        <Plus className="h-4 w-4" strokeWidth={1.4} />
         新建对比组
       </button>
 
       {/* 对比组列表 */}
-      {groups.map((group) => (
+      {groups.map(group => (
         <div
           key={group.id}
-          className="rounded-2xl bg-white p-4 space-y-3"
-          style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}
+          className="space-y-4 border p-3"
+          style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}
         >
           {/* 组标题 */}
           <div className="flex items-center gap-2">
             {editingTitleId === group.id ? (
-              <div className="flex items-center gap-2 flex-1">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <input
                   type="text"
                   value={editTitleValue}
-                  onChange={(e) => setEditTitleValue(e.target.value)}
-                  className="flex-1 text-sm border rounded-lg px-2 py-1"
+                  onChange={e => setEditTitleValue(e.target.value)}
+                  className={editorInputClass}
+                  style={editorInputStyle}
                   autoFocus
                 />
                 <button
+                  type="button"
                   onClick={handleSaveTitle}
-                  className="w-7 h-7 rounded-full flex items-center justify-center"
-                  style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
+                  aria-label="保存对比组名称"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center border"
+                  style={{
+                    background: BEAUTY_UI.ink,
+                    color: BEAUTY_UI.surface,
+                    borderColor: BEAUTY_UI.ink,
+                  }}
                 >
-                  <Check className="w-4 h-4 text-white" />
+                  <Check className="h-4 w-4" strokeWidth={1.4} />
                 </button>
               </div>
             ) : (
               <>
-                <Presentation className="w-4 h-4" style={{ color: "#E91E63" }} />
-                <span className="text-sm font-bold text-gray-800 flex-1">
+                <Presentation
+                  className="h-4 w-4 shrink-0"
+                  strokeWidth={1.4}
+                  style={{ color: BEAUTY_UI.sub }}
+                />
+                <span
+                  className="min-w-0 flex-1 truncate text-[14px] font-semibold"
+                  style={{ color: BEAUTY_UI.ink }}
+                >
                   {group.title || "未命名对比"}
                 </span>
                 <button
-                  onClick={() => handleStartEditTitle(group.id, group.title || "")}
-                  className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center"
+                  type="button"
+                  onClick={() =>
+                    handleStartEditTitle(group.id, group.title || "")
+                  }
+                  aria-label="编辑对比组名称"
+                  className={managementButtonClass}
+                  style={managementButtonStyle}
                 >
-                  <Edit2 className="w-3.5 h-3.5 text-gray-500" />
+                  <Edit2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleShareGroup(group.id)}
                   disabled={generateShareTokenMutation.isPending}
-                  className="w-7 h-7 rounded-full flex items-center justify-center"
-                  style={{ background: "#E3F2FD" }}
+                  className={managementButtonClass}
+                  style={managementButtonStyle}
                   title="分享这组PPT对比"
                 >
                   {generateShareTokenMutation.isPending ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: "#1976D2" }} />
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      strokeWidth={1.4}
+                    />
                   ) : (
-                    <Share2 className="w-3.5 h-3.5" style={{ color: "#1976D2" }} />
+                    <Share2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                   )}
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     if (confirm("确定删除该对比组？")) {
                       deleteGroupMutation.mutate({ groupId: group.id });
                     }
                   }}
-                  className="w-7 h-7 rounded-full bg-red-50 flex items-center justify-center"
+                  aria-label="删除对比组"
+                  className={managementButtonClass}
+                  style={dangerButtonStyle}
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                 </button>
               </>
             )}
           </div>
 
           {/* A侧 和 B侧 上传区域 */}
-          {(['A', 'B'] as const).map((side) => {
-            const pages = side === 'A' ? group.pagesA : group.pagesB;
-            const sideTitle = side === 'A' ? (group.titleA || '方案A') : (group.titleB || '方案B');
+          {(["A", "B"] as const).map(side => {
+            const pages = side === "A" ? group.pagesA : group.pagesB;
+            const sideTitle =
+              side === "A" ? group.titleA || "方案A" : group.titleB || "方案B";
             // isUploading：只有在裁剪模式或实际上传进度中才显示上传中，避免取消选择后卡住
-            const isUploading = (uploadingSide?.groupId === group.id && uploadingSide?.side === side) &&
+            const isUploading =
+              uploadingSide?.groupId === group.id &&
+              uploadingSide?.side === side &&
               (isCropMode || uploadProgress !== null);
 
             return (
-              <div key={side} className="space-y-2">
+              <div key={side} className="space-y-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium px-2 py-0.5 rounded-full" style={{
-                    background: side === 'A' ? '#E3F2FD' : '#FFF3E0',
-                    color: side === 'A' ? '#1565C0' : '#E65100',
-                  }}>
+                  <span
+                    className="border px-2 py-1 text-[11px] font-semibold"
+                    style={managementButtonStyle}
+                  >
                     {sideTitle}
                   </span>
-                  <span className="text-xs text-gray-400">
-                    {pages && pages.length > 0 ? `${pages.length}张图片` : '未上传'}
+                  <span
+                    className="text-[11px]"
+                    style={{ color: BEAUTY_UI.faint }}
+                  >
+                    {pages && pages.length > 0
+                      ? `${pages.length}张图片`
+                      : "未上传"}
                   </span>
                 </div>
 
                 {pages && pages.length > 0 && (
-                  <div className="flex gap-2 overflow-x-auto pb-2" style={{ scrollbarWidth: 'none' }}>
+                  <div className="scrollbar-hide flex gap-2 overflow-x-auto pb-1">
                     {pages.map((page: any) => (
-                      <div key={page.id} className="flex-shrink-0 rounded-lg overflow-hidden bg-gray-100" style={{ width: '80px', height: '60px' }}>
-                        <img src={page.imageUrl} alt={`第${page.pageNum}张`} className="w-full h-full object-cover" loading="lazy" decoding="async" />
+                      <div
+                        key={page.id}
+                        className="h-[60px] w-20 shrink-0 overflow-hidden border"
+                        style={{
+                          width: "80px",
+                          height: "60px",
+                          background: BEAUTY_UI.surface,
+                          borderColor: BEAUTY_UI.line,
+                        }}
+                      >
+                        <img
+                          src={page.imageUrl}
+                          alt={`第${page.pageNum}张`}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                          decoding="async"
+                        />
                       </div>
                     ))}
                   </div>
@@ -1222,42 +1470,62 @@ function PptCompareManager() {
                   <button
                     onClick={() => handleSelectImages(group.id, side)}
                     disabled={isUploading || (pages && pages.length >= 50)}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-medium border-2 border-dashed transition-all"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-2 border border-dashed px-2 py-2.5 text-[11px] font-medium disabled:opacity-40"
                     style={{
-                      borderColor: isUploading ? '#E91E63' : (pages && pages.length >= 50) ? '#E0E0E0' : '#E91E63',
-                      color: isUploading ? '#E91E63' : (pages && pages.length >= 50) ? '#ccc' : '#E91E63',
-                      background: isUploading ? '#FFF5F7' : (pages && pages.length >= 50) ? '#FAFAFA' : '#FFF5F7',
+                      borderColor: BEAUTY_UI.line,
+                      color: BEAUTY_UI.sub,
+                      background: BEAUTY_UI.surface,
                     }}
                   >
                     {isUploading ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        {uploadProgress ? `上传中 ${uploadProgress.current}/${uploadProgress.total}...` : '上传中...'}
+                        <Loader2
+                          className="h-4 w-4 shrink-0 animate-spin"
+                          strokeWidth={1.4}
+                        />
+                        {uploadProgress
+                          ? `上传中 ${uploadProgress.current}/${uploadProgress.total}...`
+                          : "上传中..."}
                       </>
-                    ) : (pages && pages.length >= 50) ? (
+                    ) : pages && pages.length >= 50 ? (
                       <span>已达上限50张</span>
                     ) : (
                       <>
-                        <Upload className="w-4 h-4" />
-                        {pages && pages.length > 0 ? `继续添加图片（${pages.length}/50）` : '上传图片（最多50张）'}
+                        <Upload
+                          className="h-4 w-4 shrink-0"
+                          strokeWidth={1.4}
+                        />
+                        {pages && pages.length > 0
+                          ? `继续添加图片（${pages.length}/50）`
+                          : "上传图片（最多50张）"}
                       </>
                     )}
                   </button>
                   {pages && pages.length > 0 && !isUploading && (
                     <button
+                      type="button"
                       onClick={async () => {
-                        if (!confirm('确定清空所有图片重新上传？')) return;
-                        await clearSideMutation.mutateAsync({ groupId: group.id, side });
+                        if (!confirm("确定清空所有图片重新上传？")) return;
+                        await clearSideMutation.mutateAsync({
+                          groupId: group.id,
+                          side,
+                        });
                         await utils.beauty.pptCompare.listGroups.invalidate();
                       }}
-                      className="px-3 py-2.5 rounded-xl text-xs border border-gray-200 text-gray-400 bg-gray-50"
+                      className={managementButtonClass}
+                      style={managementButtonStyle}
                     >
                       清空
                     </button>
                   )}
                 </div>
                 {!isUploading && !(pages && pages.length >= 50) && (
-                  <p className="text-center text-xs text-gray-400">支持同时选择多张，按顺序追加</p>
+                  <p
+                    className="text-center text-[11px]"
+                    style={{ color: BEAUTY_UI.faint }}
+                  >
+                    支持同时选择多张，按顺序追加
+                  </p>
                 )}
               </div>
             );
@@ -1266,9 +1534,18 @@ function PptCompareManager() {
       ))}
 
       {groups.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-12">
-          <Presentation className="w-10 h-10 mb-3" style={{ color: '#E91E63', opacity: 0.4 }} />
-          <p className="text-sm text-gray-400">点击上方按鈕创建对比组</p>
+        <div
+          className="flex flex-col items-center justify-center border py-12"
+          style={managementButtonStyle}
+        >
+          <Presentation
+            className="mb-3 h-8 w-8"
+            strokeWidth={1.4}
+            style={{ color: BEAUTY_UI.sub }}
+          />
+          <p className="text-[12px]" style={{ color: BEAUTY_UI.sub }}>
+            点击上方按钮创建对比组
+          </p>
         </div>
       )}
     </div>
@@ -1278,32 +1555,39 @@ function PptCompareManager() {
 // ===== PPT对比展示页面（上下排列同步滑动） =====
 function PptCompareShowcase() {
   const groupsQuery = trpc.beauty.pptCompare.listGroups.useQuery();
-  const generateShareTokenMutation = trpc.beauty.pptCompare.generateShareToken.useMutation();
+  const generateShareTokenMutation =
+    trpc.beauty.pptCompare.generateShareToken.useMutation();
   const groups = (groupsQuery.data || []).filter(
-    (g) => (g.pagesA && g.pagesA.length > 0) || (g.pagesB && g.pagesB.length > 0)
+    g => (g.pagesA && g.pagesA.length > 0) || (g.pagesB && g.pagesB.length > 0)
   );
 
   const [shareUrl, setShareUrl] = useState<string | null>(null);
 
   const handleShare = async (groupId: number) => {
     try {
-      const { token } = await generateShareTokenMutation.mutateAsync({ groupId });
+      const { token } = await generateShareTokenMutation.mutateAsync({
+        groupId,
+      });
       const url = `${window.location.origin}/beauty/showcase/share?token=${token}&type=ppt`;
       const group = groups.find(g => g.id === groupId);
-      const title = group?.title || 'PPT对比';
+      const title = group?.title || "PPT对比";
       // 优先使用系统原生分享
       if (navigator.share) {
         try {
-          await navigator.share({ title, text: `${title} - 奢贝美容院素材展示`, url });
+          await navigator.share({
+            title,
+            text: `${title} - 奢贝美容院素材展示`,
+            url,
+          });
           return;
         } catch (e: any) {
-          if (e?.name === 'AbortError') return;
+          if (e?.name === "AbortError") return;
         }
       }
       // 降级：弹窗显示链接
       setShareUrl(url);
     } catch {
-      alert('生成分享链接失败，请重试');
+      alert("生成分享链接失败，请重试");
     }
   };
 
@@ -1311,18 +1595,18 @@ function PptCompareShowcase() {
     if (!shareUrl) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      alert('链接已复制到剪贴板');
+      alert("链接已复制到剪贴板");
     } catch {
       try {
-        const ta = document.createElement('textarea');
+        const ta = document.createElement("textarea");
         ta.value = shareUrl;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        document.execCommand("copy");
         document.body.removeChild(ta);
-        alert('链接已复制到剪贴板');
+        alert("链接已复制到剪贴板");
       } catch {
         // 弹窗里已经有链接可以手动复制
       }
@@ -1332,130 +1616,164 @@ function PptCompareShowcase() {
   if (groupsQuery.isLoading) {
     return (
       <div className="flex justify-center py-12">
-        <Loader2 className="w-6 h-6 animate-spin" style={{ color: "#E91E63" }} />
+        <Loader2
+          className="h-6 w-6 animate-spin"
+          strokeWidth={1.4}
+          style={{ color: BEAUTY_UI.sub }}
+        />
       </div>
     );
   }
 
   if (groups.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div
-          className="w-16 h-16 rounded-full flex items-center justify-center mb-4"
-          style={{ background: "linear-gradient(135deg, #FCE4EC 0%, #F8BBD0 100%)" }}
-        >
-          <Presentation className="w-7 h-7" style={{ color: "#E91E63" }} />
-        </div>
-        <p className="text-sm font-medium text-gray-700">暂无PPT对比数据</p>
-        <p className="text-xs text-gray-400 mt-1">请在"管理"模式中上传PPT</p>
+      <div
+        className="mx-3 mt-3 flex flex-col items-center justify-center border py-16"
+        style={managementButtonStyle}
+      >
+        <Presentation
+          className="mb-3 h-8 w-8"
+          strokeWidth={1.4}
+          style={{ color: BEAUTY_UI.sub }}
+        />
+        <p className="text-[13px] font-medium" style={{ color: BEAUTY_UI.ink }}>
+          暂无PPT对比数据
+        </p>
+        <p className="mt-1 text-[11px]" style={{ color: BEAUTY_UI.sub }}>
+          请在"管理"模式中上传PPT
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3 px-3 pt-3">
       {/* PPT分享链接弹窗 */}
       {shareUrl && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50" onClick={() => setShareUrl(null)}>
-          <div className="bg-white rounded-2xl mx-6 p-5 max-w-sm w-full shadow-xl" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-gray-800">分享链接</h3>
-              <button onClick={() => setShareUrl(null)} className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center">
-                <X className="w-4 h-4 text-gray-500" />
-              </button>
-            </div>
-            <div className="bg-gray-50 rounded-lg p-3 mb-4">
-              <p className="text-xs text-blue-600 break-all select-all">{shareUrl}</p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={handleCopyShareUrl}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: 'linear-gradient(135deg, #1976D2 0%, #42A5F5 100%)' }}
-              >
-                <Copy className="w-4 h-4" />
-                复制链接
-              </button>
-              <button
-                onClick={() => window.open(shareUrl, '_blank')}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: 'linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)' }}
-              >
-                打开预览
-              </button>
-            </div>
-          </div>
-        </div>
+        <ShareDialog
+          url={shareUrl}
+          onClose={() => setShareUrl(null)}
+          onCopy={handleCopyShareUrl}
+        />
       )}
 
-      {groups.map((group) => (
-        <PptCompareGroupView key={group.id} group={group} onShare={() => handleShare(group.id)} shareLoading={generateShareTokenMutation.isPending} />
+      {groups.map(group => (
+        <PptCompareGroupView
+          key={group.id}
+          group={group}
+          onShare={() => handleShare(group.id)}
+          shareLoading={generateShareTokenMutation.isPending}
+        />
       ))}
     </div>
   );
 }
 
 // 单个PPT对比组的展示（上下同步滑动）
-function PptCompareGroupView({ group, onShare, shareLoading }: { group: any; onShare?: () => void; shareLoading?: boolean }) {
+function PptCompareGroupView({
+  group,
+  onShare,
+  shareLoading,
+}: {
+  group: any;
+  onShare?: () => void;
+  shareLoading?: boolean;
+}) {
   const scrollRefA = useRef<HTMLDivElement>(null);
   const scrollRefB = useRef<HTMLDivElement>(null);
   const isSyncing = useRef(false);
 
   // 同步滑动
-  const handleScroll = useCallback((source: 'A' | 'B') => {
+  const handleScroll = useCallback((source: "A" | "B") => {
     if (isSyncing.current) return;
     isSyncing.current = true;
-    const srcRef = source === 'A' ? scrollRefA : scrollRefB;
-    const tgtRef = source === 'A' ? scrollRefB : scrollRefA;
+    const srcRef = source === "A" ? scrollRefA : scrollRefB;
+    const tgtRef = source === "A" ? scrollRefB : scrollRefA;
     if (srcRef.current && tgtRef.current) {
       tgtRef.current.scrollLeft = srcRef.current.scrollLeft;
     }
-    requestAnimationFrame(() => { isSyncing.current = false; });
+    requestAnimationFrame(() => {
+      isSyncing.current = false;
+    });
   }, []);
 
-  const maxPages = Math.max(group.pagesA?.length || 0, group.pagesB?.length || 0);
+  const maxPages = Math.max(
+    group.pagesA?.length || 0,
+    group.pagesB?.length || 0
+  );
   const SLIDE_W = 280;
   const SLIDE_H = 158; // 16:9比例
 
   return (
-    <div>
+    <div
+      className="border"
+      style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}
+    >
       {/* 组标题 + 分享按钮 */}
-      <div className="px-4 mb-2 flex items-center justify-between">
-        <h3 className="text-sm font-bold text-gray-800">{group.title || '未命名'}</h3>
+      <div className="flex items-center justify-between gap-3 px-3 py-3">
+        <h3
+          className="min-w-0 truncate text-[14px] font-semibold"
+          style={{ color: BEAUTY_UI.ink }}
+        >
+          {group.title || "未命名"}
+        </h3>
         {onShare && (
           <button
+            type="button"
             onClick={onShare}
             disabled={shareLoading}
-            className="w-7 h-7 rounded-full flex items-center justify-center"
-            style={{ background: '#E3F2FD' }}
+            className={managementButtonClass}
+            style={managementButtonStyle}
             title="分享这组PPT对比"
           >
             {shareLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: '#1976D2' }} />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.4} />
             ) : (
-              <Share2 className="w-3.5 h-3.5" style={{ color: '#1976D2' }} />
+              <Share2 className="h-3.5 w-3.5" strokeWidth={1.4} />
             )}
+            分享
           </button>
         )}
       </div>
 
       {/* PPT-A */}
       {group.pagesA && group.pagesA.length > 0 && (
-        <div className="mb-1">
-          <div className="px-4 mb-1">
-            <span className="text-xs font-medium px-2 py-0.5 rounded-full" style={{ background: '#E3F2FD', color: '#1565C0' }}>
-              {group.titleA || 'PPT-A'}
+        <div
+          className="mb-2 border-t pt-3"
+          style={{ borderColor: BEAUTY_UI.line }}
+        >
+          <div className="mb-2 px-3">
+            <span
+              className="border px-2 py-1 text-[11px] font-semibold"
+              style={managementButtonStyle}
+            >
+              {group.titleA || "PPT-A"}
             </span>
           </div>
           <div
             ref={scrollRefA}
-            onScroll={() => handleScroll('A')}
-            className="flex gap-2 overflow-x-auto px-4 pb-2"
-            style={{ scrollbarWidth: 'none' }}
+            onScroll={() => handleScroll("A")}
+            className="scrollbar-hide flex gap-2 overflow-x-auto px-3 pb-2"
           >
             {group.pagesA.map((page: any) => (
-              <div key={page.id} className="flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 shadow-sm" style={{ width: `${SLIDE_W}px`, height: `${SLIDE_H}px` }}>
-                <img src={page.imageUrl} alt={`第${page.pageNum}页`} className="w-full h-full object-contain bg-white" loading="lazy" decoding="async" />
+              <div
+                key={page.id}
+                className="shrink-0 overflow-hidden border"
+                style={{
+                  width: `${SLIDE_W}px`,
+                  height: `${SLIDE_H}px`,
+                  background: BEAUTY_UI.surface,
+                  borderColor: BEAUTY_UI.line,
+                }}
+              >
+                <img
+                  src={page.imageUrl}
+                  alt={`第${page.pageNum}页`}
+                  className="w-full h-full object-contain"
+                  style={{ background: BEAUTY_UI.surface }}
+                  loading="lazy"
+                  decoding="async"
+                />
               </div>
             ))}
           </div>
@@ -1464,21 +1782,42 @@ function PptCompareGroupView({ group, onShare, shareLoading }: { group: any; onS
 
       {/* PPT-B */}
       {group.pagesB && group.pagesB.length > 0 && (
-        <div className="mb-1">
-          <div className="px-4 mb-1">
-            <span className="text-xs font-medium px-2 py-0.5 rounded-full" style={{ background: '#FFF3E0', color: '#E65100' }}>
-              {group.titleB || 'PPT-B'}
+        <div
+          className="mb-2 border-t pt-3"
+          style={{ borderColor: BEAUTY_UI.line }}
+        >
+          <div className="mb-2 px-3">
+            <span
+              className="border px-2 py-1 text-[11px] font-semibold"
+              style={managementButtonStyle}
+            >
+              {group.titleB || "PPT-B"}
             </span>
           </div>
           <div
             ref={scrollRefB}
-            onScroll={() => handleScroll('B')}
-            className="flex gap-2 overflow-x-auto px-4 pb-2"
-            style={{ scrollbarWidth: 'none' }}
+            onScroll={() => handleScroll("B")}
+            className="scrollbar-hide flex gap-2 overflow-x-auto px-3 pb-2"
           >
             {group.pagesB.map((page: any) => (
-              <div key={page.id} className="flex-shrink-0 rounded-lg overflow-hidden bg-gray-100 shadow-sm" style={{ width: `${SLIDE_W}px`, height: `${SLIDE_H}px` }}>
-                <img src={page.imageUrl} alt={`第${page.pageNum}页`} className="w-full h-full object-contain bg-white" loading="lazy" decoding="async" />
+              <div
+                key={page.id}
+                className="shrink-0 overflow-hidden border"
+                style={{
+                  width: `${SLIDE_W}px`,
+                  height: `${SLIDE_H}px`,
+                  background: BEAUTY_UI.surface,
+                  borderColor: BEAUTY_UI.line,
+                }}
+              >
+                <img
+                  src={page.imageUrl}
+                  alt={`第${page.pageNum}页`}
+                  className="w-full h-full object-contain"
+                  style={{ background: BEAUTY_UI.surface }}
+                  loading="lazy"
+                  decoding="async"
+                />
               </div>
             ))}
           </div>
@@ -1490,90 +1829,82 @@ function PptCompareGroupView({ group, onShare, shareLoading }: { group: any; onS
 
 // ===== 主页面 =====
 export default function BeautyShowcase() {
+  const [, navigate] = useLocation();
   const [activeTab, setActiveTab] = useState<"photo" | "ppt">("photo");
   const [viewMode, setViewMode] = useState<"showcase" | "manage">("showcase");
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: "#FFF5F7" }}>
-      {/* 顶部导航栏 */}
-      <div
-        className="sticky top-0 z-50 px-4 pt-3 pb-3"
-        style={{
-          background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)",
-        }}
-      >
-        <div className="flex items-center gap-3">
-          <Link href="/beauty">
-            <button className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center active:scale-90 transition-transform">
-              <ChevronLeft className="w-5 h-5 text-white" />
-            </button>
-          </Link>
-          <h1 className="text-lg font-bold text-white tracking-wide flex-1">
-            素材展示
-          </h1>
-          {/* 切换展示/管理模式 */}
+    <div
+      className="min-h-screen pb-10"
+      style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}
+    >
+      <BeautyShopTopBar
+        title="素材管理"
+        subtitle="CASE & PPT"
+        onBack={() => navigate("/beauty/material")}
+        right={
           <button
+            type="button"
             onClick={() =>
               setViewMode(viewMode === "showcase" ? "manage" : "showcase")
             }
-            className="px-3 py-1 rounded-full text-xs font-medium bg-white/20 text-white"
+            className={managementButtonClass}
+            style={managementButtonStyle}
           >
             {viewMode === "showcase" ? "管理" : "展示"}
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Tab 切换 */}
-      <div className="px-4 pt-4 pb-2">
-        <div className="flex gap-2">
+      <div
+        className="sticky top-12 z-20 border-b px-3 pt-3"
+        style={{ background: BEAUTY_UI.bg, borderColor: BEAUTY_UI.line }}
+      >
+        <div
+          className="mx-auto grid max-w-lg grid-cols-2 border"
+          style={{ borderColor: BEAUTY_UI.line }}
+        >
           <button
+            type="button"
             onClick={() => setActiveTab("photo")}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all"
+            className="flex h-11 items-center justify-center gap-2 border-b-2 text-[13px] transition-colors"
             style={{
               background:
-                activeTab === "photo"
-                  ? "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)"
-                  : "#fff",
-              color: activeTab === "photo" ? "#fff" : "#666",
-              boxShadow:
-                activeTab === "photo"
-                  ? "0 4px 12px rgba(233,30,99,0.3)"
-                  : "0 1px 4px rgba(0,0,0,0.06)",
+                activeTab === "photo" ? BEAUTY_UI.surface : BEAUTY_UI.bg,
+              color: activeTab === "photo" ? BEAUTY_UI.ink : BEAUTY_UI.sub,
+              borderBottomColor:
+                activeTab === "photo" ? BEAUTY_UI.rose : BEAUTY_UI.line,
+              fontWeight: activeTab === "photo" ? 600 : 400,
             }}
           >
-            <ImageIcon className="w-4 h-4" />
+            <ImageIcon className="h-4 w-4" strokeWidth={1.4} />
             照片对比
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("ppt")}
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all"
+            className="flex h-11 items-center justify-center gap-2 border-b-2 text-[13px] transition-colors"
             style={{
               background:
-                activeTab === "ppt"
-                  ? "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)"
-                  : "#fff",
-              color: activeTab === "ppt" ? "#fff" : "#666",
-              boxShadow:
-                activeTab === "ppt"
-                  ? "0 4px 12px rgba(233,30,99,0.3)"
-                  : "0 1px 4px rgba(0,0,0,0.06)",
+                activeTab === "ppt" ? BEAUTY_UI.surface : BEAUTY_UI.bg,
+              color: activeTab === "ppt" ? BEAUTY_UI.ink : BEAUTY_UI.sub,
+              borderBottomColor:
+                activeTab === "ppt" ? BEAUTY_UI.rose : BEAUTY_UI.line,
+              fontWeight: activeTab === "ppt" ? 600 : 400,
             }}
           >
-            <Presentation className="w-4 h-4" />
+            <Presentation className="h-4 w-4" strokeWidth={1.4} />
             PPT对比
           </button>
         </div>
       </div>
 
       {/* 内容区域 */}
-      <div className="pb-24 pt-2">
+      <div className="mx-auto max-w-lg">
         {activeTab === "photo" && (
           <>
-            {viewMode === "manage" ? (
-              <PhotoGroupManager />
-            ) : (
-              <PhotoShowcase />
-            )}
+            {viewMode === "manage" ? <PhotoGroupManager /> : <PhotoShowcase />}
           </>
         )}
 

@@ -3,22 +3,20 @@
  * 显示邀请的客户列表，可管理积分（加/减/记录）、消费卡（增删改）、消费次数（增删改），优惠券功能预留
  * 路径: /beauty/clients
  */
-import { useState, useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Plus, Minus, History, Gift, Search, Star, Share2, Copy,
+  Plus, Minus, History, Gift, Search, Star, Share2, Copy,
   CreditCard, CheckCircle, Calendar, Edit2, Trash2
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import BottomNav from "@/components/BottomNav";
+import { BEAUTY_UI, BeautyPrimaryButton, BeautyShopTopBar } from "./beauty-shop-ui";
 
 // 卡类型配置
 const CARD_TYPES = [
@@ -37,6 +35,22 @@ type PointsTab = 'add' | 'subtract' | 'log';
 // 消费次数管理弹窗的两个tab
 type VisitTab = 'add' | 'log';
 
+const fieldClass = "h-10 w-full min-w-0 rounded-none border bg-transparent px-3 py-1 text-[13px] shadow-none outline-none transition-colors focus:ring-0 placeholder:text-inherit placeholder:opacity-50";
+const fieldStyle = { borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface, color: BEAUTY_UI.ink, accentColor: BEAUTY_UI.accent };
+const dialogStyle = { borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface, color: BEAUTY_UI.ink };
+const dialogClass = "max-w-lg max-h-[90dvh] overflow-y-auto gap-0 rounded-none border p-0 shadow-none focus:outline-none [&_[data-slot=dialog-close]]:rounded-none [&_[data-slot=dialog-close]]:focus:ring-0 [&_[data-slot=dialog-close]]:focus:ring-offset-0";
+const cancelClass = "flex h-10 flex-1 items-center justify-center border text-[13px] transition-opacity active:opacity-70 disabled:opacity-50";
+const smallButtonClass = "flex h-10 flex-1 items-center justify-center gap-1.5 border text-[12px] transition-opacity active:opacity-70 disabled:opacity-50";
+
+function dialogTabStyle(active: boolean) {
+  return {
+    color: active ? BEAUTY_UI.ink : BEAUTY_UI.sub,
+    background: BEAUTY_UI.surface,
+    borderColor: active ? BEAUTY_UI.ink : "transparent",
+    fontWeight: active ? 600 : 400,
+  };
+}
+
 function getDaysUntilExpiry(endDate: string): number {
   const end = new Date(endDate);
   const now = new Date();
@@ -50,8 +64,8 @@ function getCardLabel(cardType: string): string {
 }
 
 export default function BeautyClients() {
-  const [, setLocation] = useLocation();
-  const { user } = useAuth();
+  const [, navigate] = useLocation();
+  const searchInput = useRef<HTMLInputElement>(null);
   const [searchTerm, setSearchTerm] = useState("");
 
   // ===== 积分管理弹窗（三tab合一） =====
@@ -357,16 +371,15 @@ export default function BeautyClients() {
     const days = getDaysUntilExpiry(card.endDate);
     if (days < 0) {
       return (
-        <span className="inline-flex items-center gap-1 text-[10px] bg-gray-100 text-gray-400 rounded-full px-2 py-0.5">
-          <CreditCard className="w-2.5 h-2.5" />
+        <span className="inline-flex items-center gap-1 text-[10px]" style={{ color: BEAUTY_UI.faint }}>
+          <CreditCard className="h-3 w-3" strokeWidth={1.4} />
           {getCardLabel(card.cardType)} · 已过期
         </span>
       );
     }
-    const color = days <= 7 ? "text-orange-500 bg-orange-50" : "text-emerald-600 bg-emerald-50";
     return (
-      <span className={`inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 ${color}`}>
-        <CreditCard className="w-2.5 h-2.5" />
+      <span className="inline-flex items-center gap-1 text-[10px]" style={{ color: days <= 7 ? BEAUTY_UI.accent : BEAUTY_UI.sub }}>
+        <CreditCard className="h-3 w-3" strokeWidth={1.4} />
         {getCardLabel(card.cardType)} · 还有{days}天
       </span>
     );
@@ -383,51 +396,59 @@ export default function BeautyClients() {
   const visitLogs = visitLogQuery.data ?? [];
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-28">
-      {/* 顶部 */}
-      <div className="bg-gradient-to-r from-rose-500 to-red-400 text-white px-5 pt-12 pb-6">
-        <button
-          onClick={() => setLocation('/beauty/profile')}
-          className="flex items-center gap-1 text-white/80 text-sm mb-4 active:text-white"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          返回个人中心
-        </button>
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold">我的客户</h1>
-            <p className="text-white/60 text-xs mt-1">管理客户积分与消费记录</p>
-          </div>
-          <button
-            onClick={() => setShareDialog(true)}
-            className="flex items-center gap-1.5 bg-white/20 backdrop-blur-sm rounded-full px-4 py-2 text-white text-xs font-medium active:bg-white/30 transition-colors"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            分享邀请
-          </button>
-        </div>
-      </div>
+    <div className="min-h-screen pb-28" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+      <BeautyShopTopBar
+        title="我的客户"
+        subtitle="CUSTOMERS"
+        onBack={() => navigate("/beauty/profile")}
+        right={
+          <>
+            <button
+              type="button"
+              onClick={() => searchInput.current?.focus()}
+              aria-label="搜索客户"
+              className="flex h-9 w-9 items-center justify-center rounded-none transition-opacity active:opacity-60"
+              style={{ color: BEAUTY_UI.ink }}
+            >
+              <Search className="h-4 w-4" strokeWidth={1.4} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShareDialog(true)}
+              aria-label="分享邀请"
+              className="flex h-9 w-9 items-center justify-center rounded-none transition-opacity active:opacity-60"
+              style={{ color: BEAUTY_UI.ink }}
+            >
+              <Share2 className="h-4 w-4" strokeWidth={1.4} />
+            </button>
+          </>
+        }
+      />
 
-      {/* 搜索栏 */}
-      <div className="px-4 -mt-3">
-        <div className="bg-white rounded-2xl shadow-sm flex items-center gap-2 px-4 py-3">
-          <Search className="w-4 h-4 text-gray-300 flex-shrink-0" />
+      <div className="mx-auto max-w-lg px-4 pt-3">
+        <div className="flex h-10 items-center gap-2 border px-3" style={fieldStyle}>
+          <Search className="h-4 w-4 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.faint }} />
           <input
+            ref={searchInput}
             type="text"
-            placeholder="搜索客户姓名..."
+            placeholder="搜索客户姓名或账号..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="flex-1 text-sm outline-none bg-transparent text-gray-700 placeholder:text-gray-300"
+            className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:opacity-50"
+            style={{ color: BEAUTY_UI.ink }}
           />
+        </div>
+        <div className="flex items-center justify-between py-3 text-[11px]" style={{ color: BEAUTY_UI.sub }}>
+          <span>客户资料与到店记录</span>
+          <span>共 {filteredClients.length} 位</span>
         </div>
       </div>
 
-      {/* 客户列表 */}
-      <div className="px-4 mt-4 space-y-3">
+      <div className="mx-auto max-w-lg border-y bg-white" style={{ borderColor: BEAUTY_UI.line }}>
         {clientsQuery.isLoading ? (
-          <div className="text-center text-gray-400 py-12 text-sm">加载中...</div>
+          <div className="py-16 text-center text-[13px]" style={{ color: BEAUTY_UI.faint }}>加载中...</div>
         ) : filteredClients.length === 0 ? (
-          <div className="text-center text-gray-400 py-12 text-sm">
+          <div className="py-16 text-center text-[13px]" style={{ color: BEAUTY_UI.faint }}>
             {searchTerm ? "未找到匹配的客户" : "暂无客户"}
           </div>
         ) : (
@@ -436,75 +457,71 @@ export default function BeautyClients() {
             const visitCount = visitCountMap[client.id] ?? 0;
             const hasCard = !!cardMap[client.id];
             return (
-              <div key={client.id} className="bg-white rounded-2xl shadow-sm overflow-hidden">
-                {/* 客户信息行 */}
-                <div className="px-4 py-4 flex items-start gap-3">
-                  <div className="w-11 h-11 rounded-full bg-rose-50 overflow-hidden flex items-center justify-center flex-shrink-0 mt-0.5">
+              <div key={client.id} className="border-b last:border-b-0" style={{ borderColor: BEAUTY_UI.line }}>
+                <div className="flex items-start gap-3 px-4 py-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-none" style={{ background: BEAUTY_UI.roseSoft }}>
                     {client.avatar ? (
-                      <img src={client.avatar} alt="" className="w-full h-full object-cover" />
+                      <img src={client.avatar} alt="" className="h-full w-full object-cover" />
                     ) : (
-                      <span className="text-rose-400 font-bold text-sm">
+                      <span className="text-[14px] font-semibold" style={{ color: BEAUTY_UI.ink }}>
                         {clientName.charAt(0).toUpperCase()}
                       </span>
                     )}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-800 truncate">{clientName}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-semibold" style={{ color: BEAUTY_UI.ink }}>{clientName}</p>
+                    {client.username && client.username !== clientName ? (
+                      <p className="mt-1 truncate text-[11px]" style={{ color: BEAUTY_UI.sub }}>{client.username}</p>
+                    ) : null}
+                    <p className="mt-1 text-[10px]" style={{ color: BEAUTY_UI.faint }}>
                       加入: {client.invitedAt ? new Date(client.invitedAt).toLocaleDateString('zh-CN') : '-'}
+                      <span className="ml-3">到店 {visitCount} 次</span>
                     </p>
-                    <div className="mt-1.5">
-                      {renderCardBadge(client.id)}
-                    </div>
+                    <div className="mt-1.5">{renderCardBadge(client.id)}</div>
                   </div>
-                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                    <div className="text-right">
-                      <p className="text-base font-bold text-amber-500">{client.pointsBalance}</p>
-                      <p className="text-[10px] text-gray-400">积分</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-base font-bold text-rose-400">{visitCount}</p>
-                      <p className="text-[10px] text-gray-400">消费次</p>
-                    </div>
+                  <div className="shrink-0 text-right" aria-label={`客户积分 ${client.pointsBalance}`}>
+                    <p className="text-[18px] font-semibold leading-tight" style={{ color: BEAUTY_UI.rose }}>
+                      {client.pointsBalance}<span className="ml-1 text-[10px] font-normal">分</span>
+                    </p>
+                    <p className="mt-1 text-[10px]" style={{ color: BEAUTY_UI.faint }}>积分余额</p>
                   </div>
                 </div>
 
-                {/* 第一行：积分管理 + 优惠券 */}
-                <div className="border-t border-gray-50 px-4 py-2.5 flex items-center gap-2">
+                <div className="grid grid-cols-2 border-t" style={{ borderColor: BEAUTY_UI.line }}>
                   <button
+                    type="button"
                     onClick={() => openPoints(client.id, clientName, 'add')}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-rose-50 text-rose-500 text-xs font-medium active:bg-rose-100 transition-colors"
+                    className="flex h-10 items-center justify-center gap-1.5 border-b border-r text-[12px] active:opacity-60"
+                    style={{ color: BEAUTY_UI.ink, borderColor: BEAUTY_UI.line }}
                   >
-                    <Star className="w-3.5 h-3.5" />
+                    <Star className="h-3.5 w-3.5" strokeWidth={1.4} />
                     积分管理
                   </button>
                   <button
+                    type="button"
                     onClick={() => toast.info("优惠券功能即将上线")}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-amber-50 text-amber-500 text-xs font-medium active:bg-amber-100 transition-colors"
+                    className="flex h-10 items-center justify-center gap-1.5 border-b text-[12px] active:opacity-60"
+                    style={{ color: BEAUTY_UI.sub, borderColor: BEAUTY_UI.line }}
                   >
-                    <Gift className="w-3.5 h-3.5" />
+                    <Gift className="h-3.5 w-3.5" strokeWidth={1.4} />
                     优惠券
                   </button>
-                </div>
-
-                {/* 第二行：消费卡管理 + 消费次数管理 */}
-                <div className="border-t border-gray-50 px-4 py-2.5 flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => openCardManage(client.id, clientName)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-medium transition-colors ${
-                      hasCard
-                        ? 'bg-indigo-500 text-white active:bg-indigo-600'
-                        : 'bg-indigo-50 text-indigo-500 active:bg-indigo-100'
-                    }`}
+                    className="flex h-10 items-center justify-center gap-1.5 border-r text-[12px] active:opacity-60"
+                    style={{ color: hasCard ? BEAUTY_UI.accent : BEAUTY_UI.ink, borderColor: BEAUTY_UI.line }}
                   >
-                    <CreditCard className="w-3.5 h-3.5" />
+                    <CreditCard className="h-3.5 w-3.5" strokeWidth={1.4} />
                     消费卡管理
                   </button>
                   <button
+                    type="button"
                     onClick={() => openVisitManage(client.id, clientName, 'add')}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-50 text-emerald-600 text-xs font-medium active:bg-emerald-100 transition-colors"
+                    className="flex h-10 items-center justify-center gap-1.5 text-[12px] active:opacity-60"
+                    style={{ color: BEAUTY_UI.ink }}
                   >
-                    <CheckCircle className="w-3.5 h-3.5" />
+                    <CheckCircle className="h-3.5 w-3.5" strokeWidth={1.4} />
                     消费次数管理
                   </button>
                 </div>
@@ -516,397 +533,252 @@ export default function BeautyClients() {
 
       {/* ===== 积分管理弹窗（三tab：加积分 / 减积分 / 记录） ===== */}
       <Dialog open={pointsDialog} onOpenChange={setPointsDialog}>
-        <DialogContent className="max-w-sm mx-auto">
-          <DialogHeader>
-            <DialogTitle className="text-base">积分管理 - {pointsUserName}</DialogTitle>
-            <DialogDescription className="sr-only">管理客户积分</DialogDescription>
-          </DialogHeader>
-
-          {/* Tab 切换 */}
-          <div className="flex rounded-xl overflow-hidden border border-gray-100">
-            <button
-              onClick={() => setPointsTab('add')}
-              className={`flex-1 flex items-center justify-center gap-1 py-2.5 text-xs font-medium transition-colors ${
-                pointsTab === 'add' ? 'bg-rose-500 text-white' : 'bg-gray-50 text-gray-500 active:bg-gray-100'
-              }`}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              加积分
-            </button>
-            <button
-              onClick={() => setPointsTab('subtract')}
-              className={`flex-1 flex items-center justify-center gap-1 py-2.5 text-xs font-medium transition-colors ${
-                pointsTab === 'subtract' ? 'bg-gray-600 text-white' : 'bg-gray-50 text-gray-500 active:bg-gray-100'
-              }`}
-            >
-              <Minus className="w-3.5 h-3.5" />
-              减积分
-            </button>
-            <button
-              onClick={() => setPointsTab('log')}
-              className={`flex-1 flex items-center justify-center gap-1 py-2.5 text-xs font-medium transition-colors ${
-                pointsTab === 'log' ? 'bg-indigo-500 text-white' : 'bg-gray-50 text-gray-500 active:bg-gray-100'
-              }`}
-            >
-              <History className="w-3.5 h-3.5" />
-              记录
-            </button>
+        <DialogContent showCloseButton className={dialogClass} style={dialogStyle}>
+          <div className="border-b px-5 pb-4 pt-5" style={{ borderColor: BEAUTY_UI.line }}>
+            <DialogHeader className="gap-1 pr-6 text-left">
+              <DialogTitle className="text-[14px] font-semibold leading-normal">积分管理 · {pointsUserName}</DialogTitle>
+              <DialogDescription className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>管理客户积分与积分变动记录</DialogDescription>
+            </DialogHeader>
           </div>
-
-          {/* 加积分 / 减积分 表单 */}
+          <div className="px-5 pt-4">
+            <div className="flex border-b" style={{ borderColor: BEAUTY_UI.line }}>
+              <button type="button" onClick={() => setPointsTab('add')} className="flex h-10 flex-1 items-center justify-center gap-1 border-b-2 text-[12px]" style={dialogTabStyle(pointsTab === 'add')}>
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.4} />加积分
+              </button>
+              <button type="button" onClick={() => setPointsTab('subtract')} className="flex h-10 flex-1 items-center justify-center gap-1 border-b-2 text-[12px]" style={dialogTabStyle(pointsTab === 'subtract')}>
+                <Minus className="h-3.5 w-3.5" strokeWidth={1.4} />减积分
+              </button>
+              <button type="button" onClick={() => setPointsTab('log')} className="flex h-10 flex-1 items-center justify-center gap-1 border-b-2 text-[12px]" style={dialogTabStyle(pointsTab === 'log')}>
+                <History className="h-3.5 w-3.5" strokeWidth={1.4} />记录
+              </button>
+            </div>
+          </div>
           {(pointsTab === 'add' || pointsTab === 'subtract') && (
-            <>
-              <div className="space-y-4 py-2">
-                <div className="space-y-2">
-                  <Label className="text-sm">积分数量</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    placeholder="请输入积分数量"
-                    value={pointsAmount}
-                    onChange={(e) => setPointsAmount(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm">备注（选填）</Label>
-                  <Input
-                    placeholder="如：消费赠送、活动奖励等"
-                    value={pointsRemark}
-                    onChange={(e) => setPointsRemark(e.target.value)}
-                  />
-                </div>
+            <div className="space-y-4 px-5 py-5">
+              <div className="space-y-2">
+                <Label className="text-[12px]">积分数量</Label>
+                <Input type="number" min="1" placeholder="请输入积分数量" value={pointsAmount} onChange={(e) => setPointsAmount(e.target.value)} className={fieldClass} style={fieldStyle} />
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setPointsDialog(false)} className="flex-1">
-                  取消
-                </Button>
-                <Button
-                  onClick={handlePointsSubmit}
-                  disabled={adjustMutation.isPending || !pointsAmount}
-                  className={`flex-1 ${pointsTab === 'add' ? 'bg-rose-500 hover:bg-rose-600' : 'bg-gray-600 hover:bg-gray-700'}`}
-                >
-                  {adjustMutation.isPending ? "处理中..." : "确认"}
-                </Button>
-              </DialogFooter>
-            </>
+              <div className="space-y-2">
+                <Label className="text-[12px]">备注（选填）</Label>
+                <Input placeholder="如：消费赠送、活动奖励等" value={pointsRemark} onChange={(e) => setPointsRemark(e.target.value)} className={fieldClass} style={fieldStyle} />
+              </div>
+            </div>
           )}
-
-          {/* 积分记录 */}
           {pointsTab === 'log' && (
-            <div className="max-h-[50vh] overflow-y-auto space-y-1 py-1">
+            <div className="max-h-[50vh] overflow-y-auto px-5">
               {logQuery.isLoading ? (
-                <p className="text-center text-gray-400 text-sm py-6">加载中...</p>
+                <p className="py-8 text-center text-[13px]" style={{ color: BEAUTY_UI.faint }}>加载中...</p>
               ) : logs.length === 0 ? (
-                <p className="text-center text-gray-400 text-sm py-6">暂无积分记录</p>
+                <p className="py-8 text-center text-[13px]" style={{ color: BEAUTY_UI.faint }}>暂无积分记录</p>
               ) : (
                 logs.map((log) => (
-                  <div key={log.id} className="flex items-center justify-between py-3 border-b border-gray-50 last:border-0">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className={`text-sm font-bold ${log.amount > 0 ? "text-rose-500" : "text-gray-500"}`}>
-                          {log.amount > 0 ? `+${log.amount}` : log.amount}
-                        </span>
-                        <Star className="w-3 h-3 text-amber-400" />
-                      </div>
-                      {log.remark && (
-                        <p className="text-xs text-gray-400 mt-0.5 truncate">{log.remark}</p>
-                      )}
-                      <p className="text-[10px] text-gray-300 mt-0.5">
-                        {new Date(log.createdAt).toLocaleString('zh-CN')}
+                  <div key={log.id} className="flex items-center justify-between gap-3 border-b py-3 last:border-b-0" style={{ borderColor: BEAUTY_UI.line }}>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-semibold" style={{ color: log.amount > 0 ? BEAUTY_UI.accent : BEAUTY_UI.sub }}>
+                        {log.amount > 0 ? `+${log.amount}` : log.amount}<span className="ml-1 text-[10px] font-normal">分</span>
                       </p>
+                      {log.remark && <p className="mt-1 truncate text-[11px]" style={{ color: BEAUTY_UI.sub }}>{log.remark}</p>}
+                      <p className="mt-1 text-[10px]" style={{ color: BEAUTY_UI.faint }}>{new Date(log.createdAt).toLocaleString('zh-CN')}</p>
                     </div>
-                    <div className="text-right flex-shrink-0">
-                      <p className="text-xs text-gray-400">余额</p>
-                      <p className="text-sm font-medium text-gray-700">{log.balanceAfter}</p>
+                    <div className="shrink-0 text-right">
+                      <p className="text-[10px]" style={{ color: BEAUTY_UI.faint }}>余额</p>
+                      <p className="mt-1 text-[13px] font-semibold">{log.balanceAfter}<span className="ml-1 text-[10px] font-normal">分</span></p>
                     </div>
                   </div>
                 ))
               )}
             </div>
           )}
+          <DialogFooter className="flex flex-row gap-2 border-t px-5 py-4" style={{ borderColor: BEAUTY_UI.line }}>
+            <button type="button" onClick={() => setPointsDialog(false)} className={cancelClass} style={fieldStyle}>取消</button>
+            <div className="flex-1">
+              <BeautyPrimaryButton onClick={handlePointsSubmit} disabled={adjustMutation.isPending || !pointsAmount}>
+                {adjustMutation.isPending ? "处理中..." : "确认"}
+              </BeautyPrimaryButton>
+            </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* ===== 消费卡管理弹窗 ===== */}
       <Dialog open={cardDialog} onOpenChange={setCardDialog}>
-        <DialogContent className="max-w-sm mx-auto">
-          <DialogHeader>
-            <DialogTitle className="text-base">
-              {cardDialogMode === 'manage' ? '消费卡管理' : cardDialogMode === 'edit' ? '编辑消费卡' : '添加消费卡'}
-              {' '}- {cardUserName}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-gray-400">
-              {cardDialogMode === 'manage'
-                ? '当前客户已有消费卡，可编辑或删除'
-                : cardDialogMode === 'edit'
-                ? '修改卡类型和开始日期，系统自动重新计算到期日'
-                : '选择卡类型和开始日期，系统自动计算到期日'}
-            </DialogDescription>
-          </DialogHeader>
-
-          {cardDialogMode === 'manage' && cardUserId && cardMap[cardUserId] && (
-            <div className="py-2 space-y-4">
-              <div className="bg-indigo-50 rounded-xl p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-indigo-400">卡类型</span>
-                  <span className="text-sm font-semibold text-indigo-700">{getCardLabel(cardMap[cardUserId].cardType)}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-indigo-400">开始日期</span>
-                  <span className="text-sm text-indigo-700">{cardMap[cardUserId].startDate}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-indigo-400">到期日期</span>
-                  <span className="text-sm text-indigo-700">{cardMap[cardUserId].endDate}</span>
-                </div>
-                {(() => {
-                  const days = getDaysUntilExpiry(cardMap[cardUserId].endDate);
-                  return (
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-indigo-400">状态</span>
-                      <span className={`text-sm font-medium ${days < 0 ? 'text-gray-400' : days <= 7 ? 'text-orange-500' : 'text-emerald-600'}`}>
-                        {days < 0 ? '已过期' : `还有 ${days} 天`}
-                      </span>
+        <DialogContent showCloseButton className={dialogClass} style={dialogStyle}>
+          <div className="border-b px-5 pb-4 pt-5" style={{ borderColor: BEAUTY_UI.line }}>
+            <DialogHeader className="gap-1 pr-6 text-left">
+              <DialogTitle className="text-[14px] font-semibold leading-normal">
+                {cardDialogMode === 'manage' ? '消费卡管理' : cardDialogMode === 'edit' ? '编辑消费卡' : '添加消费卡'} · {cardUserName}
+              </DialogTitle>
+              <DialogDescription className="text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>
+                {cardDialogMode === 'manage' ? '当前客户已有消费卡，可编辑或删除' : cardDialogMode === 'edit' ? '修改卡类型和开始日期，系统自动重新计算到期日' : '选择卡类型和开始日期，系统自动计算到期日'}
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+          <div className="px-5 py-4">
+            {cardDialogMode === 'manage' && cardUserId && cardMap[cardUserId] && (
+              <div className="space-y-4">
+                <div className="space-y-3 border p-4" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
+                  <div className="flex items-center justify-between gap-3 text-[12px]">
+                    <span style={{ color: BEAUTY_UI.sub }}>卡类型</span>
+                    <span className="font-semibold">{getCardLabel(cardMap[cardUserId].cardType)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 text-[12px]">
+                    <span style={{ color: BEAUTY_UI.sub }}>开始日期</span><span>{cardMap[cardUserId].startDate}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 text-[12px]">
+                    <span style={{ color: BEAUTY_UI.sub }}>到期日期</span><span>{cardMap[cardUserId].endDate}</span>
+                  </div>
+                  {(() => {
+                    const days = getDaysUntilExpiry(cardMap[cardUserId].endDate);
+                    return (
+                      <div className="flex items-center justify-between gap-3 text-[12px]">
+                        <span style={{ color: BEAUTY_UI.sub }}>状态</span>
+                        <span className="font-semibold" style={{ color: days < 0 ? BEAUTY_UI.faint : days <= 7 ? BEAUTY_UI.accent : BEAUTY_UI.ink }}>{days < 0 ? '已过期' : `还有 ${days} 天`}</span>
+                      </div>
+                    );
+                  })()}
+                  {cardMap[cardUserId].remark && (
+                    <div className="flex items-start justify-between gap-3 border-t pt-3 text-[12px]" style={{ borderColor: BEAUTY_UI.line }}>
+                      <span className="shrink-0" style={{ color: BEAUTY_UI.sub }}>备注</span>
+                      <span className="break-all text-right" style={{ color: BEAUTY_UI.sub }}>{cardMap[cardUserId].remark}</span>
                     </div>
-                  );
-                })()}
-                {cardMap[cardUserId].remark && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-indigo-400">备注</span>
-                    <span className="text-xs text-indigo-600">{cardMap[cardUserId].remark}</span>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setCardDialogMode('edit')} className={smallButtonClass} style={fieldStyle}>
+                    <Edit2 className="h-4 w-4" strokeWidth={1.4} />编辑
+                  </button>
+                  <button type="button" onClick={() => { setDeleteCardId(cardMap[cardUserId!]!.id); setDeleteCardConfirmDialog(true); }} className={smallButtonClass} style={fieldStyle}>
+                    <Trash2 className="h-4 w-4" strokeWidth={1.4} />删除
+                  </button>
+                </div>
+              </div>
+            )}
+            {(cardDialogMode === 'add' || cardDialogMode === 'edit') && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-[12px]">卡类型</Label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {CARD_TYPES.map((ct) => (
+                      <button key={ct.value} type="button" onClick={() => setSelectedCardType(ct.value)} className="h-10 border text-[12px]" style={{ ...dialogTabStyle(selectedCardType === ct.value), borderColor: selectedCardType === ct.value ? BEAUTY_UI.ink : BEAUTY_UI.line }}>
+                        {ct.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-1.5 text-[12px]"><Calendar className="h-3.5 w-3.5" strokeWidth={1.4} />开始日期</Label>
+                  <input type="date" value={cardStartDate} onChange={(e) => setCardStartDate(e.target.value)} className={fieldClass} style={fieldStyle} />
+                </div>
+                {cardStartDate && (
+                  <div className="flex items-center justify-between gap-3 border px-4 py-3" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
+                    <p className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>预计到期日</p>
+                    <p className="text-[13px] font-semibold">{calcEndDate(cardStartDate, selectedCardType)}</p>
                   </div>
                 )}
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setCardDialogMode('edit')}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-indigo-50 text-indigo-600 text-sm font-medium active:bg-indigo-100 transition-colors"
-                >
-                  <Edit2 className="w-4 h-4" />
-                  编辑
-                </button>
-                <button
-                  onClick={() => { setDeleteCardId(cardMap[cardUserId!]!.id); setDeleteCardConfirmDialog(true); }}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-red-50 text-red-500 text-sm font-medium active:bg-red-100 transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  删除
-                </button>
-              </div>
-            </div>
-          )}
-
-          {(cardDialogMode === 'add' || cardDialogMode === 'edit') && (
-            <div className="space-y-4 py-2">
-              <div className="space-y-2">
-                <Label className="text-sm">卡类型</Label>
-                <div className="grid grid-cols-4 gap-2">
-                  {CARD_TYPES.map((ct) => (
-                    <button
-                      key={ct.value}
-                      onClick={() => setSelectedCardType(ct.value)}
-                      className={`py-2.5 rounded-xl text-xs font-medium transition-colors ${
-                        selectedCardType === ct.value
-                          ? 'bg-indigo-500 text-white shadow-sm'
-                          : 'bg-gray-50 text-gray-600 active:bg-gray-100'
-                      }`}
-                    >
-                      {ct.label}
-                    </button>
-                  ))}
+                <div className="space-y-2">
+                  <Label className="text-[12px]">备注（选填）</Label>
+                  <Input placeholder="如：首次办卡、续卡等" value={cardRemark} onChange={(e) => setCardRemark(e.target.value)} className={fieldClass} style={fieldStyle} />
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label className="text-sm flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" />
-                  开始日期
-                </Label>
-                <input
-                  type="date"
-                  value={cardStartDate}
-                  onChange={(e) => setCardStartDate(e.target.value)}
-                  className="w-40 h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
-                />
-              </div>
-              {cardStartDate && (
-                <div className="bg-indigo-50 rounded-xl px-4 py-3">
-                  <p className="text-xs text-indigo-400">预计到期日</p>
-                  <p className="text-sm font-medium text-indigo-700 mt-0.5">
-                    {calcEndDate(cardStartDate, selectedCardType)}
-                  </p>
+            )}
+          </div>
+          <DialogFooter className="flex flex-row gap-2 border-t px-5 py-4" style={{ borderColor: BEAUTY_UI.line }}>
+            {cardDialogMode === 'manage' ? (
+              <div className="w-full"><BeautyPrimaryButton variant="ghost" onClick={() => setCardDialog(false)}>关闭</BeautyPrimaryButton></div>
+            ) : (
+              <>
+                <button type="button" onClick={() => cardDialogMode === 'edit' ? setCardDialogMode('manage') : setCardDialog(false)} className={cancelClass} style={fieldStyle}>{cardDialogMode === 'edit' ? '返回' : '取消'}</button>
+                <div className="flex-1">
+                  <BeautyPrimaryButton onClick={handleCardSubmit} disabled={addCardMutation.isPending || updateCardMutation.isPending}>
+                    {(addCardMutation.isPending || updateCardMutation.isPending) ? "处理中..." : cardDialogMode === 'edit' ? "保存修改" : "确认添加"}
+                  </BeautyPrimaryButton>
                 </div>
-              )}
-              <div className="space-y-2">
-                <Label className="text-sm">备注（选填）</Label>
-                <Input
-                  placeholder="如：首次办卡、续卡等"
-                  value={cardRemark}
-                  onChange={(e) => setCardRemark(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-
-          {cardDialogMode === 'manage' ? (
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setCardDialog(false)} className="w-full">关闭</Button>
-            </DialogFooter>
-          ) : (
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => cardDialogMode === 'edit' ? setCardDialogMode('manage') : setCardDialog(false)}
-                className="flex-1"
-              >
-                {cardDialogMode === 'edit' ? '返回' : '取消'}
-              </Button>
-              <Button
-                onClick={handleCardSubmit}
-                disabled={addCardMutation.isPending || updateCardMutation.isPending}
-                className="flex-1 bg-indigo-500 hover:bg-indigo-600"
-              >
-                {(addCardMutation.isPending || updateCardMutation.isPending) ? "处理中..." : cardDialogMode === 'edit' ? "保存修改" : "确认添加"}
-              </Button>
-            </DialogFooter>
-          )}
+              </>
+            )}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* 删除消费卡确认 */}
       <Dialog open={deleteCardConfirmDialog} onOpenChange={setDeleteCardConfirmDialog}>
-        <DialogContent className="max-w-xs mx-auto">
-          <DialogHeader>
-            <DialogTitle className="text-base">确认删除</DialogTitle>
-            <DialogDescription className="text-sm text-gray-500">
-              确定要删除 {cardUserName} 的消费卡吗？删除后不可恢复。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteCardConfirmDialog(false)} className="flex-1">取消</Button>
-            <Button
-              onClick={() => deleteCardId && deleteCardMutation.mutate({ cardId: deleteCardId })}
-              disabled={deleteCardMutation.isPending}
-              className="flex-1 bg-red-500 hover:bg-red-600"
-            >
-              {deleteCardMutation.isPending ? "删除中..." : "确认删除"}
-            </Button>
+        <DialogContent showCloseButton className={dialogClass} style={dialogStyle}>
+          <div className="border-b px-5 pb-4 pt-5" style={{ borderColor: BEAUTY_UI.line }}>
+            <DialogHeader className="gap-1 pr-6 text-left">
+              <DialogTitle className="text-[14px] font-semibold leading-normal">确认删除消费卡</DialogTitle>
+              <DialogDescription className="text-[12px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>确定要删除 {cardUserName} 的消费卡吗？删除后不可恢复。</DialogDescription>
+            </DialogHeader>
+          </div>
+          <DialogFooter className="flex flex-row gap-2 px-5 py-4">
+            <button type="button" onClick={() => setDeleteCardConfirmDialog(false)} className={cancelClass} style={fieldStyle}>取消</button>
+            <div className="flex-1"><BeautyPrimaryButton onClick={() => deleteCardId && deleteCardMutation.mutate({ cardId: deleteCardId })} disabled={deleteCardMutation.isPending}>{deleteCardMutation.isPending ? "删除中..." : "确认删除"}</BeautyPrimaryButton></div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* ===== 消费次数管理弹窗（两tab：添加 / 记录） ===== */}
       <Dialog open={visitDialog} onOpenChange={setVisitDialog}>
-        <DialogContent className="max-w-sm mx-auto">
-          <DialogHeader>
-            <DialogTitle className="text-base">消费次数管理 - {visitUserName}</DialogTitle>
-            <DialogDescription className="sr-only">管理客户消费次数</DialogDescription>
-          </DialogHeader>
-
-          {/* Tab 切换 */}
-          <div className="flex rounded-xl overflow-hidden border border-gray-100">
-            <button
-              onClick={() => setVisitTab('add')}
-              className={`flex-1 flex items-center justify-center gap-1 py-2.5 text-xs font-medium transition-colors ${
-                visitTab === 'add' ? 'bg-emerald-500 text-white' : 'bg-gray-50 text-gray-500 active:bg-gray-100'
-              }`}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              添加记录
-            </button>
-            <button
-              onClick={() => setVisitTab('log')}
-              className={`flex-1 flex items-center justify-center gap-1 py-2.5 text-xs font-medium transition-colors ${
-                visitTab === 'log' ? 'bg-emerald-500 text-white' : 'bg-gray-50 text-gray-500 active:bg-gray-100'
-              }`}
-            >
-              <History className="w-3.5 h-3.5" />
-              历史记录
-            </button>
+        <DialogContent showCloseButton className={dialogClass} style={dialogStyle}>
+          <div className="border-b px-5 pb-4 pt-5" style={{ borderColor: BEAUTY_UI.line }}>
+            <DialogHeader className="gap-1 pr-6 text-left">
+              <DialogTitle className="text-[14px] font-semibold leading-normal">消费次数管理 · {visitUserName}</DialogTitle>
+              <DialogDescription className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>管理客户到店消费次数与历史记录</DialogDescription>
+            </DialogHeader>
           </div>
-
-          {/* 添加记录 */}
+          <div className="px-5 pt-4">
+            <div className="flex border-b" style={{ borderColor: BEAUTY_UI.line }}>
+              <button type="button" onClick={() => setVisitTab('add')} className="flex h-10 flex-1 items-center justify-center gap-1 border-b-2 text-[12px]" style={dialogTabStyle(visitTab === 'add')}>
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.4} />添加记录
+              </button>
+              <button type="button" onClick={() => setVisitTab('log')} className="flex h-10 flex-1 items-center justify-center gap-1 border-b-2 text-[12px]" style={dialogTabStyle(visitTab === 'log')}>
+                <History className="h-3.5 w-3.5" strokeWidth={1.4} />历史记录
+              </button>
+            </div>
+          </div>
           {visitTab === 'add' && (
-            <>
-              <div className="space-y-4 py-2">
-                <div className="bg-emerald-50 rounded-xl px-4 py-3 flex items-center gap-3">
-                  <CheckCircle className="w-5 h-5 text-emerald-500 flex-shrink-0" />
-                  <div>
-                    <p className="text-sm font-medium text-emerald-700">确认本次到店消费</p>
-                    <p className="text-xs text-emerald-500 mt-0.5">
-                      当前消费次数: {visitCountMap[visitUserId ?? 0] ?? 0} 次
-                    </p>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5" />
-                    消费日期
-                    <span className="text-gray-400 text-xs font-normal">（默认今天，可修改）</span>
-                  </Label>
-                  <input
-                    type="date"
-                    value={visitDate}
-                    onChange={(e) => setVisitDate(e.target.value)}
-                    className="w-40 h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-sm">备注（选填）</Label>
-                  <Input
-                    placeholder="如：红光养护、经络疏通等"
-                    value={visitRemark}
-                    onChange={(e) => setVisitRemark(e.target.value)}
-                  />
+            <div className="space-y-4 px-5 py-5">
+              <div className="flex items-center gap-3 border px-4 py-3" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
+                <CheckCircle className="h-5 w-5 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.accent }} />
+                <div>
+                  <p className="text-[13px] font-semibold">确认本次到店消费</p>
+                  <p className="mt-1 text-[11px]" style={{ color: BEAUTY_UI.sub }}>当前消费次数: {visitCountMap[visitUserId ?? 0] ?? 0} 次</p>
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setVisitDialog(false)} className="flex-1">取消</Button>
-                <Button
-                  onClick={handleAddVisit}
-                  disabled={addVisitMutation.isPending}
-                  className="flex-1 bg-emerald-500 hover:bg-emerald-600"
-                >
-                  {addVisitMutation.isPending ? "处理中..." : "确认记录"}
-                </Button>
-              </DialogFooter>
-            </>
+              <div className="space-y-2">
+                <Label className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                  <Calendar className="h-3.5 w-3.5" strokeWidth={1.4} />消费日期
+                  <span className="text-[10px] font-normal" style={{ color: BEAUTY_UI.faint }}>（默认今天，可修改）</span>
+                </Label>
+                <input type="date" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} className={fieldClass} style={fieldStyle} />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-[12px]">备注（选填）</Label>
+                <Input placeholder="如：红光养护、经络疏通等" value={visitRemark} onChange={(e) => setVisitRemark(e.target.value)} className={fieldClass} style={fieldStyle} />
+              </div>
+            </div>
           )}
-
-          {/* 历史记录 */}
           {visitTab === 'log' && (
-            <div className="max-h-[50vh] overflow-y-auto space-y-1 py-1">
+            <div className="max-h-[50vh] overflow-y-auto px-5">
               {visitLogQuery.isLoading ? (
-                <p className="text-center text-gray-400 text-sm py-6">加载中...</p>
+                <p className="py-8 text-center text-[13px]" style={{ color: BEAUTY_UI.faint }}>加载中...</p>
               ) : visitLogs.length === 0 ? (
-                <p className="text-center text-gray-400 text-sm py-6">暂无消费记录</p>
+                <p className="py-8 text-center text-[13px]" style={{ color: BEAUTY_UI.faint }}>暂无消费记录</p>
               ) : (
                 visitLogs.map((log, index) => (
-                  <div key={log.id} className="flex items-center justify-between py-3 border-b border-gray-50 last:border-0">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 rounded-full px-2 py-0.5">
-                          第 {visitLogs.length - index} 次
-                        </span>
-                        <span className="text-xs text-gray-500">
-                          {log.visitDate || new Date(log.createdAt).toLocaleDateString('zh-CN')}
-                        </span>
+                  <div key={log.id} className="flex items-center justify-between gap-2 border-b py-3 last:border-b-0" style={{ borderColor: BEAUTY_UI.line }}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-semibold" style={{ color: BEAUTY_UI.accent }}>第 {visitLogs.length - index} 次</span>
+                        <span className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>{log.visitDate || new Date(log.createdAt).toLocaleDateString('zh-CN')}</span>
                       </div>
-                      {log.remark && (
-                        <p className="text-xs text-gray-400 mt-1 truncate">{log.remark}</p>
-                      )}
+                      {log.remark && <p className="mt-1 truncate text-[11px]" style={{ color: BEAUTY_UI.sub }}>{log.remark}</p>}
                     </div>
-                    <div className="flex items-center gap-1.5 flex-shrink-0 ml-2">
-                      <button
-                        onClick={() => openEditVisit(log.id, log.visitDate || new Date(log.createdAt).toISOString().split('T')[0], log.remark || "")}
-                        className="p-1.5 rounded-lg bg-gray-50 text-gray-400 active:bg-gray-100 transition-colors"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
+                    <div className="ml-2 flex shrink-0 items-center gap-1">
+                      <button type="button" onClick={() => openEditVisit(log.id, log.visitDate || new Date(log.createdAt).toISOString().split('T')[0], log.remark || "")} aria-label="编辑消费记录" className="flex h-9 w-9 items-center justify-center border" style={fieldStyle}>
+                        <Edit2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                       </button>
-                      <button
-                        onClick={() => confirmDeleteVisit(log.id)}
-                        className="p-1.5 rounded-lg bg-red-50 text-red-400 active:bg-red-100 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
+                      <button type="button" onClick={() => confirmDeleteVisit(log.id)} aria-label="删除消费记录" className="flex h-9 w-9 items-center justify-center border" style={fieldStyle}>
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.4} />
                       </button>
                     </div>
                   </div>
@@ -914,142 +786,103 @@ export default function BeautyClients() {
               )}
             </div>
           )}
+          <DialogFooter className="flex flex-row gap-2 border-t px-5 py-4" style={{ borderColor: BEAUTY_UI.line }}>
+            <button type="button" onClick={() => setVisitDialog(false)} className={cancelClass} style={fieldStyle}>取消</button>
+            <div className="flex-1"><BeautyPrimaryButton onClick={handleAddVisit} disabled={addVisitMutation.isPending}>{addVisitMutation.isPending ? "处理中..." : "确认记录"}</BeautyPrimaryButton></div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* 编辑消费记录弹窗 */}
       <Dialog open={editVisitDialog} onOpenChange={setEditVisitDialog}>
-        <DialogContent className="max-w-sm mx-auto">
-          <DialogHeader>
-            <DialogTitle className="text-base">编辑消费记录</DialogTitle>
-            <DialogDescription className="text-xs text-gray-400">修改消费日期和备注</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
+        <DialogContent showCloseButton tabIndex={-1} onOpenAutoFocus={(event) => { event.preventDefault(); event.currentTarget.focus(); }} className={dialogClass} style={dialogStyle}>
+          <div className="border-b px-5 pb-4 pt-5" style={{ borderColor: BEAUTY_UI.line }}>
+            <DialogHeader className="gap-1 pr-6 text-left">
+              <DialogTitle className="text-[14px] font-semibold leading-normal">编辑消费记录</DialogTitle>
+              <DialogDescription className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>修改消费日期和备注</DialogDescription>
+            </DialogHeader>
+          </div>
+          <div className="space-y-4 px-5 py-5">
             <div className="space-y-2">
-              <Label className="text-sm flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5" />
-                消费日期
-              </Label>
-              <input
-                type="date"
-                value={editVisitDate}
-                onChange={(e) => setEditVisitDate(e.target.value)}
-                className="w-40 h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus:outline-none focus:ring-1 focus:ring-ring"
-              />
+              <Label className="flex items-center gap-1.5 text-[12px]"><Calendar className="h-3.5 w-3.5" strokeWidth={1.4} />消费日期</Label>
+              <input type="date" value={editVisitDate} onChange={(e) => setEditVisitDate(e.target.value)} className={fieldClass} style={fieldStyle} />
             </div>
             <div className="space-y-2">
-              <Label className="text-sm">备注（选填）</Label>
-              <Input
-                placeholder="如：红光养护、经络疏通等"
-                value={editVisitRemark}
-                onChange={(e) => setEditVisitRemark(e.target.value)}
-              />
+              <Label className="text-[12px]">备注（选填）</Label>
+              <Input placeholder="如：红光养护、经络疏通等" value={editVisitRemark} onChange={(e) => setEditVisitRemark(e.target.value)} className={fieldClass} style={fieldStyle} />
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditVisitDialog(false)} className="flex-1">取消</Button>
-            <Button
-              onClick={handleUpdateVisit}
-              disabled={updateVisitMutation.isPending}
-              className="flex-1 bg-emerald-500 hover:bg-emerald-600"
-            >
-              {updateVisitMutation.isPending ? "保存中..." : "保存修改"}
-            </Button>
+          <DialogFooter className="flex flex-row gap-2 border-t px-5 py-4" style={{ borderColor: BEAUTY_UI.line }}>
+            <button type="button" onClick={() => setEditVisitDialog(false)} className={cancelClass} style={fieldStyle}>取消</button>
+            <div className="flex-1"><BeautyPrimaryButton onClick={handleUpdateVisit} disabled={updateVisitMutation.isPending}>{updateVisitMutation.isPending ? "保存中..." : "保存修改"}</BeautyPrimaryButton></div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* 删除消费记录确认 */}
       <Dialog open={deleteVisitConfirmDialog} onOpenChange={setDeleteVisitConfirmDialog}>
-        <DialogContent className="max-w-xs mx-auto">
-          <DialogHeader>
-            <DialogTitle className="text-base">确认删除</DialogTitle>
-            <DialogDescription className="text-sm text-gray-500">
-              确定要删除这条消费记录吗？删除后消费次数将减少1次。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteVisitConfirmDialog(false)} className="flex-1">取消</Button>
-            <Button
-              onClick={handleDeleteVisit}
-              disabled={deleteVisitMutation.isPending}
-              className="flex-1 bg-red-500 hover:bg-red-600"
-            >
-              {deleteVisitMutation.isPending ? "删除中..." : "确认删除"}
-            </Button>
+        <DialogContent showCloseButton className={dialogClass} style={dialogStyle}>
+          <div className="border-b px-5 pb-4 pt-5" style={{ borderColor: BEAUTY_UI.line }}>
+            <DialogHeader className="gap-1 pr-6 text-left">
+              <DialogTitle className="text-[14px] font-semibold leading-normal">确认删除消费记录</DialogTitle>
+              <DialogDescription className="text-[12px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>确定要删除这条消费记录吗？删除后消费次数将减少1次。</DialogDescription>
+            </DialogHeader>
+          </div>
+          <DialogFooter className="flex flex-row gap-2 px-5 py-4">
+            <button type="button" onClick={() => setDeleteVisitConfirmDialog(false)} className={cancelClass} style={fieldStyle}>取消</button>
+            <div className="flex-1"><BeautyPrimaryButton onClick={handleDeleteVisit} disabled={deleteVisitMutation.isPending}>{deleteVisitMutation.isPending ? "删除中..." : "确认删除"}</BeautyPrimaryButton></div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* ===== 分享邀请弹窗 ===== */}
       <Dialog open={shareDialog} onOpenChange={setShareDialog}>
-        <DialogContent className="max-w-sm mx-auto p-0 overflow-hidden rounded-2xl border-0">
-          <div className="bg-gradient-to-br from-rose-500 via-red-400 to-rose-400 px-6 pt-6 pb-5 text-white relative overflow-hidden">
-            <div className="absolute -top-4 -right-4 w-20 h-20 rounded-full bg-amber-300/15" />
-            <div className="absolute bottom-2 left-4 w-12 h-12 rounded-full bg-amber-200/10" />
-            <DialogHeader className="relative">
-              <DialogTitle className="text-lg font-bold text-white">分享邀请</DialogTitle>
-              <DialogDescription className="text-white/60 text-xs mt-1">
-                通过以下方式邀请新客户加入
-              </DialogDescription>
+        <DialogContent showCloseButton className={dialogClass} style={dialogStyle}>
+          <div className="border-b px-5 pb-4 pt-5" style={{ borderColor: BEAUTY_UI.line }}>
+            <DialogHeader className="gap-1 pr-6 text-left">
+              <DialogTitle className="text-[14px] font-semibold leading-normal">分享邀请</DialogTitle>
+              <DialogDescription className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>通过以下方式邀请新客户加入</DialogDescription>
             </DialogHeader>
           </div>
-
-          <div className="px-5 py-5 space-y-4">
-            <div className="bg-gradient-to-r from-rose-50 to-amber-50 rounded-xl p-4 border border-rose-100/50">
-              <p className="text-xs text-rose-400 font-medium">我的邀请码</p>
-              <div className="flex items-center justify-between mt-2">
-                <p className="text-2xl font-bold text-gray-800 tracking-[0.2em]">
-                  {inviteInfoQuery.data?.inviteCode || "------"}
-                </p>
-                <button
-                  onClick={() => inviteInfoQuery.data?.inviteCode && copyToClipboard(inviteInfoQuery.data.inviteCode, "邀请码")}
-                  className="flex items-center gap-1.5 bg-rose-500 text-white rounded-full px-4 py-2 text-xs font-medium active:bg-rose-600 shadow-sm"
-                >
-                  <Copy className="w-3 h-3" />
-                  复制
+          <div className="space-y-4 px-5 py-5">
+            <div className="space-y-2 border p-4" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
+              <p className="text-[11px]" style={{ color: BEAUTY_UI.rose }}>我的邀请码</p>
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 break-all text-[20px] font-semibold tracking-[0.16em]">{inviteInfoQuery.data?.inviteCode || "------"}</p>
+                <button type="button" onClick={() => inviteInfoQuery.data?.inviteCode && copyToClipboard(inviteInfoQuery.data.inviteCode, "邀请码")} className="flex h-9 shrink-0 items-center justify-center gap-1.5 border px-3 text-[12px]" style={fieldStyle}>
+                  <Copy className="h-3.5 w-3.5" strokeWidth={1.4} />复制
                 </button>
               </div>
             </div>
-
-            <div className="bg-gray-50 rounded-xl p-4">
-              <p className="text-xs text-gray-400 font-medium">邀请链接</p>
-              <div className="flex items-center gap-2 mt-2">
-                <p className="flex-1 text-xs text-gray-600 truncate bg-white rounded-lg px-3 py-2 border border-gray-100">
-                  {inviteInfoQuery.data?.inviteLink || "------"}
-                </p>
-                <button
-                  onClick={() => inviteInfoQuery.data?.inviteLink && copyToClipboard(inviteInfoQuery.data.inviteLink, "邀请链接")}
-                  className="flex items-center gap-1.5 bg-gray-200 text-gray-600 rounded-full px-4 py-2 text-xs font-medium active:bg-gray-300 flex-shrink-0"
-                >
-                  <Copy className="w-3 h-3" />
-                  复制
-                </button>
+            <div className="space-y-2">
+              <p className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>邀请链接</p>
+              <div className="border px-3 py-2 text-[11px]" style={{ ...fieldStyle, color: BEAUTY_UI.sub }}>
+                <p className="break-all">{inviteInfoQuery.data?.inviteLink || "------"}</p>
               </div>
+              <button type="button" onClick={() => inviteInfoQuery.data?.inviteLink && copyToClipboard(inviteInfoQuery.data.inviteLink, "邀请链接")} className="flex h-10 w-full items-center justify-center gap-1.5 border text-[12px]" style={fieldStyle}>
+                <Copy className="h-3.5 w-3.5" strokeWidth={1.4} />复制邀请链接
+              </button>
             </div>
-
             <div className="flex flex-col items-center pt-1">
-              <div className="bg-white rounded-xl p-3 border border-gray-100 shadow-sm">
+              <div className="border p-3" style={fieldStyle}>
                 {qrCodeQuery.isLoading ? (
-                  <div className="w-36 h-36 flex items-center justify-center">
-                    <p className="text-xs text-gray-400">加载中...</p>
+                  <div className="flex h-36 w-36 items-center justify-center">
+                    <p className="text-[11px]" style={{ color: BEAUTY_UI.faint }}>加载中...</p>
                   </div>
                 ) : qrCodeQuery.data?.qrCodeDataUrl ? (
-                  <img src={qrCodeQuery.data.qrCodeDataUrl} alt="邀请二维码" className="w-36 h-36" />
+                  <img src={qrCodeQuery.data.qrCodeDataUrl} alt="邀请二维码" className="h-36 w-36" />
                 ) : (
-                  <div className="w-36 h-36 flex items-center justify-center bg-gray-50 rounded">
-                    <p className="text-xs text-gray-400">暂无二维码</p>
+                  <div className="flex h-36 w-36 items-center justify-center" style={{ background: BEAUTY_UI.surface }}>
+                    <p className="text-[11px]" style={{ color: BEAUTY_UI.faint }}>暂无二维码</p>
                   </div>
                 )}
               </div>
-              <p className="text-xs text-gray-400 mt-3">扫码注册加入</p>
-              <p className="text-[10px] text-gray-300 mt-1">长按保存二维码</p>
+              <p className="mt-3 text-[11px]" style={{ color: BEAUTY_UI.sub }}>扫码注册加入</p>
+              <p className="mt-1 text-[10px]" style={{ color: BEAUTY_UI.faint }}>长按保存二维码</p>
             </div>
           </div>
         </DialogContent>
       </Dialog>
-
-      <BottomNav />
     </div>
   );
 }

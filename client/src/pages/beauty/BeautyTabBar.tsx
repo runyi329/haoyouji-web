@@ -10,7 +10,7 @@ const TABS = [
   { label: "预约", href: "/beauty/booking", icon: <Calendar className="w-4 h-4" /> },
   { label: "素材", href: "/beauty/material", icon: <Images className="w-4 h-4" /> },
   { label: "商城", href: "/beauty/shop", icon: <Gift className="w-4 h-4" /> },
-  { label: "我的", href: "/beauty/appointments", icon: <User className="w-4 h-4" /> },
+  { label: "我的", href: "/beauty/profile", icon: <User className="w-4 h-4" /> },
 ];
 
 export default function BeautyTabBar() {

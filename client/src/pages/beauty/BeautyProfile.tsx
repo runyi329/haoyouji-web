@@ -1,163 +1,243 @@
 /**
- * 奢贝美容院 - 专属个人中心
- * 红金白色系，仅有积分管理权限的用户可见
+ * 奢贝美容院 - 我的
  * 路径: /beauty/profile
+ * 与商城、订单、钱包同一套视觉：暖白底、近黑文字、酒红只用于价格与主按钮。
+ * 钱包复用全局钱包（/beauty/wallet，奢贝主题），资金、充值、提现、流水与米伴、旺咔、安利同一账户。
  */
-import { useLocation, Link } from "wouter";
+import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import type { ReactNode } from "react";
 import {
-  ArrowLeft, Users, Star, Calendar, ChevronRight, Gift, ClipboardList, Settings, Bot
+  Bot, CalendarDays, ChevronRight, ClipboardList, Heart, Settings, ShieldCheck, Sparkles, Users,
 } from "lucide-react";
-import BottomNav from "@/components/BottomNav";
+import BeautyBottomTab from "./BeautyBottomTab";
+import { BEAUTY_UI, beautyCny } from "./beauty-shop-ui";
+
+const ORDER_SHORTCUTS = [
+  { key: "paid", label: "待发货" },
+  { key: "refund_requested", label: "撤销申请" },
+  { key: "shipped", label: "已发货" },
+  { key: "completed", label: "已完成" },
+];
+
+function MenuRow({
+  icon,
+  label,
+  hint,
+  onClick,
+  trailing,
+}: {
+  icon: ReactNode;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  trailing?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 border-b px-4 py-3.5 text-left last:border-b-0 active:bg-black/[0.02]"
+      style={{ borderColor: BEAUTY_UI.line }}
+    >
+      <span className="grid h-9 w-9 shrink-0 place-items-center" style={{ background: "#F4F1EC", color: BEAUTY_UI.ink }}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-semibold" style={{ color: BEAUTY_UI.ink }}>{label}</span>
+        {hint ? <span className="mt-0.5 block truncate text-[11px]" style={{ color: BEAUTY_UI.sub }}>{hint}</span> : null}
+      </span>
+      {trailing}
+      <ChevronRight size={16} strokeWidth={1.4} style={{ color: BEAUTY_UI.faint }} />
+    </button>
+  );
+}
 
 export default function BeautyProfile() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
-  const pointsQuery = trpc.beauty.points.getMyBalance.useQuery(undefined, {
-    refetchOnMount: 'always',
+  const cnyBalance = trpc.recharge.getCnyBalance.useQuery(undefined, { retry: 1 });
+  const usdtBalance = trpc.recharge.getUsdtBalanceSummary.useQuery(undefined, { retry: 1 });
+  const ordersQuery = trpc.beauty.shop.order.myOrders.useQuery(undefined, { enabled: Boolean(user) });
+  const managerProbe = trpc.beauty.shop.admin.products.useQuery(undefined, {
+    enabled: Boolean(user),
+    retry: false,
+    refetchOnWindowFocus: false,
   });
-  const canManageQuery = trpc.beauty.points.canManage.useQuery(undefined, {
-    refetchOnMount: 'always',
-  });
-  const clientsQuery = trpc.beauty.points.getMyClients.useQuery(undefined, {
-    refetchOnMount: 'always',
-  });
+  const isManager = Boolean(managerProbe.data);
+  const pointsQuery = trpc.beauty.points.getMyBalance.useQuery(undefined, { refetchOnMount: "always" });
+  const canManageQuery = trpc.beauty.points.canManage.useQuery(undefined, { refetchOnMount: "always" });
+  const clientsQuery = trpc.beauty.points.getMyClients.useQuery(undefined, { refetchOnMount: "always" });
+  const isStoreOwner = user?.username === "liulifan";
+  const canManagePoints = Boolean(canManageQuery.data?.canManage) || isStoreOwner;
 
-  const myPoints = pointsQuery.data?.balance ?? 0;
-  const canManage = canManageQuery.data?.canManage ?? false;
-  const clientCount = clientsQuery.data?.length ?? 0;
-
+  const cny = Number(cnyBalance.data || 0);
+  const usdt = Number(usdtBalance.data?.total || 0);
+  const orders = ordersQuery.data ?? [];
+  const orderCounts = orders.reduce<Record<string, number>>((map, order) => {
+    map[order.status] = (map[order.status] || 0) + 1;
+    return map;
+  }, {});
+  const displayName = user?.name || user?.username || "奢贝会员";
+  const avatar = String(user?.avatar || "");
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-28">
-      {/* 顶部红金渐变区域 */}
-      <div className="relative bg-gradient-to-br from-rose-500 via-red-400 to-rose-400 text-white overflow-hidden">
-        {/* 装饰圆 */}
-        <div className="absolute inset-0 opacity-10 pointer-events-none">
-          <div className="absolute -top-6 -right-6 w-32 h-32 rounded-full bg-amber-300" />
-          <div className="absolute bottom-4 left-8 w-20 h-20 rounded-full bg-amber-200" />
-        </div>
-
-        <div className="relative px-5 pt-12 pb-8">
-          {/* 返回按钮 */}
-          <button
-            onClick={() => setLocation('/beauty')}
-            className="flex items-center gap-1 text-white/80 text-sm mb-5 active:text-white"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            返回首页
-          </button>
-
-          {/* 用户信息 */}
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full border-2 border-amber-300/60 overflow-hidden bg-white/20 flex items-center justify-center flex-shrink-0">
-              {user?.avatar ? (
-                <img src={user.avatar} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-white text-2xl font-bold">
-                  {user?.username ? user.username.charAt(0).toUpperCase() : '?'}
+    <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+      <div className="mx-auto max-w-lg">
+        {/* 账户区 */}
+        <section className="px-4 pb-4 pt-[calc(env(safe-area-inset-top,44px)+14px)]">
+          <div className="flex items-center gap-3">
+            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-2" style={{ background: "#E9E3DB", borderColor: BEAUTY_UI.rose }}>
+              {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : (
+                <span className="grid h-full w-full place-items-center text-[20px] font-semibold" style={{ color: BEAUTY_UI.sub }}>
+                  {displayName.charAt(0).toUpperCase()}
                 </span>
               )}
             </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="text-lg font-bold truncate">{user?.name || user?.username || '用户'}</h2>
-              <p className="text-white/60 text-xs mt-0.5">ID: {user?.id}</p>
-            </div>
-          </div>
-
-          {/* 数据统计栏 */}
-          <div className="mt-6 bg-white/15 rounded-2xl p-4 grid grid-cols-3 gap-2 text-center backdrop-blur-sm">
-            <div>
-              <p className="text-xl font-bold text-amber-200">{myPoints}</p>
-              <p className="text-white/70 text-xs mt-0.5">奢贝积分</p>
-            </div>
-            {canManage && (
-              <div
-                className="cursor-pointer active:opacity-70"
-                onClick={() => setLocation('/beauty/clients')}
-              >
-                <p className="text-xl font-bold text-amber-200">{clientCount}</p>
-                <p className="text-white/70 text-xs mt-0.5">我的客户</p>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-[17px] font-semibold tracking-wide">{displayName}</span>
+                {isStoreOwner ? (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium" style={{ background: BEAUTY_UI.accentSoft, color: BEAUTY_UI.accent }}>
+                    <ShieldCheck size={10} /> 门店
+                  </span>
+                ) : null}
               </div>
-            )}
-            <div>
-              <p className="text-xl font-bold text-amber-200">0</p>
-              <p className="text-white/70 text-xs mt-0.5">养护次数</p>
+              <p className="mt-1 text-[11px]" style={{ color: canManagePoints ? BEAUTY_UI.rose : BEAUTY_UI.sub }}>
+                {canManagePoints ? `奢贝积分 ${pointsQuery.data?.balance ?? 0}` : "奢贝美容院 · 会员"}
+              </p>
             </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 功能入口区域 */}
-      <div className="px-4 mt-4 space-y-3">
-        {/* 我的订单 */}
-        <div className="bg-white rounded-2xl overflow-hidden shadow-sm">
-          <div className="px-5 py-4 flex items-center justify-between border-b border-gray-50">
-            <h3 className="font-bold text-gray-800 text-sm">我的订单</h3>
-            <button
-              onClick={() => setLocation('/beauty/appointments')}
-              className="text-xs text-gray-400 flex items-center gap-0.5"
-            >
-              全部 <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="grid grid-cols-4 py-4 px-2">
-            {[
-              { icon: <ClipboardList className="w-5 h-5" />, label: "待付款" },
-              { icon: <Calendar className="w-5 h-5" />, label: "待服务" },
-              { icon: <Star className="w-5 h-5" />, label: "已完成" },
-              { icon: <Gift className="w-5 h-5" />, label: "售后" },
-            ].map((item) => (
+            {isStoreOwner ? (
               <button
-                key={item.label}
-                className="flex flex-col items-center gap-1.5 text-gray-600 active:text-rose-500 transition-colors"
-                onClick={() => setLocation('/beauty/appointments')}
+                type="button"
+                aria-label="商户设置"
+                onClick={() => setLocation("/beauty/settings")}
+                className="flex h-9 w-9 items-center justify-center active:opacity-70"
+                style={{ color: BEAUTY_UI.sub }}
               >
-                <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-rose-400">
-                  {item.icon}
-                </div>
-                <span className="text-xs">{item.label}</span>
+                <Settings size={18} strokeWidth={1.3} />
+              </button>
+            ) : null}
+          </div>
+
+          {/* 钱包 */}
+          <button
+            type="button"
+            onClick={() => setLocation("/beauty/wallet?from=beauty")}
+            className="mt-5 block w-full overflow-hidden text-left active:opacity-95"
+            style={{ background: "linear-gradient(135deg, #3A0F1E 0%, #5E1129 55%, #7A1834 100%)", color: "#FFFFFF" }}
+          >
+            <div className="flex items-center justify-between px-4 pt-3.5 text-[12px] text-white/70">
+              <span className="tracking-wide">奢贝钱包</span>
+              <span className="flex items-center gap-0.5">充值 · 提现 · 明细 <ChevronRight size={13} /></span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 px-4 pb-4 pt-3">
+              <div>
+                <p className="text-[10px] text-white/55">人民币余额</p>
+                <p className="mt-1 truncate text-[19px] font-semibold tracking-tight">{beautyCny(cny)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-white/55">数字币余额（USDT）</p>
+                <p className="mt-1 truncate text-[19px] font-semibold tracking-tight">{usdt.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}</p>
+              </div>
+            </div>
+            <div className="h-[3px]" style={{ background: `linear-gradient(90deg, #5E1129, ${BEAUTY_UI.rose} 50%, #5E1129)` }} />
+          </button>
+        </section>
+
+        {/* 我的订单 */}
+        <section className="bg-white">
+          <button type="button" onClick={() => setLocation("/beauty/orders")} className="flex w-full items-center justify-between border-b px-4 py-3.5" style={{ borderColor: BEAUTY_UI.line }}>
+            <span className="flex items-center gap-2 text-[14px] font-semibold">
+              <ClipboardList size={16} strokeWidth={1.4} /> 我的订单
+            </span>
+            <span className="flex items-center text-[12px]" style={{ color: BEAUTY_UI.faint }}>全部订单 <ChevronRight size={14} /></span>
+          </button>
+          <div className="grid grid-cols-4">
+            {ORDER_SHORTCUTS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setLocation(`/beauty/orders?status=${item.key}`)}
+                className="relative flex flex-col items-center gap-1.5 py-4 active:opacity-70"
+              >
+                <span className="relative">
+                  <PackageGlyph status={item.key} />
+                  {orderCounts[item.key] ? (
+                    <span className="absolute -right-2 -top-1.5 min-w-[15px] px-1 text-center text-[10px] font-semibold leading-[15px] text-white" style={{ background: BEAUTY_UI.accent }}>
+                      {orderCounts[item.key]}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>{item.label}</span>
               </button>
             ))}
           </div>
-        </div>
+        </section>
 
+        {/* 服务与收藏 */}
+        <section className="mt-3 bg-white">
+          <MenuRow icon={<CalendarDays size={17} strokeWidth={1.4} />} label="我的预约" hint="查看护理预约与到店记录" onClick={() => setLocation("/beauty/appointments")} />
+          <MenuRow icon={<Heart size={17} strokeWidth={1.4} />} label="我的收藏" hint="收藏的商品与医美项目" onClick={() => setLocation("/beauty/favorites")} />
+          {isManager ? (
+            <MenuRow
+              icon={<Sparkles size={17} strokeWidth={1.4} />}
+              label="门店管理"
+              hint="商品上架、库存、订单发货与撤销"
+              onClick={() => setLocation("/beauty/admin")}
+              trailing={orderCounts.refund_requested ? (
+                <span className="px-1.5 py-0.5 text-[10px] font-medium" style={{ background: BEAUTY_UI.accentSoft, color: BEAUTY_UI.accent }}>
+                  {orderCounts.refund_requested} 个申请
+                </span>
+              ) : undefined}
+            />
+          ) : null}
+        </section>
 
+        {/* 门店与客户 */}
+        {canManagePoints ? (
+          <section className="mt-3 bg-white">
+            <MenuRow icon={<Users size={17} strokeWidth={1.4} />} label="我的客户" hint={`积分管理 · ${clientsQuery.data?.length ?? 0} 位客户`} onClick={() => setLocation("/beauty/clients")} />
+            {isStoreOwner ? (
+              <MenuRow icon={<Bot size={17} strokeWidth={1.4} />} label="数字分身管理" onClick={() => setLocation("/p/proj_liulifan")} />
+            ) : null}
+          </section>
+        ) : null}
+
+        <p className="mt-5 text-center text-[10px]" style={{ color: BEAUTY_UI.faint }}>奢贝美容院</p>
       </div>
-
-      {/* 管理员专属：商户设置 */}
-      {user?.username === 'liulifan' && (
-        <div className="px-4 mt-3">
-          <div className="bg-white rounded-2xl overflow-hidden shadow-sm">
-            <div className="px-5 py-4 border-b border-gray-50">
-              <h3 className="font-bold text-gray-800 text-sm">商家管理</h3>
-            </div>
-            <button
-              onClick={() => setLocation('/beauty/settings')}
-              className="w-full px-5 py-4 flex items-center gap-3 active:bg-gray-50 transition-colors"
-            >
-              <div className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-rose-400 flex-shrink-0">
-                <Settings className="w-4.5 h-4.5" />
-              </div>
-              <span className="flex-1 text-left text-sm text-gray-700">商户设置</span>
-              <ChevronRight className="w-4 h-4 text-gray-300" />
-            </button>
-            <button
-              onClick={() => setLocation('/p/proj_liulifan')}
-              className="w-full px-5 py-4 flex items-center gap-3 active:bg-gray-50 transition-colors border-t border-gray-50"
-            >
-              <div className="w-9 h-9 rounded-full bg-purple-50 flex items-center justify-center text-purple-400 flex-shrink-0">
-                <Bot className="w-4.5 h-4.5" />
-              </div>
-              <span className="flex-1 text-left text-sm text-gray-700">数字分身管理</span>
-              <ChevronRight className="w-4 h-4 text-gray-300" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      <BottomNav />
+      <BeautyBottomTab />
     </div>
+  );
+}
+
+function PackageGlyph({ status }: { status: string }) {
+  const color = status === "refund_requested" ? BEAUTY_UI.gold : BEAUTY_UI.ink;
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke={color} strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {status === "paid" ? (
+        <>
+          <path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z" />
+          <path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" />
+        </>
+      ) : status === "refund_requested" ? (
+        <>
+          <path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z" />
+          <path d="M14.6 10.4a2.6 2.6 0 1 0-.5 4.2M14.6 8.8v1.6h-1.6" />
+        </>
+      ) : status === "shipped" ? (
+        <>
+          <path d="M2.5 6.5h10.5v9.5H2.5zM13 9.5h4.2L20.5 13v3h-7.5" />
+          <circle cx="6.2" cy="17.6" r="1.7" />
+          <circle cx="16.8" cy="17.6" r="1.7" />
+        </>
+      ) : (
+        <>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="m8.4 12.2 2.4 2.4 4.8-4.8" />
+        </>
+      )}
+    </svg>
   );
 }

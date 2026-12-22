@@ -3,17 +3,16 @@
  * 路径: /beauty/booking
  */
 import { useAuth } from "@/_core/hooks/useAuth";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { VersionIcon } from "@/components/VersionIcon";
 import { trpc } from "@/lib/trpc";
 import {
-  ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, CheckCircle2, Sparkles, MapPin
+  ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, Sparkles, MapPin
 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useState } from "react";
 import { toast } from "sonner";
-import BeautyTabBar from "./BeautyTabBar";
-import BottomNav from "@/components/BottomNav";
+import { BEAUTY_UI, BeautyPrimaryButton } from "./beauty-shop-ui";
+import BeautyBottomTab from "./BeautyBottomTab";
 
 const BUSINESS_HOURS = { start: 11, end: 20 };
 const MAX_BOOKING_DAYS = 10;
@@ -99,70 +98,93 @@ export default function BeautyBooking() {
     });
   };
 
+  const stepTitle = (number: number, title: string, completed = false, onEdit?: () => void) => (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 className="flex items-center gap-2 text-[13px] font-semibold" style={{ color: BEAUTY_UI.ink }}>
+        <span
+          className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-none text-[11px] font-medium"
+          style={{ background: BEAUTY_UI.rose, color: BEAUTY_UI.surface }}
+        >
+          {number}
+        </span>
+        {title}
+      </h2>
+      {completed && onEdit ? (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="min-h-8 shrink-0 rounded-none px-1 text-[11px] active:opacity-60"
+          style={{ color: BEAUTY_UI.sub }}
+        >
+          修改
+        </button>
+      ) : null}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-28">
-      {/* 顶部 */}
-      <div className="sticky top-0 z-10">
-        <div className="bg-white border-b border-gray-100">
-          <div className="flex items-center justify-between px-4 py-3">
-            <div className="flex items-center gap-3">
-              <Link href="/beauty">
-                <button className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100">
-                  <ChevronLeft className="w-5 h-5 text-gray-600" />
-                </button>
-              </Link>
-              <h1 className="font-semibold text-gray-800">预约服务</h1>
-            </div>
-            {user?.username && (
-              <span className="text-xs text-gray-300 pr-1 select-none">{user.username}</span>
-            )}
+    <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+      <header
+        className="sticky top-0 z-30 border-b"
+        style={{ background: "rgba(247,245,242,0.94)", borderColor: BEAUTY_UI.line, backdropFilter: "blur(14px)" }}
+      >
+        <div className="mx-auto flex h-12 max-w-lg items-center gap-2 px-3">
+          <Link href="/beauty" aria-label="返回奢贝首页" className="flex shrink-0 items-center">
+            <VersionIcon versionKey="shebei" name="奢贝版" size={26} />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-[15px] font-semibold leading-tight" style={{ color: BEAUTY_UI.ink }}>在线预约</h1>
+            <div className="truncate text-[9px] leading-tight tracking-[0.2em]" style={{ color: BEAUTY_UI.faint }}>SHEBEI BOOKING</div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {user?.username ? (
+              <span className="max-w-20 truncate text-[10px] select-none" style={{ color: BEAUTY_UI.faint }}>{user.username}</span>
+            ) : null}
+            <Link href="/beauty/appointments" className="py-3 text-[11px] active:opacity-60" style={{ color: BEAUTY_UI.sub }}>
+              我的预约
+            </Link>
           </div>
         </div>
-        <BeautyTabBar />
-      </div>
+      </header>
 
-      <main className="px-4 py-4 space-y-4 max-w-lg mx-auto">
+      <main className="mx-auto max-w-lg space-y-3 px-3 py-3">
         {/* 步骤1: 选择服务 */}
-        <Card className={`border-border/50 ${step > 1 ? "opacity-70" : ""}`}>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold text-gray-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-rose-500 text-white text-xs flex items-center justify-center">1</span>
-                选择服务项目
-              </h2>
-              {step > 1 && (
-                <button onClick={() => setStep(1)} className="text-xs text-rose-500">修改</button>
-              )}
-            </div>
+        <section
+          className={`rounded-none border ${step > 1 ? "opacity-60" : ""}`}
+          style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}
+        >
+          <div className="p-4">
+            {stepTitle(1, "选择服务项目", step > 1, () => setStep(1))}
             {step === 1 && (
               <div className="space-y-2">
                 {servicesQuery.isLoading ? (
-                  <p className="text-sm text-gray-400 text-center py-4">加载中...</p>
+                  <p className="py-4 text-center text-[12px]" style={{ color: BEAUTY_UI.faint }}>加载中...</p>
                 ) : services.length === 0 ? (
-                  <p className="text-sm text-gray-400 text-center py-4">暂无服务项目</p>
+                  <p className="py-4 text-center text-[12px]" style={{ color: BEAUTY_UI.faint }}>暂无服务项目</p>
                 ) : (
                   services.map((s) => (
                     <button
+                      type="button"
                       key={s.id}
                       onClick={() => { setSelectedService(s.id); setStep(2); }}
-                      className={`w-full text-left p-3 rounded-xl border transition-all ${
-                        selectedService === s.id
-                          ? "border-rose-400 bg-rose-50"
-                          : "border-gray-200 bg-white hover:border-rose-200"
-                      }`}
+                      className="w-full rounded-none border p-3 text-left transition-colors active:opacity-80"
+                      style={{
+                        borderColor: selectedService === s.id ? BEAUTY_UI.ink : BEAUTY_UI.line,
+                        background: selectedService === s.id ? BEAUTY_UI.accentSoft : BEAUTY_UI.surface,
+                      }}
                     >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium text-gray-800 text-sm">{s.name}</p>
-                          <p className="text-xs text-gray-500 mt-0.5">{s.description}</p>
-                          <div className="flex items-center gap-3 mt-1">
-                            <span className="text-rose-500 font-bold text-sm">¥{s.price}</span>
-                            <span className="text-xs text-gray-400 flex items-center gap-0.5">
-                              <Clock className="w-3 h-3" />{s.duration}分钟
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-medium" style={{ color: BEAUTY_UI.ink }}>{s.name}</p>
+                          <p className="mt-1 text-[12px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>{s.description}</p>
+                          <div className="mt-2 flex items-center gap-3">
+                            <span className="text-[15px] font-semibold" style={{ color: BEAUTY_UI.accent }}>¥{s.price}</span>
+                            <span className="flex items-center gap-1 text-[11px]" style={{ color: BEAUTY_UI.faint }}>
+                              <Clock className="h-3 w-3" strokeWidth={1.4} />{s.duration}分钟
                             </span>
                           </div>
                         </div>
-                        <ChevronRight className="w-4 h-4 text-gray-300" />
+                        <ChevronRight className="h-4 w-4 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.faint }} />
                       </div>
                     </button>
                   ))
@@ -170,54 +192,57 @@ export default function BeautyBooking() {
               </div>
             )}
             {step > 1 && selectedServiceInfo && (
-              <div className="flex items-center gap-3 p-3 bg-rose-50 rounded-xl">
-                <Sparkles className="w-5 h-5 text-rose-400" />
-                <div>
-                  <p className="font-medium text-sm text-gray-800">{selectedServiceInfo.name}</p>
-                  <p className="text-xs text-rose-500">¥{selectedServiceInfo.price} · {selectedServiceInfo.duration}分钟</p>
+              <div className="flex items-center gap-3 border-t pt-3" style={{ borderColor: BEAUTY_UI.line }}>
+                <Sparkles className="h-4 w-4 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.sub }} />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium" style={{ color: BEAUTY_UI.ink }}>{selectedServiceInfo.name}</p>
+                  <p className="mt-1 text-[11px]" style={{ color: BEAUTY_UI.sub }}>
+                    <span style={{ color: BEAUTY_UI.accent }}>¥{selectedServiceInfo.price}</span> · {selectedServiceInfo.duration}分钟
+                  </p>
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
 
         {/* 步骤2: 选择日期 */}
         {step >= 2 && (
-          <Card className={`border-border/50 ${step > 2 ? "opacity-70" : ""}`}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-semibold text-gray-800 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-rose-500 text-white text-xs flex items-center justify-center">2</span>
-                  选择日期
-                </h2>
-                {step > 2 && (
-                  <button onClick={() => setStep(2)} className="text-xs text-rose-500">修改</button>
-                )}
-              </div>
+          <section
+            className={`rounded-none border ${step > 2 ? "opacity-60" : ""}`}
+            style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}
+          >
+            <div className="p-4">
+              {stepTitle(2, "选择日期", step > 2, () => setStep(2))}
               {step === 2 && (
                 <>
                   {/* 月份切换 */}
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="mb-3 flex items-center justify-between">
                     <button
+                      type="button"
                       onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1))}
-                      className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100"
+                      aria-label="上个月"
+                      className="flex h-7 w-7 items-center justify-center rounded-none border active:opacity-60"
+                      style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
                     >
-                      <ChevronLeft className="w-4 h-4" />
+                      <ChevronLeft className="h-4 w-4" strokeWidth={1.4} />
                     </button>
-                    <span className="text-sm font-medium text-gray-700">
+                    <span className="text-[13px] font-medium" style={{ color: BEAUTY_UI.ink }}>
                       {currentMonth.getFullYear()}年{currentMonth.getMonth() + 1}月
                     </span>
                     <button
+                      type="button"
                       onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1))}
-                      className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100"
+                      aria-label="下个月"
+                      className="flex h-7 w-7 items-center justify-center rounded-none border active:opacity-60"
+                      style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
                     >
-                      <ChevronRight className="w-4 h-4" />
+                      <ChevronRight className="h-4 w-4" strokeWidth={1.4} />
                     </button>
                   </div>
                   {/* 星期头 */}
-                  <div className="grid grid-cols-7 mb-1">
+                  <div className="mb-1 grid grid-cols-7">
                     {WEEKDAYS.map((d) => (
-                      <div key={d} className="text-center text-xs text-gray-400 py-1">{d}</div>
+                      <div key={d} className="py-1 text-center text-[11px]" style={{ color: BEAUTY_UI.faint }}>{d}</div>
                     ))}
                   </div>
                   {/* 日历格子 */}
@@ -229,69 +254,65 @@ export default function BeautyBooking() {
                       const isToday = date.toDateString() === today.toDateString();
                       return (
                         <button
+                          type="button"
                           key={i}
                           onClick={() => { if (selectable) { setSelectedDate(date); setStep(3); } }}
                           disabled={!selectable}
-                          className={`aspect-square rounded-lg text-sm font-medium transition-all ${
-                            isSelected
-                              ? "bg-rose-500 text-white"
-                              : isToday
-                              ? "border border-rose-300 text-rose-500"
-                              : selectable
-                              ? "hover:bg-rose-50 text-gray-700"
-                              : "text-gray-300 cursor-not-allowed"
-                          }`}
+                          className={`aspect-square rounded-none border text-[13px] font-medium transition-colors ${selectable ? "active:opacity-80" : "cursor-not-allowed"}`}
+                          style={{
+                            borderColor: isSelected || isToday ? BEAUTY_UI.ink : BEAUTY_UI.line,
+                            background: isSelected ? BEAUTY_UI.ink : BEAUTY_UI.surface,
+                            color: isSelected ? BEAUTY_UI.surface : selectable ? BEAUTY_UI.ink : BEAUTY_UI.faint,
+                          }}
                         >
                           {date.getDate()}
                         </button>
                       );
                     })}
                   </div>
+                  <p className="mt-3 text-[10px]" style={{ color: BEAUTY_UI.faint }}>
+                    营业时间 {BUSINESS_HOURS.start}:00–{BUSINESS_HOURS.end}:00 · 可预约 {MAX_BOOKING_DAYS + 1} 天
+                  </p>
                 </>
               )}
               {step > 2 && selectedDate && (
-                <div className="flex items-center gap-2 p-3 bg-rose-50 rounded-xl">
-                  <CalendarIcon className="w-4 h-4 text-rose-400" />
-                  <span className="text-sm text-gray-700">{formatSelectedDate(selectedDate)}</span>
+                <div className="flex items-center gap-2 border-t pt-3" style={{ borderColor: BEAUTY_UI.line }}>
+                  <CalendarIcon className="h-4 w-4 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.sub }} />
+                  <span className="text-[12px]" style={{ color: BEAUTY_UI.sub }}>{formatSelectedDate(selectedDate)}</span>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         )}
 
         {/* 步骤3: 选择时段 */}
         {step >= 3 && (
-          <Card className={`border-border/50 ${step > 3 ? "opacity-70" : ""}`}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="font-semibold text-gray-800 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-rose-500 text-white text-xs flex items-center justify-center">3</span>
-                  选择时段
-                </h2>
-                {step > 3 && (
-                  <button onClick={() => setStep(3)} className="text-xs text-rose-500">修改</button>
-                )}
-              </div>
+          <section
+            className={`rounded-none border ${step > 3 ? "opacity-60" : ""}`}
+            style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}
+          >
+            <div className="p-4">
+              {stepTitle(3, "选择时段", step > 3, () => setStep(3))}
               {step === 3 && (
                 <>
                   {slotsLoading ? (
-                    <p className="text-sm text-gray-400 text-center py-4">加载时段...</p>
+                    <p className="py-4 text-center text-[12px]" style={{ color: BEAUTY_UI.faint }}>加载时段...</p>
                   ) : (
                     <div className="grid grid-cols-3 gap-2">
                       {(availableSlots ?? []).map(({ slot, available }) => {
                         const isSelected = selectedSlot === slot;
                         return (
                           <button
+                            type="button"
                             key={slot}
                             onClick={() => available && setSelectedSlot(slot)}
                             disabled={!available}
-                            className={`py-2.5 rounded-lg text-xs font-medium border transition-all ${
-                              isSelected
-                                ? "bg-rose-500 text-white border-rose-500"
-                                : available
-                                ? "bg-white border-gray-200 text-gray-700 hover:border-rose-300"
-                                : "bg-gray-50 text-gray-300 border-transparent cursor-not-allowed"
-                            }`}
+                            className={`rounded-none border py-3 text-[12px] font-medium transition-colors ${available ? "active:opacity-80" : "cursor-not-allowed"}`}
+                            style={{
+                              borderColor: isSelected ? BEAUTY_UI.ink : BEAUTY_UI.line,
+                              background: isSelected ? BEAUTY_UI.ink : BEAUTY_UI.surface,
+                              color: isSelected ? BEAUTY_UI.surface : available ? BEAUTY_UI.ink : BEAUTY_UI.faint,
+                            }}
                           >
                             {available ? slot.split("-")[0] : "客满"}
                           </button>
@@ -300,81 +321,80 @@ export default function BeautyBooking() {
                     </div>
                   )}
                   {selectedSlot && (
-                    <Button className="w-full mt-3 bg-rose-500 hover:bg-rose-600 text-white" onClick={() => setStep(4)}>
-                      下一步：确认预约
-                    </Button>
+                    <div className="mt-3">
+                      <BeautyPrimaryButton onClick={() => setStep(4)}>下一步：确认预约</BeautyPrimaryButton>
+                    </div>
                   )}
                 </>
               )}
               {step > 3 && selectedSlot && (
-                <div className="flex items-center gap-2 p-3 bg-rose-50 rounded-xl">
-                  <Clock className="w-4 h-4 text-rose-400" />
-                  <span className="text-sm text-gray-700">{selectedSlot}</span>
+                <div className="flex items-center gap-2 border-t pt-3" style={{ borderColor: BEAUTY_UI.line }}>
+                  <Clock className="h-4 w-4 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.sub }} />
+                  <span className="text-[12px]" style={{ color: BEAUTY_UI.sub }}>{selectedSlot}</span>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         )}
 
         {/* 步骤4: 确认预约 */}
         {step === 4 && selectedServiceInfo && selectedDate && selectedSlot && (
-          <Card className="border-border/50">
-            <CardContent className="p-4 space-y-4">
-              <h2 className="font-semibold text-gray-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-rose-500 text-white text-xs flex items-center justify-center">4</span>
-                确认预约信息
-              </h2>
+          <section className="rounded-none border" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
+            <div className="space-y-4 p-4">
+              {stepTitle(4, "确认预约信息")}
               <div className="space-y-2.5">
-                <div className="flex justify-between py-2 border-b border-gray-100">
-                  <span className="text-sm text-gray-500">服务项目</span>
-                  <span className="text-sm font-medium text-gray-800">{selectedServiceInfo.name}</span>
+                <div className="flex justify-between gap-4 border-b py-2" style={{ borderColor: BEAUTY_UI.line }}>
+                  <span className="shrink-0 text-[12px]" style={{ color: BEAUTY_UI.sub }}>服务项目</span>
+                  <span className="max-w-[70%] text-right text-[12px] font-medium" style={{ color: BEAUTY_UI.ink }}>{selectedServiceInfo.name}</span>
                 </div>
-                <div className="flex justify-between py-2 border-b border-gray-100">
-                  <span className="text-sm text-gray-500">预约日期</span>
-                  <span className="text-sm font-medium text-gray-800">{formatSelectedDate(selectedDate)}</span>
+                <div className="flex justify-between gap-4 border-b py-2" style={{ borderColor: BEAUTY_UI.line }}>
+                  <span className="shrink-0 text-[12px]" style={{ color: BEAUTY_UI.sub }}>预约日期</span>
+                  <span className="max-w-[70%] text-right text-[12px] font-medium" style={{ color: BEAUTY_UI.ink }}>{formatSelectedDate(selectedDate)}</span>
                 </div>
-                <div className="flex justify-between py-2 border-b border-gray-100">
-                  <span className="text-sm text-gray-500">到店时间</span>
-                  <span className="text-sm font-medium text-gray-800">{selectedSlot}</span>
+                <div className="flex justify-between gap-4 border-b py-2" style={{ borderColor: BEAUTY_UI.line }}>
+                  <span className="shrink-0 text-[12px]" style={{ color: BEAUTY_UI.sub }}>到店时间</span>
+                  <span className="text-right text-[12px] font-medium" style={{ color: BEAUTY_UI.ink }}>{selectedSlot}</span>
                 </div>
-                <div className="flex justify-between py-2 border-b border-gray-100">
-                  <span className="text-sm text-gray-500">服务时长</span>
-                  <span className="text-sm font-medium text-gray-800">{selectedServiceInfo.duration}分钟</span>
+                <div className="flex justify-between gap-4 border-b py-2" style={{ borderColor: BEAUTY_UI.line }}>
+                  <span className="shrink-0 text-[12px]" style={{ color: BEAUTY_UI.sub }}>服务时长</span>
+                  <span className="text-right text-[12px] font-medium" style={{ color: BEAUTY_UI.ink }}>{selectedServiceInfo.duration}分钟</span>
                 </div>
               </div>
               <div>
-                <label className="text-sm text-gray-500 mb-1.5 block">备注（选填）</label>
+                <label htmlFor="booking-notes" className="mb-2 block text-[12px]" style={{ color: BEAUTY_UI.sub }}>备注（选填）</label>
                 <textarea
+                  id="booking-notes"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="如有特殊需求请在此说明..."
-                  className="w-full p-3 rounded-xl border border-gray-200 bg-white text-sm resize-none h-20 focus:outline-none focus:ring-2 focus:ring-rose-300"
+                  className="h-20 w-full resize-none rounded-none border bg-white p-3 text-[13px] focus:border focus:outline-none"
+                  style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface, color: BEAUTY_UI.ink }}
                 />
               </div>
-              <div className="p-3 bg-gray-50 rounded-xl">
+              <div className="border-t pt-3" style={{ borderColor: BEAUTY_UI.line }}>
                 <div className="flex items-start gap-2">
-                  <MapPin className="w-4 h-4 text-rose-400 mt-0.5" />
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.sub }} />
                   <div>
-                    <p className="text-sm font-medium text-gray-700">奢贝美容院</p>
-                    <p className="text-xs text-gray-500">曹安公路1877号曹安国际商城936室</p>
+                    <p className="text-[13px] font-medium" style={{ color: BEAUTY_UI.ink }}>奢贝美容院</p>
+                    <p className="mt-1 text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>曹安公路1877号曹安国际商城936室</p>
                   </div>
                 </div>
               </div>
-              <div className="flex gap-3">
-                <Button variant="outline" className="flex-1" onClick={() => setStep(3)}>返回修改</Button>
-                <Button
-                  className="flex-1 bg-rose-500 hover:bg-rose-600 text-white"
-                  onClick={handleSubmit}
-                  disabled={createAppointment.isPending}
-                >
-                  {createAppointment.isPending ? "提交中..." : "确认预约"}
-                </Button>
+              <div className="flex gap-3 border-t pt-4" style={{ borderColor: BEAUTY_UI.line }}>
+                <div className="min-w-0 flex-1">
+                  <BeautyPrimaryButton variant="ghost" onClick={() => setStep(3)}>返回修改</BeautyPrimaryButton>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <BeautyPrimaryButton variant="solid" onClick={handleSubmit} disabled={createAppointment.isPending}>
+                    {createAppointment.isPending ? "提交中..." : "确认预约"}
+                  </BeautyPrimaryButton>
+                </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         )}
       </main>
-      <BottomNav />
+      <BeautyBottomTab />
     </div>
   );
 }

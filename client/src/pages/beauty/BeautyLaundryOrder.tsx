@@ -2,10 +2,11 @@
  * 奢贝美容院 - 尤亮洗衣下单页
  * 路径: /beauty/laundry/order
  */
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useLocation, useSearch } from "wouter";
-import { ChevronLeft, MapPin, Clock, MessageSquare, ChevronRight, Shield, Truck } from "lucide-react";
+import { MapPin, Clock, MessageSquare, Shield, Truck, Package } from "lucide-react";
 import { chinaProvinceNames } from "@shared/china-regions";
+import { BEAUTY_UI, BeautyPrimaryButton, BeautyShopTopBar, beautyCny } from "./beauty-shop-ui";
 
 const PACKAGES: Record<string, { label: string; price: number }> = {
   "1": { label: "衣鞋任洗1件", price: 29 },
@@ -109,244 +110,256 @@ export default function BeautyLaundryOrder() {
   };
 
   const inputClass = (field: string) =>
-    `w-full px-3 py-2.5 rounded-lg border text-sm outline-none transition-colors ${
-      errors[field] ? "border-red-400 bg-red-50" : "border-gray-200 bg-white focus:border-red-400"
-    }`;
+    "h-10 w-full border px-3 text-[13px] outline-none transition-colors focus:border-[var(--beauty-ink)]";
+  const inputStyle = (field: string) => ({
+    background: BEAUTY_UI.surface,
+    color: BEAUTY_UI.ink,
+    borderColor: errors[field] ? BEAUTY_UI.accent : BEAUTY_UI.line,
+  });
+  const errorText = (field: string) => errors[field] ? (
+    <p className="mt-1 text-[11px]" style={{ color: BEAUTY_UI.accent }}>{errors[field]}</p>
+  ) : null;
+  const sectionClass = "mt-3 bg-white px-4 py-4";
+  const sectionStyle = { border: `1px solid ${BEAUTY_UI.line}` };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-28" style={{ fontFamily: "'PingFang SC', 'Helvetica Neue', sans-serif" }}>
-      {/* 顶部导航 */}
-      <div className="sticky top-0 z-50 bg-white border-b border-gray-100 flex items-center px-4 py-3">
-        <button onClick={() => navigate(`/beauty/laundry`)} className="mr-3 p-1">
-          <ChevronLeft size={22} className="text-gray-700" />
-        </button>
-        <span className="text-base font-medium text-gray-800 flex-1">填写订单信息</span>
-        <div className="flex items-center gap-1 text-xs text-green-600 bg-green-50 px-2 py-1 rounded-full">
-          <Shield size={12} />
-          <span>安全支付</span>
-        </div>
-      </div>
-
-      {/* 订单摘要 */}
-      <div className="mx-4 mt-4 bg-white rounded-xl p-4 shadow-sm">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-gray-800">尤亮洗衣服务</span>
-          <span className="text-lg font-bold text-red-500">¥{pkg.price}</span>
-        </div>
-        <div className="flex items-center gap-2 text-xs text-gray-500">
-          <span className="bg-gray-100 px-2 py-0.5 rounded">{pkg.label}</span>
-          <span className="bg-gray-100 px-2 py-0.5 rounded">{cardLabel}</span>
-        </div>
-        <div className="flex items-center gap-1 mt-2 text-xs text-gray-400">
-          <Truck size={11} />
-          <span>免费上门取送 · 洗坏赔 · 超时赔</span>
-        </div>
-      </div>
-
-      {/* 联系信息 */}
-      <div className="mx-4 mt-3 bg-white rounded-xl p-4 shadow-sm">
-        <div className="flex items-center gap-2 mb-3">
-          <div className="w-1 h-4 bg-red-500 rounded-full" />
-          <span className="text-sm font-medium text-gray-800">联系信息</span>
-        </div>
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs text-gray-500 mb-1 block">姓名 *</label>
-            <input
-              className={inputClass("name")}
-              placeholder="请填写真实姓名"
-              value={name}
-              onChange={e => setName(e.target.value)}
-            />
-            {errors.name && <p className="text-xs text-red-500 mt-1">{errors.name}</p>}
+    <div
+      className="min-h-screen pb-28"
+      style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink, fontFamily: "'PingFang SC', 'Helvetica Neue', sans-serif", ...({ "--beauty-ink": BEAUTY_UI.ink } as CSSProperties) }}
+    >
+      <BeautyShopTopBar
+        title="提交洗衣订单"
+        subtitle="LAUNDRY ORDER"
+        onBack={() => navigate("/beauty/laundry")}
+        right={
+          <div className="flex items-center gap-1 px-2 py-1 text-[10px]" style={{ color: BEAUTY_UI.sub }}>
+            <Shield className="h-3 w-3" strokeWidth={1.4} />
+            <span>安全支付</span>
           </div>
-          <div>
-            <label className="text-xs text-gray-500 mb-1 block">手机号 *</label>
-            <input
-              className={inputClass("phone")}
-              placeholder="请填写手机号"
-              type="tel"
-              value={phone}
-              onChange={e => setPhone(e.target.value)}
-            />
-            {errors.phone && <p className="text-xs text-red-500 mt-1">{errors.phone}</p>}
-          </div>
-        </div>
-      </div>
+        }
+      />
 
-      {/* 取件地址 */}
-      <div className="mx-4 mt-3 bg-white rounded-xl p-4 shadow-sm">
-        <div className="flex items-center gap-2 mb-3">
-          <MapPin size={14} className="text-red-500" />
-          <span className="text-sm font-medium text-gray-800">上门取件地址 *</span>
-        </div>
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
+      <main className="mx-auto max-w-lg px-3 pb-3">
+        <section className="mt-3 bg-white p-4" style={sectionStyle}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[15px] font-semibold">尤亮洗衣服务</h2>
+            <span className="shrink-0 text-[15px] font-bold" style={{ color: BEAUTY_UI.accent }}>{beautyCny(pkg.price)}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
+            <span className="px-2 py-1" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.sub, border: `1px solid ${BEAUTY_UI.line}` }}>{pkg.label}</span>
+            <span className="px-2 py-1" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.sub, border: `1px solid ${BEAUTY_UI.line}` }}>{cardLabel}</span>
+          </div>
+          <div className="mt-3 flex items-center gap-1.5 text-[11px]" style={{ color: BEAUTY_UI.faint }}>
+            <Truck className="h-3.5 w-3.5" strokeWidth={1.4} />
+            <span>免费上门取送 · 洗坏赔 · 超时赔</span>
+          </div>
+        </section>
+
+        <section className={sectionClass} style={sectionStyle}>
+          <h2 className="mb-3 flex items-center gap-2 text-[14px] font-semibold">
+            <span className="h-3.5 w-0.5" style={{ background: BEAUTY_UI.rose }} />
+            联系信息
+          </h2>
+          <div className="space-y-3">
             <div>
-              <label className="text-xs text-gray-500 mb-1 block">省份 *</label>
-              <select
-                className={`${inputClass("province")} appearance-none`}
-                value={province}
-                onChange={e => setProvince(e.target.value)}
-              >
-                <option value="">请选择</option>
-                {PROVINCES.map(p => <option key={p} value={p}>{p}</option>)}
-              </select>
-              {errors.province && <p className="text-xs text-red-500 mt-1">{errors.province}</p>}
-            </div>
-            <div>
-              <label className="text-xs text-gray-500 mb-1 block">城市 *</label>
+              <label className="mb-1 block text-[12px]" style={{ color: BEAUTY_UI.sub }}>姓名 *</label>
               <input
-                className={inputClass("city")}
-                placeholder="城市/区县"
-                value={city}
-                onChange={e => setCity(e.target.value)}
+                className={inputClass("name")}
+                style={inputStyle("name")}
+                placeholder="请填写真实姓名"
+                value={name}
+                onChange={e => setName(e.target.value)}
               />
-              {errors.city && <p className="text-xs text-red-500 mt-1">{errors.city}</p>}
+              {errorText("name")}
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px]" style={{ color: BEAUTY_UI.sub }}>手机号 *</label>
+              <input
+                className={inputClass("phone")}
+                style={inputStyle("phone")}
+                placeholder="请填写手机号"
+                type="tel"
+                value={phone}
+                onChange={e => setPhone(e.target.value)}
+              />
+              {errorText("phone")}
             </div>
           </div>
-          <div>
-            <label className="text-xs text-gray-500 mb-1 block">详细地址 *</label>
-            <input
-              className={inputClass("address")}
-              placeholder="街道、楼栋、门牌号"
-              value={address}
-              onChange={e => setAddress(e.target.value)}
-            />
-            {errors.address && <p className="text-xs text-red-500 mt-1">{errors.address}</p>}
-          </div>
-        </div>
-      </div>
+        </section>
 
-      {/* 送回地址 */}
-      <div className="mx-4 mt-3 bg-white rounded-xl p-4 shadow-sm">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Truck size={14} className="text-red-500" />
-            <span className="text-sm font-medium text-gray-800">洗完送回地址</span>
-          </div>
-          <button
-            onClick={() => setSameReturn(!sameReturn)}
-            className={`flex items-center gap-1.5 text-xs px-3 py-1 rounded-full border transition-colors ${
-              sameReturn ? "border-red-400 text-red-500 bg-red-50" : "border-gray-200 text-gray-500"
-            }`}
-          >
-            <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${sameReturn ? "border-red-500" : "border-gray-300"}`}>
-              {sameReturn && <div className="w-1.5 h-1.5 bg-red-500 rounded-full" />}
-            </div>
-            同取件地址
-          </button>
-        </div>
-        {!sameReturn && (
-          <div>
-            <input
-              className={inputClass("returnAddress")}
-              placeholder="省市区 + 详细地址（支持异地送回）"
-              value={returnAddress}
-              onChange={e => setReturnAddress(e.target.value)}
-            />
-            {errors.returnAddress && <p className="text-xs text-red-500 mt-1">{errors.returnAddress}</p>}
-          </div>
-        )}
-        {sameReturn && (
-          <p className="text-xs text-gray-400">洗净后送回取件地址</p>
-        )}
-      </div>
-
-      {/* 预约取件时间 */}
-      <div className="mx-4 mt-3 bg-white rounded-xl p-4 shadow-sm">
-        <div className="flex items-center gap-2 mb-3">
-          <Clock size={14} className="text-red-500" />
-          <span className="text-sm font-medium text-gray-800">预约取件时间 *</span>
-        </div>
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs text-gray-500 mb-1 block">取件日期</label>
-            <select
-              className={`${inputClass("pickupDate")} appearance-none`}
-              value={pickupDate}
-              onChange={e => setPickupDate(e.target.value)}
-            >
-              <option value="">请选择日期</option>
-              {getDateOptions().map(d => (
-                <option key={d.value} value={d.value}>{d.label}</option>
-              ))}
-            </select>
-            {errors.pickupDate && <p className="text-xs text-red-500 mt-1">{errors.pickupDate}</p>}
-          </div>
-          <div>
-            <label className="text-xs text-gray-500 mb-2 block">取件时间段</label>
-            <div className="grid grid-cols-3 gap-2">
-              {TIME_SLOTS.map(slot => (
-                <button
-                  key={slot}
-                  onClick={() => setPickupTime(slot)}
-                  className={`py-2 rounded-lg text-xs border transition-all ${
-                    pickupTime === slot
-                      ? "border-red-500 bg-red-50 text-red-600 font-medium"
-                      : "border-gray-200 text-gray-600"
-                  }`}
+        <section className={sectionClass} style={sectionStyle}>
+          <h2 className="mb-3 flex items-center gap-2 text-[14px] font-semibold">
+            <MapPin className="h-4 w-4" strokeWidth={1.4} style={{ color: BEAUTY_UI.sub }} />
+            上门取件地址 *
+          </h2>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block text-[12px]" style={{ color: BEAUTY_UI.sub }}>省份 *</label>
+                <select
+                  className={inputClass("province")}
+                  style={inputStyle("province")}
+                  value={province}
+                  onChange={e => setProvince(e.target.value)}
                 >
-                  {slot}
-                </button>
-              ))}
+                  <option value="">请选择</option>
+                  {PROVINCES.map(p => <option key={p} value={p}>{p}</option>)}
+                </select>
+                {errorText("province")}
+              </div>
+              <div>
+                <label className="mb-1 block text-[12px]" style={{ color: BEAUTY_UI.sub }}>城市 *</label>
+                <input
+                  className={inputClass("city")}
+                  style={inputStyle("city")}
+                  placeholder="城市/区县"
+                  value={city}
+                  onChange={e => setCity(e.target.value)}
+                />
+                {errorText("city")}
+              </div>
             </div>
-            {errors.pickupTime && <p className="text-xs text-red-500 mt-1">{errors.pickupTime}</p>}
-          </div>
-        </div>
-      </div>
-
-      {/* 备注 */}
-      <div className="mx-4 mt-3 bg-white rounded-xl p-4 shadow-sm">
-        <div className="flex items-center gap-2 mb-3">
-          <MessageSquare size={14} className="text-gray-400" />
-          <span className="text-sm font-medium text-gray-800">备注（选填）</span>
-        </div>
-        <textarea
-          className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm outline-none focus:border-red-400 resize-none bg-white"
-          placeholder="如有特殊要求请在此说明，例如：衣物材质、特殊污渍位置等"
-          rows={3}
-          value={notes}
-          onChange={e => setNotes(e.target.value)}
-        />
-      </div>
-
-      {/* 服务承诺 */}
-      <div className="mx-4 mt-3 bg-gradient-to-r from-red-50 to-pink-50 rounded-xl p-4">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          {[
-            { icon: "🛡️", text: "洗坏赔" },
-            { icon: "⏰", text: "超时赔" },
-            { icon: "📦", text: "丢失赔" },
-          ].map((item, i) => (
-            <div key={i} className="flex flex-col items-center gap-1">
-              <span className="text-lg">{item.icon}</span>
-              <span className="text-xs text-red-500 font-medium">{item.text}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 底部结算栏 */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 z-50">
-        <div className="flex items-center gap-3">
-          <div className="flex-1">
-            <div className="text-xs text-gray-500 mb-0.5">实付金额</div>
-            <div className="flex items-baseline gap-1">
-              <span className="text-xs text-red-500">¥</span>
-              <span className="text-2xl font-bold text-red-500">{pkg.price}</span>
+            <div>
+              <label className="mb-1 block text-[12px]" style={{ color: BEAUTY_UI.sub }}>详细地址 *</label>
+              <input
+                className={inputClass("address")}
+                style={inputStyle("address")}
+                placeholder="街道、楼栋、门牌号"
+                value={address}
+                onChange={e => setAddress(e.target.value)}
+              />
+              {errorText("address")}
             </div>
           </div>
-          <button
-            onClick={handleSubmit}
-            disabled={submitting}
-            className="bg-gradient-to-r from-red-500 to-pink-500 text-white px-8 py-3.5 rounded-full text-base font-medium shadow-lg active:scale-95 transition-transform disabled:opacity-60 flex items-center gap-2"
-          >
-            {submitting ? "跳转中..." : "确认支付"}
-            {!submitting && <ChevronRight size={16} />}
-          </button>
+        </section>
+
+        <section className={sectionClass} style={sectionStyle}>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-[14px] font-semibold">
+              <Truck className="h-4 w-4" strokeWidth={1.4} style={{ color: BEAUTY_UI.sub }} />
+              洗完送回地址
+            </h2>
+            <button
+              type="button"
+              aria-pressed={sameReturn}
+              onClick={() => setSameReturn(!sameReturn)}
+              className="flex h-8 shrink-0 items-center gap-1.5 border px-2 text-[11px]"
+              style={{ background: sameReturn ? BEAUTY_UI.accentSoft : BEAUTY_UI.surface, color: sameReturn ? BEAUTY_UI.accent : BEAUTY_UI.sub, borderColor: sameReturn ? BEAUTY_UI.ink : BEAUTY_UI.line }}
+            >
+              <span className="grid h-3.5 w-3.5 place-items-center" style={{ border: `1px solid ${sameReturn ? BEAUTY_UI.accent : BEAUTY_UI.faint}` }}>
+                {sameReturn && <span className="h-1.5 w-1.5" style={{ background: BEAUTY_UI.accent }} />}
+              </span>
+              同取件地址
+            </button>
+          </div>
+          {!sameReturn ? (
+            <div>
+              <input
+                className={inputClass("returnAddress")}
+                style={inputStyle("returnAddress")}
+                placeholder="省市区 + 详细地址（支持异地送回）"
+                value={returnAddress}
+                onChange={e => setReturnAddress(e.target.value)}
+              />
+              {errorText("returnAddress")}
+            </div>
+          ) : (
+            <p className="text-[12px]" style={{ color: BEAUTY_UI.faint }}>洗净后送回取件地址</p>
+          )}
+        </section>
+
+        <section className={sectionClass} style={sectionStyle}>
+          <h2 className="mb-3 flex items-center gap-2 text-[14px] font-semibold">
+            <Clock className="h-4 w-4" strokeWidth={1.4} style={{ color: BEAUTY_UI.sub }} />
+            预约取件时间 *
+          </h2>
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-[12px]" style={{ color: BEAUTY_UI.sub }}>取件日期</label>
+              <select
+                className={inputClass("pickupDate")}
+                style={inputStyle("pickupDate")}
+                value={pickupDate}
+                onChange={e => setPickupDate(e.target.value)}
+              >
+                <option value="">请选择日期</option>
+                {getDateOptions().map(d => (
+                  <option key={d.value} value={d.value}>{d.label}</option>
+                ))}
+              </select>
+              {errorText("pickupDate")}
+            </div>
+            <div>
+              <label className="mb-2 block text-[12px]" style={{ color: BEAUTY_UI.sub }}>取件时间段</label>
+              <div className="grid grid-cols-3 gap-2">
+                {TIME_SLOTS.map(slot => {
+                  const selected = pickupTime === slot;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setPickupTime(slot)}
+                      className="min-h-10 border px-1 py-2 text-[11px]"
+                      style={{ background: selected ? BEAUTY_UI.accentSoft : BEAUTY_UI.surface, color: selected ? BEAUTY_UI.ink : BEAUTY_UI.sub, borderColor: selected ? BEAUTY_UI.ink : BEAUTY_UI.line, fontWeight: selected ? 600 : 400 }}
+                    >
+                      {slot}
+                    </button>
+                  );
+                })}
+              </div>
+              {errorText("pickupTime")}
+            </div>
+          </div>
+        </section>
+
+        <section className={sectionClass} style={sectionStyle}>
+          <h2 className="mb-3 flex items-center gap-2 text-[14px] font-semibold">
+            <MessageSquare className="h-4 w-4" strokeWidth={1.4} style={{ color: BEAUTY_UI.sub }} />
+            备注（选填）
+          </h2>
+          <textarea
+            className="w-full resize-none border px-3 py-2.5 text-[13px] outline-none focus:border-[var(--beauty-ink)]"
+            style={{ background: BEAUTY_UI.surface, color: BEAUTY_UI.ink, borderColor: BEAUTY_UI.line }}
+            placeholder="如有特殊要求请在此说明，例如：衣物材质、特殊污渍位置等"
+            rows={3}
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
+          />
+        </section>
+
+        <section className="mt-3 bg-white p-4" style={sectionStyle}>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {[
+              { icon: <Shield className="h-4 w-4" strokeWidth={1.4} />, text: "洗坏赔" },
+              { icon: <Clock className="h-4 w-4" strokeWidth={1.4} />, text: "超时赔" },
+              { icon: <Package className="h-4 w-4" strokeWidth={1.4} />, text: "丢失赔" },
+            ].map((item, i) => (
+              <div key={i} className="flex flex-col items-center gap-1.5">
+                <span style={{ color: BEAUTY_UI.sub }}>{item.icon}</span>
+                <span className="text-[12px]" style={{ color: BEAUTY_UI.sub }}>{item.text}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      <div
+        className="fixed bottom-0 left-0 right-0 z-50 bg-white px-4 pt-3"
+        style={{ background: BEAUTY_UI.surface, borderTop: `1px solid ${BEAUTY_UI.line}`, paddingBottom: "calc(12px + env(safe-area-inset-bottom))" }}
+      >
+        <div className="mx-auto max-w-lg">
+          <div className="flex items-center gap-3">
+            <div className="shrink-0">
+              <div className="mb-0.5 text-[11px]" style={{ color: BEAUTY_UI.sub }}>实付金额</div>
+              <div className="text-[20px] font-bold" style={{ color: BEAUTY_UI.accent }}>{beautyCny(pkg.price)}</div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <BeautyPrimaryButton onClick={handleSubmit} disabled={submitting}>{submitting ? "跳转中..." : "确认支付"}</BeautyPrimaryButton>
+            </div>
+          </div>
+          <p className="mt-2 text-center text-[11px]" style={{ color: BEAUTY_UI.faint }}>点击确认支付将跳转支付宝完成付款</p>
         </div>
-        <p className="text-center text-xs text-gray-400 mt-2">点击确认支付将跳转支付宝完成付款</p>
       </div>
     </div>
   );

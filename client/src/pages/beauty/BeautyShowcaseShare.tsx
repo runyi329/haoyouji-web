@@ -2,87 +2,103 @@
  * 素材展示分享页面（公开，无需登录）
  * 路径: /beauty/showcase/share?token=xxx&type=photo|ppt
  */
-import { trpc } from "@/lib/trpc";
-import { Loader2, ImageIcon, Presentation, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-} from "@/components/ui/carousel";
+import { Link } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { ChevronLeft, ChevronRight, ImageIcon, Loader2, Presentation } from "lucide-react";
+import { BEAUTY_UI, BeautyPrimaryButton } from "./beauty-shop-ui";
+
+function ShareBrandBar() {
+  return (
+    <header className="sticky top-0 z-40 border-b" style={{ background: BEAUTY_UI.bg, borderColor: BEAUTY_UI.line }}>
+      <div className="mx-auto flex min-h-14 max-w-lg items-center justify-between gap-3 px-4 py-2">
+        <div className="min-w-0">
+          <p className="text-[9px] leading-tight" style={{ color: BEAUTY_UI.faint }}>奢贝美容院</p>
+          <p className="mt-1 text-[10px] leading-tight tracking-[0.2em]" style={{ color: BEAUTY_UI.faint }}>SHEBEI BEAUTY</p>
+        </div>
+        <Link
+          href="/beauty"
+          className="flex min-h-9 shrink-0 items-center border px-3 text-[12px]"
+          style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.ink }}
+        >
+          打开门店
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+function ShareFooter({ children }: { children?: React.ReactNode }) {
+  return (
+    <div
+      className="fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-2.5"
+      style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      <div className="mx-auto max-w-lg space-y-2 pb-2.5">
+        {children}
+        <Link href="/beauty" className="block">
+          <BeautyPrimaryButton>打开门店</BeautyPrimaryButton>
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function ShareEmptyState({ title, message }: { title: string; message: string }) {
+  return (
+    <div className="flex min-h-[480px] flex-col items-center justify-center gap-3 px-6 text-center">
+      <ImageIcon className="h-9 w-9" strokeWidth={1.3} style={{ color: BEAUTY_UI.faint }} />
+      <p className="text-[15px] font-semibold">{title}</p>
+      <p className="text-[12px]" style={{ color: BEAUTY_UI.faint }}>{message}</p>
+    </div>
+  );
+}
 
 // ===== 照片分享页 =====
 function PhotoSharePage({ token }: { token: string }) {
   const { data: group, isLoading, error } = trpc.beauty.showcase.getByShareToken.useQuery({ token });
 
-  if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen" style={{ backgroundColor: "#FFF5F7" }}>
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: "#E91E63" }} />
-        <p className="mt-3 text-sm text-gray-500">加载中...</p>
-      </div>
-    );
-  }
-
-  if (error || !group) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen" style={{ backgroundColor: "#FFF5F7" }}>
-        <div className="w-16 h-16 rounded-full bg-pink-100 flex items-center justify-center mb-4">
-          <ImageIcon className="w-7 h-7" style={{ color: "#E91E63" }} />
-        </div>
-        <p className="text-base font-medium text-gray-700">链接无效或已过期</p>
-        <p className="text-sm text-gray-400 mt-1">请联系分享者重新获取链接</p>
-      </div>
-    );
-  }
-
-  const photos = group.photos || [];
-
   return (
-    <div className="min-h-screen" style={{ backgroundColor: "#FFF5F7" }}>
-      {/* 顶部标题栏 */}
-      <div
-        className="sticky top-0 z-50 px-4 pt-3 pb-3"
-        style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-            <ImageIcon className="w-4 h-4 text-white" />
+    <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+      <ShareBrandBar />
+      <main className="mx-auto max-w-lg">
+        {isLoading ? (
+          <div className="flex min-h-[480px] flex-col items-center justify-center gap-3">
+            <Loader2 className="h-6 w-6 animate-spin" strokeWidth={1.3} style={{ color: BEAUTY_UI.faint }} />
+            <p className="text-[12px]" style={{ color: BEAUTY_UI.sub }}>加载中...</p>
           </div>
-          <h1 className="text-lg font-bold text-white tracking-wide flex-1">
-            {group.title || "照片展示"}
-          </h1>
-          <span className="text-white/70 text-xs">{photos.length}张</span>
-        </div>
-      </div>
-
-      {/* 照片展示 - 上下排列满屏大图 */}
-      <div className="pt-0 pb-4">
-        {photos.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <p className="text-sm text-gray-400">暂无照片</p>
-          </div>
+        ) : error || !group ? (
+          <ShareEmptyState title="链接无效或已过期" message="请联系分享者重新获取链接" />
         ) : (
-          <div>
-            {photos.map((photo, index) => (
-              <div key={photo.id} className="w-full">
-                <img
-                  src={photo.imageUrl}
-                  alt=""
-                  className="w-full block"
-                  style={{ display: 'block', maxWidth: '100%' }}
-                  loading={index === 0 ? 'eager' : 'lazy'}
-                />
+          <>
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-4" style={{ borderColor: BEAUTY_UI.line }}>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-3 w-px shrink-0" style={{ background: BEAUTY_UI.rose }} />
+                <h1 className="text-[14px] font-semibold">{group.title || "照片展示"}</h1>
               </div>
-            ))}
-          </div>
+              <span className="shrink-0 text-[11px]" style={{ color: BEAUTY_UI.faint }}>{group.photos?.length || 0} 张</span>
+            </div>
+            {(group.photos || []).length === 0 ? (
+              <ShareEmptyState title="暂无照片" message="分享者暂未添加展示照片" />
+            ) : (
+              <div style={{ background: BEAUTY_UI.surface }}>
+                {group.photos.map((photo, index) => (
+                  <div key={photo.id} className="border-b" style={{ borderColor: BEAUTY_UI.line }}>
+                    <img
+                      src={photo.imageUrl}
+                      alt={photo.caption || `${group.title || "照片展示"} ${index + 1}`}
+                      className="block h-auto w-full rounded-none"
+                      loading={index === 0 ? "eager" : "lazy"}
+                      decoding="async"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
-      </div>
-
-      {/* 底部品牌水印 */}
-      <div className="fixed bottom-0 left-0 right-0 py-3 text-center bg-white/80 backdrop-blur-sm border-t border-pink-100">
-        <p className="text-xs text-gray-400">由 <span style={{ color: "#E91E63" }}>奢贝美容院</span> 分享</p>
-      </div>
+      </main>
+      <ShareFooter />
     </div>
   );
 }
@@ -92,146 +108,103 @@ function PptSharePage({ token }: { token: string }) {
   const { data: group, isLoading, error } = trpc.beauty.pptCompare.getByShareToken.useQuery({ token });
   const [currentPage, setCurrentPage] = useState(0);
 
-  if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen" style={{ backgroundColor: "#FFF5F7" }}>
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: "#E91E63" }} />
-        <p className="mt-3 text-sm text-gray-500">加载中...</p>
-      </div>
-    );
-  }
-
-  if (error || !group) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-screen" style={{ backgroundColor: "#FFF5F7" }}>
-        <div className="w-16 h-16 rounded-full bg-pink-100 flex items-center justify-center mb-4">
-          <Presentation className="w-7 h-7" style={{ color: "#E91E63" }} />
-        </div>
-        <p className="text-base font-medium text-gray-700">链接无效或已过期</p>
-        <p className="text-sm text-gray-400 mt-1">请联系分享者重新获取链接</p>
-      </div>
-    );
-  }
-
-  const pagesA = group.pagesA || [];
-  const pagesB = group.pagesB || [];
+  const pagesA = group?.pagesA || [];
+  const pagesB = group?.pagesB || [];
   const totalPages = Math.max(pagesA.length, pagesB.length);
   const pageA = pagesA[currentPage];
   const pageB = pagesB[currentPage];
 
   return (
-    <div className="min-h-screen" style={{ backgroundColor: "#FFF5F7" }}>
-      {/* 顶部标题栏 */}
-      <div
-        className="sticky top-0 z-50 px-4 pt-3 pb-3"
-        style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-            <Presentation className="w-4 h-4 text-white" />
+    <div className="min-h-screen pb-36" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+      <ShareBrandBar />
+      <main className="mx-auto max-w-lg">
+        {isLoading ? (
+          <div className="flex min-h-[480px] flex-col items-center justify-center gap-3">
+            <Loader2 className="h-6 w-6 animate-spin" strokeWidth={1.3} style={{ color: BEAUTY_UI.faint }} />
+            <p className="text-[12px]" style={{ color: BEAUTY_UI.sub }}>加载中...</p>
           </div>
-          <h1 className="text-lg font-bold text-white tracking-wide flex-1">
-            {group.title || "PPT对比"}
-          </h1>
-          {totalPages > 0 && (
-            <span className="text-white/70 text-xs">{currentPage + 1}/{totalPages}</span>
-          )}
-        </div>
-      </div>
-
-      {/* PPT对比展示 */}
-      <div className="pt-4 pb-20 px-4">
-        {totalPages === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <p className="text-sm text-gray-400">暂无内容</p>
-          </div>
+        ) : error || !group ? (
+          <ShareEmptyState title="链接无效或已过期" message="请联系分享者重新获取链接" />
         ) : (
-          <div className="space-y-3">
-            {/* PPT-A */}
-            <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span
-                  className="text-xs font-bold px-2 py-0.5 rounded-full text-white"
-                  style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
-                >
-                  {group.titleA || "PPT-A"}
-                </span>
+          <>
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-4" style={{ borderColor: BEAUTY_UI.line }}>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-3 w-px shrink-0" style={{ background: BEAUTY_UI.rose }} />
+                <h1 className="text-[14px] font-semibold">{group.title || "PPT对比"}</h1>
               </div>
-              {pageA ? (
-                <div className="rounded-xl overflow-hidden bg-gray-100 w-full" style={{ aspectRatio: "16/9" }}>
-                  <img src={pageA.imageUrl} alt="" className="w-full h-full object-contain" />
-                </div>
-              ) : (
-                <div className="rounded-xl bg-gray-100 w-full flex items-center justify-center" style={{ aspectRatio: "16/9" }}>
-                  <p className="text-xs text-gray-400">此页无内容</p>
-                </div>
-              )}
+              {totalPages > 0 ? (
+                <span className="shrink-0 text-[11px]" style={{ color: BEAUTY_UI.faint }}>{currentPage + 1}/{totalPages}</span>
+              ) : null}
             </div>
-
-            {/* PPT-B */}
-            <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span
-                  className="text-xs font-bold px-2 py-0.5 rounded-full text-white"
-                  style={{ background: "linear-gradient(135deg, #9C27B0 0%, #CE93D8 100%)" }}
-                >
-                  {group.titleB || "PPT-B"}
-                </span>
+            {totalPages === 0 ? (
+              <ShareEmptyState title="暂无内容" message="分享者暂未添加对比页面" />
+            ) : (
+              <div className="space-y-3 py-4">
+                {[
+                  { title: group.titleA || "PPT-A", page: pageA },
+                  { title: group.titleB || "PPT-B", page: pageB },
+                ].map(({ title, page }, index) => (
+                  <section key={index} style={{ background: BEAUTY_UI.surface }}>
+                    <div className="flex items-center gap-2 border-y px-4 py-3" style={{ borderColor: BEAUTY_UI.line }}>
+                      <Presentation className="h-4 w-4 shrink-0" strokeWidth={1.3} style={{ color: BEAUTY_UI.faint }} />
+                      <h2 className="text-[13px] font-semibold">{title}</h2>
+                    </div>
+                    {page ? (
+                      <div className="flex w-full items-center justify-center rounded-none" style={{ aspectRatio: "16 / 9", background: BEAUTY_UI.surface }}>
+                        <img src={page.imageUrl} alt={`${title} 第${currentPage + 1}页`} className="h-full w-full rounded-none object-contain" />
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-center border-b" style={{ aspectRatio: "16 / 9", borderColor: BEAUTY_UI.line }}>
+                        <p className="text-[11px]" style={{ color: BEAUTY_UI.faint }}>此页无内容</p>
+                      </div>
+                    )}
+                  </section>
+                ))}
               </div>
-              {pageB ? (
-                <div className="rounded-xl overflow-hidden bg-gray-100 w-full" style={{ aspectRatio: "16/9" }}>
-                  <img src={pageB.imageUrl} alt="" className="w-full h-full object-contain" />
-                </div>
-              ) : (
-                <div className="rounded-xl bg-gray-100 w-full flex items-center justify-center" style={{ aspectRatio: "16/9" }}>
-                  <p className="text-xs text-gray-400">此页无内容</p>
-                </div>
-              )}
-            </div>
-          </div>
+            )}
+          </>
         )}
-      </div>
-
-      {/* 底部翻页控制 */}
-      {totalPages > 1 && (
-        <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-sm border-t border-pink-100 px-4 py-3">
-          <div className="flex items-center justify-between">
+      </main>
+      <ShareFooter>
+        {!isLoading && group && totalPages > 1 ? (
+          <div className="flex items-center justify-between gap-2">
             <button
+              type="button"
+              aria-label="上一页"
               onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}
               disabled={currentPage === 0}
-              className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-30"
-              style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
+              className="flex h-9 w-9 items-center justify-center rounded-none border disabled:opacity-30"
+              style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.ink }}
             >
-              <ChevronLeft className="w-5 h-5 text-white" />
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.4} />
             </button>
-            <div className="flex gap-1.5">
-              {Array.from({ length: Math.min(totalPages, 10) }).map((_, i) => (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {Array.from({ length: Math.min(totalPages, 10) }).map((_, index) => (
                 <button
-                  key={i}
-                  onClick={() => setCurrentPage(i)}
-                  className="w-2 h-2 rounded-full transition-all"
-                  style={{
-                    background: i === currentPage ? "#E91E63" : "#F8BBD0",
-                    transform: i === currentPage ? "scale(1.3)" : "scale(1)",
-                  }}
+                  key={index}
+                  type="button"
+                  aria-label={`第 ${index + 1} 页`}
+                  aria-current={index === currentPage ? "page" : undefined}
+                  onClick={() => setCurrentPage(index)}
+                  className="h-1.5 w-4 rounded-none"
+                  style={{ background: index === currentPage ? BEAUTY_UI.accent : BEAUTY_UI.line }}
                 />
               ))}
-              {totalPages > 10 && (
-                <span className="text-xs text-gray-400 self-center ml-1">...</span>
-              )}
+              {totalPages > 10 ? <span className="text-[10px]" style={{ color: BEAUTY_UI.faint }}>共 {totalPages} 页</span> : null}
             </div>
             <button
+              type="button"
+              aria-label="下一页"
               onClick={() => setCurrentPage(Math.min(totalPages - 1, currentPage + 1))}
               disabled={currentPage === totalPages - 1}
-              className="w-10 h-10 rounded-full flex items-center justify-center disabled:opacity-30"
-              style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
+              className="flex h-9 w-9 items-center justify-center rounded-none border disabled:opacity-30"
+              style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.ink }}
             >
-              <ChevronRight className="w-5 h-5 text-white" />
+              <ChevronRight className="h-4 w-4" strokeWidth={1.4} />
             </button>
           </div>
-          <p className="text-center text-xs text-gray-400 mt-1">由 <span style={{ color: "#E91E63" }}>奢贝美容院</span> 分享</p>
-        </div>
-      )}
+        ) : null}
+      </ShareFooter>
     </div>
   );
 }
@@ -246,8 +219,12 @@ export default function BeautyShowcaseSharePage() {
 
   if (!token) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen" style={{ backgroundColor: "#FFF5F7" }}>
-        <p className="text-base font-medium text-gray-700">链接无效</p>
+      <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+        <ShareBrandBar />
+        <main>
+          <ShareEmptyState title="链接无效" message="请联系分享者获取有效的分享链接" />
+        </main>
+        <ShareFooter />
       </div>
     );
   }

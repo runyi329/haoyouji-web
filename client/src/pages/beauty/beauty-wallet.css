@@ -1,0 +1,29 @@
+/* 奢贝美容院钱包：与设备版商城一致的暖白底、酒红主色，容器与操作控件统一为直角。 */
+[data-wallet-appearance="beauty"] .rounded-sm,
+[data-wallet-appearance="beauty"] .rounded,
+[data-wallet-appearance="beauty"] .rounded-md,
+[data-wallet-appearance="beauty"] .rounded-lg,
+[data-wallet-appearance="beauty"] .rounded-xl,
+[data-wallet-appearance="beauty"] .rounded-2xl,
+[data-wallet-appearance="beauty"] .rounded-3xl,
+[data-wallet-appearance="beauty"] .rounded-t-lg,
+[data-wallet-appearance="beauty"] .rounded-t-xl,
+[data-wallet-appearance="beauty"] .rounded-t-2xl,
+[data-wallet-appearance="beauty"] .rounded-b-lg,
+[data-wallet-appearance="beauty"] .rounded-b-xl,
+[data-wallet-appearance="beauty"] .rounded-b-2xl,
+[data-wallet-appearance="beauty"] [class*="rounded-["],
+[data-wallet-appearance="beauty"] button.rounded-full,
+[data-wallet-appearance="beauty"] div.rounded-full {
+  border-radius: 0 !important;
+}
+
+/* 币种图标、头像等图片仍保持圆形，避免失去资产识别度。 */
+[data-wallet-appearance="beauty"] img.rounded-full {
+  border-radius: 9999px !important;
+}
+
+/* 钱包子页面（明细、收款）：同一套直角规则。 */
+[data-beauty-wallet-page="true"] :where(section, article, nav, header, details, button, select, input, textarea, [class*="rounded-"]):not(img) {
+  border-radius: 0 !important;
+}

@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
 import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
+import { BEAUTY_UI, BeautyPrimaryButton, BeautySection, BeautyShopTopBar, beautyCny } from "./beauty-shop-ui";
 
 /* ─── 图片资源 ─── */
 const IMG = {
@@ -141,6 +142,7 @@ export default function BeautyProductDetail() {
   const utils = trpc.useUtils();
   const { data: currentUser } = trpc.auth.me.useQuery();
   const [showAllSpecs, setShowAllSpecs] = useState(false);
+  const [selectedSkuId, setSelectedSkuId] = useState("");
 
   // 判断是否使用底逃数据
   const isFallbackRoute = id.startsWith("fallback-");
@@ -195,6 +197,15 @@ export default function BeautyProductDetail() {
     },
     onError: (err) => toast.error("操作失败", { description: err.message }),
   });
+  const buyNow = trpc.beauty.shop.addToCart.useMutation({
+    onSuccess: () => {
+      utils.beauty.shop.getCart.invalidate();
+      navigate("/beauty/cart");
+    },
+    onError: (err) => toast.error("操作失败", { description: err.message }),
+  });
+  const detailCart = trpc.beauty.shop.getCart.useQuery(undefined, { enabled: !isFallbackRoute && Boolean(currentUser) });
+  const cartCount = (detailCart.data ?? []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
 
   // 不再显示加载中状态，底逃数据立即可用
 
@@ -212,61 +223,171 @@ export default function BeautyProductDetail() {
   // 红立方光焕能舱和细胞焕能红光养护系列都使用专属详情页
   const isRedCube = product.name.includes("红立方") || product.name.includes("光焕能舱") || product.name.includes("细胞焕能红光养护");
 
-  /* ── 非红立方商品：简洁版 ── */
+  /* ── 通用商品：统一商品主档详情 ── */
   if (!isRedCube) {
+    const detail = product as any;
+    const productKey: string = detail.productKey || "";
+    const allSkus: any[] = Array.isArray(detail.skus) ? detail.skus : [];
+    const sellableSkus = allSkus.filter((sku) => sku.isActive && sku.stockQty > 0);
+    const currentSku = sellableSkus.find((sku) => sku.skuId === selectedSkuId) || sellableSkus[0] || null;
+    const canBuy = Boolean(productKey) && sellableSkus.length > 0;
+    const price = currentSku ? Number(currentSku.priceCny) : Number(product.price || 0);
+    const highlights: string[] = Array.isArray(detail.highlights) ? detail.highlights : [];
+    const detailImages: string[] = Array.isArray(detail.detailImages) ? detail.detailImages : [];
+    const maxQty = Math.min(Number(currentSku?.maxPurchaseQty || 1), Number(currentSku?.stockQty || 1)) || 1;
+    const submit = (mode: "cart" | "buy") => {
+      if (!canBuy || !currentSku) return;
+      const payload = { productKey, skuId: currentSku.skuId, quantity: Math.max(1, Math.min(1, maxQty)) };
+      if (mode === "cart") addToCart.mutate(payload);
+      else buyNow.mutate(payload);
+    };
     return (
-      <div className="min-h-screen bg-gray-50 pb-24">
-        <div className="bg-white border-b border-gray-100 sticky top-0 z-10">
-          <div className="flex items-center justify-between px-4 py-3">
-            <button onClick={() => navigate("/beauty/shop")} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100">
-              <ChevronLeft className="w-5 h-5 text-gray-600" />
-            </button>
-            <h1 className="font-semibold text-gray-800">商品详情</h1>
-            <div className="w-8" />
-          </div>
-        </div>
-        <div className="relative h-64 bg-gradient-to-br from-rose-50 to-pink-50 flex items-center justify-center overflow-hidden">
+      <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+        <BeautyShopTopBar
+          title="商品详情"
+          subtitle="SEBEI SELECT"
+          onBack={() => (window.history.length > 1 ? navigate("/beauty/shop") : navigate("/beauty/shop"))}
+          right={
+            <MibanFavoriteButton
+              productKey={`beauty:${product.id}`}
+              productName={product.name}
+              productImage={product.imageUrl}
+              productUrl={`/beauty/product/${id}`}
+              size={16}
+              className="h-9 w-9"
+            />
+          }
+        />
+
+        {/* 主图 */}
+        <div className="relative aspect-square w-full bg-white">
           {product.imageUrl ? (
-            <img src={product.imageUrl} alt={product.name} className="h-full w-full object-cover" />
+            <img src={product.imageUrl} alt={product.name} className="absolute inset-0 h-full w-full object-contain" />
           ) : (
-            <Gift className="w-16 h-16 text-rose-200" />
+            <div className="flex h-full items-center justify-center" style={{ color: BEAUTY_UI.faint }}>
+              <Gift className="h-12 w-12" strokeWidth={1} />
+            </div>
           )}
-          <MibanFavoriteButton
-            productKey={`beauty:${product.id}`}
-            productName={product.name}
-            productImage={product.imageUrl}
-            productUrl={`/beauty/product/${id}`}
-            size={18}
-            className="absolute right-3 top-3 z-10 h-9 w-9"
-          />
         </div>
-        <div className="px-4 py-4 space-y-4">
-          <div className="bg-white rounded-xl p-4 shadow-sm">
-            <h1 className="text-xl font-bold text-gray-800">{product.name}</h1>
-            <div className="mt-2">
-              <span className="text-rose-500 font-bold text-2xl">¥{Number(product.price).toLocaleString()}</span>
+
+        {/* 标题与价格 */}
+        <div className="bg-white px-4 pb-4 pt-3.5">
+          <div className="flex items-center gap-2 text-[10px] tracking-[0.18em]" style={{ color: BEAUTY_UI.gold }}>
+            {detail.badge ? <span>{detail.badge}</span> : null}
+            {detail.category ? <span style={{ color: BEAUTY_UI.faint }}>{detail.category}</span> : null}
+          </div>
+          <h1 className="mt-1 text-[18px] font-semibold leading-snug" style={{ color: BEAUTY_UI.ink }}>{product.name}</h1>
+          {product.subtitle ? <p className="mt-1 text-[12px]" style={{ color: BEAUTY_UI.sub }}>{product.subtitle}</p> : null}
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-[22px] font-semibold" style={{ color: BEAUTY_UI.accent }}>{beautyCny(price)}</span>
+            {allSkus.length > 1 ? <span className="text-[11px]" style={{ color: BEAUTY_UI.faint }}>起</span> : null}
+            {currentSku ? (
+              <span className="ml-auto text-[11px]" style={{ color: BEAUTY_UI.faint }}>
+                剩余 {currentSku.stockQty} {currentSku.unitLabel || "件"}
+              </span>
+            ) : !isFallback ? (
+              <span className="ml-auto text-[11px]" style={{ color: BEAUTY_UI.faint }}>暂时缺货</span>
+            ) : null}
+          </div>
+        </div>
+
+        {/* 规格 */}
+        {allSkus.length > 0 ? (
+          <BeautySection title="选择规格">
+            <div className="grid gap-2">
+              {allSkus.map((sku) => {
+                const active = (currentSku?.skuId || "") === sku.skuId;
+                const disabled = !sku.isActive || sku.stockQty <= 0;
+                return (
+                  <button
+                    key={sku.skuId}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setSelectedSkuId(sku.skuId)}
+                    className="flex items-center justify-between rounded-lg border px-3 py-2.5 text-left transition-colors disabled:opacity-45"
+                    style={{
+                      borderColor: active ? BEAUTY_UI.ink : BEAUTY_UI.line,
+                      background: active ? "#FBFAF8" : "#FFFFFF",
+                      boxShadow: active ? `inset 0 0 0 1px ${BEAUTY_UI.ink}` : undefined,
+                    }}
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-[13px] font-medium" style={{ color: BEAUTY_UI.ink }}>{sku.name}</span>
+                      {sku.spec ? <span className="block text-[11px]" style={{ color: BEAUTY_UI.faint }}>{sku.spec}</span> : null}
+                    </span>
+                    <span className="ml-3 shrink-0 text-[14px] font-semibold" style={{ color: BEAUTY_UI.accent }}>{beautyCny(sku.priceCny)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </BeautySection>
+        ) : null}
+
+        {/* 亮点 */}
+        {highlights.length > 0 ? (
+          <BeautySection title="商品亮点">
+            <ul className="grid gap-2">
+              {highlights.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-[13px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>
+                  <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full" style={{ background: BEAUTY_UI.gold }} />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </BeautySection>
+        ) : null}
+
+        {/* 图文详情：竖向无缝 */}
+        {detailImages.length > 0 ? (
+          <div className="mt-3 bg-white pt-4">
+            <div className="px-4 pb-3 text-[13px] font-semibold tracking-wide" style={{ color: BEAUTY_UI.ink }}>图文详情</div>
+            <div className="flex flex-col">
+              {detailImages.map((src, index) => (
+                <img key={`${src}-${index}`} src={src} alt={`${product.name} 详情图 ${index + 1}`} loading="lazy" className="block h-auto w-full" />
+              ))}
             </div>
           </div>
-          {product.description && (
-            <div className="bg-white rounded-xl p-4 shadow-sm">
-              <h3 className="font-semibold text-gray-700 text-sm mb-2">商品介绍</h3>
-              <p className="text-sm text-gray-500 leading-relaxed whitespace-pre-line">{product.description}</p>
-            </div>
-          )}
-        </div>
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 px-4 py-3 flex gap-3">
-          <Link href="/beauty/cart" className="flex-1">
-            <Button variant="outline" className="w-full border-rose-300 text-rose-500">
-              <ShoppingCart className="w-4 h-4 mr-1" />查看购物车
-            </Button>
-          </Link>
-          <Button
-            className="flex-1 bg-rose-500 hover:bg-rose-600 text-white"
-            onClick={() => !isFallback ? addToCart.mutate({ productId: product.id, quantity: 1 }) : toast.info("请联系客服咨询购买")}
-            disabled={!isFallback && addToCart.isPending}
-          >
-            {isFallback ? "咨询购买" : "加入购物车"}
-          </Button>
+        ) : null}
+
+        {product.description ? (
+          <BeautySection title="商品介绍">
+            <p className="whitespace-pre-line text-[13px] leading-[1.9]" style={{ color: BEAUTY_UI.sub }}>{product.description}</p>
+          </BeautySection>
+        ) : null}
+
+        {/* 底部操作栏 */}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t" style={{ background: "rgba(255,255,255,0.96)", borderColor: BEAUTY_UI.line, backdropFilter: "blur(12px)" }}>
+          <div className="mx-auto flex max-w-lg items-center gap-2 px-3 pb-[max(env(safe-area-inset-bottom),10px)] pt-2.5">
+            <Link href="/beauty/cart" className="flex w-12 flex-col items-center justify-center gap-0.5 text-[10px]" style={{ color: BEAUTY_UI.sub }}>
+              <span className="relative">
+                <ShoppingCart className="h-5 w-5" strokeWidth={1.4} />
+                {cartCount > 0 ? (
+                  <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-semibold text-white" style={{ background: BEAUTY_UI.accent }}>
+                    {cartCount > 99 ? "99+" : cartCount}
+                  </span>
+                ) : null}
+              </span>
+              购物车
+            </Link>
+            {isFallback || !productKey ? (
+              <div className="flex-1">
+                <BeautyPrimaryButton disabled>暂未开放在线购买</BeautyPrimaryButton>
+              </div>
+            ) : (
+              <>
+                <div className="flex-1">
+                  <BeautyPrimaryButton variant="ghost" disabled={!canBuy || addToCart.isPending} onClick={() => submit("cart")}>
+                    加入购物车
+                  </BeautyPrimaryButton>
+                </div>
+                <div className="flex-1">
+                  <BeautyPrimaryButton disabled={!canBuy || buyNow.isPending} onClick={() => submit("buy")}>
+                    立即购买
+                  </BeautyPrimaryButton>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
     );

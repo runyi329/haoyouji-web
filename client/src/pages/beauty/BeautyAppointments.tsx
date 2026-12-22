@@ -1,30 +1,28 @@
 /**
  * 奢贝美容院 - 我的预约
  * 路径: /beauty/appointments
+ * 与设备版商城、订单、钱包同一套视觉：暖白底、近黑文字、细线分隔。
  */
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { Link } from "wouter";
-import { ChevronLeft, Calendar, Clock, CheckCircle2, XCircle, AlertCircle } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useLocation } from "wouter";
+import { Calendar, Clock } from "lucide-react";
 import { toast } from "sonner";
-import BeautyTabBar from "./BeautyTabBar";
 import BottomNav from "@/components/BottomNav";
+import { BEAUTY_UI, BeautyPrimaryButton, BeautyShopTopBar } from "./beauty-shop-ui";
 
-const STATUS_MAP: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
-  pending: { label: "待确认", color: "text-amber-500 bg-amber-50", icon: <AlertCircle className="w-3.5 h-3.5" /> },
-  confirmed: { label: "已确认", color: "text-blue-500 bg-blue-50", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
-  completed: { label: "已完成", color: "text-green-500 bg-green-50", icon: <CheckCircle2 className="w-3.5 h-3.5" /> },
-  cancelled: { label: "已取消", color: "text-gray-400 bg-gray-100", icon: <XCircle className="w-3.5 h-3.5" /> },
+const STATUS_LABEL: Record<string, { label: string; color: string; background: string }> = {
+  pending: { label: "待确认", color: "#9A6B1E", background: "#FBF3E4" },
+  confirmed: { label: "已确认", color: "#2E5E8A", background: "#EDF3F9" },
+  completed: { label: "已完成", color: "#2E7A55", background: "#EAF4EE" },
+  cancelled: { label: "已取消", color: BEAUTY_UI.faint, background: "#F1EEE9" },
 };
 
 export default function BeautyAppointments() {
-  const { user } = useAuth({ redirectOnUnauthenticated: true });
+  const [, navigate] = useLocation();
+  useAuth({ redirectOnUnauthenticated: true });
   const utils = trpc.useUtils();
-
   const { data: appointments, isLoading } = trpc.beauty.appointment.myList.useQuery();
-
   const cancelMutation = trpc.beauty.appointment.cancel.useMutation({
     onSuccess: () => {
       toast.success("预约已取消");
@@ -35,85 +33,55 @@ export default function BeautyAppointments() {
 
   const formatDate = (d: Date | string) => {
     const date = new Date(d);
+    if (Number.isNaN(date.getTime())) return "";
     return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-28">
-      <div className="sticky top-0 z-10">
-        <div className="bg-white border-b border-gray-100">
-          <div className="flex items-center justify-between px-4 py-3">
-            <div className="flex items-center gap-3">
-              <Link href="/beauty">
-                <button className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100">
-                  <ChevronLeft className="w-5 h-5 text-gray-600" />
-                </button>
-              </Link>
-              <h1 className="font-semibold text-gray-800">我的预约</h1>
-            </div>
-            {user?.username && (
-              <span className="text-xs text-gray-300 pr-1 select-none">{user.username}</span>
-            )}
-          </div>
-        </div>
-        <BeautyTabBar />
-      </div>
-
-      <div className="px-4 py-4 space-y-3 max-w-lg mx-auto">
+    <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+      <BeautyShopTopBar title="我的预约" subtitle="APPOINTMENTS" onBack={() => navigate("/beauty/profile")} />
+      <div className="mx-auto max-w-lg space-y-3 px-3 pt-3">
         {isLoading ? (
-          <div className="text-center py-12 text-gray-400 text-sm">加载中...</div>
+          <div className="py-16 text-center text-[13px]" style={{ color: BEAUTY_UI.faint }}>加载中...</div>
         ) : !appointments || appointments.length === 0 ? (
-          <div className="text-center py-16">
-            <Calendar className="w-12 h-12 text-gray-200 mx-auto mb-3" />
-            <p className="text-gray-400 text-sm">暂无预约记录</p>
-            <Link href="/beauty/booking">
-              <Button className="mt-4 bg-rose-500 hover:bg-rose-600 text-white text-sm">立即预约</Button>
-            </Link>
+          <div className="flex flex-col items-center py-20">
+            <Calendar className="h-12 w-12" strokeWidth={1} style={{ color: "#D6CFC6" }} />
+            <p className="mt-3 text-[13px]" style={{ color: BEAUTY_UI.faint }}>暂无预约记录</p>
+            <div className="mt-5 w-40">
+              <BeautyPrimaryButton onClick={() => navigate("/beauty/booking")}>立即预约</BeautyPrimaryButton>
+            </div>
           </div>
         ) : (
           appointments.map((apt) => {
-            const status = STATUS_MAP[apt.status] ?? STATUS_MAP.pending;
+            const status = STATUS_LABEL[apt.status] ?? STATUS_LABEL.pending;
             return (
-              <Card key={apt.id} className="border-0 shadow-sm">
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-semibold text-gray-800 text-sm">{apt.serviceName ?? "美容服务"}</h3>
-                      <p className="text-xs text-rose-500 mt-0.5">¥{apt.servicePrice}</p>
-                    </div>
-                    <span className={`flex items-center gap-1 text-xs px-2 py-1 rounded-full ${status.color}`}>
-                      {status.icon}
-                      {status.label}
-                    </span>
+              <div key={apt.id} className="bg-white p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-[14px] font-semibold">{apt.serviceName ?? "美容服务"}</h3>
+                    <p className="mt-0.5 text-[13px]" style={{ color: BEAUTY_UI.accent }}>¥{apt.servicePrice}</p>
                   </div>
-                  <div className="space-y-1.5 text-xs text-gray-500">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                      <span>{formatDate(apt.appointmentDate)}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-3.5 h-3.5 text-gray-400" />
-                      <span>{apt.timeSlot}</span>
-                    </div>
-                    {apt.notes && (
-                      <p className="text-gray-400 pl-5">{apt.notes}</p>
-                    )}
+                  <span className="shrink-0 px-2 py-0.5 text-[11px] font-medium" style={{ color: status.color, background: status.background }}>{status.label}</span>
+                </div>
+                <div className="mt-3 space-y-1.5 text-[12px]" style={{ color: BEAUTY_UI.sub }}>
+                  <p className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5" strokeWidth={1.4} />{formatDate(apt.appointmentDate)}</p>
+                  <p className="flex items-center gap-2"><Clock className="h-3.5 w-3.5" strokeWidth={1.4} />{apt.timeSlot}</p>
+                  {apt.notes ? <p className="pl-5.5" style={{ color: BEAUTY_UI.faint }}>{apt.notes}</p> : null}
+                </div>
+                {(apt.status === "pending" || apt.status === "confirmed") ? (
+                  <div className="mt-3 flex justify-end border-t pt-3" style={{ borderColor: BEAUTY_UI.line }}>
+                    <button
+                      type="button"
+                      className="border px-3.5 py-1.5 text-[12px] font-medium disabled:opacity-60"
+                      style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
+                      onClick={() => cancelMutation.mutate({ id: apt.id })}
+                      disabled={cancelMutation.isPending}
+                    >
+                      取消预约
+                    </button>
                   </div>
-                  {(apt.status === "pending" || apt.status === "confirmed") && (
-                    <div className="mt-3 pt-3 border-t border-gray-100">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-xs text-gray-500 border-gray-200"
-                        onClick={() => cancelMutation.mutate({ id: apt.id })}
-                        disabled={cancelMutation.isPending}
-                      >
-                        取消预约
-                      </Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                ) : null}
+              </div>
             );
           })
         )}

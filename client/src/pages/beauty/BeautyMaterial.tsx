@@ -5,7 +5,6 @@
  */
 import { Link } from "wouter";
 import {
-  ChevronLeft,
   ImageIcon,
   Plus,
   Trash2,
@@ -19,6 +18,7 @@ import {
   AlignLeft,
 } from "lucide-react";
 import { useState, useCallback, useRef } from "react";
+import { VersionIcon } from "@/components/VersionIcon";
 import {
   Carousel,
   CarouselContent,
@@ -28,6 +28,10 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import Cropper from "react-easy-crop";
 import type { Area } from "react-easy-crop";
+import BeautyBottomTab from "./BeautyBottomTab";
+import { BEAUTY_UI, BeautyPrimaryButton } from "./beauty-shop-ui";
+import { THERMAGE_IMAGES } from "./thermage-assets";
+import { ULTRA_IMAGES } from "./ultra-assets";
 
 
 // ===== 裁剪工具函数 =====
@@ -127,43 +131,47 @@ function CropDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 bg-black/80">
+    <div className="fixed inset-0 z-[100] flex flex-col" style={{ background: BEAUTY_UI.surface, color: BEAUTY_UI.ink }}>
+      <div className="flex items-center justify-between gap-3 border-b px-3 py-3" style={{ borderColor: BEAUTY_UI.line }}>
         <button
+          type="button"
           onClick={onCancel}
-          className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center"
+          aria-label="取消裁剪"
+          className="flex h-9 w-9 shrink-0 items-center justify-center border rounded-none"
+          style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
         >
-          <X className="w-5 h-5 text-white" />
+          <X className="w-5 h-5" strokeWidth={1.4} />
         </button>
-        <span className="text-white text-sm font-medium">调整显示区域</span>
+        <h2 className="flex-1 text-center text-sm font-semibold">调整显示区域</h2>
         <button
+          type="button"
           onClick={handleConfirm}
           disabled={processing}
-          className="w-9 h-9 rounded-full flex items-center justify-center"
-          style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
+          aria-label="确认裁剪"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-none disabled:opacity-50"
+          style={{ background: BEAUTY_UI.ink, color: BEAUTY_UI.surface }}
         >
           {processing ? (
-            <Loader2 className="w-5 h-5 text-white animate-spin" />
+            <Loader2 className="w-5 h-5 animate-spin" strokeWidth={1.4} />
           ) : (
-            <Check className="w-5 h-5 text-white" />
+            <Check className="w-5 h-5" strokeWidth={1.4} />
           )}
         </button>
       </div>
 
-      <div className="flex items-center justify-center gap-2 px-4 py-2 bg-black/80">
+      <div className="flex flex-wrap items-center justify-center gap-2 border-b px-3 py-3" style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}>
         {ASPECT_OPTIONS.map((opt) => {
           const isActive = selectedAspect === opt.value;
           return (
             <button
               key={opt.label}
+              type="button"
               onClick={() => handleAspectChange(opt.value)}
-              className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
+              className="min-h-7 rounded-none border px-3 py-1 text-xs font-medium transition-colors"
               style={{
-                background: isActive
-                  ? "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)"
-                  : "rgba(255,255,255,0.12)",
-                color: isActive ? "#fff" : "rgba(255,255,255,0.6)",
-                border: isActive ? "none" : "1px solid rgba(255,255,255,0.2)",
+                background: isActive ? BEAUTY_UI.ink : BEAUTY_UI.surface,
+                color: isActive ? BEAUTY_UI.surface : BEAUTY_UI.sub,
+                borderColor: isActive ? BEAUTY_UI.ink : BEAUTY_UI.line,
               }}
             >
               {opt.label}
@@ -183,15 +191,15 @@ function CropDialog({
           onCropComplete={onCropComplete}
           showGrid={true}
           style={{
-            containerStyle: { background: "#000" },
-            cropAreaStyle: { border: "2px solid #E91E63" },
+            containerStyle: { background: BEAUTY_UI.surface },
+            cropAreaStyle: { border: `1px solid ${BEAUTY_UI.ink}`, borderRadius: 0, color: "transparent", boxShadow: "none" },
           }}
         />
       </div>
 
-      <div className="px-8 py-4 bg-black/80">
+      <div className="border-t px-6 py-4" style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}>
         <div className="flex items-center gap-3">
-          <span className="text-white/60 text-xs">缩小</span>
+          <span className="text-xs" style={{ color: BEAUTY_UI.sub }}>缩小</span>
           <input
             type="range"
             min={1}
@@ -199,11 +207,12 @@ function CropDialog({
             step={0.01}
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
-            className="flex-1 h-1 accent-pink-500"
+            className="h-1 flex-1"
+            style={{ accentColor: BEAUTY_UI.accent }}
           />
-          <span className="text-white/60 text-xs">放大</span>
+          <span className="text-xs" style={{ color: BEAUTY_UI.sub }}>放大</span>
         </div>
-        <p className="text-white/40 text-xs text-center mt-2">
+        <p className="mt-2 text-center text-[11px]" style={{ color: BEAUTY_UI.faint }}>
           拖动照片调整位置，双指缩放调整大小
         </p>
       </div>
@@ -211,32 +220,20 @@ function CropDialog({
   );
 }
 
-// ===== 自适应比例的照片卡片（带文字说明） =====
+// ===== 竖版照片卡片（带文字说明） =====
 function AutoAspectPhotoWithCaption({
   src,
   caption,
-  fixedHeight = 240,
 }: {
   src: string;
   caption?: string | null;
   fixedHeight?: number;
 }) {
-  const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
-
-  const onLoad = useCallback((e: React.SyntheticEvent<HTMLImageElement>) => {
-    const img = e.currentTarget;
-    setDims({ w: img.naturalWidth, h: img.naturalHeight });
-  }, []);
-
-  const computedWidth = dims
-    ? Math.round((dims.w / dims.h) * fixedHeight)
-    : fixedHeight * 0.75;
-
   return (
-    <div className="flex flex-col flex-shrink-0" style={{ width: `${computedWidth}px` }}>
+    <div className="flex w-[180px] shrink-0 flex-col" style={{ color: BEAUTY_UI.sub }}>
       <div
-        className="rounded-xl overflow-hidden bg-gray-100"
-        style={{ width: `${computedWidth}px`, height: `${fixedHeight}px` }}
+        className="aspect-[3/4] w-full overflow-hidden rounded-none"
+        style={{ background: BEAUTY_UI.bg }}
       >
         <img
           src={src}
@@ -244,11 +241,10 @@ function AutoAspectPhotoWithCaption({
           className="w-full h-full object-cover"
           loading="lazy"
           decoding="async"
-          onLoad={onLoad}
         />
       </div>
       {caption && (
-        <p className="text-xs text-gray-600 mt-1.5 px-0.5 leading-snug line-clamp-2">
+        <p className="mt-2 text-[11px] leading-snug line-clamp-2">
           {caption}
         </p>
       )}
@@ -404,51 +400,52 @@ function MaterialGroupManager() {
   if (!user) {
     return (
       <div className="flex flex-col items-center justify-center py-16">
-        <p className="text-sm text-gray-500">请先登录后管理照片组</p>
+        <p className="text-sm" style={{ color: BEAUTY_UI.sub }}>请先登录后管理照片组</p>
       </div>
     );
   }
 
   return (
-    <div className="px-4 space-y-4">
+    <div className="space-y-3">
       {/* 分享链接弹窗 */}
       {shareUrl && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-[100] flex items-center justify-center px-4"
+          style={{ background: `color-mix(in srgb, ${BEAUTY_UI.ink} 45%, transparent)` }}
           onClick={() => setShareUrl(null)}
         >
           <div
-            className="bg-white rounded-2xl mx-6 p-5 max-w-sm w-full shadow-xl"
+            className="w-full max-w-sm rounded-none border p-4"
+            style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, color: BEAUTY_UI.ink }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-gray-800">分享链接</h3>
+              <h3 className="text-sm font-semibold">分享链接</h3>
               <button
+                type="button"
                 onClick={() => setShareUrl(null)}
-                className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center"
+                aria-label="关闭分享链接"
+                className="flex h-7 w-7 items-center justify-center border rounded-none"
+                style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
               >
-                <X className="w-4 h-4 text-gray-500" />
+                <X className="w-4 h-4" strokeWidth={1.4} />
               </button>
             </div>
-            <div className="bg-gray-50 rounded-lg p-3 mb-4">
-              <p className="text-xs text-blue-600 break-all select-all">{shareUrl}</p>
+            <div className="mb-4 border rounded-none p-3" style={{ background: BEAUTY_UI.bg, borderColor: BEAUTY_UI.line }}>
+              <p className="break-all text-xs select-all" style={{ color: BEAUTY_UI.accent }}>{shareUrl}</p>
             </div>
             <div className="flex gap-2">
-              <button
-                onClick={handleCopyShareUrl}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: "linear-gradient(135deg, #1976D2 0%, #42A5F5 100%)" }}
-              >
-                <Copy className="w-4 h-4" />
-                复制链接
-              </button>
-              <button
-                onClick={() => window.open(shareUrl, "_blank")}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
-              >
-                打开预览
-              </button>
+              <div className="flex-1">
+                <BeautyPrimaryButton onClick={handleCopyShareUrl}>
+                  <Copy className="w-4 h-4" strokeWidth={1.4} />
+                  复制链接
+                </BeautyPrimaryButton>
+              </div>
+              <div className="flex-1">
+                <BeautyPrimaryButton variant="ghost" onClick={() => window.open(shareUrl, "_blank")}>
+                  打开预览
+                </BeautyPrimaryButton>
+              </div>
             </div>
           </div>
         </div>
@@ -457,51 +454,51 @@ function MaterialGroupManager() {
       {/* 文字说明编辑弹窗 */}
       {editingCaptionPhotoId !== null && (
         <div
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50"
+          className="fixed inset-0 z-[100] flex items-end justify-center"
+          style={{ background: `color-mix(in srgb, ${BEAUTY_UI.ink} 45%, transparent)` }}
           onClick={() => setEditingCaptionPhotoId(null)}
         >
           <div
-            className="bg-white rounded-t-2xl w-full p-5 pb-8 shadow-xl"
+            className="w-full max-w-lg rounded-none border-t p-4 pb-8"
+            style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, color: BEAUTY_UI.ink }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-gray-800">编辑照片说明</h3>
+              <h3 className="text-sm font-semibold">编辑照片说明</h3>
               <button
+                type="button"
                 onClick={() => setEditingCaptionPhotoId(null)}
-                className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center"
+                aria-label="关闭说明编辑"
+                className="flex h-7 w-7 items-center justify-center border rounded-none"
+                style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
               >
-                <X className="w-4 h-4 text-gray-500" />
+                <X className="w-4 h-4" strokeWidth={1.4} />
               </button>
             </div>
             <textarea
               value={editCaptionValue}
               onChange={(e) => setEditCaptionValue(e.target.value)}
               placeholder="输入照片说明文字（可选）"
-              className="w-full border border-pink-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-pink-400 resize-none"
+              className="w-full resize-none rounded-none border px-3 py-2.5 text-sm outline-none focus:border-[var(--beauty-accent)]"
+              style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, color: BEAUTY_UI.ink, "--beauty-accent": BEAUTY_UI.accent } as React.CSSProperties}
               rows={3}
               autoFocus
               maxLength={200}
             />
-            <p className="text-xs text-gray-400 text-right mt-1">{editCaptionValue.length}/200</p>
+            <p className="mt-1 text-right text-[11px]" style={{ color: BEAUTY_UI.faint }}>{editCaptionValue.length}/200</p>
             <div className="flex gap-2 mt-3">
-              <button
-                onClick={() => setEditingCaptionPhotoId(null)}
-                className="flex-1 py-2.5 rounded-xl text-sm font-medium text-gray-600 bg-gray-100"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleSaveCaption}
-                disabled={updateCaptionMutation.isPending}
-                className="flex-1 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
-              >
-                {updateCaptionMutation.isPending ? (
-                  <Loader2 className="w-4 h-4 animate-spin mx-auto" />
-                ) : (
-                  "保存"
-                )}
-              </button>
+              <div className="flex-1">
+                <BeautyPrimaryButton variant="ghost" onClick={() => setEditingCaptionPhotoId(null)}>取消</BeautyPrimaryButton>
+              </div>
+              <div className="flex-1">
+                <BeautyPrimaryButton onClick={handleSaveCaption} disabled={updateCaptionMutation.isPending}>
+                  {updateCaptionMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.4} />
+                  ) : (
+                    "保存"
+                  )}
+                </BeautyPrimaryButton>
+              </div>
             </div>
           </div>
         </div>
@@ -529,98 +526,105 @@ function MaterialGroupManager() {
       )}
 
       {/* 新建照片组按钮 */}
-      <button
-        onClick={handleCreateGroup}
-        disabled={createGroupMutation.isPending}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-medium text-white"
-        style={{
-          background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)",
-          boxShadow: "0 4px 12px rgba(233,30,99,0.3)",
-        }}
-      >
+      <BeautyPrimaryButton onClick={handleCreateGroup} disabled={createGroupMutation.isPending}>
         {createGroupMutation.isPending ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
+          <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.4} />
         ) : (
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4" strokeWidth={1.4} />
         )}
         新建照片组
-      </button>
+      </BeautyPrimaryButton>
 
       {groupsQuery.isLoading && (
         <div className="flex justify-center py-8">
-          <Loader2 className="w-6 h-6 animate-spin" style={{ color: "#E91E63" }} />
+          <Loader2 className="w-6 h-6 animate-spin" strokeWidth={1.4} style={{ color: BEAUTY_UI.accent }} />
         </div>
       )}
 
       {groups.map((group) => (
         <div
           key={group.id}
-          className="rounded-2xl overflow-hidden"
-          style={{ background: "#fff", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}
+          className="rounded-none border"
+          style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}
         >
           {/* 组头部 */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+          <div className="flex items-center justify-between gap-2 border-b p-3" style={{ borderColor: BEAUTY_UI.line }}>
             {editingTitleId === group.id ? (
               <div className="flex items-center gap-2 flex-1">
                 <input
                   value={editTitleValue}
                   onChange={(e) => setEditTitleValue(e.target.value)}
-                  className="flex-1 text-sm border border-pink-200 rounded-lg px-2 py-1 outline-none focus:border-pink-400"
+                  aria-label="照片组标题"
+                  className="min-w-0 flex-1 rounded-none border px-2 py-1 text-sm outline-none focus:border-[var(--beauty-accent)]"
+                  style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, color: BEAUTY_UI.ink, "--beauty-accent": BEAUTY_UI.accent } as React.CSSProperties}
                   autoFocus
                 />
                 <button
+                  type="button"
                   onClick={handleSaveTitle}
-                  className="w-7 h-7 rounded-full flex items-center justify-center"
-                  style={{ background: "#E91E63" }}
+                  aria-label="保存照片组标题"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-none"
+                  style={{ background: BEAUTY_UI.ink, color: BEAUTY_UI.surface }}
                 >
-                  <Check className="w-4 h-4 text-white" />
+                  <Check className="w-4 h-4" strokeWidth={1.4} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setEditingTitleId(null)}
-                  className="w-7 h-7 rounded-full bg-gray-200 flex items-center justify-center"
+                  aria-label="取消标题编辑"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center border rounded-none"
+                  style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
                 >
-                  <X className="w-4 h-4 text-gray-500" />
+                  <X className="w-4 h-4" strokeWidth={1.4} />
                 </button>
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-gray-900">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h3 className="min-w-0 truncate text-[14px] font-semibold" style={{ color: BEAUTY_UI.ink }}>
                     {group.title || "未命名"}
                   </h3>
-                  <span className="text-xs text-gray-400">
+                  <span className="shrink-0 text-[11px]" style={{ color: BEAUTY_UI.faint }}>
                     {group.photos?.length || 0}张
                   </span>
                   <button
+                    type="button"
                     onClick={() => handleStartEditTitle(group.id, group.title || "")}
-                    className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center"
+                    aria-label="编辑照片组标题"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center border rounded-none"
+                    style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
                   >
-                    <Edit2 className="w-3 h-3 text-gray-400" />
+                    <Edit2 className="w-3.5 h-3.5" strokeWidth={1.4} />
                   </button>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => handleShareGroup(group.id)}
                     disabled={generateShareTokenMutation.isPending}
-                    className="w-7 h-7 rounded-full flex items-center justify-center"
-                    style={{ background: "#E3F2FD" }}
+                    aria-label="分享这组照片"
+                    className="flex h-7 w-7 items-center justify-center border rounded-none disabled:opacity-50"
+                    style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
                     title="分享这组照片"
                   >
                     {generateShareTokenMutation.isPending ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: "#1976D2" }} />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.4} />
                     ) : (
-                      <Share2 className="w-3.5 h-3.5" style={{ color: "#1976D2" }} />
+                      <Share2 className="w-3.5 h-3.5" strokeWidth={1.4} />
                     )}
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       if (window.confirm("确定删除这个照片组及其所有照片?")) {
                         deleteGroupMutation.mutate({ groupId: group.id });
                       }
                     }}
-                    className="w-7 h-7 rounded-full bg-red-50 flex items-center justify-center"
+                    aria-label="删除照片组"
+                    className="flex h-7 w-7 items-center justify-center border rounded-none"
+                    style={{ borderColor: BEAUTY_UI.accent, color: BEAUTY_UI.accent }}
                   >
-                    <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.4} />
                   </button>
                 </div>
               </>
@@ -628,11 +632,11 @@ function MaterialGroupManager() {
           </div>
 
           {/* 组内照片 - 横向滚动，带文字说明编辑 */}
-          <div className="px-4 py-3">
+          <div className="p-3">
             <div className="flex gap-3 overflow-x-auto pb-2" style={{ scrollbarWidth: "none" }}>
               {group.photos?.map((photo) => (
-                <div key={photo.id} className="flex-shrink-0 flex flex-col" style={{ width: 96 }}>
-                  <div className="relative w-24 h-32 rounded-lg overflow-hidden bg-gray-100">
+                <div key={photo.id} className="flex w-24 shrink-0 flex-col" style={{ color: BEAUTY_UI.sub }}>
+                  <div className="relative aspect-[3/4] w-full overflow-hidden rounded-none border" style={{ background: BEAUTY_UI.bg, borderColor: BEAUTY_UI.line }}>
                     <img
                       src={photo.imageUrl}
                       alt=""
@@ -641,28 +645,34 @@ function MaterialGroupManager() {
                       decoding="async"
                     />
                     <button
+                      type="button"
                       onClick={() => {
                         if (window.confirm("确定删除这张照片?")) {
                           deletePhotoMutation.mutate({ photoId: photo.id });
                         }
                       }}
-                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/50 flex items-center justify-center"
+                      aria-label="删除照片"
+                      className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center border rounded-none"
+                      style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.accent, color: BEAUTY_UI.accent }}
                     >
-                      <X className="w-3 h-3 text-white" />
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.4} />
                     </button>
                   </div>
                   {/* 文字说明 */}
                   <button
+                    type="button"
+                    aria-label="编辑照片说明"
                     onClick={() => handleStartEditCaption(photo.id, (photo as any).caption || null)}
-                    className="mt-1 flex items-center gap-0.5 text-left"
+                    className="mt-2 flex min-h-7 items-center gap-1 border rounded-none px-1.5 py-1 text-left"
+                    style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
                   >
                     {(photo as any).caption ? (
-                      <p className="text-xs text-gray-600 leading-snug line-clamp-2 flex-1">
+                      <p className="flex-1 text-[11px] leading-snug line-clamp-2">
                         {(photo as any).caption}
                       </p>
                     ) : (
-                      <span className="text-xs text-gray-300 flex items-center gap-0.5">
-                        <AlignLeft className="w-3 h-3" />
+                      <span className="flex items-center gap-1 text-[11px]">
+                        <AlignLeft className="w-3 h-3" strokeWidth={1.4} />
                         添加说明
                       </span>
                     )}
@@ -673,16 +683,18 @@ function MaterialGroupManager() {
               {/* 添加照片按钮 */}
               {(!group.photos || group.photos.length < 50) && (
                 <button
+                  type="button"
                   onClick={() => handleSelectImage(group.id)}
                   disabled={uploadPhotoMutation.isPending && uploadingGroupId === group.id}
-                  className="flex-shrink-0 w-24 h-32 rounded-lg border-2 border-dashed border-pink-200 flex flex-col items-center justify-center gap-1 bg-pink-50/50"
+                  className="flex aspect-[3/4] w-24 shrink-0 flex-col items-center justify-center gap-2 rounded-none border disabled:opacity-50"
+                  style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
                 >
                   {uploadPhotoMutation.isPending && uploadingGroupId === group.id ? (
-                    <Loader2 className="w-5 h-5 animate-spin" style={{ color: "#E91E63" }} />
+                    <Loader2 className="w-5 h-5 animate-spin" strokeWidth={1.4} />
                   ) : (
                     <>
-                      <Plus className="w-5 h-5" style={{ color: "#E91E63" }} />
-                      <span className="text-xs" style={{ color: "#E91E63" }}>
+                      <Plus className="w-5 h-5" strokeWidth={1.4} />
+                      <span className="text-[11px]">
                         添加
                       </span>
                     </>
@@ -695,15 +707,12 @@ function MaterialGroupManager() {
       ))}
 
       {!groupsQuery.isLoading && groups.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-12">
-          <div
-            className="w-16 h-16 rounded-full flex items-center justify-center mb-4"
-            style={{ background: "linear-gradient(135deg, #FCE4EC 0%, #F8BBD0 100%)" }}
-          >
-            <ImageIcon className="w-7 h-7" style={{ color: "#E91E63" }} />
+        <div className="flex flex-col items-center justify-center border py-12" style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}>
+          <div className="mb-4 flex h-12 w-12 items-center justify-center border rounded-none" style={{ color: BEAUTY_UI.sub, borderColor: BEAUTY_UI.line }}>
+            <ImageIcon className="w-6 h-6" strokeWidth={1.4} />
           </div>
-          <p className="text-sm font-medium text-gray-700">还没有照片组</p>
-          <p className="text-xs text-gray-400 mt-1">点击上方按钮创建第一个照片组</p>
+          <p className="text-sm font-medium" style={{ color: BEAUTY_UI.ink }}>还没有照片组</p>
+          <p className="mt-1 text-[11px]" style={{ color: BEAUTY_UI.faint }}>点击上方按钮创建第一个照片组</p>
         </div>
       )}
     </div>
@@ -711,6 +720,37 @@ function MaterialGroupManager() {
 }
 
 // ===== 照片展示页面（多组横向轮播，带文字说明） =====
+function TreatmentProjectCard({ href, src, alt }: { href: string; src: string; alt: string }) {
+  return (
+    <Link href={href} className="block h-full">
+      <div className="relative h-full min-h-[180px] overflow-hidden rounded-none" style={{ background: BEAUTY_UI.bg }}>
+        <img src={src} alt={alt} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover object-left" />
+      </div>
+    </Link>
+  );
+}
+
+function TreatmentProjects() {
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between px-1">
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-0.5 shrink-0" style={{ background: BEAUTY_UI.rose }} />
+          <h2 className="text-[13px] font-semibold tracking-wide" style={{ color: BEAUTY_UI.ink }}>医美项目</h2>
+        </div>
+        <span className="text-[10px] tracking-[0.2em]" style={{ color: BEAUTY_UI.gold }}>TREATMENT GUIDE</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <TreatmentProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
+        <div className="grid gap-2">
+          <TreatmentProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
+          <TreatmentProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function MaterialShowcase() {
   const groupsQuery = trpc.beauty.material.listGroups.useQuery();
   const generateShareTokenMutation = trpc.beauty.material.generateShareToken.useMutation();
@@ -765,87 +805,90 @@ function MaterialShowcase() {
   if (groupsQuery.isLoading) {
     return (
       <div className="flex justify-center py-12">
-        <Loader2 className="w-6 h-6 animate-spin" style={{ color: "#E91E63" }} />
+        <Loader2 className="w-6 h-6 animate-spin" strokeWidth={1.4} style={{ color: BEAUTY_UI.accent }} />
       </div>
     );
   }
 
   if (groups.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div
-          className="w-16 h-16 rounded-full flex items-center justify-center mb-4"
-          style={{ background: "linear-gradient(135deg, #FCE4EC 0%, #F8BBD0 100%)" }}
-        >
-          <ImageIcon className="w-7 h-7" style={{ color: "#E91E63" }} />
+      <div className="flex flex-col items-center justify-center border py-16" style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}>
+        <div className="mb-4 flex h-12 w-12 items-center justify-center border rounded-none" style={{ color: BEAUTY_UI.sub, borderColor: BEAUTY_UI.line }}>
+          <ImageIcon className="w-6 h-6" strokeWidth={1.4} />
         </div>
-        <p className="text-sm font-medium text-gray-700">暂无素材数据</p>
-        <p className="text-xs text-gray-400 mt-1">管理员可在管理模式下添加照片组</p>
+        <p className="text-sm font-medium" style={{ color: BEAUTY_UI.ink }}>暂无素材数据</p>
+        <p className="mt-1 text-[11px]" style={{ color: BEAUTY_UI.faint }}>管理员可在管理模式下添加照片组</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       {/* 分享链接弹窗 */}
       {shareUrl && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-[100] flex items-center justify-center px-4"
+          style={{ background: `color-mix(in srgb, ${BEAUTY_UI.ink} 45%, transparent)` }}
           onClick={() => setShareUrl(null)}
         >
           <div
-            className="bg-white rounded-2xl mx-6 p-5 max-w-sm w-full shadow-xl"
+            className="w-full max-w-sm rounded-none border p-4"
+            style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, color: BEAUTY_UI.ink }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-gray-800">分享链接</h3>
+              <h3 className="text-sm font-semibold">分享链接</h3>
               <button
+                type="button"
                 onClick={() => setShareUrl(null)}
-                className="w-7 h-7 rounded-full bg-gray-100 flex items-center justify-center"
+                aria-label="关闭分享链接"
+                className="flex h-7 w-7 items-center justify-center border rounded-none"
+                style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
               >
-                <X className="w-4 h-4 text-gray-500" />
+                <X className="w-4 h-4" strokeWidth={1.4} />
               </button>
             </div>
-            <div className="bg-gray-50 rounded-lg p-3 mb-4">
-              <p className="text-xs text-blue-600 break-all select-all">{shareUrl}</p>
+            <div className="mb-4 border rounded-none p-3" style={{ background: BEAUTY_UI.bg, borderColor: BEAUTY_UI.line }}>
+              <p className="break-all text-xs select-all" style={{ color: BEAUTY_UI.accent }}>{shareUrl}</p>
             </div>
             <div className="flex gap-2">
-              <button
-                onClick={handleCopyShareUrl}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: "linear-gradient(135deg, #1976D2 0%, #42A5F5 100%)" }}
-              >
-                <Copy className="w-4 h-4" />
-                复制链接
-              </button>
-              <button
-                onClick={() => window.open(shareUrl, "_blank")}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-medium text-white"
-                style={{ background: "linear-gradient(135deg, #E91E63 0%, #F48FB1 100%)" }}
-              >
-                打开预览
-              </button>
+              <div className="flex-1">
+                <BeautyPrimaryButton onClick={handleCopyShareUrl}>
+                  <Copy className="w-4 h-4" strokeWidth={1.4} />
+                  复制链接
+                </BeautyPrimaryButton>
+              </div>
+              <div className="flex-1">
+                <BeautyPrimaryButton variant="ghost" onClick={() => window.open(shareUrl, "_blank")}>
+                  打开预览
+                </BeautyPrimaryButton>
+              </div>
             </div>
           </div>
         </div>
       )}
 
       {groups.map((group) => (
-        <div key={group.id}>
+        <section key={group.id} className="overflow-hidden rounded-none border" style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}>
           {/* 组标题 + 分享按钮 */}
-          <div className="px-4 mb-2 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-gray-800">{group.title || "未命名"}</h3>
+          <div className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="h-3 w-0.5 shrink-0" style={{ background: BEAUTY_UI.rose }} />
+              <h3 className="min-w-0 truncate text-[14px] font-semibold" style={{ color: BEAUTY_UI.ink }}>{group.title || "未命名"}</h3>
+            </div>
             <button
+              type="button"
               onClick={() => handleShare(group.id)}
               disabled={generateShareTokenMutation.isPending}
-              className="w-7 h-7 rounded-full flex items-center justify-center"
-              style={{ background: "#E3F2FD" }}
+              aria-label="分享这组照片"
+              className="flex h-7 w-7 shrink-0 items-center justify-center border rounded-none disabled:opacity-50"
+              style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
               title="分享这组照片"
             >
               {generateShareTokenMutation.isPending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: "#1976D2" }} />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.4} />
               ) : (
-                <Share2 className="w-3.5 h-3.5" style={{ color: "#1976D2" }} />
+                <Share2 className="w-3.5 h-3.5" strokeWidth={1.4} />
               )}
             </button>
           </div>
@@ -855,7 +898,7 @@ function MaterialShowcase() {
             className="w-full"
             opts={{ loop: false, align: "start", dragFree: true }}
           >
-            <CarouselContent className="-ml-2 pl-4">
+            <CarouselContent className="-ml-2 pb-3 pl-3 pr-3">
               {group.photos?.map((photo) => (
                 <CarouselItem key={photo.id} className="pl-2 basis-auto">
                   <AutoAspectPhotoWithCaption
@@ -868,12 +911,12 @@ function MaterialShowcase() {
             </CarouselContent>
           </Carousel>
 
-          <div className="px-4 mt-1.5">
-            <p className="text-xs text-gray-400">
+          <div className="border-t px-3 py-2" style={{ borderColor: BEAUTY_UI.line }}>
+            <p className="text-[11px]" style={{ color: BEAUTY_UI.faint }}>
               左右滑动查看 ({group.photos?.length || 0}张)
             </p>
           </div>
-        </div>
+        </section>
       ))}
     </div>
   );
@@ -885,41 +928,55 @@ export default function BeautyMaterial() {
   const [isManaging, setIsManaging] = useState(false);
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="flex min-h-screen flex-col pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
       {/* 顶部导航 */}
       <div
-        className="sticky top-0 z-10 flex items-center justify-between px-4 py-3"
+        className="sticky top-0 z-30 border-b"
         style={{
-          background: "linear-gradient(135deg, #E91E63 0%, #F06292 100%)",
-          boxShadow: "0 2px 8px rgba(233,30,99,0.2)",
+          background: "rgba(247,245,242,0.94)",
+          borderColor: BEAUTY_UI.line,
+          backdropFilter: "blur(14px)",
         }}
       >
-        <Link href="/beauty">
-          <button className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-            <ChevronLeft className="w-5 h-5 text-white" />
-          </button>
-        </Link>
-        <h1 className="text-white font-bold text-base">素材展示</h1>
-        {user ? (
-          <button
-            onClick={() => setIsManaging(!isManaging)}
-            className="px-3 py-1.5 rounded-full text-xs font-medium"
-            style={{
-              background: isManaging ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.2)",
-              color: isManaging ? "#E91E63" : "#fff",
-            }}
-          >
-            {isManaging ? "完成" : "管理"}
-          </button>
-        ) : (
-          <div className="w-14" />
-        )}
+        <div className="mx-auto flex min-h-[60px] max-w-lg items-center gap-3 px-3 py-2">
+          <Link href="/beauty" aria-label="返回奢贝美容院首页" className="flex shrink-0 items-center gap-2.5">
+            <VersionIcon versionKey="shebei" name="奢贝版" size={26} />
+            <div className="min-w-0">
+              <h1 className="text-[14px] font-semibold leading-tight">项目案例</h1>
+              <p className="mt-0.5 text-[9px] leading-tight tracking-[0.2em]" style={{ color: BEAUTY_UI.faint }}>CASE GALLERY</p>
+            </div>
+          </Link>
+          {user ? (
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsManaging(!isManaging)}
+                className="flex h-7 items-center justify-center rounded-none border px-2.5 text-[11px]"
+                style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
+              >
+                {isManaging ? "完成" : "管理"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsManaging(true)}
+                aria-label="新增照片组"
+                className="flex h-7 items-center justify-center gap-1 rounded-none border px-2.5 text-[11px] font-semibold"
+                style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.ink, color: BEAUTY_UI.ink }}
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.4} />
+                新增
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {/* 内容区域 */}
-      <div className="flex-1 pt-4 pb-8">
+      <div className="mx-auto w-full max-w-lg flex-1 px-3 pt-3">
+        {!isManaging && <div className="mb-4"><TreatmentProjects /></div>}
         {isManaging ? <MaterialGroupManager /> : <MaterialShowcase />}
       </div>
+      <BeautyBottomTab />
     </div>
   );
 }

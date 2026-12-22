@@ -1,4 +1,5 @@
 import "../pages/amway/amway-wallet-subpage.css";
+import "../pages/beauty/beauty-wallet.css";
 
 export type WalletPageTheme = {
   bg: string;
@@ -111,14 +112,45 @@ export function isAmwayWalletSearch(search: string): boolean {
   return new URLSearchParams(search).get("from") === "amway";
 }
 
-/** 子页面统一使用的主题选择；米伴保持现有黑金明细页，只接入旺咔与安利。 */
+/** 奢贝美容院钱包子页面：暖白底、近黑文字、酒红主色，与设备版商城 BEAUTY_UI 一致。 */
+export const BEAUTY_WALLET_PAGE_THEME: WalletPageTheme = {
+  bg: "#F7F5F2",
+  bgGradient: "linear-gradient(160deg,#F7F5F2 0%,#F3EFEA 100%)",
+  headerBg: "rgba(247,245,242,0.96)",
+  card: "#FFFFFF",
+  cardGradient: "linear-gradient(135deg,#FFFFFF 0%,#FBF9F7 100%)",
+  border: "#E8E3DC",
+  divider: "#E8E3DC",
+  accent: "#8A1C3B",
+  accentLight: "#5E1129",
+  accentSoft: "#F6E9ED",
+  accentFaint: "rgba(138,28,59,.05)",
+  text: "#17130F",
+  textMuted: "#6F675F",
+  subtle: "#F1EEE9",
+  inputBg: "#FBF9F7",
+  buttonText: "#FFFFFF",
+  primaryGradient: "linear-gradient(135deg,#A2264A 0%,#8A1C3B 55%,#5E1129 100%)",
+  shadow: "0 4px 24px rgba(23,19,15,.06)",
+  income: "#2E8A5F",
+  expense: "#B4373A",
+  overlay: "rgba(23,19,15,.4)",
+  topLine: "linear-gradient(90deg,transparent,#A2264A,#A2804C,#8A1C3B,transparent)",
+};
+
+export function isBeautyWalletSearch(search: string): boolean {
+  return new URLSearchParams(search).get("from") === "beauty";
+}
+
+/** 子页面统一使用的主题选择；米伴保持现有黑金明细页，接入旺咔、安利与奢贝。 */
 export function walletPageThemeForSearch(search: string): WalletPageTheme {
   if (isAmwayWalletSearch(search)) return AMWAY_WALLET_PAGE_THEME;
+  if (isBeautyWalletSearch(search)) return BEAUTY_WALLET_PAGE_THEME;
   return isWangkaWalletSearch(search) ? WANGKA_WALLET_PAGE_THEME : DEFAULT_WALLET_PAGE_THEME;
 }
 
 export function walletQueryString(params: {
-  from?: "wangka" | "miban" | "amway" | null;
+  from?: "wangka" | "miban" | "amway" | "beauty" | null;
   account?: string | null;
   fromLedger?: string | null;
   viewAs?: string | null;

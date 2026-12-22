@@ -1,6 +1,8 @@
 /**
  * 奢贝美容院 - 首页
  * 路径: /beauty
+ * 视觉与商城、医美长页、钱包、我的页面同一体系：暖白底、近黑文字、细线分隔，
+ * 酒红只用于价格与关键操作，金色用于小标签；移动端优先，容器直角，不使用 emoji。
  */
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -10,43 +12,38 @@ import SplashScreen from "@/components/SplashScreen";
 import { VersionIcon } from "@/components/VersionIcon";
 import { useMerchantOG } from "@/hooks/useMerchantOG";
 import {
-  Sparkles, MapPin, Clock, Train, Car, ChevronRight, Brain, ExternalLink, Loader2, Heart, Gift, User, LogOut, Share2, BarChart3, WashingMachine, Check, ChevronsUpDown
+  BrainCircuit,
+  Car,
+  Check,
+  ChevronRight,
+  ChevronsUpDown,
+  Clock,
+  ExternalLink,
+  HeartPulse,
+  Images,
+  Loader2,
+  LogOut,
+  MapPin,
+  MessageCircle,
+  Share2,
+  Train,
+  User,
+  WashingMachine,
 } from "lucide-react";
+import { toast } from "sonner";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
 import { THERMAGE_IMAGES } from "./thermage-assets";
 import { ULTRA_IMAGES } from "./ultra-assets";
-
-// 根据标题关键词自动匹配分类标签
-function getCategory(title: string): { label: string; color: string; bg: string } {
-  const t = title;
-  if (/美容|护肤|皮肤|面膜|抗衰|保湿|美白|祛斑|祛痘|胶原/.test(t))
-    return { label: "美容护肤", color: "text-rose-600", bg: "bg-rose-50" };
-  if (/减肥|瘦身|体重|卡路里|热量|塑形|燃脂/.test(t))
-    return { label: "减肥塑形", color: "text-orange-600", bg: "bg-orange-50" };
-  if (/饮食|食物|营养|蛋白质|维生素|膳食|吃|食谱|控糖|血糖/.test(t))
-    return { label: "饮食营养", color: "text-green-600", bg: "bg-green-50" };
-  if (/运动|锻炼|健身|瑜伽|跑步|步数|肌肉/.test(t))
-    return { label: "运动健身", color: "text-blue-600", bg: "bg-blue-50" };
-  if (/疫苗|接种|HPV|流感|病毒|感染|传染|中疾控|疾控/.test(t))
-    return { label: "疾病预防", color: "text-purple-600", bg: "bg-purple-50" };
-  if (/药|用药|治疗|医生|医院|手术|诊断|病/.test(t))
-    return { label: "医疗健康", color: "text-indigo-600", bg: "bg-indigo-50" };
-  if (/睡眠|失眠|熬夜|休息/.test(t))
-    return { label: "睡眠健康", color: "text-cyan-600", bg: "bg-cyan-50" };
-  if (/儿童|宝宝|婴儿|孩子|手足口/.test(t))
-    return { label: "儿童健康", color: "text-pink-600", bg: "bg-pink-50" };
-  return { label: "健康资讯", color: "text-gray-600", bg: "bg-gray-100" };
-}
-import { Card, CardContent } from "@/components/ui/card";
-import BeautyTabBar from "./BeautyTabBar";
-import { toast } from "sonner";
-import { ChevronDown } from "lucide-react";
+import { BEAUTY_UI, beautyCny } from "./beauty-shop-ui";
+import BeautyBottomTab from "./BeautyBottomTab";
+import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 
 const STORE_INFO = {
   name: "奢贝美容院",
   subtitle: "SHEBEI BEAUTY",
   address: "曹安公路1877号曹安国际商城936室",
-  hours: "11:00-20:00",
+  addressShort: "曹安公路1877号 · 936室",
+  hours: "11:00–20:00",
   subway: "14号线定边路站3号口出站左前方过马路进入曹安国际商城再左拐一百米右手1877门洞里电梯上9楼936室",
   parking: "预约客户2小时免费停车",
 };
@@ -54,6 +51,43 @@ const STORE_INFO = {
 function openMapNavigation() {
   const addr = encodeURIComponent(STORE_INFO.address);
   window.open(`https://uri.amap.com/search?keyword=${addr}&src=shebei`, "_blank");
+}
+
+type HomeProduct = {
+  id: number;
+  productKey?: string;
+  name: string;
+  subtitle?: string;
+  imageUrl: string;
+  price: number | string;
+};
+
+/** 栏目标题：中文主标题 + 金色英文小字 */
+function SectionTitle({ title, en, href, action }: { title: string; en: string; href?: string; action?: string }) {
+  return (
+    <div className="mb-2.5 flex items-end justify-between px-4">
+      <div className="flex items-baseline gap-2">
+        <h2 className="text-[14px] font-semibold tracking-wide" style={{ color: BEAUTY_UI.ink }}>{title}</h2>
+        <span className="text-[9px] tracking-[0.2em]" style={{ color: BEAUTY_UI.gold }}>{en}</span>
+      </div>
+      {href ? (
+        <Link href={href} className="flex items-center text-[11px]" style={{ color: BEAUTY_UI.sub }}>
+          {action || "全部"}<ChevronRight className="h-3 w-3" strokeWidth={1.5} />
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+/** 医美项目卡：图片铺满整卡，无价格 */
+function ProjectCard({ href, src, alt }: { href: string; src: string; alt: string }) {
+  return (
+    <Link href={href} className="block h-full">
+      <div className="relative h-full min-h-[160px] overflow-hidden bg-[#E9E5E0]">
+        <img src={src} alt={alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover object-left" />
+      </div>
+    </Link>
+  );
 }
 
 export default function BeautyHome() {
@@ -106,10 +140,8 @@ export default function BeautyHome() {
   // 开机画面状态
   const SPLASH_KEY = '_beauty_splash_shown';
   const [showSplash, setShowSplash] = useState(() => {
-    // 每次会话只显示一次
     return !sessionStorage.getItem(SPLASH_KEY);
   });
-  // 获取商家设置（包括开机图）
   const settingsQuery = trpc.merchant.getMerchantPublicSettings.useQuery(
     { merchantCode: 'liulifan' },
     { enabled: showSplash }
@@ -122,14 +154,10 @@ export default function BeautyHome() {
   const pointsQuery = trpc.beauty.points.getMyBalance.useQuery(undefined, {
     refetchOnMount: 'always',
   });
-  const canManageQuery = trpc.beauty.points.canManage.useQuery(undefined, {
-    refetchOnMount: 'always',
-  });
   const canProfileQuery = trpc.beauty.points.canAccessProfile.useQuery(undefined, {
     refetchOnMount: 'always',
   });
   const myPoints = pointsQuery.data?.balance ?? 0;
-  const canManage = canManageQuery.data?.canManage ?? false;
   const canAccessProfile = canProfileQuery.data?.canAccess ?? false;
 
   // 点击外部关闭菜单
@@ -149,17 +177,21 @@ export default function BeautyHome() {
     await logout();
     setLocation('/login');
   }
+
   const promotionsQuery = trpc.beauty.promotion.list.useQuery();
   const productsQuery = trpc.beauty.shop.products.useQuery({});
   const healthQuery = trpc.beauty.health.news.useQuery({ num: 3, page: 1 });
 
   const promotions = promotionsQuery.data ?? [];
   // 商品数据：优先用数据库数据，查询失败或为空时用兜底数据
-  // 立即显示底逃数据，API数据到达后再替换
-  const dbProducts = productsQuery.data ?? [];
-  const products = dbProducts.length > 0 ? dbProducts : FALLBACK_PRODUCTS;
+  const dbProducts = (productsQuery.data ?? []) as HomeProduct[];
+  const products: HomeProduct[] = dbProducts.length > 0 ? dbProducts : (FALLBACK_PRODUCTS as HomeProduct[]);
+  const homeProducts = products.slice(0, 4);
   const healthNews = healthQuery.data ?? [];
   const newsLoading = healthQuery.isLoading;
+
+  const productHref = (p: HomeProduct) =>
+    dbProducts.length > 0 && p.productKey ? `/beauty/product/${p.id}` : `/beauty/product/fallback-${p.id}`;
 
   const handleShare = () => {
     const shareUrl = `${window.location.origin}/beauty?ref=liulifan`;
@@ -176,9 +208,24 @@ export default function BeautyHome() {
     }
   };
 
+  const QUICK_SERVICES = [
+    { label: "健康资讯", icon: HeartPulse, href: "/beauty/health" },
+    { label: "AI 减肥", icon: BrainCircuit, href: "/beauty/ai-diet" },
+    { label: "洗衣服务", icon: WashingMachine, href: "/beauty/laundry" },
+    { label: "品牌素材", icon: Images, href: "/beauty/showcase" },
+    { label: "分享门店", icon: Share2, onClick: handleShare },
+  ];
+
+  const avatar = user?.avatar ? (
+    <img src={user.avatar} alt={user.username ?? ""} className="h-full w-full object-cover" />
+  ) : (
+    <span className="text-[15px] font-semibold" style={{ color: BEAUTY_UI.accent }}>
+      {user?.username ? user.username.charAt(0).toUpperCase() : "?"}
+    </span>
+  );
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-28">
-      {/* 开机画面 */}
+    <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
       {showSplash && splashImageUrl && (
         <SplashScreen
           imageUrl={splashImageUrl}
@@ -187,361 +234,304 @@ export default function BeautyHome() {
           onFinish={() => setShowSplash(false)}
         />
       )}
-      {/* 顶部 Banner */}
-      <div className="relative bg-gradient-to-br from-rose-400 via-pink-400 to-rose-300 text-white">
-        <div className="absolute inset-0 overflow-hidden opacity-10">
-          <div className="absolute top-4 right-8 w-24 h-24 rounded-full bg-white" />
-          <div className="absolute bottom-2 left-4 w-16 h-16 rounded-full bg-white" />
-        </div>
-        <div className="relative px-5 pt-12 pb-8">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-white/80 text-sm mb-1">欢迎光临</p>
-              <div className="relative" ref={switchMenuRef}>
-                <button
-                  onClick={() => switchableVersions.length > 0 && setSwitchMenuOpen(o => !o)}
-                  className="flex items-center gap-2 active:opacity-70 transition-opacity"
-                >
-                  <VersionIcon versionKey="shebei" name={currentVersionName} size={28} />
-                  <h1 className="text-xl font-bold tracking-wide">{STORE_INFO.name}</h1>
 
-                </button>
-                <p className="text-white/70 text-xs mt-1 tracking-widest">{STORE_INFO.subtitle}</p>
-                {/* 版本切换下拉菜单 */}
-                {switchMenuOpen && switchableVersions.length > 0 && (
-                  <div className="absolute left-0 top-full z-50 mt-2 max-h-[70vh] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-gray-100 bg-white shadow-[0_16px_40px_rgba(0,0,0,0.12)]">
-                    <div className="flex items-center gap-1 border-b border-gray-50 px-3.5 py-2.5 text-[10px] font-medium text-gray-400">
-                      <ChevronsUpDown size={11} />
-                      切换版本
-                    </div>
-                    <div className="flex w-full items-center gap-2.5 bg-rose-50/60 px-3.5 py-2.5 text-left text-[12px] font-semibold text-rose-600">
-                      <VersionIcon versionKey="shebei" name={currentVersionName} size={24} />
-                      <span className="min-w-0 flex-1 truncate">{currentVersionName}</span>
-                      <Check size={14} className="shrink-0" />
-                    </div>
-                    {switchableVersions.map((v: any) => (
-                      <button
-                        key={v.versionKey}
-                        onClick={() => handleSwitchVersion(v)}
-                        className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[12px] font-medium text-gray-700 transition-colors hover:bg-rose-50"
-                      >
-                        <VersionIcon versionKey={v.versionKey} name={v.name} size={24} />
-                        <span className="min-w-0 flex-1 truncate">{v.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+      {/* 顶部栏 */}
+      <header
+        className="sticky top-0 z-30 border-b"
+        style={{ background: "rgba(247,245,242,0.94)", borderColor: BEAUTY_UI.line, backdropFilter: "blur(14px)" }}
+      >
+        <div className="mx-auto flex h-12 max-w-lg items-center gap-2 px-3">
+          <div className="relative flex min-w-0 flex-1 items-center gap-2" ref={switchMenuRef}>
+            <button
+              type="button"
+              onClick={() => switchableVersions.length > 0 && setSwitchMenuOpen(o => !o)}
+              aria-label="切换版本"
+              className="flex shrink-0 items-center"
+            >
+              <VersionIcon versionKey="shebei" name={currentVersionName} size={26} />
+            </button>
+            <div className="min-w-0">
+              <div className="truncate text-[15px] font-semibold leading-tight" style={{ color: BEAUTY_UI.ink }}>{STORE_INFO.name}</div>
+              <div className="truncate text-[9px] leading-tight tracking-[0.22em]" style={{ color: BEAUTY_UI.faint }}>{STORE_INFO.subtitle}</div>
             </div>
-            <div className="flex flex-col items-end gap-1.5">
-              {/* 第一行：三个原有按鈕 */}
-              <div className="flex items-center gap-2">
-                {/* 素材按鈕 */}
-                <Link href="/beauty/showcase">
-                  <button
-                    className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center active:scale-90 transition-transform"
-                  >
-                    <BarChart3 className="w-4 h-4 text-white/80" />
-                  </button>
-                </Link>
-                {/* 分享按鈕 */}
-                <button
-                  onClick={handleShare}
-                  className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center active:scale-90 transition-transform"
-                >
-                  <Share2 className="w-4 h-4 text-white/80" />
-                </button>
-                {/* 洗衣服务按鈕 */}
-                <Link href="/beauty/laundry">
-                  <button
-                    className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center active:scale-90 transition-transform"
-                  >
-                    <WashingMachine className="w-4 h-4 text-white/80" />
-                  </button>
-                </Link>
-              </div>
-              {/* 第二行：微信联系按鈕（靠左第一个） */}
-              <div className="flex items-center w-full">
-                <a
-                  href="https://work.weixin.qq.com/kfid/kfc0bdbfc36aa369410"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <button
-                    className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center active:scale-90 transition-transform"
-                  >
-                    <img src="/wechat-logo.png" alt="微信联系" className="w-5 h-5 object-contain" />
-                  </button>
-                </a>
-              </div>
-            </div>
-            <div className="flex flex-col items-center gap-1 relative" ref={menuRef}>
-              {/* 头像区域 */}
-              {canAccessProfile ? (
-                /* 有个人中心权限：可点击弹出菜单 */
-                <button
-                  onClick={() => setMenuOpen(v => !v)}
-                  className="w-14 h-14 rounded-full border-2 border-white/40 overflow-hidden bg-white/20 flex items-center justify-center active:scale-95 transition-transform"
-                >
-                  {user?.avatar ? (
-                    <img src={user.avatar} alt={user.username ?? ''} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-white text-xl font-bold">
-                      {user?.username ? user.username.charAt(0).toUpperCase() : '?'}
-                    </span>
-                  )}
-                </button>
-              ) : (
-                /* 普通用户：头像不可点击 */
-                <div className="w-14 h-14 rounded-full border-2 border-white/40 overflow-hidden bg-white/20 flex items-center justify-center">
-                  {user?.avatar ? (
-                    <img src={user.avatar} alt={user.username ?? ''} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-white text-xl font-bold">
-                      {user?.username ? user.username.charAt(0).toUpperCase() : '?'}
-                    </span>
-                  )}
+            {switchMenuOpen && switchableVersions.length > 0 && (
+              <div
+                className="absolute left-0 top-full z-50 mt-1.5 max-h-[70vh] w-52 max-w-[calc(100vw-2rem)] overflow-y-auto border"
+                style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, boxShadow: "0 16px 40px rgba(23,19,15,0.10)" }}
+              >
+                <div className="flex items-center gap-1 border-b px-3.5 py-2.5 text-[10px]" style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.faint }}>
+                  <ChevronsUpDown size={11} />
+                  切换版本
                 </div>
-              )}
-              {/* 用户名 */}
-              {user?.username && (
-                <span className="text-white/50 text-[10px] tracking-wide select-none">{user.username}</span>
-              )}
-              {/* 积分显示 */}
-              <div className="flex items-center gap-1 bg-white/15 rounded-full px-2 py-0.5">
-                <span className="text-amber-200 text-[10px] font-medium">{myPoints} 积分</span>
-              </div>
-              {/* 下拉菜单（有个人中心权限时显示） */}
-              {menuOpen && canAccessProfile && (
-                <div className="absolute top-20 right-0 z-50 bg-white rounded-2xl shadow-xl overflow-hidden min-w-[140px] border border-gray-100">
-                  <button
-                    onClick={() => { setMenuOpen(false); setLocation('/beauty/profile'); }}
-                    className="w-full flex items-center gap-3 px-4 py-3.5 text-gray-700 hover:bg-rose-50 active:bg-rose-100 transition-colors text-sm font-medium"
-                  >
-                    <User className="w-4 h-4 text-rose-400" />
-                    个人中心
-                  </button>
-                  <div className="h-px bg-gray-100" />
-                  <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-3 px-4 py-3.5 text-gray-700 hover:bg-rose-50 active:bg-rose-100 transition-colors text-sm font-medium"
-                  >
-                    <LogOut className="w-4 h-4 text-rose-400" />
-                    退出登录
-                  </button>
+                <div className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[12px] font-semibold" style={{ background: BEAUTY_UI.accentSoft, color: BEAUTY_UI.accent }}>
+                  <VersionIcon versionKey="shebei" name={currentVersionName} size={22} />
+                  <span className="min-w-0 flex-1 truncate">{currentVersionName}</span>
+                  <Check size={13} className="shrink-0" />
                 </div>
-              )}
-            </div>
+                {switchableVersions.map((v: any) => (
+                  <button
+                    key={v.versionKey}
+                    type="button"
+                    onClick={() => handleSwitchVersion(v)}
+                    className="flex w-full items-center gap-2.5 border-t px-3.5 py-2.5 text-left text-[12px] font-medium active:bg-black/5"
+                    style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
+                  >
+                    <VersionIcon versionKey={v.versionKey} name={v.name} size={22} />
+                    <span className="min-w-0 flex-1 truncate">{v.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-
-          {/* 特色功能入口 */}
-          <div className="grid grid-cols-2 gap-3 mt-6">
-            <Link href="/beauty/health">
-              <div className="flex items-center gap-3 bg-white/20 rounded-2xl py-4 px-4 hover:bg-white/30 transition-colors cursor-pointer">
-                <div className="w-10 h-10 rounded-full bg-white/30 flex items-center justify-center flex-shrink-0">
-                  <Heart className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <p className="text-white font-semibold text-sm">健康资讯</p>
-                  <p className="text-white/70 text-xs mt-0.5">美容养生知识</p>
-                </div>
+          {myPoints > 0 ? (
+            <span className="shrink-0 text-[11px] tabular-nums" style={{ color: BEAUTY_UI.rose }}>{myPoints.toLocaleString("zh-CN")} 积分</span>
+          ) : null}
+          <div className="relative shrink-0" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => canAccessProfile && setMenuOpen(v => !v)}
+              aria-label="账户"
+              className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border"
+              style={{ borderColor: BEAUTY_UI.rose, background: BEAUTY_UI.surface }}
+            >
+              {avatar}
+            </button>
+            {menuOpen && canAccessProfile && (
+              <div
+                className="absolute right-0 top-full z-50 mt-1.5 min-w-[132px] overflow-hidden border"
+                style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, boxShadow: "0 16px 40px rgba(23,19,15,0.10)" }}
+              >
+                <button
+                  type="button"
+                  onClick={() => { setMenuOpen(false); setLocation('/beauty/profile'); }}
+                  className="flex w-full items-center gap-2.5 px-4 py-3 text-[13px] font-medium active:bg-black/5"
+                  style={{ color: BEAUTY_UI.ink }}
+                >
+                  <User className="h-4 w-4" strokeWidth={1.4} />个人中心
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-2.5 border-t px-4 py-3 text-[13px] font-medium active:bg-black/5"
+                  style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
+                >
+                  <LogOut className="h-4 w-4" strokeWidth={1.4} />退出登录
+                </button>
               </div>
-            </Link>
-            <Link href="/beauty/ai-diet">
-              <div className="flex items-center gap-3 bg-white/20 rounded-2xl py-4 px-4 hover:bg-white/30 transition-colors cursor-pointer">
-                <div className="w-10 h-10 rounded-full bg-white/30 flex items-center justify-center flex-shrink-0">
-                  <Brain className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <p className="text-white font-semibold text-sm">AI 减肥</p>
-                  <p className="text-white/70 text-xs mt-0.5">智能瘦身方案</p>
-                </div>
-              </div>
-            </Link>
+            )}
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* 顶部 Tab 栏 */}
-      <div className="sticky top-0 z-10">
-        <BeautyTabBar />
-      </div>
+      {/* 主视觉：深色顶盖，底部单向渐变融入暖白页面 */}
+      <section className="relative overflow-hidden" style={{ height: 336, background: "#14100D" }}>
+        <img
+          src={THERMAGE_IMAGES.heroPro}
+          alt="奢贝美容院护理设备"
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{ objectPosition: "50% 60%", transform: "translateX(10%)" }}
+        />
+        {/* 左侧文字可读性遮罩 */}
+        <div className="absolute inset-0" style={{ background: "linear-gradient(90deg, rgba(20,16,13,0.96) 0%, rgba(20,16,13,0.88) 40%, rgba(20,16,13,0.35) 62%, rgba(20,16,13,0) 82%)" }} />
+        {/* 底部单向渐变：上方深色 → 下方暖白，页面底色不向上渗透 */}
+        <div className="absolute inset-x-0 bottom-0 h-24" style={{ background: `linear-gradient(180deg, rgba(247,245,242,0) 0%, ${BEAUTY_UI.bg} 100%)` }} />
 
-      <div className="px-4 py-4 space-y-4">
-        {/* 活动轮播 */}
+        <div className="relative mx-auto flex h-full max-w-lg flex-col justify-center px-5 pb-12">
+          <span className="text-[10px] font-medium tracking-[0.3em]" style={{ color: BEAUTY_UI.roseOnDark }}>SEBEI BEAUTY</span>
+          <h1 className="mt-2.5 text-[26px] font-semibold leading-[1.3] tracking-wide text-white">
+            专业肌肤管理<br />
+            一对一护理方案
+          </h1>
+          <p className="mt-2.5 text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.62)" }}>
+            医美级设备 · 院线护理 · 到店面诊
+          </p>
+          <div className="mt-5 h-px w-10" style={{ background: BEAUTY_UI.roseOnDark }} />
+          <Link href="/beauty/booking">
+            <span className="mt-4 inline-flex h-9 w-fit items-center px-5 text-[13px] font-medium" style={{ background: BEAUTY_UI.accent, color: "#FFFFFF" }}>
+              预约到店
+            </span>
+          </Link>
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-lg">
+        {/* 门店信息条 */}
+        <div className="-mt-6 flex items-center justify-between gap-3 border-x border-t px-4 py-3" style={{ position: "relative", background: BEAUTY_UI.bg, borderColor: BEAUTY_UI.line }}>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[12px] font-medium" style={{ color: BEAUTY_UI.ink }}>
+              <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.rose }} />
+              <span className="truncate">{STORE_INFO.addressShort}</span>
+            </div>
+            <div className="mt-1 flex items-center gap-1.5 text-[11px]" style={{ color: BEAUTY_UI.faint }}>
+              <Clock className="h-3 w-3" strokeWidth={1.4} />
+              营业时间 {STORE_INFO.hours}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={openMapNavigation}
+            className="flex h-8 shrink-0 items-center border px-3 text-[12px] font-medium"
+            style={{ borderColor: BEAUTY_UI.accent, color: BEAUTY_UI.accent }}
+          >
+            导航
+          </button>
+        </div>
+
+        {/* 快捷服务 */}
+        <div className="grid grid-cols-3 border" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.line, gap: 1 }}>
+          {QUICK_SERVICES.map((item) => {
+            const Icon = item.icon;
+            const inner = (
+              <div className="flex h-[68px] w-full flex-col items-center justify-center gap-1.5" style={{ background: BEAUTY_UI.surface }}>
+                <Icon className="h-[19px] w-[19px]" strokeWidth={1.3} style={{ color: BEAUTY_UI.rose }} />
+                <span className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>{item.label}</span>
+              </div>
+            );
+            return item.href ? (
+              <Link key={item.label} href={item.href}>{inner}</Link>
+            ) : (
+              <button key={item.label} type="button" onClick={item.onClick}>{inner}</button>
+            );
+          })}
+          <a href="https://work.weixin.qq.com/kfid/kfc0bdbfc36aa369410" target="_blank" rel="noopener noreferrer">
+            <div className="flex h-[68px] w-full flex-col items-center justify-center gap-1.5" style={{ background: BEAUTY_UI.surface }}>
+              <MessageCircle className="h-[19px] w-[19px]" strokeWidth={1.3} style={{ color: BEAUTY_UI.rose }} />
+              <span className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>在线客服</span>
+            </div>
+          </a>
+        </div>
+
+        {/* 活动 */}
         {promotions.length > 0 && (
-          <div className="space-y-2">
-            <h2 className="text-sm font-semibold text-gray-700 px-1">最新活动</h2>
-            <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-hide">
+          <section className="mt-4">
+            <SectionTitle title="门店活动" en="EVENTS" />
+            <div className="scrollbar-hide flex gap-2 overflow-x-auto px-4 pb-1">
               {promotions.map((p) => (
-                <div key={p.id} className="flex-shrink-0 w-64 bg-gradient-to-r from-rose-50 to-pink-50 rounded-xl p-4 border border-rose-100">
-                  <span className="text-xs bg-rose-100 text-rose-600 px-2 py-0.5 rounded-full">{p.type === 'opening' ? '开业活动' : p.type === 'points' ? '积分活动' : '优惠活动'}</span>
-                  <h3 className="font-semibold text-gray-800 mt-2 text-sm">{p.title}</h3>
-                  {p.description && <p className="text-xs text-gray-500 mt-1 line-clamp-2">{p.description}</p>}
+                <div key={p.id} className="w-60 shrink-0 border p-3.5" style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line }}>
+                  <span className="border px-1.5 py-0.5 text-[10px]" style={{ borderColor: BEAUTY_UI.gold, color: BEAUTY_UI.gold }}>
+                    {p.type === 'opening' ? '开业活动' : p.type === 'points' ? '积分活动' : '优惠活动'}
+                  </span>
+                  <h3 className="mt-2 text-[13px] font-semibold" style={{ color: BEAUTY_UI.ink }}>{p.title}</h3>
+                  {p.description && <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.faint }}>{p.description}</p>}
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {/* 热门商品 */}
-        <div>
-            <div className="flex items-center justify-between px-1 mb-2">
-              <h2 className="text-sm font-semibold text-gray-700">热门商品</h2>
-              {products.length > 0 && (
-                <Link href="/beauty/shop">
-                  <span className="text-xs text-rose-500 flex items-center gap-0.5">查看全部 <ChevronRight className="w-3 h-3" /></span>
-                </Link>
-              )}
+        <section className="mt-4">
+          <SectionTitle title="热门商品" en="FEATURED" href="/beauty/shop" />
+          <div className="grid grid-cols-2 gap-2 px-3">
+            {/* 五代热玛吉：整卡铺满图片 */}
+            <ProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
+            {/* 超声炮 / 超声刀 */}
+            <div className="grid gap-2">
+              <ProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
+              <ProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              {/* 五代热玛吉：一行两个中的一张，图片铺满整卡，无文字、无留白 */}
-              <Link href="/beauty/thermage" className="block h-full">
-                <Card className="relative h-full min-h-[220px] border-0 shadow-sm hover:shadow-md transition-shadow cursor-pointer overflow-hidden bg-[#f2f2f4]">
-                  <img
-                    src={THERMAGE_IMAGES.probeCardV}
-                    alt="超玛吉 FLX"
-                    loading="lazy"
-                    className="absolute inset-0 h-full w-full object-cover"
-                  />
-                </Card>
-              </Link>
-              {/* 超声炮 / 超声刀：同样铺满整卡 */}
-              {[
-                { href: "/beauty/ultrasound-cannon", src: ULTRA_IMAGES.cannonCardV, alt: "超声炮" },
-                { href: "/beauty/ultrasound-knife", src: ULTRA_IMAGES.knifeCardV, alt: "超声刀" },
-              ].map((it) => (
-                <Link key={it.href} href={it.href} className="block h-full">
-                  <Card className="relative h-full min-h-[220px] border-0 shadow-sm hover:shadow-md transition-shadow cursor-pointer overflow-hidden bg-[#f2f2f4]">
-                    <img
-                      src={it.src}
-                      alt={it.alt}
-                      loading="lazy"
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                  </Card>
-                </Link>
-              ))}
-              {products.slice(0, 3).map((p) => (
-                <Link key={p.id} href={dbProducts.length > 0 ? `/beauty/product/${p.id}` : `/beauty/product/fallback-${p.id}`}>
-                  <Card className="border-0 shadow-sm hover:shadow-md transition-shadow cursor-pointer overflow-hidden">
-                    <div className="h-28 bg-gradient-to-br from-rose-50 to-pink-50 flex items-center justify-center">
+            {/* 商品：与商城同一套卡片 */}
+            {homeProducts.map((p) => {
+              const href = productHref(p);
+              return (
+                <div key={`${p.id}-${p.productKey || ""}`} className="relative overflow-hidden" style={{ background: BEAUTY_UI.surface }}>
+                  <Link href={href}>
+                    <div className="relative aspect-square w-full" style={{ background: "#F1EEE9" }}>
                       {p.imageUrl ? (
-                        <img src={p.imageUrl} alt={p.name} className="h-full w-full object-cover" />
-                      ) : (
-                        <Gift className="w-8 h-8 text-rose-300" />
-                      )}
+                        <img src={p.imageUrl} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                      ) : null}
                     </div>
-                    <CardContent className="p-3">
-                      <h3 className="text-sm font-semibold text-gray-800 truncate">{p.name}</h3>
-                      <div className="flex items-center justify-between mt-1">
-                        <span className="text-rose-500 font-bold text-sm">¥{Number(p.price).toLocaleString()}</span>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
-              ))}
-            </div>
-        </div>
-
-        {/* 健康资讯预览 */}
-        <div>
-          <div className="flex items-center justify-between px-1 mb-2">
-            <h2 className="text-sm font-semibold text-gray-700">健康美容资讯</h2>
-            <Link href="/beauty/health">
-              <span className="text-xs text-rose-500 flex items-center gap-0.5">查看更多 <ChevronRight className="w-3 h-3" /></span>
-            </Link>
+                  </Link>
+                  <MibanFavoriteButton
+                    productKey={`beauty:${p.id}`}
+                    productName={p.name}
+                    productImage={p.imageUrl}
+                    productUrl={href}
+                    size={14}
+                    className="absolute right-1.5 top-1.5 z-10 h-8 w-8"
+                  />
+                  <Link href={href}>
+                    <div className="px-2.5 pb-2.5 pt-2">
+                      <p className="line-clamp-2 min-h-[34px] text-[13px] font-medium leading-[17px]" style={{ color: BEAUTY_UI.ink }}>{p.name}</p>
+                      {p.subtitle ? (
+                        <p className="mt-0.5 truncate text-[11px]" style={{ color: BEAUTY_UI.faint }}>{p.subtitle}</p>
+                      ) : null}
+                      <p className="mt-1.5 text-[15px] font-semibold" style={{ color: BEAUTY_UI.accent }}>{beautyCny(p.price)}</p>
+                    </div>
+                  </Link>
+                </div>
+              );
+            })}
           </div>
+        </section>
+
+        {/* 健康资讯 */}
+        <section className="mt-4">
+          <SectionTitle title="健康资讯" en="HEALTH" href="/beauty/health" action="更多" />
           {newsLoading ? (
-            <div className="flex items-center justify-center py-6">
-              <Loader2 className="w-5 h-5 text-rose-300 animate-spin" />
+            <div className="flex items-center justify-center border-y py-6" style={{ borderColor: BEAUTY_UI.line }}>
+              <Loader2 className="h-4 w-4 animate-spin" style={{ color: BEAUTY_UI.faint }} />
             </div>
           ) : healthNews.length === 0 ? (
-            <div className="text-center py-4 text-gray-400 text-xs">暂无资讯</div>
+            <div className="border-y py-6 text-center text-[12px]" style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.faint }}>暂无资讯</div>
           ) : (
-            <div className="bg-white rounded-xl overflow-hidden border border-gray-100">
-              {healthNews.map((item, idx) => {
-                const cat = getCategory(item.title);
-                return (
-                  <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="block">
-                    <div className="px-3 py-2.5 active:bg-gray-50">
-                      <span className={`inline-block text-[10px] font-medium px-2 py-0.5 rounded-full mb-1 ${cat.bg} ${cat.color}`}>
-                        {cat.label}
-                      </span>
-                      <h3 className="text-sm font-medium text-gray-900 line-clamp-2 leading-snug">{item.title}</h3>
-                      <div className="flex items-center justify-between mt-1">
-                        <div className="flex items-center gap-1.5">
-                          {(item as any).source && <span className="text-xs text-gray-400">{(item as any).source}</span>}
-                          {(item as any).source && item.ctime && <span className="text-gray-300 text-xs">·</span>}
-                          {item.ctime && <span className="text-xs text-gray-400">{item.ctime.slice(0, 10)}</span>}
-                        </div>
-                        <ExternalLink className="w-3.5 h-3.5 text-rose-400" />
+            <div className="border-y" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
+              {healthNews.map((item, idx) => (
+                <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="block">
+                  <div className="flex items-start gap-3 px-4 py-3" style={idx < healthNews.length - 1 ? { borderBottom: `1px solid ${BEAUTY_UI.line}` } : undefined}>
+                    <span className="mt-0.5 h-3.5 w-[2px] shrink-0" style={{ background: BEAUTY_UI.rose }} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="line-clamp-2 text-[13px] font-medium leading-snug" style={{ color: BEAUTY_UI.ink }}>{item.title}</h3>
+                      <div className="mt-1 flex items-center gap-1.5 text-[10px]" style={{ color: BEAUTY_UI.faint }}>
+                        {(item as any).source ? <span>{(item as any).source}</span> : null}
+                        {(item as any).source && item.ctime ? <span>·</span> : null}
+                        {item.ctime ? <span>{item.ctime.slice(0, 10)}</span> : null}
                       </div>
                     </div>
-                    {idx < healthNews.length - 1 && <div className="mx-3 border-b border-gray-100" />}
-                  </a>
-                );
-              })}
+                    <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.faint }} />
+                  </div>
+                </a>
+              ))}
             </div>
           )}
-        </div>
+        </section>
 
         {/* 门店信息 */}
-        <Card className="border-0 shadow-md">
-          <CardContent className="p-0">
-            <div className="relative h-28 bg-gradient-to-r from-rose-200 to-pink-100 overflow-hidden rounded-t-xl">
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="text-center">
-                  <div className="w-10 h-10 mx-auto mb-1.5 rounded-full bg-white/80 flex items-center justify-center">
-                    <Sparkles className="w-5 h-5 text-rose-400" />
-                  </div>
-                  <h3 className="text-base font-bold text-gray-800">{STORE_INFO.name}</h3>
-                  <p className="text-xs text-gray-500">{STORE_INFO.subtitle}</p>
-                </div>
+        <section className="mt-4">
+          <SectionTitle title="到店指引" en="VISIT" />
+          <div className="border-y" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
+            <div className="flex items-start gap-3 px-4 py-3.5" style={{ borderBottom: `1px solid ${BEAUTY_UI.line}` }}>
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.3} style={{ color: BEAUTY_UI.rose }} />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold" style={{ color: BEAUTY_UI.ink }}>门店地址</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>{STORE_INFO.address}</p>
+                <p className="mt-0.5 text-[11px]" style={{ color: BEAUTY_UI.faint }}>营业时间 {STORE_INFO.hours}</p>
               </div>
+              <button type="button" onClick={openMapNavigation} className="mt-0.5 shrink-0 text-[11px] font-medium" style={{ color: BEAUTY_UI.accent }}>导航</button>
             </div>
-            <div className="p-4 space-y-3">
-              {/* 地址 */}
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-rose-50 flex items-center justify-center flex-shrink-0">
-                  <MapPin className="w-4 h-4 text-rose-500" />
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-gray-700">门店地址</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{STORE_INFO.address}</p>
-                  <div className="flex items-center gap-1 mt-1 text-xs text-gray-400">
-                    <Clock className="w-3 h-3" />
-                    <span>{STORE_INFO.hours}</span>
-                  </div>
-                </div>
+            <div className="flex items-start gap-3 px-4 py-3.5" style={{ borderBottom: `1px solid ${BEAUTY_UI.line}` }}>
+              <Train className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.3} style={{ color: BEAUTY_UI.ink }} />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold" style={{ color: BEAUTY_UI.ink }}>地铁</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>{STORE_INFO.subway}</p>
               </div>
-              {/* 地铁 */}
-              <div className="flex items-start gap-3 pt-2 border-t border-gray-100">
-                <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center flex-shrink-0">
-                  <Train className="w-4 h-4 text-blue-500" />
-                </div>
-                <div className="flex-1">
-                  <p className="text-xs font-semibold text-gray-700">地铁导航</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{STORE_INFO.subway}</p>
-                  <button onClick={openMapNavigation} className="text-xs text-blue-500 mt-1 font-medium">打开地图导航 →</button>
-                </div>
-              </div>
-              {/* 开车 */}
-              <div className="flex items-start gap-3 pt-2 border-t border-gray-100">
-                <div className="w-8 h-8 rounded-full bg-green-50 flex items-center justify-center flex-shrink-0">
-                  <Car className="w-4 h-4 text-green-500" />
-                </div>
-                <div className="flex-1">
-                  <p className="text-xs font-semibold text-gray-700">开车导航</p>
-                  <p className="text-xs text-gray-500 mt-0.5">定位到曹安公路1877号，{STORE_INFO.parking}</p>
-                  <button onClick={openMapNavigation} className="text-xs text-green-500 mt-1 font-medium">打开地图导航 →</button>
-                </div>
-              </div>
+              <button type="button" onClick={openMapNavigation} className="mt-0.5 shrink-0 text-[11px] font-medium" style={{ color: BEAUTY_UI.accent }}>导航</button>
             </div>
-          </CardContent>
-        </Card>
+            <div className="flex items-start gap-3 px-4 py-3.5">
+              <Car className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.3} style={{ color: BEAUTY_UI.ink }} />
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-semibold" style={{ color: BEAUTY_UI.ink }}>自驾</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>定位到曹安公路1877号，{STORE_INFO.parking}</p>
+              </div>
+              <button type="button" onClick={openMapNavigation} className="mt-0.5 shrink-0 text-[11px] font-medium" style={{ color: BEAUTY_UI.accent }}>导航</button>
+            </div>
+          </div>
+        </section>
+
+        <p className="mt-5 pb-2 text-center text-[10px] tracking-[0.24em]" style={{ color: BEAUTY_UI.faint }}>SEBEI BEAUTY · SHANGHAI</p>
       </div>
 
+      <BeautyBottomTab />
     </div>
   );
 }
