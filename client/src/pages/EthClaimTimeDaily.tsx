@@ -12,6 +12,19 @@ function pct(v: number, digits = 2): string {
   return `${(v * 100).toFixed(digits)}%`;
 }
 
+/** “12月22日 01:10”。 */
+function monthDayTime(ms: number | null | undefined): string {
+  if (!ms) return "--";
+  const d = new Date(Number(ms));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** “26-12-20” 这样的短日期（年份后两位 + 月日）。 */
+function shortDay(date: string): string {
+  return date.length >= 10 ? `${date.slice(2, 4)}-${date.slice(5, 10)}` : date;
+}
+
 /** 点日期后面的 MRA 标签：在账本这一行下面展开当天最低价、跌破多少、保证金够不够、当天怎么算。 */
 function MraDetail({ day, companyAdd }: { day: MraDay; companyAdd: number }) {
   const dropFloor = Math.floor(day.dropPct + 1e-9);
