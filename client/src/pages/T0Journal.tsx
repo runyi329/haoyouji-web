@@ -6906,13 +6906,27 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   );
   const sharedIncomeServerPlan = sharedIncomeServerPlanActive ? t0SharedIncomeServerPlanQuery.data as T0SharedIncomeAllocationPlan | undefined : undefined;
   const sharedIncomeServerPlanUnavailable = sharedIncomeServerPlanActive && (!sharedIncomeServerPlan || t0SharedIncomeServerPlanQuery.isFetching || Boolean(t0SharedIncomeServerPlanQuery.error));
-  const sharedIncomeClosePreview = useMemo<SharedIncomeClosePreview>(() => sharedIncomeServerPlan ? {
-    sourceNetPnl: sharedIncomeServerPlan.sourceNetPnl ?? sharedIncomeLocalClosePreview.sourceNetPnl,
-    shareableAmount: sharedIncomeServerPlan.shareableAmount,
-    candidates: sharedIncomeServerPlan.candidates,
-    weightedOrderFacts: sharedIncomeServerPlan.weightedFacts,
-    weightedOrderClosePrice: Number(sharedIncomeServerPlanInput.price),
-  } : sharedIncomeLocalClosePreview, [sharedIncomeServerPlan, sharedIncomeLocalClosePreview, sharedIncomeServerPlanInput.price]);
+  const sharedIncomeClosePreview = useMemo<SharedIncomeClosePreview>(() => {
+    if (!sharedIncomeServerPlan) return sharedIncomeLocalClosePreview;
+    // 服务端正式清单的共享资格也要叠加本地开关覆盖，点“关掉”后立即变暗并排到清单下方。
+    const sourceUserId = Number(entryForm.relatedUserId);
+    const serverCandidates = Number.isInteger(sourceUserId) && sourceUserId > 0
+      ? sharedIncomeServerPlan.candidates.map((candidate) => {
+        const key = `${sourceUserId}:${candidate.userId}`;
+        const sharedIncomeEnabled = sharedIncomeEligibilityOverrides[key]
+          ?? sharedIncomeEligibilityByPair.get(key)
+          ?? true;
+        return candidate.sharedIncomeEnabled === sharedIncomeEnabled ? candidate : { ...candidate, sharedIncomeEnabled };
+      }).sort((left, right) => Number(right.sharedIncomeEnabled) - Number(left.sharedIncomeEnabled))
+      : sharedIncomeServerPlan.candidates;
+    return {
+      sourceNetPnl: sharedIncomeServerPlan.sourceNetPnl ?? sharedIncomeLocalClosePreview.sourceNetPnl,
+      shareableAmount: sharedIncomeServerPlan.shareableAmount,
+      candidates: serverCandidates,
+      weightedOrderFacts: sharedIncomeServerPlan.weightedFacts,
+      weightedOrderClosePrice: Number(sharedIncomeServerPlanInput.price),
+    };
+  }, [sharedIncomeServerPlan, sharedIncomeLocalClosePreview, sharedIncomeServerPlanInput.price, entryForm.relatedUserId, sharedIncomeEligibilityByPair, sharedIncomeEligibilityOverrides]);
   const sharedIncomeServerPlanInputKey = JSON.stringify(sharedIncomeServerPlanInput);
   const sharedIncomePlanDraftSnapshotRef = useRef<{ inputKey: string; allocationKey: string | null } | null>(null);
   useEffect(() => {
@@ -10362,6 +10376,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const setSharedIncomeEligibilityMutation = trpc.ledger.t0SetSharedIncomeEligibility.useMutation({
     onSuccess: () => {
       void t0JournalQuery.refetch();
+      void t0SharedIncomeServerPlanQuery.refetch();
     },
   });
   const setSharedIncomePrincipalRuleMutation = trpc.ledger.t0SetSharedIncomePrincipalRule.useMutation({
