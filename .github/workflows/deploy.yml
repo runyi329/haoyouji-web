@@ -179,11 +179,28 @@ jobs:
           (cd dist/public/assets && find . -type f | sed 's|^\./||' | LC_ALL=C sort) > "$SHARED_ASSETS_LIST"
           # Vite 产物文件名带内容哈希：同名即同内容，按文件名跳过已存在文件，
           # 不再对每个文件做双向校验和（旧参数 -c 在远端逐文件读盘校验，发布常卡十几分钟）。
+          # 服务器与 Actions 跨太平洋，rsync 每个文件都要单独往返；一次大版本会有数百个新分块。
+          # 先取远端已有文件清单，只把新增文件打成一个 tar 流，单条 SSH 连接传完。
           SHARED_SYNC_START=$(date +%s)
-          (cd dist/public/assets && rsync -a --ignore-existing --omit-dir-times --no-perms --no-owner --no-group \
-            --timeout=120 --info=stats1 --files-from="$SHARED_ASSETS_LIST" -e "${SSH_CMD}" . "${REMOTE}:${SHARED_ASSETS_DIR}/")
+          SHARED_REMOTE_LIST="$(mktemp)"
+          SHARED_NEW_LIST="$(mktemp)"
+          ${SSH_CMD} "${REMOTE}" "cd '${SHARED_ASSETS_DIR}' && find . -type f | sed 's|^\\./||' | LC_ALL=C sort" > "$SHARED_REMOTE_LIST"
+          LC_ALL=C comm -23 "$SHARED_ASSETS_LIST" "$SHARED_REMOTE_LIST" > "$SHARED_NEW_LIST"
+          SHARED_NEW_COUNT=$(wc -l < "$SHARED_NEW_LIST")
+          echo "共享资源：远端已有 $(wc -l < "$SHARED_REMOTE_LIST") 个，本次新增 ${SHARED_NEW_COUNT} 个。"
+          if [ "$SHARED_NEW_COUNT" -gt 0 ]; then
+            tar -C dist/public/assets -cf - -T "$SHARED_NEW_LIST" \
+              | ${SSH_CMD} "${REMOTE}" "tar -C '${SHARED_ASSETS_DIR}' -xf - --no-same-owner --no-same-permissions --skip-old-files"
+          fi
+          # 校验：远端文件清单必须覆盖本次全部产物，缺一个就停止发布。
+          SHARED_TOTAL_COUNT=$(( $(wc -l < "$SHARED_REMOTE_LIST") + SHARED_NEW_COUNT ))
+          SHARED_LOCAL_COUNT=$(wc -l < "$SHARED_ASSETS_LIST")
+          if [ "$SHARED_TOTAL_COUNT" -lt "$SHARED_LOCAL_COUNT" ]; then
+            echo "共享资源校验失败：本地 ${SHARED_LOCAL_COUNT} 个，远端合计 ${SHARED_TOTAL_COUNT} 个。" >&2
+            exit 1
+          fi
           echo "共享资源同步完成，用时 $(( $(date +%s) - SHARED_SYNC_START )) 秒。"
-          rm -f "$SHARED_ASSETS_LIST"
+          rm -f "$SHARED_ASSETS_LIST" "$SHARED_REMOTE_LIST" "$SHARED_NEW_LIST"
           # 新 release 的 assets 指向共享目录；旧 release 通过各自的软链接继续可读。
           ${SSH_CMD} "${REMOTE}" "rm -rf '${RELEASE_DIR}/public/assets' && ln -s '${SHARED_ASSETS_DIR}' '${RELEASE_DIR}/public/assets'"
           # 切换 dist 之前确认本次入口脚本已经落在共享目录里，缺文件就停止发布，不影响线上版本。
