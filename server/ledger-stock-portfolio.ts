@@ -155,25 +155,19 @@ function rememberTagPortfolioLoader(key: string, loader: () => Promise<unknown>)
 function warmRecentlyViewedTagPortfolios() {
   const cutoff = Date.now() - 15 * 60_000;
   const recent = Array.from(recentTagPortfolioLoaders.entries()).sort((a, b) => b[1].at - a[1].at);
-  recent.forEach(([key], index) => { if (index >= 12) recentTagPortfolioLoaders.delete(key); });
-  for (const [key, entry] of recent.slice(0, 12)) {
-    if (entry.at < cutoff) { recentTagPortfolioLoaders.delete(key); continue; }
-    // 日历由请求时的“先旧后新”刷新、成交后重建和定时预热回填，不在周期任务里重复全量计算。
-    if (key.startsWith('calendar:')) continue;
-    void refreshTagPortfolioResult(key, entry.loader).catch(() => undefined);
-  }
+  recent.forEach(([key], index) => { if (index >= 8) recentTagPortfolioLoaders.delete(key); });
+  const jobs = recent.slice(0, 8).filter(([key, entry]) => {
+    if (entry.at < cutoff) { recentTagPortfolioLoaders.delete(key); return false; }
+    return !key.startsWith('calendar:');
+  });
+  // 逐个串行重算，避免多个全量计算同时占用单进程事件循环；失败互不影响。
+  void jobs.reduce((chain, [key, entry]) => chain.then(() => refreshTagPortfolioResult(key, entry.loader))
+    .catch(() => undefined), Promise.resolve());
 }
-// 最近 15 分钟内被查看过的标签页每 90 秒后台刷新一次：页面轮询和“保存后再打开”
-// 都直接命中缓存；无人查看的标签不做任何额外计算。定时器不阻止进程退出。
-let tagPortfolioWarmTimer: ReturnType<typeof setInterval> | null = null;
-function scheduleTagPortfolioWarm() {
-  if (tagPortfolioWarmTimer) return;
-  tagPortfolioWarmTimer = setInterval(() => { try { warmRecentlyViewedTagPortfolios(); } catch { /* 预热失败等下一次 */ } }, 90_000);
-  (tagPortfolioWarmTimer as any).unref?.();
-}
+// 不做周期性后台重算：单进程 Node 的重算会占用事件循环，拖慢整站。
+// 只在请求时“先返回缓存、后台刷新一次”，以及成交写入后对最近查看过的页面重算一次。
 function refreshTagPortfolioResult(key: string, loader: () => Promise<unknown>): Promise<unknown> {
   rememberTagPortfolioLoader(key, loader);
-  scheduleTagPortfolioWarm();
   const existing = inflightTagPortfolio.get(key);
   if (existing) return existing;
   const pending = Promise.resolve().then(loader).then((value) => {
