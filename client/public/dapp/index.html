@@ -1867,6 +1867,7 @@
     </form>
   </dialog>
 
+  <script src="/dapp/watch-chain.js?v=20261224a"></script>
   <script src="/dapp/vendor/ethers.umd.min.js"></script>
   <script src="/dapp/vendor/qrcode.min.js"></script>
   <script src="/dapp/vendor/solana-web3.iife.min.js?v=20261214-solana1"></script>
@@ -7332,13 +7333,13 @@
           tab.classList.toggle('active', tab.getAttribute('data-watch-tab') === detail.tab);
         });
         const body = $('#watch-body');
-        if (!detail.data && detail.loading) {
-          body.innerHTML = '<div class="watch-loading"><div class="spin"></div>' + (detail.chain ? '正在读取该链数据…' : '正在自动识别所在链并读取链上数据，首次查询约 10-20 秒…') + '</div>';
+        if (detail.loading && (!detail.data || !detail.data.profile)) {
+          body.innerHTML = '<div class="watch-loading"><div class="spin"></div>' + escapeHtml(detail.progress || '正在读取链上数据，首次查询约 10-20 秒…') + '</div>';
           return;
         }
         if (detail.error) { body.innerHTML = '<div class="watch-error">' + escapeHtml(detail.error) + '</div>'; return; }
         const profile = detail.data.profile;
-        if (!profile) { body.innerHTML = '<div class="watch-empty">' + escapeHtml(detail.data.error || '该链暂无数据') + '</div>'; return; }
+        if (!profile) { body.innerHTML = '<div class="watch-error">' + escapeHtml(detail.data.error || '该链暂无数据') + '</div>'; return; }
         body.innerHTML = renderWatchTab(detail.tab, profile);
       }
       function renderWatchTab(tab, p) {
@@ -7441,20 +7442,44 @@
         detail.reqId = reqId;
         detail.loading = true;
         detail.error = '';
+        detail.progress = '';
         renderWatchDetail();
-        const params = new URLSearchParams({ address: detail.address });
-        if (detail.chain) params.set('chain', detail.chain);
-        if (force) params.set('refresh', '1');
+        const alive = function () { return state.watchDetail === detail && detail.reqId === reqId; };
         try {
-          const response = await fetch('/api/dapp/watch-address?' + params.toString(), { credentials: 'same-origin', cache: 'no-store' });
-          const data = await response.json().catch(function () { return {}; });
-          if (state.watchDetail !== detail || detail.reqId !== reqId) return;
-          if (!response.ok) throw new Error(data.error || '查询失败');
-          detail.data = data;
-          detail.chain = data.activeChain;
-          if (!data.profile && data.error) detail.error = data.error;
+          if (!window.MaidongWatch) throw new Error('链上数据组件未加载，请刷新页面');
+          let context = detail.ctx;
+          if (!context || force) {
+            const ctxResp = await fetch('/api/dapp/watch-address/context?address=' + encodeURIComponent(detail.address), { credentials: 'same-origin', cache: 'no-store' });
+            const ctx = await ctxResp.json().catch(function () { return {}; });
+            if (!ctxResp.ok) throw new Error(ctx.error || '初始化失败');
+            context = detail.ctx = ctx;
+          }
+          detail.progress = '正在自动识别所在链';
+          renderWatchDetail();
+          const chains = await window.MaidongWatch.scanChains(context, detail.address, function (done, total) {
+            if (!alive()) return;
+            detail.progress = '正在扫描链上记录 ' + done + '/' + total;
+            const loading = $('#watch-body .watch-loading');
+            if (loading) loading.innerHTML = '<div class="spin"></div>' + escapeHtml(detail.progress) + '…';
+          }, force);
+          if (!alive()) return;
+          const activeChains = chains.filter(function (item) { return item.active; }).sort(function (a, b) { return b.txCount - a.txCount; });
+          if (!detail.chain || !chains.some(function (item) { return item.key === detail.chain; })) {
+            detail.chain = activeChains[0] ? activeChains[0].key : 'polygon';
+          }
+          detail.data = { ok: true, address: detail.address, chains: chains, activeChain: detail.chain, detectedChains: activeChains.map(function (item) { return item.key; }), profile: null, error: null };
+          const chain = context.chains.find(function (item) { return item.key === detail.chain; });
+          renderWatchDetail();
+          try {
+            const profile = await window.MaidongWatch.buildProfile(context, chain, detail.address, force);
+            if (!alive()) return;
+            detail.data.profile = profile;
+          } catch (error) {
+            if (!alive()) return;
+            detail.data.error = '该链数据读取失败，请点击刷新重试';
+          }
         } catch (error) {
-          if (state.watchDetail !== detail || detail.reqId !== reqId) return;
+          if (!alive()) return;
           detail.error = friendlyError(error);
         }
         detail.loading = false;

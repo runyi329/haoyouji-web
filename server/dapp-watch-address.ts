@@ -479,6 +479,41 @@ export async function buildProfile(chain: WatchChain, address: string) {
 }
 
 function registerWatchRoutes(app: Express) {
+  // 生产服务器位于国内，无法直连 api.etherscan.io；链上数据由已登录用户的浏览器直接请求，
+  // 此接口只下发链配置、密钥和平台关联信息。
+  app.get("/api/dapp/watch-address/context", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    const user = await requireNativeUser(req, res);
+    if (!user) return;
+    const rawAddress = String(req.query.address || "").trim();
+    if (!ADDRESS_PATTERN.test(rawAddress)) {
+      res.status(400).json({ error: "地址格式不正确" });
+      return;
+    }
+    const address = rawAddress.toLowerCase();
+    try {
+      const scanKey = `context:${address}`;
+      const cached = cache.get(scanKey);
+      let platform: Awaited<ReturnType<typeof platformAssociation>>;
+      if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+        platform = cached.value as typeof platform;
+      } else {
+        platform = await platformAssociation(address);
+        cache.set(scanKey, { at: Date.now(), value: platform });
+      }
+      res.json({
+        ok: true,
+        address,
+        apiKey: process.env.ETHERSCAN_API_KEY || "",
+        chains: CHAINS,
+        platform,
+      });
+    } catch (error) {
+      console.error("[DApp观察钱包] 上下文失败:", error instanceof Error ? error.message : error);
+      res.status(500).json({ error: "观察钱包初始化失败，请稍后重试" });
+    }
+  });
+
   app.get("/api/dapp/watch-address", async (req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     const user = await requireNativeUser(req, res);
