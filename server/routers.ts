@@ -40515,7 +40515,10 @@ insights 数组每项包含：
     }),
     /** 美股陈列专用：真实USD/CNY，不与USDT/CNY场外价格混用。 */
     getUsdCnyRate: publicProcedure.query(async () => {
-      const { getLiveStockUsdCnyQuote } = await import('./stock-usd-cny-rate');
+      const { getLiveStockUsdCnyQuote, peekStockUsdCnyLiveQuote } = await import('./stock-usd-cny-rate');
+      // 新浪行情从海外服务器读取需要数秒：已有最近报价时立即返回，同时后台刷新，避免整页等待。
+      const known = peekStockUsdCnyLiveQuote();
+      if (known) { void getLiveStockUsdCnyQuote().catch(() => null); return { success: true, ...known }; }
       const quote = await getLiveStockUsdCnyQuote();
       return quote ? { success: true, ...quote } : {
         success: false, rate: null, asOf: null, source: null,

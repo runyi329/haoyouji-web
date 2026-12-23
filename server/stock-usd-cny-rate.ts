@@ -104,6 +104,11 @@ export function parseStockUsdCnySina(payload: string | Uint8Array, now = new Dat
   return parseSinaQuote(text, now);
 }
 
+/** 只读内存：返回最近一次成功获取的实时报价（不联网），用于展示接口先返回旧值再后台刷新。 */
+export function peekStockUsdCnyLiveQuote(): StockUsdCnyQuote | null {
+  const quote = liveCache?.quote ?? lastValid;
+  return quote ? { ...quote } : null;
+}
 export async function getLiveStockUsdCnyQuote(forceFresh = false): Promise<StockUsdCnyQuote | null> {
   const now = Date.now();
   pruneCloseQuotes(now);

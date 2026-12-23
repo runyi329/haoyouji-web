@@ -59,7 +59,7 @@ describe('数字币新旧日历最终接线', () => {
     expect(fn('refreshLedgerStockTagIntradaySnapshots')).toContain('!isCryptoPortfolioSymbol(lot.symbol)');
   });
   it('维护页旧日结接口和首页元数据都接新快照，前端尊重不同策略的日历时钟', () => {
-    expect(fn('getStockTagDailySnapshots')).toContain('readCryptoPortfolioCalendar(input.categoryId, undefined, new Date(), conn)');
+    expect(fn('loadStockTagDailySnapshots')).toContain('readCryptoPortfolioCalendar(input.categoryId, undefined, new Date(), conn)');
     const ui = readFileSync(new URL('../client/src/pages/LedgerDetailAA.tsx', import.meta.url), 'utf8');
     expect(ui).toContain('stockSettlementSummary: stockSummary');
     expect(ui).toContain('summary: (tag as any).stockSettlementSummary');

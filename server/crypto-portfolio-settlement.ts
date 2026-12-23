@@ -459,7 +459,10 @@ export async function publishCryptoPortfolioSnapshots(options: { snapshotDate?: 
 }
 
 const derivedCalendarCaches = new StockPortfolioReadCache<CryptoPortfolioDailyPayload[]>();
-export function invalidateCryptoPortfolioDerivedReadCaches(): void { derivedCalendarCaches.clear(); }
+// 日快照原始 payload 合计约 0.6MB，跨地域读取一次需要数秒；同一进程内 60 秒复用，
+// 发布/写入时随派生缓存一起清空。只缓存已发布且早于当前时间的行。
+const originalPayloadsCache = new Map<string, { expiresAt: number; promise: Promise<any[]> }>();
+export function invalidateCryptoPortfolioDerivedReadCaches(): void { derivedCalendarCaches.clear(); originalPayloadsCache.clear(); }
 /** Independent registration evidence for legacy publications; never backfills stored payloads. */
 async function readLegacyPublicationProofs(conn: any, categoryId: number): Promise<CryptoPublicationHistoryProofs> {
   const scope = [LEDGER_ID, categoryId];
@@ -495,14 +498,28 @@ async function readRevaluedStockBaseline(conn: any, categoryId: number, activati
   return readStockLotDownsideCalendarBaselines(categoryId, date, Object.keys(payloads[0]?.members ?? {}).map(Number), conn, now, true, overrides);
 }
 async function loadOriginalCryptoPayloads(conn: any, categoryId: number, activationDate: string, now: Date): Promise<CryptoPortfolioDailyPayload[]> {
-  let rows: any[];
+  // 日快照原始 payload 合计约 0.6MB，跨地域读取一次需要数秒；同一进程内 60 秒复用原始行，
+  // 每次调用独立解析，避免不同请求共享可被修改的对象。发布/写入时随派生缓存一起清空。
+  const cacheKey = `${LEDGER_ID}:${categoryId}:${POLICY}:${activationDate}:${cryptoPortfolioBeijingDate(now)}`;
+  let saved = originalPayloadsCache.get(cacheKey);
+  if (!saved || saved.expiresAt <= Date.now()) {
+    const promise = loadOriginalCryptoPayloadRows(conn, categoryId, activationDate, now);
+    const entry = { expiresAt: Date.now() + 60_000, promise };
+    originalPayloadsCache.set(cacheKey, entry);
+    void promise.catch(() => { if (originalPayloadsCache.get(cacheKey) === entry) originalPayloadsCache.delete(cacheKey); });
+    saved = entry;
+  }
+  const rows = await saved.promise;
+  return (rows as any[]).map(r => decodePayload(r.payload, categoryId)).filter(p =>
+    cryptoPortfolioCutoffAt(p.snapshotDate).getTime() <= now.getTime() && Date.parse(p.publishedAt) <= now.getTime());
+}
+async function loadOriginalCryptoPayloadRows(conn: any, categoryId: number, activationDate: string, now: Date): Promise<any[]> {
   try {
-    [rows] = await conn.execute(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots
+    const [rows] = await conn.execute(`SELECT payload FROM ledger_crypto_portfolio_daily_snapshots
       WHERE ledger_id=? AND category_id=? AND policy_version=? AND snapshot_date>=? AND snapshot_date<=? ORDER BY snapshot_date ASC`,
       [LEDGER_ID, categoryId, POLICY, activationDate, cryptoPortfolioBeijingDate(now)]);
-  } catch (error) { if (!missingTable(error)) throw error; rows = []; }
-  return rows.map(r => decodePayload(r.payload, categoryId)).filter(p =>
-    cryptoPortfolioCutoffAt(p.snapshotDate).getTime() <= now.getTime() && Date.parse(p.publishedAt) <= now.getTime());
+    return rows as any[];
+  } catch (error) { if (!missingTable(error)) throw error; return []; }
 }
 
 async function readCryptoPublicationMetadata(conn: any, categoryId: number, activationDate: string, now: Date): Promise<{ dates: string[]; publicationKey: string }> {

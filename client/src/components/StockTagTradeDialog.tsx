@@ -149,6 +149,12 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
   const tradePriceCny = tradeCurrency !== 'CNY' && tradeCashRate !== null && Number.isFinite(tradePrice) && tradePrice > 0
     ? tradePrice * tradeCashRate
     : null;
+  // 买入价值 = 实际买入价格 × 实际买入数量，输入时实时计算。
+  const tradeQuantityValue = Number(quantity);
+  const tradeAmount = Number.isFinite(tradePrice) && tradePrice > 0 && Number.isFinite(tradeQuantityValue) && tradeQuantityValue > 0
+    ? tradePrice * tradeQuantityValue
+    : null;
+  const tradeAmountCny = tradeAmount === null ? null : tradeCurrency === 'CNY' ? tradeAmount : tradeCashRate === null ? null : tradeAmount * tradeCashRate;
   const saleSettlementPreview = type === 'sell' && selectedSaleLot && Number.isFinite(tradePrice) && tradePrice > 0
     ? (() => {
       const quantity = Number(selectedSaleLot.quantity || 0);
@@ -433,6 +439,13 @@ export function StockTagTradeDialog({ categoryId, categoryName, open, type, init
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>{tradeCurrency === 'USDT' ? '实际买入价格（USDT）' : tradeCurrency === 'USD' ? '实际买入价格（美元）' : '实际买入价格（人民币）'}</Label><Input inputMode="decimal" value={executionPrice} onChange={(event) => setExecutionPrice(event.target.value)} placeholder="0.00" className="mt-1" /></div>
                 <div><Label>实际买入数量（{tradeQuantityUnit}）</Label><Input inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} min={isCryptoTrade ? 0.00000001 : undefined} step={isCryptoTrade ? 0.00000001 : undefined} placeholder={isCryptoTrade ? "币数量（最多8位小数）" : "股数"} className="mt-1" /></div>
+              </div>
+              <div className="flex items-center justify-between rounded-[4px] border border-[#F0D3C8] bg-[#FFF7F4] px-3 py-2" data-testid="stock-buy-amount">
+                <span className="text-xs text-gray-600">买入价值 <span className="text-[10px] text-gray-400">价格 × 数量</span></span>
+                <span className="text-right">
+                  <span className="block text-base font-semibold tabular-nums text-[#C62828]">{tradeAmount === null ? '—' : money(tradeAmount, tradeCurrency)}</span>
+                  {tradeCurrency !== 'CNY' && <span className="block text-[10px] tabular-nums text-gray-500">{tradeAmountCny === null ? '' : `≈ ${money(tradeAmountCny, 'CNY')}`}</span>}
+                </span>
               </div>
               {tradeCurrency === 'USD' && <div className="-mt-2 text-[11px] text-[#1565C0]">美元开仓价按当前汇率折合 {tradePriceCny === null ? '—' : money(tradePriceCny, 'CNY')}（USD/CNY {usdCnyRate.toFixed(4)}）</div>}
               <div className="rounded-lg bg-[#F5F7FA] px-3 py-2 text-[11px] leading-5 text-gray-600">每次买入都会创建新的持仓编号；已有编号不能再加仓。</div>

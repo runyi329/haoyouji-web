@@ -21,7 +21,10 @@ function evaluate<T>(names: string[], bindings: Record<string, unknown> = {}, pr
   });
   expect(diagnostics?.filter(item => item.category === ts.DiagnosticCategory.Error)).toEqual([]);
   // Bind host Date/Promise so fake clocks and promise identity work across the VM.
-  return runInNewContext(outputText, { Date, Promise, Error, ...bindings }, { timeout: 1_000 }) as T;
+  return runInNewContext(outputText, { Date, Promise, Error, queueMicrotask,
+    // 标签结果缓存的新增绑定：抽取源码时提供同形状的内存实现。
+    tagPortfolioResultCache: new Map(), inflightTagPortfolio: new Map(), recentTagPortfolioLoaders: new Map(),
+    ...bindings }, { timeout: 1_000 }) as T;
 }
 
 type CacheEntry<T> = { expiresAt: number; pending: boolean; promise: Promise<T> };

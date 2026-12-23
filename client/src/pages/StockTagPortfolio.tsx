@@ -428,7 +428,7 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   const [stockAllocationTarget, setStockAllocationTarget] = useState<{ ledgerId: number; categoryId: number; lotId: number } | null>(null);
   const globalPortfolioQuery = trpc.ledger.getStockTagPortfolio.useQuery(
     { ledgerId, categoryId, ...identityInput },
-    { enabled: !participantView && !stockAllocationTarget, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : false, refetchIntervalInBackground: false },
+    { enabled: !participantView && !stockAllocationTarget, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 15_000 : false, refetchIntervalInBackground: false },
   );
   const dailySnapshotsQuery = trpc.ledger.getStockTagDailySnapshots.useQuery(
     { ledgerId, categoryId, ...identityInput },
@@ -436,13 +436,13 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   );
   const publicPortfolioQuery = trpc.ledger.getStockTagPublicPortfolio.useQuery(
     { ledgerId: 37, categoryId, ...identityInput },
-    { enabled: participantView && ledgerId === 37, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
+    { enabled: participantView && ledgerId === 37, placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 15_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
   );
   const memberPortfolioQuery = trpc.ledger.getMyStockTagParticipantPortfolio.useQuery(
     { ledgerId: 37, categoryId, ...identityInput },
     // 管理员同时是成员时，也需要读取自己的已平仓份额。总账户接口仍只负责
     // 维护用的全量数据；个人部分严格复用成员端同一份只读口径。
-    { enabled: ledgerId === 37 && !stockAllocationTarget && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 5_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
+    { enabled: ledgerId === 37 && !stockAllocationTarget && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 15_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
   );
 
   const usdtCnyRate = portfolioCashMultiplier('USDT', null, (participantView ? (publicPortfolioQuery.data as any)?.summary?.usdtCnyRate : (globalPortfolioQuery.data as any)?.summary?.usdtCnyRate) ?? (memberPortfolioQuery.data as any)?.summary?.usdtCnyRate);
@@ -1370,6 +1370,13 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
     if (tagHoldingLots.length === 0) {
       return <div className="py-8 text-center text-sm text-gray-400">标签暂无有效持仓</div>;
     }
+    // 进行中列表：新买入的排在最上面，较早的依次往下；已平仓单独列在下方。
+    const newestFirstLots = [...tagHoldingLots].sort((left: any, right: any) => {
+      const leftTime = Date.parse(String(left?.lot?.openedAt || '')) || 0;
+      const rightTime = Date.parse(String(right?.lot?.openedAt || '')) || 0;
+      if (rightTime !== leftTime) return rightTime - leftTime;
+      return Number(right.positionNumber || 0) - Number(left.positionNumber || 0);
+    });
     // 成员先看连续摘要表；点开一笔时复用下方原有完整只读详情，不额外请求数据。
     if (participantView && !memberDetailHolding) {
       const activeTableGrid = 'grid grid-cols-[44px_minmax(0,1fr)_88px_52px_12px] items-center gap-1 px-2';
@@ -1383,7 +1390,7 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
           <span className="whitespace-nowrap">开仓日期</span><span>股票</span><span className="text-right">涨跌金额</span><span className="text-right">涨跌幅</span><span aria-hidden="true" />
         </div>
         <div className="divide-y divide-[#F0E3E3] border-t border-[#F3E2E2]">
-          {tagHoldingLots.map((holding: any) => {
+          {newestFirstLots.map((holding: any) => {
             const personalHolding = holding.myHolding;
             const nativePnl = personalHolding?.nativeFloatingPnl == null || !Number.isFinite(personalHolding.nativeFloatingPnl) ? null : Number(personalHolding.nativeFloatingPnl);
             const nativeCost = personalHolding?.nativeCostValue == null || !Number.isFinite(personalHolding.nativeCostValue) ? null : Number(personalHolding.nativeCostValue);
@@ -1407,10 +1414,9 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
     const focusedAdminLotId = !participantView && canEdit && expandedAdminLotIds.size > 0
       ? Array.from(expandedAdminLotIds)[0]
       : null;
-    // 编号是持仓的固定识别顺序；内容更新不重排编号，始终按 1、2、3…自上而下显示。
-    const orderedHoldingLots = !participantView && canEdit
-      ? [...tagHoldingLots].sort((left: any, right: any) => Number(left.positionNumber || 0) - Number(right.positionNumber || 0))
-      : tagHoldingLots;
+    // 编号是持仓的固定买入顺序，不随内容更新变化；列表按新买入的持仓排在最上面，
+    // 较早的持仓依次往下，已平仓的持仓仍单独列在下方。
+    const orderedHoldingLots = newestFirstLots;
     const visibleHoldingLots = memberDetailHolding ? [memberDetailHolding] : focusedAdminLotId === null
       ? orderedHoldingLots
       : orderedHoldingLots.filter((holding: any) => Number(holding.lot.id) === Number(focusedAdminLotId));

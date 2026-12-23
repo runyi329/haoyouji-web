@@ -522,7 +522,7 @@ describe('37号CRYPTO现货前端（完全离线）', () => {
     const tree = execute(pageSource, 'CryptoAwareObservationPortfolio', scope)({ categoryId: 222, usdCnyRate: 7, usdtCnyRate: null, publicPositions: [{ symbol, marketPrice: 200 }] }); expect(text(tree)).toContain('已暂停 · 冻结估值'); expect(text(tree)).toContain('USDT 80.00'); expect(text(tree)).toContain('0.00000001 币'); expect(text(tree)).toContain('汇率暂不可用'); expect(text(tree)).not.toContain('200.00');
   });
   it('仅组合查询有限轮询，后台停止，不添加日历轮询/浏览器交易所请求', () => {
-    expect(pageSource).toContain("? 5_000 : false, refetchIntervalInBackground: false");
+    expect(pageSource).toContain("? 15_000 : false, refetchIntervalInBackground: false");
     const start = pageSource.indexOf('const dailySnapshotsQuery'); const end = pageSource.indexOf('const publicPortfolioQuery', start); expect(pageSource.slice(start, end)).not.toContain('refetchInterval');
     const browserExchangeRequest = /https?:\/\/[^\s]*gate|\bfetch\s*\(/;
     expect(tradeSource).not.toMatch(browserExchangeRequest); expect(pageSource).not.toMatch(browserExchangeRequest);

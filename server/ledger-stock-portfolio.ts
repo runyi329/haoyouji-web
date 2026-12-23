@@ -133,9 +133,82 @@ function readShortLivedCache<T>(
   return promise;
 }
 
+// 标签总盘/成员标签页一次加载约 40 次远程数据库往返，生产服务器与数据库跨地域时
+// 单次加载可达 20-30 秒。这里按“账本:标签:查看人”缓存完整只读结果：20 秒内直接复用；
+// 180 秒内先返回旧结果并后台刷新一次，避免每次轮询都等待全量计算。任何成交、份额、
+// 规则或分配写入都会清空缓存（invalidateMemberStockReadCaches），不会延迟显示已保存数据。
+const TAG_PORTFOLIO_FRESH_MS = 20_000;
+const TAG_PORTFOLIO_STALE_MS = 180_000;
+type TagPortfolioCacheEntry = { value: unknown; loadedAt: number; refreshing: boolean };
+const tagPortfolioResultCache = new Map<string, TagPortfolioCacheEntry>();
+const inflightTagPortfolio = new Map<string, Promise<unknown>>();
+// 最近被查看的标签页及其加载函数：成交/份额写入清空缓存后，后台立即重新计算，
+// 用户保存后再次打开仍是即时显示，不需要等一次完整冷启动。
+const recentTagPortfolioLoaders = new Map<string, { loader: () => Promise<unknown>; at: number }>();
+function rememberTagPortfolioLoader(key: string, loader: () => Promise<unknown>) {
+  recentTagPortfolioLoaders.set(key, { loader, at: Date.now() });
+  if (recentTagPortfolioLoaders.size > 40) {
+    const oldest = Array.from(recentTagPortfolioLoaders.entries()).sort((a, b) => a[1].at - b[1].at)[0];
+    if (oldest) recentTagPortfolioLoaders.delete(oldest[0]);
+  }
+}
+function warmRecentlyViewedTagPortfolios() {
+  const cutoff = Date.now() - 15 * 60_000;
+  const recent = Array.from(recentTagPortfolioLoaders.entries()).sort((a, b) => b[1].at - a[1].at);
+  recent.forEach(([key], index) => { if (index >= 12) recentTagPortfolioLoaders.delete(key); });
+  for (const [key, entry] of recent.slice(0, 12)) {
+    if (entry.at < cutoff) { recentTagPortfolioLoaders.delete(key); continue; }
+    // 日历由请求时的“先旧后新”刷新、成交后重建和定时预热回填，不在周期任务里重复全量计算。
+    if (key.startsWith('calendar:')) continue;
+    void refreshTagPortfolioResult(key, entry.loader).catch(() => undefined);
+  }
+}
+// 最近 15 分钟内被查看过的标签页每 90 秒后台刷新一次：页面轮询和“保存后再打开”
+// 都直接命中缓存；无人查看的标签不做任何额外计算。定时器不阻止进程退出。
+let tagPortfolioWarmTimer: ReturnType<typeof setInterval> | null = null;
+function scheduleTagPortfolioWarm() {
+  if (tagPortfolioWarmTimer) return;
+  tagPortfolioWarmTimer = setInterval(() => { try { warmRecentlyViewedTagPortfolios(); } catch { /* 预热失败等下一次 */ } }, 90_000);
+  (tagPortfolioWarmTimer as any).unref?.();
+}
+function refreshTagPortfolioResult(key: string, loader: () => Promise<unknown>): Promise<unknown> {
+  rememberTagPortfolioLoader(key, loader);
+  scheduleTagPortfolioWarm();
+  const existing = inflightTagPortfolio.get(key);
+  if (existing) return existing;
+  const pending = Promise.resolve().then(loader).then((value) => {
+    tagPortfolioResultCache.set(key, { value, loadedAt: Date.now(), refreshing: false });
+    return value;
+  }, (error) => {
+    const entry = tagPortfolioResultCache.get(key);
+    if (entry?.refreshing) entry.refreshing = false;
+    throw error;
+  }).finally(() => { if (inflightTagPortfolio.get(key) === pending) inflightTagPortfolio.delete(key); });
+  inflightTagPortfolio.set(key, pending);
+  return pending;
+}
+function readTagPortfolioResult<T>(key: string, loader: () => Promise<T>): Promise<T> {
+  const entry = tagPortfolioResultCache.get(key) as TagPortfolioCacheEntry | undefined;
+  const age = entry ? Date.now() - entry.loadedAt : Number.POSITIVE_INFINITY;
+  if (entry && age < TAG_PORTFOLIO_FRESH_MS) return Promise.resolve(entry.value as T);
+  if (entry && age < TAG_PORTFOLIO_STALE_MS) {
+    // 先返回旧结果，后台只刷新一次；刷新完成前的轮询不会重复计算。
+    if (!entry.refreshing) {
+      entry.refreshing = true;
+      void refreshTagPortfolioResult(key, loader).catch(() => undefined);
+    }
+    return Promise.resolve(entry.value as T);
+  }
+  // 冷启动或已过期：等待完整结果，并发请求共享同一次加载。
+  return refreshTagPortfolioResult(key, loader) as Promise<T>;
+}
+
 function invalidateMemberStockReadCaches() {
   memberPortfolioReadCache.clear();
   memberOverviewReadCache.clear();
+  tagPortfolioResultCache.clear();
+  inflightTagPortfolio.clear();
+  if (recentTagPortfolioLoaders.size) queueMicrotask(() => { try { warmRecentlyViewedTagPortfolios(); } catch { /* 预热失败不影响写入结果 */ } });
   downsideEvidenceReadCache.clear();
   downsideResolvedReadCache.clear();
   revisionAwareCalendarReadCache.clear();
@@ -1049,6 +1122,8 @@ const CRYPTO_LIVE_QUOTE_MAX_AGE_MS = 120_000;
 // 冷目录最多12秒，Gate/HTX各6秒并留4秒调度余量；不能在主源刚失败时截断备用。
 // 仅包住数字币当前批次，仍有总截止时间；失败保留未知，不影响证券原取价链。
 const CRYPTO_LIVE_QUOTE_TIMEOUT_MS = 28_000;
+// 标签总盘/成员页展示只等待 3 秒实时报价，超时先用已存收盘价；后台请求继续保温，下一次轮询取到新价。
+const STOCK_DISPLAY_QUOTE_BUDGET_MS = 3_000;
 // R1 展示读取预算只有3秒：共享批次后台保温，缺价立即走 Gate 精确 pair 兜底。
 // 直连单请求最多2.2秒、总窗口2.3秒，失败后只再等300毫秒尾部窗口，合计不超过2.6秒。
 const CRYPTO_LIVE_DIRECT_TIMEOUT_MS = 2_300;
@@ -1619,7 +1694,26 @@ function resolvedDownsideMemberOffset(input: Parameters<typeof stockLotDownsideM
     entryQuoteAsOf: isOpening ? lot.openedAt : proof?.quoteAsOf });
 }
 /** Fresh immutable reconstruction for configured tags; never reuse a stale fixed-total cache. */
-async function readRevisionAwareStockCalendar(categoryId: number) {
+// R1 日历完整重建一次可达 2 分钟以上（跨地域数据库往返），原先 15 秒后每个请求都会重新
+// 同步重建。这里按标签缓存完整结果：3 分钟内直接复用或先返回旧结果再后台刷新；
+// 成交后重建、启动/15:05 预热都会回填这份缓存。
+const stockCalendarCacheKey = (categoryId: number) => `calendar:${STOCK_LEDGER_ID}:${categoryId}`;
+function storeStockCalendarCache(categoryId: number, value: unknown) {
+  tagPortfolioResultCache.set(stockCalendarCacheKey(categoryId), { value, loadedAt: Date.now(), refreshing: false });
+}
+function readRevisionAwareStockCalendar(categoryId: number) {
+  const key = stockCalendarCacheKey(categoryId);
+  const load = () => readRevisionAwareStockCalendarUncached(categoryId);
+  if (!tagPortfolioResultCache.has(key)) {
+    // 进程刚启动或刚有成交写入：先返回数据库里上次保存的日历（如果有），
+    // 后台完整重建完成后下一次读取自动切换为新结果，避免请求等待数分钟。
+    const refresh = refreshTagPortfolioResult(key, load);
+    refresh.catch(() => undefined);
+    return readStockCalendarResult(categoryId).then(saved => (Array.isArray(saved) && saved.length ? saved : refresh), () => refresh);
+  }
+  return readTagPortfolioResult(key, load);
+}
+async function readRevisionAwareStockCalendarUncached(categoryId: number) {
   const conn = await getDbConnection(); if (!conn) throw new Error('数据库连接不可用');
   const rules = await readStoredStockLotDownsideRules(conn, STOCK_LEDGER_ID, categoryId);
   if (!rules.some(r => r.startDate)) return readStockCalendarResult(categoryId);
@@ -1828,9 +1922,20 @@ export async function getStockTagPortfolio(input: {
   systemRole?: string;
   isViewingAs?: boolean;
 }) {
+  // 结果按查看人缓存，权限仍在加载时校验；写入路径会清空缓存。
+  const cacheKey = `admin:${input.ledgerId}:${input.categoryId}:${input.userId}:${input.isViewingAs ? 1 : 0}`;
+  return readTagPortfolioResult(cacheKey, () => loadStockTagPortfolio(input));
+}
+async function loadStockTagPortfolio(input: {
+  ledgerId: number;
+  categoryId: number;
+  userId: number;
+  systemRole?: string;
+  isViewingAs?: boolean;
+}) {
   const access = await assertStockPresentationReadAccess(input);
   const [portfolio, history] = await Promise.all([
-    buildPortfolio(access.categoryId, access.categoryId === R1_STOCK_CATEGORY_ID ? 3_000 : undefined),
+    buildPortfolio(access.categoryId, STOCK_DISPLAY_QUOTE_BUDGET_MS),
     getEventHistory(access.categoryId),
   ]);
   // The administrator UI needs this only to label its own allocation inside the
@@ -1893,10 +1998,20 @@ export async function getStockTagPublicPortfolio(input: {
   systemRole?: string;
   isViewingAs?: boolean;
 }) {
+  const cacheKey = `public:${input.ledgerId}:${input.categoryId}:${input.userId}:${input.isViewingAs ? 1 : 0}`;
+  return readTagPortfolioResult(cacheKey, () => loadStockTagPublicPortfolio(input));
+}
+async function loadStockTagPublicPortfolio(input: {
+  ledgerId: number;
+  categoryId: number;
+  userId: number;
+  systemRole?: string;
+  isViewingAs?: boolean;
+}) {
   const access = await assertStockPresentationReadAccess(input);
   const memberPortfolio = await getCachedMemberStockPortfolio(access.categoryId, input.userId);
   if (!memberPortfolio.isEligible && !access.canEdit) throw new Error("该股票标签尚未对您开放");
-  const { soldLots: _soldLots, realizedLots: _realizedLots, ...portfolio } = await buildPortfolio(access.categoryId);
+  const { soldLots: _soldLots, realizedLots: _realizedLots, ...portfolio } = await buildPortfolio(access.categoryId, STOCK_DISPLAY_QUOTE_BUDGET_MS);
   // 批次备注是管理员维护信息；成员只需看到已分配批次的价格与数量，不能读取备注。
   const publicPositions = portfolio.positions.map((position) => ({
     ...position,
@@ -1939,45 +2054,50 @@ async function isStockCalendarMemberEligible(access: Access, userId: number): Pr
 
 /** Background-only: reuse all original sources and the same ready/unready reconstruction engine. */
 async function calculateStockTagCalendar(access: Pick<Access, 'categoryId' | 'ledgerId'>, now: Date, conn: any, stockOnly = false, snapshotDates?: readonly string[]) {
-  const downsideRules = await readStockLotDownsideRules(conn, access.ledgerId, access.categoryId);
-  const downsideSales = downsideRules.length ? await readStockLotDownsideSales(conn, access.ledgerId, access.categoryId) : [];
-  const [lotRows] = await (conn as any).execute(
-    `SELECT l.id,l.symbol,l.initial_quantity,l.unit_cost,opening.transaction_fee AS opening_fee,
-      DATE_FORMAT(opening.actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at
-     FROM ledger_stock_lots l
-     INNER JOIN ledger_stock_events opening ON opening.id=l.opened_event_id
-       AND opening.ledger_id=l.ledger_id AND opening.category_id=l.category_id AND opening.status='active'
-     WHERE l.ledger_id=? AND l.category_id=?`, [STOCK_LEDGER_ID, access.categoryId]);
-  const [saleRows] = await (conn as any).execute(
-    `SELECT a.lot_id,a.quantity,e.id AS sell_event_id,e.execution_price,e.quantity AS event_quantity,e.transaction_fee,l.symbol,
-      DATE_FORMAT(e.actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at
-     FROM ledger_stock_event_lot_allocations a
-     INNER JOIN ledger_stock_events e ON e.id=a.event_id AND e.status='active' AND e.event_type IN ('reduce','sell')
-     INNER JOIN ledger_stock_lots l ON l.id=a.lot_id AND l.ledger_id=e.ledger_id AND l.category_id=e.category_id
-     INNER JOIN ledger_stock_events opening ON opening.id=l.opened_event_id AND opening.status='active'
-     WHERE e.ledger_id=? AND e.category_id=?`, [STOCK_LEDGER_ID, access.categoryId]);
-  const [tableRows] = await (conn as any).execute(
-    `SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema=DATABASE()
-     AND table_name IN ('ledger_stock_unified_close_prices','ledger_stock_unified_close_fx','ledger_crypto_portfolio_daily_snapshots')`);
+  // 生产服务器与数据库跨地域时每次查询约 0.25 秒往返，独立读取并行发起，减少串行等待。
+  const scope = [STOCK_LEDGER_ID, access.categoryId];
+  const [[downsideRules, downsideSales], [lotRows], [saleRows], [tableRows], [legacyRows]] = await Promise.all([
+    readStockLotDownsideRules(conn, access.ledgerId, access.categoryId).then(rules => rules.length
+      ? readStockLotDownsideSales(conn, access.ledgerId, access.categoryId).then(sales => [rules, sales])
+      : [[], []]),
+    (conn as any).execute(
+      `SELECT l.id,l.symbol,l.initial_quantity,l.unit_cost,opening.transaction_fee AS opening_fee,
+        DATE_FORMAT(opening.actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at
+       FROM ledger_stock_lots l
+       INNER JOIN ledger_stock_events opening ON opening.id=l.opened_event_id
+         AND opening.ledger_id=l.ledger_id AND opening.category_id=l.category_id AND opening.status='active'
+       WHERE l.ledger_id=? AND l.category_id=?`, scope),
+    (conn as any).execute(
+      `SELECT a.lot_id,a.quantity,e.id AS sell_event_id,e.execution_price,e.quantity AS event_quantity,e.transaction_fee,l.symbol,
+        DATE_FORMAT(e.actual_traded_at,'%Y-%m-%d %H:%i:%s') AS actual_traded_at
+       FROM ledger_stock_event_lot_allocations a
+       INNER JOIN ledger_stock_events e ON e.id=a.event_id AND e.status='active' AND e.event_type IN ('reduce','sell')
+       INNER JOIN ledger_stock_lots l ON l.id=a.lot_id AND l.ledger_id=e.ledger_id AND l.category_id=e.category_id
+       INNER JOIN ledger_stock_events opening ON opening.id=l.opened_event_id AND opening.status='active'
+       WHERE e.ledger_id=? AND e.category_id=?`, scope),
+    (conn as any).execute(
+      `SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema=DATABASE()
+       AND table_name IN ('ledger_stock_unified_close_prices','ledger_stock_unified_close_fx','ledger_crypto_portfolio_daily_snapshots')`),
+    (conn as any).execute(
+      `SELECT symbol,DATE_FORMAT(price_date,'%Y-%m-%d') AS price_date,price,
+        DATE_FORMAT(captured_at,'%Y-%m-%d %H:%i:%s') AS captured_at
+       FROM ledger_stock_price_snapshots WHERE ledger_id=? AND category_id=? ORDER BY captured_at ASC`, scope),
+  ]);
   const tableNames = new Set((tableRows as any[]).map(row => String(row.TABLE_NAME || row.table_name)));
-  const [legacyRows] = await (conn as any).execute(
-    `SELECT symbol,DATE_FORMAT(price_date,'%Y-%m-%d') AS price_date,price,
-      DATE_FORMAT(captured_at,'%Y-%m-%d %H:%i:%s') AS captured_at
-     FROM ledger_stock_price_snapshots WHERE ledger_id=? AND category_id=? ORDER BY captured_at ASC`,
-    [STOCK_LEDGER_ID, access.categoryId]);
-  const [quoteRows] = tableNames.has('ledger_stock_unified_close_prices')
-    ? await (conn as any).execute(
+  const [[quoteRows], [fxRows]] = await Promise.all([
+    tableNames.has('ledger_stock_unified_close_prices') ? (conn as any).execute(
       `SELECT symbol,DATE_FORMAT(session_date,'%Y-%m-%d') AS price_date,price,source,
         DATE_FORMAT(captured_at,'%Y-%m-%d %H:%i:%s') AS captured_at
-       FROM ledger_stock_unified_close_prices WHERE ledger_id=? AND category_id=? ORDER BY captured_at ASC`,
-      [STOCK_LEDGER_ID, access.categoryId]) : [[]];
-  const [fxRows] = tableNames.has('ledger_stock_unified_close_fx')
-    ? await (conn as any).execute(
+       FROM ledger_stock_unified_close_prices WHERE ledger_id=? AND category_id=? ORDER BY captured_at ASC`, scope)
+      : Promise.resolve([[]]),
+    tableNames.has('ledger_stock_unified_close_fx') ? (conn as any).execute(
       `SELECT DATE_FORMAT(snapshot_date,'%Y-%m-%d') AS snapshot_date,usd_cny_rate,source,
         DATE_FORMAT(quote_as_of,'%Y-%m-%d %H:%i:%s') AS quote_as_of,
         DATE_FORMAT(locked_at,'%Y-%m-%d %H:%i:%s') AS locked_at
        FROM ledger_stock_unified_close_fx WHERE ledger_id=? AND category_id=? AND policy_version=? ORDER BY snapshot_date ASC`,
-      [STOCK_LEDGER_ID, access.categoryId, STOCK_UNIFIED_CLOSE_FX_POLICY_VERSION]) : [[]];
+      [STOCK_LEDGER_ID, access.categoryId, STOCK_UNIFIED_CLOSE_FX_POLICY_VERSION])
+      : Promise.resolve([[]]),
+  ]);
   const { buildStockTotalCalendar } = await import('./shared/stock-total-calendar');
   const legacySnapshots = buildStockTotalCalendar({
     lots: (lotRows as any[]).filter(row => !isCryptoPortfolioSymbol(row.symbol)).map(row => ({ id: Number(row.id), symbol: String(row.symbol),
@@ -2103,7 +2223,9 @@ export function rebuildStockTagCalendarResult(input: { categoryId: number; now?:
       WHERE id=? AND ledgerId=? AND parentId IS NULL AND accounting_mode='stock_portfolio' LIMIT 1`,
     [input.categoryId, STOCK_LEDGER_ID]);
     if (!(rows as any[]).length) throw new Error("该标签不是37号股票持仓模式");
-    return calculateStockTagCalendar({ categoryId: input.categoryId, ledgerId: STOCK_LEDGER_ID }, now, conn);
+    const snapshots = await calculateStockTagCalendar({ categoryId: input.categoryId, ledgerId: STOCK_LEDGER_ID }, now, conn);
+    storeStockCalendarCache(input.categoryId, snapshots);
+    return snapshots;
   } });
 }
 
@@ -3876,6 +3998,16 @@ export async function getMyStockTagParticipantPortfolio(input: {
   systemRole?: string;
   isViewingAs?: boolean;
 }) {
+  const cacheKey = `participant:${input.ledgerId}:${input.categoryId}:${input.userId}:${input.isViewingAs ? 1 : 0}`;
+  return readTagPortfolioResult(cacheKey, () => loadMyStockTagParticipantPortfolio(input));
+}
+async function loadMyStockTagParticipantPortfolio(input: {
+  ledgerId: number;
+  categoryId: number;
+  userId: number;
+  systemRole?: string;
+  isViewingAs?: boolean;
+}) {
   const access = await assertStockPresentationReadAccess(input);
   // 普通成员只读取自己获配批次的估值，不能取得标签完整操作历史。
   const portfolio = await getCachedMemberStockPortfolio(access.categoryId, input.userId);
@@ -3984,6 +4116,18 @@ export async function getMyStockTagOverview(input: { ledgerId: number; userId: n
 }
 
 export async function getStockTagDailySnapshots(input: {
+  ledgerId: number;
+  categoryId: number;
+  userId: number;
+  systemRole?: string;
+  isViewingAs?: boolean;
+  from?: string;
+  to?: string;
+}) {
+  const cacheKey = `snapshots:${input.ledgerId}:${input.categoryId}:${input.userId}:${input.from ?? ''}:${input.to ?? ''}:${input.isViewingAs ? 1 : 0}`;
+  return readTagPortfolioResult(cacheKey, () => loadStockTagDailySnapshots(input));
+}
+async function loadStockTagDailySnapshots(input: {
   ledgerId: number;
   categoryId: number;
   userId: number;
@@ -5588,6 +5732,10 @@ async function getStockLotParticipationMatrixInternal(categoryId: number, lotId?
 }
 
 export async function getStockLotParticipationMatrix(input: { ledgerId: number; categoryId: number; userId: number; systemRole?: string; isViewingAs?: boolean; lotId?: number }) {
+  const cacheKey = `matrix:${input.ledgerId}:${input.categoryId}:${input.userId}:${input.lotId ?? 'all'}:${input.isViewingAs ? 1 : 0}`;
+  return readTagPortfolioResult(cacheKey, () => loadStockLotParticipationMatrix(input));
+}
+async function loadStockLotParticipationMatrix(input: { ledgerId: number; categoryId: number; userId: number; systemRole?: string; isViewingAs?: boolean; lotId?: number }) {
   const access = await assertStockPresentationReadAccess(input, false);
   // The matrix names every participant and their allocated quantities.  It is an
   // administrator maintenance view only; ordinary members keep the separate
@@ -5630,6 +5778,7 @@ export async function updateStockTagLotNote(input: {
     `UPDATE ledger_stock_lots SET note = ? WHERE id = ? AND category_id = ?`,
     [note, lotId, access.categoryId],
   );
+  invalidateMemberStockReadCaches();
   return { success: true, note };
 }
 
