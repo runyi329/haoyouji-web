@@ -1,5 +1,4 @@
-const headerCover =
-  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/venue-covers/1797845225687-yeeqcurry-header-wide_c.jpg";
+import headerCover from "@/assets/ledger-cover/header-111.jpg";
 
 /**
  * 111 号“一起汤咖喱”定制账本的线下门店资料。

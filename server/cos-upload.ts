@@ -477,7 +477,7 @@ function extFromMime(mime: string): string {
 }
 
 async function putBuffer(key: string, buffer: Buffer, contentType: string): Promise<string> {
-  await cos.putObject({ Bucket: BUCKET, Region: REGION, Key: key, Body: buffer, ContentType: contentType });
+  await cos.putObject({ Bucket: BUCKET, Region: REGION, Key: key, Body: buffer, ContentType: contentType, CacheControl: 'public, max-age=31536000, immutable' });
   return `https://${BUCKET}.cos.${REGION}.myqcloud.com/${key}`;
 }
 

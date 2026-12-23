@@ -6,6 +6,8 @@ import card109 from "@/assets/ledger-cover/card-109.jpg";
 import header109 from "@/assets/ledger-cover/header-109.jpg";
 import header110 from "@/assets/ledger-cover/header-110.jpg";
 import card110 from "@/assets/ledger-cover/card-110.jpg";
+import card111 from "@/assets/ledger-cover/card-111.jpg";
+import header111 from "@/assets/ledger-cover/header-111.jpg";
 
 /**
  * 门店账本（列表卡片 + 详情页头图 + 相册）配置。
@@ -35,6 +37,7 @@ const CUSTOM_CONFIG: Record<number, VenueLedgerConfig> = {
   108: { ledgerId: 108, name: "沐颜", subtitle: "皮肤管理 · SPA · 美肌", cardImage: card108, headerImage: header108, hasMenu: false, headerPosition: "center 0%" },
   109: { ledgerId: 109, name: "恒愿齿科", subtitle: "博雅口腔门诊部 · 24h门诊", cardImage: card109, headerImage: header109, hasMenu: false, headerPosition: "center 30%" },
   110: { ledgerId: 110, name: "恒愿口腔", subtitle: "口腔诊所 · 种植修复", cardImage: card110, headerImage: header110, hasMenu: false },
+  111: { ledgerId: 111, name: "一起汤咖喱", subtitle: "日式汤咖喱 · 饮品 · 甜点", cardImage: card111, headerImage: header111, hasMenu: false },
 };
 
 export function getVenueLedger(id: unknown): VenueLedgerConfig | null {
