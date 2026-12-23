@@ -723,6 +723,88 @@
     .address-item-main { min-width: 0; flex: 1 1 auto; }
     .address-item .wallet-address-line { margin-top: 6px; }
     .address-item .mini-btn { flex: 0 0 auto; }
+    /* 地址本通讯录 + 观察钱包详情 */
+    .contact-item { padding: 12px 14px; gap: 10px; }
+    .contact-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit; }
+    .contact-avatar { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, var(--blue) 0%, var(--navy-2) 100%); color: #fff; font-weight: 900; font-size: 16px; }
+    .contact-text { min-width: 0; flex: 1 1 auto; display: grid; gap: 3px; }
+    .contact-name { font-size: 16px; font-weight: 900; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .contact-name.muted { color: #a3b1c2; font-weight: 700; }
+    .contact-address { color: var(--muted); font-size: 11px; }
+    .contact-actions { flex: 0 0 auto; display: flex; gap: 6px; }
+    .contact-actions .mini-btn { min-height: 30px; padding: 0 10px; font-size: 11px; margin: 0; }
+    .contact-actions .mini-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .contact-actions .mini-btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .contact-item.editing .contact-main { pointer-events: none; }
+    .contact-item.editing .contact-text { gap: 4px; }
+    body.watch-open { overflow: hidden; }
+    .watch-sheet { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; background: var(--bg); animation: watchIn .18s ease-out; }
+    .watch-sheet.hidden { display: none; }
+    @keyframes watchIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .watch-head { flex: 0 0 auto; padding: 14px 16px 10px; background: var(--navy); color: #fff; }
+    .watch-head-row { display: flex; align-items: center; gap: 10px; }
+    .watch-back { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #fff; display: grid; place-items: center; cursor: pointer; }
+    .watch-title { flex: 1 1 auto; min-width: 0; }
+    .watch-title h2 { margin: 0; font-size: 17px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .watch-title p { margin: 2px 0 0; font-size: 11px; color: rgba(255,255,255,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .watch-refresh { flex: 0 0 auto; min-height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.08); color: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .watch-refresh:disabled { opacity: .6; }
+    .watch-chains { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
+    .watch-chains::-webkit-scrollbar { display: none; }
+    .watch-chain { flex: 0 0 auto; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: transparent; color: rgba(255,255,255,.7); font-size: 11px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .watch-chain .dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.25); }
+    .watch-chain.has-data .dot { background: #34d399; }
+    .watch-chain.active { background: #fff; color: var(--navy); border-color: #fff; }
+    .watch-tabs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); background: #fff; border-bottom: 1px solid var(--line); }
+    .watch-tab { padding: 12px 2px 10px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 800; cursor: pointer; position: relative; }
+    .watch-tab.active { color: var(--blue); }
+    .watch-tab.active::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--blue); }
+    .watch-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 14px 40px; -webkit-overflow-scrolling: touch; }
+    .watch-section { margin-bottom: 12px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; box-shadow: 0 6px 18px rgba(15,35,58,.04); }
+    .watch-section h3 { margin: 0 0 10px; font-size: 13px; font-weight: 900; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .watch-section h3 small { color: var(--muted); font-size: 10px; font-weight: 700; }
+    .watch-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .watch-cell { padding: 10px; border-radius: 12px; background: #f6f9fd; min-width: 0; }
+    .watch-cell span { display: block; font-size: 10px; color: var(--muted); font-weight: 700; }
+    .watch-cell strong { display: block; margin-top: 3px; font-size: 14px; font-weight: 900; color: var(--ink); word-break: break-all; }
+    .watch-cell.wide { grid-column: 1 / -1; }
+    .watch-cell strong.mono, .watch-addr { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .watch-addr { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); word-break: break-all; }
+    .watch-link { color: var(--blue); text-decoration: none; font-weight: 800; }
+    .watch-asset-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eef3f9; }
+    .watch-asset-row:last-child { border-bottom: 0; }
+    .watch-asset-row .sym { font-weight: 900; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    .watch-asset-row .sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .watch-asset-row .amt { font-weight: 900; font-size: 14px; text-align: right; word-break: break-all; }
+    .watch-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 800; }
+    .watch-tag.warn { background: #fff4e5; color: #b45309; }
+    .watch-tag.info { background: #eaf1fe; color: var(--blue); }
+    .watch-risk { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eef3f9; }
+    .watch-risk:last-child { border-bottom: 0; }
+    .watch-risk .lv { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; font-weight: 900; }
+    .watch-risk .lv.high { background: var(--red-bg); color: var(--red); }
+    .watch-risk .lv.medium { background: #fff4e5; color: #b45309; }
+    .watch-risk .lv.low { background: var(--green-bg); color: var(--green); }
+    .watch-risk strong { display: block; font-size: 13px; color: var(--ink); }
+    .watch-risk p { margin: 3px 0 0; font-size: 11px; color: var(--muted); line-height: 1.55; }
+    .watch-list-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eef3f9; }
+    .watch-list-row:last-child { border-bottom: 0; }
+    .watch-list-row .ico { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 900; }
+    .watch-list-row .ico.in { background: var(--green-bg); color: var(--green); }
+    .watch-list-row .ico.out { background: var(--red-bg); color: var(--red); }
+    .watch-list-row .main { flex: 1 1 auto; min-width: 0; }
+    .watch-list-row .main strong { display: block; font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .watch-list-row .main small { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; }
+    .watch-list-row .val { flex: 0 0 auto; text-align: right; font-size: 12px; font-weight: 900; }
+    .watch-list-row .val.in { color: var(--green); }
+    .watch-list-row .val.out { color: var(--red); }
+    .watch-list-row .val small { display: block; font-size: 10px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    .watch-empty { padding: 28px 10px; text-align: center; color: var(--muted); font-size: 12px; }
+    .watch-loading { padding: 40px 10px; text-align: center; color: var(--muted); font-size: 12px; }
+    .watch-loading .spin { width: 22px; height: 22px; margin: 0 auto 10px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--blue); animation: watchSpin .8s linear infinite; }
+    @keyframes watchSpin { to { transform: rotate(360deg); } }
+    .watch-error { margin: 10px 0; padding: 12px; border-radius: 12px; background: var(--red-bg); color: var(--red); font-size: 12px; font-weight: 700; }
+    .watch-note { margin-top: 6px; font-size: 10px; color: var(--muted); line-height: 1.6; }
     .bound-token-list { display: grid; gap: 9px; margin-top: 14px; }
     .bound-token-item {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -1739,6 +1821,28 @@
     </section>
 
   </div>
+
+  <section id="watch-detail" class="watch-sheet hidden" aria-hidden="true" aria-label="观察钱包详情">
+    <div class="watch-head">
+      <div class="watch-head-row">
+        <button type="button" class="watch-back" data-watch-action="close" aria-label="返回">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div class="watch-title"><h2 id="watch-name">观察钱包</h2><p id="watch-address" class="mono"></p></div>
+        <button type="button" class="watch-refresh" id="watch-refresh" data-watch-action="refresh">刷新</button>
+      </div>
+      <div class="watch-chains" id="watch-chains"></div>
+    </div>
+    <nav class="watch-tabs" id="watch-tabs" role="tablist">
+      <button type="button" class="watch-tab active" data-watch-tab="basics" role="tab">基础</button>
+      <button type="button" class="watch-tab" data-watch-tab="assets" role="tab">资产</button>
+      <button type="button" class="watch-tab" data-watch-tab="behavior" role="tab">特征</button>
+      <button type="button" class="watch-tab" data-watch-tab="relations" role="tab">关系</button>
+      <button type="button" class="watch-tab" data-watch-tab="risk" role="tab">风险</button>
+      <button type="button" class="watch-tab" data-watch-tab="activity" role="tab">明细</button>
+    </nav>
+    <div class="watch-body" id="watch-body"></div>
+  </section>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -4464,17 +4568,24 @@
         }
         empty.classList.add('hidden');
         list.innerHTML = state.wallets.map(function (wallet) {
-          return '<div class="address-item" data-wallet="' + escapeHtml(wallet.address) + '">' +
-            '<div class="address-item-main">' +
-              '<input class="wallet-label-input" data-action="label" data-wallet="' + escapeHtml(wallet.address) + '" value="' + escapeHtml(wallet.label) + '" placeholder="地址本备注" maxlength="24" aria-label="地址本备注" />' +
-              '<div class="wallet-address-line"><button type="button" class="mono address-book-short js-address" data-address="' + escapeHtml(wallet.address) + '">' + escapeHtml(shortAddress(wallet.address)) + '</button>' +
-                '<button type="button" class="mini-link" data-action="copy-wallet" data-wallet="' + escapeHtml(wallet.address) + '">复制地址</button>' +
-                '<a href="https://bscscan.com/address/' + encodeURIComponent(wallet.address) + '" target="_blank" rel="noopener noreferrer">BscScan</a>' +
-                '<a href="https://etherscan.io/address/' + encodeURIComponent(wallet.address) + '" target="_blank" rel="noopener noreferrer">Etherscan</a>' +
-                '<a href="https://kaiascan.io/address/' + encodeURIComponent(wallet.address) + '" target="_blank" rel="noopener noreferrer">Kaiascan</a>' +
-              '</div>' +
+          const editing = state.addressEditing === wallet.address.toLowerCase();
+          const name = String(wallet.label || '').trim() || '未命名地址';
+          const initial = name.slice(0, 1).toUpperCase();
+          return '<div class="address-item contact-item' + (editing ? ' editing' : '') + '" data-wallet="' + escapeHtml(wallet.address) + '">' +
+            '<button type="button" class="contact-main" data-action="watch-detail" data-wallet="' + escapeHtml(wallet.address) + '">' +
+              '<span class="contact-avatar">' + escapeHtml(initial) + '</span>' +
+              '<span class="contact-text">' +
+                (editing
+                  ? '<input class="wallet-label-input" data-action="label" data-wallet="' + escapeHtml(wallet.address) + '" value="' + escapeHtml(wallet.label) + '" placeholder="备注名" maxlength="24" aria-label="地址本备注" />'
+                  : '<strong class="contact-name' + (wallet.label ? '' : ' muted') + '">' + escapeHtml(name) + '</strong>') +
+                '<small class="contact-address mono">' + escapeHtml(shortAddress(wallet.address)) + '</small>' +
+              '</span>' +
+            '</button>' +
+            '<div class="contact-actions">' +
+              (editing
+                ? '<button type="button" class="mini-btn" disabled>移除</button><button type="button" class="mini-btn" disabled>复制</button><button type="button" class="mini-btn primary" data-action="label-save" data-wallet="' + escapeHtml(wallet.address) + '">保存</button>'
+                : '<button type="button" class="mini-btn" data-action="label-edit" data-wallet="' + escapeHtml(wallet.address) + '">改名</button><button type="button" class="mini-btn danger" data-action="remove-wallet" data-wallet="' + escapeHtml(wallet.address) + '">移除</button>') +
             '</div>' +
-            '<button type="button" class="mini-btn danger" data-action="remove-wallet" data-wallet="' + escapeHtml(wallet.address) + '">移除</button>' +
           '</div>';
         }).join('');
       }
@@ -7180,6 +7291,202 @@
         }
       }
 
+
+      // ===== 观察钱包详情 =====
+      function watchTime(ts, full) {
+        if (!ts) return '--';
+        const date = new Date(Number(ts) * 1000);
+        const parts = new Intl.DateTimeFormat('zh-CN', full
+          ? { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }
+          : { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(date);
+        const get = function (type) { const part = parts.find(function (item) { return item.type === type; }); return part ? part.value : ''; };
+        return (full ? get('year') + '-' : '') + get('month') + '-' + get('day') + ' ' + get('hour') + ':' + get('minute');
+      }
+      function watchCell(label, value, extra) {
+        return '<div class="watch-cell' + (extra || '') + '"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(value == null || value === '' ? '--' : String(value)) + '</strong></div>';
+      }
+      function watchExplorer() {
+        const data = state.watchDetail && state.watchDetail.data;
+        return data && data.profile ? data.profile.chain.explorer : '';
+      }
+      function watchAddrLink(address, label) {
+        const explorer = watchExplorer();
+        const text = label || shortAddress(address);
+        const link = explorer ? '<a class="watch-link" href="' + escapeHtml(explorer + '/address/' + address) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(text) + '</a>' : escapeHtml(text);
+        return link;
+      }
+      function renderWatchDetail() {
+        const root = $('#watch-detail');
+        const detail = state.watchDetail;
+        if (!root || !detail) return;
+        const wallet = state.wallets.find(function (item) { return item.address.toLowerCase() === detail.address.toLowerCase(); });
+        $('#watch-name').textContent = (wallet && wallet.label) || '未命名地址';
+        $('#watch-address').textContent = detail.address;
+        const chains = detail.data ? detail.data.chains.slice().sort(function (a, b) { return (b.active ? 1 : 0) - (a.active ? 1 : 0) || b.txCount - a.txCount; }) : [];
+        $('#watch-chains').innerHTML = chains.map(function (chain) {
+          return '<button type="button" class="watch-chain' + (chain.active ? ' has-data' : '') + (chain.key === detail.chain ? ' active' : '') + '" data-watch-chain="' + escapeHtml(chain.key) + '"><span class="dot"></span>' + escapeHtml(chain.label) + (chain.active ? ' ' + escapeHtml(String(chain.txCount)) + ' 笔' : '') + '</button>';
+        }).join('');
+        const refreshBtn = $('#watch-refresh');
+        if (refreshBtn) { refreshBtn.disabled = Boolean(detail.loading); refreshBtn.textContent = detail.loading ? '查询中' : '刷新'; }
+        Array.prototype.forEach.call(document.querySelectorAll('.watch-tab'), function (tab) {
+          tab.classList.toggle('active', tab.getAttribute('data-watch-tab') === detail.tab);
+        });
+        const body = $('#watch-body');
+        if (!detail.data && detail.loading) {
+          body.innerHTML = '<div class="watch-loading"><div class="spin"></div>' + (detail.chain ? '正在读取该链数据…' : '正在自动识别所在链并读取链上数据，首次查询约 10-20 秒…') + '</div>';
+          return;
+        }
+        if (detail.error) { body.innerHTML = '<div class="watch-error">' + escapeHtml(detail.error) + '</div>'; return; }
+        const profile = detail.data.profile;
+        if (!profile) { body.innerHTML = '<div class="watch-empty">' + escapeHtml(detail.data.error || '该链暂无数据') + '</div>'; return; }
+        body.innerHTML = renderWatchTab(detail.tab, profile);
+      }
+      function renderWatchTab(tab, p) {
+        if (tab === 'basics') {
+          const b = p.basics;
+          const platform = b.platform || {};
+          const accounts = (platform.boundAccounts || 0) + (platform.bookAccounts || 0);
+          return '<div class="watch-section"><h3>钱包地址</h3><div class="watch-addr"><span class="mono">' + escapeHtml(b.address) + '</span><button type="button" class="mini-btn" data-copy="' + escapeHtml(b.address) + '">复制</button></div>' +
+            '<div class="watch-note">备注名可在地址本列表点“改名”修改，同一账号在手机和电脑上同步。</div></div>' +
+            '<div class="watch-section"><h3>基础信息 <small>' + escapeHtml(p.chain.label) + '</small></h3><div class="watch-grid">' +
+              watchCell('当前余额', b.nativeBalance + ' ' + p.chain.native) +
+              watchCell('链上交易总数', b.txCount + ' 笔') +
+              watchCell('转出笔数（Nonce）', b.nonce + ' 笔') +
+              watchCell('失败交易', b.failedTxCount + ' 笔') +
+              watchCell('首笔交易时间', watchTime(b.firstTxTime, true), ' wide') +
+              watchCell('最近活跃时间', watchTime(b.lastActiveTime, true), ' wide') +
+              watchCell('钱包年龄', b.walletAgeDays + ' 天') +
+              watchCell('累计 Gas 花费', b.gasSpent + ' ' + p.chain.native) +
+            '</div></div>' +
+            '<div class="watch-section"><h3>平台关联</h3><div class="watch-grid">' +
+              watchCell('平台内绑定此地址的账号', accounts + ' 个') +
+              watchCell('其中备注', platform.labels && platform.labels.length ? platform.labels.join('、') : '无') +
+            '</div><div class="watch-note">数据来自 Etherscan 多链接口，缓存 90 秒；点击右上角“刷新”获取最新数据。</div></div>';
+        }
+        if (tab === 'assets') {
+          const a = p.assets;
+          const stables = a.stables.filter(function (item) { return Number(item.amount) > 0; }).map(function (item) {
+            return '<div class="watch-asset-row"><div><div class="sym">' + escapeHtml(item.symbol) + '</div><div class="sub mono">' + escapeHtml(shortAddress(item.contract)) + '</div></div><div class="amt">' + escapeHtml(item.amount) + '</div></div>';
+          }).join('');
+          const tokens = a.tokens.length ? a.tokens.map(function (token) {
+            return '<div class="watch-asset-row"><div><div class="sym">' + escapeHtml(token.symbol || '未知') + (token.spam ? ' <span class="watch-tag warn">疑似垃圾/仿冒</span>' : '') + '</div><div class="sub">' + escapeHtml(String(token.name || '').slice(0, 28)) + ' · <span class="mono">' + escapeHtml(shortAddress(token.contract)) + '</span></div></div><div class="amt">' + escapeHtml(token.amount) + '</div></div>';
+          }).join('') : '<div class="watch-empty">未检测到代币余额</div>';
+          return '<div class="watch-section"><h3>主币</h3><div class="watch-asset-row"><div><div class="sym">' + escapeHtml(a.native.symbol) + '</div><div class="sub">原生币</div></div><div class="amt">' + escapeHtml(a.native.amount) + '</div></div></div>' +
+            '<div class="watch-section"><h3>稳定币</h3>' + (stables || '<div class="watch-empty">无稳定币余额</div>') + '</div>' +
+            '<div class="watch-section"><h3>代币 <small>共 ' + escapeHtml(String(a.tokenTransferCount)) + ' 笔代币转账</small></h3>' + tokens + '<div class="watch-note">代币余额按链上转入减转出计算；疑似垃圾代币请勿兑换或授权。</div></div>';
+        }
+        if (tab === 'behavior') {
+          const b = p.behavior;
+          return '<div class="watch-section"><h3>画像判断</h3><div class="watch-grid">' +
+            watchCell('用户画像', b.profile, ' wide') +
+            watchCell('转出笔数', b.outTxCount) + watchCell('转入笔数', b.inTxCount) +
+            watchCell('活跃天数', b.activeDays) + watchCell('活跃日日均笔数', b.avgTxPerActiveDay) +
+            watchCell('DEX 兑换次数', b.dexSwapCount) + watchCell('交互过的合约', b.contractsTouched) +
+            watchCell('不同对手方', b.uniqueCounterparties) + watchCell('交易失败率', b.failedRate + '%') +
+          '</div><div class="watch-note">DEX 兑换按常见兑换方法识别，跨链桥、NFT、合约交互会单独统计。</div></div>';
+        }
+        if (tab === 'relations') {
+          const list = p.relations.length ? p.relations.map(function (item) {
+            const sent = Number(item.sent) > 0 ? item.sent + ' ' + p.chain.native : '';
+            const received = Number(item.received) > 0 ? item.received + ' ' + p.chain.native : '';
+            const value = [sent ? '转出 ' + sent : '', received ? '收到 ' + received : ''].filter(Boolean).join(' · ');
+            return '<div class="watch-list-row"><span class="ico ' + (sent ? 'out' : 'in') + '">' + (item.label ? 'C' : 'A') + '</span><div class="main"><strong>' + watchAddrLink(item.address, item.label) + '</strong><small class="mono">' + escapeHtml(shortAddress(item.address)) + ' · ' + escapeHtml(watchTime(item.lastTime)) + '</small></div><div class="val">' + escapeHtml(String(item.count)) + ' 次<small>' + escapeHtml(value || '仅合约调用') + '</small></div></div>';
+          }).join('') : '<div class="watch-empty">暂无对手方</div>';
+          return '<div class="watch-section"><h3>主要对手方 <small>按交易次数排序</small></h3>' + list + '<div class="watch-note">C = 已识别的合约/路由，A = 普通地址。</div></div>';
+        }
+        if (tab === 'risk') {
+          const r = p.risk;
+          const risks = r.items.map(function (item) {
+            const lv = item.level === 'high' ? '高' : item.level === 'medium' ? '中' : '低';
+            return '<div class="watch-risk"><span class="lv ' + escapeHtml(item.level) + '">' + lv + '</span><div><strong>' + escapeHtml(item.title) + '</strong><p>' + escapeHtml(item.detail) + '</p></div></div>';
+          }).join('');
+          const approvals = r.approvals.length ? r.approvals.map(function (item) {
+            return '<div class="watch-list-row"><span class="ico ' + (item.unlimited ? 'out' : 'in') + '">' + (item.unlimited ? '!' : 'OK') + '</span><div class="main"><strong>' + escapeHtml(item.token) + ' → ' + escapeHtml(item.spenderLabel || shortAddress(item.spender)) + (item.unlimited ? ' <span class="watch-tag warn">无限额度</span>' : '') + '</strong><small>' + escapeHtml(watchTime(item.time, true)) + ' · <span class="mono">' + escapeHtml(shortAddress(item.spender)) + '</span></small></div><div class="val"><a class="watch-link" href="' + escapeHtml(watchExplorer() + '/tx/' + item.hash) + '" target="_blank" rel="noopener noreferrer">查看</a></div></div>';
+          }).join('') : '<div class="watch-empty">未发现授权记录</div>';
+          return '<div class="watch-section"><h3>风险提示</h3>' + risks + '</div>' +
+            '<div class="watch-section"><h3>代币授权 <small>最近一次授权</small></h3>' + approvals + '<div class="watch-note">无限额度授权意味着对方合约可以把该代币全部转走；不建议与此钱包发生资金往来前先核实对方身份。</div></div>';
+        }
+        if (tab === 'activity') {
+          const list = p.activity.length ? p.activity.map(function (item) {
+            const incoming = item.direction === 'in';
+            const kind = item.kind === 'token' ? escapeHtml(item.symbol) : item.kind === 'internal' ? '内部转账' : '主币';
+            const other = item.counterpartyLabel || shortAddress(item.counterparty);
+            const ok = item.success ? '' : ' <span class="watch-tag warn">失败</span>';
+            return '<div class="watch-list-row"><span class="ico ' + (incoming ? 'in' : 'out') + '">' + (incoming ? '+' : '−') + '</span><div class="main"><strong>' + (incoming ? '转入' : '转出') + ' ' + kind + ok + '</strong><small>' + escapeHtml(watchTime(item.time, true)) + ' · ' + (item.counterparty ? watchAddrLink(item.counterparty, other) : '合约创建') + (item.spam ? ' <span class="watch-tag warn">垃圾</span>' : '') + '</small></div><div class="val ' + (incoming ? 'in' : 'out') + '">' + escapeHtml(item.amount) + '<small><a class="watch-link" href="' + escapeHtml(watchExplorer() + '/tx/' + item.hash) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.hash.slice(0, 10)) + '…</a></small></div></div>';
+          }).join('') : '<div class="watch-empty">暂无交易明细</div>';
+          return '<div class="watch-section"><h3>最近明细 <small>最多 60 条</small></h3>' + list + '</div>';
+        }
+        return '';
+      }
+      function openWatchDetail(address) {
+        const wallet = state.wallets.find(function (item) { return item.address.toLowerCase() === String(address).toLowerCase(); });
+        state.watchDetail = { address: wallet ? wallet.address : String(address), chain: '', tab: 'basics', data: null, loading: true, error: '', reqId: 0 };
+        const root = $('#watch-detail');
+        root.classList.remove('hidden');
+        root.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('watch-open');
+        renderWatchDetail();
+        loadWatchDetail(false);
+      }
+      function closeWatchDetail() {
+        const root = $('#watch-detail');
+        if (root) { root.classList.add('hidden'); root.setAttribute('aria-hidden', 'true'); }
+        document.body.classList.remove('watch-open');
+        if (state.watchDetail) state.watchDetail.reqId += 1;
+      }
+      async function loadWatchDetail(force) {
+        const detail = state.watchDetail;
+        if (!detail) return;
+        const reqId = detail.reqId + 1;
+        detail.reqId = reqId;
+        detail.loading = true;
+        detail.error = '';
+        renderWatchDetail();
+        const params = new URLSearchParams({ address: detail.address });
+        if (detail.chain) params.set('chain', detail.chain);
+        if (force) params.set('refresh', '1');
+        try {
+          const response = await fetch('/api/dapp/watch-address?' + params.toString(), { credentials: 'same-origin', cache: 'no-store' });
+          const data = await response.json().catch(function () { return {}; });
+          if (state.watchDetail !== detail || detail.reqId !== reqId) return;
+          if (!response.ok) throw new Error(data.error || '查询失败');
+          detail.data = data;
+          detail.chain = data.activeChain;
+          if (!data.profile && data.error) detail.error = data.error;
+        } catch (error) {
+          if (state.watchDetail !== detail || detail.reqId !== reqId) return;
+          detail.error = friendlyError(error);
+        }
+        detail.loading = false;
+        renderWatchDetail();
+      }
+      function handleWatchAction(event) {
+        const trigger = event.target.closest('[data-watch-action]');
+        if (trigger) {
+          const action = trigger.getAttribute('data-watch-action');
+          if (action === 'close') closeWatchDetail();
+          if (action === 'refresh') loadWatchDetail(true);
+        }
+        const chainBtn = event.target.closest('[data-watch-chain]');
+        if (chainBtn && state.watchDetail) {
+          const key = chainBtn.getAttribute('data-watch-chain');
+          if (key && key !== state.watchDetail.chain) {
+            state.watchDetail.chain = key;
+            state.watchDetail.data = null;
+            loadWatchDetail(false);
+          }
+        }
+        const tabBtn = event.target.closest('[data-watch-tab]');
+        if (tabBtn && state.watchDetail) {
+          state.watchDetail.tab = tabBtn.getAttribute('data-watch-tab');
+          renderWatchDetail();
+        }
+      }
+      document.addEventListener('click', handleWatchAction);
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && state.watchDetail && !$('#watch-detail').classList.contains('hidden')) closeWatchDetail();
+      });
+
       function handleWalletListClick(event) {
         const button = event.target.closest('[data-action]');
         if (!button) return;
@@ -7188,12 +7495,34 @@
         if (action === 'copy-wallet') copyText(wallet);
         if (action === 'remove-wallet') removeWallet(wallet);
         if (action === 'refresh-wallet') refreshWallet(wallet);
+        if (action === 'watch-detail') openWatchDetail(wallet);
+        if (action === 'label-edit') { state.addressEditing = String(wallet).toLowerCase(); renderAddressList(); setTimeout(function () { const input = $('#address-list .contact-item.editing input'); if (input) { input.focus(); input.select(); } }, 30); }
+        if (action === 'label-save') saveContactLabel(wallet);
+      }
+
+      function saveContactLabel(address) {
+        const input = $('#address-list .contact-item.editing input');
+        if (!input) return;
+        updateWalletLabel(address, input.value.trim());
+        state.addressEditing = null;
+        renderAddressList();
       }
 
       function handleWalletListChange(event) {
         const input = event.target.closest('[data-action="label"]');
         if (!input) return;
+        if (input.closest('#address-list')) {
+          saveContactLabel(input.getAttribute('data-wallet'));
+          return;
+        }
         updateWalletLabel(input.getAttribute('data-wallet'), input.value);
+      }
+
+      function handleContactKeydown(event) {
+        const input = event.target.closest('#address-list .contact-item.editing input');
+        if (!input) return;
+        if (event.key === 'Enter') { event.preventDefault(); saveContactLabel(input.getAttribute('data-wallet')); }
+        if (event.key === 'Escape') { state.addressEditing = null; renderAddressList(); }
       }
 
       function handleBoundTokenClick(event) {
@@ -8745,6 +9074,7 @@
         });
         $('#address-list').addEventListener('click', handleWalletListClick);
         $('#address-list').addEventListener('change', handleWalletListChange);
+        $('#address-list').addEventListener('keydown', handleContactKeydown);
         $('#address-list').addEventListener('keydown', function (event) {
           if (event.key === 'Enter' && event.target && event.target.matches('[data-action="label"]')) event.target.blur();
         });

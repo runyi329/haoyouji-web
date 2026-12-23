@@ -13,6 +13,7 @@ import { ensureDappWalletBookTable, registerDappWalletBook } from "../dapp-walle
 import { ensureDappWalletBindingTable, registerDappWalletBindings } from "../dapp-wallet-bindings";
 import { ensureDappWalletConnectionTable, registerDappWalletConnections } from "../dapp-wallet-connections";
 import { registerDappTokenPrices } from "../dapp-token-prices";
+import { registerDappWatchAddress } from "../dapp-watch-address";
 import { registerDappRecharge } from "../dapp-recharge";
 import { registerStorageProxy } from "./storageProxy";
 import versionApi from "../version-api";
@@ -895,6 +896,7 @@ async function startServer() {
   );
   // DApp 页面由服务端注入管理员标记；普通访客只拿到只读查询页。
   registerDappWalletBook(app);
+  registerDappWatchAddress(app);
   registerDappWalletBindings(app);
   registerDappWalletConnections(app);
   registerDappTokenPrices(app);
