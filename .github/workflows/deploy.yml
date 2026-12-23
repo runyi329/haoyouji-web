@@ -131,7 +131,7 @@ jobs:
             echo "共享资源迁移完成：$SHARED_COUNT 个文件。"
           fi
           ENDSSH
-          RSYNC_DIST_ARGS=(-azc --no-times --delete --partial --timeout=90 --human-readable --info=progress2 --exclude=/public/assets/)
+          RSYNC_DIST_ARGS=(-a --checksum --no-times --omit-dir-times --no-perms --no-owner --no-group --delete --partial --timeout=90 --human-readable --info=progress2 --exclude=/public/assets/)
           if [ -n "${REMOTE_CURRENT_DIST}" ]; then
             RSYNC_DIST_ARGS+=("--link-dest=${REMOTE_CURRENT_DIST}")
             echo "复用当前发布目录：${REMOTE_CURRENT_DIST}"
@@ -177,7 +177,12 @@ jobs:
           # -c 按内容校验，同名同内容直接跳过，内容不同必传。
           SHARED_ASSETS_LIST="$(mktemp)"
           (cd dist/public/assets && find . -type f | sed 's|^\./||' | LC_ALL=C sort) > "$SHARED_ASSETS_LIST"
-          (cd dist/public/assets && rsync -ac --files-from="$SHARED_ASSETS_LIST" -e "${SSH_CMD}" . "${REMOTE}:${SHARED_ASSETS_DIR}/")
+          # Vite 产物文件名带内容哈希：同名即同内容，按文件名跳过已存在文件，
+          # 不再对每个文件做双向校验和（旧参数 -c 在远端逐文件读盘校验，发布常卡十几分钟）。
+          SHARED_SYNC_START=$(date +%s)
+          (cd dist/public/assets && rsync -a --ignore-existing --omit-dir-times --no-perms --no-owner --no-group \
+            --timeout=120 --info=stats1 --files-from="$SHARED_ASSETS_LIST" -e "${SSH_CMD}" . "${REMOTE}:${SHARED_ASSETS_DIR}/")
+          echo "共享资源同步完成，用时 $(( $(date +%s) - SHARED_SYNC_START )) 秒。"
           rm -f "$SHARED_ASSETS_LIST"
           # 新 release 的 assets 指向共享目录；旧 release 通过各自的软链接继续可读。
           ${SSH_CMD} "${REMOTE}" "rm -rf '${RELEASE_DIR}/public/assets' && ln -s '${SHARED_ASSETS_DIR}' '${RELEASE_DIR}/public/assets'"
