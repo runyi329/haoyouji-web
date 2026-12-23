@@ -26,7 +26,7 @@ export function AnalyticsScopeNote({ ownOnly = false, capitalCount = 0, pendingC
       <summary className="flex cursor-pointer items-center gap-2 font-medium text-foreground"><Info className="h-4 w-4 text-text-gray" />经营数据口径</summary>
       <div className="mt-3 space-y-2 leading-5">
         {ledgers.length > 0 && <div className="space-y-1.5 border-b border-border-gray/60 pb-2"><p className="text-[11px] font-medium text-foreground">本账本真实数据 · 北京时间</p>{ledgers.map(ledger => <p key={ledger.id} className="flex items-start justify-between gap-3"><span className="min-w-0 break-words">{ledger.name}</span><span className="shrink-0 tabular-nums">{ledger.recordCount}笔</span></p>)}</div>}
-        <p>经营收入与经营支出决定经营结余和利润率；现金流入、现金流出另列。金额均以人民币展示。</p>
+        <p>经营收入与经营支出决定经营结余；现金流入、现金流出另列。金额均以人民币展示。</p>
         <p>收入分类“备用金、资本金、股东投入、投资款”识别为资金投入，不计入营业收入；本期 {capitalCount} 笔资金投入已单列。未改任何历史账目。</p>
         <p>排除已删除、转账和“待结不计入统计”的账目；其余账目与首页统计同口径。凭证覆盖仅检查本期有凭证附件的经营记录。</p>
         {pendingCount > 0 && <p>有 {pendingCount} 笔待结账目未计入，可在明细中核对。</p>}

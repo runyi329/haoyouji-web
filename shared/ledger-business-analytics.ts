@@ -22,7 +22,7 @@ export type AnalyticsDateRange = {
   period: BusinessPeriod;
 };
 export type AnalyticsMetric = { operatingIncome: number; operatingExpense: number; operatingBalance: number; cashIncome: number; cashExpense: number; cashBalance: number; capitalInjection: number; operatingMargin: number | null };
-export type AnalyticsCategory = { id: number; ledgerId: number; name: string; type: 'income' | 'expense'; amount: number; count: number; percentage: number };
+export type AnalyticsCategory = { id: number; ledgerId: number; name: string; type: 'income' | 'expense'; amount: number; count: number; percentage: number; capital?: boolean };
 export type AnalyticsMember = { userId: number; name: string; count: number; operatingIncome: number; operatingExpense: number; capitalInjection: number; voucherCoverage: number | null };
 export type AnalyticsLedgerSummary = AnalyticsMetric & { id: number; name: string; recordCount: number; operatingRecordCount: number; capitalRecordCount: number; voucherCoverage: number | null };
 export type AnalyticsDaily = { date: string; operatingIncome: number; operatingExpense: number; cashIncome: number; cashExpense: number; cumulativeBalance: number };
@@ -111,12 +111,13 @@ export function aggregateBusinessAnalytics(input: AnalyticsAggregateInput): Busi
   }).sort((a, b) => b.recordCount - a.recordCount || b.operatingExpense - a.operatingExpense);
   const groups = new Map<string, AnalyticsCategory>();
   for (const r of active) {
-    if (r.type === 'transfer' || isCapitalCategory(r.categoryName)) continue;
+    if (r.type === 'transfer') continue;
+    const capital = isCapitalCategory(r.categoryName);
     const key = `${r.ledgerId}:${r.categoryId || 0}:${r.type}`;
-    const item = groups.get(key) || { id: r.categoryId || 0, ledgerId: r.ledgerId, name: r.categoryName || '未分类', type: r.type as 'income' | 'expense', amount: 0, count: 0, percentage: 0 };
+    const item = groups.get(key) || { id: r.categoryId || 0, ledgerId: r.ledgerId, name: r.categoryName || '未分类', type: r.type as 'income' | 'expense', amount: 0, count: 0, percentage: 0, capital };
     item.amount += r.amount; item.count++; groups.set(key, item);
   }
-  const categories = Array.from(groups.values()).map(c => ({ ...c, amount: money(c.amount), percentage: ratio(c.amount, c.type === 'income' ? summary.operatingIncome : summary.operatingExpense) || 0 })).sort((a, b) => a.type.localeCompare(b.type) || b.amount - a.amount);
+  const categories = Array.from(groups.values()).map(c => ({ ...c, amount: money(c.amount), percentage: ratio(c.amount, c.capital ? summary.cashIncome : c.type === 'income' ? summary.operatingIncome : summary.operatingExpense) || 0 })).sort((a, b) => a.type.localeCompare(b.type) || b.amount - a.amount);
   const memberGroups = new Map<number, AnalyticsMember & { vouchers: number }>();
   for (const r of active) {
     if (r.type === 'transfer') continue;

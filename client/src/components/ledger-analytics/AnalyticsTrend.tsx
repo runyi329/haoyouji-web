@@ -36,7 +36,6 @@ export function AnalyticsTrend({ rows, days }: { rows: AnalyticsDaily[]; days: n
         <div className="analytics-chart-frame h-56 w-full rounded-xl pt-2" aria-label="本期每日收入与支出柱状图">
           <ResponsiveContainer width="100%" height="100%"><BarChart data={points} margin={{ top: 8, right: 10, left: -18, bottom: 0 }} barCategoryGap="25%"><CartesianGrid stroke="var(--analytics-chart-grid)" vertical={false} strokeDasharray="3 3" /><XAxis dataKey="date" tickFormatter={value => periodLabel(value, days)} tick={{ fill: 'var(--text-gray)', fontSize: 10 }} axisLine={false} tickLine={false} interval={interval} /><YAxis tickFormatter={value => compactMoney(Number(value))} tick={{ fill: 'var(--text-gray)', fontSize: 10 }} axisLine={false} tickLine={false} width={48} /><Tooltip content={<TrendTooltip />} cursor={{ fill: 'var(--brand-red-light)', opacity: 0.5 }} /><Bar dataKey="operatingIncome" fill="var(--analytics-income)" radius={[4, 4, 0, 0]} maxBarSize={20} isAnimationActive={false} /><Bar dataKey="operatingExpense" fill="var(--analytics-expense)" radius={[4, 4, 0, 0]} maxBarSize={20} isAnimationActive={false} /></BarChart></ResponsiveContainer>
         </div>
-        <p className="mt-2 text-[11px] text-text-gray">老板投入不计入收入，只计入账上余额。</p>
       </>}
     </AnalyticsPanel>
   );

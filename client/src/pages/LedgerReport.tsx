@@ -3,7 +3,7 @@ import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { ChevronLeft, ChevronRight, ChevronDown, Calendar, List, BarChart3, Award, Settings2 } from "lucide-react";
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList
+  BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList
 } from 'recharts';
 import { UserAvatar } from "@/components/UserAvatar";
 import { BusinessAnalyticsOverview } from "@/components/ledger-analytics/BusinessAnalyticsOverview";
@@ -126,16 +126,7 @@ export default function LedgerReport() {
             >
               {analyticsEnabled ? "分析" : "图表"}
             </button>
-            <button
-              onClick={() => setActiveTab("calendar")}
-              className={`px-3 py-1 text-sm ${
-                activeTab === "calendar" 
-                  ? "bg-white text-[var(--status-link)]" 
-                  : "text-white"
-              }`}
-            >
-              日历
-            </button>
+
             <button
               onClick={() => setActiveTab("list")}
               className={`px-3 py-1 text-sm ${
@@ -177,13 +168,9 @@ export default function LedgerReport() {
             analyticsEnabled={analyticsEnabled}
           />
         )}
+        {activeTab === "chart" && <EmbeddedCalendar ledgerId={ledgerId} openAt={ledgerData?.createdAt as any} />}
         {activeTab === "chart" && (
           analyticsEnabled ? <BusinessAnalyticsOverview ledgerId={ledgerId} modules={analyticsModules} /> : <ChartViewContent reportData={reportData} selectedYear={selectedYear} monthlyData={monthlyData} dailyData={dailyData} formatAmount={formatAmount} ledgerId={ledgerId} />
-        )}
-        {activeTab === "calendar" && (
-          <CalendarViewContent
-            ledgerId={ledgerId}
-          />
         )}
         {activeTab === "reward" && rewardStats?.enabled && (
           <RewardStatsContent stats={rewardStats} />
@@ -207,7 +194,7 @@ function LedgerReportLoading() {
           <div className="h-7 w-16 shrink-0 animate-pulse rounded-lg bg-white/15" />
         </div>
       </div>
-      <div className="border-b border-border-gray bg-bg-white px-4 py-2.5" aria-hidden="true"><div className="grid grid-cols-4 gap-1">{['分析', '日历', '年度', '奖励'].map(label => <div key={label} className="h-8 rounded-md bg-muted" />)}</div></div>
+      <div className="border-b border-border-gray bg-bg-white px-4 py-2.5" aria-hidden="true"><div className="grid grid-cols-3 gap-1">{['分析', '年度', '奖励'].map(label => <div key={label} className="h-8 rounded-md bg-muted" />)}</div></div>
       <main className="flex-1 space-y-4 bg-background p-4" aria-hidden="true">
         <div className="h-40 animate-pulse rounded-xl bg-brand-red-light/60" />
         <div className="grid grid-cols-3 gap-2"><div className="h-20 animate-pulse rounded-xl bg-muted" /><div className="h-20 animate-pulse rounded-xl bg-muted" /><div className="h-20 animate-pulse rounded-xl bg-muted" /></div>
@@ -220,7 +207,6 @@ function LedgerReportLoading() {
 function ReportTabs({ activeTab, analyticsEnabled, rewardEnabled, onChange, separate = false }: { activeTab: TabType; analyticsEnabled: boolean; rewardEnabled: boolean; onChange: (tab: TabType) => void; separate?: boolean }) {
   const tabs: { key: TabType; label: string; show: boolean; icon?: typeof Award }[] = [
     { key: 'chart', label: analyticsEnabled ? '分析' : '图表', show: true },
-    { key: 'calendar', label: '日历', show: true },
     { key: 'list', label: analyticsEnabled ? '年度' : '列表', show: true },
     { key: 'reward', label: '奖励', show: rewardEnabled, icon: Award },
   ];
@@ -1764,6 +1750,134 @@ function CalendarViewContent({
           <span className="mr-1">+</span>
           <span>记一笔</span>
         </button>
+      </div>
+    </div>
+  );
+}
+
+
+// 分析页内置日历：每天显示收入与支出（分类页配色：收 玫红 / 支 亮蓝 / 余 亮橙）
+function EmbeddedCalendar({ ledgerId, openAt }: { ledgerId: number; openAt?: string | Date | null }) {
+  const today = new Date();
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(today.getMonth() + 1);
+  const [metric, setMetric] = useState<"income" | "expense" | "balance">("income");
+  const openDate = useMemo(() => {
+    if (!openAt) return null;
+    const d = new Date(openAt);
+    return Number.isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  }, [openAt]);
+  const { data } = trpc.ledger.getCalendarData.useQuery({ ledgerId, year, month });
+  const map = useMemo(() => {
+    const m = new Map<number, { income: number; expense: number }>();
+    (data?.dailyStats || []).forEach((d: any) => m.set(d.day, { income: d.income || 0, expense: d.expense || 0 }));
+    return m;
+  }, [data]);
+  const total = useMemo(() => {
+    const t = { income: data?.monthlyStats?.income || 0, expense: data?.monthlyStats?.expense || 0 };
+    return { ...t, balance: t.income - t.expense };
+  }, [data]);
+  const rows = useMemo(() => {
+    const start = new Date(year, month - 1, 1);
+    const days = new Date(year, month, 0).getDate();
+    let lead = start.getDay(); lead = lead === 0 ? 6 : lead - 1;
+    const cells: (number | null)[] = Array(lead).fill(null);
+    for (let d = 1; d <= days; d++) cells.push(d);
+    while (cells.length % 7) cells.push(null);
+    const r: (number | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) r.push(cells.slice(i, i + 7));
+    return r;
+  }, [year, month]);
+  const shift = (n: number) => {
+    const d = new Date(year, month - 1 + n, 1);
+    setYear(d.getFullYear()); setMonth(d.getMonth() + 1);
+  };
+  const fmt = (n: number) => {
+    const a = Math.abs(n);
+    // 单行显示，直接精确到分，不做四舍五入缩写（千分位分隔）
+    return Math.round(a).toLocaleString('zh-CN');
+  };
+  // 热力图：按当月该口径最大值做红色深浅
+  const heatMax = useMemo(() => {
+    let m = 0;
+    map.forEach(v => {
+      const x = metric === "income" ? v.income : metric === "expense" ? v.expense : Math.abs(v.income - v.expense);
+      if (x > m) m = x;
+    });
+    return m;
+  }, [map, metric]);
+  const isThisMonth = year === today.getFullYear() && month === today.getMonth() + 1;
+  const metricLabel = metric === "income" ? "收入" : metric === "expense" ? "支出" : "结余";
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const barData = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => {
+    const d = i + 1;
+    const v = map.get(d);
+    const val = v ? (metric === "income" ? v.income : metric === "expense" ? v.expense : v.income - v.expense) : 0;
+    return { day: d, value: Math.round(val) };
+  }), [map, metric, daysInMonth]);
+  const barColor = metric === "expense" ? "#0A8F4C" : "#D32F2F";
+  const metricValue = metric === "income" ? total.income : metric === "expense" ? total.expense : total.balance;
+  return (
+    <div className="mx-3 mt-3 rounded-[4px] border border-[#E5E5E5] bg-white overflow-hidden">
+      <div className="flex items-center justify-between px-3 h-10 border-b border-[#EEEEEE]">
+        <button onClick={() => shift(-1)} className="w-7 h-7 rounded-[4px] border border-[#E0E0E0] flex items-center justify-center text-[#555]" aria-label="上个月"><ChevronLeft className="w-4 h-4" /></button>
+        <span className="text-[14px] font-bold text-[#222]">{year}年{month}月</span>
+        <div className="flex items-center gap-1">
+          {!isThisMonth && <button onClick={() => { setYear(today.getFullYear()); setMonth(today.getMonth() + 1); }} className="h-7 px-2 rounded-[4px] border border-[#E0E0E0] text-[12px] text-[#555]">本月</button>}
+          <button onClick={() => shift(1)} className="w-7 h-7 rounded-[4px] border border-[#E0E0E0] flex items-center justify-center text-[#555]" aria-label="下个月"><ChevronRight className="w-4 h-4" /></button>
+        </div>
+      </div>
+      <div className="flex items-center justify-between h-9 border-b border-[#EEEEEE] px-2 text-[12px]">
+        <span className="text-[#999] shrink-0">本月{metricLabel} <b className={`text-[13px] ${metric === 'income' ? 'text-[#D32F2F]' : metric === 'expense' ? 'text-[#0A8F4C]' : metricValue < 0 ? 'text-[#0A8F4C]' : 'text-[#D32F2F]'}`}>{metricValue < 0 ? '-' : ''}{fmt(metricValue)}</b></span>
+        <div className="flex rounded-[4px] border border-[#E0E0E0] overflow-hidden">
+          {(["income", "expense", "balance"] as const).map(k => (
+            <button key={k} onClick={() => setMetric(k)} className={`h-6 px-2 text-[12px] ${k !== 'income' ? 'border-l border-[#E0E0E0]' : ''} ${metric === k ? (k === 'income' ? 'bg-[#D32F2F] text-white' : k === 'expense' ? 'bg-[#0A8F4C] text-white' : 'bg-[#D32F2F] text-white') : 'bg-white text-[#555]'}`}>{k === 'income' ? '收入' : k === 'expense' ? '支出' : '结余'}</button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-7 bg-[#FAFAFA] border-b border-[#EEEEEE]">
+        {['一', '二', '三', '四', '五', '六', '日'].map(w => <div key={w} className="h-7 flex items-center justify-center text-[11px] text-[#999]">{w}</div>)}
+      </div>
+      <div className="grid grid-cols-7">
+        {rows.flat().map((d, i) => {
+          const v = d ? map.get(d) : undefined;
+          const val = v ? (metric === "income" ? v.income : metric === "expense" ? v.expense : v.income - v.expense) : 0;
+          const cellDate = d ? new Date(year, month - 1, d) : null;
+          // 从开账日起显示到今天的每一天；没数据的日期显示 0
+          const started = cellDate && (!openDate || cellDate >= openDate) && cellDate <= today;
+          const isToday = d && isThisMonth && d === today.getDate();
+          const ratio = started && val !== 0 && heatMax > 0 ? Math.min(1, Math.abs(val) / heatMax) : 0;
+          const strong = ratio > 0.6;
+          const heat = ratio > 0 ? `rgba(176,141,87,${(0.08 + 0.55 * Math.pow(ratio, 0.7)).toFixed(3)})` : undefined;
+          return (
+            <div key={i} className={`relative min-h-[40px] flex items-end justify-start border-r border-b border-[#F0F0F0] overflow-hidden ${d ? '' : 'bg-[#FAFAFA]'}`} style={heat ? { backgroundColor: heat } : undefined}>
+              {d && <span aria-hidden="true" className={`absolute right-0.5 top-0 text-[18px] leading-[19px] font-black pointer-events-none ${strong ? 'text-white/25' : 'text-[#3A6EAE]/18'}`}>{d}</span>}
+              {isToday && <span className="absolute left-0.5 top-0 text-[8px] leading-[12px] font-bold text-[#5B7FA6]">今天</span>}
+              {started && <p className={`relative z-10 text-[10px] tracking-[-0.2px] whitespace-nowrap leading-[13px] mb-0.5 pl-1 pr-0.5 truncate max-w-full font-bold ${strong ? 'text-white' : val === 0 ? 'text-[#A8A8A8]' : metric === 'expense' ? 'text-[#0A8F4C]' : val < 0 ? 'text-[#0A8F4C]' : 'text-[#D32F2F]'}`}>{val < 0 ? '-' : ''}{fmt(val)}</p>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="border-t border-[#EEEEEE] px-2 pt-2 pb-1">
+        <div className="flex items-center justify-between px-1 pb-1">
+          <span className="text-[12px] text-[#666]">每日{metricLabel}</span>
+          <span className={`text-[11px] font-bold ${metric === 'expense' || (metric === 'balance' && total.balance < 0) ? 'text-[#0A8F4C]' : 'text-[#D32F2F]'}`}>最高 {fmt(heatMax)}</span>
+        </div>
+        <div className="h-[140px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={barData} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke="#F0F0F0" vertical={false} />
+              <XAxis dataKey="day" tick={{ fontSize: 9, fill: '#999' }} tickLine={false} axisLine={{ stroke: '#E0E0E0' }} interval={Math.max(0, Math.floor(daysInMonth / 10) - 1)} />
+              <YAxis tick={{ fontSize: 9, fill: '#999' }} tickLine={false} axisLine={false} width={34} tickFormatter={(v: number) => Math.abs(v) >= 10000 ? Math.round(v / 1000) + 'k' : String(Math.round(v))} />
+              <Tooltip formatter={(v: any) => [fmt(Number(v)), metricLabel]} labelFormatter={(l: any) => `${year}年${month}月${l}日`} contentStyle={{ fontSize: 12, borderRadius: 4, border: '1px solid #E5E5E5' }} />
+              <Bar dataKey="value" radius={[2, 2, 0, 0]} fill={barColor}>
+                {metric === "balance" && barData.map((b) => (
+                  <Cell key={b.day} fill={b.value < 0 ? "#0A8F4C" : "#D32F2F"} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
     </div>
   );

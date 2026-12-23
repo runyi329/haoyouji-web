@@ -36,8 +36,47 @@ function CategoryDonut({ title, rows, total }: { title: string; rows: AnalyticsC
   );
 }
 export function AnalyticsCategories({ rows, summary }: { rows: AnalyticsCategory[]; summary: { operatingIncome: number; operatingExpense: number } }) {
+  const [side, setSide] = useState<'expense' | 'income'>('expense');
   const grouped = useMemo(() => { const map = new Map<string, AnalyticsCategory>(); for (const row of rows) { const key = `${row.type}:${row.name}`; const item = map.get(key) || { ...row, amount: 0, count: 0, percentage: 0 }; item.amount += row.amount; item.count += row.count; item.percentage = ratio(item.amount, row.type === 'income' ? summary.operatingIncome : summary.operatingExpense) || 0; map.set(key, item); } return Array.from(map.values()); }, [rows, summary]);
-  return <AnalyticsPanel title="钱花在哪里" subtitle="图形、金额、占比一起看"><div className="space-y-5"><CategoryDonut title="花在哪里" rows={grouped.filter(row => row.type === 'expense')} total={summary.operatingExpense} /><div className="border-t border-border-gray/60 pt-4"><CategoryDonut title="收入从哪里来" rows={grouped.filter(row => row.type === 'income')} total={summary.operatingIncome} /></div></div></AnalyticsPanel>;
+  const list = grouped.filter(row => row.type === side).sort((x, y) => Number(Boolean(x.capital)) - Number(Boolean(y.capital)) || y.amount - x.amount);
+  const total = side === 'expense' ? summary.operatingExpense : summary.operatingIncome;
+  const tone = side === 'expense' ? '#0A8F4C' : '#D32F2F';
+  const max = Math.max(1, ...list.map(row => row.amount));
+  const fmt = (v: number) => Math.round(v).toLocaleString('zh-CN');
+  return (
+    <section className="rounded-md border border-[#E7E1D8] bg-white">
+      <div className="flex items-center justify-between gap-2 border-b border-[#EFEAE2] px-3 py-2.5">
+        <div className="flex overflow-hidden rounded-[4px] border border-[#E2DCD2]">
+          {([['expense', '支出分布'], ['income', '收入来源']] as const).map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setSide(k)} className={`px-3 py-1 text-xs ${side === k ? 'text-white' : 'bg-[#F7F4EF] text-[#6B5B4B]'}`} style={side === k ? { background: k === 'expense' ? '#0A8F4C' : '#D32F2F' } : undefined}>{label}</button>
+          ))}
+        </div>
+        <span className="text-[11px] text-[#9A8C7C]">合计 <b className="tabular-nums text-[#3B3229]">{fmt(total)}</b></span>
+      </div>
+      {!list.length ? <p className="px-3 py-6 text-center text-xs text-[#9A8C7C]">{side === 'expense' ? '本期暂无支出' : '本期暂无收入'}</p> : (
+        <div className="px-3 py-1">
+          {list.map((row, i) => row.capital ? (
+            <div key={`${row.id}:${row.name}`} className="flex h-[24px] items-center gap-2 border-t border-dashed border-[#E2DCD2] text-[12px] text-[#9A8C7C]">
+              <span className="w-3 shrink-0" />
+              <span className="w-[84px] shrink-0 truncate" title={row.name}>{row.name}</span>
+              <span className="shrink-0 rounded-[2px] bg-[#EFEAE2] px-1 text-[10px] leading-[16px]">股东投入</span>
+              <span className="min-w-0 flex-1 truncate text-[10px]">不计入收入来源</span>
+              <span className="w-11 shrink-0 text-right text-[11px] tabular-nums">{row.count}笔</span>
+              <span className="w-[66px] shrink-0 text-right font-semibold tabular-nums">{fmt(row.amount)}</span>
+            </div>
+          ) : (
+            <div key={`${row.id}:${row.name}`} className="flex h-[24px] items-center gap-2 text-[12px]">
+              <span className="w-3 shrink-0 text-right text-[10px] tabular-nums text-[#B0A496]">{i + 1}</span>
+              <span className="w-[84px] shrink-0 truncate text-[#3B3229]" title={row.name}>{row.name}</span>
+              <div className="h-[6px] min-w-0 flex-1 overflow-hidden rounded-[2px] bg-[#F1ECE4]"><div className="h-full rounded-[2px]" style={{ width: `${Math.max(2, row.amount / max * 100)}%`, background: tone, opacity: 1 - Math.min(i, 8) * 0.07 }} /></div>
+              <span className="w-11 shrink-0 text-right text-[11px] tabular-nums text-[#9A8C7C]">{row.percentage.toFixed(1)}%</span>
+              <span className="w-[66px] shrink-0 text-right font-semibold tabular-nums" style={{ color: tone }}>{fmt(row.amount)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
 }
 export function AnalyticsMembers({ rows }: { rows: AnalyticsMember[] }) {
   const [expanded, setExpanded] = useState(false);
