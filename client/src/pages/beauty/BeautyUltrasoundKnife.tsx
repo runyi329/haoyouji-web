@@ -1,7 +1,7 @@
 /**
  * 奢贝美容院 - 超声刀（聚焦超声刀头 M4.5 / M3.0）项目介绍页
  * 路由：/beauty/ultrasound-knife ，分享模式：?share=1
- * 与超玛吉 FLX、超声炮长页同一设计体系
+ * 与超玛吉 FLX、半岛大超炮长页同一设计体系
  */
 import { useEffect, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -129,7 +129,7 @@ const FAQ = [
   { q: "治疗过程是否会感到疼痛？", a: "贴近骨骼、神经较丰富的部位如颌缘会有一定酸胀感，其余部位多为轻微温热感。医生会按耐受度调整能量。" },
   { q: "治疗是否影响日常工作？", a: "不影响。治疗当日即可恢复日常作息，个别部位可能有轻微泛红或触痛，通常数日内消退。" },
   { q: "多久能看到效果？", a: "1 个月起轮廓变化逐步显现，2 至 3 个月效果趋于稳定。" },
-  { q: "超声刀与超声炮有何区别？", a: "超声刀的刀头以线性聚焦、逐行定点的方式作用，适合需要重点提拉的部位；超声炮的炮头以大面积覆盖方式治疗，适合整体轮廓。两者常联合使用。" },
+  { q: "超声刀与半岛大超炮有何区别？", a: "超声刀的刀头以线性聚焦、逐行定点的方式作用，适合需要重点提拉的部位；半岛大超炮的炮头以大面积覆盖方式治疗，适合整体轮廓。两者常联合使用。" },
   { q: "治疗后需要怎样护理？", a: "加强保湿与防晒；一周内避免汗蒸、泡温泉等高温环境。" },
   { q: "哪些人不适合？", a: "面部填充物注射时间较短、皮肤存在破损或感染、妊娠期等情况需提前告知医生，由医生评估。" },
 ];
@@ -537,10 +537,10 @@ export default function BeautyUltrasoundKnife() {
             </div>
             <div className="bg-white p-4">
               <p className="text-[10px] tracking-[0.2em] text-stone-400">MICROULTRA</p>
-              <p className="mt-1.5 text-[16px] font-semibold tracking-[-0.01em] text-stone-900">超声炮</p>
+              <p className="mt-1.5 text-[16px] font-semibold tracking-[-0.01em] text-stone-900">半岛大超炮</p>
               <div className="mt-4 border-t border-stone-200 pt-3">
                 <p className="text-[11px] text-stone-400">治疗方式</p>
-                <p className="mt-0.5 text-[12px] text-stone-700">大焦域 · 滑动覆盖</p>
+                <p className="mt-0.5 text-[12px] text-stone-700">聚焦超声 · 分层覆盖</p>
               </div>
               <div className="mt-3">
                 <p className="text-[11px] text-stone-400">作用层次</p>

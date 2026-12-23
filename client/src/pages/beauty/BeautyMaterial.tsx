@@ -744,7 +744,7 @@ function TreatmentProjects() {
         <TreatmentProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
         <div className="grid gap-2">
           <div className="aspect-square">
-            <TreatmentProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="超声炮" />
+            <TreatmentProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="半岛大超炮" />
           </div>
           <div className="aspect-square">
             <TreatmentProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />

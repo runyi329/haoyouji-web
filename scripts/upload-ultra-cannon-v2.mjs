@@ -21,7 +21,7 @@ const SRC = '/home/ubuntu/work/venue109/ultra_check/out';
 const JOBS = [
   { file: 'cannon-hero-v5.jpg', key: 'assets/beauty/ultra/cannon-hero-v5.webp', resize: { width: 1080 } },
   { file: 'cannon-system-v4.png', key: 'assets/beauty/ultra/cannon-system-v4.webp', resize: { width: 720 } },
-  { file: 'cannon-card-sq-v2.jpg', key: 'assets/beauty/ultra/cannon-card-sq-v2.webp', resize: { width: 900, height: 900 } },
+  { file: 'cannon-card-sq-v5.jpg', key: 'assets/beauty/ultra/cannon-card-sq-v5.webp', resize: { width: 900, height: 900 } },
 ];
 
 const upload = (key, body) => new Promise((resolve, reject) => {

@@ -1,5 +1,5 @@
 /**
- * 奢贝美容院 - 超声炮（半岛大超炮 MicroUltra）项目介绍页
+ * 奢贝美容院 - 半岛大超炮（MicroUltra，国械注准20253092193）项目介绍页
  * 路由：/beauty/ultrasound-cannon ，分享模式：?share=1
  * 与超玛吉 FLX 长页同一设计体系：石墨黑 + 象牙白 + 浅灰，香槟金点缀
  */
@@ -222,9 +222,9 @@ const FAQ = [
   { q: "治疗过程是否会感到疼痛？", a: "通常无需敷麻药。治疗时有轻微酸胀与温热感，贴近骨骼的部位可能略明显，医生会按耐受度调整能量。" },
   { q: "治疗是否影响日常工作？", a: "不影响。治疗当日即可恢复日常作息，个别部位可能有轻微泛红，通常数日内消退。" },
   { q: "多久能看到效果？", a: "1 个月起轮廓变化逐步显现，2 至 3 个月效果趋于稳定。" },
-  { q: "治疗头是否一次性使用？", a: "超声炮治疗头非一次性。出厂设定额定总发数，发数耗尽即失效；机构执行一客一消毒。" },
+  { q: "治疗头是否一次性使用？", a: "半岛大超炮治疗头非一次性。出厂设定额定总发数，发数耗尽即失效；机构执行一客一消毒。" },
   { q: "治疗后需要怎样护理？", a: "加强保湿与防晒；一周内避免汗蒸、泡温泉等高温环境。" },
-  { q: "与超玛吉 FLX 如何选择？", a: "两者作用于不同层次：超玛吉 FLX 侧重真皮深层收紧，超声炮侧重 SMAS 筋膜层提拉。是否联合、间隔多久，由医生面诊评估。" },
+  { q: "与超玛吉 FLX 如何选择？", a: "两者作用于不同层次：超玛吉 FLX 侧重真皮深层收紧，半岛大超炮侧重 SMAS 筋膜层提拉。是否联合、间隔多久，由医生面诊评估。" },
 ];
 
 function SectionTitle({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
@@ -257,7 +257,7 @@ export default function BeautyUltrasoundCannon() {
     const url = `${window.location.origin}/beauty/ultrasound-cannon?share=1`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: "超声炮｜项目介绍", url });
+        await navigator.share({ title: "半岛大超炮｜项目介绍", url });
         return;
       }
     } catch (err: any) {
@@ -295,7 +295,7 @@ export default function BeautyUltrasoundCannon() {
               国家三类医疗器械 · 国械注准20253092193
             </div>
             <p className="mt-6 text-[10px] font-medium tracking-[0.32em] text-amber-500">MICROULTRA · 聚焦超声提拉</p>
-            <h1 className="mt-2.5 text-[34px] font-semibold leading-tight tracking-[-0.01em] text-white">超声炮</h1>
+            <h1 className="mt-2.5 text-[34px] font-semibold leading-tight tracking-[-0.01em] text-white">半岛大超炮</h1>
             <p className="mt-3 text-[14px] text-stone-300">聚焦超声作用于皮下组织，直达 SMAS 筋膜层。</p>
           </Reveal>
           <Reveal delay={160}>
@@ -426,7 +426,7 @@ export default function BeautyUltrasoundCannon() {
         <div className="mt-8 bg-gradient-to-b from-stone-50 via-[#f2f2f4] via-18% to-[#f2f2f4] pb-4">
           <Reveal delay={60}>
             <div className="pt-4">
-              <img src={IMG.cannonSystem} alt="MicroUltra 超声炮" loading="lazy" className="h-[340px] w-full object-contain" />
+              <img src={IMG.cannonSystem} alt="半岛大超炮 MicroUltra" loading="lazy" className="h-[340px] w-full object-contain" />
             </div>
             <div className="mx-6">
               <h2 className="text-[30px] font-semibold tracking-[-0.02em] text-stone-900">MICROULTRA</h2>
@@ -599,7 +599,7 @@ export default function BeautyUltrasoundCannon() {
             </div>
             <div className="bg-white p-4">
               <p className="text-[10px] tracking-[0.2em] text-stone-400">MICROULTRA</p>
-              <p className="mt-1.5 text-[16px] font-semibold tracking-[-0.01em] text-stone-900">超声炮</p>
+              <p className="mt-1.5 text-[16px] font-semibold tracking-[-0.01em] text-stone-900">半岛大超炮</p>
               <div className="mt-4 border-t border-stone-200 pt-3">
                 <p className="text-[11px] text-stone-400">作用层次</p>
                 <p className="mt-0.5 text-[12px] text-stone-700">SMAS 筋膜层</p>

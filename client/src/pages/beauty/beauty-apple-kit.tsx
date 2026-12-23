@@ -1,5 +1,5 @@
 /**
- * 奢贝美容院 - 项目介绍长页共享组件（超玛吉 FLX / 超声炮 / 超声刀）
+ * 奢贝美容院 - 项目介绍长页共享组件（超玛吉 FLX / 半岛大超炮 / 超声刀）
  * 统一：滚动淡入、金色章节标签、可拖动前后对比、自绘细线图标、FAQ 折叠
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";

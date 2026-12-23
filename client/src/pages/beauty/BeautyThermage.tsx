@@ -699,7 +699,7 @@ export default function BeautyThermage() {
         </div>
       </section>
 
-      {/* 热玛吉与超声炮 */}
+      {/* 热玛吉与半岛大超炮 */}
       <section className="relative z-10 mt-16 pt-12">
         <div className="mx-6 border-t border-stone-200 pt-12">
           <Reveal>
@@ -726,8 +726,8 @@ export default function BeautyThermage() {
               </div>
             </div>
             <div className="bg-white p-4">
-              <p className="text-[10px] tracking-[0.2em] text-stone-400">ULTRA</p>
-              <p className="mt-1.5 text-[16px] font-semibold tracking-[-0.01em] text-stone-900">超声炮</p>
+              <p className="text-[10px] tracking-[0.2em] text-stone-400">MICROULTRA</p>
+              <p className="mt-1.5 text-[16px] font-semibold tracking-[-0.01em] text-stone-900">半岛大超炮</p>
               <div className="mt-4 border-t border-stone-200 pt-3">
                 <p className="text-[11px] text-stone-400">作用层次</p>
                 <p className="mt-0.5 text-[12px] text-stone-700">更深层 · 筋膜层</p>
