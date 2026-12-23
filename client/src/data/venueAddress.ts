@@ -3,6 +3,7 @@ import { VENUE_108 } from "@/data/venue108";
 import { VENUE_109 } from "@/data/venue109";
 import { VENUE_110 } from "@/data/venue110";
 import { VENUE_111 } from "@/data/venue111";
+import { VENUE_112 } from "@/data/venue112";
 
 /**
  * 门店地址页的通用数据与配色。
@@ -126,6 +127,14 @@ const VENUE_ADDRESS: Record<number, VenueAddressData> = {
     headerAddress: VENUE_111.headerAddress,
     badge: "汤咖喱",
     navHint: "导航搜索“一起汤咖喱”或“南坛路2-2号”",
+    footerNote: "到店前建议先在高德地图查看营业信息",
+    theme: THEME_105,
+  },
+  112: {
+    ...VENUE_112,
+    headerAddress: VENUE_112.headerAddress,
+    badge: "民族服饰旅拍",
+    navHint: "导航搜索“赤岭小学”或“赤岭西堤路”",
     footerNote: "到店前建议先在高德地图查看营业信息",
     theme: THEME_105,
   },
