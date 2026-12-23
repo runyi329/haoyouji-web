@@ -3,9 +3,9 @@
  * 路由：/beauty/ultrasound-cannon ，分享模式：?share=1
  * 与超玛吉 FLX 长页同一设计体系：石墨黑 + 象牙白 + 浅灰，香槟金点缀
  */
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ULTRA_IMAGES as IMG } from "./ultra-assets";
+import { TIP_BASE, ULTRA_IMAGES as IMG } from "./ultra-assets";
 import { Compare, Eyebrow, FaqItem, Reveal, ThinChevron, useAppleFont } from "./beauty-apple-kit";
 
 /** 聚焦超声皮肤截面示意：表皮 / 真皮 / 皮下脂肪 / SMAS / 肌肉 */
@@ -83,13 +83,105 @@ const RESULTS = [
   { t: "更匀称", d: "面颈部轮廓趋于流畅" },
 ];
 
-const TIPS = [
-  { name: "刀头 M4.5", en: "BLADE 4.5", dot: "#4338CA", depth: "4.5 mm", layer: "SMAS 筋膜层", use: "深层提拉" },
-  { name: "炮头 D4.5", en: "DOT 4.5", dot: "#6366F1", depth: "4.5 mm", layer: "SMAS 筋膜层", use: "大面积加固" },
-  { name: "刀头 M3.0", en: "BLADE 3.0", dot: "#3B82F6", depth: "3.0 mm", layer: "浅脂肪层", use: "轮廓压实" },
-  { name: "炮头 D3.0", en: "DOT 3.0", dot: "#60A5FA", depth: "3.0 mm", layer: "浅脂肪层", use: "改善肿泡感" },
-  { name: "炮头 D2.0", en: "DOT 2.0", dot: "#38BDF8", depth: "2.0 mm", layer: "真皮层", use: "胶原新生" },
+/** 五大治疗头轮播（官方产品图抠图，顺序与官网一致：D2.0 · D3.0 · D4.5 · M3.0 · M4.5） */
+const TIP_ITEMS = [
+  { name: "炮头 D2.0", en: "DOT 2.0", depth: "2.0 mm", layer: "真皮层", use: "胶原新生", src: `${TIP_BASE}/tip-d20-c.webp` },
+  { name: "炮头 D3.0", en: "DOT 3.0", depth: "3.0 mm", layer: "浅脂肪层", use: "改善肿泡感", src: `${TIP_BASE}/tip-d30-c.webp` },
+  { name: "炮头 D4.5", en: "DOT 4.5", depth: "4.5 mm", layer: "SMAS 筋膜层", use: "大面积加固", src: `${TIP_BASE}/tip-d45-c.webp` },
+  { name: "刀头 M3.0", en: "BLADE 3.0", depth: "3.0 mm", layer: "浅脂肪层", use: "轮廓压实", src: `${TIP_BASE}/tip-m30-c.webp` },
+  { name: "刀头 M4.5", en: "BLADE 4.5", depth: "4.5 mm", layer: "SMAS 筋膜层", use: "深层提拉", src: `${TIP_BASE}/tip-m45-c.webp` },
 ];
+const TIP_CARD_W = 220;
+const TIP_GAP = 10;
+
+/** 齿轮式排布：中心放大，相邻两侧缩小并向中心收拢，露出完整的小号产品 */
+function tipGearStyle(d: number) {
+  const a = Math.abs(d);
+  if (a === 0) return { transform: "translateX(0px) scale(1)", opacity: 1, transformOrigin: "center center", zIndex: 2 };
+  const s = a === 1 ? 0.55 : 0.42;
+  const tx = (a === 1 ? 20 : 44) * (d > 0 ? -1 : 1);
+  return {
+    transform: `translateX(${tx}px) scale(${s})`,
+    opacity: a === 1 ? 0.58 : 0.2,
+    transformOrigin: d > 0 ? "left center" : "right center",
+    zIndex: 1,
+  };
+}
+
+function TipCarousel() {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const step = TIP_CARD_W + TIP_GAP;
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const i = Math.round(el.scrollLeft / step);
+        setActive(Math.max(0, Math.min(TIP_ITEMS.length - 1, i)));
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, [step]);
+
+  const goTo = (i: number) => trackRef.current?.scrollTo({ left: i * step, behavior: "smooth" });
+
+  return (
+    <div className="mt-2">
+      <div
+        ref={trackRef}
+        className="flex snap-x snap-mandatory gap-[10px] overflow-x-auto px-[calc((100vw-220px)/2)] py-8 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {TIP_ITEMS.map((t, i) => (
+          <figure
+            key={t.name}
+            onClick={() => i !== active && goTo(i)}
+            className="w-[220px] shrink-0 snap-center text-center"
+          >
+            <div
+              className="relative flex aspect-square items-center justify-center transition-[transform,opacity] duration-[480ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={tipGearStyle(i - active)}
+            >
+              <img
+                src={t.src}
+                alt={t.name}
+                loading="lazy"
+                draggable={false}
+                className="h-full w-full select-none object-contain drop-shadow-[0_22px_26px_rgba(23,19,15,0.14)]"
+              />
+            </div>
+            <figcaption className={`mt-2 transition-opacity duration-[480ms] ${i === active ? "opacity-100" : "opacity-0"}`}>
+              <p className="text-[10px] tracking-[0.26em] text-amber-700/90">{t.en}</p>
+              <p className="mt-1 text-[19px] font-semibold tracking-[-0.01em] text-stone-900">{t.name}</p>
+              <p className="mt-1.5 text-[12px] text-stone-500">
+                {t.depth} · {t.layer}
+              </p>
+              <p className="mt-0.5 text-[12px] text-stone-400">{t.use}</p>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="flex justify-center gap-1.5">
+        {TIP_ITEMS.map((t, i) => (
+          <button
+            key={t.name}
+            type="button"
+            onClick={() => goTo(i)}
+            aria-label={`查看${t.name}`}
+            className={`h-1 rounded-full transition-all duration-300 ${i === active ? "w-5 bg-stone-800" : "w-1 bg-stone-300"}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const WHY = [
   { big: "三类", t: "医疗器械", d: "国械注准 20253092193，国内首台械三非减脂用途聚焦超声皮肤治疗仪" },
@@ -194,7 +286,8 @@ export default function BeautyUltrasoundCannon() {
       )}
 
       {/* 首屏 */}
-      <section className="relative z-10 flex h-screen flex-col overflow-hidden">
+      {/* 高度用 svh：iPhone Safari 地址栏展开时整机轮子不被遮挡；不支持时回退 100vh */}
+      <section className="relative z-10 flex h-[100vh] flex-col overflow-hidden" style={{ height: "100svh" }}>
         <div className="relative z-10 px-6 pt-16">
           <Reveal>
             <div className="inline-flex items-center gap-2 text-[10px] tracking-wider text-stone-400">
@@ -223,8 +316,8 @@ export default function BeautyUltrasoundCannon() {
         <div className="relative flex-1">
           <img
             src={IMG.cannonHero}
-            alt="超声炮治疗手柄"
-            className="absolute inset-0 h-full w-full object-cover object-[50%_45%] [mask-image:linear-gradient(to_bottom,transparent,black_18%,black_100%)]"
+            alt="半岛大超炮"
+            className="absolute inset-0 h-full w-full object-cover object-[50%_42%]"
           />
           <div className="pointer-events-none absolute inset-x-0 bottom-[112px] flex justify-center text-white/70">
             <ThinChevron dir="down" className="h-4 w-4 animate-bounce" />
@@ -357,49 +450,18 @@ export default function BeautyUltrasoundCannon() {
           </Reveal>
 
           <Reveal delay={140}>
-            <div className="mt-8 grid grid-cols-2 gap-px bg-stone-200">
-              <figure className="bg-[#f2f2f4]">
-                <img src={IMG.cannonScreen} alt="超声影像" loading="lazy" className="aspect-[4/3] w-full object-cover object-center" />
-                <figcaption className="px-3 py-2.5">
-                  <p className="text-[10px] tracking-[0.24em] text-stone-400">ULTRASOUND IMAGING</p>
-                  <p className="mt-0.5 text-[12px] font-medium text-stone-800">智能超声影像</p>
-                </figcaption>
-              </figure>
-              <figure className="bg-[#f2f2f4]">
-                <img src={IMG.cannonHero} alt="一体式手柄" loading="lazy" className="aspect-[4/3] w-full object-cover object-[50%_62%]" />
-                <figcaption className="px-3 py-2.5">
-                  <p className="text-[10px] tracking-[0.24em] text-stone-400">HANDLE</p>
-                  <p className="mt-0.5 text-[12px] font-medium text-stone-800">一体式手柄</p>
-                </figcaption>
-              </figure>
+            <div className="mx-6 mt-8 flex items-baseline justify-between">
+              <div>
+                <p className="text-[10px] tracking-[0.24em] text-stone-400">TREATMENT TIPS</p>
+                <p className="mt-1 text-[16px] font-semibold text-stone-900">五大治疗头</p>
+              </div>
+              <p className="text-[10px] tracking-wide text-stone-400">左右滑动</p>
             </div>
           </Reveal>
-
-          <Reveal delay={180}>
-            <div className="mx-6 mt-10">
-              <p className="text-[10px] tracking-[0.24em] text-stone-400">TREATMENT TIPS</p>
-              <p className="mt-1 text-[16px] font-semibold text-stone-900">五大治疗头</p>
-            </div>
-            <div className="mt-4 overflow-hidden bg-white">
-              <img src={IMG.cannonTips} alt="超声炮治疗头" loading="lazy" className="aspect-[16/9] w-full object-cover" />
-            </div>
-            <div className="mx-6 border-t border-stone-200">
-              {TIPS.map(t => (
-                <div key={t.name} className="flex items-center gap-3 border-b border-stone-200 py-3">
-                  <span className="h-3 w-3 flex-shrink-0 rounded-full" style={{ backgroundColor: t.dot }} />
-                  <div className="w-[96px] flex-shrink-0">
-                    <p className="text-[13px] font-semibold text-stone-900">{t.name}</p>
-                    <p className="text-[9px] tracking-wider text-stone-400">{t.en}</p>
-                  </div>
-                  <div className="flex-1 text-right">
-                    <p className="text-[12px] text-stone-700">{t.depth} · {t.layer}</p>
-                    <p className="mt-0.5 text-[11px] text-stone-400">{t.use}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="mx-6 mt-1.5 text-right text-[10px] text-stone-300">图片为产品示意</p>
+          <Reveal delay={170}>
+            <TipCarousel />
           </Reveal>
+          <p className="mx-6 text-right text-[10px] text-stone-300">图片为半岛医疗官方产品图</p>
         </div>
         <div className="h-20 bg-gradient-to-b from-[#f2f2f4] to-stone-50" />
       </section>
