@@ -8,6 +8,12 @@ type MraDay = {
   enough: boolean; shortfall: number; days: number; mode: string;
 };
 
+/** 按位数收字号：整数位超过 7 位时每多 1 位减 2px，避免换行（数字与千分位合计按字符算）。 */
+function fitSize(text: string, base: number, min: number): number {
+  const extra = Math.max(0, text.replace(/[.,\s]/g, "").replace(/^[+-]/, "").length - 7);
+  return Math.max(min, base - extra * 2);
+}
+
 function pct(v: number, digits = 2): string {
   return `${(v * 100).toFixed(digits)}%`;
 }
@@ -31,14 +37,14 @@ function MraDetail({ day, companyAdd }: { day: MraDay; companyAdd: number }) {
   const rows: [string, string, string?][] = [
     ["当天最低价", `${fmtAmount(day.low)} U`],
     ["跌破买入价", `${day.dropPct.toFixed(2)}%`, "var(--ec-down)"],
-    ["保证金要求", pct(day.required, 0)],
-    ["当天保证金", `${pct(Math.max(0, day.ratio))} ${day.enough ? "够" : "不够"}`, day.enough ? "var(--ec-success)" : "var(--ec-down)"],
+    ["首付比例要求", "10%"],
+    ["当前首付比例", day.enough ? pct(Math.max(0, day.ratio)) : "不足", day.enough ? "var(--ec-success)" : "var(--ec-down)"],
   ];
-  if (!day.enough) rows.push(["还差", `${fmtAmount(day.shortfall)} U`]);
+  rows.push(["缺口", day.enough ? "0 U" : `${fmtAmount(day.shortfall)} U`, day.enough ? "var(--ec-success)" : undefined]);
   return (
     <div
       className="ec-num px-3 py-2.5 text-[12px]"
-      style={{ backgroundColor: "var(--ec-surface-2)", borderTop: "1px solid var(--ec-border)", borderBottom: "1px solid var(--ec-border)" }}
+      style={{ backgroundColor: "var(--ec-surface-2)" }}
     >
       <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: "var(--ec-gold-strong)" }}>
         <span className="font-bold">MRA 实时保证金重估</span>
@@ -54,8 +60,7 @@ function MraDetail({ day, companyAdd }: { day: MraDay; companyAdd: number }) {
       </div>
       {!day.enough && (
         <div className="mt-2 border-t pt-1.5 leading-6" style={{ borderColor: "var(--ec-border)" }}>
-          <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>当天怎么算</div>
-          <div>最低价跌破买入价 <span style={{ color: "var(--ec-down)" }}>{dropFloor}%</span>，当天时元按</div>
+          <div className="text-[12px] font-semibold">当天补偿计算 <span style={{ color: "var(--ec-gold-strong)" }}>MRA 补偿值 {day.days}</span></div>
           <div className="font-semibold" style={{ color: "var(--ec-gold-strong)" }}>1 U × 1 天 × {day.days} = {day.days} 时元</div>
           {companyAdd > 0 && <div>当日贷出 = {fmtAmount(companyAdd)} 时元</div>}
         </div>
@@ -81,6 +86,8 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
   const data = q.data;
   const mraDays = ((data as any)?.mraDays ?? []) as MraDay[];
   const mraMap = new Map(mraDays.map((m) => [m.date, m]));
+  const dayRowMap = new Map((data?.days ?? []).map((x) => [x.date, x]));
+  const daysMapCompanyAdd = (date: string) => dayRowMap.get(date)?.companyAdd ?? 0;
   const gap = data ? Math.max(0, data.claim.gap) : 0;
   const cleared = data ? gap <= 1e-9 && data.claim.fullPaidAt != null : false;
   const tone = cleared ? "var(--ec-success)" : "var(--ec-gold-strong)";
@@ -106,7 +113,7 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
           <section className="ec-panel-top px-4 py-4">
             {/* 左：还欠多少（大数字）；右：公司贷出 / 已付时间 */}
             <div className="flex items-stretch justify-between gap-3">
-              <div className="flex min-w-0 flex-col">
+              <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex items-center justify-between gap-2 text-[12px]" style={{ color: "var(--ec-muted)" }}>
                   <span className="flex items-center gap-1.5">
                     {cleared
@@ -116,8 +123,8 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                   </span>
                   <span className="ec-num shrink-0">订单号 {data.claim.orderNo}</span>
                 </div>
-                <div className="ec-num mt-1 text-[28px] font-bold leading-tight" style={{ color: tone }}>
-                  {fmtAmount(gap)}
+                <div className="ec-num mt-1 min-w-0 whitespace-nowrap overflow-visible font-bold leading-tight" style={{ color: tone }}>
+                  <span style={{ fontSize: fitSize(fmtAmount(gap), 28, 18) }}>{fmtAmount(gap)}</span>
                   <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>时元</span>
                 </div>
                 <div className="mt-1 flex items-center gap-1 text-[11px]" style={{ color: "var(--ec-muted)" }}>
@@ -126,20 +133,20 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                 </div>
               </div>
               <div
-                className="flex shrink-0 flex-col items-end justify-between border-l pl-4 text-right"
+                className="flex min-w-[118px] shrink-0 flex-col items-end justify-between border-l pl-4 text-right"
                 style={{ borderColor: "var(--ec-border)" }}
               >
                 <div className="-mt-0.5">
                   <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>贷款总额</div>
-                  <div className="ec-num mt-1 text-[15px] font-bold leading-tight" style={{ color: "var(--ec-gold-strong)" }}>
-                    {fmtAmount(data.claim.companyTime)}
+                  <div className="ec-num mt-1 whitespace-nowrap font-bold leading-tight" style={{ color: "var(--ec-gold-strong)" }}>
+                    <span style={{ fontSize: fitSize(fmtAmount(data.claim.companyTime), 15, 11) }}>{fmtAmount(data.claim.companyTime)}</span>
                     <span className="ml-0.5 text-[11px] font-normal" style={{ color: "var(--ec-muted)" }}>时元</span>
                   </div>
                 </div>
                 <div className="-mb-0.5">
                   <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>已结清</div>
-                  <div className="ec-num mt-1 text-[15px] font-bold leading-tight">
-                    {fmtAmount(data.claim.clientTime)}
+                  <div className="ec-num mt-1 whitespace-nowrap font-bold leading-tight">
+                    <span style={{ fontSize: fitSize(fmtAmount(data.claim.clientTime), 15, 11) }}>{fmtAmount(data.claim.clientTime)}</span>
                     <span className="ml-0.5 text-[11px] font-normal" style={{ color: "var(--ec-muted)" }}>时元</span>
                   </div>
                 </div>
@@ -222,20 +229,24 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                           borderTop: "1px solid var(--ec-border)",
                         }}
                       >
-                        <div className="flex min-w-0 items-center gap-1 whitespace-nowrap font-semibold">
-                          <span className="shrink-0">{shortDay(d.date)}</span>
-                          {(d.days ?? 1) > 1 && mraDays.some((m) => m.date === d.date) && (
+                        {mraMap.has(d.date) ? (
+                          <div className="flex min-w-0 items-center gap-1 whitespace-nowrap font-semibold">
+                            <span className="ec-num shrink-0">{d.date.slice(5, 10)}</span>
                             <button
                               type="button"
-                              onClick={() => setMraDate(mraDate === d.date ? null : d.date)}
-                              className="shrink-0 rounded border px-0.5 text-[9px] font-bold leading-[14px] tracking-tight"
-                              style={{ borderColor: "var(--ec-gold)", color: "var(--ec-gold-strong)", backgroundColor: "rgba(212,175,95,0.10)" }}
+                              onClick={() => setMraDate(d.date)}
+                              className="shrink-0 border-b border-dashed text-[10px] font-bold tracking-tight"
+                              style={{ borderColor: "var(--ec-gold-strong)", color: "var(--ec-gold-strong)" }}
                               aria-label="查看当天 MRA 实时保证金重估"
                             >
                               MRA
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        ) : (
+                          <div className="flex min-w-0 items-center whitespace-nowrap font-semibold">
+                            <span className="shrink-0">{shortDay(d.date)}</span>
+                          </div>
+                        )}
                         <div className="flex items-center justify-end border-l pl-2" style={{ borderColor: "var(--ec-line-thin)", color: "var(--ec-gold-strong)" }}>+{fmtAmount(d.companyAdd)}</div>
                         {/* 当天有还款：数字绿色 + 虚线，点虚线看当天还款多少 */}
                         <div
@@ -270,9 +281,6 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
                           {fmtAmount(d.companyAdd - d.clientAdd)}
                         </div>
                       </div>
-                      {mraMap.has(d.date) && mraDate === d.date && (
-                        <MraDetail day={mraMap.get(d.date)!} companyAdd={d.companyAdd} />
-                      )}
                       {paidToday && tipDate === d.date && (
                         <div
                           className="ec-num px-3 py-1.5 text-[12px] font-semibold"
@@ -289,6 +297,26 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
           </section>
         </div>
       ) : null}
+      {mraMap.has(mraDate ?? "") && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-5" onClick={() => setMraDate(null)}>
+          <div
+            className="w-full max-w-sm overflow-hidden rounded-md border"
+            style={{ borderColor: "var(--ec-gold)", backgroundColor: "var(--ec-surface, #fff)" }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="flex items-center justify-between border-b px-3 py-2" style={{ borderColor: "var(--ec-border)", backgroundColor: "var(--ec-surface-2)" }}>
+              <span className="ec-num text-[12px] font-semibold">{mraDate} 时间元账目</span>
+              <button type="button" onClick={() => setMraDate(null)} className="rounded-[4px] border px-1.5 text-[12px]" style={{ borderColor: "var(--ec-border)", color: "var(--ec-muted)" }}>关闭</button>
+            </div>
+            <MraDetail day={mraMap.get(mraDate!)!} companyAdd={daysMapCompanyAdd(mraDate!)} />
+            <div className="border-t px-3 py-2 text-[11px] leading-5" style={{ borderColor: "var(--ec-border)", color: "var(--ec-muted)" }}>
+              MRA：当天最低价跌破买入价时，系统按实时价格重新评估首付比例；首付比例低于要求时，当天时元按 1 U × 1 天 × 天数 计算，并显示缺口 U。
+            </div>
+          </div>
+        </div>
+      )}
     </FullScreenSheet>
   );
 }
