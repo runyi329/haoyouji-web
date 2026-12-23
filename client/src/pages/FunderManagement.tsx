@@ -7777,17 +7777,17 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                               />
                               {isHistorical ? (
                                 <div className="mt-2 grid grid-cols-2 gap-2">
-                                  <label className="block text-[11px] text-amber-900">最终结算价（U）
+                                  <label className="flex flex-col text-[11px] text-amber-900">最终结算价（U）
                                     <input type="number" inputMode="decimal" min="0" step="any" value={draft.settlementPrice} onChange={(e) => setJointSettlementDrafts((current) => ({ ...current, [entry.segmentId]: { ...draft, settlementPrice: e.target.value } }))} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
                                   </label>
-                                  <label className="block text-[11px] text-amber-900">USDT兑人民币
+                                  <label className="flex flex-col text-[11px] text-amber-900">USDT兑人民币
                                     <input type="number" inputMode="decimal" min="0" step="any" value={draft.settlementExchangeRate} onChange={(e) => setJointSettlementDrafts((current) => ({ ...current, [entry.segmentId]: { ...draft, settlementExchangeRate: e.target.value } }))} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
                                   </label>
                                 </div>
                               ) : <p className="mt-2 text-[11px] leading-4 text-indigo-700">当天结清时，系统会立即冻结当前结算币价与 USDT 兑人民币汇率。</p>}
                               {(entry.segment?.asset_type || targetOrder?.asset_type) === 'crypto_option' && (
                                 <label className="mt-2 block text-[11px] text-amber-900">真实合约结算价（u/张）
-                                  <input type="number" inputMode="decimal" min="0" step="any" value={draft.settlementOptionMarkPrice} onChange={(e) => setJointSettlementDrafts((current) => ({ ...current, [entry.segmentId]: { ...draft, settlementOptionMarkPrice: e.target.value } }))} placeholder={isHistorical ? '按历史凭证填写，归零可填0' : '可留空获取报价，或按真实凭证填写'} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
+                                  <input type="number" inputMode="decimal" min="0" step="any" value={draft.settlementOptionMarkPrice} onChange={(e) => setJointSettlementDrafts((current) => ({ ...current, [entry.segmentId]: { ...draft, settlementOptionMarkPrice: e.target.value } }))} placeholder={isHistorical ? '留空按 0（到期归零），或按凭证填写' : '可留空获取报价，或按真实凭证填写'} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
                                   <span className="mt-1 block leading-4">{isHistorical ? '只记录本段结算时的真实合约价，不使用今天行情。' : '合约报价缺失时不能直接结清；手填价会记录来源。Greeks 可不填。'}</span>
                                 </label>
                               )}
@@ -7831,7 +7831,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
               {!hasJointSegments && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 mb-3">
                   <div className="text-sm font-semibold text-amber-900">利息结算截止日</div>
-                  <p className="text-xs text-amber-800 mt-1">利息按北京时间自然日累计至该日；当天自动冻结行情，历史日期需填写最终价和汇率。</p>
+                  <p className="text-xs text-amber-800 mt-1">利息按北京时间自然日累计至该日；当天自动冻结行情，最终价、汇率留空均按当前值，填写则按填写值。</p>
                   <input
                     type="date"
                     value={settleValuation.interestEndDate || settleInterestEndDate || getBeijingToday()}
@@ -7848,22 +7848,23 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                         settlementOptionMarkPrice: '',
                       }));
                     }}
-                    className="mt-2 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 outline-none focus:border-amber-500"
+                    className="mt-2 block w-full max-w-full min-w-0 appearance-none rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 outline-none focus:border-amber-500"
+                    style={{ maxWidth: '100%', boxSizing: 'border-box' }}
                   />
                   {(settleValuation.interestEndDate || settleInterestEndDate || getBeijingToday()) !== getBeijingToday() ? (
-                    <div className="mt-2 grid grid-cols-2 gap-2">
-                      <label className="block text-[11px] text-amber-900">最终结算价（U）
-                        <input type="number" inputMode="decimal" min="0" step="any" value={settleValuation.settlementPrice} onChange={(e) => setSettleValuation((current) => ({ ...current, settlementPrice: e.target.value }))} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
+                    <div className="mt-2 grid grid-cols-2 items-end gap-2">
+                      <label className="flex flex-col text-[11px] text-amber-900">最终结算价（U）
+                        <input type="number" inputMode="decimal" min="0" step="any" value={settleValuation.settlementPrice} placeholder="留空按当前价格" onChange={(e) => setSettleValuation((current) => ({ ...current, settlementPrice: e.target.value }))} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
                       </label>
-                      <label className="block text-[11px] text-amber-900">USDT兑人民币
-                        <input type="number" inputMode="decimal" min="0" step="any" value={settleValuation.settlementExchangeRate} onChange={(e) => setSettleValuation((current) => ({ ...current, settlementExchangeRate: e.target.value }))} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
+                      <label className="flex flex-col text-[11px] text-amber-900">USDT兑人民币
+                        <input type="number" inputMode="decimal" min="0" step="any" value={settleValuation.settlementExchangeRate} placeholder="留空按实时汇率" onChange={(e) => setSettleValuation((current) => ({ ...current, settlementExchangeRate: e.target.value }))} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
                       </label>
                     </div>
                   ) : <p className="mt-2 text-[11px] leading-4 text-amber-800">确认时系统会从服务器行情缓存锁定当前结算币价和汇率。</p>}
                   {targetOrder?.asset_type === 'crypto_option' && (
                     <label className="mt-2 block text-[11px] text-amber-900">真实合约结算价（u/张）
-                      <input type="number" inputMode="decimal" min="0" step="any" value={settleValuation.settlementOptionMarkPrice} onChange={(e) => setSettleValuation((current) => ({ ...current, settlementOptionMarkPrice: e.target.value }))} placeholder={(settleValuation.interestEndDate || settleInterestEndDate || getBeijingToday()) !== getBeijingToday() ? '按历史凭证填写，归零可填0' : '可留空获取报价，或按真实凭证填写'} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
-                      <span className="mt-1 block leading-4">合约报价缺失时不能直接结清；手填价会记录来源。Greeks 可不填。</span>
+                      <input type="number" inputMode="decimal" min="0" step="any" value={settleValuation.settlementOptionMarkPrice} onChange={(e) => setSettleValuation((current) => ({ ...current, settlementOptionMarkPrice: e.target.value }))} placeholder={(settleValuation.interestEndDate || settleInterestEndDate || getBeijingToday()) !== getBeijingToday() ? '留空按 0（到期归零），或按凭证填写' : '可留空获取报价，或按真实凭证填写'} className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-sm text-gray-800 outline-none focus:border-amber-500" />
+                      <span className="mt-1 block leading-4">不填按到期归零（0 u/张）；手填价会记录来源。</span>
                     </label>
                   )}
                 </div>

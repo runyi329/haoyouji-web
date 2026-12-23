@@ -6546,12 +6546,12 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                 min={order.interest_start_date ? String(order.interest_start_date).slice(0, 10) : undefined}
                 max={getBeijingToday()}
                 onChange={(e) => { _intSetSettleInterestEndDate(e.target.value); clearInternalSettlePrices(); }}
-                className="mt-2 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 outline-none focus:border-amber-500"
+                className="mt-2 block w-full max-w-full min-w-0 appearance-none rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 outline-none focus:border-amber-500"
               />
             </div>
             {historicalDate && (
               <div className="space-y-2 mb-3 text-xs text-amber-900">
-                <p>历史结算必须填写当日真实价格和汇率，不使用当前行情补历史。</p>
+                <p>价格、汇率留空均按确认时的实时值；填写则按填写值结算。</p>
                 <label className="block">标的最终结算价（u/{order.coin || '单位'}）
                   <input type="text" inputMode="decimal" value={_intSettlePrice} onChange={e => _intSetSettlePrice(e.target.value)} placeholder="填写当日正数标的价" className="mt-1 w-full rounded-lg border px-3 py-2 text-sm" />
                 </label>
@@ -6562,7 +6562,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
             )}
             {isOptionOrder && (
               <label className="block mb-3 text-xs text-amber-900">真实合约结算价（u/张）{historicalDate ? '（必填）' : '（可选）'}
-                <input type="text" inputMode="decimal" value={_intSettleOptionMarkPrice} onChange={e => _intSetSettleOptionMarkPrice(e.target.value)} placeholder={historicalDate ? '填写当日合约价，归零填0' : '留空用服务器报价；归零可填0'} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm" />
+                <input type="text" inputMode="decimal" value={_intSettleOptionMarkPrice} onChange={e => _intSetSettleOptionMarkPrice(e.target.value)} placeholder={historicalDate ? '留空按 0（到期归零）' : '留空用服务器报价；归零可填0'} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm" />
                 <span className="block mt-1 leading-5">标的价不等于合约价；空值不视为0。当天报价缺失时可填写真实合约价。</span>
               </label>
             )}

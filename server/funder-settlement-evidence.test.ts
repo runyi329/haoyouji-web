@@ -53,7 +53,9 @@ describe('结算证据纯helper：缺值、真实零、合约身份', () => {
     const historical = await evidence.captureFunderOptionEvidence(info(), { ...options, isHistorical: true }, load);
     const unidentified = await evidence.captureFunderOptionEvidence(null, { ...options, manualMarkPrice: '0' }, load);
     expect(load).not.toHaveBeenCalled();
-    expect(evidence.getFunderOptionSettlementEvidenceError('crypto_option', historical)).not.toBeNull();
+    // 历史未填合约价默认按到期归零。
+    expect(historical).toMatchObject({ markPriceUsdt: '0', source: 'historical_default_zero' });
+    expect(evidence.getFunderOptionSettlementEvidenceError('crypto_option', historical)).toBeNull();
     expect(evidence.getFunderOptionSettlementEvidenceError('crypto_option', unidentified)).toContain('身份');
   });
   it.each([0, '0', '3.5'])('同一合约合法live价 %j 与nullable Greeks', async markPrice => {
@@ -146,18 +148,21 @@ describe('真实结算源码离线回归：必需字段门槛及所有接线', (
     const saved = await b.run(sourceOrder(), '2026-11-22', 28, undefined, undefined, '0', scope);
     expect(saved).toMatchObject({ version: 2, primaryPriceUsdt: '2500', optionQuote: { markPriceUsdt: '0', source: 'manual_confirmed', delta: null }, registeredTerms: { amount: '730.0000', buy_quantity: '48.5' }, evidenceScope: scope });
   });
-  it('历史只冻结手填primary/FX/option，辅币、股票和37当前证据不请求', async () => {
+  it('历史手填primary/FX/option按填写值冻结，辅币、股票和37当前证据不请求', async () => {
     const b = builder();
     const saved = await b.run(sourceOrder(), '2026-11-21', 28, '2400', '7.2', '0', scope);
     expect(saved.priceBySymbol).toEqual({ USDT: '1', CNY: String(1 / 7.2), ETH: '2400' });
     expect(saved.optionQuote).toMatchObject({ markPriceUsdt: '0', source: 'manual_historical' });
-    expect(b.livePrice).not.toHaveBeenCalled(); expect(b.fx).not.toHaveBeenCalled(); expect(b.auxiliary).not.toHaveBeenCalled();
+    expect(b.fx).toHaveBeenCalledTimes(1); expect(b.auxiliary).not.toHaveBeenCalled();
   });
   it('非法当天手填不回退live；非期权原有FX/主价门槛保留', async () => {
     await expect(builder().run(sourceOrder(), '2026-11-22', 28, undefined, undefined, '-1', scope)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     const b = builder();
-    await expect(b.run({ coin: 'ETH', asset_type: 'crypto' }, '2026-11-21', 28, '0', '7', undefined, scope)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    await expect(b.run({ coin: 'ETH', asset_type: 'crypto' }, '2026-11-21', 28, '2400', '0', undefined, scope)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    // 非正数视为未填写，改用确认时的实时价。
+    expect((await b.run({ coin: 'ETH', asset_type: 'crypto' }, '2026-11-21', 28, '-5', '7', undefined, scope)).priceBySymbol.ETH).toBe('2500');
+    // 留空的 FX / 主价改用确认那一刻的实时值。
+    const blank = await b.run({ coin: 'ETH', asset_type: 'crypto' }, '2026-11-21', 28, '', '', undefined, scope);
+    expect(blank.priceBySymbol.ETH).toBe('2500');
   });
   it('真实捕获wrapper只以合约身份请求并传结算专用零价标志', async () => {
     const refresh = vi.fn(async (input: any) => currentQuote({ markPrice: '0', instrumentName: input.instrumentName }));

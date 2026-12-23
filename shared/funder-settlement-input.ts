@@ -22,19 +22,21 @@ export function getFunderSettlementDraftError(
   today: string,
   assetType: unknown,
 ): string | null {
-  const historical = (draft.interestEndDate || today) !== today;
-  if (historical && (finitePositive(draft.settlementPrice) === null
-    || finitePositive(draft.settlementExchangeRate) === null)) {
-    return '历史结算日请填写有效的标的价和 USDT 兑人民币汇率';
+  // 标的价与汇率均可留空：留空按确认那一刻的实时值；填写则必须为有效正数。
+  if (draft.settlementPrice != null && draft.settlementPrice.trim() !== ''
+    && finitePositive(draft.settlementPrice) === null) {
+    return '结算价需为大于 0 的数字，或留空按当前价格';
+  }
+  if (draft.settlementExchangeRate != null && draft.settlementExchangeRate.trim() !== ''
+    && finitePositive(draft.settlementExchangeRate) === null) {
+    return 'USDT 兑人民币汇率需为大于 0 的数字，或留空按实时汇率';
   }
   if (assetType !== 'crypto_option') return null;
   const hasManualMark = typeof draft.settlementOptionMarkPrice === 'string'
     && draft.settlementOptionMarkPrice.trim() !== '';
-  if ((historical || hasManualMark)
-    && readFunderSettlementOptionMarkInput(draft.settlementOptionMarkPrice) === null) {
-    return historical
-      ? '历史期权结算日请填写真实合约结算价（u/张，归零可填0）'
-      : '请填写有效的真实合约结算价（u/张，归零可填0），或留空使用服务器报价';
+  // 历史期权未填合约价时后端默认按 0（到期归零）；当天留空使用服务器报价。
+  if (hasManualMark && readFunderSettlementOptionMarkInput(draft.settlementOptionMarkPrice) === null) {
+    return '请填写有效的真实合约结算价（u/张，归零可填0），或留空';
   }
   return null;
 }

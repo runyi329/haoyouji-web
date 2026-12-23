@@ -123,7 +123,7 @@ describe('internal confirmation only sends prices on explicit user confirmation'
   it('today blank stays undefined (server quote), never zero', () => {
     const result = confirm(); expect(result.mutate.mock.calls[0][0].settlementOptionMarkPrice).toBeUndefined();
   });
-  it.each([' ', 'NaN', '-1', 'Infinity'])('invalid historical contract value %s blocks submission', value => {
+  it.each(['NaN', '-1', 'Infinity'])('invalid historical contract value %s blocks submission', value => {
     const result = confirm({ historicalDate: true, _intSettleInterestEndDate: '2026-11-20', _intSettlePrice: '2000', _intSettleExchangeRate: '7', _intSettleOptionMarkPrice: value });
     expect(result.mutate).not.toHaveBeenCalled(); expect(result.close).not.toHaveBeenCalled(); expect(result.error).toHaveBeenCalledOnce();
   });
@@ -131,7 +131,7 @@ describe('internal confirmation only sends prices on explicit user confirmation'
     const result = confirm({ historicalDate: true, _intSettleInterestEndDate: '2026-11-20', _intSettlePrice: '2000', _intSettleExchangeRate: '7', _intSettleOptionMarkPrice: '0' });
     expect(result.mutate).toHaveBeenCalledWith(expect.objectContaining({ interestEndDate: '2026-11-20', settlementPrice: '2000', settlementExchangeRate: '7', settlementOptionMarkPrice: '0' }));
   });
-  it.each([{ _intSettlePrice: '' }, { _intSettleExchangeRate: '' }, { _intSettlePrice: '0' }, { _intSettleExchangeRate: '0' }, { _intSettlePrice: '2e3' }])('bad/missing historical primary/FX is blocked %s', invalid => {
+  it.each([{ _intSettlePrice: '-1' }, { _intSettleExchangeRate: '-1' }, { _intSettlePrice: '0' }, { _intSettleExchangeRate: '0' }, { _intSettlePrice: '2e3' }])('bad/missing historical primary/FX is blocked %s', invalid => {
     const result = confirm({ historicalDate: true, _intSettleInterestEndDate: '2026-11-20', _intSettlePrice: '2000', _intSettleExchangeRate: '7', _intSettleOptionMarkPrice: '0', ...invalid });
     expect(result.mutate).not.toHaveBeenCalled();
   });

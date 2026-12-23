@@ -2191,23 +2191,27 @@ async function buildFunderSettlementSnapshot(
   const optionEvidenceError = getFunderOptionSettlementEvidenceError(sourceOrder.asset_type, optionQuote);
   if (optionEvidenceError) throw new TRPCError({ code: 'BAD_REQUEST', message: optionEvidenceError });
   const { getLatestPrice, refreshUsdtCnyRate } = await import('./price-scanner');
-  const liveRate = isHistorical ? 0 : await refreshUsdtCnyRate();
-  const usdtCnyRate = isHistorical ? suppliedRate : (liveRate || suppliedRate);
+  // 汇率：填写则按约定汇率（历史/当天均可），留空则按确认时的实时汇率。
+  const hasSuppliedRate = Number.isFinite(suppliedRate) && suppliedRate > 0;
+  const liveRate = (isHistorical || !hasSuppliedRate) ? await refreshUsdtCnyRate() : 0;
+  const usdtCnyRate = hasSuppliedRate ? suppliedRate : liveRate;
   if (!Number.isFinite(usdtCnyRate) || usdtCnyRate <= 0) {
-    throw new TRPCError({ code: 'BAD_REQUEST', message: isHistorical ? '历史结算日请填写当日 USDT 兑人民币汇率' : '当前汇率暂不可用，请稍后重试' });
+    throw new TRPCError({ code: 'BAD_REQUEST', message: '当前汇率暂不可用，请稍后重试或填写约定汇率' });
   }
 
   const primarySymbol = String(sourceOrder.coin || '').trim().toUpperCase();
+  // 标的价：填写则按填写值，留空则读取确认那一刻的实时价格（历史日期同样适用）。
   const livePrimaryPrice = primarySymbol === 'CNY'
     ? 1 / usdtCnyRate
     : primarySymbol === 'USDT'
       ? 1
-      : isHistorical ? 0 : Number(getLatestPrice(primarySymbol) || 0);
-  const primaryPriceUsdt = isHistorical ? suppliedPrice : (livePrimaryPrice || suppliedPrice);
+      : Number(getLatestPrice(primarySymbol) || 0);
+  const hasSuppliedPrice = Number.isFinite(suppliedPrice) && suppliedPrice > 0;
+  const primaryPriceUsdt = hasSuppliedPrice ? suppliedPrice : livePrimaryPrice;
   if (!Number.isFinite(primaryPriceUsdt) || primaryPriceUsdt <= 0) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: isHistorical ? '历史结算日请填写该标的的最终结算价格' : '当前标的价格暂不可用，请稍后重试',
+      message: '当前标的价格暂不可用，请稍后重试或填写结算价',
     });
   }
 

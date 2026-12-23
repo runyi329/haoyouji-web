@@ -69,6 +69,10 @@ export async function captureFunderOptionEvidence(
   if (!instrument) return { ...empty, unavailableReason: '期权合约身份不完整或无效' };
   const manualWasSupplied = options.manualMarkPrice !== undefined;
   const manualMark = readFunderOptionSettlementMark(options.manualMarkPrice);
+  // 历史结算未填写合约价时默认按到期归零（0 u/张），不再强制手填。
+  if (options.isHistorical && !manualWasSupplied) {
+    return { ...empty, markPriceUsdt: '0', source: 'historical_default_zero' };
+  }
   if (manualWasSupplied || options.isHistorical) {
     return {
       ...empty, markPriceUsdt: manualMark === null ? null : String(manualMark),

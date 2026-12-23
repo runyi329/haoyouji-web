@@ -29,22 +29,29 @@ describe('settlement draft requirements', () => {
   it.each(['-1', 'Infinity', '1e3'])('today rejects an invalid explicit option price %s', settlementOptionMarkPrice => {
     expect(getFunderSettlementDraftError({ interestEndDate: today, settlementOptionMarkPrice }, today, 'crypto_option')).toContain('有效');
   });
-  it('a past option settlement requires historical evidence, including a valid zero if worthless', () => {
-    expect(getFunderSettlementDraftError({ ...historical, settlementOptionMarkPrice: '' }, today, 'crypto_option')).toContain('真实合约');
+  it('a past option settlement may omit contract price (defaults to zero) or give a valid zero', () => {
+    expect(getFunderSettlementDraftError({ ...historical, settlementOptionMarkPrice: '' }, today, 'crypto_option')).toBeNull();
     expect(getFunderSettlementDraftError({ ...historical, settlementOptionMarkPrice: '0' }, today, 'crypto_option')).toBeNull();
   });
   it.each([
-    { settlementPrice: '', settlementExchangeRate: '6.7' },
-    { settlementPrice: '2000', settlementExchangeRate: '' },
-    { settlementPrice: '0', settlementExchangeRate: '6.7' },
-    { settlementPrice: '2000', settlementExchangeRate: '0' },
-  ])('historical underlying and FX remain mandatory: %j', overrides => {
-    expect(getFunderSettlementDraftError({ ...historical, ...overrides, settlementOptionMarkPrice: '0' }, today, 'crypto_option')).toContain('标的价');
+    { settlementPrice: '0' },
+    { settlementPrice: '-5' },
+  ])('invalid historical underlying price is rejected: %j', overrides => {
+    expect(getFunderSettlementDraftError({ ...historical, ...overrides, settlementOptionMarkPrice: '0' }, today, 'crypto_option')).toContain('结算价');
+  });
+  it('historical underlying price may be blank for live price', () => {
+    expect(getFunderSettlementDraftError({ ...historical, settlementPrice: '', settlementExchangeRate: '6.7' }, today, 'crypto_option')).toBeNull();
+  });
+  it.each([{ settlementPrice: '2000', settlementExchangeRate: '' }, { settlementPrice: '2000' }])('historical FX may be blank for live rate: %j', overrides => {
+    expect(getFunderSettlementDraftError({ ...historical, ...overrides, settlementOptionMarkPrice: '0' }, today, 'crypto_option')).toBeNull();
+  });
+  it('historical FX 0 is rejected as invalid agreement rate', () => {
+    expect(getFunderSettlementDraftError({ ...historical, settlementPrice: '2000', settlementExchangeRate: '0' }, today, 'crypto_option')).toContain('汇率');
   });
   it('stock or crypto segments do not inherit an option requirement from another segment', () => {
     expect(getFunderSettlementDraftError(historical, today, 'crypto')).toBeNull();
     expect(getFunderSettlementDraftError(historical, today, 'stock')).toBeNull();
-    expect(getFunderSettlementDraftError(historical, today, 'crypto_option')).not.toBeNull();
+    expect(getFunderSettlementDraftError({ ...historical, settlementOptionMarkPrice: 'x' }, today, 'crypto_option')).not.toBeNull();
   });
 });
 
@@ -105,7 +112,7 @@ describe('actual management settlement form source', () => {
     const assetType = result.segment?.asset_type || mainType;
     expect(assetType).toBe(segmentType || mainType);
     const error = getFunderSettlementDraftError({ ...historical, settlementOptionMarkPrice: '' }, today, assetType);
-    expect(Boolean(error)).toBe(assetType === 'crypto_option');
+    expect(error).toBeNull();
     expect(getFunderSettlementDraftError({ ...historical, settlementOptionMarkPrice: '0' }, today, assetType)).toBeNull();
   });
   it('changing either settlement date clears prior manual evidence and does not prefill today FX for history', () => {
