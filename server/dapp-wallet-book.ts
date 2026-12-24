@@ -46,12 +46,13 @@ export async function ensureDappWalletBookTable(): Promise<void> {
 }
 
 const TRON_ADDRESS_PATTERN = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+const SOL_ADDRESS_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 function normalizeAddress(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
-  // 波场地址是 Base58，大小写有意义，不能转小写。
-  if (TRON_ADDRESS_PATTERN.test(trimmed)) return trimmed;
+  // 波场、Solana 地址都是 Base58，大小写有意义，不能转小写。
+  if (TRON_ADDRESS_PATTERN.test(trimmed) || SOL_ADDRESS_PATTERN.test(trimmed)) return trimmed;
   if (!ADDRESS_PATTERN.test(trimmed)) return null;
   return trimmed.toLowerCase();
 }

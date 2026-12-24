@@ -10,6 +10,7 @@ import { d07RequireRequestSession } from "./miban-architecture-d07-sessions";
 
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
 const TRON_PATTERN = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+const SOL_ADDRESS_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const API_BASE = "https://api.etherscan.io/v2/api";
 const CACHE_TTL_MS = 90_000;
 
@@ -501,16 +502,16 @@ function registerWatchRoutes(app: Express) {
     const user = await requireNativeUser(req, res);
     if (!user) return;
     const rawAddress = String(req.query.address || "").trim();
-    if (!ADDRESS_PATTERN.test(rawAddress) && !TRON_PATTERN.test(rawAddress)) {
+    const nativeChain = TRON_PATTERN.test(rawAddress) ? "tron" : SOL_ADDRESS_PATTERN.test(rawAddress) ? "solana" : "";
+    if (!ADDRESS_PATTERN.test(rawAddress) && !nativeChain) {
       res.status(400).json({ error: "地址格式不正确" });
       return;
     }
-    const isTron = TRON_PATTERN.test(rawAddress);
-    const address = isTron ? rawAddress : rawAddress.toLowerCase();
+    const address = nativeChain ? rawAddress : rawAddress.toLowerCase();
     try {
-      if (isTron) {
-        // 波场地址：余额在浏览器里直接查 TronGrid，这里只返回绑定信息。
-        res.json({ ok: true, address, tron: true, apiKey: "", chains: [], platform: await platformAssociation(address) });
+      if (nativeChain) {
+        // 波场 / Solana 地址：余额在浏览器里直接查 TronGrid、Solana RPC，这里只返回绑定信息。
+        res.json({ ok: true, address, tron: nativeChain === "tron", solana: nativeChain === "solana", apiKey: "", chains: [], platform: await platformAssociation(address) });
         return;
       }
       const scanKey = `context:${address}`;
@@ -540,8 +541,8 @@ function registerWatchRoutes(app: Express) {
     const user = await requireNativeUser(req, res);
     if (!user) return;
     const rawAddress = String(req.query.address || "").trim();
-    if (TRON_PATTERN.test(rawAddress)) {
-      res.json({ ok: true, address: rawAddress, tron: true, chains: [], activeChain: "", detectedChains: [], profile: null, error: null });
+    if (TRON_PATTERN.test(rawAddress) || SOL_ADDRESS_PATTERN.test(rawAddress)) {
+      res.json({ ok: true, address: rawAddress, tron: TRON_PATTERN.test(rawAddress), solana: SOL_ADDRESS_PATTERN.test(rawAddress), chains: [], activeChain: "", detectedChains: [], profile: null, error: null });
       return;
     }
     if (!ADDRESS_PATTERN.test(rawAddress)) {

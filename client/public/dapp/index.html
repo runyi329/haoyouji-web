@@ -790,8 +790,7 @@
     .contact-item { padding: 12px 14px; gap: 10px; }
     .contact-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit; }
     .contact-avatar { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #f1f5ff; border: 1px solid rgba(63, 96, 214, 0.14); }
-    .contact-avatar { contain: layout paint; }
-    .contact-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; transform: translateZ(0); backface-visibility: hidden; background: #f1f5ff; }
+    .contact-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; background: #f1f5ff; }
     .contact-avatar.wave img { padding: 3px; box-sizing: border-box; object-fit: contain; }
     .contact-text { min-width: 0; flex: 1 1 auto; display: grid; gap: 3px; }
     .contact-name { font-size: 16px; font-weight: 900; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1843,7 +1842,7 @@
           <div id="wallet-form-wrap" class="wallet-form-wrap hidden">
             <form id="wallet-form" class="wallet-form" novalidate>
               <input id="wallet-label" class="input" type="text" maxlength="24" placeholder="备注名，例如：吴总 Polygon 收款" autocomplete="off" />
-              <input id="wallet-address-input" class="input" type="text" placeholder="钱包地址：0x 开头，或波场 T 开头" autocomplete="off" spellcheck="false" />
+              <input id="wallet-address-input" class="input" type="text" placeholder="钱包地址：0x、波场 T 开头或 Solana" autocomplete="off" spellcheck="false" />
               <div class="wallet-form-actions">
                 <button id="use-wallet-btn" class="mini-btn" type="button">用当前连接的钱包</button>
                 <button id="wallet-add-btn" class="btn btn-primary" type="submit">保存到地址本</button>
@@ -3663,7 +3662,7 @@
         for (const item of raw) {
           if (!item || typeof item !== 'object') continue;
           let address;
-          if (typeof item.address === 'string' && /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(item.address.trim())) address = item.address.trim();
+          if (typeof item.address === 'string' && (TRON_ADDRESS_RE.test(item.address.trim()) || SOL_ADDRESS_RE.test(item.address.trim()))) address = item.address.trim();
           else if (ethers.isAddress(item.address)) address = ethers.getAddress(item.address);
           else continue;
           const key = address.toLowerCase();
@@ -4797,8 +4796,8 @@
       }
       async function quickRefreshWallet(wallet) {
         const key = String(wallet.address).toLowerCase();
-        if (TRON_ADDRESS_RE.test(wallet.address)) {
-          const best = Object.assign({ at: Date.now() }, await tronQuickBalance(wallet.address));
+        if (TRON_ADDRESS_RE.test(wallet.address) || SOL_ADDRESS_RE.test(wallet.address)) {
+          const best = Object.assign({ at: Date.now() }, TRON_ADDRESS_RE.test(wallet.address) ? await tronQuickBalance(wallet.address) : await solQuickBalance(wallet.address));
           best.usd = quickUsdOf(best);
           state.quickBal[key] = best;
           return { context: { tron: true, chains: [] }, best: best };
@@ -4821,14 +4820,14 @@
             try {
               const quick = await quickRefreshWallet(wallet);
               if (!state.addressEditing) renderAddressList();
-              if (TRON_ADDRESS_RE.test(wallet.address)) return;
+              if (TRON_ADDRESS_RE.test(wallet.address) || SOL_ADDRESS_RE.test(wallet.address)) return;
               const cached = watchCacheGet(wallet.address);
               if (cached && Date.now() - cached.at < 10 * 60000) return;
               const chainKey = quick.best ? quick.best.chainKey : ((cached && cached.chain) || 'polygon');
               const chain = quick.context.chains.find(function (item) { return item.key === chainKey; }) || quick.context.chains[0];
               const profile = await window.MaidongWatch.buildProfile(quick.context, chain, wallet.address, false);
               watchCacheSet(wallet.address, profile);
-            } catch (error) { /* 单个地址失败不影响其他 */ }
+            } catch (error) { console.warn('[地址摘要] 读取失败', wallet.address, error); /* 单个地址失败不影响其他 */ }
             if (!state.addressEditing) renderAddressList();
           }));
         } finally {
@@ -4920,6 +4919,7 @@
       }
       function watchRowCurveSideHtml(address) {
         if (TRON_ADDRESS_RE.test(address)) return '<span class="contact-curve-side"><i class="muted" style="font-weight:700">波场</i></span>';
+        if (SOL_ADDRESS_RE.test(address)) return '<span class="contact-curve-side"><i class="muted" style="font-weight:700">Solana</i></span>';
         const cached = watchCacheGet(address);
         const history = cached && cached.profile && cached.profile.history;
         if (!history || history.length < 2) return '<span class="contact-curve-side loading">读取中</span>';
@@ -4955,10 +4955,6 @@
         hydrateAddressAvatars();
         hydrateAddressSummaries();
         startWatchLiveRefresh();
-        const prevAvatars = new Map();
-        list.querySelectorAll('.contact-avatar img').forEach(function (img) {
-          prevAvatars.set(img.getAttribute('src'), img);
-        });
         const html = state.wallets.map(function (wallet) {
           const key = wallet.address.toLowerCase();
           const editing = state.addressEditing === key;
@@ -4995,14 +4991,7 @@
         }).join('');
         // 内容没变就不重绘：定时刷新时头像、文字完全不闪。
         if (html === lastAddressHtml) { renderWatchPreview(); return; }
-        // 内容有变时重绘，但头像复用原图片节点，避免重新加载时闪动、跳动。
         list.innerHTML = html;
-        if (prevAvatars.size) {
-          list.querySelectorAll('.contact-avatar img').forEach(function (img) {
-            const old = prevAvatars.get(img.getAttribute('src'));
-            if (old && old.complete) img.replaceWith(old);
-          });
-        }
         lastAddressHtml = html;
         renderWatchPreview();
       }
@@ -5034,6 +5023,62 @@
       }
 
       const TRON_ADDRESS_RE = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+      const SOL_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+      // SOL 余额：publicnode 可读；代币账户 publicnode 需付费 token，用 leorpc（不稳定，重试）和官方节点兜底。
+      const SOL_RPCS = ['https://solana-rpc.publicnode.com', 'https://solana.leorpc.com/?api_key=FREE', 'https://api.mainnet-beta.solana.com'];
+      const SOL_TOKEN_RPCS = ['https://solana.leorpc.com/?api_key=FREE', 'https://api.mainnet-beta.solana.com', 'https://solana-rpc.publicnode.com'];
+      const SOL_STABLES = [
+        { symbol: 'USDT', mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB' },
+        { symbol: 'USDC', mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' },
+      ];
+      async function solFetch(url, body) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller ? setTimeout(function () { controller.abort(); }, 6000) : null;
+        try {
+          // 不带 Content-Type，避免部分公共节点预检拒绝（CORS 不允许 content-type 头）。
+          const response = await fetch(url, { method: 'POST', body: JSON.stringify(body), signal: controller ? controller.signal : undefined });
+          return await response.json();
+        } finally { if (timer) clearTimeout(timer); }
+      }
+      async function solRpc(method, params) {
+        for (let i = 0; i < SOL_RPCS.length; i += 1) {
+          try {
+            const data = await solFetch(SOL_RPCS[i], { jsonrpc: '2.0', id: 1, method: method, params: params });
+            if (data && data.result != null) return data.result;
+          } catch (error) { /* 换下一个节点 */ }
+        }
+        return null;
+      }
+      async function solTokenRpc(params) {
+        for (let round = 0; round < 8; round += 1) {
+          for (let i = 0; i < SOL_TOKEN_RPCS.length; i += 1) {
+            try {
+              const data = await solFetch(SOL_TOKEN_RPCS[i], { jsonrpc: '2.0', id: 1, method: 'getTokenAccountsByOwner', params: params });
+              if (data && data.result != null) return data.result;
+            } catch (error) { /* 换节点重试 */ }
+          }
+          await tronSleep(250);
+        }
+        return null;
+      }
+      async function solQuickBalance(address) {
+        const [lamports, ...tokens] = await Promise.all([
+          solRpc('getBalance', [address]),
+          ...SOL_STABLES.map(function (item) {
+            return solTokenRpc([address, { mint: item.mint }, { encoding: 'jsonParsed' }]);
+          }),
+        ]);
+        const sol = lamports && lamports.value != null ? Number(lamports.value) / 1e9 : 0;
+        const stables = SOL_STABLES.map(function (item, index) {
+          const list = (tokens[index] && tokens[index].value) || [];
+          let amount = 0;
+          list.forEach(function (entry) {
+            try { amount += Number(entry.account.data.parsed.info.tokenAmount.uiAmount) || 0; } catch (error) { /* ignore */ }
+          });
+          return { symbol: item.symbol, contract: 'sol-' + item.symbol.toLowerCase(), amount: amount };
+        });
+        return { chainKey: 'solana', chainId: 'solana', label: 'Solana', nativeSymbol: 'SOL', native: sol, stables: stables };
+      }
       const TRON_USDT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
       // Base58 解码出 21 字节（0x41 前缀 + 20 字节地址），取后 20 字节给 balanceOf(address) 用。
       function tronAddressHex(address) {
@@ -5095,10 +5140,10 @@
       function addWallet(address, label, silent) {
         try {
           let normalized;
-          if (TRON_ADDRESS_RE.test(address)) {
+          if (TRON_ADDRESS_RE.test(address) || SOL_ADDRESS_RE.test(address)) {
             normalized = address;
           } else {
-            if (!ethers.isAddress(address)) throw new Error('请输入有效的 0x 地址，或波场 T 开头地址');
+            if (!ethers.isAddress(address)) throw new Error('请输入有效的 0x、波场 T 开头或 Solana 地址');
             normalized = ethers.getAddress(address);
           }
           if (state.wallets.some(function (wallet) { return wallet.address.toLowerCase() === normalized.toLowerCase(); })) {
@@ -7901,8 +7946,8 @@
         return '';
       }
       function openWatchDetail(address) {
-        if (TRON_ADDRESS_RE.test(String(address))) {
-          showToast('波场地址暂支持余额查看，详情页稍后开放');
+        if (TRON_ADDRESS_RE.test(String(address)) || SOL_ADDRESS_RE.test(String(address))) {
+          showToast((TRON_ADDRESS_RE.test(String(address)) ? '波场' : 'Solana') + '地址暂支持余额查看，详情页稍后开放');
           return;
         }
         const wallet = state.wallets.find(function (item) { return item.address.toLowerCase() === String(address).toLowerCase(); });
