@@ -2530,6 +2530,7 @@
       const $ = (selector) => document.querySelector(selector);
       const state = {
         watchAvatars: Object.create(null),
+        quickBal: Object.create(null),
         provider: null,
         signer: null,
         account: '',
@@ -4724,31 +4725,59 @@
         }
       }
       let watchHydrating = false;
-      async function hydrateAddressSummaries() {
-        if (watchHydrating || !window.MaidongWatch) return;
-        const targets = state.wallets.filter(function (wallet) {
-          const cached = watchCacheGet(wallet.address);
-          return !cached || Date.now() - cached.at > 10 * 60000;
+      function quickUsdOf(item) {
+        const price = watchNativeUsd(item.chainId);
+        let usd = 0;
+        (item.stables || []).forEach(function (stable) { usd += Number(stable.amount) || 0; });
+        if (price != null) usd += (Number(item.native) || 0) * price;
+        return usd;
+      }
+      async function quickRefreshWallet(wallet) {
+        const key = String(wallet.address).toLowerCase();
+        const context = await watchContextFor(wallet.address);
+        const list = await window.MaidongWatch.quickScan(context, wallet.address);
+        let best = null;
+        list.forEach(function (item) {
+          const usd = quickUsdOf(item);
+          if (!best || usd > best.usd) best = Object.assign({ usd: usd }, item);
         });
-        if (!targets.length) return;
+        if (best) state.quickBal[key] = Object.assign({ at: Date.now() }, best);
+        return { context: context, best: best };
+      }
+      async function hydrateAddressSummaries() {
+        if (watchHydrating || !window.MaidongWatch || !state.wallets.length) return;
         watchHydrating = true;
         try {
-          for (const wallet of targets) {
+          await Promise.all(state.wallets.slice().map(async function (wallet) {
             try {
-              const context = await watchContextFor(wallet.address);
+              const quick = await quickRefreshWallet(wallet);
+              if (!state.addressEditing) renderAddressList();
               const cached = watchCacheGet(wallet.address);
-              const chainKey = (cached && cached.chain) || 'polygon';
-              const chain = context.chains.find(function (item) { return item.key === chainKey; }) || context.chains[0];
-              const profile = await window.MaidongWatch.buildProfile(context, chain, wallet.address, false);
+              if (cached && Date.now() - cached.at < 10 * 60000) return;
+              const chainKey = quick.best ? quick.best.chainKey : ((cached && cached.chain) || 'polygon');
+              const chain = quick.context.chains.find(function (item) { return item.key === chainKey; }) || quick.context.chains[0];
+              const profile = await window.MaidongWatch.buildProfile(quick.context, chain, wallet.address, false);
               watchCacheSet(wallet.address, profile);
             } catch (error) { /* 单个地址失败不影响其他 */ }
             if (!state.addressEditing) renderAddressList();
-          }
+          }));
         } finally {
           watchHydrating = false;
         }
       }
-
+      let watchLiveTimer = null;
+      function startWatchLiveRefresh() {
+        if (watchLiveTimer || !window.MaidongWatch) return;
+        watchLiveTimer = setInterval(async function () {
+          if (document.visibilityState !== 'visible' || !state.wallets.length) return;
+          const panel = $('#wallet-tab-addresses');
+          if (!panel || !panel.offsetParent) return;
+          await Promise.all(state.wallets.map(function (wallet) {
+            return quickRefreshWallet(wallet).catch(function () { return null; });
+          }));
+          if (!state.addressEditing) renderAddressList();
+        }, 15000);
+      }
       function renderAddressList() {
         const list = $('#address-list');
         const empty = $('#empty-addresses');
@@ -4763,6 +4792,7 @@
         empty.classList.add('hidden');
         hydrateAddressAvatars();
         hydrateAddressSummaries();
+        startWatchLiveRefresh();
         list.innerHTML = state.wallets.map(function (wallet) {
           const key = wallet.address.toLowerCase();
           const editing = state.addressEditing === key;
@@ -4770,7 +4800,8 @@
           const name = String(wallet.label || '').trim() || '未命名地址';
           const initial = name.slice(0, 1).toUpperCase();
           const summary = watchSummaryFor(wallet.address);
-          const usd = watchUsdTotal(wallet.address);
+          const quick = state.quickBal[String(wallet.address).toLowerCase()];
+          const usd = quick ? quick.usd : watchUsdTotal(wallet.address);
           const balanceHtml = usd == null
             ? '<span class="contact-balance loading">余额读取中</span>'
             : '<span class="contact-balance"><b>' + formatUsd(usd).replace('$', '') + ' U</b>' + watchRowCurveHtml(wallet.address) + '</span>';

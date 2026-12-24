@@ -117,7 +117,7 @@
     return symbol;
   }
   function decimalsFor(chain, contract, symbol) {
-    if (chain.stables[contract]) return symbol === 'DAI' || symbol === 'USDB' ? 18 : 6;
+    if (chain.stables[contract]) return symbol === 'DAI' || symbol === 'USDB' || (chain.key === 'bsc' && symbol === 'USDT') ? 18 : 6;
     return 6;
   }
 
@@ -374,5 +374,39 @@
     }
   }
 
-  window.MaidongWatch = { scanChains: scanChains, buildProfile: buildProfile };
+  // 和 BR 钱包一样：直连公共 RPC 一次批量读主币 + 稳定币余额，毫秒级
+  function quickBalance(chain, address) {
+    if (!chain.rpc) return Promise.reject(new Error('no rpc'));
+    var addr = String(address).toLowerCase();
+    var contracts = Object.keys(chain.stables);
+    var calls = [{ jsonrpc: '2.0', id: 1, method: 'eth_getBalance', params: [addr, 'latest'] }];
+    contracts.forEach(function (contract, i) {
+      calls.push({ jsonrpc: '2.0', id: i + 2, method: 'eth_call', params: [{ to: contract, data: '0x70a08231' + addr.slice(2).padStart(64, '0') }, 'latest'] });
+      calls.push({ jsonrpc: '2.0', id: 100 + i, method: 'eth_call', params: [{ to: contract, data: '0x313ce567' }, 'latest'] });
+    });
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 9000) : null;
+    return fetch(chain.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(calls), signal: controller ? controller.signal : undefined, cache: 'no-store' })
+      .then(function (response) { if (!response.ok) throw new Error('RPC HTTP ' + response.status); return response.json(); })
+      .finally(function () { if (timer) clearTimeout(timer); })
+      .then(function (list) {
+        var byId = {};
+        (Array.isArray(list) ? list : [list]).forEach(function (item) { if (item && item.id) byId[item.id] = item.result; });
+        var stables = [];
+        contracts.forEach(function (contract, i) {
+          var symbol = chain.stables[contract];
+          var raw = byId[i + 2] || '0x0';
+          var dec = Number(byId[100 + i]);
+          if (!Number.isInteger(dec) || dec < 0 || dec > 36) dec = decimalsFor(chain, contract, symbol);
+          stables.push({ symbol: symbol, contract: contract, amount: Number(formatUnits(raw, dec)) || 0 });
+        });
+        return { chainKey: chain.key, chainId: chain.chainId, label: chain.label, native: Number(formatUnits(byId[1] || '0x0', 18)) || 0, stables: stables };
+      });
+  }
+  function quickScan(context, address) {
+    return Promise.all((context.chains || []).filter(function (chain) { return chain.rpc; }).map(function (chain) {
+      return quickBalance(chain, address).catch(function () { return null; });
+    })).then(function (list) { return list.filter(Boolean); });
+  }
+  window.MaidongWatch = { scanChains: scanChains, buildProfile: buildProfile, quickBalance: quickBalance, quickScan: quickScan };
 })();
