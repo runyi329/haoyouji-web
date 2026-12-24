@@ -12,6 +12,8 @@ const TIANGUI_PEAR_IMAGE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-pear/pear_main.webp";
 const MAJIAYOU_IMAGE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guangfeng-majiayou/v1/majiayou-hero.webp";
+const MIXIANGCHENG_IMAGE =
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guangxi-mixiangcheng/v1/card.webp";
 
 // 用户设定的累计销量起点，仅用于前台展示，不回填订单或改变真实销量统计。
 const MAJIAYOU_INITIAL_SOLD_PIECES = 32_000;
@@ -68,6 +70,11 @@ export default function SeasonalFruitSelection() {
     sku.active && availabilityQuery.data?.some((row: { productKey: string; skuId: string; isOffShelf: boolean }) => row.productKey === majiayou.key && row.skuId === sku.id && row.isOffShelf === false)
   );
   const showMajiayou = catalog.ready && categoryVisible && availabilityReady && (canPreviewInactive || (activeSlugs.has("fruits") && !majiayouOffShelf));
+  const mixiangcheng = catalog.getProduct("guangxi-mixiangcheng");
+  const mixiangchengOffShelf = categoryOffShelf || mixiangcheng?.status !== "on_sale" || !mixiangcheng.skus.some(sku =>
+    sku.active && availabilityQuery.data?.some((row: { productKey: string; skuId: string; isOffShelf: boolean }) => row.productKey === mixiangcheng.key && row.skuId === sku.id && row.isOffShelf === false)
+  );
+  const showMixiangcheng = catalog.ready && categoryVisible && availabilityReady && (canPreviewInactive || (activeSlugs.has("fruits") && !mixiangchengOffShelf));
   const { data: pearSpecs } = mtrpc.pear.getSpecs.useQuery({
     productKey: "tiangui-pear",
   });
@@ -76,6 +83,10 @@ export default function SeasonalFruitSelection() {
     refetchInterval: 60_000,
   });
   const usdtCnyRate = useMibanUsdtCnyRate();
+  const mixiangchengSkus = mixiangcheng?.skus.filter(sku => sku.active) ?? [];
+  const mixiangchengMinPrice = mixiangchengSkus.length ? Math.min(...mixiangchengSkus.map(sku => sku.priceCny)) : null;
+  const mixiangchengPriceU = mixiangchengMinPrice == null ? "--" : cnyToU(mixiangchengMinPrice, usdtCnyRate).toFixed(2);
+  const mixiangchengSecondary = mixiangchengMinPrice == null ? undefined : `≈ ¥${mixiangchengMinPrice.toFixed(2)} / 箱`;
   const majiayouSkus = majiayou?.skus.filter(sku => sku.active) ?? [];
   const majiayouMinPrice = majiayouSkus.length ? Math.min(...majiayouSkus.map(sku => sku.priceCny)) : null;
   const pearMinPrice =
@@ -140,6 +151,41 @@ export default function SeasonalFruitSelection() {
               favoriteProductUrl="/p/proj_hzxm2t/limited/guangfeng-majiayou"
               showActivityBadge
               overlay={canPreviewInactive && majiayouOffShelf ? <LimitedOffShelfGradient grayscaleSide="right" /> : undefined}
+            />
+          </Link>
+          )}
+
+          {showMixiangcheng && (
+          <Link
+            data-product-key="guangxi-mixiangcheng"
+            href="/p/proj_hzxm2t/limited/guangxi-mixiangcheng"
+            className="block active:scale-[0.99]"
+          >
+            <MibanStandardProductCard
+              title={mixiangcheng?.card.title ?? "广西蜜香橙"}
+              subtitle="广西产地直发 · 纯甜无酸 · 每箱10斤以上"
+              badge="产地鲜果"
+              image={MIXIANGCHENG_IMAGE}
+              imageAlt="广西蜜香橙"
+              imageFit="cover"
+              priority
+              theme={{
+                background: "#FFF6E8",
+                border: "#F7DFB5",
+                accent: "#F5A00F",
+                title: "#3A2415",
+                muted: "#8A6A45",
+                price: "#C9770A",
+              }}
+              pricePrimary={mixiangchengPriceU}
+              priceUnit="USDT"
+              priceSuffix={mixiangchengSkus.length > 1 ? "起" : undefined}
+              priceSecondary={mixiangchengSecondary}
+              ctaLabel={mixiangchengOffShelf ? undefined : "购买"}
+              activityProductKey="guangxi-mixiangcheng"
+              favoriteProductUrl="/p/proj_hzxm2t/limited/guangxi-mixiangcheng"
+              showActivityBadge
+              overlay={canPreviewInactive && mixiangchengOffShelf ? <LimitedOffShelfGradient grayscaleSide="right" /> : undefined}
             />
           </Link>
           )}
