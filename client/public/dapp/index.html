@@ -713,10 +713,17 @@
     .watch-coin strong { color: #172b3f; font-size: 12px; font-weight: 900; }
     .watch-coin small { color: #8b9bad; font-size: 10px; font-weight: 700; margin-left: 3px; }
     .watch-coin-more { padding: 5px 10px; color: #8494a7; font-size: 12px; font-weight: 800; background: #fff; border-style: dashed; }
-    .watch-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+    .watch-split { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 10px; align-items: stretch; }
     .watch-split > .address-list { min-width: 0; align-content: start; grid-auto-rows: max-content; margin-top: 12px; }
-    .watch-side { display: flex; flex-direction: column; height: 138px; padding: 10px; border: 1px solid #e3ebf4; border-radius: 14px; background: #fff; }
+    .watch-side { display: flex; flex-direction: column; min-height: 96px; padding: 10px; border-radius: 12px; background: #f5f8fd; }
     .watch-side[hidden] { display: none; }
+    .wallet-book-card .contact-item { background: #f8fbfe; box-shadow: none; }
+    .wallet-book-card .contact-item.editing { background: #fff; }
+    .watch-split .contact-avatar { width: 34px; height: 34px; flex: 0 0 34px; }
+    .watch-split .contact-menu-btn { width: 22px; height: 22px; }
+    .watch-split .contact-main { gap: 8px; padding: 10px; }
+    .watch-split .contact-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .watch-split .contact-address { font-size: 10px; }
     .watch-side-head { color: #8494a7; font-size: 10px; font-weight: 800; white-space: nowrap; }
     .watch-side svg { display: block; width: 100%; flex: 1 1 auto; min-height: 0; margin: 4px 0; }
     .watch-side-change { font-size: 11px; font-weight: 900; white-space: nowrap; }
@@ -1841,14 +1848,14 @@
             </form>
           </div>
           <div id="watch-preview" class="card watch-preview hidden"></div>
+          <div class="watch-split">
+            <div id="address-list" class="address-list"></div>
+            <div id="watch-side" class="watch-side"></div>
+          </div>
           <div id="empty-addresses" class="empty">
             <strong>地址本还是空的</strong>
             添加一个只读观察地址后，资产总览会同时查询已接入网络上的原生币与已绑定代币。
           </div>
-        </div>
-        <div class="watch-split">
-          <div id="address-list" class="address-list"></div>
-          <div id="watch-side" class="watch-side"></div>
         </div>
       </div>
 
