@@ -1,0 +1,17 @@
+name: zz-rescue
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH只读
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          Q: c2V0ICtlCmVjaG8gIj09IHBtMiI7IHN1ZG8gLXUgdWJ1bnR1IGVudiBIT01FPS9ob21lL3VidW50dSBwbTIgamxpc3QgMj4vZGV2L251bGwgfCBweXRob24zIC1jICJpbXBvcnQganNvbixzeXMsZGF0ZXRpbWUKZD1zeXMuc3RkaW4ucmVhZCgpCmZvciBwIGluIGpzb24ubG9hZHMoZFtkLmluZGV4KCdbJyk6XSk6IHByaW50KHBbJ25hbWUnXSxwWydwbTJfZW52J11bJ3N0YXR1cyddLCdyZXN0YXJ0cycscFsncG0yX2VudiddWydyZXN0YXJ0X3RpbWUnXSxwWydwbTJfZW52J10uZ2V0KCdleGVjX2ludGVycHJldGVyJykscFsncG0yX2VudiddLmdldCgnZXhlY19tb2RlJykpIgplY2hvICI9PSBkaXN0IGxpbmsiOyBscyAtbCAvaG9tZS91YnVudHUvaGFveW91amktd2ViL2Rpc3QgfCBzZWQgJ3MvLiotPiAvLycKbHMgLXQgL2hvbWUvdWJ1bnR1L2hhb3lvdWppLXdlYi9yZWxlYXNlcyB8IGhlYWQgLTMKZWNobyAiPT0gZXJyb3IgbG9nIHRhaWwiOyB0YWlsIC1uIDQwIC9ob21lL3VidW50dS8ucG0yL2xvZ3MvaGFveW91amktd2ViLWVycm9yLTAubG9nIHwgY3V0IC1jMS0yNjAKZWNobyAiPT0gb3V0IGxvZyB0YWlsIjsgdGFpbCAtbiAxNSAvaG9tZS91YnVudHUvLnBtMi9sb2dzL2hhb3lvdWppLXdlYi1vdXQtMC5sb2cgfCBjdXQgLWMxLTIwMAplY2hvICI9PSBkZiI7IGRmIC1oIC8gfCB0YWlsIC0xOyBmcmVlIC1tIHwgaGVhZCAtMgo=
+        run: |
+          mkdir -p ~/.ssh
+          echo "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H 124.223.54.69 >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh -i ~/.ssh/deploy_key -p 22 -o ConnectTimeout=30 -o StrictHostKeyChecking=no root@124.223.54.69 "echo $Q | base64 -d | bash"
