@@ -1,0 +1,39 @@
+name: 只读核对 liulifan 钱包（诊断，不部署）
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH只读查询
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H 124.223.54.69 >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh -i ~/.ssh/deploy_key -p 22 -o ConnectTimeout=30 -o StrictHostKeyChecking=no root@124.223.54.69 'bash -s' <<'ENDSSH'
+          pip3 install pymysql -q 2>/dev/null || true
+          python3 - <<'PYEOF'
+import re, pymysql
+raw = open('/root/haoyouji-web/.env').read()
+m = re.search(r'DATABASE_URL="?([^"\n]+)"?', raw)
+url = m.group(1)
+m2 = re.match(r'mysql://([^:]+):([^@]+)@([^:/]+):?([0-9]*)/([^?]+)', url)
+user, pwd, host, port, db = m2.groups()
+conn = pymysql.connect(host=host, port=int(port or 4000), user=user, password=pwd, database=db, ssl={'ssl': True}, charset='utf8mb4')
+cur = conn.cursor()
+def q(title, sql):
+    print('=' * 20, title)
+    cur.execute(sql)
+    cols = [d[0] for d in cur.description]
+    print(cols)
+    for r in cur.fetchall(): print(r)
+    print()
+q('账户', "SELECT id, username, name, balance, cny_balance, updatedAt FROM users WHERE username='liulifan'")
+q('CNY 手工流水合计/条数', "SELECT COUNT(*), COALESCE(SUM(amount),0) FROM af_manual_balances WHERE user_id=4952766 AND COALESCE(note,'') LIKE '[CNY]%'")
+q('CNY 冻结', "SELECT asset_code, COALESCE(SUM(amount-COALESCE(released_amount,0)),0) FROM ai_wallet_project_holds WHERE user_id=4952766 AND status='active' GROUP BY asset_code")
+q('资产余额', "SELECT asset_code, available_balance, frozen_balance, updated_at FROM ai_wallet_asset_balances WHERE user_id=4952766")
+q('全站负余额用户数(CNY)', "SELECT COUNT(*) FROM (SELECT u.id, u.cny_balance + COALESCE((SELECT SUM(amount) FROM af_manual_balances a WHERE a.user_id=u.id AND COALESCE(a.note,'') LIKE '[CNY]%'),0) AS t FROM users u) x WHERE t < 0")
+conn.close()
+PYEOF
+ENDSSH
