@@ -702,6 +702,17 @@
     .wallet-form .btn { white-space: nowrap; padding: 0 14px; }
     .wallet-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
     .wallet-form-actions .hint { flex: 1 1 220px; margin: 0; }
+    .watch-preview { margin-top: 12px; padding-top: 12px; padding-bottom: 12px; }
+    .watch-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .watch-preview-head b { color: #172b3f; font-size: 13px; font-weight: 900; white-space: nowrap; }
+    .watch-preview-head span { color: #8494a7; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .watch-preview-row { display: flex; flex-wrap: nowrap; gap: 6px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .watch-preview-row::-webkit-scrollbar { display: none; }
+    .watch-coin { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; padding: 5px 10px 5px 5px; border: 1px solid #e3ebf4; border-radius: 999px; background: #f8fbfe; white-space: nowrap; }
+    .watch-coin .asset-icon { width: 22px; height: 22px; flex: 0 0 22px; }
+    .watch-coin strong { color: #172b3f; font-size: 12px; font-weight: 900; }
+    .watch-coin small { color: #8b9bad; font-size: 10px; font-weight: 700; margin-left: 3px; }
+    .watch-coin-more { padding: 5px 10px; color: #8494a7; font-size: 12px; font-weight: 800; background: #fff; border-style: dashed; }
     .contact-curve { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; margin-left: 6px; }
     .contact-curve svg { width: 46px; height: 16px; display: block; }
     .contact-curve i { font-style: normal; font-size: 10px; font-weight: 800; }
@@ -1817,6 +1828,7 @@
               <span class="hint">地址本只用于公开余额查询，不需要私钥，不能签名或交易。</span>
             </form>
           </div>
+          <div id="watch-preview" class="card watch-preview hidden"></div>
           <div id="empty-addresses" class="empty">
             <strong>地址本还是空的</strong>
             添加一个只读观察地址后，资产总览会同时查询已接入网络上的原生币与已绑定代币。
@@ -4778,6 +4790,44 @@
           if (!state.addressEditing) renderAddressList();
         }, 15000);
       }
+      function watchPreviewItems() {
+        const coins = new Map();
+        const chains = new Set();
+        state.wallets.forEach(function (wallet) {
+          const quick = state.quickBal[String(wallet.address).toLowerCase()];
+          if (!quick) return;
+          const add = function (key, item) {
+            const target = coins.get(key) || Object.assign({ amount: 0, wallet: wallet.address }, item);
+            target.amount += Number(item.amount) || 0;
+            coins.set(key, target);
+          };
+          if (quick.native > 0) add(quick.chainId + ':native', { symbol: quick.label ? quick.nativeSymbol || '' : '', chainId: quick.chainId, label: quick.label, contract: '', amount: quick.native });
+          (quick.stables || []).forEach(function (stable) {
+            if (stable.amount >= 1) add(quick.chainId + ':' + stable.contract, { symbol: stable.symbol, chainId: quick.chainId, label: quick.label, contract: stable.contract, amount: stable.amount });
+          });
+        });
+        const list = Array.from(coins.values()).filter(function (coin) { return coin.symbol && coin.amount > 0; });
+        list.forEach(function (coin) { if (coin.amount > 0) chains.add(coin.chainId); });
+        list.sort(function (a, b) { return b.amount - a.amount; });
+        return { list: list, chains: chains.size };
+      }
+      function renderWatchPreview() {
+        const host = $('#watch-preview');
+        if (!host) return;
+        const data = watchPreviewItems();
+        if (!state.wallets.length || !data.list.length) { host.classList.add('hidden'); host.innerHTML = ''; return; }
+        const shown = data.list.slice(0, 8);
+        const chips = shown.map(function (coin) {
+          const icon = coin.contract ? assetIconHtml(coin.chainId, coin.contract, coin.symbol, tokenLogoUrl(coin.chainId, coin.contract)) : nativeIconHtml(coin.chainId);
+          const amount = coin.amount >= 1000 ? coin.amount.toLocaleString('en-US', { maximumFractionDigits: 0 }) : coin.amount.toLocaleString('en-US', { maximumFractionDigits: 2 });
+          return '<button type="button" class="watch-coin" data-action="watch-detail" data-wallet="' + escapeHtml(coin.wallet) + '">' + icon +
+            '<strong>' + escapeHtml(coin.symbol) + '</strong><small>' + escapeHtml(coin.label || '') + '</small></button>';
+        }).join('');
+        const more = data.list.length > shown.length ? '<span class="watch-coin watch-coin-more">+' + (data.list.length - shown.length) + '</span>' : '';
+        host.classList.remove('hidden');
+        host.innerHTML = '<div class="watch-preview-head"><b>观察资产预览</b><span>' + data.list.length + ' 个币种 · ' + data.chains + ' 条链</span></div>' +
+          '<div class="watch-preview-row">' + chips + more + '</div>';
+      }
       function renderAddressList() {
         const list = $('#address-list');
         const empty = $('#empty-addresses');
@@ -4824,6 +4874,7 @@
               : '') +
           '</div>';
         }).join('');
+        renderWatchPreview();
       }
 
       function renderBoundTokens() {

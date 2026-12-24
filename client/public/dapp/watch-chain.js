@@ -400,7 +400,7 @@
           if (!Number.isInteger(dec) || dec < 0 || dec > 36) dec = decimalsFor(chain, contract, symbol);
           stables.push({ symbol: symbol, contract: contract, amount: Number(formatUnits(raw, dec)) || 0 });
         });
-        return { chainKey: chain.key, chainId: chain.chainId, label: chain.label, native: Number(formatUnits(byId[1] || '0x0', 18)) || 0, stables: stables };
+        return { chainKey: chain.key, chainId: chain.chainId, label: chain.label, nativeSymbol: chain.native, native: Number(formatUnits(byId[1] || '0x0', 18)) || 0, stables: stables };
       });
   }
   function quickScan(context, address) {
