@@ -73,10 +73,12 @@
     });
   }
   function fetchWithRetry(url, attempt) {
-    return fetch(url, { cache: 'no-store' }).then(function (response) {
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 25000) : null;
+    return fetch(url, { cache: 'no-store', signal: controller ? controller.signal : undefined }).then(function (response) {
       if (!response.ok) throw new Error('Etherscan HTTP ' + response.status);
       return response.json();
-    }).catch(function (error) {
+    }).finally(function () { if (timer) clearTimeout(timer); }).catch(function (error) {
       if (attempt >= 4) throw error;
       return new Promise(function (resolve) { setTimeout(resolve, 1300 * (attempt + 1)); }).then(function () { return fetchWithRetry(url, attempt + 1); });
     });

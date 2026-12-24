@@ -723,6 +723,27 @@
     .address-item-main { min-width: 0; flex: 1 1 auto; }
     .address-item .wallet-address-line { margin-top: 6px; }
     .address-item .mini-btn { flex: 0 0 auto; }
+    /* 地址本：列表 + 添加按钮 + 行内菜单 */
+    .wallet-book-head-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+    .wallet-book-head-actions .mini-btn { margin: 0; min-height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+    .wallet-book-head-actions .mini-btn.icon-only { width: 32px; padding: 0; justify-content: center; }
+    .wallet-book-head-actions .mini-btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .wallet-book-head-actions .mini-btn.primary[aria-expanded="true"] { background: #fff; color: var(--blue); }
+    .wallet-form-wrap { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: #f8fbff; }
+    .wallet-form-wrap.hidden { display: none; }
+    .wallet-form-wrap .wallet-form { margin-top: 0; display: grid; gap: 8px; }
+    .wallet-form-wrap .wallet-form-actions { display: flex; gap: 8px; }
+    .wallet-form-wrap .wallet-form-actions .btn { margin: 0; flex: 1 1 auto; }
+    .wallet-form-wrap .hint { margin-top: 4px; }
+    .contact-item { flex-wrap: wrap; }
+    .contact-item .contact-main { flex: 1 1 0; width: 0; min-width: 0; }
+    .contact-menu-btn { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+    .contact-menu-btn:hover { background: #f1f5f9; }
+    .contact-balance { display: block; margin-top: 2px; font-size: 11px; font-weight: 800; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .contact-balance.loading { color: #a3b1c2; font-weight: 700; }
+    .contact-menu { flex: 1 1 100%; display: flex; gap: 6px; padding-top: 8px; margin-top: 2px; border-top: 1px dashed var(--line); }
+    .contact-menu .mini-btn { flex: 1 1 auto; min-height: 32px; margin: 0; font-size: 12px; }
+    .contact-menu .mini-btn.danger { color: var(--red); border-color: #f0cdc7; background: #fff8f7; }
     /* 地址本通讯录 + 观察钱包详情 */
     .contact-item { padding: 12px 14px; gap: 10px; }
     .contact-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit; }
@@ -1767,18 +1788,27 @@
               <h2 class="section-title">观察地址</h2>
               <span id="address-count" class="wallet-book-count">0 个</span>
             </div>
-            <button id="wallet-sync-btn" class="mini-btn" type="button">同步</button>
+            <div class="wallet-book-head-actions">
+              <button id="refresh-wallets-btn" class="mini-btn icon-only" type="button" aria-label="刷新全部余额" title="刷新全部余额">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              </button>
+              <button id="wallet-sync-btn" class="mini-btn" type="button">同步</button>
+              <button id="wallet-form-toggle" class="mini-btn primary" type="button" aria-expanded="false">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>添加
+              </button>
+            </div>
           </div>
           <div id="sync-status" class="sync-status warn">正在检查账号同步状态…</div>
-          <form id="wallet-form" class="wallet-form" novalidate>
-            <input id="wallet-label" class="input" type="text" maxlength="24" placeholder="备注，例如：观察地址" autocomplete="off" />
-            <input id="wallet-address-input" class="input" type="text" placeholder="0x 钱包地址" autocomplete="off" spellcheck="false" />
-            <button id="wallet-add-btn" class="btn btn-primary" type="submit">添加到地址本</button>
-          </form>
-          <div class="wallet-form-actions">
-            <button id="use-wallet-btn" class="mini-btn" type="button">添加当前地址到地址本</button>
-            <button id="refresh-wallets-btn" class="mini-btn" type="button">刷新全部余额</button>
-            <span class="hint">地址本只用于公开余额查询，不需要私钥，不能签名或交易。</span>
+          <div id="wallet-form-wrap" class="wallet-form-wrap hidden">
+            <form id="wallet-form" class="wallet-form" novalidate>
+              <input id="wallet-label" class="input" type="text" maxlength="24" placeholder="备注名，例如：吴总 Polygon 收款" autocomplete="off" />
+              <input id="wallet-address-input" class="input" type="text" placeholder="0x 钱包地址（EVM 链通用）" autocomplete="off" spellcheck="false" />
+              <div class="wallet-form-actions">
+                <button id="use-wallet-btn" class="mini-btn" type="button">用当前连接的钱包</button>
+                <button id="wallet-add-btn" class="btn btn-primary" type="submit">保存到地址本</button>
+              </div>
+              <span class="hint">地址本只用于公开余额查询，不需要私钥，不能签名或交易。</span>
+            </form>
           </div>
           <div id="empty-addresses" class="empty">
             <strong>地址本还是空的</strong>
@@ -4556,6 +4586,87 @@
         renderTransferSummary();
       }
 
+      const WATCH_CACHE_PREFIX = 'md_watch_v1_';
+      function watchCacheGet(address) {
+        try {
+          const raw = localStorage.getItem(WATCH_CACHE_PREFIX + String(address).toLowerCase());
+          if (!raw) return null;
+          const value = JSON.parse(raw);
+          if (!value || !value.profile || Date.now() - Number(value.at || 0) > 7 * 86400000) return null;
+          return value;
+        } catch (error) { return null; }
+      }
+      function watchCacheSet(address, profile, chains) {
+        try {
+          const key = String(address).toLowerCase();
+          const prev = watchCacheGet(address);
+          localStorage.setItem(WATCH_CACHE_PREFIX + key, JSON.stringify({ at: Date.now(), chain: profile.chain.key, profile: profile, chains: chains || (prev && prev.chains) || null }));
+        } catch (error) { /* 存储已满时忽略 */ }
+      }
+      function compactAmount(text) {
+        const n = Number(text);
+        if (!isFinite(n)) return text;
+        if (n >= 10000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        if (n >= 1) return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+        if (n > 0) return n.toPrecision(3);
+        return '0';
+      }
+      function amountValue(text) {
+        const n = Number(String(text == null ? '0' : text).replace(/,/g, ''));
+        return isFinite(n) ? n : 0;
+      }
+      function watchSummaryFor(address) {
+        const cached = watchCacheGet(address);
+        if (!cached) return null;
+        const p = cached.profile;
+        const parts = [compactAmount(p.basics.nativeBalance) + ' ' + p.chain.native];
+        const stables = Object.keys(p.chain.stables || {});
+        const tokens = (p.assets.tokens || []).filter(function (token) { return !token.spam && amountValue(token.amount) > 0; });
+        const stableTokens = tokens.filter(function (token) { return stables.indexOf(token.contract) >= 0; })
+          .sort(function (a, b) { return amountValue(b.amount) - amountValue(a.amount); });
+        stableTokens.forEach(function (token) { parts.push(compactAmount(token.amount) + ' ' + token.symbol); });
+        const others = tokens.filter(function (token) { return stables.indexOf(token.contract) < 0 && amountValue(token.amount) >= 1000 && String(token.symbol || '').length <= 8; })
+          .sort(function (a, b) { return amountValue(b.amount) - amountValue(a.amount); });
+        if (others.length) parts.push(compactAmount(others[0].amount) + ' ' + others[0].symbol);
+        return { chain: p.chain.label, text: parts.slice(0, 3).join(' · ') };
+      }
+
+      const watchContextCache = new Map();
+      async function watchContextFor(address) {
+        const key = String(address).toLowerCase();
+        if (watchContextCache.has(key)) return watchContextCache.get(key);
+        const response = await fetch('/api/dapp/watch-address/context?address=' + encodeURIComponent(address), { credentials: 'same-origin', cache: 'no-store' });
+        const data = await response.json().catch(function () { return {}; });
+        if (!response.ok) throw new Error(data.error || '初始化失败');
+        watchContextCache.set(key, data);
+        return data;
+      }
+      let watchHydrating = false;
+      async function hydrateAddressSummaries() {
+        if (watchHydrating || !window.MaidongWatch) return;
+        const targets = state.wallets.filter(function (wallet) {
+          const cached = watchCacheGet(wallet.address);
+          return !cached || Date.now() - cached.at > 10 * 60000;
+        });
+        if (!targets.length) return;
+        watchHydrating = true;
+        try {
+          for (const wallet of targets) {
+            try {
+              const context = await watchContextFor(wallet.address);
+              const cached = watchCacheGet(wallet.address);
+              const chainKey = (cached && cached.chain) || 'polygon';
+              const chain = context.chains.find(function (item) { return item.key === chainKey; }) || context.chains[0];
+              const profile = await window.MaidongWatch.buildProfile(context, chain, wallet.address, false);
+              watchCacheSet(wallet.address, profile);
+            } catch (error) { /* 单个地址失败不影响其他 */ }
+            if (!state.addressEditing) renderAddressList();
+          }
+        } finally {
+          watchHydrating = false;
+        }
+      }
+
       function renderAddressList() {
         const list = $('#address-list');
         const empty = $('#empty-addresses');
@@ -4568,10 +4679,17 @@
           return;
         }
         empty.classList.add('hidden');
+        hydrateAddressSummaries();
         list.innerHTML = state.wallets.map(function (wallet) {
-          const editing = state.addressEditing === wallet.address.toLowerCase();
+          const key = wallet.address.toLowerCase();
+          const editing = state.addressEditing === key;
+          const menuOpen = state.contactMenu === key;
           const name = String(wallet.label || '').trim() || '未命名地址';
           const initial = name.slice(0, 1).toUpperCase();
+          const summary = watchSummaryFor(wallet.address);
+          const balanceHtml = summary
+            ? '<span class="contact-balance">' + escapeHtml(summary.chain + ' · ' + summary.text) + '</span>'
+            : '<span class="contact-balance loading">余额读取中</span>';
           return '<div class="address-item contact-item' + (editing ? ' editing' : '') + '" data-wallet="' + escapeHtml(wallet.address) + '">' +
             '<button type="button" class="contact-main" data-action="watch-detail" data-wallet="' + escapeHtml(wallet.address) + '">' +
               '<span class="contact-avatar">' + escapeHtml(initial) + '</span>' +
@@ -4580,13 +4698,15 @@
                   ? '<input class="wallet-label-input" data-action="label" data-wallet="' + escapeHtml(wallet.address) + '" value="' + escapeHtml(wallet.label) + '" placeholder="备注名" maxlength="24" aria-label="地址本备注" />'
                   : '<strong class="contact-name' + (wallet.label ? '' : ' muted') + '">' + escapeHtml(name) + '</strong>') +
                 '<small class="contact-address mono">' + escapeHtml(shortAddress(wallet.address)) + '</small>' +
+                (editing ? '' : balanceHtml) +
               '</span>' +
             '</button>' +
-            '<div class="contact-actions">' +
-              (editing
-                ? '<button type="button" class="mini-btn" disabled>移除</button><button type="button" class="mini-btn" disabled>复制</button><button type="button" class="mini-btn primary" data-action="label-save" data-wallet="' + escapeHtml(wallet.address) + '">保存</button>'
-                : '<button type="button" class="mini-btn" data-action="label-edit" data-wallet="' + escapeHtml(wallet.address) + '">改名</button><button type="button" class="mini-btn danger" data-action="remove-wallet" data-wallet="' + escapeHtml(wallet.address) + '">移除</button>') +
-            '</div>' +
+            (editing
+              ? '<div class="contact-actions"><button type="button" class="mini-btn" data-action="label-cancel" data-wallet="' + escapeHtml(wallet.address) + '">取消</button><button type="button" class="mini-btn primary" data-action="label-save" data-wallet="' + escapeHtml(wallet.address) + '">保存</button></div>'
+              : '<button type="button" class="contact-menu-btn" data-action="contact-menu" data-wallet="' + escapeHtml(wallet.address) + '" aria-label="更多操作"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>') +
+            (menuOpen && !editing
+              ? '<div class="contact-menu"><button type="button" class="mini-btn" data-action="label-edit" data-wallet="' + escapeHtml(wallet.address) + '">改名</button><button type="button" class="mini-btn" data-action="copy-wallet" data-wallet="' + escapeHtml(wallet.address) + '">复制地址</button><button type="button" class="mini-btn danger" data-action="remove-wallet" data-wallet="' + escapeHtml(wallet.address) + '">移除</button></div>'
+              : '') +
           '</div>';
         }).join('');
       }
@@ -7289,6 +7409,7 @@
         if (addWallet(address, label, false)) {
           addressInput.value = '';
           $('#wallet-label').value = '';
+          setWalletFormOpen(false);
         }
       }
 
@@ -7328,7 +7449,7 @@
           return '<button type="button" class="watch-chain' + (chain.active ? ' has-data' : '') + (chain.key === detail.chain ? ' active' : '') + '" data-watch-chain="' + escapeHtml(chain.key) + '"><span class="dot"></span>' + escapeHtml(chain.label) + (chain.active ? ' ' + escapeHtml(String(chain.txCount)) + ' 笔' : '') + '</button>';
         }).join('');
         const refreshBtn = $('#watch-refresh');
-        if (refreshBtn) { refreshBtn.disabled = Boolean(detail.loading); refreshBtn.textContent = detail.loading ? '查询中' : '刷新'; }
+        if (refreshBtn) { refreshBtn.disabled = Boolean(detail.loading); refreshBtn.textContent = detail.loading ? (detail.data ? '更新中' : '查询中') : '刷新'; }
         Array.prototype.forEach.call(document.querySelectorAll('.watch-tab'), function (tab) {
           tab.classList.toggle('active', tab.getAttribute('data-watch-tab') === detail.tab);
         });
@@ -7421,7 +7542,14 @@
       }
       function openWatchDetail(address) {
         const wallet = state.wallets.find(function (item) { return item.address.toLowerCase() === String(address).toLowerCase(); });
-        state.watchDetail = { address: wallet ? wallet.address : String(address), chain: '', tab: 'basics', data: null, loading: true, error: '', reqId: 0 };
+        const target = wallet ? wallet.address : String(address);
+        const cached = watchCacheGet(target);
+        const chains = cached && cached.chains ? cached.chains : null;
+        state.watchDetail = {
+          address: target, chain: cached ? cached.chain : '', tab: 'basics',
+          data: cached ? { ok: true, address: target, chains: chains || [], activeChain: cached.chain, detectedChains: [], profile: cached.profile, error: null } : null,
+          cachedAt: cached ? cached.at : 0, loading: true, error: '', reqId: 0, progress: ''
+        };
         const root = $('#watch-detail');
         root.classList.remove('hidden');
         root.setAttribute('aria-hidden', 'false');
@@ -7435,6 +7563,7 @@
         document.body.classList.remove('watch-open');
         if (state.watchDetail) state.watchDetail.reqId += 1;
       }
+      // 打开即显示上次数据（与 52 号账本订单一致），同时后台刷新；记住的链直接出结果，其余链后台扫描。
       async function loadWatchDetail(force) {
         const detail = state.watchDetail;
         if (!detail) return;
@@ -7442,48 +7571,53 @@
         detail.reqId = reqId;
         detail.loading = true;
         detail.error = '';
-        detail.progress = '';
+        if (!detail.data) detail.progress = '正在读取链上数据…';
         renderWatchDetail();
         const alive = function () { return state.watchDetail === detail && detail.reqId === reqId; };
         try {
           if (!window.MaidongWatch) throw new Error('链上数据组件未加载，请刷新页面');
           let context = detail.ctx;
-          if (!context || force) {
-            const ctxResp = await fetch('/api/dapp/watch-address/context?address=' + encodeURIComponent(detail.address), { credentials: 'same-origin', cache: 'no-store' });
-            const ctx = await ctxResp.json().catch(function () { return {}; });
-            if (!ctxResp.ok) throw new Error(ctx.error || '初始化失败');
-            context = detail.ctx = ctx;
+          if (!context) {
+            context = detail.ctx = await watchContextFor(detail.address);
           }
-          detail.progress = '正在自动识别所在链';
+          const chain = context.chains.find(function (item) { return item.key === detail.chain; })
+            || context.chains.find(function (item) { return item.key === 'polygon'; })
+            || context.chains[0];
+          detail.chain = chain.key;
+          if (!detail.data) detail.progress = '正在读取 ' + chain.label + ' 数据…';
           renderWatchDetail();
-          const chains = await window.MaidongWatch.scanChains(context, detail.address, function (done, total) {
-            if (!alive()) return;
-            detail.progress = '正在扫描链上记录 ' + done + '/' + total;
-            const loading = $('#watch-body .watch-loading');
-            if (loading) loading.innerHTML = '<div class="spin"></div>' + escapeHtml(detail.progress) + '…';
-          }, force);
-          if (!alive()) return;
-          const activeChains = chains.filter(function (item) { return item.active; }).sort(function (a, b) { return b.txCount - a.txCount; });
-          if (!detail.chain || !chains.some(function (item) { return item.key === detail.chain; })) {
-            detail.chain = activeChains[0] ? activeChains[0].key : 'polygon';
-          }
-          detail.data = { ok: true, address: detail.address, chains: chains, activeChain: detail.chain, detectedChains: activeChains.map(function (item) { return item.key; }), profile: null, error: null };
-          const chain = context.chains.find(function (item) { return item.key === detail.chain; });
-          renderWatchDetail();
+          let firstProfile = null;
           try {
-            const profile = await window.MaidongWatch.buildProfile(context, chain, detail.address, force);
-            if (!alive()) return;
-            detail.data.profile = profile;
+            firstProfile = await window.MaidongWatch.buildProfile(context, chain, detail.address, force);
           } catch (error) {
             if (!alive()) return;
-            detail.data.error = '该链数据读取失败，请点击刷新重试';
+            if (!detail.data) detail.error = '链上数据读取失败，请点击刷新重试';
           }
+          if (!alive()) return;
+          if (firstProfile) {
+            watchCacheSet(detail.address, firstProfile, detail.data ? detail.data.chains : null);
+            detail.data = { ok: true, address: detail.address, chains: (detail.data && detail.data.chains && detail.data.chains.length) ? detail.data.chains : [chain], activeChain: chain.key, detectedChains: [chain.key], profile: firstProfile, error: null };
+            detail.cachedAt = Date.now();
+          }
+          detail.loading = false;
+          renderWatchDetail();
+          // 后台识别其他链，完成后更新链标签
+          window.MaidongWatch.scanChains(context, detail.address, null, force).then(function (chains) {
+            if (!alive()) return;
+            const activeChains = chains.filter(function (item) { return item.active; }).sort(function (a, b) { return b.txCount - a.txCount; });
+            if (detail.data) {
+              detail.data.chains = chains;
+              detail.data.detectedChains = activeChains.map(function (item) { return item.key; });
+              watchCacheSet(detail.address, detail.data.profile, chains);
+            }
+            renderWatchDetail();
+          }).catch(function () { /* 其他链识别失败不影响当前链展示 */ });
         } catch (error) {
           if (!alive()) return;
-          detail.error = friendlyError(error);
+          if (!detail.data) detail.error = friendlyError(error);
+          detail.loading = false;
+          renderWatchDetail();
         }
-        detail.loading = false;
-        renderWatchDetail();
       }
       function handleWatchAction(event) {
         const trigger = event.target.closest('[data-watch-action]');
@@ -7498,6 +7632,7 @@
           if (key && key !== state.watchDetail.chain) {
             state.watchDetail.chain = key;
             state.watchDetail.data = null;
+            state.watchDetail.cachedAt = 0;
             loadWatchDetail(false);
           }
         }
@@ -7520,8 +7655,10 @@
         if (action === 'copy-wallet') copyText(wallet);
         if (action === 'remove-wallet') removeWallet(wallet);
         if (action === 'refresh-wallet') refreshWallet(wallet);
-        if (action === 'watch-detail') openWatchDetail(wallet);
-        if (action === 'label-edit') { state.addressEditing = String(wallet).toLowerCase(); renderAddressList(); setTimeout(function () { const input = $('#address-list .contact-item.editing input'); if (input) { input.focus(); input.select(); } }, 30); }
+        if (action === 'contact-menu') { state.contactMenu = state.contactMenu === String(wallet).toLowerCase() ? null : String(wallet).toLowerCase(); renderAddressList(); }
+        if (action === 'watch-detail') { state.contactMenu = null; openWatchDetail(wallet); }
+        if (action === 'label-cancel') { state.addressEditing = null; renderAddressList(); }
+        if (action === 'label-edit') { state.contactMenu = null; state.addressEditing = String(wallet).toLowerCase(); renderAddressList(); setTimeout(function () { const input = $('#address-list .contact-item.editing input'); if (input) { input.focus(); input.select(); } }, 30); }
         if (action === 'label-save') saveContactLabel(wallet);
       }
 
@@ -7531,6 +7668,16 @@
         updateWalletLabel(address, input.value.trim());
         state.addressEditing = null;
         renderAddressList();
+        const cached = watchCacheGet(address);
+        if (cached && cached.profile) watchCacheSet(address, cached.profile, cached.chains);
+      }
+      function setWalletFormOpen(open) {
+        const wrap = $('#wallet-form-wrap');
+        const toggle = $('#wallet-form-toggle');
+        if (!wrap || !toggle) return;
+        wrap.classList.toggle('hidden', !open);
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) { const label = $('#wallet-label'); if (label) setTimeout(function () { label.focus(); }, 30); }
       }
 
       function handleWalletListChange(event) {
@@ -9111,6 +9258,12 @@
         });
         $('#refresh-wallets-btn').addEventListener('click', async function () {
           await refreshWalletBalances();
+          state.wallets.forEach(function (wallet) {
+            const cached = watchCacheGet(wallet.address);
+            if (cached) watchCacheSet(wallet.address, cached.profile, cached.chains);
+            try { if (cached) localStorage.setItem(WATCH_CACHE_PREFIX + wallet.address.toLowerCase(), JSON.stringify(Object.assign({}, cached, { at: 0 }))); } catch (error) { /* ignore */ }
+          });
+          renderAddressList();
           showToast('余额已刷新');
         });
         $('#asset-refresh-btn').addEventListener('click', async function () {
@@ -9161,6 +9314,9 @@
           if (!event.target.closest('#admin-menu-wrap')) closeAdminMenu();
         });
         $('#deploy-result').addEventListener('click', handleCopyClick);
+        $('#wallet-form-toggle').addEventListener('click', function () {
+          setWalletFormOpen($('#wallet-form-wrap').classList.contains('hidden'));
+        });
         $('#use-wallet-btn').addEventListener('click', async () => {
           if (!state.account) {
             await connectWalletConnect();
