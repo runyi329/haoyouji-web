@@ -713,9 +713,18 @@
     .watch-coin strong { color: #172b3f; font-size: 12px; font-weight: 900; }
     .watch-coin small { color: #8b9bad; font-size: 10px; font-weight: 700; margin-left: 3px; }
     .watch-coin-more { padding: 5px 10px; color: #8494a7; font-size: 12px; font-weight: 800; background: #fff; border-style: dashed; }
-    .contact-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-    .contact-meta-row .contact-assets { margin-left: auto; }
-    .contact-assets { flex: 0 0 auto; color: #8b9bad; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .watch-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+    .watch-split > .address-list { min-width: 0; align-content: start; grid-auto-rows: max-content; margin-top: 12px; }
+    .watch-side { display: flex; flex-direction: column; height: 138px; padding: 10px; border: 1px solid #e3ebf4; border-radius: 14px; background: #fff; }
+    .watch-side[hidden] { display: none; }
+    .watch-side-head { color: #8494a7; font-size: 10px; font-weight: 800; white-space: nowrap; }
+    .watch-side svg { display: block; width: 100%; flex: 1 1 auto; min-height: 0; margin: 4px 0; }
+    .watch-side-change { font-size: 11px; font-weight: 900; white-space: nowrap; }
+    .watch-side-change.up { color: var(--red); }
+    .watch-side-change.down { color: #16a34a; }
+    .watch-side-change.muted { color: #8b9bad; font-weight: 700; }
+    .contact-meta-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .contact-assets { flex: 0 0 auto; overflow: visible; color: #8b9bad; font-size: 10px; font-weight: 700; white-space: nowrap; }
     .contact-curve { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; margin-left: 6px; }
     .contact-curve svg { width: 46px; height: 16px; display: block; }
     .contact-curve i { font-style: normal; font-size: 10px; font-weight: 800; }
@@ -772,7 +781,7 @@
     .contact-text { min-width: 0; flex: 1 1 auto; display: grid; gap: 3px; }
     .contact-name { font-size: 16px; font-weight: 900; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .contact-name.muted { color: #a3b1c2; font-weight: 700; }
-    .contact-address { color: var(--muted); font-size: 11px; }
+    .contact-address { color: var(--muted); font-size: 11px; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .contact-actions { flex: 0 0 auto; display: flex; gap: 6px; }
     .contact-actions .mini-btn { min-height: 30px; padding: 0 10px; font-size: 11px; margin: 0; }
     .contact-actions .mini-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -1837,7 +1846,10 @@
             添加一个只读观察地址后，资产总览会同时查询已接入网络上的原生币与已绑定代币。
           </div>
         </div>
-        <div id="address-list" class="address-list"></div>
+        <div class="watch-split">
+          <div id="address-list" class="address-list"></div>
+          <div id="watch-side" class="watch-side"></div>
+        </div>
       </div>
 
       <div id="wallet-tab-tokens" class="wallet-tab-panel" role="tabpanel">
@@ -4846,6 +4858,34 @@
         host.innerHTML = '<div class="watch-preview-head"><b>观察资产预览</b><span>' + data.list.length + ' 个币种 · ' + data.chains + ' 条链</span></div>' +
           '<div class="watch-preview-row">' + chips + more + '</div>';
       }
+      function renderWatchSide() {
+        const host = $('#watch-side');
+        if (!host) return;
+        if (!state.wallets.length) { host.innerHTML = ''; host.classList.add('hidden'); return; }
+        host.classList.remove('hidden');
+        const series = watchCurveSeries(state.wallets);
+        const points = series.points;
+        if (points.length < 2) { host.innerHTML = '<div class="watch-side-head">资金曲线</div><div class="watch-side-change muted" style="margin-top:auto">读取中</div>'; return; }
+        const values = points.map(function (p) { return p.usd; });
+        const last = values[values.length - 1];
+        const first = values[0];
+        const change = last - first;
+        const pct = first > 0 ? change / first * 100 : null;
+        let min = Math.min.apply(null, values); let max = Math.max.apply(null, values);
+        if (max - min < Math.max(max * 0.001, 1)) { min = min - 1; max = max + 1; }
+        const W = 60; const H = 400; const pad = 3;
+        const pts = points.map(function (p, i) {
+          const yy = pad + i * (H - pad * 2) / (points.length - 1);
+          const xx = pad + (max - p.usd) / (max - min) * (W - pad * 2);
+          return xx.toFixed(1) + ',' + yy.toFixed(1);
+        }).join(' ');
+        const up = change >= 0;
+        const color = up ? 'var(--red)' : '#16a34a';
+        const title = escapeHtml(points[0].date + '（上）→ ' + points[points.length - 1].date + '（下）· 全部观察地址合计，按转账流水推算' + (series.gap ? '，早期流水不完整已略去' : ''));
+        host.innerHTML = '<div class="watch-side-head" title="' + title + '">资金曲线</div>' +
+          '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-label="全部观察地址近30天合计资金曲线"><polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' +
+          '<div class="watch-side-change ' + (up ? 'up' : 'down') + '">' + (up ? '+' : '−') + (pct == null ? '' : Math.abs(pct).toFixed(1) + '%') + '</div>';
+      }
       function renderAddressList() {
         const list = $('#address-list');
         const empty = $('#empty-addresses');
@@ -4871,10 +4911,10 @@
           const quick = state.quickBal[String(wallet.address).toLowerCase()];
           const usd = quick ? quick.usd : watchUsdTotal(wallet.address);
           const counts = watchWalletCounts(wallet.address);
-          const countsHtml = counts ? '<span class="contact-assets">' + counts.coins + ' 个币种 · ' + counts.chains + ' 条链</span>' : '';
+          const countsHtml = counts ? '<span class="contact-assets">' + counts.coins + ' 币 · ' + counts.chains + ' 链</span>' : '';
           const balanceHtml = usd == null
             ? '<span class="contact-balance loading">余额读取中</span>'
-            : '<span class="contact-balance"><b>' + formatUsd(usd).replace('$', '') + ' U</b>' + watchRowCurveHtml(wallet.address) + '</span>';
+            : '<span class="contact-balance"><b>' + formatUsd(usd).replace('$', '') + ' U</b></span>';
           return '<div class="address-item contact-item' + (editing ? ' editing' : '') + '" data-wallet="' + escapeHtml(wallet.address) + '">' +
             '<button type="button" class="contact-main" data-action="watch-detail" data-wallet="' + escapeHtml(wallet.address) + '">' +
               watchAvatarHtml(wallet.address) +
@@ -4895,6 +4935,7 @@
           '</div>';
         }).join('');
         renderWatchPreview();
+        renderWatchSide();
       }
 
       function renderBoundTokens() {
