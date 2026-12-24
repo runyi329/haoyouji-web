@@ -9,9 +9,8 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import type { ReactNode } from "react";
 import {
-  Bot, CalendarDays, ChevronRight, ClipboardList, Heart, Settings, ShieldCheck, Sparkles, Users,
+  Bot, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Heart, Settings, ShieldCheck, Sparkles, Users,
 } from "lucide-react";
-import BeautyBottomTab from "./BeautyBottomTab";
 import { BEAUTY_UI, beautyCny } from "./beauty-shop-ui";
 
 const ORDER_SHORTCUTS = [
@@ -83,10 +82,26 @@ export default function BeautyProfile() {
   const avatar = String(user?.avatar || "");
 
   return (
-    <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+    <div className="min-h-screen pb-10" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
       <div className="mx-auto max-w-lg">
+        {/* 顶部返回：首页即商城，我的从首页右上角头像进入 */}
+        <div className="sticky top-0 z-30 border-b" style={{ background: "rgba(247,245,242,0.94)", borderColor: BEAUTY_UI.line, backdropFilter: "blur(14px)" }}>
+          <div className="mx-auto flex h-12 max-w-lg items-center gap-1 px-2">
+            <button
+              type="button"
+              onClick={() => setLocation("/beauty")}
+              aria-label="返回首页"
+              className="flex h-9 items-center gap-0.5 pl-1 pr-2 text-[13px] active:opacity-60"
+              style={{ color: BEAUTY_UI.sub }}
+            >
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />首页
+            </button>
+            <span className="text-[14px] font-semibold" style={{ color: BEAUTY_UI.ink }}>我的</span>
+          </div>
+        </div>
+
         {/* 账户区 */}
-        <section className="px-4 pb-4 pt-[calc(env(safe-area-inset-top,44px)+14px)]">
+        <section className="px-4 pb-4 pt-3">
           <div className="flex items-center gap-3">
             <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-2" style={{ background: "#E9E3DB", borderColor: BEAUTY_UI.rose }}>
               {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : (
@@ -207,7 +222,6 @@ export default function BeautyProfile() {
 
         <p className="mt-5 text-center text-[10px]" style={{ color: BEAUTY_UI.faint }}>奢贝美容院</p>
       </div>
-      <BeautyBottomTab />
     </div>
   );
 }

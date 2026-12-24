@@ -143,7 +143,7 @@ export default function BeautyOrders() {
             <Package className="h-12 w-12" strokeWidth={1} style={{ color: "#D6CFC6" }} />
             <p className="mt-3 text-[13px]" style={{ color: BEAUTY_UI.faint }}>暂无订单</p>
             <div className="mt-5 w-40">
-              <BeautyPrimaryButton variant="ghost" onClick={() => navigate("/beauty/shop")}>去挑选商品</BeautyPrimaryButton>
+              <BeautyPrimaryButton variant="ghost" onClick={() => navigate("/beauty")}>去挑选商品</BeautyPrimaryButton>
             </div>
           </div>
         ) : (

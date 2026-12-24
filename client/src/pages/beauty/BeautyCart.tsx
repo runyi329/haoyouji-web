@@ -125,7 +125,7 @@ export default function BeautyCart() {
 
   return (
     <div className="min-h-screen pb-32" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
-      <BeautyShopTopBar title="确认订单" subtitle="CHECKOUT" onBack={() => navigate("/beauty/shop")} />
+      <BeautyShopTopBar title="确认订单" subtitle="CHECKOUT" onBack={() => navigate("/beauty")} />
 
       <div className="mx-auto max-w-lg">
         {cartQuery.isLoading ? (
@@ -135,7 +135,7 @@ export default function BeautyCart() {
             <ShoppingBag className="h-12 w-12" strokeWidth={1} style={{ color: "#D6CFC6" }} />
             <p className="mt-3 text-[13px]" style={{ color: BEAUTY_UI.faint }}>购物车是空的</p>
             <div className="mt-5 w-40">
-              <BeautyPrimaryButton onClick={() => navigate("/beauty/shop")}>去挑选商品</BeautyPrimaryButton>
+              <BeautyPrimaryButton onClick={() => navigate("/beauty")}>去挑选商品</BeautyPrimaryButton>
             </div>
           </div>
         ) : (

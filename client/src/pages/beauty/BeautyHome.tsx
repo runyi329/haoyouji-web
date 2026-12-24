@@ -1,41 +1,36 @@
 /**
  * 奢贝美容院 - 首页
  * 路径: /beauty
- * 视觉与商城、医美长页、钱包、我的页面同一体系：暖白底、近黑文字、细线分隔，
+ * 首页即商城：医美项目 + 全部养护商品；右上角为「可用余额 + 头像」（米伴做法），不再有底部导航。
+ * 视觉与医美长页、钱包、我的页面同一体系：暖白底、近黑文字、细线分隔，
  * 酒红只用于价格与关键操作，金色用于小标签；移动端优先，容器直角，不使用 emoji。
  */
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import SplashScreen from "@/components/SplashScreen";
 import { VersionIcon } from "@/components/VersionIcon";
 import { useMerchantOG } from "@/hooks/useMerchantOG";
 import {
   BrainCircuit,
-  Car,
   Check,
   ChevronRight,
   ChevronsUpDown,
   Clock,
-  ExternalLink,
   HeartPulse,
   Images,
-  Loader2,
-  LogOut,
   MapPin,
-  MessageCircle,
+  Plus,
   Share2,
-  Train,
-  User,
-  WashingMachine,
+  ShoppingBag,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FALLBACK_PRODUCTS } from "./beauty-fallback-data";
 import { THERMAGE_IMAGES } from "./thermage-assets";
 import { ULTRA_IMAGES } from "./ultra-assets";
 import { BEAUTY_UI, beautyCny, beautyProductCardImage } from "./beauty-shop-ui";
-import BeautyBottomTab from "./BeautyBottomTab";
+import BeautyWalletAvatarGroup from "./BeautyWalletAvatarGroup";
 import { MibanFavoriteButton } from "../miban/MibanFavoriteButton";
 
 const STORE_INFO = {
@@ -50,16 +45,28 @@ const STORE_INFO = {
 
 function openMapNavigation() {
   const addr = encodeURIComponent(STORE_INFO.address);
-  window.open(`https://uri.amap.com/search?keyword=${addr}&src=shebei`, "_blank");
+  const url = `https://uri.amap.com/search?keyword=${addr}&src=shebei`;
+  // 微信内置浏览器会拦截 window.open，直接跳转更稳
+  if (/micromessenger/i.test(navigator.userAgent)) {
+    window.location.href = url;
+    return;
+  }
+  const w = window.open(url, "_blank");
+  if (!w) window.location.href = url;
 }
 
-type HomeProduct = {
+type ShopProduct = {
   id: number;
   productKey?: string;
   name: string;
   subtitle?: string;
+  category?: string;
+  badge?: string;
   imageUrl: string;
   price: number | string;
+  stock?: number;
+  skus?: Array<{ skuId: string; isActive: boolean; stockQty: number }>;
+  fallback?: boolean;
 };
 
 /** 栏目标题：中文主标题 + 金色英文小字 */
@@ -91,11 +98,9 @@ function ProjectCard({ href, src, alt }: { href: string; src: string; alt: strin
 }
 
 export default function BeautyHome() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [, setLocation] = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [switchMenuOpen, setSwitchMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
   const switchMenuRef = useRef<HTMLDivElement>(null);
 
   // 版本切换：获取版本列表
@@ -150,48 +155,56 @@ export default function BeautyHome() {
 
   // 动态注入商家 OG Meta 标签，微信分享显示商家设置的标题/图片
   useMerchantOG('liulifan', { url: `${window.location.origin}/beauty` });
-  // 查询奢贝积分和权限
-  const pointsQuery = trpc.beauty.points.getMyBalance.useQuery(undefined, {
-    refetchOnMount: 'always',
-  });
-  const canProfileQuery = trpc.beauty.points.canAccessProfile.useQuery(undefined, {
-    refetchOnMount: 'always',
-  });
-  const myPoints = pointsQuery.data?.balance ?? 0;
-  const canAccessProfile = canProfileQuery.data?.canAccess ?? false;
 
-  // 点击外部关闭菜单
-  useEffect(() => {
-    if (!menuOpen) return;
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [menuOpen]);
-
-  async function handleLogout() {
-    setMenuOpen(false);
-    await logout();
-    setLocation('/login');
-  }
-
+  const utils = trpc.useUtils();
   const promotionsQuery = trpc.beauty.promotion.list.useQuery();
   const productsQuery = trpc.beauty.shop.products.useQuery({});
-  const healthQuery = trpc.beauty.health.news.useQuery({ num: 3, page: 1 });
+  const cartQuery = trpc.beauty.shop.getCart.useQuery();
 
   const promotions = promotionsQuery.data ?? [];
   // 商品数据：优先用数据库数据，查询失败或为空时用兜底数据
-  const dbProducts = (productsQuery.data ?? []) as HomeProduct[];
-  const products: HomeProduct[] = dbProducts.length > 0 ? dbProducts : (FALLBACK_PRODUCTS as HomeProduct[]);
-  const homeProducts = products.slice(0, 4);
-  const healthNews = healthQuery.data ?? [];
-  const newsLoading = healthQuery.isLoading;
+  const dbProducts = (productsQuery.data ?? []) as ShopProduct[];
+  const isFallback = dbProducts.length === 0;
+  const products: ShopProduct[] = isFallback
+    ? (FALLBACK_PRODUCTS as ShopProduct[]).map((item) => ({ ...item, fallback: true }))
+    : dbProducts;
+  const cartItems = cartQuery.data ?? [];
+  const cartCount = cartItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
 
-  const productHref = (p: HomeProduct) =>
-    dbProducts.length > 0 && p.productKey ? `/beauty/product/${p.id}` : `/beauty/product/fallback-${p.id}`;
+  const categories = useMemo(() => {
+    if (isFallback) return [];
+    return [...new Set(dbProducts.map((item) => item.category).filter(Boolean))] as string[];
+  }, [dbProducts, isFallback]);
+  const [activeCategory, setActiveCategory] = useState<string>("全部");
+  const filtered = activeCategory === "全部" ? products : products.filter((item) => item.category === activeCategory);
+
+  const addToCart = trpc.beauty.shop.addToCart.useMutation({
+    onSuccess: (result: any) => {
+      utils.beauty.shop.getCart.invalidate();
+      toast.success(result?.capped ? "已达单次购买上限" : "已加入购物车");
+    },
+    onError: (err) => toast.error(err.message || "加入购物车失败"),
+  });
+
+  const quickAdd = (product: ShopProduct) => {
+    if (product.fallback || !product.productKey) {
+      setLocation(`/beauty/product/fallback-${product.id}`);
+      return;
+    }
+    const skus = (product.skus || []).filter((sku) => sku.isActive && sku.stockQty > 0);
+    if (!skus.length) {
+      toast.message("该商品暂时缺货");
+      return;
+    }
+    if (skus.length > 1) {
+      setLocation(`/beauty/product/${product.id}`);
+      return;
+    }
+    addToCart.mutate({ productKey: product.productKey, skuId: skus[0].skuId, quantity: 1 });
+  };
+
+  const productHref = (product: ShopProduct) =>
+    product.fallback || !product.productKey ? `/beauty/product/fallback-${product.id}` : `/beauty/product/${product.id}`;
 
   const handleShare = () => {
     const shareUrl = `${window.location.origin}/beauty?ref=liulifan`;
@@ -211,21 +224,12 @@ export default function BeautyHome() {
   const QUICK_SERVICES = [
     { label: "健康资讯", icon: HeartPulse, href: "/beauty/health" },
     { label: "AI 减肥", icon: BrainCircuit, href: "/beauty/ai-diet" },
-    { label: "洗衣服务", icon: WashingMachine, href: "/beauty/laundry" },
     { label: "品牌素材", icon: Images, href: "/beauty/showcase" },
     { label: "分享门店", icon: Share2, onClick: handleShare },
   ];
 
-  const avatar = user?.avatar ? (
-    <img src={user.avatar} alt={user.username ?? ""} className="h-full w-full object-cover" />
-  ) : (
-    <span className="text-[15px] font-semibold" style={{ color: BEAUTY_UI.accent }}>
-      {user?.username ? user.username.charAt(0).toUpperCase() : "?"}
-    </span>
-  );
-
   return (
-    <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+    <div className="min-h-screen pb-16" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
       {showSplash && splashImageUrl && (
         <SplashScreen
           imageUrl={splashImageUrl}
@@ -283,43 +287,7 @@ export default function BeautyHome() {
               </div>
             )}
           </div>
-          {myPoints > 0 ? (
-            <span className="shrink-0 text-[11px] tabular-nums" style={{ color: BEAUTY_UI.rose }}>{myPoints.toLocaleString("zh-CN")} 积分</span>
-          ) : null}
-          <div className="relative shrink-0" ref={menuRef}>
-            <button
-              type="button"
-              onClick={() => canAccessProfile && setMenuOpen(v => !v)}
-              aria-label="账户"
-              className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border"
-              style={{ borderColor: BEAUTY_UI.rose, background: BEAUTY_UI.surface }}
-            >
-              {avatar}
-            </button>
-            {menuOpen && canAccessProfile && (
-              <div
-                className="absolute right-0 top-full z-50 mt-1.5 min-w-[132px] overflow-hidden border"
-                style={{ background: BEAUTY_UI.surface, borderColor: BEAUTY_UI.line, boxShadow: "0 16px 40px rgba(23,19,15,0.10)" }}
-              >
-                <button
-                  type="button"
-                  onClick={() => { setMenuOpen(false); setLocation('/beauty/profile'); }}
-                  className="flex w-full items-center gap-2.5 px-4 py-3 text-[13px] font-medium active:bg-black/5"
-                  style={{ color: BEAUTY_UI.ink }}
-                >
-                  <User className="h-4 w-4" strokeWidth={1.4} />个人中心
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="flex w-full items-center gap-2.5 border-t px-4 py-3 text-[13px] font-medium active:bg-black/5"
-                  style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.sub }}
-                >
-                  <LogOut className="h-4 w-4" strokeWidth={1.4} />退出登录
-                </button>
-              </div>
-            )}
-          </div>
+          <BeautyWalletAvatarGroup />
         </div>
       </header>
 
@@ -356,35 +324,32 @@ export default function BeautyHome() {
 
       <div className="mx-auto max-w-lg">
         {/* 门店信息条 */}
-        <div className="-mt-6 flex items-center justify-between gap-3 border-x border-t px-4 py-3" style={{ position: "relative", background: BEAUTY_UI.bg, borderColor: BEAUTY_UI.line }}>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[12px] font-medium" style={{ color: BEAUTY_UI.ink }}>
-              <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.rose }} />
-              <span className="truncate">{STORE_INFO.addressShort}</span>
-            </div>
-            <div className="mt-1 flex items-center gap-1.5 text-[11px]" style={{ color: BEAUTY_UI.faint }}>
-              <Clock className="h-3 w-3" strokeWidth={1.4} />
-              营业时间 {STORE_INFO.hours}
-            </div>
-          </div>
+        <div className="-mt-6 flex items-center justify-between gap-3 border-x border-t px-4 py-2.5" style={{ position: "relative", background: BEAUTY_UI.bg, borderColor: BEAUTY_UI.line }}>
           <button
             type="button"
             onClick={openMapNavigation}
-            className="flex h-8 shrink-0 items-center border px-3 text-[12px] font-medium"
-            style={{ borderColor: BEAUTY_UI.accent, color: BEAUTY_UI.accent }}
+            aria-label="打开地图导航"
+            className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium active:opacity-60"
+            style={{ color: BEAUTY_UI.accent }}
           >
-            导航
+            <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.4} />
+            <span className="truncate underline decoration-[0.5px] underline-offset-[3px]">{STORE_INFO.addressShort}</span>
+            <ChevronRight className="h-3 w-3 shrink-0" strokeWidth={1.6} />
           </button>
+          <span className="flex shrink-0 items-center gap-1 text-[11px]" style={{ color: BEAUTY_UI.faint }}>
+            <Clock className="h-3 w-3" strokeWidth={1.4} />
+            {STORE_INFO.hours}
+          </span>
         </div>
 
         {/* 快捷服务 */}
-        <div className="grid grid-cols-3 border" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.line, gap: 1 }}>
+        <div className="grid grid-cols-4 border" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.line, gap: 1 }}>
           {QUICK_SERVICES.map((item) => {
             const Icon = item.icon;
             const inner = (
-              <div className="flex h-[68px] w-full flex-col items-center justify-center gap-1.5" style={{ background: BEAUTY_UI.surface }}>
-                <Icon className="h-[19px] w-[19px]" strokeWidth={1.3} style={{ color: BEAUTY_UI.rose }} />
-                <span className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>{item.label}</span>
+              <div className="flex h-[54px] w-full flex-col items-center justify-center gap-1 transition-colors active:opacity-70" style={{ background: BEAUTY_UI.surface }}>
+                <Icon className="h-[17px] w-[17px]" strokeWidth={1.3} style={{ color: BEAUTY_UI.rose }} />
+                <span className="text-[11px] leading-none" style={{ color: BEAUTY_UI.sub }}>{item.label}</span>
               </div>
             );
             return item.href ? (
@@ -393,12 +358,6 @@ export default function BeautyHome() {
               <button key={item.label} type="button" onClick={item.onClick}>{inner}</button>
             );
           })}
-          <a href="https://work.weixin.qq.com/kfid/kfc0bdbfc36aa369410" target="_blank" rel="noopener noreferrer">
-            <div className="flex h-[68px] w-full flex-col items-center justify-center gap-1.5" style={{ background: BEAUTY_UI.surface }}>
-              <MessageCircle className="h-[19px] w-[19px]" strokeWidth={1.3} style={{ color: BEAUTY_UI.rose }} />
-              <span className="text-[11px]" style={{ color: BEAUTY_UI.sub }}>在线客服</span>
-            </div>
-          </a>
         </div>
 
         {/* 活动 */}
@@ -419,123 +378,139 @@ export default function BeautyHome() {
           </section>
         )}
 
-        {/* 热门商品 */}
-        <section className="mt-4">
-          <SectionTitle title="热门商品" en="FEATURED" href="/beauty/shop" />
-          <div className="grid grid-cols-2 gap-2 px-3">
-            {/* 五代热玛吉：整卡铺满图片 */}
-            <ProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
-            {/* 半岛大超炮 / 超声刀 */}
-            <div className="grid gap-2">
-              <div className="aspect-square">
-                <ProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="半岛大超炮" />
-              </div>
-              <div className="aspect-square">
-                <ProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
-              </div>
-            </div>
-            {/* 商品：与商城同一套卡片 */}
-            {homeProducts.map((p) => {
-              const href = productHref(p);
-              return (
-                <div key={`${p.id}-${p.productKey || ""}`} className="relative overflow-hidden" style={{ background: BEAUTY_UI.surface }}>
-                  <Link href={href}>
-                    <div className="relative aspect-[3/4] w-full" style={{ background: "#F1EEE9" }}>
-                      {p.imageUrl ? (
-                        <img src={beautyProductCardImage(p.imageUrl)} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-contain" />
-                      ) : null}
-                    </div>
-                  </Link>
-                  <MibanFavoriteButton
-                    productKey={`beauty:${p.id}`}
-                    productName={p.name}
-                    productImage={p.imageUrl}
-                    productUrl={href}
-                    size={14}
-                    className="absolute right-1.5 top-1.5 z-10 h-8 w-8"
-                  />
-                  <Link href={href}>
-                    <div className="px-2.5 pb-2.5 pt-2">
-                      <p className="line-clamp-2 min-h-[34px] text-[13px] font-medium leading-[17px]" style={{ color: BEAUTY_UI.ink }}>{p.name}</p>
-                      {p.subtitle ? (
-                        <p className="mt-0.5 truncate text-[11px]" style={{ color: BEAUTY_UI.faint }}>{p.subtitle}</p>
-                      ) : null}
-                      <p className="mt-1.5 text-[15px] font-semibold" style={{ color: BEAUTY_UI.accent }}>{beautyCny(p.price)}</p>
-                    </div>
-                  </Link>
+        {/* 医美项目（仅在“全部”分类下显示） */}
+        {activeCategory === "全部" && (
+          <section className="mt-4">
+            <SectionTitle title="医美项目" en="TREATMENT GUIDE" />
+            <div className="grid grid-cols-2 gap-2 px-3">
+              {/* 五代热玛吉：整卡铺满图片 */}
+              <ProjectCard href="/beauty/thermage" src={THERMAGE_IMAGES.probeCardV} alt="超玛吉 FLX" />
+              {/* 半岛大超炮 / 超声刀 */}
+              <div className="grid gap-2">
+                <div className="aspect-square">
+                  <ProjectCard href="/beauty/ultrasound-cannon" src={ULTRA_IMAGES.cannonCardV} alt="半岛大超炮" />
                 </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 健康资讯 */}
-        <section className="mt-4">
-          <SectionTitle title="健康资讯" en="HEALTH" href="/beauty/health" action="更多" />
-          {newsLoading ? (
-            <div className="flex items-center justify-center border-y py-6" style={{ borderColor: BEAUTY_UI.line }}>
-              <Loader2 className="h-4 w-4 animate-spin" style={{ color: BEAUTY_UI.faint }} />
+                <div className="aspect-square">
+                  <ProjectCard href="/beauty/ultrasound-knife" src={ULTRA_IMAGES.knifeCardV} alt="超声刀" />
+                </div>
+              </div>
             </div>
-          ) : healthNews.length === 0 ? (
-            <div className="border-y py-6 text-center text-[12px]" style={{ borderColor: BEAUTY_UI.line, color: BEAUTY_UI.faint }}>暂无资讯</div>
-          ) : (
-            <div className="border-y" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
-              {healthNews.map((item, idx) => (
-                <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer" className="block">
-                  <div className="flex items-start gap-3 px-4 py-3" style={idx < healthNews.length - 1 ? { borderBottom: `1px solid ${BEAUTY_UI.line}` } : undefined}>
-                    <span className="mt-0.5 h-3.5 w-[2px] shrink-0" style={{ background: BEAUTY_UI.rose }} />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="line-clamp-2 text-[13px] font-medium leading-snug" style={{ color: BEAUTY_UI.ink }}>{item.title}</h3>
-                      <div className="mt-1 flex items-center gap-1.5 text-[10px]" style={{ color: BEAUTY_UI.faint }}>
-                        {(item as any).source ? <span>{(item as any).source}</span> : null}
-                        {(item as any).source && item.ctime ? <span>·</span> : null}
-                        {item.ctime ? <span>{item.ctime.slice(0, 10)}</span> : null}
-                      </div>
-                    </div>
-                    <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={1.4} style={{ color: BEAUTY_UI.faint }} />
-                  </div>
-                </a>
-              ))}
+          </section>
+        )}
+
+        {/* 养护商品：全部分类 */}
+        <section className="mt-4">
+          <SectionTitle title="养护商品" en={`${filtered.length} ITEMS`} />
+          {categories.length > 1 && (
+            <div className="scrollbar-hide -mx-0 mb-2.5 flex gap-2 overflow-x-auto px-4">
+              {["全部", ...categories].map((category) => {
+                const active = category === activeCategory;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setActiveCategory(category)}
+                    className="shrink-0 border px-3 py-1.5 text-[12px] font-medium transition-colors"
+                    style={{
+                      borderColor: active ? BEAUTY_UI.ink : BEAUTY_UI.line,
+                      background: active ? BEAUTY_UI.ink : BEAUTY_UI.surface,
+                      color: active ? "#FFFFFF" : BEAUTY_UI.sub,
+                    }}
+                  >
+                    {category}
+                  </button>
+                );
+              })}
             </div>
           )}
-        </section>
-
-        {/* 门店信息 */}
-        <section className="mt-4">
-          <SectionTitle title="到店指引" en="VISIT" />
-          <div className="border-y" style={{ borderColor: BEAUTY_UI.line, background: BEAUTY_UI.surface }}>
-            <div className="flex items-start gap-3 px-4 py-3.5" style={{ borderBottom: `1px solid ${BEAUTY_UI.line}` }}>
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.3} style={{ color: BEAUTY_UI.rose }} />
-              <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-semibold" style={{ color: BEAUTY_UI.ink }}>门店地址</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>{STORE_INFO.address}</p>
-                <p className="mt-0.5 text-[11px]" style={{ color: BEAUTY_UI.faint }}>营业时间 {STORE_INFO.hours}</p>
-              </div>
-              <button type="button" onClick={openMapNavigation} className="mt-0.5 shrink-0 text-[11px] font-medium" style={{ color: BEAUTY_UI.accent }}>导航</button>
+          {filtered.length === 0 ? (
+            <div className="py-16 text-center text-[13px]" style={{ color: BEAUTY_UI.faint }}>暂无商品</div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 px-3">
+              {filtered.map((product) => {
+                const href = productHref(product);
+                const soldOut = !product.fallback && !(product.skus || []).some((sku) => sku.isActive && sku.stockQty > 0);
+                return (
+                  <div key={`${product.id}-${product.productKey || ""}`} className="relative overflow-hidden" style={{ background: BEAUTY_UI.surface }}>
+                    <Link href={href}>
+                      <div className="relative aspect-[3/4] w-full" style={{ background: "#F1EEE9" }}>
+                        {product.imageUrl ? (
+                          <img src={beautyProductCardImage(product.imageUrl)} alt={product.name} loading="lazy" className="absolute inset-0 h-full w-full object-contain" />
+                        ) : null}
+                        {product.badge ? (
+                          <span
+                            className="absolute bottom-2 left-2 px-1.5 py-0.5 text-[10px] font-medium"
+                            style={{ background: "rgba(23,19,15,0.72)", color: "#F3EBDD" }}
+                          >
+                            {product.badge}
+                          </span>
+                        ) : null}
+                      </div>
+                    </Link>
+                    <MibanFavoriteButton
+                      productKey={`beauty:${product.id}`}
+                      productName={product.name}
+                      productImage={product.imageUrl}
+                      productUrl={href}
+                      size={14}
+                      className="absolute right-1.5 top-1.5 z-10 h-8 w-8"
+                    />
+                    <div className="px-2.5 pb-2.5 pt-2">
+                      <Link href={href}>
+                        <p className="line-clamp-2 min-h-[34px] text-[13px] font-medium leading-[17px]" style={{ color: BEAUTY_UI.ink }}>{product.name}</p>
+                      </Link>
+                      {product.subtitle ? (
+                        <p className="mt-0.5 truncate text-[11px]" style={{ color: BEAUTY_UI.faint }}>{product.subtitle}</p>
+                      ) : null}
+                      <div className="mt-2 flex items-end justify-between">
+                        <span className="text-[15px] font-semibold" style={{ color: BEAUTY_UI.accent }}>{beautyCny(product.price)}</span>
+                        {soldOut ? (
+                          <span className="text-[11px]" style={{ color: BEAUTY_UI.faint }}>缺货</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => quickAdd(product)}
+                            aria-label={`加入购物车 ${product.name}`}
+                            className="flex h-7 w-7 items-center justify-center rounded-full active:scale-95"
+                            style={{ background: BEAUTY_UI.ink }}
+                          >
+                            <Plus className="h-4 w-4 text-white" strokeWidth={1.6} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <div className="flex items-start gap-3 px-4 py-3.5" style={{ borderBottom: `1px solid ${BEAUTY_UI.line}` }}>
-              <Train className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.3} style={{ color: BEAUTY_UI.ink }} />
-              <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-semibold" style={{ color: BEAUTY_UI.ink }}>地铁</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>{STORE_INFO.subway}</p>
-              </div>
-              <button type="button" onClick={openMapNavigation} className="mt-0.5 shrink-0 text-[11px] font-medium" style={{ color: BEAUTY_UI.accent }}>导航</button>
-            </div>
-            <div className="flex items-start gap-3 px-4 py-3.5">
-              <Car className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.3} style={{ color: BEAUTY_UI.ink }} />
-              <div className="min-w-0 flex-1">
-                <p className="text-[12px] font-semibold" style={{ color: BEAUTY_UI.ink }}>自驾</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed" style={{ color: BEAUTY_UI.sub }}>定位到曹安公路1877号，{STORE_INFO.parking}</p>
-              </div>
-              <button type="button" onClick={openMapNavigation} className="mt-0.5 shrink-0 text-[11px] font-medium" style={{ color: BEAUTY_UI.accent }}>导航</button>
-            </div>
-          </div>
+          )}
         </section>
 
         <p className="mt-5 pb-2 text-center text-[10px] tracking-[0.24em]" style={{ color: BEAUTY_UI.faint }}>SEBEI BEAUTY · SHANGHAI</p>
       </div>
 
-      <BeautyBottomTab />
+      {/* 悬浮购物车 */}
+      <button
+        type="button"
+        onClick={() => setLocation("/beauty/cart")}
+        aria-label={`购物车${cartCount > 0 ? `，${cartCount} 件` : ""}`}
+        className="fixed right-4 z-40 flex h-11 w-11 items-center justify-center active:scale-95"
+        style={{
+          bottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)",
+          background: BEAUTY_UI.ink,
+          boxShadow: "0 10px 24px rgba(23,19,15,0.22)",
+        }}
+      >
+        <ShoppingBag className="h-[19px] w-[19px] text-white" strokeWidth={1.5} />
+        {cartCount > 0 ? (
+          <span
+            className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums text-white"
+            style={{ background: BEAUTY_UI.accent }}
+          >
+            {cartCount > 99 ? "99+" : cartCount}
+          </span>
+        ) : null}
+      </button>
     </div>
   );
 }

@@ -213,7 +213,7 @@ export default function BeautyProductDetail() {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-3">
         <p className="text-gray-400 text-sm">商品不存在</p>
-        <Link href="/beauty/shop">
+        <Link href="/beauty">
           <Button variant="outline" size="sm">返回商城</Button>
         </Link>
       </div>
@@ -246,7 +246,7 @@ export default function BeautyProductDetail() {
         <BeautyShopTopBar
           title="商品详情"
           subtitle="SEBEI SELECT"
-          onBack={() => (window.history.length > 1 ? navigate("/beauty/shop") : navigate("/beauty/shop"))}
+          onBack={() => (window.history.length > 1 ? navigate("/beauty") : navigate("/beauty"))}
           right={
             <MibanFavoriteButton
               productKey={`beauty:${product.id}`}
@@ -402,7 +402,7 @@ export default function BeautyProductDetail() {
         style={{ background: "rgba(10,10,10,0.85)", backdropFilter: "blur(12px)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}
       >
         <button
-          onClick={() => navigate("/beauty/shop")}
+          onClick={() => navigate("/beauty")}
           className="w-8 h-8 flex items-center justify-center rounded-full"
           style={{ background: "rgba(255,255,255,0.08)" }}
         >

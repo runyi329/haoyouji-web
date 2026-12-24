@@ -28,7 +28,6 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import Cropper from "react-easy-crop";
 import type { Area } from "react-easy-crop";
-import BeautyBottomTab from "./BeautyBottomTab";
 import { BEAUTY_UI, BeautyPrimaryButton } from "./beauty-shop-ui";
 import { THERMAGE_IMAGES } from "./thermage-assets";
 import { ULTRA_IMAGES } from "./ultra-assets";
@@ -932,7 +931,7 @@ export default function BeautyMaterial() {
   const [isManaging, setIsManaging] = useState(false);
 
   return (
-    <div className="flex min-h-screen flex-col pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+    <div className="flex min-h-screen flex-col pb-10" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
       {/* 顶部导航 */}
       <div
         className="sticky top-0 z-30 border-b"
@@ -980,7 +979,6 @@ export default function BeautyMaterial() {
         {!isManaging && <div className="mb-4"><TreatmentProjects /></div>}
         {isManaging ? <MaterialGroupManager /> : <MaterialShowcase />}
       </div>
-      <BeautyBottomTab />
     </div>
   );
 }

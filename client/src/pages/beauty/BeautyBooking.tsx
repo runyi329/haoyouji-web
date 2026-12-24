@@ -12,7 +12,6 @@ import { Link, useLocation, useSearch } from "wouter";
 import { useState } from "react";
 import { toast } from "sonner";
 import { BEAUTY_UI, BeautyPrimaryButton } from "./beauty-shop-ui";
-import BeautyBottomTab from "./BeautyBottomTab";
 
 const BUSINESS_HOURS = { start: 11, end: 20 };
 const MAX_BOOKING_DAYS = 10;
@@ -123,7 +122,7 @@ export default function BeautyBooking() {
   );
 
   return (
-    <div className="min-h-screen pb-24" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
+    <div className="min-h-screen pb-10" style={{ background: BEAUTY_UI.bg, color: BEAUTY_UI.ink }}>
       <header
         className="sticky top-0 z-30 border-b"
         style={{ background: "rgba(247,245,242,0.94)", borderColor: BEAUTY_UI.line, backdropFilter: "blur(14px)" }}
@@ -394,7 +393,6 @@ export default function BeautyBooking() {
           </section>
         )}
       </main>
-      <BeautyBottomTab />
     </div>
   );
 }

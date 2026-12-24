@@ -69,7 +69,7 @@ export default function BeautyFavorites() {
               在商品列表或详情页点一下右上角的小爱心，喜欢的商品就会出现在这里。
             </p>
             <div className="mx-auto mt-5 w-44">
-              <BeautyPrimaryButton onClick={() => navigate("/beauty/shop")}>去逛品牌商城</BeautyPrimaryButton>
+              <BeautyPrimaryButton onClick={() => navigate("/beauty")}>去逛品牌商城</BeautyPrimaryButton>
             </div>
           </div>
         ) : (
