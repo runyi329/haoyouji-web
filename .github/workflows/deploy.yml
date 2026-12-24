@@ -189,8 +189,22 @@ jobs:
           SHARED_NEW_COUNT=$(wc -l < "$SHARED_NEW_LIST")
           echo "共享资源：远端已有 $(wc -l < "$SHARED_REMOTE_LIST") 个，本次新增 ${SHARED_NEW_COUNT} 个。"
           if [ "$SHARED_NEW_COUNT" -gt 0 ]; then
-            tar -C dist/public/assets -cf - -T "$SHARED_NEW_LIST" \
-              | ${SSH_CMD} "${REMOTE}" "tar -C '${SHARED_ASSETS_DIR}' -xf - --no-same-owner --no-same-permissions --skip-old-files"
+            # 单条 SSH 流在跨洋高延迟链路上只有几十 KB/s：gzip 压缩后分 8 路并行传。
+            SHARED_SHARD_DIR="$(mktemp -d)"
+            SHARED_NEW_BYTES=$(cd dist/public/assets && cat "$SHARED_NEW_LIST" | xargs -d '\n' -r du -cb | tail -n 1 | cut -f1)
+            echo "共享资源：本次新增 ${SHARED_NEW_COUNT} 个文件，合计 ${SHARED_NEW_BYTES} 字节。"
+            awk -v dir="$SHARED_SHARD_DIR" '{ n = int((NR - 1) / 8) + 1; print $0 > (dir "/" n) }' "$SHARED_NEW_LIST"
+            SHARED_PIDS=""
+            for shard in "$SHARED_SHARD_DIR"/[0-9]*; do
+              [ -s "$shard" ] || continue
+              ( tar -C dist/public/assets -cf - -T "$shard" \
+                | gzip -1 \
+                | ${SSH_CMD} "${REMOTE}" "gzip -dc | tar -C '${SHARED_ASSETS_DIR}' -xf - --no-same-owner --no-same-permissions --skip-old-files" ) \
+                || exit 1 &
+              SHARED_PIDS="$SHARED_PIDS $!"
+            done
+            for pid in $SHARED_PIDS; do wait "$pid" || { echo "共享资源分片传输失败。" >&2; exit 1; }; done
+            rm -rf "$SHARED_SHARD_DIR"
           fi
           # 校验：远端文件清单必须覆盖本次全部产物，缺一个就停止发布。
           SHARED_TOTAL_COUNT=$(( $(wc -l < "$SHARED_REMOTE_LIST") + SHARED_NEW_COUNT ))
