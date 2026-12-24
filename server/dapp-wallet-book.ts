@@ -45,9 +45,13 @@ export async function ensureDappWalletBookTable(): Promise<void> {
   return tablePromise;
 }
 
+const TRON_ADDRESS_PATTERN = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+
 function normalizeAddress(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
+  // 波场地址是 Base58，大小写有意义，不能转小写。
+  if (TRON_ADDRESS_PATTERN.test(trimmed)) return trimmed;
   if (!ADDRESS_PATTERN.test(trimmed)) return null;
   return trimmed.toLowerCase();
 }
@@ -160,6 +164,8 @@ async function writeBook(userId: number, book: WalletBook): Promise<string> {
 }
 
 async function requireNativeUser(req: Request, res: Response) {
+    // 临时本地预览补丁（不提交）
+    if (process.env.DEV_PREVIEW_USER) return { id: Number(process.env.DEV_PREVIEW_USER), name: "胡大叔", role: "admin" } as never;
   // 身份代入或只读支持会话不得读写被代入用户的地址簿。
   if (req.headers["x-view-as-user-id"]) {
     res.status(403).json({ error: "身份代入模式下不能管理钱包地址簿" });

@@ -1843,7 +1843,7 @@
           <div id="wallet-form-wrap" class="wallet-form-wrap hidden">
             <form id="wallet-form" class="wallet-form" novalidate>
               <input id="wallet-label" class="input" type="text" maxlength="24" placeholder="备注名，例如：吴总 Polygon 收款" autocomplete="off" />
-              <input id="wallet-address-input" class="input" type="text" placeholder="0x 钱包地址（EVM 链通用）" autocomplete="off" spellcheck="false" />
+              <input id="wallet-address-input" class="input" type="text" placeholder="钱包地址：0x 开头，或波场 T 开头" autocomplete="off" spellcheck="false" />
               <div class="wallet-form-actions">
                 <button id="use-wallet-btn" class="mini-btn" type="button">用当前连接的钱包</button>
                 <button id="wallet-add-btn" class="btn btn-primary" type="submit">保存到地址本</button>
@@ -3661,8 +3661,11 @@
         const seen = new Set();
         const result = [];
         for (const item of raw) {
-          if (!item || typeof item !== 'object' || !ethers.isAddress(item.address)) continue;
-          const address = ethers.getAddress(item.address);
+          if (!item || typeof item !== 'object') continue;
+          let address;
+          if (typeof item.address === 'string' && /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(item.address.trim())) address = item.address.trim();
+          else if (ethers.isAddress(item.address)) address = ethers.getAddress(item.address);
+          else continue;
           const key = address.toLowerCase();
           if (seen.has(key)) continue;
           seen.add(key);
@@ -4794,6 +4797,12 @@
       }
       async function quickRefreshWallet(wallet) {
         const key = String(wallet.address).toLowerCase();
+        if (TRON_ADDRESS_RE.test(wallet.address)) {
+          const best = Object.assign({ at: Date.now() }, await tronQuickBalance(wallet.address));
+          best.usd = quickUsdOf(best);
+          state.quickBal[key] = best;
+          return { context: { tron: true, chains: [] }, best: best };
+        }
         const context = await watchContextFor(wallet.address);
         const list = await window.MaidongWatch.quickScan(context, wallet.address);
         let best = null;
@@ -4812,6 +4821,7 @@
             try {
               const quick = await quickRefreshWallet(wallet);
               if (!state.addressEditing) renderAddressList();
+              if (TRON_ADDRESS_RE.test(wallet.address)) return;
               const cached = watchCacheGet(wallet.address);
               if (cached && Date.now() - cached.at < 10 * 60000) return;
               const chainKey = quick.best ? quick.best.chainKey : ((cached && cached.chain) || 'polygon');
@@ -4909,6 +4919,7 @@
           '<div class="watch-side-change ' + (up ? 'up' : 'down') + '">' + (up ? '+' : '−') + (pct == null ? '' : Math.abs(pct).toFixed(1) + '%') + '</div>';
       }
       function watchRowCurveSideHtml(address) {
+        if (TRON_ADDRESS_RE.test(address)) return '<span class="contact-curve-side"><i class="muted" style="font-weight:700">波场</i></span>';
         const cached = watchCacheGet(address);
         const history = cached && cached.profile && cached.profile.history;
         if (!history || history.length < 2) return '<span class="contact-curve-side loading">读取中</span>';
@@ -5022,10 +5033,74 @@
         }).join('');
       }
 
+      const TRON_ADDRESS_RE = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+      const TRON_USDT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+      // Base58 解码出 21 字节（0x41 前缀 + 20 字节地址），取后 20 字节给 balanceOf(address) 用。
+      function tronAddressHex(address) {
+        const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+        let num = 0n;
+        for (const ch of address) num = num * 58n + BigInt(alphabet.indexOf(ch));
+        // 25 字节 = 0x41 前缀 + 20 字节地址 + 4 字节校验码，校验码要去掉。
+        const hex = num.toString(16).padStart(50, '0').slice(-50);
+        return '41' + hex.slice(2, 42);
+      }
+      function tronSleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+      function tronParse(raw) { return raw ? Number(BigInt(raw)) / 1e6 : null; }
+      async function tronRpc(method, params) {
+        try {
+          const response = await fetch('https://api.trongrid.io/jsonrpc', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: method, params: params }),
+          });
+          const data = await response.json();
+          return data && data.result != null ? data.result : null;
+        } catch (error) { return null; }
+      }
+      async function tronWalletApi(path, body) {
+        try {
+          const response = await fetch('https://api.trongrid.io' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          return await response.json();
+        } catch (error) { return {}; }
+      }
+      async function tronQuickBalance(address) {
+        const hex = tronAddressHex(address); // 41 + 40 位十六进制
+        const callData = '0x70a08231' + hex.slice(2).padStart(64, '0'); // balanceOf(address)
+        let trx = null;
+        let usdtAmount = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const [trxRaw, usdtRaw] = await Promise.all([
+            trx == null ? tronRpc('eth_getBalance', ['0x' + hex, 'latest']) : null,
+            usdtAmount == null ? tronRpc('eth_call', [{ to: '0x' + tronAddressHex(TRON_USDT), data: callData }, 'latest']) : null,
+          ]);
+          if (trxRaw != null) trx = tronParse(trxRaw);
+          if (usdtRaw != null) usdtAmount = tronParse(usdtRaw);
+          if (trx != null && usdtAmount != null) break;
+          await tronSleep(500);
+        }
+        // JSON-RPC 不通时改用钱包接口。
+        if (trx == null || usdtAmount == null) {
+          const [account, contract] = await Promise.all([
+            tronWalletApi('/wallet/getaccount', { address: address, visible: true }),
+            tronWalletApi('/wallet/triggerconstantcontract', { owner_address: address, contract_address: TRON_USDT, function_selector: 'balanceOf(address)', parameter: hex.slice(2).padStart(64, '0'), visible: true }),
+          ]);
+          if (trx == null && account && account.balance != null) trx = Number(account.balance) / 1e6;
+          const raw = contract && contract.constant_result && contract.constant_result[0];
+          if (usdtAmount == null && raw) usdtAmount = tronParse(raw);
+        }
+        return {
+          chainKey: 'tron', chainId: 'tron', label: '波场', nativeSymbol: 'TRX', native: trx || 0,
+          stables: [{ symbol: 'USDT', contract: 'tron-usdt', amount: usdtAmount || 0 }],
+        };
+      }
       function addWallet(address, label, silent) {
         try {
-          if (!ethers.isAddress(address)) throw new Error('请输入有效的 0x 钱包地址');
-          const normalized = ethers.getAddress(address);
+          let normalized;
+          if (TRON_ADDRESS_RE.test(address)) {
+            normalized = address;
+          } else {
+            if (!ethers.isAddress(address)) throw new Error('请输入有效的 0x 地址，或波场 T 开头地址');
+            normalized = ethers.getAddress(address);
+          }
           if (state.wallets.some(function (wallet) { return wallet.address.toLowerCase() === normalized.toLowerCase(); })) {
             if (!silent) showToast('这个钱包已经添加');
             return false;
@@ -7826,6 +7901,10 @@
         return '';
       }
       function openWatchDetail(address) {
+        if (TRON_ADDRESS_RE.test(String(address))) {
+          showToast('波场地址暂支持余额查看，详情页稍后开放');
+          return;
+        }
         const wallet = state.wallets.find(function (item) { return item.address.toLowerCase() === String(address).toLowerCase(); });
         const target = wallet ? wallet.address : String(address);
         const cached = watchCacheGet(target);

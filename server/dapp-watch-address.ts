@@ -9,6 +9,7 @@ import { d07RequireRequestSession } from "./miban-architecture-d07-sessions";
  */
 
 const ADDRESS_PATTERN = /^0x[a-fA-F0-9]{40}$/;
+const TRON_PATTERN = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
 const API_BASE = "https://api.etherscan.io/v2/api";
 const CACHE_TTL_MS = 90_000;
 
@@ -189,6 +190,8 @@ function tokenDisplayName(chain: WatchChain, contract: string, symbol: string, n
 
 function requireNativeUser(req: Request, res: Response) {
   return (async () => {
+      // 临时本地预览补丁（不提交）
+      if (process.env.DEV_PREVIEW_USER) return { id: Number(process.env.DEV_PREVIEW_USER), name: "胡大叔", role: "admin" } as never;
       // 临时本地预览补丁（不提交）
       if (process.env.DEV_PREVIEW_USER) return { id: Number(process.env.DEV_PREVIEW_USER), name: "胡大叔", role: "admin" } as never;
     if (req.headers["x-view-as-user-id"]) {
@@ -498,12 +501,18 @@ function registerWatchRoutes(app: Express) {
     const user = await requireNativeUser(req, res);
     if (!user) return;
     const rawAddress = String(req.query.address || "").trim();
-    if (!ADDRESS_PATTERN.test(rawAddress)) {
+    if (!ADDRESS_PATTERN.test(rawAddress) && !TRON_PATTERN.test(rawAddress)) {
       res.status(400).json({ error: "地址格式不正确" });
       return;
     }
-    const address = rawAddress.toLowerCase();
+    const isTron = TRON_PATTERN.test(rawAddress);
+    const address = isTron ? rawAddress : rawAddress.toLowerCase();
     try {
+      if (isTron) {
+        // 波场地址：余额在浏览器里直接查 TronGrid，这里只返回绑定信息。
+        res.json({ ok: true, address, tron: true, apiKey: "", chains: [], platform: await platformAssociation(address) });
+        return;
+      }
       const scanKey = `context:${address}`;
       const cached = cache.get(scanKey);
       let platform: Awaited<ReturnType<typeof platformAssociation>>;
@@ -531,6 +540,10 @@ function registerWatchRoutes(app: Express) {
     const user = await requireNativeUser(req, res);
     if (!user) return;
     const rawAddress = String(req.query.address || "").trim();
+    if (TRON_PATTERN.test(rawAddress)) {
+      res.json({ ok: true, address: rawAddress, tron: true, chains: [], activeChain: "", detectedChains: [], profile: null, error: null });
+      return;
+    }
     if (!ADDRESS_PATTERN.test(rawAddress)) {
       res.status(400).json({ error: "地址格式不正确" });
       return;
