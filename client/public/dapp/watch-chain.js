@@ -295,6 +295,58 @@
       });
       activity.sort(function (a, b) { return b.time - a.time; });
 
+      // 近 30 天余额推算：以当前余额为终点，按转账流水逐日倒推（主币 + 稳定币，稳定币按 1 U 计）
+      var HIST_DAYS = 30;
+      var today = Math.floor(now / 86400000);
+      var firstDay = today - HIST_DAYS + 1;
+      var flows = {};
+      function addFlow(ts, kind, delta) {
+        var d = Math.floor(ts / 86.4);
+        if (d < firstDay || d > today) return;
+        var f = flows[d] || (flows[d] = { n: 0, s: 0 });
+        f[kind] += delta;
+      }
+      txList.forEach(function (tx) {
+        if (tx.receipt_status === '0') return;
+        var ts = Number(tx.timeStamp) / 1000;
+        var value = Number(formatUnits(tx.value, 18)) || 0;
+        if (tx.from.toLowerCase() === address) {
+          var gas = (Number(formatUnits(bigInt(tx.gasUsed) * bigInt(tx.gasPrice), 18)) || 0);
+          addFlow(ts, 'n', -value - gas);
+        } else if (tx.to && tx.to.toLowerCase() === address) addFlow(ts, 'n', value);
+      });
+      internalTx.forEach(function (tx) {
+        if (!tx.value || !tx.from || !tx.to) return;
+        var value = Number(formatUnits(tx.value, 18)) || 0;
+        var ts = Number(tx.timeStamp) / 1000;
+        if (tx.from.toLowerCase() === address) addFlow(ts, 'n', -value);
+        else if (tx.to.toLowerCase() === address) addFlow(ts, 'n', value);
+      });
+      tokenTx.forEach(function (tx) {
+        var contract = tx.contractAddress.toLowerCase();
+        if (!chain.stables[contract]) return;
+        var value = Number(formatUnits(tx.value, Number(tx.tokenDecimal || 6))) || 0;
+        var ts = Number(tx.timeStamp) / 1000;
+        if (tx.to.toLowerCase() === address) addFlow(ts, 's', value); else addFlow(ts, 's', -value);
+      });
+      var stableNow = 0;
+      stables.forEach(function (item) { stableNow += Number(String(item.amount).replace(/,/g, '')) || 0; });
+      var nativeNow = Number(String(nativeBalance).replace(/,/g, '')) || 0;
+      var histNative = nativeNow, histStable = stableNow; var lastGap = 0;
+      var history = [{ date: dayKey(today), native: nativeNow, stable: stableNow }];
+      for (var hd = today; hd > firstDay; hd -= 1) {
+        var flow = flows[hd];
+        if (flow) { histNative -= flow.n; histStable -= flow.s; }
+        if (histNative < 0 || histStable < 0) lastGap = history.length;
+        history.unshift({ date: dayKey(hd - 1), native: Math.max(0, histNative), stable: Math.max(0, histStable) });
+      }
+      var historyPartial = lastGap > 0;
+      if (historyPartial) history = history.slice(lastGap);
+      function dayKey(d) {
+        var t = new Date(d * 86400000 + 8 * 3600000);
+        return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0') + '-' + String(t.getUTCDate()).padStart(2, '0');
+      }
+
       var platform = context.platform || { boundAccounts: 0, bookAccounts: 0, labels: [] };
       var profile = {
         chain: { key: chain.key, chainId: chain.chainId, label: chain.label, native: chain.native, explorer: chain.explorer, wrappedNative: chain.wrappedNative || null, stables: chain.stables },
@@ -314,6 +366,7 @@
         relations: relationList,
         risk: { items: risks, approvals: activeApprovals },
         activity: activity.slice(0, 60),
+        history: history, historyPartial: historyPartial,
         generatedAt: now
       };
       cache[cacheKey] = { at: now, value: profile };
