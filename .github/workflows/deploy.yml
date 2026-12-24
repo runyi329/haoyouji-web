@@ -340,11 +340,16 @@ jobs:
           cd "$APP_DIR"
           # 日志过大时只保留最近 20MB：超大 stdout 日志会让 pm2 写盘变慢，
           # Node 的 console.log 在管道堵塞时会同步阻塞事件循环，导致全站请求卡住。
+          # 必须原地写入，不能 mv 替换：替换后文件会变成 root 属主，pm2（ubuntu）无法写入，
+          # 新进程起不来，站点 502。
           LOG_DIR="/home/ubuntu/.pm2/logs"
           for LOG_FILE in "$LOG_DIR"/haoyouji-web-*.log; do
             if [ -f "$LOG_FILE" ] && [ "$(stat -c%s "$LOG_FILE" 2>/dev/null || echo 0)" -gt 20971520 ]; then
               echo "压缩日志 $(basename "$LOG_FILE")（$(du -h "$LOG_FILE" | cut -f1)）…"
-              tail -c 20971520 "$LOG_FILE" > "$LOG_FILE.trim" && mv -f "$LOG_FILE.trim" "$LOG_FILE"
+              TRIM_TMP=$(mktemp)
+              tail -c 20971520 "$LOG_FILE" > "$TRIM_TMP" && cat "$TRIM_TMP" > "$LOG_FILE"
+              rm -f "$TRIM_TMP"
+              chown ubuntu:ubuntu "$LOG_FILE"
             fi
           done
           echo "重启 PM2…"
