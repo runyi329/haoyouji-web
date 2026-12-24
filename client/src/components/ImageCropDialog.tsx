@@ -10,9 +10,11 @@ interface ImageCropDialogProps {
   onClose: () => void;
   imageSrc: string;
   onCropComplete: (croppedImageBlob: Blob) => void;
+  title?: string;
+  cropShape?: "rect" | "round";
 }
 
-export function ImageCropDialog({ open, onClose, imageSrc, onCropComplete }: ImageCropDialogProps) {
+export function ImageCropDialog({ open, onClose, imageSrc, onCropComplete, title = "裁剪头像", cropShape = "round" }: ImageCropDialogProps) {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -44,9 +46,9 @@ export function ImageCropDialog({ open, onClose, imageSrc, onCropComplete }: Ima
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="z-[130] max-w-2xl">
         <DialogHeader>
-          <DialogTitle>裁剪头像</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         
         <div className="relative w-full h-96 bg-gray-100">
@@ -56,7 +58,7 @@ export function ImageCropDialog({ open, onClose, imageSrc, onCropComplete }: Ima
             zoom={zoom}
             rotation={rotation}
             aspect={1}
-            cropShape="round"
+            cropShape={cropShape}
             showGrid={false}
             onCropChange={onCropChange}
             onZoomChange={onZoomChange}

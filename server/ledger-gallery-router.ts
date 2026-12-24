@@ -12,6 +12,7 @@ import {
   updateGalleryCategory,
   updateGalleryImage,
   updateVenueCover,
+  updateGalleryView,
 } from "./ledger-gallery";
 
 const ledgerIdSchema = z.number().int().positive();
@@ -40,6 +41,7 @@ export const ledgerGalleryRouter = router({
       categoryId: idSchema,
       name: z.string().trim().min(1).max(40).optional(),
       sortOrder: z.number().int().min(0).max(100000).optional(),
+      coverUrl: z.string().max(1000).optional().nullable(),
     }))
     .mutation(async ({ ctx, input }) => updateGalleryCategory({ ...input, actor: actorOf(ctx) })),
 
@@ -51,10 +53,19 @@ export const ledgerGalleryRouter = router({
     .input(z.object({ ledgerId: ledgerIdSchema, orderedIds: z.array(idSchema).max(200) }))
     .mutation(async ({ ctx, input }) => reorderGalleryCategories({ ...input, actor: actorOf(ctx) })),
 
+  updateView: protectedProcedure
+    .input(z.object({
+      ledgerId: ledgerIdSchema,
+      viewMode: z.enum(["album", "list"]).optional(),
+      albumColumns: z.union([z.literal(1), z.literal(2)]).optional(),
+      listColumns: z.union([z.literal(1), z.literal(2)]).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => updateGalleryView({ ...input, actor: actorOf(ctx) })),
+
   createImage: protectedProcedure
     .input(z.object({
       ledgerId: ledgerIdSchema,
-      categoryId: idSchema,
+      categoryId: idSchema.nullable().optional(),
       title: z.string().trim().min(1, "请填写照片标题").max(80),
       caption: z.string().max(160).optional().nullable(),
       imageUrl: z.string().max(1000, "图片地址过长"),
@@ -67,7 +78,7 @@ export const ledgerGalleryRouter = router({
     .input(z.object({
       ledgerId: ledgerIdSchema,
       imageId: idSchema,
-      categoryId: idSchema.optional(),
+      categoryId: idSchema.nullable().optional(),
       title: z.string().trim().min(1).max(80).optional(),
       caption: z.string().max(160).optional().nullable(),
       imageUrl: z.string().max(1000).optional().nullable(),

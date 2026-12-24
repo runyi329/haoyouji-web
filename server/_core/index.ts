@@ -347,6 +347,26 @@ async function startServer() {
   // 版本检测必须在静态 SPA fallback 之前返回 JSON，避免客户端将首页HTML当作版本响应解析。
   app.use(versionApi);
   registerStorageProxy(app);
+  // 相册封面裁剪：浏览器 canvas 需要同源图片，COS 带参数会被强制下载，这里做只读同源代理。
+  app.get("/api/gallery/cover-source", async (req: any, res: any) => {
+    try {
+      const raw = String(req.query.url || "");
+      const url = new URL(raw);
+      if (url.protocol !== "https:" || url.hostname !== "haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com") {
+        return res.status(400).json({ error: "图片地址不允许" });
+      }
+      const upstream = await fetch(url.toString(), { headers: { Origin: "" } as any });
+      if (!upstream.ok || !upstream.body) return res.status(502).json({ error: "图片获取失败" });
+      const type = upstream.headers.get("content-type") || "image/jpeg";
+      if (!type.startsWith("image/")) return res.status(400).json({ error: "不是图片" });
+      res.setHeader("Content-Type", type);
+      res.setHeader("Cache-Control", "private, max-age=600");
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      return res.end(buf);
+    } catch {
+      return res.status(400).json({ error: "图片地址不正确" });
+    }
+  });
 
   /**
    * T+0前台行情只接收服务端统一缓存的ETH永续标记价。SSE为单向流，不向浏览器暴露

@@ -16,7 +16,7 @@ export type GalleryActor = { id: number; role?: string | null };
 export type GalleryImage = {
   id: number;
   ledgerId: number;
-  categoryId: number;
+  categoryId: number | null;
   title: string;
   caption: string | null;
   imageUrl: string;
@@ -30,6 +30,7 @@ export type GalleryCategory = {
   ledgerId: number;
   name: string;
   sortOrder: number;
+  coverUrl: string | null;
   images: GalleryImage[];
 };
 
@@ -38,7 +39,11 @@ export type GalleryPayload = {
   ledgerId: number;
   ledgerName: string;
   categories: GalleryCategory[];
+  unassigned: GalleryImage[];
   imageCount: number;
+  viewMode: "album" | "list";
+  albumColumns: 1 | 2;
+  listColumns: 1 | 2;
 };
 
 export type VenueCover = {
@@ -83,7 +88,7 @@ function toImage(row: RawRow): GalleryImage {
   return {
     id: numberValue(row.id),
     ledgerId: numberValue(row.ledger_id),
-    categoryId: numberValue(row.category_id),
+    categoryId: row.category_id === null || row.category_id === undefined ? null : numberValue(row.category_id),
     title: String(row.title || ""),
     caption: textValue(row.caption),
     imageUrl: String(row.image_url || ""),
@@ -91,6 +96,16 @@ function toImage(row: RawRow): GalleryImage {
     sortOrder: numberValue(row.sort_order),
     createdBy: row.created_by === null ? null : numberValue(row.created_by),
   };
+}
+
+async function ensureColumn(conn: any, table: string, column: string, definition: string) {
+  const rows = rowsOf(await conn.execute(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, column],
+  ));
+  if (rows.length === 0) {
+    await conn.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
 }
 
 async function ensureTablesInternal(): Promise<void> {
@@ -115,7 +130,7 @@ async function ensureTablesInternal(): Promise<void> {
     CREATE TABLE IF NOT EXISTS ledger_gallery_images (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
       ledger_id INT NOT NULL,
-      category_id BIGINT UNSIGNED NOT NULL,
+      category_id BIGINT UNSIGNED NULL,
       title VARCHAR(80) NOT NULL DEFAULT '',
       caption VARCHAR(160) NULL,
       image_url VARCHAR(1000) NOT NULL,
@@ -129,12 +144,19 @@ async function ensureTablesInternal(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  await conn.execute(`ALTER TABLE ledger_gallery_images MODIFY category_id BIGINT UNSIGNED NULL`).catch(() => undefined);
+  await ensureColumn(conn, "ledger_gallery_categories", "cover_url", "VARCHAR(1000) NULL");
+  await ensureColumn(conn, "ledgers", "gallery_view", "VARCHAR(16) NOT NULL DEFAULT 'list'");
+  await ensureColumn(conn, "ledgers", "gallery_album_columns", "TINYINT NOT NULL DEFAULT 2");
+  await ensureColumn(conn, "ledgers", "gallery_list_columns", "TINYINT NOT NULL DEFAULT 1");
+
   // 门店账本（105、108、109-128）默认播种「门头」「内部环境」两个分类，只播种一次。
   const pending = rowsOf(await conn.execute(
     `SELECT l.id AS ledger_id FROM ledgers l
      WHERE (l.type = 'business')
        AND l.id IN (105, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128)
        AND NOT EXISTS (SELECT 1 FROM ledger_gallery_categories c WHERE c.ledger_id = l.id)
+       AND NOT EXISTS (SELECT 1 FROM ledger_gallery_images i WHERE i.ledger_id = l.id)
      LIMIT 500`,
   ));
   for (const row of pending) {
@@ -160,7 +182,7 @@ export function ensureGalleryTables(): Promise<void> {
 
 async function loadLedger(conn: any, ledgerId: number) {
   const rows = rowsOf(await conn.execute(
-    `SELECT id, name, ownerId FROM ledgers WHERE id = ? LIMIT 1`,
+    `SELECT id, name, ownerId, gallery_view, gallery_album_columns, gallery_list_columns FROM ledgers WHERE id = ? LIMIT 1`,
     [ledgerId],
   ));
   const ledger = rows[0];
@@ -171,6 +193,9 @@ async function loadLedger(conn: any, ledgerId: number) {
     id: numberValue(ledger.id),
     name: String(ledger.name || ""),
     ownerId: numberValue(ledger.ownerId),
+    viewMode: (String(ledger.gallery_view || "list") === "album" ? "album" : "list") as "album" | "list",
+    albumColumns: (numberValue(ledger.gallery_album_columns) === 1 ? 1 : 2) as 1 | 2,
+    listColumns: (numberValue(ledger.gallery_list_columns) === 2 ? 2 : 1) as 1 | 2,
   };
 }
 
@@ -202,7 +227,7 @@ async function assertCanManage(conn: any, ledgerId: number, actor: GalleryActor)
 
 async function assertCategory(conn: any, ledgerId: number, categoryId: number) {
   const rows = rowsOf(await conn.execute(
-    `SELECT id, name, sort_order FROM ledger_gallery_categories WHERE id = ? AND ledger_id = ? LIMIT 1`,
+    `SELECT id, name, sort_order, cover_url FROM ledger_gallery_categories WHERE id = ? AND ledger_id = ? LIMIT 1`,
     [categoryId, ledgerId],
   ));
   if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "相册分类不存在" });
@@ -225,7 +250,7 @@ export async function getGallery(ledgerId: number, actor: GalleryActor): Promise
   const { ledger, ok } = await canManage(conn, ledgerId, actor);
 
   const categoryRows = rowsOf(await conn.execute(
-    `SELECT id, name, sort_order FROM ledger_gallery_categories
+    `SELECT id, name, sort_order, cover_url FROM ledger_gallery_categories
      WHERE ledger_id = ? ORDER BY sort_order ASC, id ASC`,
     [ledgerId],
   ));
@@ -236,8 +261,13 @@ export async function getGallery(ledgerId: number, actor: GalleryActor): Promise
     [ledgerId],
   ));
   const byCategory = new Map<number, GalleryImage[]>();
+  const unassigned: GalleryImage[] = [];
   for (const row of imageRows) {
     const image = toImage(row);
+    if (image.categoryId === null) {
+      unassigned.push(image);
+      continue;
+    }
     const list = byCategory.get(image.categoryId) || [];
     list.push(image);
     byCategory.set(image.categoryId, list);
@@ -247,6 +277,7 @@ export async function getGallery(ledgerId: number, actor: GalleryActor): Promise
     ledgerId,
     name: String(row.name || ""),
     sortOrder: numberValue(row.sort_order),
+    coverUrl: textValue(row.cover_url),
     images: byCategory.get(numberValue(row.id)) || [],
   }));
   return {
@@ -254,7 +285,11 @@ export async function getGallery(ledgerId: number, actor: GalleryActor): Promise
     ledgerId,
     ledgerName: ledger.name,
     categories,
+    unassigned,
     imageCount: imageRows.length,
+    viewMode: ledger.viewMode,
+    albumColumns: ledger.albumColumns,
+    listColumns: ledger.listColumns,
   };
 }
 
@@ -290,7 +325,7 @@ export async function createGalleryCategory(input: {
 }
 
 export async function updateGalleryCategory(input: {
-  ledgerId: number; categoryId: number; name?: string; sortOrder?: number; actor: GalleryActor;
+  ledgerId: number; categoryId: number; name?: string; sortOrder?: number; coverUrl?: string | null; actor: GalleryActor;
 }) {
   await ensureGalleryTables();
   const conn = await getDbConnection();
@@ -300,10 +335,11 @@ export async function updateGalleryCategory(input: {
   const name = input.name === undefined ? String(current.name || "") : input.name.trim().slice(0, 40);
   if (!name) throw new TRPCError({ code: "BAD_REQUEST", message: "请填写分类名称" });
   const sortOrder = input.sortOrder === undefined ? numberValue(current.sort_order) : input.sortOrder;
+  const coverUrl = input.coverUrl === undefined ? textValue(current.cover_url) : normalizeUrl(input.coverUrl);
   try {
     await conn.execute(
-      `UPDATE ledger_gallery_categories SET name = ?, sort_order = ? WHERE id = ? AND ledger_id = ?`,
-      [name, sortOrder, input.categoryId, input.ledgerId],
+      `UPDATE ledger_gallery_categories SET name = ?, sort_order = ?, cover_url = ? WHERE id = ? AND ledger_id = ?`,
+      [name, sortOrder, coverUrl, input.categoryId, input.ledgerId],
     );
   } catch (error: any) {
     if (error?.code === "ER_DUP_ENTRY") {
@@ -311,7 +347,7 @@ export async function updateGalleryCategory(input: {
     }
     throw error;
   }
-  return { id: input.categoryId, ledgerId: input.ledgerId, name, sortOrder };
+  return { id: input.categoryId, ledgerId: input.ledgerId, name, sortOrder, coverUrl };
 }
 
 export async function deleteGalleryCategory(input: {
@@ -334,14 +370,15 @@ export async function deleteGalleryCategory(input: {
 }
 
 export async function createGalleryImage(input: {
-  ledgerId: number; categoryId: number; title: string; caption?: string | null; imageUrl: string;
+  ledgerId: number; categoryId?: number | null; title: string; caption?: string | null; imageUrl: string;
   isActive?: boolean; sortOrder?: number; actor: GalleryActor;
 }) {
   await ensureGalleryTables();
   const conn = await getDbConnection();
   if (!conn) throw new Error("Database not available");
   await assertCanManage(conn, input.ledgerId, input.actor);
-  await assertCategory(conn, input.ledgerId, input.categoryId);
+  const categoryId = input.categoryId ? input.categoryId : null;
+  if (categoryId) await assertCategory(conn, input.ledgerId, categoryId);
   const title = input.title.trim().slice(0, 80);
   if (!title) throw new TRPCError({ code: "BAD_REQUEST", message: "请填写照片标题" });
   const imageUrl = normalizeUrl(input.imageUrl);
@@ -350,8 +387,8 @@ export async function createGalleryImage(input: {
   if (sortOrder === undefined) {
     const rows = rowsOf(await conn.execute(
       `SELECT COALESCE(MAX(sort_order), 0) + 10 AS next_sort FROM ledger_gallery_images
-       WHERE ledger_id = ? AND category_id = ?`,
-      [input.ledgerId, input.categoryId],
+       WHERE ledger_id = ? AND ${categoryId ? "category_id = ?" : "category_id IS NULL"}`,
+      categoryId ? [input.ledgerId, categoryId] : [input.ledgerId],
     ));
     sortOrder = numberValue(rows[0]?.next_sort) || 10;
   }
@@ -359,15 +396,15 @@ export async function createGalleryImage(input: {
     `INSERT INTO ledger_gallery_images (ledger_id, category_id, title, caption, image_url, is_active, sort_order, created_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
-      input.ledgerId, input.categoryId, title, textValue(input.caption), imageUrl,
+      input.ledgerId, categoryId, title, textValue(input.caption), imageUrl,
       input.isActive === false ? 0 : 1, sortOrder, input.actor.id,
     ],
   );
-  return { id: numberValue(result?.[0]?.insertId), ledgerId: input.ledgerId, categoryId: input.categoryId, title, imageUrl, sortOrder };
+  return { id: numberValue(result?.[0]?.insertId), ledgerId: input.ledgerId, categoryId, title, imageUrl, sortOrder };
 }
 
 export async function updateGalleryImage(input: {
-  ledgerId: number; imageId: number; categoryId?: number; title?: string; caption?: string | null;
+  ledgerId: number; imageId: number; categoryId?: number | null; title?: string; caption?: string | null;
   imageUrl?: string | null; isActive?: boolean; sortOrder?: number; actor: GalleryActor;
 }) {
   await ensureGalleryTables();
@@ -375,8 +412,9 @@ export async function updateGalleryImage(input: {
   if (!conn) throw new Error("Database not available");
   await assertCanManage(conn, input.ledgerId, input.actor);
   const current = await assertImage(conn, input.ledgerId, input.imageId);
-  const categoryId = input.categoryId === undefined ? numberValue(current.category_id) : input.categoryId;
-  await assertCategory(conn, input.ledgerId, categoryId);
+  const currentCategory = current.category_id === null || current.category_id === undefined ? null : numberValue(current.category_id);
+  const categoryId = input.categoryId === undefined ? currentCategory : input.categoryId ? input.categoryId : null;
+  if (categoryId) await assertCategory(conn, input.ledgerId, categoryId);
   const title = input.title === undefined ? String(current.title || "") : input.title.trim().slice(0, 80);
   if (!title) throw new TRPCError({ code: "BAD_REQUEST", message: "请填写照片标题" });
   const imageUrl = input.imageUrl === undefined ? String(current.image_url || "") : normalizeUrl(input.imageUrl);
@@ -482,4 +520,23 @@ export async function updateVenueCover(input: {
     [cardUrl, headerUrl, subtitle, input.ledgerId],
   );
   return { ledgerId: input.ledgerId, cardUrl, headerUrl, subtitle };
+}
+
+/* ---------------- 相册展示 / 陈列展示 切换 ---------------- */
+
+export async function updateGalleryView(input: {
+  ledgerId: number; viewMode?: "album" | "list"; albumColumns?: 1 | 2; listColumns?: 1 | 2; actor: GalleryActor;
+}) {
+  await ensureGalleryTables();
+  const conn = await getDbConnection();
+  if (!conn) throw new Error("Database not available");
+  const ledger = await assertCanManage(conn, input.ledgerId, input.actor);
+  const albumColumns = input.albumColumns || ledger.albumColumns;
+  const listColumns = input.listColumns || ledger.listColumns;
+  const viewMode = input.viewMode || ledger.viewMode;
+  await conn.execute(
+    `UPDATE ledgers SET gallery_view = ?, gallery_album_columns = ?, gallery_list_columns = ? WHERE id = ?`,
+    [viewMode, albumColumns, listColumns, input.ledgerId],
+  );
+  return { ledgerId: input.ledgerId, viewMode, albumColumns, listColumns };
 }
