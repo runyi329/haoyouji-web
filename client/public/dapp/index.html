@@ -4978,6 +4978,7 @@
         // 内容没变就不重绘：定时刷新时头像、文字完全不闪。
         if (html === lastAddressHtml) { renderWatchPreview(); return; }
         // 内容有变时重绘，但头像复用原图片节点，避免重新加载时闪动、跳动。
+        list.innerHTML = html;
         if (prevAvatars.size) {
           list.querySelectorAll('.contact-avatar img').forEach(function (img) {
             const old = prevAvatars.get(img.getAttribute('src'));
