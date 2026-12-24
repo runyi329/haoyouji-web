@@ -4771,8 +4771,8 @@
       function watchAvatarHtml(address) {
         const key = String(address).toLowerCase();
         const url = state.watchAvatars[key];
-        if (url) return '<span class="contact-avatar"><img src="' + escapeHtml(url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" /></span>';
-        return '<span class="contact-avatar wave"><img src="' + WALLET_WAVE_SRC + '" alt="" loading="lazy" /></span>';
+        if (url) return '<span class="contact-avatar"><img src="' + escapeHtml(url) + '" alt="" decoding="async" referrerpolicy="no-referrer" /></span>';
+        return '<span class="contact-avatar wave"><img src="' + WALLET_WAVE_SRC + '" alt="" decoding="async" /></span>';
       }
       async function hydrateAddressAvatars() {
         for (const wallet of state.wallets) {
@@ -4939,6 +4939,10 @@
         hydrateAddressAvatars();
         hydrateAddressSummaries();
         startWatchLiveRefresh();
+        const prevAvatars = new Map();
+        list.querySelectorAll('.contact-avatar img').forEach(function (img) {
+          prevAvatars.set(img.getAttribute('src'), img);
+        });
         list.innerHTML = state.wallets.map(function (wallet) {
           const key = wallet.address.toLowerCase();
           const editing = state.addressEditing === key;
@@ -4973,6 +4977,13 @@
               : '') +
           '</div>';
         }).join('');
+        // 15 秒刷新会整块重绘列表：头像复用原图片节点，避免重新加载时闪动、跳动。
+        if (prevAvatars.size) {
+          list.querySelectorAll('.contact-avatar img').forEach(function (img) {
+            const old = prevAvatars.get(img.getAttribute('src'));
+            if (old && old.complete) img.replaceWith(old);
+          });
+        }
         renderWatchPreview();
       }
 
