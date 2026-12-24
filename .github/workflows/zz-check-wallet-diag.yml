@@ -1,4 +1,4 @@
-name: 只读核对 liulifan 钱包（诊断，不部署）
+name: zz-check-wallet-diag
 on:
   workflow_dispatch:
 jobs:
@@ -6,34 +6,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: SSH只读查询
+        env:
+          Q: aW1wb3J0IHJlLCBweW15c3FsCnJhdyA9IG9wZW4oJy9yb290L2hhb3lvdWppLXdlYi8uZW52JykucmVhZCgpCm0gPSByZS5zZWFyY2gocidEQVRBQkFTRV9VUkw9Ij8oW14iXG5dKykiPycsIHJhdykKdXJsID0gbS5ncm91cCgxKQptMiA9IHJlLm1hdGNoKHInbXlzcWw6Ly8oW146XSspOihbXkBdKylAKFteOi9dKyk6PyhbMC05XSopLyhbXj9dKyknLCB1cmwpCnVzZXIsIHB3ZCwgaG9zdCwgcG9ydCwgZGIgPSBtMi5ncm91cHMoKQpjb25uID0gcHlteXNxbC5jb25uZWN0KGhvc3Q9aG9zdCwgcG9ydD1pbnQocG9ydCBvciA0MDAwKSwgdXNlcj11c2VyLCBwYXNzd29yZD1wd2QsIGRhdGFiYXNlPWRiLCBzc2w9eydzc2wnOiBUcnVlfSwgY2hhcnNldD0ndXRmOG1iNCcpCmN1ciA9IGNvbm4uY3Vyc29yKCkKZGVmIHEodGl0bGUsIHNxbCk6CiAgICBwcmludCgnPScgKiAyMCwgdGl0bGUpCiAgICBjdXIuZXhlY3V0ZShzcWwpCiAgICBwcmludChbZFswXSBmb3IgZCBpbiBjdXIuZGVzY3JpcHRpb25dKQogICAgZm9yIHIgaW4gY3VyLmZldGNoYWxsKCk6IHByaW50KHIpCiAgICBwcmludCgpCnEoJ+i0puaItycsICJTRUxFQ1QgaWQsIHVzZXJuYW1lLCBuYW1lLCBiYWxhbmNlLCBjbnlfYmFsYW5jZSwgdXBkYXRlZEF0IEZST00gdXNlcnMgV0hFUkUgdXNlcm5hbWU9J2xpdWxpZmFuJyIpCnEoJ0NOWeaJi+W3pea1geawtCDmnaHmlbAv5ZCI6K6hJywgIlNFTEVDVCBDT1VOVCgqKSwgQ09BTEVTQ0UoU1VNKGFtb3VudCksMCkgRlJPTSBhZl9tYW51YWxfYmFsYW5jZXMgV0hFUkUgdXNlcl9pZD00OTUyNzY2IEFORCBDT0FMRVNDRShub3RlLCcnKSBMSUtFICdbQ05ZXSUnIikKcSgn5Ya757uTKGFjdGl2ZSknLCAiU0VMRUNUIGFzc2V0X2NvZGUsIENPQUxFU0NFKFNVTShhbW91bnQtQ09BTEVTQ0UocmVsZWFzZWRfYW1vdW50LDApKSwwKSBGUk9NIGFpX3dhbGxldF9wcm9qZWN0X2hvbGRzIFdIRVJFIHVzZXJfaWQ9NDk1Mjc2NiBBTkQgc3RhdHVzPSdhY3RpdmUnIEdST1VQIEJZIGFzc2V0X2NvZGUiKQpxKCfotYTkuqfkvZnpop0nLCAiU0VMRUNUIGFzc2V0X2NvZGUsIGF2YWlsYWJsZV9iYWxhbmNlLCBmcm96ZW5fYmFsYW5jZSwgdXBkYXRlZF9hdCBGUk9NIGFpX3dhbGxldF9hc3NldF9iYWxhbmNlcyBXSEVSRSB1c2VyX2lkPTQ5NTI3NjYiKQpxKCflhajnq5lDTlnotJ/kvZnpop3kurrmlbAnLCAiU0VMRUNUIENPVU5UKCopIEZST00gKFNFTEVDVCB1LmlkLCB1LmNueV9iYWxhbmNlICsgQ09BTEVTQ0UoKFNFTEVDVCBTVU0oYW1vdW50KSBGUk9NIGFmX21hbnVhbF9iYWxhbmNlcyBhIFdIRVJFIGEudXNlcl9pZD11LmlkIEFORCBDT0FMRVNDRShhLm5vdGUsJycpIExJS0UgJ1tDTlldJScpLDApIEFTIHQgRlJPTSB1c2VycyB1KSB4IFdIRVJFIHQgPCAwIikKY29ubi5jbG9zZSgpCg==
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H 124.223.54.69 >> ~/.ssh/known_hosts 2>/dev/null || true
-          ssh -i ~/.ssh/deploy_key -p 22 -o ConnectTimeout=30 -o StrictHostKeyChecking=no root@124.223.54.69 'bash -s' <<'ENDSSH'
-          pip3 install pymysql -q 2>/dev/null || true
-          python3 - <<'PYEOF'
-import re, pymysql
-raw = open('/root/haoyouji-web/.env').read()
-m = re.search(r'DATABASE_URL="?([^"\n]+)"?', raw)
-url = m.group(1)
-m2 = re.match(r'mysql://([^:]+):([^@]+)@([^:/]+):?([0-9]*)/([^?]+)', url)
-user, pwd, host, port, db = m2.groups()
-conn = pymysql.connect(host=host, port=int(port or 4000), user=user, password=pwd, database=db, ssl={'ssl': True}, charset='utf8mb4')
-cur = conn.cursor()
-def q(title, sql):
-    print('=' * 20, title)
-    cur.execute(sql)
-    cols = [d[0] for d in cur.description]
-    print(cols)
-    for r in cur.fetchall(): print(r)
-    print()
-q('账户', "SELECT id, username, name, balance, cny_balance, updatedAt FROM users WHERE username='liulifan'")
-q('CNY 手工流水合计/条数', "SELECT COUNT(*), COALESCE(SUM(amount),0) FROM af_manual_balances WHERE user_id=4952766 AND COALESCE(note,'') LIKE '[CNY]%'")
-q('CNY 冻结', "SELECT asset_code, COALESCE(SUM(amount-COALESCE(released_amount,0)),0) FROM ai_wallet_project_holds WHERE user_id=4952766 AND status='active' GROUP BY asset_code")
-q('资产余额', "SELECT asset_code, available_balance, frozen_balance, updated_at FROM ai_wallet_asset_balances WHERE user_id=4952766")
-q('全站负余额用户数(CNY)', "SELECT COUNT(*) FROM (SELECT u.id, u.cny_balance + COALESCE((SELECT SUM(amount) FROM af_manual_balances a WHERE a.user_id=u.id AND COALESCE(a.note,'') LIKE '[CNY]%'),0) AS t FROM users u) x WHERE t < 0")
-conn.close()
-PYEOF
-ENDSSH
+          ssh -i ~/.ssh/deploy_key -p 22 -o ConnectTimeout=30 -o StrictHostKeyChecking=no root@124.223.54.69 "pip3 install pymysql -q >/dev/null 2>&1; echo $Q | base64 -d | python3 -"
