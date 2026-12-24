@@ -87,7 +87,6 @@ async function getAllVisibleContactIds(parentUserId: number): Promise<number[]> 
     return cached.promise;
   }
 
-  console.log('[getAllVisibleContactIds] 开始获取可见联系人ID，用户ID:', parentUserId);
   
   // 创建查询 Promise 并立即缓存
   const queryPromise = (async () => {
@@ -102,7 +101,6 @@ async function getAllVisibleContactIds(parentUserId: number): Promise<number[]> 
     .where(eq(contacts.parentUserId, parentUserId));
   
   const ownContactIds = ownContacts.map(c => c.id);
-  console.log('[getAllVisibleContactIds] 自己的联系人数量:', ownContactIds.length);
   
   // 获取共享给我的人脉ID
   const { contactSharingConnections } = await import('../drizzle/schema');
@@ -115,8 +113,6 @@ async function getAllVisibleContactIds(parentUserId: number): Promise<number[]> 
         eq(contactSharingConnections.status, 'active')
       )
     );
-  console.log('[getAllVisibleContactIds] 找到的共享连接数:', sharingConnections.length);
-  console.log('[getAllVisibleContactIds] 共享连接详情:', sharingConnections);
   
   // 获取所有分享者的人脉ID（使用单次 IN 查询代替多次串行查询）
   let sharedContactIds: number[] = [];
@@ -128,13 +124,10 @@ async function getAllVisibleContactIds(parentUserId: number): Promise<number[]> 
       .from(contacts)
       .where(inArray(contacts.parentUserId, sharerIds));
     sharedContactIds = sharerContacts.map(c => c.id);
-    console.log(`[getAllVisibleContactIds] 一次性查询 ${sharerIds.length} 个分享者的联系人，共 ${sharedContactIds.length} 个`);
   }
   
     // 合并并去重
-    console.log('[getAllVisibleContactIds] 共享联系人总数:', sharedContactIds.length);
     const result = Array.from(new Set([...ownContactIds, ...sharedContactIds]));
-    console.log('[getAllVisibleContactIds] 最终可见联系人总数:', result.length);
     
     return result;
   })();
@@ -1197,7 +1190,6 @@ export async function getContactStats(parentUserId: number) {
     return cachedStats.promise;
   }
 
-  console.log('[getContactStats] 开始获取统计数据，用户ID:', parentUserId);
   
   // 创建查询 Promise 并立即缓存
   const queryPromise = (async () => {
@@ -1332,11 +1324,7 @@ export async function getContactStats(parentUserId: number) {
     .groupBy(contactTags.id, contactTags.name);
   
   // 使用新的活跃统计模块（统计全部人脉：我的+共享）
-  console.log('[获取活跃统计] 开始查询...');
-  console.log('[获取活跃统计] 可见人脉总数:', visibleContactIds.length);
   const activeStats = await getAllActiveStats(parentUserId);
-  console.log('[获取活跃统计] 结果:', activeStats);
-  console.log('[获取活跃统计] 今年活跃:', activeStats.yearlyActive, '人（全部人脉）');
   
   const { todayActive, weeklyActive, monthlyActive, yearlyActive } = activeStats;
   
@@ -1375,10 +1363,8 @@ export async function getContactStats(parentUserId: number) {
     .from(contactFieldCategories)
     .where(eq(contactFieldCategories.name, '公司名称'));
   
-  console.log('[getContactStats] 公司字段分类查询结果:', companyCategories);
   
   const companyCategoryIds = companyCategories.map(c => c.id);
-  console.log('[getContactStats] companyCategoryIds:', companyCategoryIds);
   
   let companyCount = 0;
   const uniqueCompanies = new Set<string>();
@@ -1401,7 +1387,6 @@ export async function getContactStats(parentUserId: number) {
       );
     
     companyResultByCategoryId.forEach(r => uniqueCompanies.add(r.companyName));
-    console.log('[getContactStats] 通过categoryId查询到公司数:', companyResultByCategoryId.length);
   }
   
   // 查询通过 categoryName = '公司名称' 匹配的公司名称（新数据，categoryId可能为0）
@@ -1421,16 +1406,9 @@ export async function getContactStats(parentUserId: number) {
     );
   
   companyResultByCategoryName.forEach(r => uniqueCompanies.add(r.companyName));
-  console.log('[getContactStats] 通过categoryName查询到公司数:', companyResultByCategoryName.length);
   
   companyCount = uniqueCompanies.size;
-  console.log('[getContactStats] 公司统计:', { 
-    companyCategoryIds, 
-    uniqueCompanyCount: companyCount,
-    sampleCompanies: Array.from(uniqueCompanies).slice(0, 5)
-  });
   
-  console.log('[getContactStats] 统计结果:', { totalContacts, newThisWeek, newThisMonth, newThisYear });
   // 获取有多少人共享联系人给当前用户（去重sharerId）
   let sharingToMeCount = 0;
   try {
@@ -1444,7 +1422,6 @@ export async function getContactStats(parentUserId: number) {
         )
       );
     sharingToMeCount = Number(sharingToMeResult[0]?.count || 0);
-    console.log('[getContactStats] 共享给我的人数:', sharingToMeCount, '用户ID:', parentUserId);
   } catch (error) {
     console.error('[获取共享给我的人数失败]', error);
   }

@@ -97,8 +97,8 @@ export async function getDb(forceGuest: boolean = false) {
         // 使用连接池替代单连接，避免每次请求重新建立 TCP 连接
         const pool = mysql.createPool({
           uri: dbUrl,
-          connectionLimit: 10,
-          connectTimeout: 30000,
+          connectionLimit: 25,
+          connectTimeout: 15000,
           enableKeepAlive: true,
           keepAliveInitialDelay: 0,
           ssl: isLocalhost ? false : { rejectUnauthorized: false },

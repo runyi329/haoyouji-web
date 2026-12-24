@@ -2475,7 +2475,6 @@ export default function LedgerDetail() {
     }
   }
   
-  console.log('[LedgerDetail] filters:', filters);
   
   // 使用 tRPC
   const { data: ledgerData, isLoading, error } = trpc.ledger.getById.useQuery({

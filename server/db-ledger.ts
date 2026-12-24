@@ -1616,7 +1616,6 @@ export async function getLedgerMembers(ledgerId: number, userId: number, userRol
   const db = await getLedgerDb();
   if (!db) throw new Error("Ledger database connection failed");
   
-  console.log("[getLedgerMembers] 开始获取成员列表，参数:", { ledgerId, userId });
   
   // 检查用户是否是账本成员
   const membership = await db
@@ -1663,7 +1662,6 @@ export async function getLedgerMembers(ledgerId: number, userId: number, userRol
     .where(eq(ledgerMembers.ledgerId, ledgerId))
     .orderBy(ledgerMembers.createdAt);
   
-  console.log("[getLedgerMembers] 成员列表:", members);
   
   // 对于AI分身且userId=0的旧数据，查询请求者的头像作为补唇
   let currentUserAvatar: string | null = null;
@@ -3765,7 +3763,6 @@ export async function getTransactionDetail(
     )
     .limit(1);
   
-  console.log('[getTransactionDetail] 查询结果:', { recordLength: record.length, record: record[0] });
   
   if (record.length === 0) {
     throw new Error("记账不存在");
