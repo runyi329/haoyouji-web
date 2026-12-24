@@ -790,7 +790,8 @@
     .contact-item { padding: 12px 14px; gap: 10px; }
     .contact-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit; }
     .contact-avatar { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #f1f5ff; border: 1px solid rgba(63, 96, 214, 0.14); }
-    .contact-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .contact-avatar { contain: layout paint; }
+    .contact-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; transform: translateZ(0); backface-visibility: hidden; background: #f1f5ff; }
     .contact-avatar.wave img { padding: 3px; box-sizing: border-box; object-fit: contain; }
     .contact-text { min-width: 0; flex: 1 1 auto; display: grid; gap: 3px; }
     .contact-name { font-size: 16px; font-weight: 900; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -4764,11 +4765,17 @@
           if (!state.addressEditing) renderAddressList();
         }
       }
+      // 头像列表里只显示 40px：腾讯云 COS 图片直接取 120px 缩略图，加载和解码都快，刷新时不闪。
+      function avatarThumbUrl(url) {
+        const value = String(url || '');
+        if (value.indexOf('.myqcloud.com/') === -1 || value.indexOf('imageMogr2') !== -1) return value;
+        return value + (value.indexOf('?') === -1 ? '?' : '&') + 'imageMogr2/thumbnail/120x120/format/webp';
+      }
       function watchAvatarHtml(address) {
         const key = String(address).toLowerCase();
         const url = state.watchAvatars[key];
-        if (url) return '<span class="contact-avatar"><img src="' + escapeHtml(url) + '" alt="" decoding="async" referrerpolicy="no-referrer" /></span>';
-        return '<span class="contact-avatar wave"><img src="' + WALLET_WAVE_SRC + '" alt="" decoding="async" /></span>';
+        if (url) return '<span class="contact-avatar"><img src="' + escapeHtml(avatarThumbUrl(url)) + '" alt="" width="40" height="40" decoding="async" referrerpolicy="no-referrer" /></span>';
+        return '<span class="contact-avatar wave"><img src="' + WALLET_WAVE_SRC + '" alt="" width="40" height="40" decoding="async" /></span>';
       }
       async function hydrateAddressAvatars() {
         for (const wallet of state.wallets) {
