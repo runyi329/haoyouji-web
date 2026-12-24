@@ -1111,11 +1111,31 @@ function InvoiceListInline({
                       })()}
                     </div>
                   </div>
-                  {/* 第一行：员工编号 */}
+                  {/* 第一行：员工编号 + 提交人 */}
                   <div>
-                    <div style={{ fontSize: '10px', color: '#aaa' }}>员工编号</div>
-                    <div style={{ fontSize: '11px', fontWeight: 500, color: '#444', fontFamily: 'monospace' }}>
-                      {safeStr(inv.ajEmployeeNo || '—')}
+                    <div style={{ fontSize: '10px', color: '#aaa' }}>
+                      员工编号
+                      <span style={{ marginLeft: '4px', fontFamily: 'monospace', fontWeight: 500, color: '#444' }}>
+                        {safeStr(inv.ajEmployeeNo || '—')}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', minWidth: 0 }}>
+                      {(() => {
+                        const name = safeStr(inv.creatorNickname || inv.creatorName || inv.creatorUsername || '—');
+                        const avatar = typeof inv.creatorAvatar === 'string' && /^https:\/\//.test(inv.creatorAvatar) ? inv.creatorAvatar : '';
+                        return (
+                          <>
+                            {avatar ? (
+                              <img src={avatar} alt={name} loading="lazy" referrerPolicy="no-referrer" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid rgba(26,43,74,0.12)' }} />
+                            ) : (
+                              <span aria-hidden="true" style={{ width: '18px', height: '18px', borderRadius: '50%', flexShrink: 0, background: '#1A2B4A', color: '#fff', fontSize: '10px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                                {name.slice(0, 1)}
+                              </span>
+                            )}
+                            <span style={{ fontSize: '11px', fontWeight: 600, color: '#1A2B4A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                   {/* 第二行：报销事由（可编辑） */}

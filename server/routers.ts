@@ -33303,7 +33303,7 @@ ${klinesSummary}
                   lr.aj_expense_reason as ajExpenseReason,
                   lr.aj_employee_no as ajEmployeeNo,
                   lr.aj_company_id as ajCompanyId,
-                  u.username as creatorUsername, u.name as creatorName,
+                  u.username as creatorUsername, u.name as creatorName, u.avatar as creatorAvatar,
                   lm.nickname as creatorNickname,
                   ac.name as companyName,
                   lc.name as categoryName
