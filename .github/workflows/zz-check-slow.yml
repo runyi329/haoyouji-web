@@ -1,0 +1,16 @@
+name: zz-check-slow
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH只读
+        env:
+          Q: c2V0ICtlCkxPRz0kKGxzIC10IC92YXIvbG9nL25naW54L2FjY2Vzcy5sb2cqIDI+L2Rldi9udWxsIHwgaGVhZCAtMykKZWNobyAibG9nczogJExPRyIKZm9yIGYgaW4gJExPRzsgZG8KICBDPSJjYXQiOyBjYXNlICIkZiIgaW4gKi5neikgQz0iemNhdCI7OyBlc2FjCiAgZWNobyAiPT0gJGYiCiAgJEMgIiRmIiAyPi9kZXYvbnVsbCB8IGdyZXAgInRycGMiIHwgZ3JlcCAiMjQvRGVjLzIwMjY6MTU6IiB8IGF3ayAne3J0PSRORjsgZm9yKGk9MTtpPD1ORjtpKyspeyBpZigkaSB+IC9eWzAtOV0rXC5bMC05XSskLyl7cnQ9JGl9IH0gOyBwcmludCBydCwgc3Vic3RyKCQwLDEsMjYwKX0nIHwgc29ydCAtcm4gfCBoZWFkIC0yNQpkb25lCmVjaG8gIj09IHBtMiBlcnIgdGFpbCIKdGFpbCAtbiAyMDAwIC9ob21lL3VidW50dS8ucG0yL2xvZ3MvaGFveW91amktd2ViLW91dC0wLmxvZyAyPi9kZXYvbnVsbCB8IGdyZXAgLUUgIjM3fHNsb3d8dGltZW91dHxFcnJvciIgfCB0YWlsIC0yMAo=
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H 124.223.54.69 >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh -i ~/.ssh/deploy_key -p 22 -o ConnectTimeout=30 -o StrictHostKeyChecking=no root@124.223.54.69 "echo $Q | base64 -d | bash"
