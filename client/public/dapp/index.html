@@ -1833,10 +1833,6 @@
               <span id="address-count" class="wallet-book-count">0 个</span>
             </div>
             <div class="wallet-book-head-actions">
-              <button id="refresh-wallets-btn" class="mini-btn icon-only" type="button" aria-label="刷新全部余额" title="刷新全部余额">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-              </button>
-              <button id="wallet-sync-btn" class="mini-btn" type="button">同步</button>
               <button id="wallet-form-toggle" class="mini-btn primary" type="button" aria-expanded="false">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>添加
               </button>
@@ -4924,6 +4920,7 @@
         return '<span class="contact-curve-side" title="' + escapeHtml(title) + '"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + line + '" fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' +
           '<i class="' + (up ? 'up' : 'down') + '">' + (pct == null ? '&nbsp;' : (up ? '+' : '−') + Math.abs(pct).toFixed(1) + '%') + '</i></span>';
       }
+      let lastAddressHtml = null;
       function renderAddressList() {
         const list = $('#address-list');
         const empty = $('#empty-addresses');
@@ -4932,6 +4929,7 @@
         if (count) count.textContent = state.wallets.length + ' 个';
         if (!state.wallets.length) {
           list.innerHTML = '';
+          lastAddressHtml = null;
           empty.classList.remove('hidden');
           return;
         }
@@ -4943,7 +4941,7 @@
         list.querySelectorAll('.contact-avatar img').forEach(function (img) {
           prevAvatars.set(img.getAttribute('src'), img);
         });
-        list.innerHTML = state.wallets.map(function (wallet) {
+        const html = state.wallets.map(function (wallet) {
           const key = wallet.address.toLowerCase();
           const editing = state.addressEditing === key;
           const menuOpen = state.contactMenu === key;
@@ -4977,13 +4975,16 @@
               : '') +
           '</div>';
         }).join('');
-        // 15 秒刷新会整块重绘列表：头像复用原图片节点，避免重新加载时闪动、跳动。
+        // 内容没变就不重绘：定时刷新时头像、文字完全不闪。
+        if (html === lastAddressHtml) { renderWatchPreview(); return; }
+        // 内容有变时重绘，但头像复用原图片节点，避免重新加载时闪动、跳动。
         if (prevAvatars.size) {
           list.querySelectorAll('.contact-avatar img').forEach(function (img) {
             const old = prevAvatars.get(img.getAttribute('src'));
             if (old && old.complete) img.replaceWith(old);
           });
         }
+        lastAddressHtml = html;
         renderWatchPreview();
       }
 
@@ -9527,21 +9528,6 @@
           if (event.key === 'Enter' && event.target && event.target.matches('[data-action="label"]')) event.target.blur();
         });
         $('#bound-token-list').addEventListener('click', handleBoundTokenClick);
-        $('#wallet-sync-btn').addEventListener('click', async function () {
-          await loadWalletBookFromServer({ silent: false });
-          await refreshWalletBalances();
-          showToast('已从账号刷新');
-        });
-        $('#refresh-wallets-btn').addEventListener('click', async function () {
-          await refreshWalletBalances();
-          state.wallets.forEach(function (wallet) {
-            const cached = watchCacheGet(wallet.address);
-            if (cached) watchCacheSet(wallet.address, cached.profile, cached.chains);
-            try { if (cached) localStorage.setItem(WATCH_CACHE_PREFIX + wallet.address.toLowerCase(), JSON.stringify(Object.assign({}, cached, { at: 0 }))); } catch (error) { /* ignore */ }
-          });
-          renderAddressList();
-          showToast('余额已刷新');
-        });
         $('#asset-refresh-btn').addEventListener('click', async function () {
           await refreshWalletBalances();
           showToast('资产已刷新');
