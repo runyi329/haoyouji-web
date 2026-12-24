@@ -4430,6 +4430,7 @@ export default function LedgerDetail() {
             coverImage={venueCover.headerImage || undefined}
             coverPosition={venueCover.config?.headerPosition}
             onGallery={() => setLocation(`/ledger/${ledgerId}/gallery`)}
+            onMembers={canOpenSettings && !viewAsUserId ? () => setLocation(`/ledger/${ledgerId}/members-manage`) : undefined}
             address={venueAddress?.headerAddress}
             onAddress={venueAddress ? () => setLocation(`/ledger/${ledgerId}/address`) : undefined}
           />

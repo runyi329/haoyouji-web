@@ -1900,13 +1900,31 @@ export async function removeLedgerMember(ledgerId: number, operatorId: number, t
     throw new Error("账本不存在");
   }
 
-  if (ledger[0].createdBy !== operatorId) {
-    throw new Error("只有账本创建人可以移除成员");
-  }
+  const isFounder = ledger[0].createdBy === operatorId;
 
   // 不能移除创建者自己
   if (targetUserId === ledger[0].createdBy) {
     throw new Error("不能移除账本创建人");
+  }
+
+  // 非创始人仅管理员可移除，且只能移除普通成员或资金方
+  if (!isFounder) {
+    const operator = await db
+      .select({ role: ledgerMembers.role })
+      .from(ledgerMembers)
+      .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, operatorId)))
+      .limit(1);
+    if (operator.length === 0 || operator[0].role !== 'admin') {
+      throw new Error("只有账本创建人或管理员可以移除成员");
+    }
+    const target = await db
+      .select({ role: ledgerMembers.role })
+      .from(ledgerMembers)
+      .where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, targetUserId)))
+      .limit(1);
+    if (target.length > 0 && target[0].role !== 'member' && target[0].role !== 'funder') {
+      throw new Error("管理员不能移除其他管理员");
+    }
   }
 
   // 移除成员
@@ -1956,10 +1974,12 @@ export async function getMemberPermissions(ledgerId: number, requestUserId: numb
   
   const currentUserRole = currentMember[0].role;
   const isOwner = ledger[0].createdBy === requestUserId;
+  // 创始人或管理员可查看全部成员（用于首页头像成员面板）。
+  const canViewAllMembers = isOwner || currentUserRole === 'admin';
   
   // 获取成员列表
   let members;
-  if (isOwner) {
+  if (canViewAllMembers) {
     // 创建人可以看到所有成员
     members = await db
       .select({
@@ -2006,7 +2026,9 @@ export async function getMemberPermissions(ledgerId: number, requestUserId: numb
   return {
     ledgerName: ledger[0].name,
     currentUserRole,
+    ownerUserId: ledger[0].createdBy,
     isOwner,
+    canManageMembers: canViewAllMembers,
     members: sortedMembers,
     defaultPermissions: {
       view: ledger[0].defaultPermissionView,
@@ -5029,8 +5051,8 @@ export async function setMemberRole(
   
   console.log('[setMemberRole] 操作者查询结果:', operatorRows);
   
-  if (operatorRows.length === 0 || operatorRows[0].role !== 'owner') {
-    throw new Error('只有账本所有者可以设置管理员');
+  if (operatorRows.length === 0 || (operatorRows[0].role !== 'owner' && operatorRows[0].role !== 'admin')) {
+    throw new Error('只有账本创始人或管理员可以设置角色');
   }
   
   // 第2步：通过userId+ledgerId查找目标成员
@@ -5054,8 +5076,13 @@ export async function setMemberRole(
   const targetMember = targetRows[0];
   
   // 第3步：不能修改owner的角色
-  if (targetMember.role === 'owner') {
-    throw new Error('不能修改所有者的角色');
+  if (targetMember.role === 'owner' || targetUserId === operatorUserId) {
+    throw new Error('不能修改创始人或自己的角色');
+  }
+
+  // 管理员只能调整普通成员/资金方，不能授予或撤销管理员
+  if (operatorRows[0].role !== 'owner' && (role === 'admin' || targetMember.role === 'admin')) {
+    throw new Error('管理员不能授予或撤销管理员');
   }
   
   // 第4步：更新角色（通过记录的主键id更新）

@@ -563,12 +563,12 @@ export default function LedgerSettings() {
 
 
  {/* (owner)(admin)opinion_book */}
- {ledgerData?.type !== 'opinion_book' && ledgerId !== 37 && (ledgerData?.userRole === 'owner' || ledgerData?.userRole === 'admin') && (
+ {ledgerData?.type === 'diet' && ledgerId !== 37 && (ledgerData?.userRole === 'owner' || ledgerData?.userRole === 'admin') && (
  <SettingItem 
- label={ledgerData?.type === 'diet' ? '成员信息设置' : '成员记账审批'} 
+ label={'成员信息设置'} 
  showIcon 
  hasHelp 
- onClick={() => setLocation(`/ledger/${ledgerId}/${ledgerData?.type === 'diet' ? 'member-info' : 'approval-settings'}`)}
+ onClick={() => setLocation(`/ledger/${ledgerId}/member-info`)}
  />
  )}
  {/* (AA)owner/admin 初始金额管理：非37号账本才显示（37号已在顶部显示） */}

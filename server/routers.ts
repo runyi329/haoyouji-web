@@ -14914,6 +14914,8 @@ ${klinesSummary}
             return {
               ...member,
               userName: user?.name || user?.username || '未知用户',
+              userUsername: user?.username || '',
+              userNickname: user?.name || '',
               userAvatar: user?.avatar || null,
             };
           })
@@ -14923,9 +14925,48 @@ ${klinesSummary}
           members: membersWithUserInfo,
           defaultPermissions: result.defaultPermissions,
           currentUserRole: result.currentUserRole,
+          ownerUserId: result.ownerUserId,
           isOwner: result.isOwner,
+          canManageMembers: result.canManageMembers,
         };
       }),
+
+    // 自定义角色：角色权限模板与成员分配
+    listCustomRoles: protectedProcedure
+      .input(z.object({ ledgerId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        const { listCustomRoles } = await import('./ledger-custom-roles');
+        return listCustomRoles({ ...input, userId: ctx.user.id });
+      }),
+    saveCustomRole: protectedProcedure
+      .input(z.object({ ledgerId: z.number().int().positive(), roleId: z.number().int().positive().nullish(), name: z.string().min(1).max(30), permissions: z.unknown() }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { saveCustomRole } = await import('./ledger-custom-roles');
+        return saveCustomRole({ ...input, userId: ctx.user.id });
+      }),
+    deleteCustomRole: protectedProcedure
+      .input(z.object({ ledgerId: z.number().int().positive(), roleId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { deleteCustomRole } = await import('./ledger-custom-roles');
+        return deleteCustomRole({ ...input, userId: ctx.user.id });
+      }),
+    assignCustomRole: protectedProcedure
+      .input(z.object({ ledgerId: z.number().int().positive(), targetUserId: z.number().int().positive(), roleId: z.number().int().positive().nullable() }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { assignCustomRole } = await import('./ledger-custom-roles');
+        return assignCustomRole({ ...input, userId: ctx.user.id });
+      }),
+    setMemberApprovalOverride: protectedProcedure
+      .input(z.object({ ledgerId: z.number().int().positive(), targetUserId: z.number().int().positive(), approval: z.enum(['required', 'none']).nullable() }))
+      .mutation(async ({ ctx, input }) => {
+        await assertLedger37Owner(ctx, input.ledgerId);
+        const { setMemberApprovalOverride } = await import('./ledger-custom-roles');
+        return setMemberApprovalOverride({ ...input, userId: ctx.user.id });
+      }),
+
 
     // 更新成员权限
     updateMemberPermission: protectedProcedure

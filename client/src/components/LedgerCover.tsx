@@ -351,6 +351,8 @@ interface VenueLedgerHeaderProps {
   onAddress?: () => void;
   /** 相册入口（菜单融合在相册里）。 */
   onGallery?: () => void;
+  /** 创始人/管理员：点开头像查看全部成员并添加、移除。 */
+  onMembers?: () => void;
 }
 
 const headerButtonStyle: CSSProperties = {
@@ -390,6 +392,7 @@ export function VenueLedgerHeader({
   address,
   onAddress,
   onGallery,
+  onMembers,
   coverImage,
   coverPosition,
 }: VenueLedgerHeaderProps & { coverImage?: string; coverPosition?: string }) {
@@ -473,7 +476,7 @@ export function VenueLedgerHeader({
           zIndex: 2,
           left: 46,
           top: 8,
-          maxWidth: 160,
+          maxWidth: 155,
         }}
       >
         <div
@@ -516,36 +519,6 @@ export function VenueLedgerHeader({
           gap: 8,
         }}
       >
-        <div className="flex items-center">
-          {avatarMembers.map((member, index) => (
-            <div
-              key={`${member.userId || member.username || index}`}
-              style={{
-                width: 27,
-                height: 27,
-                marginLeft: index === 0 ? 0 : -10,
-                zIndex: 3 - index,
-                position: "relative",
-                flexShrink: 0,
-              }}
-            >
-              <UserAvatar
-                username={member.username}
-                avatar={member.avatar}
-                nickname={member.nickname}
-                size="sm"
-                style={{
-                  width: 27,
-                  height: 27,
-                  fontSize: 11,
-                  borderWidth: 1.5,
-                  borderColor: "rgba(255,255,255,0.94)",
-                  boxShadow: "0 1px 4px rgba(0,0,0,0.35)",
-                }}
-              />
-            </div>
-          ))}
-        </div>
         <div className="flex items-center" style={{ gap: 6 }}>
           <button type="button" aria-label="搜索账目" onClick={onSearch} style={headerButtonStyle}>
             <Search style={{ width: 14, height: 14 }} />
@@ -577,6 +550,47 @@ export function VenueLedgerHeader({
           bottom: 12,
         }}
       >
+        {avatarMembers.length > 0 && (
+        <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: 7 }}>
+          <button
+            type="button"
+            className="flex items-center"
+            onClick={onMembers}
+            disabled={!onMembers}
+            aria-label={onMembers ? "查看和管理账本成员" : undefined}
+            style={{ cursor: onMembers ? "pointer" : "default" }}
+          >
+            {avatarMembers.map((member, index) => (
+              <div
+                key={`${member.userId || member.username || index}`}
+                style={{
+                  width: 24,
+                  height: 24,
+                  marginLeft: index === 0 ? 0 : -8,
+                  zIndex: 3 - index,
+                  position: "relative",
+                  flexShrink: 0,
+                }}
+              >
+                <UserAvatar
+                  username={member.username}
+                  avatar={member.avatar}
+                  nickname={member.nickname}
+                  size="sm"
+                  style={{
+                    width: 24,
+                    height: 24,
+                    fontSize: 10,
+                    borderWidth: 1.5,
+                    borderColor: "rgba(255,255,255,0.94)",
+                    boxShadow: "0 1px 4px rgba(0,0,0,0.35)",
+                  }}
+                />
+              </div>
+            ))}
+          </button>
+        </div>
+        )}
         <div
           style={{
             display: "flex",
