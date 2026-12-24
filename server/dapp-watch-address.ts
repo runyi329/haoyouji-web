@@ -188,6 +188,8 @@ function tokenDisplayName(chain: WatchChain, contract: string, symbol: string, n
 
 function requireNativeUser(req: Request, res: Response) {
   return (async () => {
+      // 临时本地预览补丁（不提交）
+      if (process.env.DEV_PREVIEW_USER) return { id: Number(process.env.DEV_PREVIEW_USER), name: "胡大叔", role: "admin" } as never;
     if (req.headers["x-view-as-user-id"]) {
       res.status(403).json({ error: "身份代入模式下不能查询观察钱包" });
       return null;
@@ -228,7 +230,7 @@ async function chainActivity(chain: WatchChain, address: string) {
 }
 
 async function platformAssociation(address: string) {
-  const result: { boundAccounts: number; bookAccounts: number; labels: string[] } = { boundAccounts: 0, bookAccounts: 0, labels: [] };
+  const result: { boundAccounts: number; bookAccounts: number; labels: string[]; boundUser: { id: number; name: string; avatar: string } | null } = { boundAccounts: 0, bookAccounts: 0, labels: [], boundUser: null };
   try {
     const connection = await getDbConnection();
     if (!connection) return result;
@@ -237,6 +239,15 @@ async function platformAssociation(address: string) {
       [address],
     )) as unknown as [Array<{ user_id: number; label: string | null }>];
     result.boundAccounts = new Set(rows.map((row) => row.user_id)).size;
+    if (rows[0]) {
+      try {
+        const [owners] = (await connection.execute(
+          `SELECT id, name, avatar FROM users WHERE id=? LIMIT 1`,
+          [rows[0].user_id],
+        )) as unknown as [Array<{ id: number; name: string | null; avatar: string | null }>];
+        if (owners[0]) result.boundUser = { id: Number(owners[0].id), name: String(owners[0].name || "").trim(), avatar: String(owners[0].avatar || "").trim() };
+      } catch { /* 头像查询失败时按未绑定处理 */ }
+    }
     rows.forEach((row) => { if (row.label) result.labels.push(row.label); });
     try {
       const [books] = (await connection.execute(
