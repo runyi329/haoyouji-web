@@ -713,6 +713,9 @@
     .watch-coin strong { color: #172b3f; font-size: 12px; font-weight: 900; }
     .watch-coin small { color: #8b9bad; font-size: 10px; font-weight: 700; margin-left: 3px; }
     .watch-coin-more { padding: 5px 10px; color: #8494a7; font-size: 12px; font-weight: 800; background: #fff; border-style: dashed; }
+    .contact-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+    .contact-meta-row .contact-assets { margin-left: auto; }
+    .contact-assets { flex: 0 0 auto; color: #8b9bad; font-size: 10px; font-weight: 700; white-space: nowrap; }
     .contact-curve { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; margin-left: 6px; }
     .contact-curve svg { width: 46px; height: 16px; display: block; }
     .contact-curve i { font-style: normal; font-size: 10px; font-weight: 800; }
@@ -4494,6 +4497,17 @@
         if (price != null) usd += (Number(String(p.basics.nativeBalance).replace(/,/g, '')) || 0) * price;
         return usd;
       }
+      function watchWalletCounts(address) {
+        const quick = state.quickBal[String(address).toLowerCase()];
+        if (!quick) return null;
+        const coins = new Set();
+        const chains = new Set();
+        if (Number(quick.native) > 0) { coins.add(quick.chainId + ':native'); chains.add(quick.chainId); }
+        (quick.stables || []).forEach(function (stable) {
+          if (Number(stable.amount) >= 1) { coins.add(quick.chainId + ':' + stable.contract); chains.add(quick.chainId); }
+        });
+        return { coins: coins.size, chains: chains.size };
+      }
       function watchRowCurveHtml(address) {
         const cached = watchCacheGet(address);
         const history = cached && cached.profile && cached.profile.history;
@@ -4814,6 +4828,10 @@
       function renderWatchPreview() {
         const host = $('#watch-preview');
         if (!host) return;
+        host.classList.add('hidden');
+        host.innerHTML = '';
+        return;
+        // eslint-disable-next-line no-unreachable
         const data = watchPreviewItems();
         if (!state.wallets.length || !data.list.length) { host.classList.add('hidden'); host.innerHTML = ''; return; }
         const shown = data.list.slice(0, 8);
@@ -4852,6 +4870,8 @@
           const summary = watchSummaryFor(wallet.address);
           const quick = state.quickBal[String(wallet.address).toLowerCase()];
           const usd = quick ? quick.usd : watchUsdTotal(wallet.address);
+          const counts = watchWalletCounts(wallet.address);
+          const countsHtml = counts ? '<span class="contact-assets">' + counts.coins + ' 个币种 · ' + counts.chains + ' 条链</span>' : '';
           const balanceHtml = usd == null
             ? '<span class="contact-balance loading">余额读取中</span>'
             : '<span class="contact-balance"><b>' + formatUsd(usd).replace('$', '') + ' U</b>' + watchRowCurveHtml(wallet.address) + '</span>';
@@ -4862,7 +4882,7 @@
                 (editing
                   ? '<input class="wallet-label-input" data-action="label" data-wallet="' + escapeHtml(wallet.address) + '" value="' + escapeHtml(wallet.label) + '" placeholder="备注名" maxlength="24" aria-label="地址本备注" />'
                   : '<strong class="contact-name' + (wallet.label ? '' : ' muted') + '">' + escapeHtml(name) + '</strong>') +
-                '<small class="contact-address mono">' + escapeHtml(shortAddress(wallet.address)) + '</small>' +
+                '<span class="contact-meta-row"><small class="contact-address mono">' + escapeHtml(shortAddress(wallet.address)) + '</small>' + (editing ? '' : countsHtml) + '</span>' +
                 (editing ? '' : balanceHtml) +
               '</span>' +
             '</button>' +
