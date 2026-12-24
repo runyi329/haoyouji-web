@@ -702,16 +702,14 @@
     .wallet-form .btn { white-space: nowrap; padding: 0 14px; }
     .wallet-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
     .wallet-form-actions .hint { flex: 1 1 220px; margin: 0; }
-    .watch-curve { margin-top: 14px; padding: 14px 14px 12px; border: 1px solid #e3ebf4; border-radius: 16px; background: #f8fbfe; }
-    .watch-curve-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: #8494a7; font-size: 11px; font-weight: 700; }
-    .watch-curve-head b { color: #172b3f; font-size: 13px; font-weight: 900; }
-    .watch-curve-value { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
-    .watch-curve-value strong { color: #172b3f; font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
-    .watch-curve-badge { font-size: 12px; font-weight: 900; }
-    .watch-curve-badge.up { color: var(--red); }
-    .watch-curve-badge.down { color: #16a34a; }
-    .watch-curve svg { display: block; width: 100%; height: 88px; margin-top: 8px; }
-    .watch-curve-foot { display: flex; justify-content: space-between; margin-top: 4px; color: #8b9bad; font-size: 10px; }
+    .watch-asset-summary .asset-summary-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+    .watch-asset-summary .asset-summary-value { white-space: nowrap; }
+    .watch-mini { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+    .watch-mini svg { display: block; width: 104px; height: 32px; }
+    .watch-mini-change { font-size: 10px; font-weight: 800; white-space: nowrap; }
+    .watch-mini-change.up { color: var(--red); }
+    .watch-mini-change.down { color: #16a34a; }
+    .watch-mini-change.muted { color: #8b9bad; font-weight: 700; }
     .wallet-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
     .wallet-summary:empty { display: none; }
     .wallet-book-card .empty { margin-top: 12px; padding: 18px 14px; }
@@ -4476,39 +4474,27 @@
         const points = Array.from(byDate.keys()).sort().map(function (date) { return { date: date, usd: byDate.get(date) }; });
         return { points: points, priced: priced, partial: priced < wallets.length, gap: gap };
       }
-      function watchCurveHtml(wallets) {
+      function watchMiniHtml(wallets) {
         const series = watchCurveSeries(wallets);
         const points = series.points;
-        const title = wallets.length === 1 ? (String(wallets[0].label || '').trim() || '观察地址') : '观察地址';
-        if (points.length < 2) {
-          return '<div class="watch-curve"><div class="watch-curve-head"><b>' + escapeHtml(title) + ' 资金曲线</b><span>正在读取链上流水</span></div></div>';
-        }
-        const last = points[points.length - 1].usd;
+        if (points.length < 2) return '<div class="watch-mini"><span class="watch-mini-change muted">近30天 读取中</span></div>';
         const first = points[0].usd;
+        const last = points[points.length - 1].usd;
         const change = last - first;
         const pct = first > 0 ? (change / first * 100) : null;
         const values = points.map(function (p) { return p.usd; });
         let min = Math.min.apply(null, values); let max = Math.max.apply(null, values);
         if (max - min < Math.max(max * 0.001, 1)) { min = min - 1; max = max + 1; }
-        const W = 320; const H = 88; const pad = 4;
+        const W = 104; const H = 32; const pad = 2;
         const x = function (i) { return pad + i * (W - pad * 2) / (points.length - 1); };
         const y = function (v) { return pad + (max - v) / (max - min) * (H - pad * 2); };
         const line = points.map(function (p, i) { return x(i).toFixed(1) + ',' + y(p.usd).toFixed(1); }).join(' ');
-        const area = 'M' + x(0).toFixed(1) + ',' + H + ' L' + line.replace(/ /g, ' L') + ' L' + x(points.length - 1).toFixed(1) + ',' + H + ' Z';
         const up = change >= 0;
         const color = up ? 'var(--red)' : '#16a34a';
-        const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-label="' + escapeHtml(title) + '近30天资金曲线">' +
-          '<defs><linearGradient id="watchCurveFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + (up ? '#ef4444' : '#22c55e') + '" stop-opacity=".16"/><stop offset="1" stop-color="' + (up ? '#ef4444' : '#22c55e') + '" stop-opacity="0"/></linearGradient></defs>' +
-          '<path d="' + area + '" fill="url(#watchCurveFill)"/>' +
-          '<polyline points="' + line + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
-          '</svg>';
-        const badge = '<span class="watch-curve-badge ' + (up ? 'up' : 'down') + '">' + (up ? '+' : '−') + formatUsd(Math.abs(change)).replace('$', '') + ' U' + (pct == null ? '' : '（' + (up ? '+' : '−') + Math.abs(pct).toFixed(1) + '%）') + '</span>';
-        return '<div class="watch-curve">' +
-          '<div class="watch-curve-head"><b>' + escapeHtml(title) + '资金曲线</b><span>近 30 天 · 折合 U' + (series.partial ? ' · 部分网络暂无价格' : '') + (series.gap ? ' · 早期流水不完整已略去' : '') + '</span></div>' +
-          '<div class="watch-curve-value"><strong>' + formatUsd(last).replace('$', '') + ' U</strong>' + badge + '</div>' +
-          svg +
-          '<div class="watch-curve-foot"><span>' + escapeHtml(points[0].date) + '</span><span>按转账流水推算</span><span>' + escapeHtml(points[points.length - 1].date) + '</span></div>' +
-        '</div>';
+        const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-label="近30天资金曲线"><polyline points="' + line + '" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>';
+        const title = escapeHtml(points[0].date + ' → ' + points[points.length - 1].date + ' · 折合 U，按转账流水推算' + (series.gap ? '，早期流水不完整已略去' : '') + (series.partial ? '，部分网络暂无价格' : ''));
+        const text = '近30天 ' + (up ? '+' : '−') + formatUsd(Math.abs(change)).replace('$', '') + (pct == null ? '' : ' ' + (up ? '+' : '−') + Math.abs(pct).toFixed(1) + '%');
+        return '<div class="watch-mini" title="' + title + '">' + svg + '<span class="watch-mini-change ' + (up ? 'up' : 'down') + '">' + text + '</span></div>';
       }
       function renderWalletSummary(wallets) {
         const summary = $('#wallet-summary');
@@ -4559,12 +4545,14 @@
         const summaryLabel = filtered ? '当前钱包估值' : '总资产估值';
         const watchOnly = assetWallets.every(function (wallet) { return !wallet.current; });
         summary.innerHTML =
-          '<div class="asset-summary">' +
+          '<div class="asset-summary' + (watchOnly ? ' watch-asset-summary' : '') + '">' +
             '<div class="asset-summary-label"><span>' + escapeHtml(summaryLabel) + '</span></div>' +
-            '<div class="asset-summary-value">' + escapeHtml(totalText) + '</div>' +
+            '<div class="asset-summary-row">' +
+              '<div class="asset-summary-value">' + escapeHtml(totalText) + '</div>' +
+              (watchOnly ? watchMiniHtml(assetWallets) : '') +
+            '</div>' +
             (noteText ? '<div class="asset-summary-sub">' + escapeHtml(noteText) + '</div>' : '') +
-          '</div>' +
-          (watchOnly ? watchCurveHtml(assetWallets) : '');
+          '</div>';
       }
 
       function aggregateWalletTokenGroups(wallets) {
