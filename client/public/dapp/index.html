@@ -3800,6 +3800,14 @@
       function setSyncStatus(type, html) {
         const element = $('#sync-status');
         if (!element) return;
+        // 只在出错或需要用户处理时提示；同步成功、保存中这类状态不显示。
+        if (type !== 'warn' && type !== 'error') {
+          element.className = 'sync-status';
+          element.innerHTML = '';
+          element.style.display = 'none';
+          return;
+        }
+        element.style.display = '';
         element.className = 'sync-status ' + type;
         element.innerHTML = html;
       }
