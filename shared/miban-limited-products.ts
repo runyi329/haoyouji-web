@@ -246,6 +246,10 @@ const tuoquetangLogistics: LimitedProduct["detail"]["logistics"] = [
   },
 ];
 
+const MIXIANGCHENG_COS_BASE =
+  "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guangxi-mixiangcheng/v1";
+const mixiangchengImage = (file: string) => `${MIXIANGCHENG_COS_BASE}/${file}`;
+
 const majiayouLogistics: LimitedProduct["detail"]["logistics"] = [
   {
     title: "产区资料",
@@ -1565,6 +1569,138 @@ export const mibanLimitedProducts: LimitedProduct[] = [
         maxPurchaseQty: 10,
         active: true,
         image: majiayouImage("majiayou-hero.webp"),
+      },
+    ],
+    orderPolicy: domesticOrderPolicy,
+  },
+  {
+    key: "guangxi-mixiangcheng",
+    status: "on_sale",
+    brand: "四季水果精选",
+    checkoutGroupKey: "seasonal-fruits",
+    category: "产地鲜果",
+    card: {
+      badge: "产地鲜果",
+      title: "广西蜜香橙",
+      subtitle: "广西 · 纯甜无酸 · 每箱10斤以上",
+      highlights: ["纯甜无酸", "每箱10斤以上", "全国包邮"],
+      image: mixiangchengImage("card.webp"),
+      theme: {
+        accent: "#F5A00F",
+        background: "#FFF6E8",
+      },
+    },
+    detail: {
+      title: "广西蜜香橙",
+      subtitle: "广西产地直发 · 纯甜无酸的当季鲜橙",
+      tags: ["产地鲜果", "纯甜无酸", "鲜榨"],
+      skuSelectionLabel: "规格",
+      heroImages: [mixiangchengImage("card.webp")],
+      detailImages: [
+        mixiangchengImage("detail-01.webp"),
+        mixiangchengImage("detail-02.webp"),
+        mixiangchengImage("detail-03.webp"),
+        mixiangchengImage("detail-04.webp"),
+        mixiangchengImage("detail-05.webp"),
+        mixiangchengImage("detail-06.webp"),
+        mixiangchengImage("detail-07.webp"),
+        mixiangchengImage("detail-08.webp"),
+        mixiangchengImage("detail-09.webp"),
+        mixiangchengImage("detail-10.webp"),
+        mixiangchengImage("detail-11.webp"),
+        mixiangchengImage("detail-12.webp"),
+        mixiangchengImage("detail-13.webp"),
+      ],
+      detailImagesCaption:
+        "连续长图从整果、果肉、榨汁、产地、生长四季到采摘、挑果与吃法依次衔接；果形、果皮与果肉状态以当季收到的鲜果为准。",
+      storySections: [
+        {
+          eyebrow: "关于这颗橙子",
+          title: "来自广西的一颗甜橙",
+          body: "果形圆润、果皮橙亮，成熟度足够的果子入口几乎尝不到酸味。",
+          image: mixiangchengImage("detail-03.webp"),
+          facts: ["产地广西", "每箱10斤以上", "纯甜无酸"],
+        },
+        {
+          eyebrow: "产地",
+          title: "广西 · 北回归线上的甜蜜产区",
+          body: "亚热带季风气候，雨量充沛，日照充足，昼夜温差让果子慢慢积累糖分。",
+          image: mixiangchengImage("detail-06.webp"),
+          facts: ["亚热带季风", "雨量充沛", "日照充足"],
+          align: "right",
+        },
+        {
+          eyebrow: "采摘与挑果",
+          title: "挑过的果子，才装进箱里",
+          body: "成熟一批摘一批，摘完就挑，挑完就发。装箱前逐个挑果，剔除坏果和小果，同一箱的果子大小更接近。",
+          image: mixiangchengImage("detail-09.webp"),
+          facts: ["人工挑果", "不混装", "新鲜直达"],
+        },
+      ],
+      productImage: mixiangchengImage("card.webp"),
+      sourceNote:
+        "商品资料依据产地与品种公开资料整理，规格、重量及外观以实际到货鲜果为准。",
+      description:
+        "广西蜜香橙产自广西柑橘产区，果形圆润、果皮橙亮，属于低酸橙类品种，在树上挂足熟度后采摘，入口纯甜无酸，鲜食细腻，也适合榨汁。",
+      usage:
+        "鲜果收到后可直接鲜食或榨汁；鲜食前清洗果皮外表，切开食用。",
+      warning:
+        "天然鲜果的单果重量、果皮颜色及口感存在合理差异。规格标示为每箱10斤以上，请以实际到货为准。",
+      logistics: [
+        {
+          title: "产区资料",
+          description: "商品资料依据广西产地与品种公开资料整理；实际发货鲜果以当季实物为准。",
+        },
+        {
+          title: "发货方式",
+          description: "产地直发，全国包邮；新疆、内蒙古、西藏等偏远地区除外。",
+        },
+        {
+          title: "订单处理",
+          description: "付款后由工作人员核对订单并安排后续发货。",
+        },
+        {
+          title: "鲜果收货",
+          description:
+            "鲜果在运输中会有自然成熟度差异，请签收时检查外箱和果品状态；如有问题请通过米伴订单页提交申请。",
+        },
+        {
+          title: "售后咨询",
+          description: "如有订单、物流或售后问题，请通过米伴订单页提交申请。",
+        },
+      ],
+      notices: [
+        {
+          label: "规格说明",
+          text: "每箱10斤以上，不标注固定个数，单果重量存在自然差异。",
+        },
+        {
+          label: "口感说明",
+          text: "蜜香橙纯甜无酸；果皮偶尔有轻微斑点或颜色深浅不一，属于自然生长痕迹。",
+        },
+        {
+          label: "发货说明",
+          text: "产地直发，全国包邮；新疆、内蒙古、西藏等偏远地区除外。",
+        },
+        {
+          label: "商品图片",
+          text: "页面为原创视觉展示，果形、色泽以实际收到的当季鲜果为准。",
+        },
+      ],
+    },
+    skus: [
+      {
+        id: "mixiangcheng-standard-10",
+        name: "标准箱",
+        subtitle: "每箱10斤以上",
+        priceCny: 52,
+        featured: true,
+        quantityPerOrder: 1,
+        unitLabel: "箱",
+        netContentText: "每箱10斤以上",
+        maxPurchaseQty: 10,
+        active: true,
+        image: mixiangchengImage("card.webp"),
       },
     ],
     orderPolicy: domesticOrderPolicy,
