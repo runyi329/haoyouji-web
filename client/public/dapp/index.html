@@ -713,6 +713,13 @@
     .watch-coin strong { color: #172b3f; font-size: 12px; font-weight: 900; }
     .watch-coin small { color: #8b9bad; font-size: 10px; font-weight: 700; margin-left: 3px; }
     .watch-coin-more { padding: 5px 10px; color: #8494a7; font-size: 12px; font-weight: 800; background: #fff; border-style: dashed; }
+    .address-list .contact-main { display: flex; align-items: center; gap: 10px; }
+    .contact-curve-side { flex: 0 0 56px; width: 56px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; }
+    .contact-curve-side svg { width: 56px; height: 38px; display: block; }
+    .contact-curve-side i { font-style: normal; font-size: 10px; font-weight: 900; white-space: nowrap; }
+    .contact-curve-side i.up { color: var(--red); }
+    .contact-curve-side i.down { color: #16a34a; }
+    .contact-curve-side.loading { color: #8b9bad; font-size: 10px; font-weight: 700; text-align: right; }
     .watch-split { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 10px; align-items: stretch; }
     .watch-split > .address-list { min-width: 0; align-content: start; grid-auto-rows: max-content; margin-top: 12px; }
     .watch-side { display: flex; flex-direction: column; min-height: 96px; padding: 10px; border-radius: 12px; background: #f5f8fd; }
@@ -1848,10 +1855,7 @@
             </form>
           </div>
           <div id="watch-preview" class="card watch-preview hidden"></div>
-          <div class="watch-split">
-            <div id="address-list" class="address-list"></div>
-            <div id="watch-side" class="watch-side"></div>
-          </div>
+          <div id="address-list" class="address-list"></div>
           <div id="empty-addresses" class="empty">
             <strong>地址本还是空的</strong>
             添加一个只读观察地址后，资产总览会同时查询已接入网络上的原生币与已绑定代币。
@@ -4893,6 +4897,25 @@
           '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-label="全部观察地址近30天合计资金曲线"><polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' +
           '<div class="watch-side-change ' + (up ? 'up' : 'down') + '">' + (up ? '+' : '−') + (pct == null ? '' : Math.abs(pct).toFixed(1) + '%') + '</div>';
       }
+      function watchRowCurveSideHtml(address) {
+        const cached = watchCacheGet(address);
+        const history = cached && cached.profile && cached.profile.history;
+        if (!history || history.length < 2) return '<span class="contact-curve-side loading">读取中</span>';
+        const price = watchNativeUsd(cached.profile.chain.chainId);
+        const points = history.map(function (day) { return (Number(day.stable) || 0) + (price == null ? 0 : (Number(day.native) || 0) * price); });
+        const first = points[0]; const last = points[points.length - 1];
+        const change = last - first;
+        const pct = first > 0 ? change / first * 100 : null;
+        let min = Math.min.apply(null, points); let max = Math.max.apply(null, points);
+        if (max - min < Math.max(max * 0.001, 1)) { min = min - 1; max = max + 1; }
+        const W = 60; const H = 40;
+        const line = points.map(function (v, i) { return (1 + i * (W - 2) / (points.length - 1)).toFixed(1) + ',' + (1 + (max - v) / (max - min) * (H - 2)).toFixed(1); }).join(' ');
+        const up = change >= 0;
+        const color = up ? 'var(--red)' : '#16a34a';
+        const title = '近30天 ' + history[0].date + ' → ' + history[history.length - 1].date + ' 折合 U，按转账流水推算';
+        return '<span class="contact-curve-side" title="' + escapeHtml(title) + '"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + line + '" fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' +
+          '<i class="' + (up ? 'up' : 'down') + '">' + (pct == null ? '&nbsp;' : (up ? '+' : '−') + Math.abs(pct).toFixed(1) + '%') + '</i></span>';
+      }
       function renderAddressList() {
         const list = $('#address-list');
         const empty = $('#empty-addresses');
@@ -4932,6 +4955,7 @@
                 '<span class="contact-meta-row"><small class="contact-address mono">' + escapeHtml(shortAddress(wallet.address)) + '</small>' + (editing ? '' : countsHtml) + '</span>' +
                 (editing ? '' : balanceHtml) +
               '</span>' +
+              (editing ? '' : watchRowCurveSideHtml(wallet.address)) +
             '</button>' +
             (editing
               ? '<div class="contact-actions"><button type="button" class="mini-btn" data-action="label-cancel" data-wallet="' + escapeHtml(wallet.address) + '">取消</button><button type="button" class="mini-btn primary" data-action="label-save" data-wallet="' + escapeHtml(wallet.address) + '">保存</button></div>'
@@ -4942,7 +4966,6 @@
           '</div>';
         }).join('');
         renderWatchPreview();
-        renderWatchSide();
       }
 
       function renderBoundTokens() {
