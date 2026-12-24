@@ -39,7 +39,7 @@ export async function getLedgerAnalyticsPreferences(input: { ledgerId: number; u
   await ensureLedgerAnalyticsPreferenceTable();
   const [rows] = await access.connection.execute('SELECT enabled,modules_json FROM ledger_analytics_preferences WHERE ledger_id=? LIMIT 1', [input.ledgerId]);
   const row = (rows as { enabled: number; modules_json: unknown }[])[0];
-  return { enabled: row ? Number(row.enabled) === 1 : input.ledgerId === 105, modules: row ? normalizeAnalyticsModules(row.modules_json) : { ...DEFAULT_MODULES }, canManage: access.canManage };
+  return { enabled: row ? Number(row.enabled) === 1 : true, modules: row ? normalizeAnalyticsModules(row.modules_json) : { ...DEFAULT_MODULES }, canManage: access.canManage };
 }
 export async function saveLedgerAnalyticsPreferences(input: { ledgerId: number; userId: number; userRole?: string; enabled: boolean; modules: unknown }): Promise<LedgerAnalyticsPreferences> {
   const access = await getAccess(input.ledgerId, input.userId, input.userRole);

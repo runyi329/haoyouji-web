@@ -27,11 +27,11 @@ describe('经营分析模块配置', () => {
     expect(Object.keys(modules)).toEqual(LEDGER_ANALYTICS_MODULE_KEYS);
     expect(normalizeAnalyticsModules(JSON.stringify({ members: false })).members).toBe(false);
   });
-  it('105无配置默认启用，其他普通账本无配置默认关闭', async () => {
+  it('生意账本无配置时默认启用新版分析', async () => {
     setup({ role: 'owner', permissionView: 'all' });
     const oldBook = await getLedgerAnalyticsPreferences({ ledgerId: 105, userId: 7 });
     const newBook = await getLedgerAnalyticsPreferences({ ledgerId: 106, userId: 7 });
-    expect(oldBook.enabled).toBe(true); expect(newBook.enabled).toBe(false);
+    expect(oldBook.enabled).toBe(true); expect(newBook.enabled).toBe(true);
     expect(oldBook.canManage).toBe(true); expect(newBook.canManage).toBe(true);
   });
   it('已保存配置覆盖默认，并保留单独关闭模块', async () => {
