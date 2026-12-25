@@ -252,6 +252,26 @@ async function assertLedger37RawPresentationRead(ctx: { user: { id: number; role
   if (presentation.aiEnabled && !presentation.canManage) throw new TRPCError({ code: 'FORBIDDEN', message: '37号账本AI视角请使用参与收益页面' });
 }
 
+// 37号股票标签的成员总览、标签总盘、日历和分配矩阵都是跨地域串行重读，单次可达 60-90 秒。
+// 它们与全站共用 25 条连接的数据库池：多人同时打开 37 号时，重读会占满连接池，
+// 导致 37 保证金页等普通请求排队二三十秒（白屏）。这里限制同时进行的重型读，
+// 普通请求始终有足够连接可用；并发请求本身由模块内 singleflight 合并，不会重复计算。
+const HEAVY_STOCK_READ_CONCURRENCY = 4;
+let heavyStockReadActive = 0;
+const heavyStockReadQueue: Array<() => void> = [];
+async function withHeavyStockReadLimit<T>(task: () => Promise<T>): Promise<T> {
+  if (heavyStockReadActive >= HEAVY_STOCK_READ_CONCURRENCY) {
+    await new Promise<void>((resolve) => heavyStockReadQueue.push(resolve));
+  }
+  heavyStockReadActive += 1;
+  try {
+    return await task();
+  } finally {
+    heavyStockReadActive -= 1;
+    const next = heavyStockReadQueue.shift();
+    if (next) next();
+  }
+}
 const stockCheckupService = createStockCheckupService({ getDatabase: getStockMarketConnection });
 async function assertStockCheckupAccess(ctx: { user: { id: number; role?: string }; isViewingAs?: boolean }) {
   try {
@@ -14253,7 +14273,7 @@ ${klinesSummary}
       .query(async ({ ctx, input }) => {
         if (input.viewAsUserId !== undefined && input.viewAsUserId !== ctx.user.id) throw new TRPCError({ code: 'FORBIDDEN', message: '请先切换到对应用户视角' });
         const { getStockTagPortfolio } = await import('./ledger-stock-portfolio');
-        return getStockTagPortfolio({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+        return withHeavyStockReadLimit(() => getStockTagPortfolio({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) }));
       }),
     // 成员已获得该标签份额后，可只读查看标签整体 A 股持仓；不能获得任何写权限。
     getStockTagPublicPortfolio: protectedProcedure
@@ -14261,7 +14281,7 @@ ${klinesSummary}
       .query(async ({ ctx, input }) => {
         if (input.viewAsUserId !== undefined && input.viewAsUserId !== ctx.user.id) throw new TRPCError({ code: 'FORBIDDEN', message: '请先切换到对应用户视角' });
         const { getStockTagPublicPortfolio } = await import('./ledger-stock-portfolio');
-        return getStockTagPublicPortfolio({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+        return withHeavyStockReadLimit(() => getStockTagPublicPortfolio({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) }));
       }),
     // 日历显示整个标签的真实总盘；个人份额仅用于概览，不改变资金或管理权限。
     getStockTagCalendar: protectedProcedure
@@ -14269,7 +14289,7 @@ ${klinesSummary}
       .query(async ({ ctx, input }) => {
         if (input.viewAsUserId !== undefined && input.viewAsUserId !== ctx.user.id) throw new TRPCError({ code: 'FORBIDDEN', message: '请先切换到对应用户视角' });
         const { getStockTagCalendar } = await import('./ledger-stock-portfolio');
-        return getStockTagCalendar({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+        return withHeavyStockReadLimit(() => getStockTagCalendar({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) }));
       }),
     // 普通成员及观察视角只读取本人按批次分配的份额；盈亏基准是该份额的入场参考价，
     // 不回退到股票标签的总市值或旧版初始金额。
@@ -14278,7 +14298,7 @@ ${klinesSummary}
       .query(async ({ ctx, input }) => {
         if (input.viewAsUserId !== undefined && input.viewAsUserId !== ctx.user.id) throw new TRPCError({ code: 'FORBIDDEN', message: '请先切换到对应用户视角' });
         const { getMyStockTagParticipantPortfolio } = await import('./ledger-stock-portfolio');
-        return getMyStockTagParticipantPortfolio({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+        return withHeavyStockReadLimit(() => getMyStockTagParticipantPortfolio({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) }));
       }),
     // 37 号账本概览用：仅返回已对当前有效成员开启、已到开始日期且至少分配一笔股票的标签。
     getMyStockTagOverview: protectedProcedure
@@ -14286,7 +14306,7 @@ ${klinesSummary}
       .query(async ({ ctx, input }) => {
         await assertLedger37RawPresentationRead(ctx, input.ledgerId);
         const { getMyStockTagOverview } = await import('./ledger-stock-portfolio');
-        return getMyStockTagOverview({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+        return withHeavyStockReadLimit(() => getMyStockTagOverview({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) }));
       }),
     getStockTagDailySnapshots: protectedProcedure
       .input(z.object({
@@ -14299,7 +14319,7 @@ ${klinesSummary}
       .query(async ({ ctx, input }) => {
         if (input.viewAsUserId !== undefined && input.viewAsUserId !== ctx.user.id) throw new TRPCError({ code: 'FORBIDDEN', message: '请先切换到对应用户视角' });
         const { getStockTagDailySnapshots } = await import('./ledger-stock-portfolio');
-        return getStockTagDailySnapshots({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) });
+        return withHeavyStockReadLimit(() => getStockTagDailySnapshots({ ...input, userId: ctx.user.id, systemRole: (ctx.user as any).role, isViewingAs: Boolean(ctx.isViewingAs) }));
       }),
     getStockLotParticipationMatrix: protectedProcedure
       .input(z.object({ ledgerId: z.literal(37), categoryId: z.number(), lotId: z.number().int().positive().optional() }))
