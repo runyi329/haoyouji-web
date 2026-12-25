@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-25
+// 生成时间：2026-12-26
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10553,5 +10553,39 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-12-24T13:11:00Z", type: "other", cleanMessage: "米伴四季水果精选：新增广西蜜香橙商品及详情长图" },
     { date: "2026-12-24T13:57:43Z", type: "other", cleanMessage: "米伴四季水果精选：列表新增广西蜜香橙商品卡片" },
     { date: "2026-12-24T15:11:51Z", type: "other", cleanMessage: "AI-OA报销：资方报销卡片显示提交人头像与姓名，员工编号并排" },
+  ],
+  "2026-12-25": [
+    { date: "2026-12-25T01:25:51Z", type: "other", cleanMessage: "diag: R2生产只读测量" },
+    { date: "2026-12-25T01:26:59Z", type: "other", cleanMessage: "diag: R2生产只读测量" },
+    { date: "2026-12-24T22:14:50Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-25T01:15:26Z", type: "feat", cleanMessage: "广西蜜香橙详情页按米大娘风格重做（竖版海报+品种/产地/规格/食用/FAQ）" },
+    { date: "2026-12-25T01:21:40Z", type: "other", cleanMessage: "普通账本：成员小头像移到标题上方靠左，创始人/管理员点头像进入成员管理" },
+    { date: "2026-12-25T01:28:05Z", type: "other", cleanMessage: "diag: R2批次行情时效" },
+    { date: "2026-12-25T01:28:48Z", type: "other", cleanMessage: "diag: R2批次行情时效" },
+    { date: "2026-12-25T01:29:33Z", type: "other", cleanMessage: "diag: R2批次行情时效" },
+    { date: "2026-12-25T01:33:20Z", type: "perf", cleanMessage: "R2成员组合与份额矩阵并行加载；新增>2s慢请求日志；移除临时诊断工作流" },
+    { date: "2026-12-25T02:09:36Z", type: "other", cleanMessage: "diag: 生产慢请求日志" },
+    { date: "2026-12-25T02:11:50Z", type: "other", cleanMessage: "diag: pm2日志" },
+    { date: "2026-12-25T02:12:43Z", type: "other", cleanMessage: "diag: pm2日志ubuntu" },
+    { date: "2026-12-25T02:13:37Z", type: "other", cleanMessage: "diag: 日志刷屏来源" },
+    { date: "2026-12-25T02:14:34Z", type: "other", cleanMessage: "diag: 成员日志上下文" },
+    { date: "2026-12-25T02:15:34Z", type: "other", cleanMessage: "diag: 生产构建日志来源" },
+    { date: "2026-12-25T02:16:23Z", type: "other", cleanMessage: "diag: 日志写入进程" },
+    { date: "2026-12-25T02:17:22Z", type: "other", cleanMessage: "diag: 构建日志上下文" },
+    { date: "2026-12-25T02:18:12Z", type: "other", cleanMessage: "diag: 成员日志进程" },
+    { date: "2026-12-25T02:19:28Z", type: "other", cleanMessage: "diag: 成员日志新旧判断" },
+    { date: "2026-12-25T02:20:20Z", type: "other", cleanMessage: "diag: 部署后日志构成" },
+    { date: "2026-12-25T02:22:06Z", type: "other", cleanMessage: "diag: 非ethClaim慢请求" },
+    { date: "2026-12-25T02:25:08Z", type: "other", cleanMessage: "共享账本搜索弹窗改为屏幕居中" },
+    { date: "2026-12-25T02:38:00Z", type: "other", cleanMessage: "时间元：新买一笔首付比例滑块（10%-100%，余额不足自动阻挡标红）；我的资产页 ETH/SOL 图标开关、持仓数量（笔数）/持仓市值汇总，明细沿用原样式" },
+    { date: "2026-12-25T04:42:24Z", type: "feat", cleanMessage: "各分类商品详情页分享按钮（?share=1 免登录、隐藏返回）；蜜香橙每箱按25颗计销量；飞天茅台正式上架（2025年¥1850/瓶，每单最多6瓶，其余年份咨询客服）" },
+    { date: "2026-12-25T07:31:41Z", type: "other", cleanMessage: "diag: 37保证金慢请求排查（临时）" },
+    { date: "2026-12-25T07:37:15Z", type: "other", cleanMessage: "diag: 采样CPU（临时）" },
+    { date: "2026-12-25T07:38:56Z", type: "other", cleanMessage: "diag: 移除临时诊断工作流" },
+    { date: "2026-12-25T08:51:32Z", type: "other", cleanMessage: "37号账本提速：股票标签重型读（总览/日历/分配矩阵等）加并发上限，避免占满数据库连接池导致保证金页等普通请求排队白屏；移除临时诊断工作流" },
+    { date: "2026-12-25T02:41:19Z", type: "perf", cleanMessage: "展示接口复用最近成功价、单源3秒封顶、币安双域名并行；交易路径保持严格等待" },
+    { date: "2026-12-25T09:16:59Z", type: "other", cleanMessage: "diag: ethClaim部署验证" },
+    { date: "2026-12-25T09:17:44Z", type: "other", cleanMessage: "diag: ethClaim前后对比" },
+    { date: "2026-12-25T09:18:31Z", type: "other", cleanMessage: "清理：移除临时诊断工作流" },
   ],
 };
