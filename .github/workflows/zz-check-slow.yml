@@ -8,7 +8,7 @@ jobs:
       - name: SSH只读
         env:
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          Q: Tz0vaG9tZS91YnVudHUvLnBtMi9sb2dzL2hhb3lvdWppLXdlYi1vdXQtMC5sb2cKTj0kKGdyZXAgLW4gIm1lbWJlclR5cGU6ICdyZWFsJyIgJE8gfCB0YWlsIC0xIHwgY3V0IC1kOiAtZjEpOyBlY2hvIGxpbmUgJE4Kc2VkIC1uICIkKChOLTI1KSksJCgoTi01KSlwIiAkTyB8IGN1dCAtYzEtMTQwCmVjaG8gLi4uOyBncmVwIC1uICJeXFtcfF49XHxeW0EtWmEtelxbXSIgJE8gfCBhd2sgLUY6IC12IG49JE4gJyQxPG57bGFzdD0kMH0gRU5Ee3ByaW50IGxhc3R9Jwo=
+          Q: Qz0kKHN1ZG8gLXUgdWJ1bnR1IC1IIHBtMiBqbGlzdCAyPi9kZXYvbnVsbCB8IHB5dGhvbjMgLWMgImltcG9ydCBqc29uLHN5cztwcmludChqc29uLmxvYWQoc3lzLnN0ZGluKVswXVsncG0yX2VudiddWydwbV9leGVjX3BhdGgnXSkiKQplY2hvIGV4ZWMgJEM7IGxzIC1sYSAkKGRpcm5hbWUgJEMpIHwgaGVhZDsgZ3JlcCAtYyAi5oiQ5ZGY5YiX6KGoIiAkQzsgZ3JlcCAtbyAiZ2V0TGVkZ2VyTWVtYmVyc1teXCInXGBdXHswLDMwXH0iICRDIHwgc29ydCB8IHVuaXEgLWMgfCBoZWFkOyBncmVwIC1jICLmhaLor7fmsYIiICRDCnBzIC1lbyBwaWQsdXNlcixldGltZSxyc3MsYXJncyB8IGdyZXAgLUUgIm5vZGUiIHwgZ3JlcCAtdiBncmVwIHwgY3V0IC1jMS0xNTAK
         run: |
           mkdir -p ~/.ssh
           echo "$KEY" > ~/.ssh/deploy_key
