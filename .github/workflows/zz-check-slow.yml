@@ -8,7 +8,7 @@ jobs:
       - name: SSH只读
         env:
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          Q: Tz0vaG9tZS91YnVudHUvLnBtMi9sb2dzL2hhb3lvdWppLXdlYi1vdXQtMC5sb2cKYXdrICdOUj43NzgxODknICRPIHwgZ3JlcCAtbyAiXlxbW15dXVx7MSw0MFx9XF0iIHwgc29ydCB8IHVuaXEgLWMgfCBzb3J0IC1ybiB8IGhlYWQgLTEwCmF3ayAnTlI+Nzc4MTg5JyAkTyB8IGdyZXAgLXYgIl5cW1R1c2hhcmVcfF5cW+i1hOaWuVx8XlxbTXVsdGlcfF5cW+aFouivt+axgiIgfCB0YWlsIC0xNSB8IGN1dCAtYzEtMTQwCg==
+          Q: Tz0vaG9tZS91YnVudHUvLnBtMi9sb2dzL2hhb3lvdWppLXdlYi1vdXQtMC5sb2cKZ3JlcCAi5oWi6K+35rGCIiAkTyB8IGdyZXAgLXYgZXRoQ2xhaW0gfCB0YWlsIC0zMAplY2hvICItLSBldGhDbGFpbSI7IGdyZXAgLWMgIuaFouivt+axgi4qZXRoQ2xhaW0iICRPCg==
         run: |
           mkdir -p ~/.ssh
           echo "$KEY" > ~/.ssh/deploy_key
