@@ -11,6 +11,23 @@ const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
 });
 
+// 慢请求日志：只记录超过 2 秒的请求，用于定位页面卡顿（路径+耗时+结果）。
+// 不做周期性输出，避免日志暴涨；隐私字段不输出。
+const SLOW_REQUEST_LOG_MS = 2_000;
+const logSlowRequest = t.middleware(async ({ path, type, next }) => {
+  const startedAt = Date.now();
+  try {
+    const result = await next();
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= SLOW_REQUEST_LOG_MS) console.log(`[慢请求] ${type} ${path} ${elapsed}ms ok`);
+    return result;
+  } catch (error) {
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= SLOW_REQUEST_LOG_MS) console.log(`[慢请求] ${type} ${path} ${elapsed}ms error`);
+    throw error;
+  }
+});
+
 export const router = t.router;
 const d07SupportReadonly = t.middleware(({ ctx, type, path, next }) => {
   if (type === "mutation" && (process.env.FAST_PREVIEW === "true" || process.env.PREVIEW_READONLY === "true" || process.env.DEV_BYPASS_AUTH === "true")) assertRootWriteEnvironment();
@@ -26,7 +43,7 @@ const setGuestContext = t.middleware(async opts => {
   return next();
 });
 
-export const publicProcedure = t.procedure.use(d07SupportReadonly).use(setGuestContext);
+export const publicProcedure = t.procedure.use(logSlowRequest).use(d07SupportReadonly).use(setGuestContext);
 
 const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;

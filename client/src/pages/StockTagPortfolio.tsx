@@ -442,7 +442,8 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
     { ledgerId: 37, categoryId, ...identityInput },
     // 管理员同时是成员时，也需要读取自己的已平仓份额。总账户接口仍只负责
     // 维护用的全量数据；个人部分严格复用成员端同一份只读口径。
-    { enabled: ledgerId === 37 && !stockAllocationTarget && (participantView || (!hideAdminPersonal && Boolean((globalPortfolioQuery.data as any)?.canEdit))), placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 15_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
+    // 与总账户并行读取，不再等待总账户返回后再发起，缩短首屏时间。
+    { enabled: ledgerId === 37 && !stockAllocationTarget && (participantView || !hideAdminPersonal), placeholderData: undefined, refetchOnWindowFocus: false, refetchOnMount: false, staleTime: 60_000, refetchInterval: (query) => ((query.state.data as any)?.positions || []).some((position: any) => portfolioMarket(position.symbol) === 'CRYPTO') ? 15_000 : participantView ? 60_000 : false, refetchIntervalInBackground: false },
   );
 
   const usdtCnyRate = portfolioCashMultiplier('USDT', null, (participantView ? (publicPortfolioQuery.data as any)?.summary?.usdtCnyRate : (globalPortfolioQuery.data as any)?.summary?.usdtCnyRate) ?? (memberPortfolioQuery.data as any)?.summary?.usdtCnyRate);
@@ -510,7 +511,8 @@ export function LegacyStockTagPortfolio({ ledgerId, categoryId, categoryName, on
   // ordinary member route deliberately stays limited to its own allocation.
   const allocationMatrixQuery = trpc.ledger.getStockLotParticipationMatrix.useQuery(
     { ledgerId: 37, categoryId },
-    { enabled: canEdit && !stockAllocationTarget, refetchOnWindowFocus: false, staleTime: 30_000 },
+    // 与总账户并行读取；服务端仍按 canEdit 校验，无权限时只返回错误，不展示矩阵。
+    { enabled: !participantView && Boolean(categoryId) && !stockAllocationTarget, refetchOnWindowFocus: false, staleTime: 30_000 },
   );
   const tagData = (participantView ? publicPortfolioQuery.data : globalPortfolioQuery.data) as any;
   const tagSummary = tagData?.summary;
