@@ -26,6 +26,7 @@ import { getMibanLimitedBrandByName, getMibanLimitedChannelTheme } from "../../.
 import { getMibanLimitedProductCollectionSlug } from "../../../../shared/miban-limited-collections";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
+import MibanShareButton from "./MibanShare";
 import AddressBook from "./AddressBook";
 import { getCities, getDistricts, provinces, withCurrentRegionOption } from "./regionData";
 import { MibanBenefitsQuoteSummary, useMibanBenefitsQuote } from "./useMibanBenefitsQuote";
@@ -884,6 +885,8 @@ export default function HerbalifeRedGinsengDetail() {
         <div className="text-[14px] font-bold text-gray-900">精选</div>
         <div className="w-9" />
       </div>
+
+      {!isCheckoutPage && <MibanShareButton title={currentProduct?.detail.title ?? "米伴精选"} accent={accent} />}
 
       {isOffShelf && <div data-testid="limited-product-off-shelf" className="flex items-center gap-2 border-y border-gray-200 bg-gray-50 px-4 py-2 text-[12px] text-gray-500"><LimitedOffShelfBadge />仅供查看，不可购买或加购</div>}
       <div className="relative">

@@ -241,9 +241,35 @@ describe("aggregateFruitSales 数据容错", () => {
       .toEqual(exact(6));
   });
 
-  it("空订单返回两个固定键及完整字段", () => {
+  it("空订单返回固定键及完整字段", () => {
     expect(aggregateFruitSales([])).toEqual({
-      [MAJIAYOU]: exact(0), [PEAR]: exact(0),
+      [MAJIAYOU]: exact(0), [PEAR]: exact(0), ["guangxi-mixiangcheng"]: exact(0),
     });
+  });
+});
+
+describe("aggregateFruitSales 蜜香橙每箱25颗", () => {
+  const MIXIANGCHENG = "guangxi-mixiangcheng";
+  const line = (quantity: unknown) => ({
+    kind: "limited_product",
+    productKey: MIXIANGCHENG,
+    skuId: "mixiangcheng-standard-10",
+    quantity,
+  });
+
+  it("已付款订单按箱数×25计颗，不影响其他水果", () => {
+    const sales = aggregateFruitSales([paid([line(3)])]);
+    expect(sales[MIXIANGCHENG]).toEqual(exact(75));
+    expect(sales[MAJIAYOU]).toEqual(exact(0));
+    expect(sales[PEAR]).toEqual(exact(0));
+  });
+
+  it("未付款与取消订单不计", () => {
+    expect(aggregateFruitSales([{ ingredients: [line(2)], status: "pending", walletDeductCny: "0.00", walletDeductUsdt: "0" }])[MIXIANGCHENG]).toEqual(exact(0));
+    expect(aggregateFruitSales([paid([line(2)], { status: "cancelled" })])[MIXIANGCHENG]).toEqual(exact(0));
+  });
+
+  it("箱数缺失时不猜测颗数", () => {
+    expect(aggregateFruitSales([paid([line(undefined)])])[MIXIANGCHENG]).toEqual({ soldPieces: 0, estimated: false, unresolvedOrders: 1 });
   });
 });

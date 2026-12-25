@@ -249,6 +249,10 @@ const tuoquetangLogistics: LimitedProduct["detail"]["logistics"] = [
 const MIXIANGCHENG_COS_BASE =
   "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guangxi-mixiangcheng/v1";
 const mixiangchengImage = (file: string) => `${MIXIANGCHENG_COS_BASE}/${file}`;
+const MOUTAI_COS = {
+  hero: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guizhou/feitian/v1/feitian-hero-purchase-v3-65a7c3dfe3fe.jpg",
+  story: "https://haoyouji-images-1396946788.cos.ap-shanghai.myqcloud.com/miban-shebei/guizhou/feitian/v1/feitian-story-purchase-v3-fc7321aeeced.jpg",
+};
 
 const majiayouLogistics: LimitedProduct["detail"]["logistics"] = [
   {
@@ -1569,6 +1573,66 @@ export const mibanLimitedProducts: LimitedProduct[] = [
         maxPurchaseQty: 10,
         active: true,
         image: majiayouImage("majiayou-hero.webp"),
+      },
+    ],
+    orderPolicy: domesticOrderPolicy,
+  },
+  {
+    // 飞天茅台：仅 2025 年开放价格下单；其余年份在详情页显示“咨询客服”。
+    key: "moutai-feitian",
+    status: "on_sale",
+    brand: "贵州精选",
+    collectionSlug: "guizhou",
+    checkoutGroupKey: "guizhou",
+    category: "白酒",
+    card: {
+      badge: "贵州精选",
+      title: "贵州茅台酒 · 飞天",
+      subtitle: "53%vol · 500mL · 生产年份自选",
+      highlights: ["酱香型白酒", "年份自选", "每单最多6瓶"],
+      image: MOUTAI_COS.hero,
+      theme: {
+        accent: "#9E2528",
+        background: "#F7F0E6",
+      },
+    },
+    detail: {
+      title: "贵州茅台酒 · 飞天",
+      subtitle: "大曲酱香 · 53%vol · 500mL / 瓶",
+      tags: ["酱香型白酒", "年份自选"],
+      skuSelectionLabel: "生产年份",
+      heroImages: [MOUTAI_COS.hero],
+      detailImages: [MOUTAI_COS.story],
+      detailImagesCaption: "产品故事为设计展示示意，包装与批次以实际商品为准。",
+      productImage: MOUTAI_COS.hero,
+      sourceNote: "商品资料依据茅台官方产品规格整理，价格以米伴页面为准。",
+      description: "贵州茅台酒（飞天）为大曲酱香型白酒，酒精度 53%vol，每瓶 500mL。",
+      usage: "仅限成年人饮用，请理性饮酒，饮酒后请勿驾车。",
+      warning: "年份指瓶身标注的生产年份，不代表陈酿年限；未标价年份请联系米伴客服咨询。",
+      logistics: [
+        { title: "发货方式", description: "付款后由工作人员核对订单并安排发货，全国包邮；新疆、内蒙古、西藏等偏远地区除外。" },
+        { title: "订单处理", description: "付款后由工作人员核对订单，按所选生产年份备货发货。" },
+        { title: "售后咨询", description: "如有订单、物流或售后问题，请通过米伴订单页提交申请。" },
+      ],
+      notices: [
+        { label: "规格说明", text: "53%vol · 500mL / 瓶，整箱 6 瓶，每单最多 6 瓶。" },
+        { label: "年份说明", text: "生产年份由购买者自选；仅页面标价年份可直接下单，其余年份请咨询客服。" },
+        { label: "发货说明", text: "全国包邮；新疆、内蒙古、西藏等偏远地区除外。" },
+      ],
+    },
+    skus: [
+      {
+        id: "moutai-feitian-2025",
+        name: "2025 年",
+        subtitle: "53%vol · 500mL / 瓶",
+        priceCny: 1850,
+        featured: true,
+        quantityPerOrder: 1,
+        unitLabel: "瓶",
+        netContentText: "500mL / 瓶 · 整箱6瓶",
+        maxPurchaseQty: 6,
+        active: true,
+        image: MOUTAI_COS.hero,
       },
     ],
     orderPolicy: domesticOrderPolicy,

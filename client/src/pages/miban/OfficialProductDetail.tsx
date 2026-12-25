@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useRoute } from "wouter";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import MibanShareButton from "./MibanShare";
 import { MibanImage } from "./MibanImage";
 import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { getMibanOfficialBrand, getMibanOfficialProduct, mibanOfficialBrandPath } from "@shared/miban-official-selection";
@@ -50,6 +51,7 @@ export default function OfficialProductDetail() {
   return (
     <main className="mx-auto min-h-screen w-full max-w-[480px] bg-white pb-8" data-official-detail={product.key} data-official-detail-brand={brand.slug}>
       <header className="sticky top-0 z-30 grid h-12 grid-cols-[40px_minmax(0,1fr)_40px] items-center border-b bg-white/95 px-4 backdrop-blur" style={{ borderColor: theme.border }}>
+      <MibanShareButton title={`${product.name} · ${brand.title}`} accent={theme.navy} />
         <Link href={mibanOfficialBrandPath(brand.slug)} aria-label={`返回${brand.title}`} className="flex h-10 w-10 items-center justify-center"><ChevronLeft className="h-5 w-5" /></Link>
         <span className="text-center text-[14px] font-bold" style={{ color: theme.navy }}>产品详情</span>
         <MibanImage src={brand.logo} variant="icon" alt={brand.brand} className="h-6 w-10 object-contain" />

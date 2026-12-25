@@ -41,6 +41,7 @@ import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { MibanStandardProductCard } from "./MibanStandardProductCard";
 import { MibanFavoriteButton } from "./MibanFavoriteButton";
 import "./WangkaSelection.css";
+import MibanShareButton from "./MibanShare";
 
 const SELECTION_PATH = "/p/proj_hzxm2t/limited";
 const WANGKA_PATH = `${SELECTION_PATH}/wangka`;
@@ -515,6 +516,7 @@ export function WangkaProductDetail({
         <div className="wangka-topbar-account">
           <MibanWalletAvatarGroup compact />
         </div>
+      <MibanShareButton title={product?.card?.title ? `${product.card.title}` : "旺咔精选"} accent="#3B2F2A" />
       </header>
 
       <main>

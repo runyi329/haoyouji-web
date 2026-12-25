@@ -21,6 +21,7 @@ import { MibanImage } from "./MibanImage";
 import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { MibanFavoriteButton } from "./MibanFavoriteButton";
+import MibanShareButton from "./MibanShare";
 
 const POSTER_KEYS = {
   "classic-rice-gift": [
@@ -189,6 +190,8 @@ export default function MidaniangSelectionDetail() {
         <span aria-hidden="true" />
       </header>
       <div className="relative" data-testid="midaniang-detail-hero">
+
+        <MibanShareButton title={item.title} accent="#8d292c" />
         {item && (
           <MibanFavoriteButton
             productKey={item.productKey}

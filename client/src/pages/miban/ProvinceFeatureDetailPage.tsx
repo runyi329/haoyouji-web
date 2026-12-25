@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowUpRight, ExternalLink, ShieldCheck } from "lucide-react";
+import MibanShareButton from "./MibanShare";
 import { Link, useParams } from "wouter";
 import { getMibanProvinceCollection } from "../../../../shared/miban-province-collections";
 import { getMibanProvinceFirstBatch } from "../../../../shared/miban-province-first-batch";
@@ -27,13 +28,14 @@ export default function ProvinceFeatureDetailPage() {
   return (
     <main className="moutai-page relative mx-auto min-h-screen w-full max-w-[480px] pb-[112px] text-[var(--mt-ink)]">
       <header className="sticky top-[52px] z-30 flex h-[52px] items-center justify-between border-b border-[var(--mt-line)] bg-[var(--mt-paper)]/95 px-4 backdrop-blur-md">
-        <Link href={`${BASE}/limited/${feature.slug}`} className="flex h-9 items-center gap-1.5 text-[12px] text-[var(--mt-muted)]">
+        <Link href={`${BASE}/limited/${feature.slug}`} aria-label={`返回${province.name}`} className="flex h-9 items-center gap-1.5 text-[12px] text-[var(--mt-muted)]">
           <ArrowLeft className="h-4 w-4" />
           {province.name}
         </Link>
         <span className="text-[13px] font-medium tracking-[0.18em]">{feature.productName}</span>
         <span className="w-9" />
       </header>
+      <MibanShareButton title={feature.productName} accent="var(--mt-red)" />
 
       <div className="flex w-full items-center justify-between border-b border-[var(--mt-line)] px-5 py-2">
         <span className="inline-flex min-w-0 items-center gap-2.5">

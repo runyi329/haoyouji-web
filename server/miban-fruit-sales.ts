@@ -8,8 +8,8 @@ export async function readMibanFruitSales(connection: {
     `SELECT recipeName, ingredients, status, walletDeductCny, walletDeductUsdt, totalWeightJin
        FROM miban_orders
       WHERE status <> 'cancelled'
-        AND (recipeName LIKE ? OR CAST(ingredients AS CHAR) LIKE ?)` ,
-    ["天桂梨%", "%guangfeng-majiayou%"],
+        AND (recipeName LIKE ? OR CAST(ingredients AS CHAR) LIKE ? OR CAST(ingredients AS CHAR) LIKE ?)` ,
+    ["天桂梨%", "%guangfeng-majiayou%", "%guangxi-mixiangcheng%"],
   );
   // 下架规格仍用于解释历史订单，不依赖当前售卖开关。
   const [pearSpecs] = await connection.execute(

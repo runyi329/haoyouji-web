@@ -23,7 +23,7 @@ export type FruitSalesSummary = {
 };
 
 export type FruitSales = Record<
-  "guangfeng-majiayou" | "tiangui-pear",
+  "guangfeng-majiayou" | "tiangui-pear" | "guangxi-mixiangcheng",
   FruitSalesSummary
 >;
 
@@ -39,6 +39,8 @@ const HISTORICAL_MAJIAYOU_PIECES: Readonly<Record<string, number>> = {
   "majiayou-small-2": 2,
   "majiayou-large-2": 2,
 };
+// 运营规则：蜜香橙每箱统一按 25 颗计入销量。
+const MIXIANGCHENG_PIECES_PER_BOX = 25;
 const FULFILLED_STATUSES = new Set([
   "confirmed",
   "packing",
@@ -199,6 +201,7 @@ export function aggregateFruitSales(
       unresolvedOrders: 0,
     },
     "tiangui-pear": { soldPieces: 0, estimated: false, unresolvedOrders: 0 },
+    "guangxi-mixiangcheng": { soldPieces: 0, estimated: false, unresolvedOrders: 0 },
   };
 
   for (const order of orders) {
@@ -231,6 +234,9 @@ export function aggregateFruitSales(
     }
     if (pearTitle && pearLines.length === 0) unresolved.add("tiangui-pear");
     for (const line of lines ?? []) {
+      if (line.productKey === "guangxi-mixiangcheng") {
+        add("guangxi-mixiangcheng", { value: MIXIANGCHENG_PIECES_PER_BOX, estimated: false }, line.quantity);
+      }
       if (line.productKey === "guangfeng-majiayou") {
         add("guangfeng-majiayou", majiayouPieces(line), line.quantity);
       }

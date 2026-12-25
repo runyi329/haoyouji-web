@@ -18,6 +18,7 @@ import {
 } from "@shared/miban-nutrition-collections";
 import { cnyToU, useMibanUsdtCnyRate } from "./useMibanUsdtCnyRate";
 import { LimitedCartButton } from "./LimitedProductCart";
+import MibanShareButton from "./MibanShare";
 import { MibanImage } from "./MibanImage";
 import { MibanProductActivityBadge } from "./MibanEthActivityBadge";
 import { NutrientIcon } from "./NutritionIcon";
@@ -217,6 +218,7 @@ export function NutritionDetail({ params }: { params?: { nutrientKey?: string } 
   return (
     <div className="nutrition-page" data-testid={`nutrition-detail-${nutrient.key}`}>
       <NutritionHeader title={nutrient.title} backHref={MIBAN_NUTRITION_PATH} backLabel="营养精选" />
+      <MibanShareButton title={`${nutrient.title} · 米伴的限时`} accent="#9c5b3f" />
       <main>
         <section className="nutrition-detail-intro">
           <p className="nutrition-eyebrow">

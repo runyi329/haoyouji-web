@@ -181,6 +181,7 @@ export default function SeasonalFruitSelection() {
               priceUnit="USDT"
               priceSuffix={mixiangchengSkus.length > 1 ? "起" : undefined}
               priceSecondary={mixiangchengSecondary}
+              topAside={<FruitSalesLabel compact sales={fruitSales?.["guangxi-mixiangcheng"]} />}
               ctaLabel={mixiangchengOffShelf ? undefined : "购买"}
               activityProductKey="guangxi-mixiangcheng"
               favoriteProductUrl="/p/proj_hzxm2t/limited/guangxi-mixiangcheng"

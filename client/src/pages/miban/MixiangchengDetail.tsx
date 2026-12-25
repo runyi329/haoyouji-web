@@ -10,6 +10,7 @@ import { mtrpc } from "./mibanTrpc";
 import { LimitedOffShelfBadge, useMibanLimitedCollections } from "./useMibanLimitedCollections";
 import { MibanFavoriteButton } from "./MibanFavoriteButton";
 import { MibanProductBasicsInfo } from "./MibanProductBasicsInfo";
+import MibanShareButton from "./MibanShare";
 
 export const MIXIANGCHENG_PRODUCT_KEY = "guangxi-mixiangcheng";
 export const MIXIANGCHENG_SKU_ID = "mixiangcheng-standard-10";
@@ -159,6 +160,8 @@ export default function MixiangchengDetail() {
         <span aria-hidden="true" />
       </header>
       <div className="relative">
+
+      <MibanShareButton title="广西蜜香橙" accent="#8d292c" />
         <MibanFavoriteButton
           productKey={MIXIANGCHENG_PRODUCT_KEY}
           productName="广西蜜香橙"

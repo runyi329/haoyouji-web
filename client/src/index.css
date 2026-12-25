@@ -1715,7 +1715,6 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
   border: 2px solid var(--ec-bg);
 }
 
-/* 首付比例滑块：金色进度条 + 圆点，两端为档位最低比例与全款 */
 .eth-claim-theme .ec-range {
   -webkit-appearance: none;
   appearance: none;
@@ -1749,3 +1748,8 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
     var(--ec-surface-2) var(--ec-range-pct, 0%), var(--ec-surface-2) var(--ec-afford-pct, 100%),
     rgba(229, 72, 77, 0.5) var(--ec-afford-pct, 100%), rgba(229, 72, 77, 0.5) 100%);
 }
+
+/* 米伴商品分享页（?share=1）：隐藏返回入口。 */
+html[data-miban-share] [aria-label^="返回"] { visibility: hidden !important; pointer-events: none !important; }
+html[data-miban-share] .wangka-bottom-back,
+html[data-miban-share] .nutrition-back { display: none !important; }
