@@ -1,0 +1,17 @@
+name: zz-diag37
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH只读
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          Q: Tz0vaG9tZS91YnVudHUvLnBtMi9sb2dzL2hhb3lvdWppLXdlYi1vdXQtMC5sb2cKRT0vaG9tZS91YnVudHUvLnBtMi9sb2dzL2hhb3lvdWppLXdlYi1lcnJvci0wLmxvZwplY2hvICI9PSBzbG93IDM3LWlzaCI7IGdyZXAgIuaFouivt+axgiIgJE8gfCBncmVwIC1FaSAiZ2V0Q2F0ZWdvcmllc3xhZG1pbkdldEFsbEluaXRpYWxCYWxhbmNlc3xnZXRBbGxUYWdzTWFyZ2luU3VtbWFyeXxnZXRUYWdDb25maWd8Z2V0VGFnU3VtbWFyeXxnZXRUYWdNYXJnaW5WYWx1YXRpb258Z2V0VGFnSW50ZXJlc3R8Z2V0VHJhbnNhY3Rpb25zfGdldEJ5SWR8Z2V0TWFudWFsU3RvY2tDbG9zZVNuYXBzaG90cyIgfCB0YWlsIC02MAplY2hvICI9PSBzbG93IGNvdW50IGFsbCAobGFzdCAyaCkiOyBncmVwICLmhaLor7fmsYIiICRPIHwgdGFpbCAtNQplY2hvICI9PSBsb2FkIjsgdXB0aW1lOyBmcmVlIC1tIHwgaGVhZCAtMgplY2hvICI9PSBlcnJvcnMiOyB0YWlsIC0yMCAkRQplY2hvICI9PSBwb29sIjsgZ3JlcCAtRWkgInBvb2x8dG9vIG1hbnl8RUNPTk58RVRJTUVET1VUfGFjcXVpcmUiICRPICRFIHwgdGFpbCAtMjA=
+        run: |
+          mkdir -p ~/.ssh
+          echo "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H 124.223.54.69 >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh -i ~/.ssh/deploy_key -p 22 -o ConnectTimeout=30 -o StrictHostKeyChecking=no root@124.223.54.69 "echo $Q | base64 -d | bash"
