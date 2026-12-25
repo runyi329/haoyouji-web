@@ -34,10 +34,17 @@ export interface EthClaimPriceSnapshot {
 
 const REQUEST_TIMEOUT_MS = 6_000;
 const CACHE_TTL_MS = 10_000;
+// 服务器在国内，币安接口不可达。展示读取把每个源硬截断在 3 秒内，
+// 币安两个域名并行竞速且单请求 2.5 秒封顶，避免每次刷新都卡 6 秒。
+// 交易（购买/卖出）仍走原有的 6 秒完整等待，语义不变。
+const DISPLAY_SOURCE_CAP_MS = 3_000;
+const FAST_REQUEST_TIMEOUT_MS = 2_500;
+// 展示读取允许沿用最近一次成功价：120 秒内立即返回旧价并在后台刷新。
+const DISPLAY_MAX_STALE_MS = 120_000;
 
-async function fetchJson(url: string): Promise<any> {
+async function fetchJson(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<any> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       signal: controller.signal,
@@ -59,24 +66,37 @@ function pctText(value: number | null): string | null {
   return value == null || !Number.isFinite(value) ? null : value.toFixed(4);
 }
 
-async function fetchBinance(): Promise<{ price: number; changePct: number | null }> {
-  const endpoints = [
+type PriceQuote = { price: number; changePct: number | null };
+
+/** 多个地址同时请求，取第一个成功的；全部失败才报错（总耗时不超过单个超时）。 */
+async function firstSuccessful(urls: string[], parse: (json: any) => PriceQuote, timeoutMs: number): Promise<PriceQuote> {
+  let lastError: unknown = null;
+  await new Promise<void>((resolve, reject) => {
+    let pending = urls.length;
+    for (const url of urls) {
+      fetchJson(url, timeoutMs).then((json) => {
+        try { resolve(parse(json)); } catch (error) { lastError = error; if (--pending === 0) reject(lastError); }
+      }, (error) => {
+        lastError = error;
+        if (--pending === 0) reject(lastError);
+      });
+    }
+  });
+  throw lastError instanceof Error ? lastError : new Error('请求失败');
+}
+
+function parseBinanceTicker(json: any): PriceQuote {
+  const price = parsePositive(json?.lastPrice);
+  if (price == null) throw new Error('价格缺失');
+  const change = Number(json?.priceChangePercent);
+  return { price, changePct: Number.isFinite(change) ? change : null };
+}
+
+async function fetchBinance(timeoutMs = FAST_REQUEST_TIMEOUT_MS): Promise<PriceQuote> {
+  return firstSuccessful([
     'https://data-api.binance.vision/api/v3/ticker/24hr?symbol=ETHUSDT',
     'https://api.binance.com/api/v3/ticker/24hr?symbol=ETHUSDT',
-  ];
-  let lastError: unknown = null;
-  for (const url of endpoints) {
-    try {
-      const json = await fetchJson(url);
-      const price = parsePositive(json?.lastPrice);
-      if (price == null) throw new Error('价格缺失');
-      const change = Number(json?.priceChangePercent);
-      return { price, changePct: Number.isFinite(change) ? change : null };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error('请求失败');
+  ], parseBinanceTicker, timeoutMs);
 }
 
 async function fetchGate(): Promise<{ price: number; changePct: number | null }> {
@@ -133,17 +153,22 @@ function toFixed8(value: number): string {
   return value.toFixed(8);
 }
 
-export async function aggregateEthClaimPrice(config: EthClaimConfig): Promise<EthClaimPriceSnapshot> {
+export async function aggregateEthClaimPrice(config: EthClaimConfig, sourceCapMs = REQUEST_TIMEOUT_MS): Promise<EthClaimPriceSnapshot> {
   const ids = config.price.sources.length > 0 ? config.price.sources : (['binance', 'gate', 'lbank'] as EthClaimPriceSourceId[]);
   const results = await Promise.all(ids.map(async (id): Promise<EthClaimPriceSourceResult> => {
     const fetcher = FETCHERS[id];
     const base = { id, label: ETH_CLAIM_PRICE_SOURCE_LABEL[id] };
     if (!fetcher) return { ...base, ok: false, price: null, changePct: null, error: '未知行情源' };
+    const request = id === 'binance' ? fetchBinance(Math.min(sourceCapMs, FAST_REQUEST_TIMEOUT_MS)) : fetcher();
+    let timer: ReturnType<typeof setTimeout>;
     try {
-      const data = await fetcher();
+      const data = await Promise.race([
+        request,
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('请求超时')), sourceCapMs); }),
+      ]).finally(() => clearTimeout(timer));
       return { ...base, ok: true, price: toFixed8(data.price), changePct: pctText(data.changePct), error: null };
     } catch (error: any) {
-      const message = error?.name === 'AbortError' ? '请求超时' : (error?.message || '请求失败');
+      const message = error?.name === 'AbortError' || error?.name === 'TimeoutError' ? '请求超时' : (error?.message || '请求失败');
       return { ...base, ok: false, price: null, changePct: null, error: String(message).slice(0, 120) };
     }
   }));
@@ -210,6 +235,27 @@ export async function getEthClaimPrice(config: EthClaimConfig, options: { force?
   return inFlight;
 }
 
+/** 只用于展示读取（认领首页/订单列表/订单详情）：有 120 秒内的成功价就立即返回，后台再刷新。
+ *  交易路径继续使用 getEthClaimPrice 的严格语义，不读取过期价。 */
+export async function getEthClaimPriceForDisplay(config: EthClaimConfig): Promise<EthClaimPriceSnapshot> {
+  const age = cached ? Date.now() - cached.at : Number.POSITIVE_INFINITY;
+  if (cached && age <= DISPLAY_MAX_STALE_MS) {
+    if (age > CACHE_TTL_MS && !inFlight) {
+      inFlight = aggregateEthClaimPrice(config, DISPLAY_SOURCE_CAP_MS).then(snapshot => {
+        cached = { snapshot, at: Date.now() };
+        return snapshot;
+      }).catch(() => cached!.snapshot).finally(() => { inFlight = null; });
+    }
+    return cached.snapshot;
+  }
+  if (inFlight) return inFlight;
+  inFlight = aggregateEthClaimPrice(config, DISPLAY_SOURCE_CAP_MS).then(snapshot => {
+    cached = { snapshot, at: Date.now() };
+    return snapshot;
+  }).finally(() => { inFlight = null; });
+  return inFlight;
+}
+
 // ── SOL 行情（仅首页展示，不参与 ETH 购买结算）────────────────────────────
 
 export interface EthClaimSolSnapshot {
@@ -227,26 +273,14 @@ let solPending: Promise<EthClaimSolSnapshot> | null = null;
 type SolQuote = { price: number; changePct: number | null };
 
 async function solBinance(): Promise<SolQuote> {
-  let lastError: unknown = null;
-  for (const url of [
+  return firstSuccessful([
     'https://data-api.binance.vision/api/v3/ticker/24hr?symbol=SOLUSDT',
     'https://api.binance.com/api/v3/ticker/24hr?symbol=SOLUSDT',
-  ]) {
-    try {
-      const json = await fetchJson(url);
-      const price = parsePositive(json?.lastPrice);
-      if (price == null) throw new Error('价格缺失');
-      const change = Number(json?.priceChangePercent);
-      return { price, changePct: Number.isFinite(change) ? change : null };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error('请求失败');
+  ], parseBinanceTicker, FAST_REQUEST_TIMEOUT_MS);
 }
 
 async function solOkx(): Promise<SolQuote> {
-  const json = await fetchJson('https://www.okx.com/api/v5/market/ticker?instId=SOL-USDT');
+  const json = await fetchJson('https://www.okx.com/api/v5/market/ticker?instId=SOL-USDT', FAST_REQUEST_TIMEOUT_MS);
   const row = json?.data?.[0];
   const price = parsePositive(row?.last);
   if (price == null) throw new Error('价格缺失');
@@ -255,7 +289,7 @@ async function solOkx(): Promise<SolQuote> {
 }
 
 async function solGate(): Promise<SolQuote> {
-  const json = await fetchJson('https://api.gateio.ws/api/v4/spot/tickers?currency_pair=SOL_USDT');
+  const json = await fetchJson('https://api.gateio.ws/api/v4/spot/tickers?currency_pair=SOL_USDT', FAST_REQUEST_TIMEOUT_MS);
   const row = Array.isArray(json) ? json[0] : null;
   const price = parsePositive(row?.last);
   if (price == null) throw new Error('价格缺失');
@@ -264,7 +298,7 @@ async function solGate(): Promise<SolQuote> {
 }
 
 async function solLbank(): Promise<SolQuote> {
-  const json = await fetchJson('https://api.lbkex.com/v2/ticker.do?symbol=sol_usdt');
+  const json = await fetchJson('https://api.lbkex.com/v2/ticker.do?symbol=sol_usdt', FAST_REQUEST_TIMEOUT_MS);
   const ticker = json?.data?.[0]?.ticker;
   const price = parsePositive(ticker?.latest);
   if (price == null) throw new Error('价格缺失');
@@ -273,7 +307,7 @@ async function solLbank(): Promise<SolQuote> {
 }
 
 async function solCoinbase(): Promise<SolQuote> {
-  const json = await fetchJson('https://api.exchange.coinbase.com/products/SOL-USD/stats');
+  const json = await fetchJson('https://api.exchange.coinbase.com/products/SOL-USD/stats', FAST_REQUEST_TIMEOUT_MS);
   const price = parsePositive(json?.last);
   if (price == null) throw new Error('价格缺失');
   const open = parsePositive(json?.open);
@@ -310,6 +344,17 @@ export async function getSolUsdtPrice(): Promise<EthClaimSolSnapshot> {
     return snap;
   })().finally(() => { solPending = null; });
   return solPending;
+}
+
+/** 只用于认领首页展示：30 秒内直接复用；超过 30 秒但不足 180 秒先返回旧价、后台刷新。
+ *  SOL 卖出结算仍使用 getSolUsdtPrice 的严格语义。 */
+export async function getSolUsdtPriceForDisplay(): Promise<EthClaimSolSnapshot> {
+  const age = solCache ? Date.now() - solCache.at : Number.POSITIVE_INFINITY;
+  if (solCache && age <= 180_000) {
+    if (age >= SOL_CACHE_TTL_MS && !solPending) void getSolUsdtPrice().catch(() => undefined);
+    return solCache.snap;
+  }
+  return getSolUsdtPrice();
 }
 
 // ── 日最低价（北京时间 00:00–24:00 窗口内 1 小时 K 线的最低价） ─────────────

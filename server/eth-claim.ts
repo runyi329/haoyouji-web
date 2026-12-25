@@ -24,7 +24,7 @@ import {
   type EthClaimStatus,
   type EthClaimTier,
 } from "../shared/eth-claim";
-import { aggregateEthClaimPrice, fetchWindowLow, getEthClaimPrice, getSolUsdtPrice, type EthClaimPriceSnapshot } from "./eth-claim-price";
+import { aggregateEthClaimPrice, fetchWindowLow, getEthClaimPrice, getEthClaimPriceForDisplay, getSolUsdtPrice, getSolUsdtPriceForDisplay, type EthClaimPriceSnapshot } from "./eth-claim-price";
 
 const SCALE = 100_000_000n;
 const DAY_MS = 86_400_000;
@@ -627,9 +627,11 @@ export function buildClaimView(row: EthClaimRow, price: string | null, priceUpda
   };
 }
 
-async function loadPriceSnapshot(config: EthClaimConfig): Promise<EthClaimPriceSnapshot> {
+/** forDisplay：认领首页/订单列表/详情等只读展示，沿用最近成功价、每个行情源 3 秒封顶；
+ *  交易（购买/付款/卖出）不传此参数，保持原有严格等待。 */
+async function loadPriceSnapshot(config: EthClaimConfig, options: { forDisplay?: boolean } = {}): Promise<EthClaimPriceSnapshot> {
   try {
-    return await getEthClaimPrice(config);
+    return options.forDisplay ? await getEthClaimPriceForDisplay(config) : await getEthClaimPrice(config);
   } catch (error: any) {
     console.error("[EthClaim] 行情获取失败", error?.message);
     return {
@@ -645,8 +647,8 @@ export async function getEthClaimOverview(user: { id: number; role?: string } | 
   const access = await requireEthClaimMember(user);
   const config = await getEthClaimConfig();
   const [priceSnapshot, solSnapshot] = await Promise.all([
-    loadPriceSnapshot(config),
-    getSolUsdtPrice().catch(() => null),
+    loadPriceSnapshot(config, { forDisplay: true }),
+    getSolUsdtPriceForDisplay().catch(() => null),
   ]);
   let wallet: { total: number; frozen: number; available: number } = { total: 0, frozen: 0, available: 0 };
   try {
@@ -1150,7 +1152,7 @@ const ALL_STATUSES: EthClaimStatus[] = ["active", "full_paid", "sold", "settled"
 export async function listEthClaims(user: { id: number; role?: string }, input: { status?: string | null }) {
   const access = await requireEthClaimMember(user);
   const config = await getEthClaimConfig();
-  const snapshot = await loadPriceSnapshot(config);
+  const snapshot = await loadPriceSnapshot(config, { forDisplay: true });
   const pool = await getDbConnection();
   if (!pool) throw new Error("数据库连接失败");
   const status = input.status && (ALL_STATUSES as string[]).includes(input.status) ? input.status : null;
@@ -1213,7 +1215,7 @@ export async function listEthClaims(user: { id: number; role?: string }, input: 
 export async function getEthClaimDetail(user: { id: number; role?: string }, input: { claimId: number }) {
   const access = await requireEthClaimMember(user);
   const config = await getEthClaimConfig();
-  const snapshot = await loadPriceSnapshot(config);
+  const snapshot = await loadPriceSnapshot(config, { forDisplay: true });
   const pool = await getDbConnection();
   if (!pool) throw new Error("数据库连接失败");
   const [rows] = await (pool as any).execute("SELECT * FROM eth_claims WHERE id = ? LIMIT 1", [Number(input.claimId)]) as any[];
