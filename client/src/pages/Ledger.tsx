@@ -570,7 +570,7 @@ export default function Ledger() {
               
               {/* 搜索下拉菜单 */}
               {showSearchDialog && (
-                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-[calc(100vw-2rem)] max-w-72 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-4">
+                <div className="fixed left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top)+7.75rem)] w-[calc(100vw-2rem)] max-w-72 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-4">
                   <div className="space-y-3">
                     <div>
                       <label className="text-sm font-medium text-gray-700 mb-1.5 block">账本名称</label>
