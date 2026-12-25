@@ -555,6 +555,8 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
   const tier: EthClaimTier = "standard";
   const [qty, setQty] = useState(1);
   const [buySymbol, setBuySymbol] = useState<"ETH" | "SOL">("ETH");
+  // 客户自选首付比例（bps），null 表示按档位最低比例。
+  const [entryBpsChoice, setEntryBpsChoice] = useState<number | null>(null);
   const [closeSymbol, setCloseSymbol] = useState<"ETH" | "SOL" | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -595,8 +597,11 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
   const perOrderMax = buySymbol === "SOL" ? 1000 : 100;
   const tierMax = perOrderMax;
   const currentQty = Math.max(1, Math.min(qty, Math.max(1, tierMax)));
-  const entryBps = data ? entryBpsOf(data.config, tier, currentQty) : 1000;
-  const entryPct = entryBps / 10_000;
+  const minEntryBps = data ? entryBpsOf(data.config, tier, currentQty) : 1000;
+  const entryBpsRaw = entryBpsChoice == null
+    ? minEntryBps
+    : Math.max(minEntryBps, Math.min(10_000, Math.round(entryBpsChoice / 100) * 100));
+
   const solPrice = Number(data?.sol?.price ?? 0);
   const solUsable = solPrice > 0 && !data?.sol?.paused;
   const ethUsable = price > 0 && !data?.price.paused;
@@ -607,7 +612,19 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
   const buyPauseReason = buySymbol === "SOL"
     ? (data?.sol?.pauseReason || "SOL 行情暂时不可用，暂停购买")
     : (data?.price.pauseReason || "行情异常，暂停购买与结算");
+  // 钱包余额最多能付到的首付比例（按 1% 向下取整，上限 100%）；低于最低首付时按最低首付显示。
+  const orderValue = buyPrice > 0 ? buyPrice * currentQty : 0;
+  const walletAvailable = Number(data?.wallet.available ?? 0);
+  const affordableBps = orderValue > 0
+    ? Math.min(10_000, Math.floor((walletAvailable / orderValue) * 100 + 1e-9) * 100)
+    : 10_000;
+  const sliderMaxBps = Math.max(minEntryBps, affordableBps);
+  // 余额变化后自动挡在余额能付到的位置。
+  const entryBps = Math.min(entryBpsRaw, sliderMaxBps);
+  const entryPct = entryBps / 10_000;
   const entryAmount = buyPrice > 0 ? buyPrice * currentQty * entryPct : 0;
+  const insufficient = entryBps > affordableBps + 1e-6;
+  const rangePct = (bps: number) => `${((Math.min(10_000, Math.max(minEntryBps, bps)) - minEntryBps) / Math.max(1, 10_000 - minEntryBps)) * 100}%`;
 
   const blockReason = useMemo(() => {
     if (!data) return null;
@@ -631,8 +648,8 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
     if (!data) return;
     if (blockReason) { toast.error(blockReason); return; }
     if (!(buyPrice > 0)) { toast.error("行情加载中，稍后再试"); return; }
-    if (data.wallet.available + 1e-9 < entryAmount) {
-      toast.error(`钱包余额不足，可用 ${fmtAmount(data.wallet.available)} U`);
+    if (insufficient || data.wallet.available + 1e-9 < entryAmount) {
+      toast.error(`钱包余额不足：可用 ${fmtAmount(data.wallet.available)} U，最多付到 ${pctText(affordableBps)} 首付`);
       return;
     }
     setConfirmOpen(true);
@@ -662,7 +679,7 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
               <button
                 key={o.s}
                 type="button"
-                onClick={() => { setBuySymbol(o.s); setQty(1); }}
+                onClick={() => { setBuySymbol(o.s); setQty(1); setEntryBpsChoice(null); }}
                 className="flex h-8 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold active:opacity-85"
                 style={on
                   ? { background: "linear-gradient(180deg, var(--ec-gold-strong) 0%, var(--ec-gold) 100%)", color: "#1A1408" }
@@ -731,6 +748,67 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
             {buyPrice > 0 ? fmtAmount(entryAmount) : "--"}
             <span className="ml-1 text-sm font-semibold" style={{ color: "var(--ec-muted)" }}>U</span>
           </div>
+        </div>
+
+        {/* 首付比例：最低为档位要求，可按 1% 上调到 100%（全款） */}
+        <div className="mt-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[13px]" style={{ color: "var(--ec-muted)" }}>首付比例</span>
+              <span className="ec-num text-[10px]" style={{ color: "var(--ec-muted)" }}>最低 {pctText(minEntryBps)}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="减少首付比例"
+                disabled={entryBps <= minEntryBps}
+                onClick={() => setEntryBpsChoice(Math.max(minEntryBps, entryBps - 100))}
+                className="flex h-6 w-6 items-center justify-center rounded-full disabled:opacity-30"
+                style={{ border: "1px solid var(--ec-border-strong)", color: "var(--ec-gold)" }}
+              >
+                <Minus className="h-3 w-3" />
+              </button>
+              <span className="ec-num w-12 text-center text-[15px] font-bold" style={{ color: "var(--ec-gold-strong)" }}>{pctText(entryBps)}</span>
+              <button
+                type="button"
+                aria-label="增加首付比例"
+                disabled={entryBps >= sliderMaxBps}
+                onClick={() => setEntryBpsChoice(Math.min(sliderMaxBps, entryBps + 100))}
+                className="flex h-6 w-6 items-center justify-center rounded-full disabled:opacity-30"
+                style={{ border: "1px solid var(--ec-border-strong)", color: "var(--ec-gold)" }}
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+          <input
+            type="range"
+            aria-label="首付比例"
+            min={minEntryBps / 100}
+            max={sliderMaxBps / 100}
+            step={1}
+            value={Math.min(entryBps, sliderMaxBps) / 100}
+            onChange={(e) => setEntryBpsChoice(Math.round(Number(e.target.value)) * 100)}
+            className="ec-range mt-2 w-full"
+            style={{
+              ["--ec-range-pct" as any]: rangePct(entryBps),
+              ["--ec-afford-pct" as any]: rangePct(affordableBps),
+            }}
+          />
+          <div className="mt-1 flex justify-between text-[10px]" style={{ color: "var(--ec-muted)" }}>
+            <span>最低首付 {pctText(minEntryBps)}</span>
+            <span>100% 全款</span>
+          </div>
+          {affordableBps < 10_000 && (
+            <div className="mt-1 flex items-center gap-1.5 text-[11px]" style={{ color: "#E5484D" }}>
+              <span className="inline-block h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: "#E5484D", opacity: 0.6 }} />
+              <span>
+                {affordableBps < minEntryBps
+                  ? `钱包余额不足：连最低首付 ${pctText(minEntryBps)} 都不够`
+                  : `红色为钱包余额不够的部分：余额最多付到 ${pctText(affordableBps)} 首付`}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="mt-2.5 flex items-center justify-between text-[12px]">
@@ -824,7 +902,7 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
           entryBps={entryBps}
           pending={createMut.isPending}
           onCancel={() => setConfirmOpen(false)}
-          onConfirm={() => createMut.mutate({ qty: currentQty, tier, symbol: buySymbol })}
+          onConfirm={() => createMut.mutate({ qty: currentQty, tier, symbol: buySymbol, entryBps })}
         />
       )}
 
@@ -1283,35 +1361,113 @@ function ClaimPayPage({ onShowDaily }: { onOpenClaim: (id: number, pay?: boolean
   );
 }
 
-/** 独立页面：我的资产。顶部汇总卡，下方逐笔购买明细，点某笔进入详情。 */
+/** 独立页面：我的资产。左右切换以太坊 / Solana，上方基本信息（持仓数量、盈亏、现价），下方逐笔明细。 */
 function ClaimAssetsPage({ onOpenClaim: _onOpenClaim, onShowDaily }: { onOpenClaim: (id: number, pay?: boolean) => void; onShowDaily: (id: number) => void }) {
   const { user } = useAuth();
   const overviewQ = useOverview();
   const claimsQ = useClaimsList();
+  const all = ((claimsQ.data as ListClaimsData | undefined)?.claims ?? []);
+  const [tab, setTab] = useState<"ETH" | "SOL">("ETH");
+  const ethCount = all.filter((c) => (c.symbol ?? "ETH") === "ETH").length;
+  useEffect(() => {
+    if (ethCount === 0 && all.some((c) => c.symbol === "SOL")) setTab("SOL");
+  }, [ethCount, all.length]);
   if (!user) return <LoginRequired />;
   if (overviewQ.isLoading || claimsQ.isLoading) return <LoadingPanel text="加载资产" />;
   if (overviewQ.error) return <ErrorPanel message={overviewQ.error.message} onRetry={() => overviewQ.refetch()} />;
   if (claimsQ.error) return <ErrorPanel message={claimsQ.error.message} onRetry={() => claimsQ.refetch()} />;
-  const price = Number((overviewQ.data as OverviewData | undefined)?.price.price ?? 0);
-  const solPrice = Number((overviewQ.data as OverviewData | undefined)?.sol?.price ?? 0);
-  const all = ((claimsQ.data as ListClaimsData | undefined)?.claims ?? []);
   if (all.length === 0) {
     return <div className="ec-panel px-4 py-10 text-center text-[13px]" style={{ color: "var(--ec-muted)" }}>还没有购买</div>;
   }
-  const holding = all.filter((c) => c.status === "active" || c.status === "full_paid" || c.status === "sold");
-  const ordered = [...all].sort((a, b) => b.createdAt - a.createdAt);
+  const price = Number((overviewQ.data as OverviewData | undefined)?.price.price ?? 0);
+  const solPrice = Number((overviewQ.data as OverviewData | undefined)?.sol?.price ?? 0);
+  const priceOf = (sym: "ETH" | "SOL") => (sym === "SOL" ? solPrice : price);
+  const list = all.filter((c) => (c.symbol ?? "ETH") === tab).sort((x, y) => y.createdAt - x.createdAt);
+  // 持仓只算未平仓（持仓中、已付清全款）；盈亏 = 现价市值 − 开仓成本，已平仓的算已实现。
+  const held = list.filter((c) => c.status === "active" || c.status === "full_paid");
+  const heldQty = held.reduce((sum, c) => sum + c.qty, 0);
+  const heldCost = held.reduce((sum, c) => sum + c.p0 * c.qty, 0);
+  const heldValue = priceOf(tab) > 0 ? priceOf(tab) * heldQty : heldCost;
+  const floatPnl = heldValue - heldCost;
+  const soldList = list.filter((c) => c.status === "sold" && c.saleProceeds != null);
+  const realizedPnl = soldList.reduce((sum, c) => sum + ((c.saleProceeds ?? 0) - c.p0 * c.qty), 0);
+  const pnlTotal = floatPnl + realizedPnl;
+  const pnlColor = (v: number) => (v > 1e-9 ? "var(--ec-up)" : v < -1e-9 ? "var(--ec-down)" : "var(--ec-text)");
+  const signed = (v: number) => `${v > 1e-9 ? "+" : ""}${fmtAmount(v)}`;
   return (
-    <div className="space-y-4">
-      <ClaimSummaryCard claims={holding.length > 0 ? holding : all} price={price} solPrice={solPrice} onClick={() => {}} />
-      <section>
-        <h2 className="mb-2 px-1 text-[15px] font-semibold">购买明细</h2>
-        <div className="space-y-2">
-          {ordered.map((c) => (
-            <ClaimListRow key={c.id} claim={c} onClick={() => onShowDaily(c.id)} />
-          ))}
+    <div className="space-y-3">
+      {/* 当前币种汇总：数量、现价、浮盈浮亏 */}
+      <section className="ec-panel px-4 pb-3 pt-3">
+        {/* 币种开关：滑块就是币种图标，左以太坊、右 Solana */}
+        <div className="flex items-center gap-2">
+          <CoinSwitch value={tab} onChange={setTab} />
+          <div className="min-w-0 flex-1 text-center">
+            <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>持仓数量<span className="ec-num">（{held.length} 笔）</span></div>
+            <div className="ec-num mt-0.5 truncate text-[16px] font-bold">{fmtAmount(heldQty, 4)}</div>
+          </div>
+          <div className="min-w-0 flex-1 border-l text-center" style={{ borderColor: "var(--ec-line-thin)" }}>
+            <div className="text-[11px]" style={{ color: "var(--ec-muted)" }}>持仓市值</div>
+            <div className="ec-num mt-0.5 truncate text-[16px] font-bold">{fmtAmount(heldValue)} <span className="text-[12px] font-medium" style={{ color: "var(--ec-muted)" }}>U</span></div>
+          </div>
         </div>
       </section>
+
+      {/* 逐笔明细：沿用原样式 */}
+      <section>
+        <h2 className="mb-2 px-1 text-[15px] font-semibold">购买明细</h2>
+        {list.length === 0 ? (
+          <div className="ec-panel px-4 py-8 text-center text-[13px]" style={{ color: "var(--ec-muted)" }}>暂无 {tab} 订单</div>
+        ) : (
+          <div className="space-y-2">
+            {list.map((c) => (
+              <ClaimListRow key={c.id} claim={c} onClick={() => onShowDaily(c.id)} />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
+  );
+}
+
+/** 币种开关：外框容器，里面的圆滑到左（以太坊）或右（Solana），当前币种亮、另一个暗。 */
+function CoinSwitch({ value, onChange }: { value: "ETH" | "SOL"; onChange: (v: "ETH" | "SOL") => void }) {
+  const onSol = value === "SOL";
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={onSol}
+      aria-label={onSol ? "当前 Solana，点击切换以太坊" : "当前以太坊，点击切换 Solana"}
+      onClick={() => onChange(onSol ? "ETH" : "SOL")}
+      className="relative block h-10 w-[84px] shrink-0 overflow-hidden rounded-full active:opacity-90"
+      style={{ background: "var(--ec-surface-2)", boxShadow: "inset 0 0 0 1px var(--ec-gold-line)" }}
+    >
+      {/* 左右两个暗位提示 */}
+      <span aria-hidden className="absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full" style={{ left: 7, opacity: 0.3 }}>
+        <CoinIcon symbol="ETH" size={26} />
+      </span>
+      <span aria-hidden className="absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full" style={{ left: 51, opacity: 0.3 }}>
+        <CoinIcon symbol="SOL" size={26} />
+      </span>
+      {/* 滑块圆：从左边滑到右边，里面的图标同步切换 */}
+      <span
+        aria-hidden
+        className="absolute top-[5px] h-[30px] w-[30px] rounded-full transition-transform duration-300 ease-out"
+        style={{
+          left: 5,
+          transform: `translateX(${onSol ? 44 : 0}px)`,
+          background: "var(--ec-surface)",
+          boxShadow: "inset 0 0 0 2px var(--ec-gold-strong), 0 0 8px rgba(230,194,140,.3)",
+        }}
+      >
+        <span className="absolute inset-0 flex items-center justify-center rounded-full transition-opacity duration-200" style={{ opacity: onSol ? 0 : 1 }}>
+          <CoinIcon symbol="ETH" size={26} />
+        </span>
+        <span className="absolute inset-0 flex items-center justify-center rounded-full transition-opacity duration-200" style={{ opacity: onSol ? 1 : 0 }}>
+          <CoinIcon symbol="SOL" size={26} />
+        </span>
+      </span>
+    </button>
   );
 }
 

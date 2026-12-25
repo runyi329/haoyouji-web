@@ -32,7 +32,7 @@ export const ethClaimRouter = router({
     .query(({ ctx, input }) => getEthClaimDetail(ctx.user, { claimId: input.claimId })),
 
   create: protectedProcedure
-    .input(z.object({ qty: z.number().int().min(1).max(100000), tier: z.enum(["standard", "experience"]), symbol: z.enum(["ETH", "SOL"]).optional() }))
+    .input(z.object({ qty: z.number().int().min(1).max(100000), tier: z.enum(["standard", "experience"]), symbol: z.enum(["ETH", "SOL"]).optional(), entryBps: z.number().int().min(100).max(10000).optional().nullable() }))
     .mutation(({ ctx, input }) => createEthClaim(ctx.user, input)),
 
   pay: protectedProcedure

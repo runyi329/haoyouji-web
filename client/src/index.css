@@ -1714,3 +1714,38 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
   background: var(--ec-gold-strong);
   border: 2px solid var(--ec-bg);
 }
+
+/* 首付比例滑块：金色进度条 + 圆点，两端为档位最低比例与全款 */
+.eth-claim-theme .ec-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ec-gold) 0%, var(--ec-gold-strong) var(--ec-range-pct, 0%), var(--ec-surface-2) var(--ec-range-pct, 0%));
+  outline: none;
+}
+.eth-claim-theme .ec-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--ec-gold-strong);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.eth-claim-theme .ec-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--ec-gold-strong);
+}
+
+/* 首付滑块：金色已选段，超过钱包余额的部分（--ec-afford-pct 之后）标红 */
+.eth-claim-theme .ec-range {
+  background: linear-gradient(90deg,
+    var(--ec-gold-strong) 0%, var(--ec-gold-strong) var(--ec-range-pct, 0%),
+    var(--ec-surface-2) var(--ec-range-pct, 0%), var(--ec-surface-2) var(--ec-afford-pct, 100%),
+    rgba(229, 72, 77, 0.5) var(--ec-afford-pct, 100%), rgba(229, 72, 77, 0.5) 100%);
+}

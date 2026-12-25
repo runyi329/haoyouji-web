@@ -729,7 +729,7 @@ function closeNotProfitable(price: bigint, p0Text: string, qtyNum: number | stri
   return price * q * 1000n <= toUnits(p0Text) * q * (1000n + ROUND_TRIP_FEE_BPS);
 }
 
-export async function createEthClaim(user: { id: number; role?: string }, input: { qty: number; tier: EthClaimTier; symbol?: "ETH" | "SOL" }) {
+export async function createEthClaim(user: { id: number; role?: string }, input: { qty: number; tier: EthClaimTier; symbol?: "ETH" | "SOL"; entryBps?: number | null }) {
   const access = await requireEthClaimMember(user);
   const config = await getEthClaimConfig();
   const tier: EthClaimTier = input.tier === "experience" ? "experience" : "standard";
@@ -757,7 +757,16 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
   }
   const p0 = toUnits(priceText);
   if (p0 <= 0n) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "行情价格异常" });
-  const entryBps = resolveEntryBps(config, tier, qty);
+  // 首付比例：默认按档位最低比例；客户可在最低比例到 100% 之间按 1% 上调。
+  const minEntryBps = resolveEntryBps(config, tier, qty);
+  let entryBps = minEntryBps;
+  if (input.entryBps != null) {
+    const requested = Number(input.entryBps);
+    if (!Number.isInteger(requested) || requested % 100 !== 0 || requested < minEntryBps || requested > 10000) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `首付比例须为 1% 的整数倍，且不低于最低首付 ${(minEntryBps / 100).toFixed(0)}%` });
+    }
+    entryBps = requested;
+  }
   const target = p0 * BigInt(qty);
   const entryAmount = mulBps(target, entryBps);
   if (entryAmount <= 0n) throw new TRPCError({ code: "BAD_REQUEST", message: "购买金额过小" });
