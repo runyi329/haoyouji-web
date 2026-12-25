@@ -51,6 +51,7 @@ const ProvinceSourcingPage = lazy(() => import("./ProvinceSourcingPage"));
 const SeasonalFruitSelection = lazy(() => import("./SeasonalFruitSelection"));
 const MidaniangSelection = lazy(() => import("./MidaniangSelection"));
 const MidaniangSelectionDetail = lazy(() => import("./MidaniangSelectionDetail"));
+const MixiangchengDetail = lazy(() => import("./MixiangchengDetail"));
 const MoutaiFeitianDetail = lazy(() => import("./MoutaiFeitianDetail"));
 const WangkaProductList = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductList })));
 const WangkaProductDetail = lazy(() => import("./WangkaSelection").then(module => ({ default: module.WangkaProductDetail })));
@@ -189,6 +190,10 @@ function MibanAppContent() {
             <Route
               path={`${BASE}/limited/midaniang/:selectionKey`}
               component={MidaniangSelectionDetail}
+            />
+            <Route
+              path={`${BASE}/limited/guangxi-mixiangcheng`}
+              component={MixiangchengDetail}
             />
             <Route
               path={`${BASE}/limited/:productKey/buy`}
