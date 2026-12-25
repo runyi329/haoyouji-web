@@ -4435,8 +4435,44 @@ export default function LedgerDetail() {
           />
         ) : (
           <>
+            {/* 普通账本：成员小头像放标题上方、靠左；创始人/管理员点头像进入成员管理 */}
+            {!isCustomAE && (
+              <div className="flex items-center px-4 pt-2">
+                {(() => {
+                  const allMembers = membersData && membersData.length > 0 ? membersData : (user ? [{ username: user.username, avatar: user.avatar, nickname: user.nickname }] : []);
+                  const shown = allMembers.slice(0, 2);
+                  const extra = allMembers.length - shown.length;
+                  const canOpenMembers = canOpenSettings && !viewAsUserId;
+                  return (
+                    <button
+                      type="button"
+                      onClick={canOpenMembers ? () => setLocation(`/ledger/${ledgerId}/members-manage`) : undefined}
+                      disabled={!canOpenMembers}
+                      aria-label={canOpenMembers ? "查看和管理账本成员" : undefined}
+                      className="flex items-center"
+                      style={{ cursor: canOpenMembers ? "pointer" : "default" }}
+                    >
+                      {shown.map((m: any, i: number) => (
+                        <div key={i} style={{ marginLeft: i === 0 ? 0 : -8, zIndex: 3 - i, position: 'relative', flexShrink: 0 }}>
+                          <UserAvatar
+                            username={m.username || m.user?.username}
+                            avatar={m.avatar || m.user?.avatar}
+                            nickname={m.nickname || m.user?.nickname}
+                            size="sm"
+                            style={{ width: 24, height: 24, fontSize: 10, borderWidth: 1.5, borderColor: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.15)' }}
+                          />
+                        </div>
+                      ))}
+                      {extra > 0 && (
+                        <span style={{ marginLeft: 4, fontSize: 11, fontWeight: 600, color: '#6B7280', flexShrink: 0 }}>+{extra}</span>
+                      )}
+                    </button>
+                  );
+                })()}
+              </div>
+            )}
             {/* 标题栏 */}
-            <div className="px-4 pt-3 pb-2 flex items-center justify-between">
+            <div className={`px-4 flex items-center justify-between ${isCustomAE ? "pt-3" : "pt-1"} pb-2`}>
                 <button
                 onClick={handleLedgerBack}
                 className="p-1 -ml-2"
@@ -4448,57 +4484,8 @@ export default function LedgerDetail() {
               </div>
             </div>
 
-            {/* 成员头像和功能按鈕 */}
-            <div className="px-4 py-2 flex items-center justify-between">
-              {/* 左侧：普通账本显示所有共享成员头像；定制账本只显示当前用户 */}
-              <div className="flex items-center">
-                {!isCustomAE ? (
-                  // 普通账本 / 减肥账本：叠加头像，最多3个，超出部分用+N气泡
-                  (() => {
-                    const allMembers = membersData && membersData.length > 0 ? membersData : (user ? [{ username: user.username, avatar: user.avatar, nickname: user.nickname }] : []);
-                    const maxShow = 5;
-                    const shown = allMembers.slice(0, maxShow);
-                    const extra = allMembers.length - maxShow;
-                    return (
-                      <div className="flex items-center" style={{ position: 'relative' }}>
-                        {shown.map((m: any, i: number) => (
-                          <div key={i} style={{ marginLeft: i === 0 ? 0 : -16, zIndex: maxShow - i, position: 'relative' }}>
-                            <UserAvatar
-                              username={m.username || m.user?.username}
-                              avatar={m.avatar || m.user?.avatar}
-                              nickname={m.nickname || m.user?.nickname}
-                              size="md"
-                            />
-                          </div>
-                        ))}
-                        {extra > 0 && (
-                          <span
-                            style={{
-                              marginLeft: 4,
-                              fontSize: 12,
-                              fontWeight: 600,
-                              color: 'rgba(255,255,255,0.9)',
-                              flexShrink: 0,
-                            }}
-                          >
-                            +{allMembers.length}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })()
-                ) : (
-                  // AE 抽奖筱：只显示当前用户
-                  user && (
-                    <UserAvatar
-                      username={user.username}
-                      avatar={user.avatar}
-                      nickname={user.nickname}
-                      size="md"
-                    />
-                  )
-                )}
-              </div>
+            {/* 功能按鈕 */}
+            <div className="px-4 py-2 flex items-center justify-end">
 
               {/* 功能按鈕（靠右） */}
               <div className="flex items-center gap-2">
