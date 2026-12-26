@@ -329,12 +329,13 @@ export function BottomSheet({ open, onClose, title, children, footer }: {
   );
 }
 
-export function FullScreenSheet({ open, onClose, title, children, footer }: {
+export function FullScreenSheet({ open, onClose, title, children, footer, headerExtra }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  headerExtra?: ReactNode;
 }) {
   if (!open) return null;
   return (
@@ -344,7 +345,7 @@ export function FullScreenSheet({ open, onClose, title, children, footer }: {
           <ArrowLeft className="h-5 w-5" />
         </button>
         <span className="text-base font-semibold">{title}</span>
-        <span className="w-7" />
+        <span className="flex min-w-7 items-center justify-end">{headerExtra}</span>
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
       {footer && (

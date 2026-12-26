@@ -340,10 +340,10 @@ function ClaimIntro({ data, price, totalOwed, onHelp }: { data: OverviewData; pr
         />
       </div>
       <div className="mt-3.5 flex items-center gap-1.5" style={{ borderTop: "1px solid var(--ec-line-thin)", paddingTop: 12 }}>
-        <span className="text-[20px] font-bold leading-tight">时间元</span>
+        <span className="whitespace-nowrap text-[20px] font-bold leading-tight">时间元</span>
         {/* 时间元贷款：以太坊 + Solana 每一张订单的尚欠相加（已还的已扣除，含当天）。 */}
-        <span className="ml-2 flex items-baseline gap-1">
-          <span className="text-[13px] font-medium" style={{ color: "var(--ec-muted)" }}>贷款</span>
+        <span className="ml-1.5 flex items-baseline gap-1">
+          <span className="text-[12px] font-medium" style={{ color: "var(--ec-muted)" }}>贷款</span>
           <span className="ec-num text-[15px] font-bold leading-none" style={{ color: totalOwed > 0 ? "var(--ec-up)" : "var(--ec-text)" }}>{fmtAmount(totalOwed, 2)}</span>
           <span className="text-[11px]" style={{ color: "var(--ec-muted)" }}>时元</span>
         </span>

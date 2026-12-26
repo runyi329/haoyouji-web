@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CircleAlert, CircleCheck, Lock } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { ErrorPanel, FullScreenSheet, LoadingPanel, fmtAmount } from "./EthClaimShared";
+import { TimeSimulatorEntry } from "./EthClaimSimulator";
 
 type MraDay = {
   date: string; low: number; dropPct: number; ratio: number; required: number;
@@ -102,7 +103,20 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
     ? (livePrice - trade.openPrice) * data.claim.qty - trade.buyFee
     : null;
   return (
-    <FullScreenSheet open={claimId != null} onClose={onClose} title="时间元账本">
+    <FullScreenSheet
+      open={claimId != null}
+      onClose={onClose}
+      title="时间元账本"
+      headerExtra={trade && trade.openPrice > 0 ? (
+        <TimeSimulatorEntry
+          defaultPrice={trade.openPrice}
+          defaultPct={Number((data as any)?.claim?.entryPct ?? 0) > 0 ? Number((data as any).claim.entryPct) * 100 : undefined}
+          startDays={trade.openAt ? Math.max(0, ((trade.closeAt ?? Date.now()) - trade.openAt) / 86400000) : 0}
+          refLabel="开仓价"
+          className="flex h-7 w-7 items-center justify-center rounded-full active:opacity-70"
+        />
+      ) : null}
+    >
       {q.isLoading ? (
         <LoadingPanel text="加载时间元账本" />
       ) : q.error ? (
