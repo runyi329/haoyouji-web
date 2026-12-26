@@ -34,11 +34,27 @@ export function parseFunderFieldOrder(raw: unknown): string[] | null {
   try { const arr = JSON.parse(raw); return Array.isArray(arr) ? arr.map(String) : null; } catch { return null; }
 }
 export type FunderFieldZone = 'left' | 'right' | 'lower';
-export function resolveFunderFieldLayout(dc: Record<string, any> | null | undefined): { left: string[]; right: string[]; lower: string[] } {
+export function resolveFunderFieldLayout(dc: Record<string, any> | null | undefined, assetType?: string): { left: string[]; right: string[]; lower: string[] } {
   const lower = parseFunderFieldOrder(dc?.rightLowerOrder) ?? [];
   const left = (parseFunderFieldOrder(dc?.leftOrder) ?? FUNDER_DEFAULT_LAYOUT.left).filter(k => !lower.includes(k));
   const right = (parseFunderFieldOrder(dc?.rightOrder) ?? FUNDER_DEFAULT_LAYOUT.right).filter(k => !left.includes(k) && !lower.includes(k));
-  return { left: left.filter(k => !right.includes(k) && !lower.includes(k)), right, lower };
+  const resolvedLeft = left.filter(k => !right.includes(k) && !lower.includes(k));
+  // 旧单已保存的排版不含后来新增的字段：按默认左栏位置自动补入，管理员仍可再调整。
+  const labels = assetType ? FUNDER_LAYOUT_FIELDS[assetType as 'crypto' | 'crypto_option' | 'stock'] : null;
+  if (labels) {
+    const present = new Set([...resolvedLeft, ...right, ...lower]);
+    const missing = FUNDER_DEFAULT_LAYOUT.left.filter(k => !present.has(k) && Object.prototype.hasOwnProperty.call(labels, k));
+    for (const k of missing) {
+      const prevIdx = FUNDER_DEFAULT_LAYOUT.left.indexOf(k) - 1;
+      let insertAt = resolvedLeft.length;
+      for (let i = prevIdx; i >= 0; i--) {
+        const j = resolvedLeft.indexOf(FUNDER_DEFAULT_LAYOUT.left[i]);
+        if (j >= 0) { insertAt = j + 1; break; }
+      }
+      resolvedLeft.splice(insertAt, 0, k);
+    }
+  }
+  return { left: resolvedLeft, right, lower };
 }
 type FunderFieldSlotContextValue = { left: HTMLElement | null; right: HTMLElement | null; lower: HTMLElement | null; colOf: (k: string) => FunderFieldZone; orderOf: (k: string) => number };
 const FunderFieldSlotContext = React.createContext<FunderFieldSlotContextValue | null>(null);
@@ -2583,7 +2599,7 @@ export function FunderOrderCard({
   const [layoutLeftEl, setLayoutLeftEl] = useState<HTMLDivElement | null>(null);
   const [layoutRightEl, setLayoutRightEl] = useState<HTMLDivElement | null>(null);
   const [layoutLowerEl, setLayoutLowerEl] = useState<HTMLDivElement | null>(null);
-  const fieldLayout = useMemo(() => resolveFunderFieldLayout(dc as any), [dc?.leftOrder, dc?.rightOrder, dc?.rightLowerOrder]);
+  const fieldLayout = useMemo(() => resolveFunderFieldLayout(dc as any, String(order.asset_type || "crypto")), [dc?.leftOrder, dc?.rightOrder, dc?.rightLowerOrder]);
   const fieldSlotCtx = useMemo<FunderFieldSlotContextValue>(() => ({
     left: layoutLeftEl,
     right: layoutRightEl,

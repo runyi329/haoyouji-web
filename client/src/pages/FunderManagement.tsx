@@ -1520,7 +1520,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   ), [jointSegmentDisplayEntries]);
   const activeJointEditorDisplayEntry = jointSegmentDisplayEntries.find((entry) => entry.id === activeJointEditorSegmentId);
   const isEditingSubSegment = activeJointEditorSegmentId !== '__primary__';
-  const fieldLayoutForEdit = resolveFunderFieldLayout(displayConfig as Record<string, any>);
+  const fieldLayoutForEdit = resolveFunderFieldLayout(displayConfig as Record<string, any>, formData.assetType);
   const headerControlledKeys = new Set(['showOwnerName', 'assetType']);
   const activeJointEditorDisplayNumber = jointSegmentDisplayNumberById.get(activeJointEditorSegmentId);
   const activeJointEditorDisplayLabel = activeJointEditorDisplayEntry && activeJointEditorDisplayNumber
@@ -2276,12 +2276,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       setFloatingPreviewSegmentId(segmentId);
       return;
     }
-    // 第一段的实体字段与后续段快照必须分开保存。若第一段有尚未保存的编辑，
-    // 不能带着它切换到后续段再用当前表单提交，否则后续段表单可能被误写为第一段。
-    if (activeJointEditorSegmentId === '__primary__' && segmentId !== '__primary__' && primaryOrderDirtyRef.current) {
-      toast.error('订单主体有未保存修改，请先保存后再切换到其他段');
-      return;
-    }
+    // 允许带着订单主体的未保存修改切到其他段：切走前缓存主体草稿，整体保存时先存本段、再自动存主体。
     if (activeJointEditorSegmentId === '__primary__') {
       primaryEditorDraftRef.current = buildUnifiedEditorDraft();
     } else if (activeJointEditorSegment) {
@@ -2324,11 +2319,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
   const addUnifiedEditorSegment = () => {
     const newSegmentId = `segment-${Date.now()}`;
     const ownerUserId = Number(activeJointOrderTarget?.userId || formData.userId || 0);
-    // 新增段同样属于切换编辑对象；先要求第一段落库，避免第1段草稿在保存新段时串写。
-    if (activeJointEditorSegmentId === '__primary__' && primaryOrderDirtyRef.current) {
-      toast.error('订单主体有未保存修改，请先保存后再添加下一段');
-      return;
-    }
+    // 新增段同样允许带着订单主体的未保存修改：主体草稿在下面缓存，整体保存时一并提交。
     if (activeJointEditorSegmentId === '__primary__') {
       primaryEditorDraftRef.current = buildUnifiedEditorDraft();
     } else if (activeJointEditorSegment) {
@@ -4065,7 +4056,22 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     handleOpenEdit(editorRootOrderRef.current, undefined, true);
   };
 
+  // 在后续段保存、而订单主体也有未保存修改时：先存本段，再自动装载主体草稿并保存主体。
+  const pendingPrimaryResaveRef = useRef(false);
+  const submitRef = useRef<(() => void) | null>(null);
+  const afterSubSegmentSave = () => {
+    if (!pendingPrimaryResaveRef.current) return false;
+    pendingPrimaryResaveRef.current = false;
+    if (primaryEditorDraftRef.current) restoreUnifiedEditorDraft(primaryEditorDraftRef.current);
+    setActiveJointEditorSegmentId('__primary__');
+    setFloatingPreviewSegmentId('__primary__');
+    primaryOrderDirtyRef.current = true;
+    toast.info('本段已保存，正在保存订单主体');
+    setTimeout(() => submitRef.current?.(), 80);
+    return true;
+  };
   const handleSubmit = () => {
+    pendingPrimaryResaveRef.current = Boolean(editingOrder?.id && isEditingJointSegment && primaryOrderDirtyRef.current && primaryEditorDraftRef.current);
     if (createMutation.isPending || financeCreateMutation.isPending || updateMutation.isPending || updateParticipantOrderMutation.isPending || saveJointOrderSegmentsMutation.isPending || saveWalletCollateralMutation.isPending) return;
     if (!editingOrder?.id && (createdOrderRecovery || newOrderCreateContextRef.current)) {
       toast.error('该订单主体已提交，请返回列表编辑已有订单继续，不要重复添加');
@@ -4332,6 +4338,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
           onSuccess: () => {
             refetchOrders();
             trpcUtils.ledger.financeGetOrders.invalidate({ ledgerId });
+            if (afterSubSegmentSave()) return;
             closeOrderEditor();
           },
         });
@@ -4433,6 +4440,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
             refetchOrders();
             trpcUtils.ledger.financeGetOrders.invalidate({ ledgerId });
             trpcUtils.ledger.funderGetAssetOrders.invalidate({ ledgerId });
+            if (afterSubSegmentSave()) return;
             closeOrderEditor();
           },
         });
@@ -4460,6 +4468,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     }
   };
 
+  submitRef.current = handleSubmit;
   const handleDelete = (orderId: number) => {
     setConfirmDeleteId(orderId);
   };
@@ -4952,9 +4961,9 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
 
       {/* 创建/编辑弹窗 */}
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} onTouchMove={e => { if (e.target === e.currentTarget) e.preventDefault(); }}>
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:px-4 sm:bg-black/50" onTouchMove={e => { if (e.target === e.currentTarget) e.preventDefault(); }}>
           <div
-            className="relative bg-white w-full max-w-lg rounded-t-3xl max-h-[92vh] flex flex-col overflow-x-hidden"
+            className="relative bg-white w-full max-w-lg h-[100dvh] sm:h-auto sm:rounded-3xl sm:max-h-[92vh] flex flex-col overflow-x-hidden"
             style={{ overscrollBehavior: 'contain' }}
             onChangeCapture={event => {
               if (!isEditingJointSegment && !(event.target as HTMLElement).closest('[data-joint-order-segments]')) primaryOrderDirtyRef.current = true;
@@ -4966,7 +4975,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
             }}
           >
             {!isCollaborativeOrderEdit && (
-              <div className="flex-shrink-0 bg-white px-5 py-4 border-b border-gray-100 flex items-center justify-between rounded-t-3xl" style={{ zIndex: 10 }}>
+              <div className="flex-shrink-0 bg-white px-5 py-4 border-b border-gray-100 flex items-center justify-between sm:rounded-t-3xl" style={{ zIndex: 10, paddingTop: 'max(1rem, env(safe-area-inset-top))' }}>
                 <h3 className="text-base font-semibold" style={{ color: '#1A2340' }}>
                   {editingOrder ? '编辑订单' : '添加订单'}
                 </h3>
