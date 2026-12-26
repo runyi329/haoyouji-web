@@ -5479,7 +5479,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
               </details>
             )}
             {shouldShowOptionGreeks && !historicalGreeksMissing && (
-              <div className="pt-1 text-xs leading-5">
+              <div className="pt-1 text-xs">
                 <div className="h-4 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium" style={{ color: '#7C3AED' }}>
                     Greeks
