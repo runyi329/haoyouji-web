@@ -951,6 +951,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     // 保证金率仅在编辑时主动开启，避免所有订单默认占用卡片空间。
     marginRate: false,
     profitShare: false,
+    registeredCommission: true, // 已登记分成显示开关；仅在收益分成打开时出现在左栏菜单
     commissionShare: false,
     aiIcon: false,
     assetType: true,
@@ -7145,6 +7146,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                         { key: 'assetType', label: '资产标签' },
                         { key: 'showOwnerName', label: '显示名字' },
                         { key: 'tradingAccount', label: '交易账户' },
+                        ...(displayConfig.profitShare ? [{ key: 'registeredCommission', label: '已登记分成' }] : []),
                       ] : formData.assetType === 'stock' ? [
                         { key: 'floatPnl', label: '浮动盈亏' },
                         { key: 'buyDate', label: '开仓时间' },
@@ -7155,6 +7157,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                         { key: 'tradingAccount', label: '交易账户' },
                         { key: 'brokerName', label: '证券公司' },
                         { key: 'brokerAccount', label: '证券账号' },
+                        ...(displayConfig.profitShare ? [{ key: 'registeredCommission', label: '已登记分成' }] : []),
                       ] : [
                         { key: 'buyPrice', label: '买入币价' },
                         { key: 'buyValue', label: '买入价值' },
@@ -7168,6 +7171,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                         { key: 'showOwnerName', label: '显示名字' },
                         { key: 'tradingAccount', label: '交易账户' },
                         { key: 'showTradeDirection', label: '多空标签' },
+                        ...(displayConfig.profitShare ? [{ key: 'registeredCommission', label: '已登记分成' }] : []),
                       ]),
                     ].map(({ key, label }) => (
                       <CompactDisplayToggle

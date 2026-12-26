@@ -21,13 +21,13 @@ import { createPortal } from "react-dom";
 export type FunderFieldLayoutKey = string;
 export const FUNDER_DEFAULT_LAYOUT: { left: FunderFieldLayoutKey[]; right: FunderFieldLayoutKey[] } = {
   left: ['optDirection', 'optExpiry', 'optRemaining', 'optStrike', 'buyPrice', 'buyValue', 'openPrice', 'todayPrice', 'floatPnl', 'buyDate', 'holdDuration', 'orderNo', 'tradingAccount', 'brokerName', 'brokerAccount'],
-  right: ['accruedInterest', 'paidInterest', 'interestBase', 'interestStartDate', 'interestDuration', 'interestPaymentType', 'collateralCoin', 'collateralValue', 'collateral'],
+  right: ['accruedInterest', 'paidInterest', 'interestBase', 'interestStartDate', 'interestDuration', 'interestPaymentType', 'collateralCoin', 'collateralValue', 'collateral', 'registeredCommission'],
 };
 // 各资产类型可参与排版的字段及标签（编辑器展示用）。
 export const FUNDER_LAYOUT_FIELDS: Record<'crypto' | 'crypto_option' | 'stock', Record<string, string>> = {
-  crypto_option: { optDirection: '方向', optExpiry: '到期日', optRemaining: '剩余时间', optStrike: '行权价', buyPrice: '权利金', buyValue: '买入价值', todayPrice: '期权价格', floatPnl: '浮动盈亏', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
-  stock: { floatPnl: '浮动盈亏', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', brokerName: '证券公司', brokerAccount: '证券账号', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
-  crypto: { buyPrice: '买入币价', buyValue: '买入价值', openPrice: '开仓币价', todayPrice: '当前币价', floatPnl: '浮动盈亏', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
+  crypto_option: { optDirection: '方向', optExpiry: '到期日', optRemaining: '剩余时间', optStrike: '行权价', buyPrice: '权利金', buyValue: '买入价值', todayPrice: '期权价格', floatPnl: '浮动盈亏', registeredCommission: '已登记分成', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
+  stock: { floatPnl: '浮动盈亏', registeredCommission: '已登记分成', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', brokerName: '证券公司', brokerAccount: '证券账号', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
+  crypto: { buyPrice: '买入币价', buyValue: '买入价值', openPrice: '开仓币价', todayPrice: '当前币价', floatPnl: '浮动盈亏', registeredCommission: '已登记分成', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
 };
 export function parseFunderFieldOrder(raw: unknown): string[] | null {
   if (typeof raw !== 'string') return null;
@@ -2554,7 +2554,7 @@ export function FunderOrderCard({
   const registeredPaidDisplay = getFunderRegisteredPaidDisplay(order.paidTotal, baseCur, displayPaid, rateCur);
   const paidRowValue = hasExternalPaidInterest ? displayedPaidValue : registeredPaidDisplay.value;
   const paidRowUnit = hasExternalPaidInterest ? displayedPaidUnit : getFunderRegisteredCurrencyUnit(registeredPaidDisplay.currency);
-  const registeredCommissionDisplay = jointSegmentMode ? null : getFunderRegisteredCommissionDisplay(order);
+
   // 周期总息是订单约定利率的展示预测，不参与待结、已结或担保缺口计算。
   // 默认关闭，必须在“右栏·利息担保”中明确启用才显示。
   const periodInterestTotal = (() => {
@@ -2595,6 +2595,10 @@ export function FunderOrderCard({
   const show = (key: string) => key === 'marginRate'
     ? dc?.marginRate === true
     : dc ? (dc[key] !== false) : true;
+  // 已登记分成：与收益分成联动，只有打开了收益分成且开关开启时显示。
+  const registeredCommissionDisplay = jointSegmentMode || !(show('profitShare') && Boolean(order.show_profit_share)) || !show('registeredCommission')
+    ? null
+    : getFunderRegisteredCommissionDisplay(order);
   // 两栏排版（管理员开单时设定）：left/right 决定字段所在栏与顺序；未保存时沿用默认。
   const [layoutLeftEl, setLayoutLeftEl] = useState<HTMLDivElement | null>(null);
   const [layoutRightEl, setLayoutRightEl] = useState<HTMLDivElement | null>(null);
