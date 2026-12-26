@@ -3390,6 +3390,32 @@ async function ensureLedger37PauseSettlementActionTable() {
 
 const mibanD12ApplicationEntries = createMibanD12ApplicationEntries();
 
+// ledger_tag_config 新字段列：每个服务进程只确认一次，避免每次保存都跑 8 条 ALTER TABLE（约 2 秒）。
+let ledgerTagConfigColumnsReady: Promise<void> | null = null;
+function ensureLedgerTagConfigColumns(db: any): Promise<void> {
+  if (!ledgerTagConfigColumnsReady) {
+    const columns = [
+      'account_balance VARCHAR(64) NULL',
+      'balance_date VARCHAR(32) NULL',
+      'initial_amount VARCHAR(64) NULL',
+      'account_multiplier VARCHAR(32) NULL',
+      'margin_base VARCHAR(64) NULL',
+      'include_pending_interest TINYINT(1) NOT NULL DEFAULT 1',
+      'fund_flow TEXT NULL',
+      'target_total VARCHAR(64) NULL',
+    ];
+    ledgerTagConfigColumnsReady = (async () => {
+      for (const column of columns) {
+        try { await db.execute(sql.raw(`ALTER TABLE ledger_tag_config ADD COLUMN ${column}`)); } catch { /* 列已存在 */ }
+      }
+    })().catch((error) => {
+      console.warn('[ledger_tag_config] 字段列确认失败，下次保存时重试:', error);
+      ledgerTagConfigColumnsReady = null;
+    });
+  }
+  return ledgerTagConfigColumnsReady;
+}
+
 export const appRouter = router({
   ethClaim: ethClaimRouter,
   ledgerCampaign: ledgerRewardCampaignRouter,
@@ -19188,31 +19214,8 @@ ${klinesSummary}
           })
           : null;
         const db = await getLedgerDb();
-        // 确保新字段列存在（幂等 DDL）
-        try {
-          await db.execute(sql`ALTER TABLE ledger_tag_config ADD COLUMN account_balance VARCHAR(64) NULL`);
-        } catch {}
-        try {
-          await db.execute(sql`ALTER TABLE ledger_tag_config ADD COLUMN balance_date VARCHAR(32) NULL`);
-        } catch {}
-        try {
-          await db.execute(sql`ALTER TABLE ledger_tag_config ADD COLUMN initial_amount VARCHAR(64) NULL`);
-        } catch {}
-        try {
-          await db.execute(sql`ALTER TABLE ledger_tag_config ADD COLUMN account_multiplier VARCHAR(32) NULL`);
-        } catch {}
-        try {
-          await db.execute(sql`ALTER TABLE ledger_tag_config ADD COLUMN margin_base VARCHAR(64) NULL`);
-        } catch {}
-        try {
-          await db.execute(sql`ALTER TABLE ledger_tag_config ADD COLUMN include_pending_interest TINYINT(1) NOT NULL DEFAULT 1`);
-        } catch {}
-        try {
-          await db.execute(sql`ALTER TABLE ledger_tag_config ADD COLUMN fund_flow TEXT NULL`);
-        } catch {}
-        try {
-          await db.execute(sql`ALTER TABLE ledger_tag_config ADD COLUMN target_total VARCHAR(64) NULL`);
-        } catch {}
+        // 新字段列已在进程启动后一次性确认，保存时不再逐个执行 DDL。
+        await ensureLedgerTagConfigColumns(db);
         const existing = await db.execute(
           sql`SELECT id, margin_by_coin FROM ledger_tag_config WHERE ledger_id = ${input.ledgerId} AND tag_name = ${input.tagName} LIMIT 1`
         );
@@ -19266,22 +19269,19 @@ ${klinesSummary}
             sql`INSERT INTO ledger_tag_config (ledger_id, tag_name, settlement_amount, interest_mode, interest_rate, interest_base_amount, interest_start_date, pause_date, end_date, note, margin_by_coin, pnl_manual, pnl_note, original_amount, account_balance, balance_date, initial_amount, account_multiplier, margin_base, include_pending_interest, fund_flow, target_total, created_by) VALUES (${input.ledgerId}, ${input.tagName}, ${input.settlementAmount ?? null}, ${input.interestMode ?? 'fixed'}, ${input.interestRate ?? null}, ${input.interestBaseAmount ?? null}, ${input.interestStartDate ?? null}, ${input.pauseDate ?? null}, ${input.endDate ?? null}, ${input.note ?? null}, ${input.marginByCoin ?? null}, ${input.pnlManual ?? null}, ${input.pnlNote ?? null}, ${input.originalAmount ?? null}, ${input.accountBalance ?? null}, ${input.balanceDate ?? null}, ${input.initialAmount ?? null}, ${input.accountMultiplier ?? null}, ${input.marginBase ?? null}, ${input.includePendingInterest === false ? 0 : 1}, ${input.fundFlow ?? null}, ${input.targetTotal ?? null}, ${ctx.user.id})`
           );
         }
-        let stockQuoteRefresh: { symbols: number; updated: number } | null = null;
+        // 新增股票的参考价在后台异步刷新，不阻塞保存返回；后台扫描会补齐。
         if (addedMarginStockSymbols.length > 0) {
-          try {
-            const { refreshManualStockIntradaySnapshotsForSymbols } = await import('./manual-stock-close-scheduler');
-            stockQuoteRefresh = await refreshManualStockIntradaySnapshotsForSymbols(addedMarginStockSymbols);
-          } catch (error) {
-            // 保证金配置已成功保存；行情源暂时不可用时不回滚用户已确认的配置。
-            // 后台五分钟扫描仍会继续补齐参考价。
-            console.warn('[saveTagConfig] 新增股票保证金即时行情刷新失败:', error);
-          }
+          void import('./manual-stock-close-scheduler')
+            .then(({ refreshManualStockIntradaySnapshotsForSymbols }) => refreshManualStockIntradaySnapshotsForSymbols(addedMarginStockSymbols))
+            .catch((error) => {
+              // 保证金配置已成功保存；行情源暂时不可用时不回滚用户已确认的配置。
+              console.warn('[saveTagConfig] 新增股票保证金即时行情刷新失败:', error);
+            });
         }
         return {
           success: true,
           linkedGlobalPause: Boolean(linkedGlobalPauseResult),
           updatedMemberCount: linkedGlobalPauseResult?.updatedMemberCount ?? 0,
-          stockQuoteRefresh,
         };
       }),
 

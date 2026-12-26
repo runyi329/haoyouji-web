@@ -116,7 +116,7 @@ export const DEFAULT_ETH_CLAIM_CONFIG: EthClaimConfig = {
     sources: ['binance', 'gate', 'lbank', 'okx', 'coinbase'],
     aggregate: 'median',
     pauseDeviationPct: '0.02',
-    minSources: 3,
+    minSources: 2,
   },
   risk: {
     realHedgeRatio: '1',

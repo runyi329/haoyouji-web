@@ -34,6 +34,8 @@ import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { RightInterestDetail } from "@/components/RightInterestDetail";
 import { TagMarginStockSaleEditor, type TagMarginStockSaleEdit } from "@/components/TagMarginStockSaleEditor";
 import { TagMarginStockSaleDetails } from "@/components/TagMarginStockSaleDetails";
+import RightMarginEditPanel from "@/components/RightMarginEditPanel";
+import { CRYPTO_COINS, emptyCurrencyMargin, toRightMarginEdit, type RightMarginEdit } from "@/components/rightMarginEditModel";
 import {
   getTagMarginCurrencyRecords,
   getTagMarginStockMarketValue,
@@ -48,62 +50,12 @@ import {
   resolveTagMarginTotalCny,
   type TagMarginRecord,
 } from "@shared/tag-margin-assets";
-
-const CRYPTO_COINS = ["BTC", "ETH", "SOL", "LDO", "USDT", "元"];
 const normalizeCoin = (coin: string) => (!coin || coin === "人民币") ? "元" : coin;
 const isCnyMarginCoin = (coin: string) => ["元", "人民币", "CNY", "RMB"].includes(String(coin || '').trim().toUpperCase());
 
 interface DepositEntry {
   margin: string;
   marginCoin: string;
-}
-
-type RightMarginEdit = {
-  assetType: 'currency' | 'stock';
-  coin: string;
-  amount: string;
-  label: string;
-  date: string;
-  symbol: string;
-  code: string;
-  name: string;
-  quantity: string;
-  referencePrice: string;
-  priceDate: string;
-  priceUpdatedAt: string;
-  purchasePrice: string;
-  sales: TagMarginStockSaleEdit[];
-};
-
-const emptyCurrencyMargin = (date = new Date().toISOString().slice(0, 10)): RightMarginEdit => ({
-  assetType: 'currency', coin: 'ETH', amount: '', label: '', date,
-  symbol: '', code: '', name: '', quantity: '', referencePrice: '', priceDate: '', priceUpdatedAt: '', purchasePrice: '', sales: [],
-});
-
-const emptyStockMargin = (date = new Date().toISOString().slice(0, 10)): RightMarginEdit => ({
-  assetType: 'stock', coin: '', amount: '', label: '', date,
-  symbol: '', code: '', name: '', quantity: '', referencePrice: '', priceDate: '', priceUpdatedAt: '', purchasePrice: '', sales: [],
-});
-
-function toRightMarginEdit(record: TagMarginRecord, date: string): RightMarginEdit {
-  if (record.assetType === 'stock') {
-    return {
-      assetType: 'stock', coin: '', amount: '', label: record.label, date: record.date || date,
-      symbol: record.symbol, code: record.code, name: record.name, quantity: String(record.quantity),
-      referencePrice: record.referencePrice > 0 ? String(record.referencePrice) : '',
-      priceDate: record.priceDate, priceUpdatedAt: record.priceUpdatedAt,
-      purchasePrice: record.purchasePrice !== undefined ? String(record.purchasePrice) : '',
-      sales: Array.isArray(record.sales)
-        ? record.sales.map((sale) => ({ quantity: String(sale?.quantity ?? ''), price: String(sale?.price ?? ''),
-          ...(sale && Object.prototype.hasOwnProperty.call(sale, 'feeRate') ? { feeRate: sale.feeRate } : {}),
-          ...(sale && Object.prototype.hasOwnProperty.call(sale, 'date') ? { date: String(sale.date ?? '') } : {}) }))
-        : Object.prototype.hasOwnProperty.call(record, 'sales') ? [{ quantity: '', price: '' }] : [],
-    };
-  }
-  return {
-    assetType: 'currency', coin: record.coin || '元', amount: String(record.amount), label: record.label, date: record.date || date,
-    symbol: '', code: '', name: '', quantity: '', referencePrice: '', priceDate: '', priceUpdatedAt: '', purchasePrice: '', sales: [],
-  };
 }
 
 // 保证金是按业务日期形成的时间线，不应按最后一次录入的顺序展示。
@@ -400,8 +352,10 @@ export default function DepositManage() {
       { enabled: !!ledgerId }
     );
 
+  // 右侧保证金编辑期间暂停高频轮询，避免每次刷新都整页重渲染拖慢输入。
+  const [rightEditMode, setRightEditMode] = useState(false);
   // 走服务器tRPC获取币价（price-scanner缓存，3秒刷新）
-  const { data: cryptoPricesRaw } = trpc.getCryptoPrices.useQuery(undefined, { refetchInterval: 3000, staleTime: 2000 });
+  const { data: cryptoPricesRaw } = trpc.getCryptoPrices.useQuery(undefined, { refetchInterval: rightEditMode ? false : 3000, staleTime: 2000 });
   const cryptoPrices: Record<string, number> = useMemo(() => {
     const result: Record<string, number> = { CNY: 1, RMB: 1 };
     if (cryptoPricesRaw) {
@@ -595,12 +549,9 @@ export default function DepositManage() {
 
   // ── 右侧保证金状态 ──
   const [selectedTagForRight, setSelectedTagForRight] = useState<string | null>(null);
-  const [rightMarginEdits, setRightMarginEdits] = useState<RightMarginEdit[]>([]);
+  const [rightEditInitialEntries, setRightEditInitialEntries] = useState<RightMarginEdit[]>([]);
+  const [rightEditStartedAt, setRightEditStartedAt] = useState(0);
   const [savedRightMarginEdits, setSavedRightMarginEdits] = useState<RightMarginEdit[] | null>(null);
-  const [rightMarginStockLookupRow, setRightMarginStockLookupRow] = useState<number | null>(null);
-  const [rightMarginStockLookupInput, setRightMarginStockLookupInput] = useState('');
-  const [rightMarginStockLookupQuery, setRightMarginStockLookupQuery] = useState('');
-  const [rightEditMode, setRightEditMode] = useState(false);
   const [rightSaving, setRightSaving] = useState(false);
   // 提现/入金相关状态
   const [fundFlowEdits, setFundFlowEdits] = useState<Array<{ coin: string; amount: string; label: string; date: string }>>([]);
@@ -637,8 +588,8 @@ export default function DepositManage() {
     {
       enabled: !!ledgerId && !!selectedTagForRight,
       staleTime: 25_000,
-      refetchInterval: 30_000,
-      refetchIntervalInBackground: true,
+      refetchInterval: rightEditMode ? false : 30_000,
+      refetchIntervalInBackground: !rightEditMode,
     },
   );
 
@@ -650,7 +601,7 @@ export default function DepositManage() {
   // 37号页面和52号引用订单共用同一服务端估值快照，杜绝不同组件各自取行情造成的担保金额偏差。
   const { data: canonicalMarginValuation } = (trpc.ledger as any).getTagMarginValuation.useQuery(
     { ledgerId, tagName: selectedTagForRight ?? "" },
-    { enabled: !!ledgerId && !!selectedTagForRight, staleTime: 25_000, refetchInterval: 30_000, refetchIntervalInBackground: true },
+    { enabled: !!ledgerId && !!selectedTagForRight, staleTime: 25_000, refetchInterval: rightEditMode ? false : 30_000, refetchIntervalInBackground: !rightEditMode },
   );
 
   // 查询当前选中标签的 transfer 记录（历史提现 + 增减本金），用于只读展示
@@ -689,7 +640,7 @@ export default function DepositManage() {
   // 批量查询所有标签的保证金摘要（用于折叠行右侧显示百分比）
   const { data: allTagsMarginSummary, refetch: refetchAllTagsMarginSummary } = (trpc.ledger as any).getAllTagsMarginSummary.useQuery(
     { ledgerId },
-    { enabled: !!ledgerId, refetchInterval: 30000 }
+    { enabled: !!ledgerId, refetchInterval: rightEditMode ? false : 30000 }
   );
 
   // 37号标签的保证金、利息与成员初始保证金共用同一个全体暂停状态。
@@ -757,23 +708,6 @@ export default function DepositManage() {
   );
   const allMarginStockQuotes = ((allMarginStockCloseQuery.data as any)?.quotes ?? {}) as Record<string, { price?: number; currency?: string; priceDate?: string; updatedAt?: string }>;
 
-  useEffect(() => {
-    if (rightMarginStockLookupRow === null || rightMarginStockLookupInput.trim().length < 2) {
-      setRightMarginStockLookupQuery('');
-      return;
-    }
-    const timer = window.setTimeout(() => setRightMarginStockLookupQuery(rightMarginStockLookupInput.trim()), 280);
-    return () => window.clearTimeout(timer);
-  }, [rightMarginStockLookupRow, rightMarginStockLookupInput]);
-
-  const rightMarginStockLookupResult = (trpc as any).searchManualAshareStocks.useQuery(
-    { query: rightMarginStockLookupQuery || 'xx' },
-    { enabled: rightEditMode && rightMarginStockLookupRow !== null && rightMarginStockLookupQuery.length >= 2, staleTime: 60_000 },
-  );
-  const rightMarginStockSuggestions = ((rightMarginStockLookupResult.data as any)?.results ?? []) as Array<{
-    symbol: string; code: string; name: string; latestPrice?: number; latestPriceDate?: string; latestPriceUpdatedAt?: string;
-  }>;
-
   const saveTagConfigMutation = trpc.ledger.saveTagConfig.useMutation({
     onSuccess: () => {
       toast.success("已保存");
@@ -795,11 +729,7 @@ export default function DepositManage() {
   // 切换标签时重置编辑状态
   useEffect(() => {
     setRightEditMode(false);
-    setRightMarginEdits([]);
     setSavedRightMarginEdits(null);
-    setRightMarginStockLookupRow(null);
-    setRightMarginStockLookupInput('');
-    setRightMarginStockLookupQuery('');
     setRightBalanceEditMode(false);
     setFundFlowEditMode(false);
     setFundFlowEdits([]);
@@ -817,48 +747,12 @@ export default function DepositManage() {
       : savedRecords.length > 0
         ? savedRecords.map((record) => toRightMarginEdit(record, todayStr))
         : [emptyCurrencyMargin(todayStr)];
-    setRightMarginEdits(entries);
+    setRightEditInitialEntries(entries);
+    setRightEditStartedAt(Date.now());
     setRightEditMode(true);
   };
 
-  const updateRightMarginEntry = (index: number, patch: Partial<RightMarginEdit>) => {
-    setRightMarginEdits((entries) => entries.map((entry, entryIndex) => entryIndex === index ? { ...entry, ...patch } : entry));
-  };
-
-  const selectRightMarginAshareStock = (index: number, suggestion: { symbol: string; code: string; name: string; latestPrice?: number; latestPriceDate?: string; latestPriceUpdatedAt?: string }) => {
-    const previous = rightMarginEdits[index];
-    if (previous?.code && previous.code !== suggestion.code && (previous.purchasePrice.trim() || previous.sales.length)) {
-      toast.error('这档已有买入价或卖出记录，请新增股票条目，避免把成交数据套到另一股票');
-      return;
-    }
-    updateRightMarginEntry(index, {
-      symbol: suggestion.symbol,
-      code: suggestion.code,
-      name: suggestion.name,
-      referencePrice: Number(suggestion.latestPrice) > 0 ? String(suggestion.latestPrice) : '',
-      priceDate: suggestion.latestPriceDate || '',
-      priceUpdatedAt: suggestion.latestPriceUpdatedAt || '',
-    });
-    setRightMarginStockLookupRow(null);
-    setRightMarginStockLookupInput('');
-    setRightMarginStockLookupQuery('');
-  };
-
-  // 六码和唯一候选直接回填；有多个候选时保留列表供管理员确认。
-  useEffect(() => {
-    if (rightMarginStockLookupRow === null || rightMarginStockLookupResult.isFetching) return;
-    const typedCode = rightMarginStockLookupInput.trim().toUpperCase()
-      .replace(/^(?:SH|SZ|BJ)[._-]?/, '')
-      .replace(/[._-]?(?:SH|SZ|BJ)$/, '');
-    const exactSuggestion = /^\d{6}$/.test(typedCode)
-      ? rightMarginStockSuggestions.find((suggestion) => suggestion.code === typedCode)
-      : undefined;
-    const onlySuggestion = rightMarginStockSuggestions.length === 1 ? rightMarginStockSuggestions[0] : undefined;
-    const suggestion = exactSuggestion || onlySuggestion;
-    if (suggestion) selectRightMarginAshareStock(rightMarginStockLookupRow, suggestion);
-  }, [rightMarginStockLookupRow, rightMarginStockLookupInput, rightMarginStockSuggestions, rightMarginStockLookupResult.isFetching]);
-
-  const handleSaveRightMargin = async () => {
+  const handleSaveRightMargin = async (rightMarginEdits: RightMarginEdit[]) => {
     if (!selectedTagForRight) return;
     setRightSaving(true);
     // 数字币/人民币支持正负流水；股票以有效代码和持仓股数作为一笔标签级担保物。
@@ -2230,102 +2124,13 @@ export default function DepositManage() {
 
                         {/* 编辑模式 */}
                         {rightEditMode && (
-                          <>
-                            <div className="space-y-3 mb-3">
-                              {rightMarginEdits.map((entry, idx) => (
-                                <div key={idx} className="rounded-xl p-2.5" style={{ backgroundColor: '#F0F4FF', border: '1px solid #DBEAFE' }}>
-                                  <div className="flex items-center justify-between gap-2 mb-2">
-                                    <div className="flex gap-1 rounded-lg p-0.5" style={{ backgroundColor: '#E0E7FF' }}>
-                                      {([['currency', '数字币 / 人民币'], ['stock', '股票']] as const).map(([assetType, label]) => (
-                                        <button key={assetType} type="button" onClick={() => {
-                                          if (entry.assetType === assetType) return;
-                                          // 资产类别不是互斥的“转换”：从股票点“数字币 / 人民币”或反向点击时，
-                                          // 在当前行后插入新资产，保留已有担保物，避免用户误操作覆盖整笔股票。
-                                          setRightMarginEdits((items) => [
-                                            ...items.slice(0, idx + 1),
-                                            assetType === 'stock' ? emptyStockMargin(entry.date || undefined) : emptyCurrencyMargin(entry.date || undefined),
-                                            ...items.slice(idx + 1),
-                                          ]);
-                                        }}
-                                          disabled={entry.assetType === assetType}
-                                          title={entry.assetType === assetType ? `当前为${label}` : `新增一项${label}`}
-                                          className="px-2 py-1 rounded-md text-[11px] font-semibold"
-                                          style={{ backgroundColor: entry.assetType === assetType ? '#2563EB' : 'transparent', color: entry.assetType === assetType ? '#FFFFFF' : '#475569', cursor: entry.assetType === assetType ? 'default' : 'pointer' }}>
-                                          {entry.assetType === assetType ? label : `+ 添加${label}`}
-                                        </button>
-                                      ))}
-                                    </div>
-                                    <button onClick={() => setRightMarginEdits((items) => items.filter((_, itemIndex) => itemIndex !== idx))} className="w-7 h-7 flex items-center justify-center rounded-full flex-shrink-0" style={{ backgroundColor: '#FFF5F5' }} title="删除">
-                                      <X className="w-3 h-3 text-red-400" />
-                                    </button>
-                                  </div>
-                                  {entry.assetType === 'currency' ? (
-                                    <>
-                                      <div className="flex gap-1 flex-wrap mb-2">
-                                        {CRYPTO_COINS.map((coin) => (
-                                          <button key={coin} type="button" onClick={() => updateRightMarginEntry(idx, { coin })} className="px-2 py-1 rounded-lg text-xs font-medium"
-                                            style={{ backgroundColor: (entry.coin || 'ETH') === coin ? '#2563eb' : '#FFFFFF', color: (entry.coin || 'ETH') === coin ? '#FFFFFF' : '#374151' }}>{coin}</button>
-                                        ))}
-                                      </div>
-                                      <div className="flex items-center gap-2">
-                                        <input type="number" value={entry.amount} onChange={(event) => updateRightMarginEntry(idx, { amount: event.target.value })} placeholder="金额（可为负数）" className="flex-1 text-sm border rounded-lg px-2 py-1.5 outline-none" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF' }} />
-                                        <input type="date" value={entry.date || new Date().toISOString().slice(0, 10)} onChange={(event) => updateRightMarginEntry(idx, { date: event.target.value })} className="flex-1 text-xs border rounded-lg px-2 py-1.5 outline-none" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF', WebkitAppearance: 'none' }} />
-                                      </div>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <div className="grid grid-cols-2 gap-2">
-                                        <input value={entry.name} onFocus={() => { setRightMarginStockLookupRow(idx); setRightMarginStockLookupInput(entry.name); }} onChange={(event) => { updateRightMarginEntry(idx, { name: event.target.value }); setRightMarginStockLookupRow(idx); setRightMarginStockLookupInput(event.target.value); }} placeholder="股票名称 / 拼音简称" className="min-w-0 text-xs border rounded-lg px-2 py-1.5 outline-none" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF' }} />
-                                        <input value={entry.symbol} onFocus={() => { setRightMarginStockLookupRow(idx); setRightMarginStockLookupInput(entry.symbol); }} onChange={(event) => { const symbol = event.target.value.toUpperCase(); updateRightMarginEntry(idx, { symbol }); setRightMarginStockLookupRow(idx); setRightMarginStockLookupInput(symbol); }} placeholder="A 股六码，如 600519" className="min-w-0 text-xs border rounded-lg px-2 py-1.5 outline-none uppercase" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF' }} />
-                                      </div>
-                                      {rightMarginStockLookupRow === idx && (
-                                        <div className="mt-1.5 rounded-lg border p-1.5" style={{ borderColor: '#C7D2FE', backgroundColor: '#FFFFFF' }}>
-                                          <div className="px-1 pb-1 text-[10px] text-blue-500">输入 A 股六码、名称或拼音简称后校验；选中后将带入最新参考价。</div>
-                                          {rightMarginStockLookupResult.isFetching && <div className="px-1 py-1 text-xs text-blue-500">正在检索 A 股…</div>}
-                                          {!rightMarginStockLookupResult.isFetching && rightMarginStockLookupQuery.length >= 2 && rightMarginStockSuggestions.length === 0 && <div className="px-1 py-1 text-xs text-slate-500">未找到可验证的沪深北 A 股，请检查名称、拼音或六码代码。</div>}
-                                          {rightMarginStockSuggestions.map((suggestion) => <button key={suggestion.symbol} type="button" onClick={() => selectRightMarginAshareStock(idx, suggestion)} className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1.5 text-left text-xs hover:bg-blue-50"><span className="min-w-0 truncate font-semibold text-blue-900">{suggestion.name}</span><span className="shrink-0 font-mono text-blue-700">{suggestion.code}</span><span className="shrink-0 tabular-nums text-blue-600">{Number(suggestion.latestPrice) > 0 ? `¥${Number(suggestion.latestPrice).toLocaleString()}` : '最新价暂缺'}</span></button>)}
-                                        </div>
-                                      )}
-                                      <div className="grid grid-cols-2 gap-2 mt-1.5">
-                                        <input aria-label="原持股数（保留）" type="number" min="0" step="any" value={entry.quantity} onChange={(event) => updateRightMarginEntry(idx, { quantity: event.target.value })} placeholder="原持股数（保留）" className="min-w-0 text-xs border rounded-lg px-2 py-1.5 outline-none" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF' }} />
-                                        <input type="date" value={entry.date || new Date().toISOString().slice(0, 10)} onChange={(event) => updateRightMarginEntry(idx, { date: event.target.value })} className="min-w-0 text-xs border rounded-lg px-2 py-1.5 outline-none" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF', WebkitAppearance: 'none' }} />
-                                      </div>
-                                      <div className="mt-1.5 rounded-lg px-2 py-1.5 text-[11px]" style={{ backgroundColor: '#EFF6FF', color: '#1D4ED8' }}>
-                                        当前参考价：{entry.referencePrice ? `¥${Number(entry.referencePrice).toLocaleString('zh-CN', { maximumFractionDigits: 3 })}` : '选择股票后自动带入'}{formatTagMarginStockQuoteUpdatedAt(entry.priceUpdatedAt) ? ` · 更新于 ${formatTagMarginStockQuoteUpdatedAt(entry.priceUpdatedAt)}` : ''}；保存后将自动同步最新参考价。
-                                      </div>
-                                      <TagMarginStockSaleEditor quantity={entry.quantity} purchasePrice={entry.purchasePrice} sales={entry.sales}
-                                        onChange={(patch) => updateRightMarginEntry(idx, patch)} />
-                                    </>
-                                  )}
-                                  <textarea value={entry.label || ''} onChange={(event) => updateRightMarginEntry(idx, { label: event.target.value })} placeholder="备注（可输入多行）" rows={2} className="w-full mt-1.5 text-sm border rounded-lg px-2 py-1.5 outline-none resize-none" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF', lineHeight: '1.5' }} />
-                                </div>
-                              ))}
-                              <div className="flex items-center gap-3 mt-1">
-                                <button type="button" onClick={() => setRightMarginEdits((items) => [...items, emptyCurrencyMargin()])} className="flex items-center gap-1 text-xs text-blue-500"><Plus className="w-3 h-3" />添加数字币 / 人民币</button>
-                                <button type="button" onClick={() => setRightMarginEdits((items) => [...items, emptyStockMargin()])} className="flex items-center gap-1 text-xs text-blue-600"><Plus className="w-3 h-3" />添加股票</button>
-                              </div>
-                            </div>
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => setRightEditMode(false)}
-                                className="flex-1 py-2 rounded-xl border text-sm text-gray-600 font-medium"
-                                style={{ borderColor: "#E5E7EB" }}
-                              >
-                                取消
-                              </button>
-                              <button
-                                onClick={handleSaveRightMargin}
-                                disabled={rightSaving}
-                                className="flex-1 py-2 rounded-xl text-white text-sm font-bold"
-                                style={{
-                                  background: "linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)",
-                                  opacity: rightSaving ? 0.7 : 1,
-                                }}
-                              >
-                                {rightSaving ? "保存中..." : "确认保存"}
-                              </button>
-                            </div>
-                          </>
+                          <RightMarginEditPanel
+                            key={`${selectedTagForRight ?? ''}-${rightEditStartedAt}`}
+                            initialEntries={rightEditInitialEntries}
+                            saving={rightSaving}
+                            onCancel={() => setRightEditMode(false)}
+                            onSave={handleSaveRightMargin}
+                          />
                         )}
                       </div>
                     )}

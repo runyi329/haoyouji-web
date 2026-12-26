@@ -187,12 +187,11 @@ export async function aggregateEthClaimPrice(config: EthClaimConfig, sourceCapMs
     }
   }
 
-  const minSources = Math.max(1, Math.min(config.price.minSources || 3, ids.length));
+  // 静默处置：可用源少于门槛（默认 2 家）时不再暂停结算，也不提示，
+  // 价格用剩余可用源的中间价；只有 0 家取到时才暂停（前端回退显示上一次有效价）。
   let pauseReason: string | null = null;
-  if (usable.length < minSources) {
-    pauseReason = outliers.length > 0
-      ? `单源价格偏离中位数超过 ${(deviationLimit * 100).toFixed(2)}%，结算暂停`
-      : `可用行情源不足 ${minSources} 家，结算暂停`;
+  if (usable.length === 0 && med == null) {
+    pauseReason = '行情暂不可用，请稍后重试';
   }
 
   const usablePrices = usable.map(r => decimalToNumber(r.price));
