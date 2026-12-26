@@ -15,6 +15,45 @@ import type { FunderOnchainProofDraft } from '@shared/funder-onchain-proof';
 // 禁止在此文件外重复定义 FunderOrderCard 组件
 // @since FV0245（2026-06-25）之后的新订单使用此组件
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
+
+// ===== 两栏排版：管理员开单时决定每个字段在左栏还是右栏、排第几；用户端只按结果展示。 =====
+export type FunderFieldLayoutKey = string;
+export const FUNDER_DEFAULT_LAYOUT: { left: FunderFieldLayoutKey[]; right: FunderFieldLayoutKey[] } = {
+  left: ['optDirection', 'optExpiry', 'optRemaining', 'optStrike', 'buyPrice', 'buyValue', 'openPrice', 'todayPrice', 'floatPnl', 'buyDate', 'holdDuration', 'orderNo', 'tradingAccount', 'brokerName', 'brokerAccount'],
+  right: ['accruedInterest', 'paidInterest', 'interestBase', 'interestStartDate', 'interestDuration', 'interestPaymentType', 'collateralCoin', 'collateralValue', 'collateral'],
+};
+// 各资产类型可参与排版的字段及标签（编辑器展示用）。
+export const FUNDER_LAYOUT_FIELDS: Record<'crypto' | 'crypto_option' | 'stock', Record<string, string>> = {
+  crypto_option: { optDirection: '方向', optExpiry: '到期日', optRemaining: '剩余时间', optStrike: '行权价', buyPrice: '权利金', buyValue: '买入价值', todayPrice: '期权价格', floatPnl: '浮动盈亏', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
+  stock: { floatPnl: '浮动盈亏', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', brokerName: '证券公司', brokerAccount: '证券账号', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
+  crypto: { buyPrice: '买入币价', buyValue: '买入价值', openPrice: '开仓币价', todayPrice: '当前币价', floatPnl: '浮动盈亏', buyDate: '开仓时间', holdDuration: '持有时长', orderNo: '订单编号', tradingAccount: '交易账户', accruedInterest: '待结利息', paidInterest: '已结利息', interestBase: '计息基数', interestStartDate: '计息日期', interestDuration: '计息时长', interestPaymentType: '付息方式', collateralCoin: '担保货币', collateralValue: '担保价值', collateral: '担保缺口' },
+};
+export function parseFunderFieldOrder(raw: unknown): string[] | null {
+  if (typeof raw !== 'string') return null;
+  try { const arr = JSON.parse(raw); return Array.isArray(arr) ? arr.map(String) : null; } catch { return null; }
+}
+export type FunderFieldZone = 'left' | 'right' | 'lower';
+export function resolveFunderFieldLayout(dc: Record<string, any> | null | undefined): { left: string[]; right: string[]; lower: string[] } {
+  const lower = parseFunderFieldOrder(dc?.rightLowerOrder) ?? [];
+  const left = (parseFunderFieldOrder(dc?.leftOrder) ?? FUNDER_DEFAULT_LAYOUT.left).filter(k => !lower.includes(k));
+  const right = (parseFunderFieldOrder(dc?.rightOrder) ?? FUNDER_DEFAULT_LAYOUT.right).filter(k => !left.includes(k) && !lower.includes(k));
+  return { left: left.filter(k => !right.includes(k) && !lower.includes(k)), right, lower };
+}
+type FunderFieldSlotContextValue = { left: HTMLElement | null; right: HTMLElement | null; lower: HTMLElement | null; colOf: (k: string) => FunderFieldZone; orderOf: (k: string) => number };
+const FunderFieldSlotContext = React.createContext<FunderFieldSlotContextValue | null>(null);
+function FunderFieldSlot({ fieldKey, from, children }: { fieldKey: string; from: 'left' | 'right'; children: React.ReactNode }) {
+  const ctx = React.useContext(FunderFieldSlotContext);
+  if (children === false || children === null || children === undefined || children === '') return null;
+  if (!ctx) return <>{children}</>;
+  const col = ctx.colOf(fieldKey);
+  const order = ctx.orderOf(fieldKey);
+  // 统一 text-xs：字段从左栏移到右栏（或反向）后字号保持一致。
+  if (col === from) return <div className="text-xs" style={{ order }}>{children}</div>;
+  const target = col === 'left' ? ctx.left : col === 'right' ? ctx.right : ctx.lower;
+  if (!target) return null;
+  return createPortal(<div className="text-xs" style={{ order }}>{children}</div>, target);
+}
 import { useOptionGreeks } from "@/hooks/useOptionGreeks";
 import { QuoteRefreshDot } from "@/components/QuoteRefreshDot";
 import { FunderOnchainProofView } from "@/components/FunderOnchainProof";
@@ -105,9 +144,11 @@ export async function refreshFunderSettlementQueries(utils: any, ledgerId: numbe
 export const COIN_OPTIONS = [...CRYPTO_ASSET_CODES, 'USDT', 'CNY', ...AI_WALLET_SECURITIES_AND_COMMODITIES_ASSETS] as const;
 export type CoinType = typeof COIN_OPTIONS[number];
 
-// 期权权利金统一保留四位小数：无论 U 本位还是币本位，都与期权精度一致。
+// 期权权利金显示精度：U / 人民币本位保留两位小数，BTC、ETH 等币本位保留四位小数。
 // 仅影响前端显示，不改变保存值与任何计算。
-export function getOptionPremiumDisplayDecimals(_denomination: unknown): 4 {
+export function getOptionPremiumDisplayDecimals(denomination: unknown): 2 | 4 {
+  const code = String(denomination ?? '').trim().toUpperCase();
+  if (['USDT', 'U', 'USD', 'CNY', 'RMB', 'YUAN', '元', '¥'].includes(code)) return 2;
   return 4;
 }
 
@@ -955,6 +996,18 @@ function readConfirmedHoldingGap(finalGap: unknown, collateralValueU: unknown): 
   const gap = readConfirmedExposureGap(finalGap);
   const collateral = readConfirmedExposureGap(collateralValueU);
   return gap === null || collateral === null ? null : gap - collateral;
+}
+
+/** 期权剩余时间：按北京时间（UTC+8），到期日当天 16:00（合约 08:00 UTC）为准。 */
+function formatOptionRemaining(expiry: any): { text: string; expired: boolean } | null {
+  const m = String(expiry || '').trim().match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (!m) return null;
+  const target = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 8, 0, 0);
+  const diff = target - Date.now();
+  if (diff <= 0) return { text: '已到期', expired: true };
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  return { text: days > 0 ? `${days}天${hours > 0 ? ` ${hours}小时` : ''}` : `${Math.max(1, hours)}小时`, expired: false };
 }
 
 export function FunderOrderCard({
@@ -2258,6 +2311,14 @@ export function FunderOrderCard({
   })();
   // Greeks 仅支持 Deribit 的 BTC/ETH；其他期权标的保留手动参数，不发起无效查询。
   const optionGreeksSupported = optionInfo?.coin === 'BTC' || optionInfo?.coin === 'ETH';
+  // 期权数量单位直接显示所选标的（以太坊/比特币），不再单独显示“标的”一行。
+  const optionQtyUnit = optionInfo?.coin === 'ETH' ? 'ETH' : optionInfo?.coin === 'BTC' ? 'BTC' : (optionInfo?.coin || 'BTC');
+  // 期权买入价值 = 权利金 × 张数，单位与权利金计价单位一致（u 或 ETH/BTC）。
+  const optionBuyValue = (() => {
+    const premium = Number(optionInfo?.premium);
+    const qty = Number(optionInfo?.buyQty);
+    return Number.isFinite(premium) && Number.isFinite(qty) && premium > 0 && qty > 0 ? premium * qty : null;
+  })();
   const optionGreeksCurrency = (optionInfo?.coin === 'ETH' ? 'ETH' : 'BTC') as 'BTC' | 'ETH';
   const optionPremiumUnit = optionInfo?.denomination === 'B'
     ? (optionInfo?.coin || 'BTC')
@@ -2518,6 +2579,22 @@ export function FunderOrderCard({
   const show = (key: string) => key === 'marginRate'
     ? dc?.marginRate === true
     : dc ? (dc[key] !== false) : true;
+  // 两栏排版（管理员开单时设定）：left/right 决定字段所在栏与顺序；未保存时沿用默认。
+  const [layoutLeftEl, setLayoutLeftEl] = useState<HTMLDivElement | null>(null);
+  const [layoutRightEl, setLayoutRightEl] = useState<HTMLDivElement | null>(null);
+  const [layoutLowerEl, setLayoutLowerEl] = useState<HTMLDivElement | null>(null);
+  const fieldLayout = useMemo(() => resolveFunderFieldLayout(dc as any), [dc?.leftOrder, dc?.rightOrder, dc?.rightLowerOrder]);
+  const fieldSlotCtx = useMemo<FunderFieldSlotContextValue>(() => ({
+    left: layoutLeftEl,
+    right: layoutRightEl,
+    lower: layoutLowerEl,
+    colOf: (k: string): FunderFieldZone => (fieldLayout.lower.includes(k) ? 'lower' : fieldLayout.right.includes(k) ? 'right' : 'left'),
+    orderOf: (k: string) => {
+      const arr = fieldLayout.lower.includes(k) ? fieldLayout.lower : fieldLayout.right.includes(k) ? fieldLayout.right : fieldLayout.left;
+      const i = arr.indexOf(k);
+      return i < 0 ? 999 : i;
+    },
+  }), [layoutLeftEl, layoutRightEl, layoutLowerEl, fieldLayout]);
   // 担保总值独立于逐笔担保货币的约等于配置。历史订单未保存新字段时，
   // 保留旧配置为“元”的明确选择；其他历史情形默认显示 USD，避免总值被隐藏。
   const approxCollateralTotal = dc?.approxCollateralTotal === 'hidden'
@@ -2568,8 +2645,6 @@ export function FunderOrderCard({
     show('showGreeks')
     || (assetFundingType !== null && financingDisplayConfig?.showGreeksManualOverride !== true)
   );
-  // 管理端必须能识别期权订单归属和类型；用户端仍遵循逐单字段显示开关。
-  const forceAdminOptionHeader = isAdmin && isOptionOrder;
   const allowImageDownload = isAdmin || dc?.allowUserImageDownload !== false;
   const [headerTagsExpanded, setHeaderTagsExpanded] = useState(false);
   const headerMember = (membersData as any[])?.find((m: any) => Number(m.userId) === Number(order.user_id));
@@ -2634,10 +2709,10 @@ export function FunderOrderCard({
       ...jointOrderSegments.map(segment => resolveType(segment.asset_type, primaryType)),
     ].filter(Boolean)));
   }, [order.asset_type, jointOrderSegments]);
-  const headerTagCount = ((show('showOwnerName') || forceAdminOptionHeader)
+  const headerTagCount = (show('showOwnerName')
     ? (isOwnerView ? Number(Boolean(ownerGroupHeaderLabel)) : Number(Boolean(headerOwnerLabel)) + Number(Boolean(headerCollaboratorLabel)))
     : 0)
-    + (show('assetType') || forceAdminOptionHeader ? headerAssetTypes.length : 0)
+    + (show('assetType') ? headerAssetTypes.length : 0)
     + manualHeaderTags.length;
   const headerTagsRef = useRef<HTMLDivElement>(null);
   const [hasHeaderTagOverflow, setHasHeaderTagOverflow] = useState(false);
@@ -3322,22 +3397,22 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
         )}
         {/* 标签区：默认仅显示一行，展开后显示全部；自动标签与手动标签均计数 */}
         <div ref={headerTagsRef} className={`relative flex items-center gap-1 flex-1 min-w-0 ${headerTagsExpanded ? 'flex-wrap' : 'flex-nowrap overflow-hidden h-6'}`}>
-          {(show('showOwnerName') || forceAdminOptionHeader) && isOwnerView && ownerGroupHeaderLabel && (
+          {show('showOwnerName') && isOwnerView && ownerGroupHeaderLabel && (
             <span data-header-tag className="text-[11px] font-medium px-1.5 py-0.5 rounded truncate max-w-[190px] shrink-0" style={{ backgroundColor: '#EDEEF5', color: '#4B5563' }} title={ownerGroupHeaderLabel}>
               {ownerGroupHeaderLabel}
             </span>
           )}
-          {(show('showOwnerName') || forceAdminOptionHeader) && !isOwnerView && headerOwnerLabel && (
+          {show('showOwnerName') && !isOwnerView && headerOwnerLabel && (
             <span data-header-tag className="text-[11px] font-medium px-1.5 py-0.5 rounded truncate max-w-[130px] shrink-0" style={{ backgroundColor: '#EDEEF5', color: '#4B5563' }}>
               {isParticipantVisual ? `拥有者 ${headerOwnerLabel}` : headerOwnerLabel}
             </span>
           )}
-          {(show('showOwnerName') || forceAdminOptionHeader) && !isOwnerView && isParticipantVisual && headerCollaboratorLabel && (
+          {show('showOwnerName') && !isOwnerView && isParticipantVisual && headerCollaboratorLabel && (
             <span data-header-tag className="text-[11px] font-medium px-1.5 py-0.5 rounded truncate max-w-[130px] shrink-0" style={{ backgroundColor: '#DCFCE7', color: '#15803D' }}>
               参与者 {headerCollaboratorLabel}
             </span>
           )}
-          {(show('assetType') || forceAdminOptionHeader) && headerAssetTypes.map(assetType => (
+          {show('assetType') && headerAssetTypes.map(assetType => (
             <span
               key={assetType}
               data-header-tag
@@ -3454,6 +3529,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
       {shouldRenderJointSegmentDetails && isPrimaryPreviewSegmentExpanded && <div style={!jointSegmentMode && jointOrderSegments.length > 0 ? { order: primaryJointSegmentDisplayNumber } : undefined}>
       {finitePositive(cnyRate) === null && <p className="px-4 py-2 text-xs text-amber-700">{isSettlementFinal ? '未保存结算汇率；原币金额和数量保留，历史换汇估值未知。' : '人民币估值/汇率待更新；原币金额和数量保留，换汇风险估值暂不确定。'}</p>}
       {/* 主体：左右两栏布局 */}
+      <FunderFieldSlotContext.Provider value={fieldSlotCtx}>
       <div className="flex">
 
         {/* 左栏：持有资产 */}
@@ -3462,7 +3538,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
             <span className="text-[10px] font-medium" style={{ color: '#3B82F6' }}>
               {displayFinancingAsPrimary
                 ? `${primaryAmountLabel} (${amountCurrency})`
-                : `币种数量 (${isOptionOrder ? '张' : order.coin})`}
+                : `币种数量 (${isOptionOrder ? optionQtyUnit : order.coin})`}
             </span>
             {(order as any).order_fill_status === 'pending' && (
               <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5" style={{ borderRadius: '4px', color: '#fff', backgroundColor: '#F97316' }}>挂单中</span>
@@ -3501,7 +3577,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                       : (order.buy_quantity !== null && order.buy_quantity !== undefined && order.buy_quantity !== '' ? formatCoinQtyFunder(qty, order.coin) : '0')}
               </span>
               <span className="text-xs font-semibold" style={{ color: '#1A2340' }}>
-                {displayFinancingAsPrimary ? financingDisplayUnit : isOptionOrder ? '张' : (order.coin === 'CNY' ? '元' : order.coin)}
+                {displayFinancingAsPrimary ? financingDisplayUnit : isOptionOrder ? optionQtyUnit : (order.coin === 'CNY' ? '元' : order.coin)}
               </span>
 {(() => {
                 const approxHolding = dc?.approxHolding ?? 'U';
@@ -3535,17 +3611,11 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
             </div>
           </div>
 
-          <div className="space-y-0.5 text-xs">
-            {/* 期权专属：标的/方向/到期/行权价/权利金 */}
+          <div ref={setLayoutLeftEl} className="flex flex-col gap-0.5 text-xs">
+            {/* 期权专属：方向/到期/行权价/权利金；标的以数量单位（ETH/BTC）体现 */}
             {isOptionOrder && optionInfo && (
               <>
-                {optionInfo.coin && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-gray-400 shrink-0">标的</span>
-                    <span className="font-medium" style={{ color: '#1A2340' }}>{optionInfo.coin}</span>
-                  </div>
-                )}
-                {optionInfo.direction && (
+                <FunderFieldSlot fieldKey="optDirection" from="left">{show('optDirection') && optionInfo.direction && (
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 shrink-0">方向</span>
                     <span className="font-medium" style={{ color: '#1A2340' }}>{
@@ -3555,55 +3625,67 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                       optionInfo.direction === 'short_put' ? '卖出看跌' : optionInfo.direction
                     }</span>
                   </div>
-                )}
-                {optionInfo.exerciseDate && (
+                )}</FunderFieldSlot>
+                <FunderFieldSlot fieldKey="optExpiry" from="left">{show('optExpiry') && optionInfo.exerciseDate && (
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 shrink-0">到期日</span>
                     <span className="font-medium" style={{ color: '#1A2340' }}>{optionInfo.exerciseDate}</span>
                   </div>
-                )}
-                {optionInfo.strikePrice && (
+                )}</FunderFieldSlot>
+                <FunderFieldSlot fieldKey="optRemaining" from="left">{show('optRemaining') && formatOptionRemaining(optionInfo.exerciseDate) && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400 shrink-0">剩余时间</span>
+                    <span className="font-medium" style={{ color: formatOptionRemaining(optionInfo.exerciseDate)!.expired ? '#DC2626' : '#1A2340' }}>{formatOptionRemaining(optionInfo.exerciseDate)!.text}</span>
+                  </div>
+                )}</FunderFieldSlot>
+                <FunderFieldSlot fieldKey="optStrike" from="left">{show('optStrike') && optionInfo.strikePrice && (
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 shrink-0">行权价</span>
                     <span className="font-medium" style={{ color: '#1A2340' }}>{formatFxEstimate(Number(optionInfo.strikePrice), 'toLocaleString')} u</span>
                   </div>
-                )}
-                {optionInfo.premium && (
+                )}</FunderFieldSlot>
+                <FunderFieldSlot fieldKey="buyPrice" from="left">{show('buyPrice') && optionInfo.premium && (
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 shrink-0">权利金</span>
                     <span className="font-medium" style={{ color: '#1A2340' }}>{formatOptionPremium(optionInfo.premium, optionPremiumUnit)} {optionPremiumDisplayUnit}</span>
                   </div>
-                )}
-                <div className="flex items-center justify-between">
+                )}</FunderFieldSlot>
+                <FunderFieldSlot fieldKey="buyValue" from="left">{show('buyValue') && optionBuyValue !== null && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-400 shrink-0">买入价值</span>
+                    <span className="font-medium" style={{ color: '#1A2340' }}>{formatOptionPremium(optionBuyValue, optionPremiumUnit)} {optionPremiumDisplayUnit}</span>
+                  </div>
+                )}</FunderFieldSlot>
+                <FunderFieldSlot fieldKey="todayPrice" from="left">{show('todayPrice') && <div className="flex items-center justify-between">
                   <span className="text-gray-400 shrink-0">{isSettlementFinal ? '结算期权价' : '期权价格'}</span>
                   <span className="font-medium flex items-center gap-0.5" style={{ color: optionMarkPriceTone }}>
                     {optionMarkPriceDirection === 'up' && <span className="text-[10px] inline-flex items-center self-center" style={{ color: '#DC2626', animation: 'price-blink 1.5s ease-in-out infinite', lineHeight: 1 }}>▲</span>}
                     {optionMarkPriceDirection === 'down' && <span className="text-[10px] inline-flex items-center self-center" style={{ color: '#16A34A', animation: 'price-blink 1.5s ease-in-out infinite', lineHeight: 1 }}>▼</span>}
                     {greeksResult.loading && optionMarkPrice === null ? '加载中...' : optionMarkPrice !== null ? `${formatFxEstimate(optionMarkPrice, 'toFixed', 2)} u` : (isOptionSettlementQuoteMissing ? '未保存结算合约价' : '--')}
                   </span>
-                </div>
+                </div>}</FunderFieldSlot>
               </>
             )}
-            {show('buyPrice') && price > 0 && !isStockOrder && !isOptionOrder && (
+            <FunderFieldSlot fieldKey="buyPrice" from="left">{show('buyPrice') && price > 0 && !isStockOrder && !isOptionOrder && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">买入币价</span>
                 <span className="font-medium" style={{ color: '#4B5563' }}>{formatFxEstimate(price, 'toLocaleString')} {buyQuoteUnit}</span>
               </div>
-            )}
-            {show('buyValue') && quotedBuyValue > 0 && !isStockOrder && !isOptionOrder && (
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="buyValue" from="left">{show('buyValue') && quotedBuyValue > 0 && !isStockOrder && !isOptionOrder && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">买入价值</span>
                 <span className="font-medium" style={{ color: '#4B5563' }}>{formatFxEstimate(quotedBuyValue, 'toLocaleString', undefined, { maximumFractionDigits: 2 })} {buyQuoteUnit}</span>
               </div>
-            )}
+            )}</FunderFieldSlot>
             {/* 计息基数已移至右侧（已结利息与计息日期之间） */}
-            {show('openPrice') && order.buy_price && parseFloat(order.buy_price) > 0 && order.coin !== 'CNY' && order.coin !== 'USDT' && !isStockOrder && !isOptionOrder && (
+            <FunderFieldSlot fieldKey="openPrice" from="left">{show('openPrice') && order.buy_price && parseFloat(order.buy_price) > 0 && order.coin !== 'CNY' && order.coin !== 'USDT' && !isStockOrder && !isOptionOrder && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">开仓币价</span>
                 <span className="font-medium" style={{ color: '#4B5563' }}>{parseFloat(order.buy_price).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {buyQuoteUnit}</span>
               </div>
-            )}
-            {show('todayPrice') && order.coin !== 'CNY' && order.coin !== 'USDT' && !isOptionOrder && liveP != null && (
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="todayPrice" from="left">{show('todayPrice') && order.coin !== 'CNY' && order.coin !== 'USDT' && !isOptionOrder && liveP != null && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">{isPricingFrozen ? '结算币价' : '当前币价'}</span>
                 {(() => {
@@ -3623,7 +3705,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                   );
                 })()}
               </div>
-            )}
+            )}</FunderFieldSlot>
             {!isPricingFrozen && show('todayPrice') && order.coin !== 'CNY' && order.coin !== 'USDT' && !isOptionOrder && ((order as any).currentPriceUpdatedAt || (order as any).currentPriceStale) && (
               <div className="flex items-center justify-between text-[10px] -mt-1">
                 <span className="text-gray-400 shrink-0">行情状态</span>
@@ -3634,7 +3716,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                 </span>
               </div>
             )}
-            {show('floatPnl') && (usesCoinNativeCollateralFormula || isOptionOrder || isConfiguredStockPnlSource || floatPnl !== null) && (order as any).order_fill_status !== 'pending' && (
+            <FunderFieldSlot fieldKey="floatPnl" from="left">{show('floatPnl') && (usesCoinNativeCollateralFormula || isOptionOrder || isConfiguredStockPnlSource || floatPnl !== null) && (order as any).order_fill_status !== 'pending' && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0 inline-flex items-center gap-1">浮动盈亏
                   {isManualStockPnlSource && <button type="button" onClick={() => setShowManualStockPnlDetail(true)} className="relative w-3.5 h-3.5 rounded-full inline-flex items-center justify-center flex-shrink-0 font-bold leading-none" style={SOFT_BLUE_INDICATOR_STYLE} title="查看股票组合盘中参考价、盘尾价与浮动盈亏"><HelpMarkerText symbol="!" /></button>}
@@ -3672,7 +3754,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                   <span className="font-medium text-gray-400">{greeksResult.loading ? '加载中...' : (isOptionSettlementQuoteMissing ? '未保存结算合约价' : '暂无合约报价')}</span>
                 )}
               </div>
-            )}
+            )}</FunderFieldSlot>
             {showManualStockPnlDetail && isManualStockPnlSource && (
               <div className="fixed inset-0 z-[200] flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.45)' }} onClick={() => setShowManualStockPnlDetail(false)}>
                 <div ref={manualStockPnlDetailExportRef} className="mx-3 w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white" style={{ boxShadow: '0 16px 42px rgba(15,23,42,0.24)', maxHeight: '85vh' }} onClick={event => event.stopPropagation()}>
@@ -3815,54 +3897,54 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                 </div>
               </div>
             )}
-            {show('buyDate') && order.buy_date && (
+            <FunderFieldSlot fieldKey="buyDate" from="left">{show('buyDate') && order.buy_date && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">开仓时间</span>
                 <span className="font-medium" style={{ color: '#4B5563' }}>{fmtDate(order.buy_date)}</span>
               </div>
-            )}
-            {show('holdDuration') && (
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="holdDuration" from="left">{show('holdDuration') && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">持有时长</span>
                 <span className="font-medium" style={{ color: '#4B5563' }}>{holdDurationLabel}</span>
               </div>
-            )}
-            {show('orderNo') && order.order_no && (
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="orderNo" from="left">{show('orderNo') && order.order_no && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">订单编号</span>
                 <span className="font-mono" style={{ color: '#9CA3AF', letterSpacing: '0.05em' }}>{order.order_no}</span>
               </div>
-            )}
+            )}</FunderFieldSlot>
             {/* 付息方式已移至右侧（计息时长下面） */}
-            {show('tradingAccount') && order.storage_account && (
+            <FunderFieldSlot fieldKey="tradingAccount" from="left">{show('tradingAccount') && order.storage_account && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">交易账户</span>
                 <span className="font-medium truncate ml-2" style={{ color: '#4B5563' }}>{order.storage_account}</span>
               </div>
-            )}
-            {order.asset_type === 'stock' && show('brokerName') && order.broker_name && (
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="brokerName" from="left">{order.asset_type === 'stock' && show('brokerName') && order.broker_name && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">证券公司</span>
                 <span className="font-medium truncate ml-2" style={{ color: '#4B5563' }}>{order.broker_name}</span>
               </div>
-            )}
-            {order.asset_type === 'stock' && show('brokerAccount') && order.broker_account && (
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="brokerAccount" from="left">{order.asset_type === 'stock' && show('brokerAccount') && order.broker_account && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 shrink-0">证券账号</span>
                 <span className="font-mono truncate ml-2" style={{ color: '#4B5563' }}>{order.broker_account}</span>
               </div>
-            )}
+            )}</FunderFieldSlot>
           </div>
         </div>
 
-        {/* 中间分隔线：右栏有任何内容时才显示 */}
-        {(show('accruedInterest') || show('paidInterest') || show('interestBase') || show('interestStartDate') || show('interestDuration') || show('interestPaymentType') || show('collateralCoin') || show('collateralValue') || show('collateral')) && (
+        {/* 中间分隔线：右栏分配了任何字段时才显示（含管理员从右栏移走的字段） */}
+        {(fieldLayout.right.length > 0 || fieldLayout.lower.length > 0) && (
           <div className="w-px my-3" style={{ backgroundColor: '#E8EFFF' }} />
         )}
 
         {/* 右栏：待结利息 */}
         <div className="w-1/2 p-4 pl-3 flex flex-col">
-          {show('accruedInterest') && <div className="flex items-center gap-1 mb-0.5 relative" style={{ height: '16px' }}>
+          <FunderFieldSlot fieldKey="accruedInterest" from="right">{show('accruedInterest') && <div className="flex items-center gap-1 mb-0.5 relative" style={{ height: '16px' }}>
             <span className="text-[10px]" style={{ color: '#3B82F6' }}>待结利息</span>
             {rateAbs && <span className="text-[10px] text-gray-400">(年化 {rateAbs}%)</span>}
             <button
@@ -4034,8 +4116,8 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                 </div>
               );
             })()}
-          </div>}
-          {show('accruedInterest') && (
+          </div>}</FunderFieldSlot>
+          <FunderFieldSlot fieldKey="accruedInterest" from="right">{show('accruedInterest') && (
               <div className="flex items-baseline gap-0.5 flex-wrap mb-1">
                 <span className="text-2xl font-bold tabular-nums leading-tight" style={{ color: displayedAccruedValue === 0 ? '#1A2340' : (isNegRate ? '#059669' : '#DC2626'), fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>
                   {externalPendingInterestReadError ? <span className="text-xs text-red-600">37号利息数据读取失败</span> : displayedAccruedValue === null ? '加载中' : <>{displayedAccruedValue === 0 ? '' : (isNegRate ? '-' : '+')}{formatFunderPendingInterest(displayedAccruedValue, usesContractInterestPrepaymentForDisplay)}</>}
@@ -4052,9 +4134,9 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                   return <span className="text-xs font-medium leading-tight" style={{ color: '#4B5563' }}>≈{formatFunderPendingInterest(val, usesContractInterestPrepaymentForDisplay)} {unit}</span>;
                 })()}
           </div>
-          )}
-          <div className="space-y-0.5 text-xs">
-            {show('paidInterest') && (
+          )}</FunderFieldSlot>
+          <div ref={setLayoutRightEl} className="flex flex-col gap-0.5 text-xs">
+            <FunderFieldSlot fieldKey="paidInterest" from="right">{show('paidInterest') && (
             <>
             <div className="flex items-center justify-between">
               <span className="grid grid-cols-[3rem_0.875rem] items-center gap-1">
@@ -4090,7 +4172,7 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
               );
             })()}
             </>
-            )}
+            )}</FunderFieldSlot>
             {registeredCommissionDisplay && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-gray-400">已登记分成</span>
@@ -4150,23 +4232,23 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                 </span>
               </div>
             )}
-            {show('interestBase') && order.interest_base && parseFloat(order.interest_base) > 0 && (
+            <FunderFieldSlot fieldKey="interestBase" from="right">{show('interestBase') && order.interest_base && parseFloat(order.interest_base) > 0 && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 whitespace-nowrap">计息基数</span>
                 <span className="font-medium" style={{ color: '#4B5563' }}>
                   {parseFloat(order.interest_base).toLocaleString(undefined, { maximumFractionDigits: 2 })} {baseUnit}
                 </span>
               </div>
-            )}
-            {show('interestStartDate') && order.interest_start_date && (
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="interestStartDate" from="right">{show('interestStartDate') && order.interest_start_date && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400">计息日期</span>
                 <span className="font-medium" style={{ color: '#4B5563' }}>
                   {fmtDate(String(order.interest_start_date))}
                 </span>
               </div>
-            )}
-            {show('interestDuration') && (() => {
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="interestDuration" from="right">{show('interestDuration') && (() => {
               if (!order.interest_start_date || (order.status !== 'active' && !interestEndAt)) {
                 return (
                   <div className="flex items-center justify-between">
@@ -4192,15 +4274,15 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                   <span className="font-medium" style={{ color: '#4B5563' }}>{label}</span>
                 </div>
               );
-            })()}
-            {order.interest_payment_type && show('interestPaymentType') && (
+            })()}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="interestPaymentType" from="right">{order.interest_payment_type && show('interestPaymentType') && (
               <div className="flex items-center justify-between">
                 <span className="text-gray-400 whitespace-nowrap">付息方式</span>
                 <span className="font-medium" style={{ color: '#4B5563' }}>{$getPaymentLabel(order.interest_payment_type)}</span>
               </div>
-            )}
+            )}</FunderFieldSlot>
             {/* 担保货币（与 LedgerDetail 前端完全一致：受 display_config 开关控制） */}
-            {show('collateralCoin') && hasExternalCollateral && (
+            <FunderFieldSlot fieldKey="collateralCoin" from="right">{show('collateralCoin') && hasExternalCollateral && (
               <div className="flex items-start justify-between gap-1 text-xs mt-0.5">
                 <span className="flex items-center gap-1 shrink-0 whitespace-nowrap">
                   <span className="text-gray-400 whitespace-nowrap">{getTagMarginStockRecords(linkedCollateralMarginRecords).length > 0 ? '担保资产' : '担保货币'}</span>
@@ -4229,8 +4311,8 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                   </span>
                 ) : <span style={{ color: '#9CA3AF' }}>{isSharedMode ? '共享担保加载中...' : '加载中...'}</span>}
               </div>
-            )}
-            {show('collateralCoin') && hasExternalCollateral && collateralAssets.map((asset, index) => {
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="collateralCoin" from="right">{show('collateralCoin') && hasExternalCollateral && collateralAssets.map((asset, index) => {
               const isWalletAsset = (asset as any).source === 'wallet' || String((asset as any).note || '').startsWith('钱包担保冻结');
               const itemValue = collateralItemValues[index];
               return (
@@ -4242,8 +4324,8 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                   </span>
                 </div>
               );
-            })}
-            {show('collateralCoin') && !hasExternalCollateral && (
+            })}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="collateralCoin" from="right">{show('collateralCoin') && !hasExternalCollateral && (
               (hasCrossOrderSharedSelection || showsJointInternalSharedCollateral)
                 ? (
                   // 开启了共享担保：标题改为红色“共享担保”
@@ -4312,8 +4394,8 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                       </div>
                     ))
                 )
-            )}
-            {(hasExternalCollateral
+            )}</FunderFieldSlot>
+            <FunderFieldSlot fieldKey="collateralValue" from="right">{(hasExternalCollateral
               ? show('collateralValue')
               : (isSharedMode && !hasExternalCollateral
               // 共享池只影响担保缺口统算；本订单的担保价值始终展示本订单实际录入的担保物。
@@ -4349,9 +4431,9 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                   <span className="font-medium" style={{ color: '#4B5563' }}>{externalCollateralReadError ? '37号担保数据读取失败' : cvDisplay ?? '---'}</span>
                 </div>
               );
-            })()}
+            })()}</FunderFieldSlot>
             {/* 外部37号数据只影响缺口数值来源，不能绕过“担保缺口”字段展示开关。 */}
-            {show('collateral') && (
+            <FunderFieldSlot fieldKey="collateral" from="right">{show('collateral') && (
               <>
               {(showCollateralInfo || showCollateralGapFormulaInfo) && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.45)' }} onClick={closeCollateralInfoDialog}>
@@ -5361,17 +5443,23 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                 );
               })()}
               </>
-            )}
+            )}</FunderFieldSlot>
+          </div>
 
+            {/* 右栏下半段：管理员可把字段移到 Greeks 上方，与上半段之间固定一条分隔线 */}
+            {(shouldShowOptionGreeks || fieldLayout.lower.length > 0) && (
+              <div className="mt-2 mb-1 h-px shrink-0" style={{ backgroundColor: '#E8EFFF' }} />
+            )}
+            <div ref={setLayoutLowerEl} className="flex flex-col gap-0.5 text-xs" />
             {/* 期权 Greeks 面板 */}
             {shouldShowOptionGreeks && historicalGreeksMissing && (
-              <details className="border-t mt-1 pt-1 text-xs text-gray-400" style={{ borderColor: '#E8EFFF' }}>
+              <details className="text-xs text-gray-400">
                 <summary className="cursor-pointer">历史 Greeks 未保存</summary>
                 <p className="mt-1 leading-5">结算时未保存有效 Greeks；不使用当前行情补历史。合约价与原币登记金额分别保留。</p>
               </details>
             )}
             {shouldShowOptionGreeks && !historicalGreeksMissing && (
-              <div className="border-t mt-1 pt-1" style={{ borderColor: '#E8EFFF' }}>
+              <div className="pt-1 text-xs leading-5">
                 <div className="h-4 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium" style={{ color: '#7C3AED' }}>
                     Greeks
@@ -5404,16 +5492,14 @@ function mergeOrderWalletCollateralAssets(order: any, assets: Array<{ coin: stri
                         <div className="flex items-center justify-between"><span className="text-gray-400">Vega</span><span className="font-medium" style={{ color: '#4B5563' }}>{fmtN(d.vega)}</span></div>
                         <div className="flex items-center justify-between"><span className="text-gray-400">Theta</span><span className="font-medium" style={{ color: '#4B5563' }}>{fmtN(d.theta)}</span></div>
                         {readFunderHistoricalNumber(d.iv) !== null && <div className="flex items-center justify-between"><span className="text-gray-400">IV</span><span className="font-medium" style={{ color: '#4B5563' }}>{formatFxEstimate((Number(d.iv) * 100), 'toFixed', 1)}%</span></div>}
-                        {d.markPrice != null && <div className="flex items-center justify-between"><span className="text-gray-400">期权价格</span><span className="font-medium" style={{ color: '#4B5563' }}>{fmtN(d.markPrice, 2)} u</span></div>}
                       </>
                     );
                   })()}
                 </div>
               </div>
             )}
-          </div>
         </div>
-      </div>
+      </div></FunderFieldSlotContext.Provider>
       {Number(ledgerId) === 52 && order.asset_type === 'crypto' && (previewMode || jointSegmentMode || cardNearViewport) && (
         <div className="border-t border-gray-100 px-4 py-2.5">
           <FunderOnchainProofView

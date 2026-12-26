@@ -8,14 +8,36 @@ import { CryptoAssetSelect } from "@/components/CryptoAssetSelect";
 import { FunderOnchainProofEditor } from "@/components/FunderOnchainProof";
 import { mergeDemandCryptoPrices, useDemandCryptoQuotes } from "@/hooks/useDemandCryptoQuotes";
 import { toast } from "sonner";
-import { FunderOrderCard, COIN_OPTIONS, COIN_COLORS, STATUS_OPTIONS, INTEREST_PAYMENT_OPTIONS, getBeijingToday, DatePicker, CoinType, INTEGER_COINS_FUNDER, formatFunderCollateralGap, refreshFunderSettlementQueries, type FunderCollateralFormulaPreview } from "@/components/FunderOrderCard";
+import { FunderOrderCard, COIN_OPTIONS, COIN_COLORS, STATUS_OPTIONS, INTEREST_PAYMENT_OPTIONS, getBeijingToday, DatePicker, CoinType, INTEGER_COINS_FUNDER, formatFunderCollateralGap, refreshFunderSettlementQueries, resolveFunderFieldLayout, FUNDER_DEFAULT_LAYOUT, FUNDER_LAYOUT_FIELDS, type FunderCollateralFormulaPreview } from "@/components/FunderOrderCard";
 import { formatFunderAnnualRate, limitFunderAnnualRateInput, normalizeFunderAnnualRate } from "@/lib/funderAnnualRate";
 import { calculateFunderInterestDays, formatFunderPendingInterest as formatOriginalFunderPendingInterest, getFunderJointSegmentDisplayOrder, isValidFunderContractInterestPeriod, resolveFunderInterestPresetEndDate, type FunderJointSegmentDisplayOrderMode } from "@shared/funder-interest-period";
 import { getFunderSettlementDraftError, readFunderSettlementOptionMarkInput } from '@shared/funder-settlement-input';
 import { getWalletCollateralDraftError, getWalletCollateralMaximum } from '@shared/funder-wallet-collateral-input';
 import { FUNDER_JOINT_ORDER_MAX_FOLLOWUP_SEGMENTS, buildFunderProfitShareCommissionShare } from '@shared/funder-joint-segments';
 import type { FunderOnchainProofDraft } from '@shared/funder-onchain-proof';
+
 import { resolveFunderJointSegmentCoin, resolveFunderJointSegmentEditorCoin } from '@/lib/funder-joint-segment-coin';
+// 权利金输入精度与订单卡片一致：U / 人民币两位小数，BTC、ETH 等币本位四位小数。
+function getOptionPremiumInputDecimals(denomination: unknown): number {
+  const code = String(denomination ?? '').trim().toUpperCase();
+  return ['USDT', 'U', 'USD', 'CNY', 'RMB', 'YUAN', '元', '¥'].includes(code) ? 2 : 4;
+}
+function formatOptionPremiumInput(value: unknown, denomination: unknown): string {
+  if (value === null || value === undefined || value === '') return '';
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(getOptionPremiumInputDecimals(denomination)) : String(value);
+}
+function sanitizeOptionPremiumInput(raw: string, denomination: unknown): string {
+  const digits = getOptionPremiumInputDecimals(denomination);
+  let text = raw.replace(/[^\d.]/g, '');
+  const dot = text.indexOf('.');
+  if (dot >= 0) text = text.slice(0, dot + 1) + text.slice(dot + 1).replace(/\./g, '');
+  if (text.includes('.')) {
+    const [intPart, frac] = text.split('.');
+    text = `${intPart}.${frac.slice(0, digits)}`;
+  }
+  return text;
+}
 function formatFunderPendingInterest(value: number, contract: boolean): string {
   return Number.isFinite(value) ? formatOriginalFunderPendingInterest(value, contract) : '汇率/估值待更新';
 }
@@ -271,7 +293,7 @@ function normalizeDeribitJointOptionInfo(value: JointOrderSegmentDraft['option_i
     deribitLabel: String(value?.deribitLabel || '').slice(0, 24),
     strikePrice: String(value?.strikePrice ?? '').slice(0, 32),
     premium: String(value?.premium ?? '').slice(0, 32),
-    denomination,
+    denomination, // 保存与解析保持原始字符串，仅显示时按币种精度格式化
     buyQty: String(value?.buyQty ?? '').slice(0, 32),
   };
 }
@@ -284,15 +306,142 @@ const formatChineseStockPriceDate = (value?: string | null) => {
   return text;
 };
 
+
+// 两栏排版编辑器：管理员开单/编辑时设定每个字段放在左栏、右栏上半段还是右栏下半段，以及排第几；用户端只按结果展示。
+type FunderLayoutEditorProps = {
+  assetType: string;
+  left: string[];
+  right: string[];
+  lower: string[];
+  isFieldVisible: (key: string) => boolean;
+  onChange: (left: string[], right: string[], lower: string[]) => void;
+};
+type FunderLayoutZone = 'left' | 'right' | 'lower';
+function FunderLayoutEditor({ assetType, left, right, lower, isFieldVisible, onChange }: FunderLayoutEditorProps) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const labels = FUNDER_LAYOUT_FIELDS[assetType === 'crypto_option' ? 'crypto_option' : assetType === 'stock' ? 'stock' : 'crypto'];
+  const relevant = (k: string) => Object.prototype.hasOwnProperty.call(labels, k);
+  const zoneKeys = (z: FunderLayoutZone) => (z === 'left' ? left : z === 'right' ? right : lower).filter(relevant);
+  const zoneName = (z: FunderLayoutZone) => (z === 'left' ? '左栏' : z === 'right' ? '右栏上半段' : '右栏下半段');
+  const zoneOf = (k: string): FunderLayoutZone => (lower.includes(k) ? 'lower' : right.includes(k) ? 'right' : 'left');
+  const apply = (k: string, to: FunderLayoutZone, mode: 'top' | 'end' | 'up' | 'down') => {
+    const nl = left.filter(x => x !== k);
+    const nr = right.filter(x => x !== k);
+    const nw = lower.filter(x => x !== k);
+    const arr = to === 'left' ? nl : to === 'right' ? nr : nw;
+    if (mode === 'top') arr.unshift(k);
+    else if (mode === 'end') arr.push(k);
+    else {
+      const from = to === 'left' ? left : to === 'right' ? right : lower;
+      const idx = from.indexOf(k);
+      const j = idx + (mode === 'up' ? -1 : 1);
+      if (j < 0 || j >= from.length) return;
+      arr.splice(j, 0, k);
+    }
+    onChange(nl, nr, nw);
+  };
+  const renderList = (zone: FunderLayoutZone) => {
+    const keys = zoneKeys(zone);
+    const color = zone === 'left' ? '#3B82F6' : zone === 'right' ? '#6366F1' : '#7C3AED';
+    return (
+      <div className="flex h-full min-w-0 flex-col rounded-lg border border-gray-200 bg-white p-1">
+        <div className="px-1 pb-1 text-[10px] font-semibold" style={{ color }}>{zoneName(zone)} · {keys.length} 项</div>
+        <div className="flex flex-col gap-0.5">
+          {keys.map((k, i) => {
+            const active = selected === k;
+            const visible = isFieldVisible(k);
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setSelected(active ? null : k)}
+                className={`flex min-w-0 items-center justify-between gap-1 rounded-md px-1.5 py-1 text-left text-[11px] transition-colors ${active ? 'bg-blue-500 text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+              >
+                <span className={`min-w-0 truncate ${visible ? 'font-medium' : 'text-gray-300 line-through'}`}>{i + 1}. {labels[k]}</span>
+              </button>
+            );
+          })}
+          {zone === 'lower' && (
+            <div className="mt-1 flex items-center justify-between gap-1 border-t border-dashed border-gray-200 px-1.5 pt-1 text-[11px] text-gray-400">
+              <span>{keys.length + 1}. Greeks 参数（固定）</span>
+              <span className="text-[9px]">不可移动</span>
+            </div>
+          )}
+          {keys.length === 0 && zone !== 'lower' && <div className="px-1 py-2 text-center text-[10px] text-gray-300">空</div>}
+        </div>
+      </div>
+    );
+  };
+  const selZone: FunderLayoutZone | null = selected ? zoneOf(selected) : null;
+  const selIdx = selected && selZone ? zoneKeys(selZone).indexOf(selected) : -1;
+  const selCount = selZone ? zoneKeys(selZone).length : 0;
+  const moveBtn = (zone: FunderLayoutZone, text: string) => {
+    if (!selected || selZone === zone) return null;
+    return (
+      <button type="button" key={zone} onClick={() => apply(selected, zone, 'end')} className="rounded-md bg-white px-2 py-1 text-[10px] font-medium text-blue-600 ring-1 ring-blue-200">{text}</button>
+    );
+  };
+  return (
+    <div className="rounded-xl border border-gray-100 bg-gray-50/60">
+      <button type="button" onClick={() => setOpen(v => !v)} className="flex w-full items-center justify-between px-3 py-2">
+        <span className="text-xs font-medium text-gray-600">两栏排版 · 位置与顺序</span>
+        <span className="flex items-center gap-1 text-[10px] text-gray-400">
+          {open ? '收起' : (assetType === 'crypto_option' ? `左 ${zoneKeys('left').length} / 右上 ${zoneKeys('right').length} / 右下 ${zoneKeys('lower').length} + Greeks` : `左 ${zoneKeys('left').length} / 右 ${zoneKeys('right').length}`)}
+          <svg viewBox="0 0 12 12" className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3 4.5l3 3 3-3" /></svg>
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-2 border-t border-gray-100 px-2 pb-2 pt-2">
+          <div className="px-1 text-[10px] leading-relaxed text-gray-400">开单时设定：点选字段后调整它放在哪一栏、排第几。右栏下半段显示在分隔线下方（Greeks 上方）。带删除线的字段当前已关闭显示。用户端按此排版展示，不能修改。</div>
+          {/* 与订单卡片一致：左栏一列，右栏上半段在上、右栏下半段在下 */}
+          <div className="grid grid-cols-2 grid-rows-[auto_1fr] gap-1.5">
+            <div className="row-span-2 min-w-0">{renderList('left')}</div>
+            <div className="min-w-0">{renderList('right')}</div>
+            {assetType === 'crypto_option' ? <div className="min-w-0">{renderList('lower')}</div> : <div />}
+          </div>
+          {selected && selZone ? (
+            <div className="space-y-1.5 rounded-lg border border-blue-100 bg-blue-50/60 p-1.5">
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-[10px] font-medium text-blue-700">{labels[selected]} · {zoneName(selZone)}第 {selIdx + 1} 项</span>
+                <button type="button" disabled={selIdx <= 0} onClick={() => apply(selected, selZone, 'up')} className="rounded-md bg-white px-2 py-1 text-[10px] font-medium text-gray-600 disabled:opacity-40">上移</button>
+                <button type="button" disabled={selIdx >= selCount - 1} onClick={() => apply(selected, selZone, 'down')} className="rounded-md bg-white px-2 py-1 text-[10px] font-medium text-gray-600 disabled:opacity-40">下移</button>
+                <button type="button" disabled={selIdx === 0} onClick={() => apply(selected, selZone, 'top')} className="rounded-md bg-white px-2 py-1 text-[10px] font-medium text-gray-600 disabled:opacity-40">置顶</button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-[10px] text-gray-500">移到</span>
+                {moveBtn('left', '左栏')}
+                {moveBtn('right', '右栏上半段')}
+                {assetType === 'crypto_option' && moveBtn('lower', '右栏下半段')}
+              </div>
+            </div>
+          ) : (
+            <div className="px-1 text-[10px] text-gray-400">点选上方任一字段进行调整。</div>
+          )}
+          <button
+            type="button"
+            onClick={() => { setSelected(null); onChange([...FUNDER_DEFAULT_LAYOUT.left], [...FUNDER_DEFAULT_LAYOUT.right], []); }}
+            className="px-1 text-[10px] text-blue-600 underline-offset-2 hover:underline"
+          >恢复默认排版</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 type CompactDisplayToggleProps = {
   label: string;
   checked: boolean;
   onToggle: () => void;
   tone?: 'blue' | 'indigo' | 'orange' | 'purple';
   disabled?: boolean;
+  /** 锁定原因：设置后开关置灰，圆钮右上角显示小红叉，表示该订单由第1段统一控制。 */
+  lockedReason?: string;
 };
 
-function CompactDisplayToggle({ label, checked, onToggle, tone = 'blue', disabled = false }: CompactDisplayToggleProps) {
+function CompactDisplayToggle({ label, checked, onToggle, tone = 'blue', disabled = false, lockedReason }: CompactDisplayToggleProps) {
+  const locked = Boolean(lockedReason);
+  const isDisabled = disabled || locked;
   const activeTone = {
     blue: 'bg-blue-500',
     indigo: 'bg-indigo-500',
@@ -303,16 +452,24 @@ function CompactDisplayToggle({ label, checked, onToggle, tone = 'blue', disable
   return (
     <button
       type="button"
-      onClick={disabled ? undefined : onToggle}
-      disabled={disabled}
+      onClick={isDisabled ? undefined : onToggle}
+      disabled={isDisabled}
+      title={lockedReason}
       aria-pressed={checked}
-      aria-disabled={disabled}
+      aria-disabled={isDisabled}
       aria-label={`切换${label}`}
-      className={`flex min-h-8 min-w-0 items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-white'}`}
+      className={`flex min-h-8 min-w-0 items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${locked ? 'cursor-not-allowed bg-gray-50/80' : isDisabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-white'}`}
     >
-      <span className="min-w-0 truncate text-[11px] font-medium text-gray-600">{label}</span>
-      <span className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-200 ${checked ? activeTone : 'bg-gray-200'}`} aria-hidden="true">
+      <span className={`min-w-0 truncate text-[11px] font-medium ${locked ? 'text-gray-400' : 'text-gray-600'}`}>{label}</span>
+      <span className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-200 ${checked ? activeTone : 'bg-gray-200'} ${isDisabled ? 'opacity-60 grayscale' : ''}`} aria-hidden="true">
         <span className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${checked ? 'translate-x-3' : 'translate-x-1'}`} />
+        {locked && (
+          <span className="absolute -right-1.5 -top-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 ring-2 ring-white">
+            <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round">
+              <path d="M3.2 3.2l5.6 5.6M8.8 3.2l-5.6 5.6" />
+            </svg>
+          </span>
+        )}
       </span>
     </button>
   );
@@ -817,6 +974,11 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     externalCollateralGapDisplay: 'CNY',
     // 股票手工担保始终逐笔显示实际输入的担保物；本项只控制下方“担保价值”的合计单位。
     stockManualCollateralValueDisplay: 'CNY',
+    // 期权专属字段（方向/到期日/行权价）；权利金与期权价格分别复用 buyPrice / todayPrice 开关。
+    optDirection: true,
+    optExpiry: true,
+    optRemaining: true,
+    optStrike: true,
     // 股票专属字段
     brokerName: true,
     brokerAccount: true,
@@ -849,6 +1011,11 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     // 左上角主展示由订单按需保存；不设默认值，以保持历史订单原有的展示口径。
   };
   const [displayConfig, setDisplayConfig] = useState<Record<string, boolean | string>>(DEFAULT_DISPLAY_CONFIG);
+  // 期权卡片默认展示 Greeks；未手动关闭过的旧订单也按展示处理，开关状态必须与卡片一致。
+  useEffect(() => {
+    if (formData.assetType !== 'crypto_option') return;
+    setDisplayConfig(c => (c.showGreeksManualOverride === true || c.showGreeks === true ? c : { ...c, showGreeks: true }));
+  }, [formData.assetType]);
   const isSelfFundedAsset = displayConfig.assetFundingType === 'self'
     || displayConfig.selfFundedAsset === true
     || displayConfig.selfFundedAsset === 'true';
@@ -1352,6 +1519,9 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
     jointSegmentDisplayEntries.map((entry) => [entry.id, entry.displayIndex + 1]),
   ), [jointSegmentDisplayEntries]);
   const activeJointEditorDisplayEntry = jointSegmentDisplayEntries.find((entry) => entry.id === activeJointEditorSegmentId);
+  const isEditingSubSegment = activeJointEditorSegmentId !== '__primary__';
+  const fieldLayoutForEdit = resolveFunderFieldLayout(displayConfig as Record<string, any>);
+  const headerControlledKeys = new Set(['showOwnerName', 'assetType']);
   const activeJointEditorDisplayNumber = jointSegmentDisplayNumberById.get(activeJointEditorSegmentId);
   const activeJointEditorDisplayLabel = activeJointEditorDisplayEntry && activeJointEditorDisplayNumber
     ? `第${activeJointEditorDisplayNumber}段${activeJointEditorDisplayEntry.isPrimary ? '（订单主体）' : ''}`
@@ -2080,7 +2250,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
       exerciseDate: optionInfo.exerciseDate || '',
       deribitLabel: optionInfo.deribitLabel || '',
       strikePrice: String(optionInfo.strikePrice || ''),
-      premium: String(optionInfo.premium || ''),
+      premium: formatOptionPremiumInput(optionInfo.premium, optionInfo.denomination || 'USDT'),
       premiumDenomination: (optionInfo.denomination || 'USDT') as CoinType,
       buyQty: String(optionInfo.buyQty || ''),
     });
@@ -3599,7 +3769,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
           exerciseDate: parsed.exerciseDate || '',
           deribitLabel: parsed.deribitLabel || '',
           strikePrice: parsed.strikePrice ? String(parsed.strikePrice) : '',
-          premium: parsed.premium || '',
+          premium: formatOptionPremiumInput(parsed.premium, parsed.denomination === 'B' ? (parsed.coin || 'BTC') : parsed.denomination === 'U' ? 'USDT' : (parsed.denomination || 'USDT')),
           premiumDenomination: (parsed.denomination === 'B'
             ? (parsed.coin || 'BTC')
             : parsed.denomination === 'U'
@@ -4451,7 +4621,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                 const rateValPreview = parseFloat(String(previewOrder.interest_rate_annual || '0'));
                 const previewHasJointOrderSegments = previewJointOrderSegments.length > 0;
                 // 第二段的草稿也纳入 key，确保每次输入都会立即重建预览中的同卡分段内容。
-                const previewDisplayKey = `floating-preview-${jointSegmentDisplayOrderMode}-${previewViewMode}-${formData.assetType}-${collateralRiskFormula}-${initialFinancingPrincipalU ?? ''}-${String(displayConfig.floatPnl)}-${String(displayConfig.marginRate)}-${String(displayConfig.marginRateBase || '')}-${String(displayConfig.periodInterestTotal)}-${String(displayConfig.periodInterestTotalPeriod)}-${String(previewProfitShareDraft.enabled)}-${previewProfitShareDraft.commissionShare}-${formData.interestBase}-${formData.interestBaseCurrency}-${formData.interestRateAnnual}-${formData.interestRateCurrency}-${formData.interestStartDate}-${formData.interestEndDate}-${JSON.stringify(optionFormData)}-${JSON.stringify(orderCollateralSourceDraft)}-${JSON.stringify((editingOrder as any)?.wallet_collateral_contributors || [])}-${JSON.stringify(previewJointOrderSegments)}`;
+                const previewDisplayKey = `floating-preview-${jointSegmentDisplayOrderMode}-${previewViewMode}-${formData.assetType}-${collateralRiskFormula}-${initialFinancingPrincipalU ?? ''}-${String(displayConfig.floatPnl)}-${String(displayConfig.marginRate)}-${String(displayConfig.marginRateBase || '')}-${String(displayConfig.periodInterestTotal)}-${String(displayConfig.periodInterestTotalPeriod)}-${String(previewProfitShareDraft.enabled)}-${previewProfitShareDraft.commissionShare}-${formData.interestBase}-${formData.interestBaseCurrency}-${formData.interestRateAnnual}-${formData.interestRateCurrency}-${formData.interestStartDate}-${formData.interestEndDate}-${JSON.stringify(optionFormData)}-${JSON.stringify(displayConfig)}-${JSON.stringify(orderCollateralSourceDraft)}-${JSON.stringify((editingOrder as any)?.wallet_collateral_contributors || [])}-${JSON.stringify(previewJointOrderSegments)}`;
                 return (
                   <>
                     {previewViewMode === 'order' || previewHasJointOrderSegments || (formData.assetType === 'stock' && stockPnlSourceMode === 'manual_positions') ? (
@@ -5607,11 +5777,11 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                       <input
                         type="number"
                         inputMode="decimal"
-                        step={['BTC', 'ETH', 'SOL'].includes(optionFormData.premiumDenomination) ? '0.0001' : '0.01'}
+                        step={getOptionPremiumInputDecimals(optionFormData.premiumDenomination) === 2 ? '0.01' : '0.0001'}
                         value={optionFormData.premium}
-                        onChange={e => setOptionFormData(d => ({ ...d, premium: e.target.value }))}
+                        onChange={e => setOptionFormData(d => ({ ...d, premium: sanitizeOptionPremiumInput(e.target.value, d.premiumDenomination) }))}
                         className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-purple-200 bg-white"
-                        placeholder={optionFormData.premiumDenomination === 'USDT' ? '如：500' : optionFormData.premiumDenomination === 'BTC' ? '如：0.005' : '如：0.05'}
+                        placeholder={optionFormData.premiumDenomination === 'USDT' ? '如：500.00' : optionFormData.premiumDenomination === 'BTC' ? '如：0.0050' : '如：0.0500'}
                       />
                     </div>
                   </div>
@@ -6850,7 +7020,7 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                     {formData.assetType === 'crypto_option' && (
                       <CompactDisplayToggle
                         label="Greeks"
-                        checked={displayConfig.showGreeks !== false}
+                        checked={displayConfig.showGreeksManualOverride === true ? displayConfig.showGreeks === true : true}
                         onToggle={() => setDisplayConfig(c => ({ ...c, showGreeks: !c.showGreeks, showGreeksManualOverride: true }))}
                         tone="purple"
                       />
@@ -6947,36 +7117,71 @@ export default function FunderManagement({ ledgerIdProp, adminOnly, financeOnly,
                 <div className="mx-4 h-px bg-gray-100" />
                 {/* 左栏字段 */}
                 <div className="px-4 py-3">
+                  {/* 页眉名字/资产标签只属于第1段：后续段不允许单独开关，避免与共用页眉不一致。 */}
                   <div className="mb-1.5 text-xs font-medium text-blue-500">左栏 · 持有资产</div>
                   <div className="grid grid-cols-3 gap-x-2 gap-y-1">
                     {[
-                      { key: 'buyPrice', label: '买入币价' },
-                      { key: 'buyValue', label: '买入价值' },
-                      { key: 'buyDate', label: '开仓时间' },
-                      { key: 'openPrice', label: '开仓币价' },
-                      { key: 'todayPrice', label: '当前币价' },
-                      { key: 'floatPnl', label: '浮动盈亏' },
-                      { key: 'holdDuration', label: '持有时长' },
-                      { key: 'orderNo', label: '订单编号' },
-                      { key: 'assetType', label: '资产标签' },
-                      { key: 'showOwnerName', label: '显示名字' },
-                      { key: 'tradingAccount', label: '交易账户' },
-                      ...(formData.assetType === 'crypto' ? [
-                        { key: 'showTradeDirection', label: '多空标签' },
-                      ] : []),
-                      ...(formData.assetType === 'stock' ? [
+                      ...(formData.assetType === 'crypto_option' ? [
+                        { key: 'optDirection', label: '方向' },
+                        { key: 'optExpiry', label: '到期日' },
+                        { key: 'optRemaining', label: '剩余时间' },
+                        { key: 'optStrike', label: '行权价' },
+                        { key: 'buyPrice', label: '权利金' },
+                        { key: 'todayPrice', label: '期权价格' },
+                        { key: 'floatPnl', label: '浮动盈亏' },
+                        { key: 'buyDate', label: '开仓时间' },
+                        { key: 'buyValue', label: '买入价值' },
+                        { key: 'holdDuration', label: '持有时长' },
+                        { key: 'orderNo', label: '订单编号' },
+                        { key: 'assetType', label: '资产标签' },
+                        { key: 'showOwnerName', label: '显示名字' },
+                        { key: 'tradingAccount', label: '交易账户' },
+                      ] : formData.assetType === 'stock' ? [
+                        { key: 'floatPnl', label: '浮动盈亏' },
+                        { key: 'buyDate', label: '开仓时间' },
+                        { key: 'holdDuration', label: '持有时长' },
+                        { key: 'orderNo', label: '订单编号' },
+                        { key: 'assetType', label: '资产标签' },
+                        { key: 'showOwnerName', label: '显示名字' },
+                        { key: 'tradingAccount', label: '交易账户' },
                         { key: 'brokerName', label: '证券公司' },
                         { key: 'brokerAccount', label: '证券账号' },
-                      ] : []),
-                      { key: 'aiIcon', label: 'AI图标' },
+                      ] : [
+                        { key: 'buyPrice', label: '买入币价' },
+                        { key: 'buyValue', label: '买入价值' },
+                        { key: 'buyDate', label: '开仓时间' },
+                        { key: 'openPrice', label: '开仓币价' },
+                        { key: 'todayPrice', label: '当前币价' },
+                        { key: 'floatPnl', label: '浮动盈亏' },
+                        { key: 'holdDuration', label: '持有时长' },
+                        { key: 'orderNo', label: '订单编号' },
+                        { key: 'assetType', label: '资产标签' },
+                        { key: 'showOwnerName', label: '显示名字' },
+                        { key: 'tradingAccount', label: '交易账户' },
+                        { key: 'showTradeDirection', label: '多空标签' },
+                      ]),
                     ].map(({ key, label }) => (
                       <CompactDisplayToggle
                         key={key}
                         label={label}
                         checked={Boolean(displayConfig[key])}
                         onToggle={() => setDisplayConfig(c => ({ ...c, [key]: !c[key] }))}
+                        lockedReason={headerControlledKeys.has(key) && isEditingSubSegment ? '多段订单的页眉名字与资产标签由第1段统一控制，请在订单主体中修改' : undefined}
                       />
                     ))}
+                  </div>
+                  {isEditingSubSegment && headerControlledKeys.size > 0 && (
+                    <div className="mt-1.5 text-[10px] leading-relaxed text-gray-400">带红叉的项由第1段统一控制，不能在后续段单独修改。</div>
+                  )}
+                  <div className="mx-4 mt-2">
+                    <FunderLayoutEditor
+                      assetType={formData.assetType}
+                      left={fieldLayoutForEdit.left}
+                      right={fieldLayoutForEdit.right}
+                      lower={fieldLayoutForEdit.lower}
+                      isFieldVisible={(k) => displayConfig[k] !== false}
+                      onChange={(nl, nr, nw) => setDisplayConfig(c => ({ ...c, leftOrder: JSON.stringify(nl), rightOrder: JSON.stringify(nr), rightLowerOrder: JSON.stringify(nw) }))}
+                    />
                   </div>
                 </div>
                 <div className="mx-4 h-px bg-gray-100 my-2" />
