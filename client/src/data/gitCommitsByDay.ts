@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-27
+// 生成时间：2026-12-28
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10595,5 +10595,10 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
   ],
   "2026-12-27": [
     { date: "2026-12-26T16:18:28Z", type: "feat", cleanMessage: "两栏自定义排版(右上/右下)、Greeks字号与去期权价格、期权剩余时间(北京时间)" },
+    { date: "2026-12-26T21:06:59Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-26T21:27:40Z", type: "feat", cleanMessage: "添加/编辑订单手机端整屏；旧单排版自动补新字段；允许带未保存修改切换段并整体保存" },
+    { date: "2026-12-26T21:56:27Z", type: "feat", cleanMessage: "已登记分成改为收益分成联动开关并纳入排版" },
+    { date: "2026-12-26T22:26:46Z", type: "fix", cleanMessage: "Greeks 行距恢复与左栏一致" },
+    { date: "2026-12-27T06:05:17Z", type: "feat", cleanMessage: "减重计划专区、PK隐私排行榜、积分成就、康宝莱绿配色" },
   ],
 };
