@@ -1,346 +1,350 @@
 /**
- * 减肥账本详情页
- * - 教练（owner）：顶部显示"学员管理"入口，可查看所有学员概览
- * - 学员（member）：顶部显示自己的专属减肥面板（由教练设置的档案）
+ * 减肥账本首页（AC 型）
+ * - 红色区域：本期减重计划汇总 + “添加减重计划”入口
+ * - 下方：历史各期计划列表
+ * - 教练（owner）：学员管理入口
  */
 import { useParams, useLocation } from "wouter";
 import {
-  ChevronLeft, Scale, Flame, Brain, Plus, Settings,
-  TrendingDown, Target, Users, User, Clock, Edit2
+  ChevronLeft, ChevronRight, Settings, Users, User,
+  Plus, Target, CalendarDays, Loader2, CheckCircle2,
+  Trophy, Lock, EyeOff, Star, Flame, CheckCircle2 as DoneIcon, Circle,
+  Sprout, Shield, Medal, CalendarCheck, Crown, Scale,
 } from "lucide-react";
+import { trpc as _trpc } from "@/lib/trpc";
 import { trpc } from "@/lib/trpc";
-import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid,
-  Tooltip, Legend, ResponsiveContainer,
-} from "recharts";
+
+const ACH_ICON: Record<string, any> = {
+  sprout: Sprout, flame: Flame, shield: Shield, trophy: Trophy, medal: Medal,
+  "calendar-check": CalendarCheck, scale: Scale, crown: Crown,
+};
 
 export default function DietLedger() {
   const { id } = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
   const ledgerId = Number(id);
 
-  // 获取账本基础信息（含当前用户角色）
   const { data: ledgerData } = trpc.ledger.getById.useQuery({ ledgerId });
-  // 获取当前用户自己的减肥档案
-  const { data: myConfig } = trpc.diet.getMyConfig.useQuery({ ledgerId });
-  // 获取当前用户的减肥统计
-  const { data: stats } = trpc.diet.getStats.useQuery({ ledgerId });
-  // 获取体重历史（图表）
-  const { data: weightHistory = [] } = trpc.diet.getWeightHistory.useQuery({ ledgerId, days: 60 });
-  // 获取卡路里历史（图表）
-  const { data: calorieHistory = [] } = trpc.diet.getCalorieHistory.useQuery({ ledgerId, days: 60 });
-  // 教练：获取所有学员档案概览
-  const isOwner = (ledgerData as any)?.userRole === 'owner';
+  const { data: plans = [], isLoading } = trpc.diet.listPlans.useQuery({ ledgerId });
+  const isOwner = (ledgerData as any)?.userRole === "owner";
   const { data: allConfigs = [] } = trpc.diet.getAllMemberConfigs.useQuery(
     { ledgerId },
     { enabled: isOwner }
   );
 
-  // 合并图表数据
-  const chartData = (() => {
-    const dateMap: Record<string, { date: string; weight?: number; calories?: number }> = {};
-    (weightHistory as any[]).forEach((r: any) => {
-      const d = String(r.recordDate).slice(0, 10);
-      if (!dateMap[d]) dateMap[d] = { date: d };
-      dateMap[d].weight = Number(r.weight);
-    });
-    (calorieHistory as any[]).forEach((r: any) => {
-      const d = String(r.recordDate).slice(0, 10);
-      if (!dateMap[d]) dateMap[d] = { date: d };
-      dateMap[d].calories = Number(r.totalCalories);
-    });
-    return Object.values(dateMap)
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .map(d => ({ ...d, dateLabel: d.date.slice(5) }));
-  })();
+  const { data: board = [] } = trpc.diet.getLeaderboard.useQuery({ ledgerId });
 
-  const config = myConfig || stats?.config;
-  const initialWeight = config ? Number(config.initialWeight) : null;
-  const targetWeight = config ? Number(config.targetWeight) : null;
-  const currentWeight = stats?.currentWeight ?? (config?.currentWeight ? Number(config.currentWeight) : null);
-  const totalCalories = stats?.totalCaloriesBurned ?? 0;
-  const lostWeight = (initialWeight && currentWeight) ? Math.max(0, initialWeight - currentWeight) : 0;
-  const needToLose = (initialWeight && targetWeight) ? (initialWeight - targetWeight) : 0;
-  const progress = needToLose > 0 ? Math.min(100, Math.round((lostWeight / needToLose) * 100)) : 0;
+  const { data: pkSettings } = trpc.diet.getPkSettings.useQuery({ ledgerId });
+  const { data: me } = trpc.auth.me.useQuery();
+  const list = (plans as any[]) || [];
+  const activePlan = list.find((p) => p.status === "active") || null;
+  const history = list.filter((p) => p.status !== "active");
+  const { data: daily } = trpc.diet.getDailyState.useQuery({ ledgerId, planId: activePlan?.id });
+
+  const prog = (p: any) => {
+    const start = Number(p.startWeight);
+    const target = Number(p.targetWeight);
+    const cur = p.latestWeight != null ? Number(p.latestWeight) : start;
+    const need = Math.max(0, start - target);
+    const lost = Math.max(0, start - cur);
+    return { start, target, cur, lost, need, pct: need > 0 ? Math.min(100, Math.round((lost / need) * 100)) : 0 };
+  };
 
   return (
-    <div className="min-h-screen bg-[#FFF5F5] pb-20">
-      {/* 顶部导航 */}
-      <div className="bg-gradient-to-r from-rose-500 to-pink-400 text-white px-3 py-3 flex items-center">
-        <button onClick={() => setLocation("/ledger")} className="p-1 -ml-1">
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-        <h1 className="flex-1 text-center text-base font-semibold pr-6">
-          {(ledgerData as any)?.name || "减肥账本"}
-        </h1>
-        <button onClick={() => setLocation(`/ledger/${ledgerId}/settings`)} className="p-1">
-          <Settings className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* ===== 教练视角：学员管理入口 + 学员概览 ===== */}
-      {isOwner && (
-        <div className="mx-4 mt-4 space-y-3">
-          {/* 学员管理按钮 */}
-          <button
-            onClick={() => setLocation(`/ledger/${ledgerId}/diet-members`)}
-            className="w-full bg-white rounded-2xl shadow-sm p-4 flex items-center justify-between active:scale-[0.98] transition-transform"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-rose-100 rounded-full flex items-center justify-center">
-                <Users className="w-5 h-5 text-rose-500" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm font-semibold text-gray-800">学员管理</div>
-                <div className="text-xs text-gray-500 mt-0.5">
-                  {(allConfigs as any[]).length > 0
-                    ? `${(allConfigs as any[]).length} 位学员已设置档案`
-                    : "为学员设置减肥档案"}
-                </div>
-              </div>
-            </div>
-            <ChevronLeft className="w-4 h-4 text-gray-400 rotate-180" />
+    <div className="min-h-screen bg-[#F7FBF2] pb-20">
+      {/* 红色顶部区域 */}
+      <div className="bg-gradient-to-r from-[#6BAE2E] to-[#8CC63F] text-white px-4 pt-3 pb-6 rounded-b-3xl">
+        <div className="flex items-center">
+          <button onClick={() => setLocation("/ledger")} className="p-1 -ml-1">
+            <ChevronLeft className="w-5 h-5" />
           </button>
-
-          {/* 学员进度概览（最多显示3个） */}
-          {(allConfigs as any[]).length > 0 && (
-            <div className="bg-white rounded-2xl shadow-sm p-4">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-semibold text-gray-800">学员进度</span>
-                {(allConfigs as any[]).length > 3 && (
-                  <button
-                    onClick={() => setLocation(`/ledger/${ledgerId}/diet-members`)}
-                    className="text-xs text-rose-500"
-                  >
-                    查看全部
-                  </button>
-                )}
-              </div>
-              <div className="space-y-3">
-                {(allConfigs as any[]).slice(0, 3).map((c: any) => {
-                  const ini = Number(c.initialWeight);
-                  const tgt = Number(c.targetWeight);
-                  const cur = Number(c.currentWeight || c.initialWeight);
-                  const totalLose = ini - tgt;
-                  const lost = Math.max(0, ini - cur);
-                  const pct = totalLose > 0 ? Math.min(100, Math.round((lost / totalLose) * 100)) : 0;
-                  return (
-                    <div key={c.userId}>
-                      <div className="flex items-center justify-between mb-1">
-                        <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-rose-100 flex items-center justify-center">
-                            <User className="w-3 h-3 text-rose-400" />
-                          </div>
-                          <span className="text-xs font-medium text-gray-700">
-                            {c.nickname || `学员${c.userId}`}
-                          </span>
-                        </div>
-                        <span className="text-xs text-rose-500">
-                          已减 {lost.toFixed(1)} 斤 ({pct}%)
-                        </span>
-                      </div>
-                      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-rose-400 rounded-full transition-all"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ===== 学员视角（或教练自己的减肥面板） ===== */}
-      <div className="mx-4 mt-3 bg-white rounded-2xl shadow-sm overflow-hidden">
-        {config ? (
-          <>
-            {/* 进度条区域 */}
-            <div className="bg-gradient-to-r from-rose-500 to-pink-400 px-4 pt-4 pb-5">
-              <div className="flex items-center justify-between text-white mb-3">
-                <div className="text-center">
-                  <div className="text-xs opacity-80">初始体重</div>
-                  <div className="text-lg font-bold">
-                    {initialWeight ?? "--"}<span className="text-xs font-normal ml-0.5">斤</span>
-                  </div>
-                </div>
-                <div className="text-center">
-                  <div className="text-xs opacity-80">当前体重</div>
-                  <div className="text-2xl font-bold">
-                    {currentWeight ?? "--"}<span className="text-xs font-normal ml-0.5">斤</span>
-                  </div>
-                </div>
-                <div className="text-center">
-                  <div className="text-xs opacity-80">目标体重</div>
-                  <div className="text-lg font-bold">
-                    {targetWeight ?? "--"}<span className="text-xs font-normal ml-0.5">斤</span>
-                  </div>
-                </div>
-              </div>
-              <div className="bg-white/30 rounded-full h-2.5 mb-1">
-                <div
-                  className="bg-white rounded-full h-2.5 transition-all duration-500"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-white text-xs opacity-80">
-                <span>已减 {lostWeight > 0 ? lostWeight.toFixed(1) : 0} 斤</span>
-                <span>{progress}%</span>
-                <span>还差 {needToLose > 0 ? Math.max(0, needToLose - lostWeight).toFixed(1) : "--"} 斤</span>
-              </div>
-            </div>
-
-            {/* 统计卡片 */}
-            <div className="grid grid-cols-2 divide-x divide-gray-100">
-              <div className="px-4 py-3 text-center">
-                <div className="flex items-center justify-center gap-1 text-rose-500 mb-1">
-                  <TrendingDown className="w-4 h-4" />
-                  <span className="text-xs font-medium">累计减重</span>
-                </div>
-                <div className="text-xl font-bold text-gray-800">
-                  {lostWeight > 0 ? lostWeight.toFixed(1) : "0"}<span className="text-xs text-gray-500 ml-0.5">斤</span>
-                </div>
-              </div>
-              <div className="px-4 py-3 text-center">
-                <div className="flex items-center justify-center gap-1 text-orange-500 mb-1">
-                  <Flame className="w-4 h-4" />
-                  <span className="text-xs font-medium">累计消耗</span>
-                </div>
-                <div className="text-xl font-bold text-gray-800">
-                  {Number(totalCalories).toLocaleString()}<span className="text-xs text-gray-500 ml-0.5">kcal</span>
-                </div>
-              </div>
-            </div>
-          </>
-        ) : (
-          /* 未设置档案时的提示 */
-          <div className="p-6 text-center">
-            <Clock className="w-10 h-10 text-amber-300 mx-auto mb-2" />
-            <p className="text-sm font-medium text-gray-700">
-              {isOwner ? "你还没有设置自己的减肥档案" : "教练还未为你设置减肥档案"}
-            </p>
-            <p className="text-xs text-gray-400 mt-1">
-              {isOwner
-                ? "在学员管理中为自己设置档案，或直接开始打卡"
-                : "档案设置完成后，这里会显示你的减肥进度"}
-            </p>
+          <h1 className="flex-1 text-center text-base font-semibold truncate px-2">
+            {(ledgerData as any)?.name || "减肥账本"}
+          </h1>
+          <div className="flex items-center gap-1">
             {isOwner && (
               <button
                 onClick={() => setLocation(`/ledger/${ledgerId}/diet-members`)}
-                className="mt-3 px-4 py-2 bg-rose-500 text-white text-xs rounded-full"
+                className="p-1.5"
+                title="学员管理"
               >
-                去设置档案
+                <Users className="w-5 h-5" />
               </button>
             )}
+            <button onClick={() => setLocation(`/ledger/${ledgerId}/settings`)} className="p-1.5">
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="h-28 flex items-center justify-center opacity-80">
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </div>
+        ) : activePlan ? (
+          <button
+            onClick={() => setLocation(`/ledger/${ledgerId}/diet-plan/${activePlan.id}`)}
+            className="mt-4 w-full text-left"
+          >
+            <div className="flex items-end justify-between">
+              <div>
+                <div className="text-xs opacity-80 flex items-center gap-1">
+                  <Target className="w-3 h-3" />
+                  {activePlan.title || `第 ${activePlan.planNo} 期减重计划`} · 进行中
+                </div>
+                <div className="mt-1">
+                  <span className="text-3xl font-bold">{prog(activePlan).cur}</span>
+                  <span className="text-xs ml-1 opacity-90">斤（当前）</span>
+                </div>
+              </div>
+              <div className="text-right text-xs opacity-90 leading-5">
+                <div>起始 {prog(activePlan).start} 斤</div>
+                <div>目标 {prog(activePlan).target} 斤</div>
+              </div>
+            </div>
+            <div className="mt-3 h-2 rounded-full bg-white/30 overflow-hidden">
+              <div className="h-full bg-white rounded-full" style={{ width: `${prog(activePlan).pct}%` }} />
+            </div>
+            <div className="mt-1.5 flex justify-between text-xs opacity-90">
+              <span>已减 {prog(activePlan).lost.toFixed(1)} 斤 · {prog(activePlan).pct}%</span>
+              <span className="flex items-center">查看本期专区<ChevronRight className="w-3.5 h-3.5" /></span>
+            </div>
+          </button>
+        ) : (
+          <div className="mt-5 mb-1 text-center">
+            <CalendarDays className="w-8 h-8 mx-auto opacity-70" />
+            <div className="mt-2 text-sm font-medium">还没有减重计划</div>
+            <div className="text-xs opacity-80 mt-1">先建一份档案：体重、想减几斤、身高、年龄</div>
           </div>
         )}
-      </div>
 
-      {/* 快捷操作 */}
-      <div className="mx-4 mt-3 grid grid-cols-3 gap-2">
+        {/* 添加减重计划（红色区域主入口） */}
         <button
-          onClick={() => setLocation(`/ledger/${ledgerId}/diet-add?type=weight`)}
-          className="bg-white rounded-xl p-3 flex flex-col items-center gap-1.5 shadow-sm active:scale-95 transition-transform"
+          onClick={() => setLocation(`/ledger/${ledgerId}/diet-plan-new`)}
+          className="mt-4 w-full h-12 rounded-2xl bg-white text-[#5E9E25] font-semibold text-base shadow-sm flex items-center justify-center gap-2 active:scale-[0.99]"
         >
-          <div className="w-10 h-10 bg-rose-100 rounded-full flex items-center justify-center">
-            <Scale className="w-5 h-5 text-rose-500" />
-          </div>
-          <span className="text-xs text-gray-600 font-medium">体重打卡</span>
-        </button>
-        <button
-          onClick={() => setLocation(`/ledger/${ledgerId}/diet-add?type=calorie`)}
-          className="bg-white rounded-xl p-3 flex flex-col items-center gap-1.5 shadow-sm active:scale-95 transition-transform"
-        >
-          <div className="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center">
-            <Flame className="w-5 h-5 text-orange-500" />
-          </div>
-          <span className="text-xs text-gray-600 font-medium">记录消耗</span>
-        </button>
-        <button
-          onClick={() => setLocation(`/ledger/${ledgerId}/diet-meal`)}
-          className="bg-white rounded-xl p-3 flex flex-col items-center gap-1.5 shadow-sm active:scale-95 transition-transform"
-        >
-          <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
-            <Brain className="w-5 h-5 text-purple-500" />
-          </div>
-          <span className="text-xs text-gray-600 font-medium">AI营养师</span>
+          <span className="w-6 h-6 rounded-full bg-[#5E9E25] text-white flex items-center justify-center">
+            <Plus className="w-4 h-4" />
+          </span>
+          {activePlan ? "添加新的减重计划" : "添加减重计划"}
         </button>
       </div>
 
-      {/* 图表区域 */}
-      {chartData.length > 0 ? (
-        <div className="mx-4 mt-3 bg-white rounded-2xl shadow-sm p-4">
-          <div className="flex items-center gap-2 mb-3">
-            <TrendingDown className="w-4 h-4 text-rose-500" />
-            <span className="text-sm font-semibold text-gray-800">我的趋势图</span>
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="dateLabel" tick={{ fontSize: 10 }} />
-              <YAxis yAxisId="weight" orientation="left" tick={{ fontSize: 10 }} domain={['auto', 'auto']} />
-              <YAxis yAxisId="calorie" orientation="right" tick={{ fontSize: 10 }} />
-              <Tooltip
-                contentStyle={{ fontSize: 12, borderRadius: 8 }}
-                formatter={(value: any, name: string) => [
-                  name === "体重(斤)" ? `${value} 斤` : `${value} kcal`,
-                  name,
-                ]}
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line
-                yAxisId="weight" type="monotone" dataKey="weight"
-                stroke="#F43F5E" strokeWidth={2}
-                dot={{ r: 3, fill: "#F43F5E" }} name="体重(斤)" connectNulls
-              />
-              <Line
-                yAxisId="calorie" type="monotone" dataKey="calories"
-                stroke="#F97316" strokeWidth={2}
-                dot={{ r: 3, fill: "#F97316" }} name="消耗(kcal)" connectNulls
-              />
-            </LineChart>
-          </ResponsiveContainer>
-          <div className="flex justify-center gap-4 mt-1">
-            <div className="flex items-center gap-1">
-              <div className="w-3 h-0.5 bg-rose-500 rounded" />
-              <span className="text-xs text-gray-500">体重走势（左轴）</span>
+      <div className="px-4 mt-4 space-y-3">
+        {/* 积分 & 今日任务 */}
+        {daily && (
+          <div className="bg-white rounded-2xl shadow-sm p-4">
+            <div className="flex items-end justify-between">
+              <div>
+                <div className="text-xs text-gray-500">我的积分</div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-3xl font-bold text-[#5E9E25]">{Number(daily.total).toLocaleString()}</span>
+                  {Number(daily.todayPts) > 0 && (
+                    <span className="text-xs text-[#5E9E25]">今日 +{daily.todayPts}</span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1F8E8] text-[#5E9E25] text-xs">
+                <Flame className="w-3.5 h-3.5" />
+                连续 {daily.streak} 天
+              </div>
             </div>
-            <div className="flex items-center gap-1">
-              <div className="w-3 h-0.5 bg-orange-500 rounded" />
-              <span className="text-xs text-gray-500">每日消耗（右轴）</span>
+            <div className="mt-3 space-y-1.5">
+              {(daily.tasks as any[]).map((t) => (
+                <button
+                  key={t.key}
+                  onClick={() => setLocation(
+                    t.key === "meal" ? `/ledger/${ledgerId}/diet-meal`
+                      : t.key === "calorie" ? `/ledger/${ledgerId}/diet-add?type=calorie`
+                      : `/ledger/${ledgerId}/diet-checkin`
+                  )}
+                  className="w-full flex items-center gap-2 py-1.5 text-left"
+                >
+                  {t.done ? (
+                    <DoneIcon className="w-5 h-5 text-[#6BAE2E]" />
+                  ) : (
+                    <Circle className="w-5 h-5 text-gray-300" />
+                  )}
+                  <span className={`flex-1 text-sm ${t.done ? "text-gray-400 line-through" : "text-gray-700"}`}>{t.label}</span>
+                  <span className={`text-xs ${t.done ? "text-gray-300" : "text-[#5E9E25]"}`}>
+                    {t.done ? "已完成" : `+${t.points} 分`}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="mx-4 mt-3 bg-white rounded-2xl shadow-sm p-6 text-center">
-          <Target className="w-10 h-10 text-gray-300 mx-auto mb-2" />
-          <p className="text-sm text-gray-400">开始打卡后，这里会显示你的减肥趋势图</p>
-          <button
-            onClick={() => setLocation(`/ledger/${ledgerId}/diet-add?type=weight`)}
-            className="mt-3 px-4 py-2 bg-rose-500 text-white text-sm rounded-full"
-          >
-            立即打卡
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* 邀请成员 */}
-      <div className="mx-4 mt-3 bg-white rounded-2xl shadow-sm p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-800">邀请学员 & 拉拉队</p>
-            <p className="text-xs text-gray-500 mt-0.5">让更多人加入减肥计划</p>
+        {/* 成就 */}
+        {daily && (
+          <div className="bg-white rounded-2xl shadow-sm p-4">
+            <div className="flex items-center justify-between mb-3">
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-gray-800">
+                <Star className="w-4 h-4 text-[#6BAE2E]" />成就
+              </span>
+              <button onClick={() => setLocation(`/ledger/${ledgerId}/diet-achievements`)} className="text-xs text-[#5E9E25]">
+                全部成就
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {(daily.achievements as any[]).slice(0, 4).map((a) => {
+                const Icon = ACH_ICON[a.icon] || Trophy;
+                return (
+                  <div key={a.key} className="flex flex-col items-center gap-1">
+                    <span className={`w-11 h-11 rounded-full flex items-center justify-center ${a.unlocked ? "bg-[#6BAE2E] text-white" : "bg-gray-100 text-gray-300"}`}>
+                      {a.unlocked ? <Icon className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
+                    </span>
+                    <span className={`text-[11px] text-center ${a.unlocked ? "text-gray-700" : "text-gray-400"}`}>{a.name}</span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          <button
-            onClick={() => setLocation(`/ledger/${ledgerId}/invite`)}
-            className="flex items-center gap-1 px-3 py-1.5 bg-rose-500 text-white text-xs rounded-full"
-          >
-            <Plus className="w-3 h-3" />
-            邀请
-          </button>
+        )}
+
+        {/* 教练：学员进度 */}
+        {isOwner && (allConfigs as any[]).length > 0 && (
+          <div className="bg-white rounded-2xl shadow-sm p-4">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-sm font-semibold text-gray-800">学员进度</span>
+              <button onClick={() => setLocation(`/ledger/${ledgerId}/diet-members`)} className="text-xs text-[#5E9E25]">
+                学员管理
+              </button>
+            </div>
+            <div className="space-y-3">
+              {(allConfigs as any[]).slice(0, 3).map((c: any) => {
+                const ini = Number(c.initialWeight);
+                const tgt = Number(c.targetWeight);
+                const cur = Number(c.latestWeight || c.initialWeight);
+                const total = ini - tgt;
+                const lost = Math.max(0, ini - cur);
+                const pct = total > 0 ? Math.min(100, Math.round((lost / total) * 100)) : 0;
+                return (
+                  <div key={c.userId}>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="flex items-center gap-2 text-xs font-medium text-gray-700">
+                        <span className="w-6 h-6 rounded-full bg-[#F1F8E8] flex items-center justify-center">
+                          <User className="w-3 h-3 text-[#7AB843]" />
+                        </span>
+                        {c.nickname || `学员${c.userId}`}
+                      </span>
+                      <span className="text-xs text-[#5E9E25]">已减 {lost.toFixed(1)} 斤 ({pct}%)</span>
+                    </div>
+                    <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                      <div className="h-full bg-[#7AB843] rounded-full" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* PK 排行榜 */}
+        <div className="bg-white rounded-2xl shadow-sm">
+          <div className="px-4 pt-4 pb-2 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-gray-800">
+              <Trophy className="w-4 h-4 text-[#5E9E25]" />PK 排行榜
+            </span>
+            <button
+              onClick={() => setLocation(`/ledger/${ledgerId}/diet-pk-settings`)}
+              className="text-xs text-[#5E9E25] flex items-center gap-1"
+            >
+              隐私设置
+            </button>
+          </div>
+          {pkSettings && !pkSettings.enabled && (
+            <div className="mx-4 mb-3 rounded-xl bg-gray-50 px-3 py-2 flex items-center gap-2 text-xs text-gray-500">
+              <EyeOff className="w-3.5 h-3.5 text-gray-400" />
+              你目前不公开参与 PK，排行榜中看不到你
+            </div>
+          )}
+          {(board as any[]).length === 0 ? (
+            <div className="px-4 pb-4 text-xs text-gray-400">还没有人开始本期减重计划</div>
+          ) : (
+            <div className="px-4 pb-3 space-y-2">
+              {(board as any[]).slice(0, 5).map((b: any) => {
+                const mine = Number(b.userId) === Number((me as any)?.id);
+                return (
+                  <div
+                    key={b.userId}
+                    className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 ${mine ? "bg-[#F1F8E8]" : ""}`}
+                  >
+                    <span className={`w-6 text-center text-sm font-bold ${b.rank === 1 ? "text-[#5E9E25]" : "text-gray-400"}`}>{b.rank}</span>
+                    <span className="w-8 h-8 rounded-full bg-[#E6F2D8] overflow-hidden flex items-center justify-center flex-shrink-0">
+                      {b.avatar ? (
+                        <img src={b.avatar} alt="" loading="lazy" className="w-full h-full object-cover" />
+                      ) : b.avatar === null ? (
+                        <EyeOff className="w-3.5 h-3.5 text-[#A5D07A]" />
+                      ) : (
+                        <User className="w-3.5 h-3.5 text-[#7AB843]" />
+                      )}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className={`text-sm truncate ${mine ? "text-[#5E9E25] font-medium" : "text-gray-800"}`}>
+                        {b.name}
+                        {mine && <span className="text-[10px] ml-1 text-gray-400">（你）</span>}
+                      </div>
+                      <div className="mt-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-[#7AB843] rounded-full" style={{ width: `${b.pct}%` }} />
+                      </div>
+                    </div>
+                    <span className="text-sm font-semibold text-gray-800 flex-shrink-0">
+                      {b.lost != null ? `已减 ${b.lost} 斤` : `${b.pct}%`}
+                    </span>
+                  </div>
+                );
+              })}
+              <p className="text-[11px] text-gray-400 pt-0.5">按各自目标完成度排名，不显示真实体重</p>
+            </div>
+          )}
+        </div>
+
+        {/* 历史计划 */}
+        <div className="bg-white rounded-2xl shadow-sm">
+          <div className="px-4 pt-4 pb-2 text-sm font-semibold text-gray-800">我的减重历程</div>
+          {list.length === 0 ? (
+            <div className="px-4 pb-5 text-xs text-gray-400">每一期计划都会记录在这里</div>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {[...(activePlan ? [activePlan] : []), ...history].map((p: any) => {
+                const g = prog(p);
+                const done = p.status === "completed";
+                const achieved = done && g.cur <= g.target;
+                return (
+                  <button
+                    key={p.id}
+                    onClick={() => setLocation(`/ledger/${ledgerId}/diet-plan/${p.id}`)}
+                    className="w-full px-4 py-3 flex items-center gap-3 text-left active:bg-gray-50"
+                  >
+                    <span className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 ${done ? "bg-gray-100" : "bg-[#F1F8E8]"}`}>
+                      {done ? (
+                        <CheckCircle2 className={`w-4 h-4 ${achieved ? "text-[#5E9E25]" : "text-gray-400"}`} />
+                      ) : (
+                        <Target className="w-4 h-4 text-[#5E9E25]" />
+                      )}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium text-gray-800 truncate">
+                          {p.title || `第 ${p.planNo} 期减重计划`}
+                        </span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0 ${
+                          done ? (achieved ? "bg-[#F1F8E8] text-[#5E9E25]" : "bg-gray-100 text-gray-500") : "bg-[#5E9E25] text-white"
+                        }`}>
+                          {done ? (achieved ? "已达成" : "已结期") : "进行中"}
+                        </span>
+                      </div>
+                      <div className="text-xs text-gray-400 mt-0.5">
+                        {g.start} → {g.target} 斤 · 已减 {g.lost.toFixed(1)} 斤 · 打卡 {p.checkInDays || 0} 天
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -127,10 +127,10 @@ export default function DietMembers() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF3ED]">
+    <div className="min-h-screen bg-[#F7FBF2]">
       {/* 顶部导航 */}
       <div className="text-white px-3 py-2.5 flex items-center sticky top-0 z-10"
-        style={{ backgroundColor: 'var(--brand-red, #D32F2F)' }}>
+        style={{ backgroundColor: 'var(--brand-red, #5E9E25)' }}>
         <button onClick={() => setLocation(`/ledger/${ledgerId}`)} className="p-1 -ml-1">
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -173,11 +173,11 @@ export default function DietMembers() {
                 <div key={member.id} className="bg-white rounded-xl p-3.5 shadow-sm">
                   <div className="flex items-center gap-3">
                     {/* 头像 */}
-                    <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                    <div className="w-10 h-10 rounded-full bg-[#E6F2D8] flex items-center justify-center flex-shrink-0 overflow-hidden">
                       {member.avatar ? (
                         <img src={member.avatar} alt="" className="w-full h-full object-cover" />
                       ) : (
-                        <User className="w-5 h-5 text-rose-400" />
+                        <User className="w-5 h-5 text-[#7AB843]" />
                       )}
                     </div>
 
@@ -188,7 +188,7 @@ export default function DietMembers() {
                           {config?.nickname || member.nickname || member.username || "未知学员"}
                         </span>
                         {member.role === 'owner' && (
-                          <span className="text-[10px] bg-rose-100 text-rose-500 px-1.5 py-0.5 rounded-full flex-shrink-0">教练</span>
+                          <span className="text-[10px] bg-[#E6F2D8] text-[#5E9E25] px-1.5 py-0.5 rounded-full flex-shrink-0">教练</span>
                         )}
                       </div>
 
@@ -203,11 +203,11 @@ export default function DietMembers() {
                             <div className="flex items-center gap-2">
                               <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
                                 <div
-                                  className="h-full bg-rose-400 rounded-full transition-all"
+                                  className="h-full bg-[#7AB843] rounded-full transition-all"
                                   style={{ width: `${progress.pct}%` }}
                                 />
                               </div>
-                              <span className="text-xs text-rose-500 flex-shrink-0">
+                              <span className="text-xs text-[#5E9E25] flex-shrink-0">
                                 已减 {progress.lost} 斤 ({progress.pct}%)
                               </span>
                             </div>
@@ -224,7 +224,7 @@ export default function DietMembers() {
                     {/* 编辑按钮 */}
                     <button
                       onClick={() => openEdit(member)}
-                      className="flex-shrink-0 w-8 h-8 rounded-full bg-rose-50 flex items-center justify-center text-rose-400 hover:bg-rose-100 transition-colors"
+                      className="flex-shrink-0 w-8 h-8 rounded-full bg-[#F1F8E8] flex items-center justify-center text-[#7AB843] hover:bg-[#E6F2D8] transition-colors"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -271,7 +271,7 @@ export default function DietMembers() {
                     onClick={() => setForm(f => ({ ...f, gender: g }))}
                     className={`flex-1 h-9 rounded-lg text-sm font-medium border transition-colors ${
                       form.gender === g
-                        ? "bg-rose-500 text-white border-rose-500"
+                        ? "bg-[#5E9E25] text-white border-[#5E9E25]"
                         : "bg-gray-50 text-gray-600 border-gray-200"
                     }`}
                   >
@@ -311,7 +311,7 @@ export default function DietMembers() {
               </div>
               {form.initialWeight && form.targetWeight &&
                 parseFloat(form.initialWeight) > 0 && parseFloat(form.targetWeight) > 0 && (
-                  <p className="text-xs text-rose-500">
+                  <p className="text-xs text-[#5E9E25]">
                     计划减重：{(parseFloat(form.initialWeight) - parseFloat(form.targetWeight)).toFixed(1)} 斤
                   </p>
                 )}
@@ -341,7 +341,7 @@ export default function DietMembers() {
               onClick={handleSave}
               disabled={saveMutation.isPending}
               className="flex-1 h-9 text-white"
-              style={{ backgroundColor: 'var(--brand-red, #D32F2F)' }}
+              style={{ backgroundColor: 'var(--brand-red, #5E9E25)' }}
             >
               {saveMutation.isPending ? "保存中..." : "保存档案"}
             </Button>

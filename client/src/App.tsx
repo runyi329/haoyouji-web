@@ -261,6 +261,10 @@ const DietConfig = lazy(() => import("./pages/DietConfig"));
 const DietMeal = lazy(() => import("./pages/DietMeal"));
 const DietMembers = lazy(() => import("./pages/DietMembers"));
 const DietCheckIn = lazy(() => import("./pages/DietCheckIn"));
+const DietPlanNew = lazy(() => import("./pages/DietPlanNew"));
+const DietPlanDetail = lazy(() => import("./pages/DietPlanDetail"));
+const DietPkSettings = lazy(() => import("./pages/DietPkSettings"));
+const DietAchievements = lazy(() => import("./pages/DietAchievements"));
 const MemberInfoSettings = lazy(() => import("./pages/MemberInfoSettings"));
 
 const BannerConfig = lazy(() => import("./pages/admin/BannerConfig"));
@@ -789,6 +793,10 @@ function Router() {
         <Route path="/ledger/:id/diet-meal" component={DietMeal} />
         <Route path="/ledger/:id/diet-members" component={DietMembers} />
         <Route path="/ledger/:id/diet-checkin" component={DietCheckIn} />
+        <Route path="/ledger/:id/diet-plan-new" component={DietPlanNew} />
+        <Route path="/ledger/:id/diet-plan/:planId" component={DietPlanDetail} />
+        <Route path="/ledger/:id/diet-pk-settings" component={DietPkSettings} />
+        <Route path="/ledger/:id/diet-achievements" component={DietAchievements} />
         <Route path="/ledger/:id/ppt-guide" component={PptGuide} />
         <Route path="/ledger/:id/ppt-prompt-library" component={PptPromptLibrary} />
         <Route path="/ledger/:id" component={LedgerDetail} />

@@ -74,9 +74,9 @@ export default function DietAdd() {
 
   if (done) {
     return (
-      <div className="min-h-screen bg-[#FFF5F5] flex flex-col items-center justify-center gap-4">
-        <div className="w-16 h-16 bg-rose-100 rounded-full flex items-center justify-center">
-          <CheckCircle className="w-9 h-9 text-rose-500" />
+      <div className="min-h-screen bg-[#F7FBF2] flex flex-col items-center justify-center gap-4">
+        <div className="w-16 h-16 bg-[#E6F2D8] rounded-full flex items-center justify-center">
+          <CheckCircle className="w-9 h-9 text-[#5E9E25]" />
         </div>
         <p className="text-lg font-semibold text-gray-800">打卡成功！</p>
         <p className="text-sm text-gray-500">继续加油，你最棒！</p>
@@ -85,9 +85,9 @@ export default function DietAdd() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FFF5F5]">
+    <div className="min-h-screen bg-[#F7FBF2]">
       {/* 顶部导航 */}
-      <div className="bg-gradient-to-r from-rose-500 to-pink-400 text-white px-3 py-3 flex items-center">
+      <div className="bg-gradient-to-r from-[#6BAE2E] to-[#8CC63F] text-white px-3 py-3 flex items-center">
         <button onClick={() => setLocation(`/ledger/${ledgerId}`)} className="p-1 -ml-1">
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -101,7 +101,7 @@ export default function DietAdd() {
             onClick={() => setRecordType("weight")}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-all ${
               recordType === "weight"
-                ? "bg-rose-500 text-white shadow-sm"
+                ? "bg-[#5E9E25] text-white shadow-sm"
                 : "text-gray-500"
             }`}
           >
@@ -128,7 +128,7 @@ export default function DietAdd() {
             type="date"
             value={recordDate}
             onChange={(e) => setRecordDate(e.target.value)}
-            className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 focus:outline-none focus:border-rose-400"
+            className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 focus:outline-none focus:border-[#7AB843]"
           />
         </div>
 
@@ -142,7 +142,7 @@ export default function DietAdd() {
                 value={weight}
                 onChange={(e) => setWeight(e.target.value)}
                 placeholder="请输入体重"
-                className="flex-1 border border-gray-200 rounded-xl px-3 py-3 text-2xl font-bold text-rose-500 focus:outline-none focus:border-rose-400 text-center"
+                className="flex-1 border border-gray-200 rounded-xl px-3 py-3 text-2xl font-bold text-[#5E9E25] focus:outline-none focus:border-[#7AB843] text-center"
               />
               <span className="text-base text-gray-500 font-medium">斤</span>
             </div>
@@ -196,7 +196,7 @@ export default function DietAdd() {
             onChange={(e) => setNote(e.target.value)}
             placeholder="今天的感受，或者运动详情..."
             rows={3}
-            className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 focus:outline-none focus:border-rose-400 resize-none"
+            className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 focus:outline-none focus:border-[#7AB843] resize-none"
           />
         </div>
 
@@ -206,7 +206,7 @@ export default function DietAdd() {
           disabled={addWeightMutation.isPending || addCalorieMutation.isPending}
           className={`w-full py-4 rounded-2xl text-white text-base font-semibold shadow-sm transition-all active:scale-95 ${
             recordType === "weight"
-              ? "bg-gradient-to-r from-rose-500 to-pink-400"
+              ? "bg-gradient-to-r from-[#6BAE2E] to-[#8CC63F]"
               : "bg-gradient-to-r from-orange-500 to-amber-400"
           } disabled:opacity-60`}
         >

@@ -1,4 +1,5 @@
 /**
+import { DietEarnFloat, useEarnFloat, type Earned } from "@/components/DietEarnFloat";
  * 减肥打卡 - 统一录入页面
  * 风格与 AddTransaction.tsx 完全一致（红色顶栏 + 白色卡片 + 底部提交）
  * 分类：体重（斤/公斤）| 三围 | BMI指标 | 记录消耗
@@ -15,7 +16,7 @@ import FoodRecognition from "@/components/FoodRecognition";
 type Category = "weight" | "measurement" | "bmi" | "calorie" | "food";
 
 const CATEGORIES: { id: Category; label: string; icon: React.ReactNode; color: string; bg: string }[] = [
-  { id: "weight",      label: "体重",    icon: <Scale className="w-5 h-5" />,    color: "text-rose-500",   bg: "bg-rose-50 border-rose-200" },
+  { id: "weight",      label: "体重",    icon: <Scale className="w-5 h-5" />,    color: "text-[#5E9E25]",   bg: "bg-[#F1F8E8] border-[#CDE6B0]" },
   { id: "measurement", label: "三围",    icon: <Ruler className="w-5 h-5" />,    color: "text-violet-500", bg: "bg-violet-50 border-violet-200" },
   { id: "bmi",         label: "BMI指标", icon: <BarChart2 className="w-5 h-5" />, color: "text-blue-500",   bg: "bg-blue-50 border-blue-200" },
   { id: "calorie",     label: "记录消耗", icon: <Flame className="w-5 h-5" />,   color: "text-orange-500", bg: "bg-orange-50 border-orange-200" },
@@ -25,7 +26,7 @@ const CATEGORIES: { id: Category; label: string; icon: React.ReactNode; color: s
 const ACTIVITY_TYPES = ["跑步", "快走", "游泳", "骑车", "瑜伽", "健身操", "力量训练", "跳绳", "爬山", "其他"];
 
 const ACCENT: Record<Category, string> = {
-  weight:      "#E53935",
+  weight:      "#5E9E25",
   measurement: "#7C3AED",
   bmi:         "#1D4ED8",
   calorie:     "#EA580C",
@@ -80,16 +81,28 @@ export default function DietCheckIn() {
     utils.diet.getCalorieHistory.invalidate({ ledgerId });
     utils.ledger.getTransactions.invalidate();
   };
+  const earn = useEarnFloat();
+  const afterSave = (okMsg: string) => (res: any) => {
+    invalidateDiet();
+    const earned = (res?.earned || []) as Earned[];
+    if (earned.length) {
+      earn.setItems(earned);
+      setTimeout(() => setLocation(`/ledger/${ledgerId}`), 2200);
+    } else {
+      toast.success(okMsg);
+      setTimeout(() => setLocation(`/ledger/${ledgerId}`), 800);
+    }
+  };
   const addWeightMutation = trpc.diet.addWeight.useMutation({
-    onSuccess: () => { invalidateDiet(); toast.success("体重打卡成功！"); setTimeout(() => setLocation(`/ledger/${ledgerId}`), 800); },
+    onSuccess: afterSave("体重打卡成功！"),
     onError: (e) => toast.error("记录失败：" + e.message),
   });
   const addMeasurementMutation = trpc.diet.addMeasurement.useMutation({
-    onSuccess: () => { invalidateDiet(); toast.success("记录成功！"); setTimeout(() => setLocation(`/ledger/${ledgerId}`), 800); },
+    onSuccess: afterSave("记录成功！"),
     onError: (e) => toast.error("记录失败：" + e.message),
   });
   const addCalorieMutation = trpc.diet.addCalorie.useMutation({
-    onSuccess: () => { invalidateDiet(); toast.success("消耗记录成功！"); setTimeout(() => setLocation(`/ledger/${ledgerId}`), 800); },
+    onSuccess: afterSave("消耗记录成功！"),
     onError: (e) => toast.error("记录失败：" + e.message),
   });
   const uploadImageMutation = trpc.ledger.uploadLedgerImage.useMutation();
@@ -143,9 +156,11 @@ export default function DietCheckIn() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-[#FAF3ED]">
+    <>
+    <DietEarnFloat items={earn.items} onClose={earn.close} />
+    <div className="h-screen flex flex-col bg-[#F7FBF2]">
       {/* 顶部红色导航栏 */}
-      <div className="bg-[#D32F2F] text-white px-3 py-3 flex items-center justify-between flex-shrink-0">
+      <div className="bg-[#5E9E25] text-white px-3 py-3 flex items-center justify-between flex-shrink-0">
         <button onClick={() => setLocation(`/ledger/${ledgerId}`)} className="p-1">
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -201,7 +216,7 @@ export default function DietCheckIn() {
                       key={u}
                       onClick={() => setWeightUnit(u)}
                       className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${
-                        weightUnit === u ? "bg-white text-rose-600 shadow-sm" : "text-gray-500"
+                        weightUnit === u ? "bg-white text-[#4C8419] shadow-sm" : "text-gray-500"
                       }`}
                     >
                       {u === "jin" ? "斤" : "公斤"}
@@ -380,7 +395,7 @@ export default function DietCheckIn() {
       </div>
 
       {/* 固定底部提交按钮 */}
-      <div className="fixed bottom-0 left-0 right-0 px-4 pb-6 pt-3 bg-gradient-to-t from-[#FAF3ED] to-transparent">
+      <div className="fixed bottom-0 left-0 right-0 px-4 pb-6 pt-3 bg-gradient-to-t from-[#F7FBF2] to-transparent">
         <button
           onClick={handleSubmit}
           disabled={isPending}
@@ -396,5 +411,6 @@ export default function DietCheckIn() {
         </button>
       </div>
     </div>
+    </>
   );
 }

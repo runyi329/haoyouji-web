@@ -8,8 +8,105 @@ import * as dbDiet from "./db-diet";
 import { invokeLLM } from "./_core/llm";
 import { uploadImageToCOS } from "./cos-upload";
 import * as dbLedger from "./db-ledger";
+import { evaluateDietRewards, getDietDailyState, getDietPointsLog } from "./db-diet-points";
+import { TRPCError } from "@trpc/server";
+
+async function resolvePlanId(ledgerId: number, userId: number, planId?: number | null) {
+  if (planId) return planId;
+  const active = await dbDiet.getActivePlan(ledgerId, userId);
+  return active ? Number(active.id) : null;
+}
 
 export const dietRouter = router({
+
+  // ========== 减重计划 ==========
+
+  listPlans: protectedProcedure
+    .input(z.object({ ledgerId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      return await dbDiet.listDietPlans(input.ledgerId, ctx.user.id);
+    }),
+
+  getPlanDetail: protectedProcedure
+    .input(z.object({ ledgerId: z.number(), planId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      return await dbDiet.getDietPlanDetail(input.ledgerId, input.planId, ctx.user.id);
+    }),
+
+  createPlan: protectedProcedure
+    .input(z.object({
+      ledgerId: z.number(),
+      startWeight: z.number().positive(),   // 斤
+      goalLoss: z.number().positive(),      // 想减几斤
+      height: z.number().min(100).max(250),
+      age: z.number().int().min(5).max(120),
+      startDate: z.string(),
+      title: z.string().max(60).optional(),
+      gender: z.enum(['male', 'female']).optional(),
+      bodyFat: z.number().positive().max(80).optional(),
+      chest: z.number().positive().optional(),
+      waist: z.number().positive().optional(),
+      hip: z.number().positive().optional(),
+      note: z.string().max(255).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const target = Math.max(1, Number((input.startWeight - input.goalLoss).toFixed(1)));
+      if (input.goalLoss >= input.startWeight) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '想减的体重不能大于等于当前体重' });
+      }
+      const created = await dbDiet.createDietPlan(input.ledgerId, ctx.user.id, {
+        startWeight: input.startWeight,
+        targetWeight: target,
+        startDate: input.startDate,
+        title: input.title || null,
+        gender: input.gender ?? null,
+        height: input.height,
+        age: input.age,
+        bodyFat: input.bodyFat ?? null,
+        chest: input.chest ?? null,
+        waist: input.waist ?? null,
+        hip: input.hip ?? null,
+        note: input.note || null,
+      });
+      try { await evaluateDietRewards(input.ledgerId, ctx.user.id, created.id, input.startDate, 'plan'); } catch (e) { console.error('[diet rewards]', e); }
+      return created;
+    }),
+
+  getDailyState: protectedProcedure
+    .input(z.object({ ledgerId: z.number(), planId: z.number().optional() }))
+    .query(async ({ ctx, input }) => getDietDailyState(input.ledgerId, ctx.user.id, input.planId)),
+
+  getPointsLog: protectedProcedure
+    .input(z.object({ ledgerId: z.number() }))
+    .query(async ({ ctx, input }) => getDietPointsLog(input.ledgerId, ctx.user.id)),
+
+  getPkSettings: protectedProcedure
+    .input(z.object({ ledgerId: z.number() }))
+    .query(async ({ ctx, input }) => dbDiet.getPkSettings(input.ledgerId, ctx.user.id)),
+
+  savePkSettings: protectedProcedure
+    .input(z.object({
+      ledgerId: z.number(),
+      enabled: z.boolean(),
+      nameMode: z.enum(['full', 'partial', 'anonymous']),
+      dataMode: z.enum(['percent', 'actual']),
+      avatarVisible: z.boolean(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const { ledgerId, ...rest } = input;
+      return dbDiet.savePkSettings(ledgerId, ctx.user.id, rest);
+    }),
+
+  getLeaderboard: protectedProcedure
+    .input(z.object({ ledgerId: z.number() }))
+    .query(async ({ input }) => dbDiet.getDietLeaderboard(input.ledgerId)),
+
+  endPlan: protectedProcedure
+    .input(z.object({ ledgerId: z.number(), planId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      await dbDiet.endDietPlan(input.ledgerId, input.planId, ctx.user.id);
+      return { success: true };
+    }),
 
   // ========== 学员档案（教练管理） ==========
 
@@ -114,11 +211,14 @@ export const dietRouter = router({
       imageUrl: z.string().optional(),
       note: z.string().optional(),
       recordDate: z.string(),
+      planId: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      const planId = await resolvePlanId(input.ledgerId, ctx.user.id, input.planId);
       const result = await dbDiet.addWeightRecord({
         ledgerId: input.ledgerId,
         userId: ctx.user.id,
+        planId,
         weight: input.weight,
         weightUnit: input.weightUnit,
         imageUrl: input.imageUrl,
@@ -143,7 +243,9 @@ export const dietRouter = router({
       } catch (e) {
         console.error('[diet.addWeight] 同步账目条目失败:', e);
       }
-      return result;
+      let earned: any[] = [];
+      try { earned = await evaluateDietRewards(input.ledgerId, ctx.user.id, planId, input.recordDate, 'weight'); } catch (e) { console.error('[diet rewards]', e); }
+      return { ...result, earned };
     }),
 
   addMeasurement: protectedProcedure
@@ -159,11 +261,14 @@ export const dietRouter = router({
       imageUrl: z.string().optional(),
       note: z.string().optional(),
       recordDate: z.string(),
+      planId: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      const planId = await resolvePlanId(input.ledgerId, ctx.user.id, input.planId);
       const result = await dbDiet.addMeasurementRecord({
         ledgerId: input.ledgerId,
         userId: ctx.user.id,
+        planId,
         measureType: input.measureType,
         chest: input.chest,
         waist: input.waist,
@@ -199,7 +304,9 @@ export const dietRouter = router({
       } catch (e) {
         console.error('[diet.addMeasurement] 同步账目条目失败:', e);
       }
-      return result;
+      let earned: any[] = [];
+      try { earned = await evaluateDietRewards(input.ledgerId, ctx.user.id, planId, input.recordDate, 'measurement'); } catch (e) { console.error('[diet rewards]', e); }
+      return { ...result, earned };
     }),
 
   getMeasurementHistory: protectedProcedure
@@ -229,11 +336,14 @@ export const dietRouter = router({
       activityType: z.string().optional(),
       note: z.string().optional(),
       recordDate: z.string(),
+      planId: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      const planId = await resolvePlanId(input.ledgerId, ctx.user.id, input.planId);
       const result = await dbDiet.addCalorieRecord({
         ledgerId: input.ledgerId,
         userId: ctx.user.id,
+        planId,
         calories: input.calories,
         activityType: input.activityType,
         note: input.note,
@@ -249,7 +359,9 @@ export const dietRouter = router({
       } catch (e) {
         console.error('[diet.addCalorie] 同步账目条目失败:', e);
       }
-      return result;
+      let earned: any[] = [];
+      try { earned = await evaluateDietRewards(input.ledgerId, ctx.user.id, planId, input.recordDate, 'calorie'); } catch (e) { console.error('[diet rewards]', e); }
+      return { ...result, earned };
     }),
 
   getCalorieHistory: protectedProcedure
@@ -270,8 +382,10 @@ export const dietRouter = router({
       imageBase64: z.string(),
       imageFilename: z.string().optional(),
       recordDate: z.string(),
+      planId: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      const planId = await resolvePlanId(input.ledgerId, ctx.user.id, input.planId);
       // 1. 上传图片到COS
       let imageUrl = '';
       try {
@@ -291,6 +405,7 @@ export const dietRouter = router({
         mealType: input.mealType,
         imageUrl,
         recordDate: input.recordDate,
+        planId,
       });
 
       // 3. AI分析
@@ -334,13 +449,17 @@ export const dietRouter = router({
         const jsonMatch = aiText.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
           await dbDiet.updateMealAiAnalysis(record.id, jsonMatch[0]);
-          return { id: record.id, imageUrl, aiAnalysis: JSON.parse(jsonMatch[0]) };
+          let earned: any[] = [];
+          try { earned = await evaluateDietRewards(input.ledgerId, ctx.user.id, planId, input.recordDate, 'meal'); } catch (e) { console.error('[diet rewards]', e); }
+          return { id: record.id, imageUrl, aiAnalysis: JSON.parse(jsonMatch[0]), earned };
         }
       } catch (e) {
         console.error('[diet.analyzeMeal] AI分析失败:', e);
       }
 
-      return { id: record.id, imageUrl, aiAnalysis: null };
+      let earned2: any[] = [];
+      try { earned2 = await evaluateDietRewards(input.ledgerId, ctx.user.id, planId, input.recordDate, 'meal'); } catch (e) { console.error('[diet rewards]', e); }
+      return { id: record.id, imageUrl, aiAnalysis: null, earned: earned2 };
     }),
 
   getMeals: protectedProcedure

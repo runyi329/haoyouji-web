@@ -54,9 +54,9 @@ export default function DietConfig() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFF5F5]">
+    <div className="min-h-screen bg-[#F7FBF2]">
       {/* 顶部导航 */}
-      <div className="bg-gradient-to-r from-rose-500 to-pink-400 text-white px-3 py-3 flex items-center">
+      <div className="bg-gradient-to-r from-[#6BAE2E] to-[#8CC63F] text-white px-3 py-3 flex items-center">
         <button onClick={() => setLocation(`/ledger/${ledgerId}`)} className="p-1 -ml-1">
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -65,9 +65,9 @@ export default function DietConfig() {
 
       <div className="p-4 space-y-4">
         {/* 提示 */}
-        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-3">
-          <Target className="w-5 h-5 text-rose-500 flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-rose-700">设置你的初始体重和目标体重，系统将为你生成专属减肥进度追踪</p>
+        <div className="bg-[#F1F8E8] border border-[#CDE6B0] rounded-2xl p-4 flex items-start gap-3">
+          <Target className="w-5 h-5 text-[#5E9E25] flex-shrink-0 mt-0.5" />
+          <p className="text-sm text-[#3D6B14]">设置你的初始体重和目标体重，系统将为你生成专属减肥进度追踪</p>
         </div>
 
         {/* 性别 */}
@@ -77,7 +77,7 @@ export default function DietConfig() {
             <button
               onClick={() => setGender("female")}
               className={`flex-1 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                gender === "female" ? "bg-rose-500 text-white" : "bg-gray-100 text-gray-600"
+                gender === "female" ? "bg-[#5E9E25] text-white" : "bg-gray-100 text-gray-600"
               }`}
             >
               女
@@ -85,7 +85,7 @@ export default function DietConfig() {
             <button
               onClick={() => setGender("male")}
               className={`flex-1 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                gender === "male" ? "bg-rose-500 text-white" : "bg-gray-100 text-gray-600"
+                gender === "male" ? "bg-[#5E9E25] text-white" : "bg-gray-100 text-gray-600"
               }`}
             >
               男
@@ -102,7 +102,7 @@ export default function DietConfig() {
               value={height}
               onChange={(e) => setHeight(e.target.value)}
               placeholder="请输入身高"
-              className="flex-1 border border-gray-200 rounded-xl px-3 py-2.5 text-lg font-bold text-gray-800 focus:outline-none focus:border-rose-400 text-center"
+              className="flex-1 border border-gray-200 rounded-xl px-3 py-2.5 text-lg font-bold text-gray-800 focus:outline-none focus:border-[#7AB843] text-center"
             />
             <span className="text-sm text-gray-500">cm</span>
           </div>
@@ -117,7 +117,7 @@ export default function DietConfig() {
               value={initialWeight}
               onChange={(e) => setInitialWeight(e.target.value)}
               placeholder="请输入初始体重"
-              className="flex-1 border border-gray-200 rounded-xl px-3 py-3 text-2xl font-bold text-gray-800 focus:outline-none focus:border-rose-400 text-center"
+              className="flex-1 border border-gray-200 rounded-xl px-3 py-3 text-2xl font-bold text-gray-800 focus:outline-none focus:border-[#7AB843] text-center"
             />
             <span className="text-base text-gray-500">斤</span>
           </div>
@@ -132,12 +132,12 @@ export default function DietConfig() {
               value={targetWeight}
               onChange={(e) => setTargetWeight(e.target.value)}
               placeholder="请输入目标体重"
-              className="flex-1 border border-gray-200 rounded-xl px-3 py-3 text-2xl font-bold text-rose-500 focus:outline-none focus:border-rose-400 text-center"
+              className="flex-1 border border-gray-200 rounded-xl px-3 py-3 text-2xl font-bold text-[#5E9E25] focus:outline-none focus:border-[#7AB843] text-center"
             />
             <span className="text-base text-gray-500">斤</span>
           </div>
           {initialWeight && targetWeight && Number(targetWeight) < Number(initialWeight) && (
-            <p className="text-xs text-rose-500 mt-2 text-center">
+            <p className="text-xs text-[#5E9E25] mt-2 text-center">
               目标减重 {(Number(initialWeight) - Number(targetWeight)).toFixed(1)} 斤，加油！
             </p>
           )}
@@ -147,7 +147,7 @@ export default function DietConfig() {
         <button
           onClick={handleSave}
           disabled={saveMutation.isPending}
-          className="w-full py-4 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-400 text-white text-base font-semibold shadow-sm active:scale-95 transition-all disabled:opacity-60"
+          className="w-full py-4 rounded-2xl bg-gradient-to-r from-[#6BAE2E] to-[#8CC63F] text-white text-base font-semibold shadow-sm active:scale-95 transition-all disabled:opacity-60"
         >
           {saveMutation.isPending ? "保存中..." : "确认设置目标"}
         </button>

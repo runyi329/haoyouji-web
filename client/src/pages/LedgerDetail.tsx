@@ -1,4 +1,5 @@
 import { finitePositive, getUsdtCnyRate, resolveUsdtCnyPaymentRate, formatFxEstimate } from '@shared/usdt-cny-display';
+import DietLedger from "./DietLedger";
 import React, { useState, useEffect, useRef, lazy, Suspense, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 
@@ -3763,6 +3764,11 @@ export default function LedgerDetail() {
     'from-[#4527A0] to-[#1565C0]',
     'from-[#0277BD] to-[#00695C]',
   ];
+
+  // 减肥账本（diet / custom_ac）：使用新版“减重计划”专区
+  if (isDiet && !viewAsUserId) {
+    return <DietLedger />;
+  }
 
   // 资方视角：直接返回独立页面，完全绕过原有复杂容器结构，避免蓝色横线
   if (isCustomAJ && isFunder && !viewAsUserId) {

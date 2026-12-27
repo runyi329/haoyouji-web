@@ -1,4 +1,5 @@
 /**
+import { DietEarnFloat, useEarnFloat, type Earned } from "@/components/DietEarnFloat";
  * 减肥账本 - AI营养师页
  * 用户上传三餐照片，AI分析营养成分并给出建议
  */
@@ -13,7 +14,7 @@ type MealType = "breakfast" | "lunch" | "dinner" | "snack";
 const MEAL_LABELS: Record<MealType, { label: string; color: string }> = {
   breakfast: { label: "早餐", color: "bg-amber-100 text-amber-600 border-amber-200" },
   lunch: { label: "午餐", color: "bg-orange-100 text-orange-600 border-orange-200" },
-  dinner: { label: "晚餐", color: "bg-purple-100 text-purple-600 border-purple-200" },
+  dinner: { label: "晚餐", color: "bg-[#E2F3EC] text-[#24785A] border-[#BFE3D5]" },
   snack: { label: "加餐", color: "bg-green-100 text-green-600 border-green-200" },
 };
 
@@ -85,7 +86,7 @@ function MealCard({ meal, expanded, onToggle }: { meal: MealRecord; expanded: bo
             </>
           ) : (
             <div className="flex items-center gap-2 mt-2">
-              <Loader2 className="w-4 h-4 text-rose-400 animate-spin" />
+              <Loader2 className="w-4 h-4 text-[#7AB843] animate-spin" />
               <span className="text-xs text-gray-400">AI分析中...</span>
             </div>
           )}
@@ -105,7 +106,7 @@ function MealCard({ meal, expanded, onToggle }: { meal: MealRecord; expanded: bo
             <p className="text-xs font-medium text-gray-700 mb-2">营养结构</p>
             <div className="space-y-1.5">
               <NutritionBar label="碳水" value={ai.nutrition.carbs} color="bg-amber-400" />
-              <NutritionBar label="蛋白质" value={ai.nutrition.protein} color="bg-rose-400" />
+              <NutritionBar label="蛋白质" value={ai.nutrition.protein} color="bg-[#7AB843]" />
               <NutritionBar label="脂肪" value={ai.nutrition.fat} color="bg-orange-400" />
             </div>
           </div>
@@ -172,9 +173,11 @@ export default function DietMeal() {
     date: selectedDate,
   });
 
+  const earn = useEarnFloat();
   const analyzeMutation = trpc.diet.analyzeMeal.useMutation({
-    onSuccess: () => {
-      toast.success("AI分析完成！");
+    onSuccess: (res: any) => {
+      const earned = (res?.earned || []) as Earned[];
+      if (earned.length) earn.setItems(earned); else toast.success("AI分析完成！");
       refetch();
       setUploading(false);
     },
@@ -212,9 +215,11 @@ export default function DietMeal() {
     .reduce((sum, m) => sum + (m.aiAnalysis?.totalCalories ?? 0), 0);
 
   return (
-    <div className="min-h-screen bg-[#FFF5F5] pb-8">
+    <>
+    <DietEarnFloat items={earn.items} onClose={earn.close} />
+    <div className="min-h-screen bg-[#F7FBF2] pb-8">
       {/* 顶部导航 */}
-      <div className="bg-gradient-to-r from-purple-500 to-pink-400 text-white px-3 py-3 flex items-center">
+      <div className="bg-gradient-to-r from-[#2F8F6B] to-[#8CC63F] text-white px-3 py-3 flex items-center">
         <button onClick={() => setLocation(`/ledger/${ledgerId}`)} className="p-1 -ml-1">
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -223,7 +228,7 @@ export default function DietMeal() {
 
       {/* 日期选择 */}
       <div className="mx-4 mt-4 bg-white rounded-2xl p-3 shadow-sm flex items-center gap-3">
-        <Brain className="w-5 h-5 text-purple-500 flex-shrink-0" />
+        <Brain className="w-5 h-5 text-[#2F8F6B] flex-shrink-0" />
         <input
           type="date"
           value={selectedDate}
@@ -259,7 +264,7 @@ export default function DietMeal() {
         <button
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
-          className="w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-500 to-pink-400 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-60"
+          className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#2F8F6B] to-[#8CC63F] text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-60"
         >
           {uploading ? (
             <>
@@ -310,5 +315,6 @@ export default function DietMeal() {
         )}
       </div>
     </div>
+    </>
   );
 }

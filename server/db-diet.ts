@@ -14,6 +14,7 @@ async function assertDietTablesReady(db: NonNullable<Awaited<ReturnType<typeof g
     await db.execute(sql`SELECT id, ledgerId, userId, calories, activityType, note, recordDate, createdAt FROM diet_calorie_records LIMIT 0`);
     await db.execute(sql`SELECT id, ledgerId, userId, mealType, imageUrl, aiAnalysis, recordDate, createdAt FROM diet_meal_records LIMIT 0`);
     await db.execute(sql`SELECT id, ledgerId, userId, measureType, chest, waist, hip, height, weight, bmi, imageUrl, note, recordDate, createdAt FROM diet_measurement_records LIMIT 0`);
+    await db.execute(sql`SELECT id, ledgerId, userId, planNo, title, startWeight, targetWeight, startDate, gender, height, age, bodyFat, chest, waist, hip, note, status, endDate, endWeight, createdAt, updatedAt FROM diet_plans LIMIT 0`);
   } catch (cause) {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
@@ -140,13 +141,14 @@ export async function addWeightRecord(data: {
   imageUrl?: string;
   note?: string;
   recordDate: string;
+  planId?: number | null;
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
   await assertDietTablesReady(db);
   const result = await db.execute(sql`
-    INSERT INTO diet_weight_records (ledgerId, userId, weight, weightUnit, imageUrl, note, recordDate)
-    VALUES (${data.ledgerId}, ${data.userId}, ${data.weight}, ${data.weightUnit ?? 'jin'}, ${data.imageUrl ?? null}, ${data.note ?? null}, ${data.recordDate})
+    INSERT INTO diet_weight_records (ledgerId, userId, weight, weightUnit, imageUrl, note, recordDate, planId)
+    VALUES (${data.ledgerId}, ${data.userId}, ${data.weight}, ${data.weightUnit ?? 'jin'}, ${data.imageUrl ?? null}, ${data.note ?? null}, ${data.recordDate}, ${data.planId ?? null})
   `);
   // 同步更新该学员的当前体重
   await db.execute(sql`
@@ -171,17 +173,18 @@ export async function addMeasurementRecord(data: {
   imageUrl?: string;
   note?: string;
   recordDate: string;
+  planId?: number | null;
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
   await assertDietTablesReady(db);
   const result = await db.execute(sql`
-    INSERT INTO diet_measurement_records (ledgerId, userId, measureType, chest, waist, hip, height, weight, bmi, imageUrl, note, recordDate)
+    INSERT INTO diet_measurement_records (ledgerId, userId, measureType, chest, waist, hip, height, weight, bmi, imageUrl, note, recordDate, planId)
     VALUES (
       ${data.ledgerId}, ${data.userId}, ${data.measureType},
       ${data.chest ?? null}, ${data.waist ?? null}, ${data.hip ?? null},
       ${data.height ?? null}, ${data.weight ?? null}, ${data.bmi ?? null},
-      ${data.imageUrl ?? null}, ${data.note ?? null}, ${data.recordDate}
+      ${data.imageUrl ?? null}, ${data.note ?? null}, ${data.recordDate}, ${data.planId ?? null}
     )
   `);
   return { id: Number((result as any)[0]?.insertId || (result as any).insertId) };
@@ -223,13 +226,14 @@ export async function addCalorieRecord(data: {
   activityType?: string;
   note?: string;
   recordDate: string;
+  planId?: number | null;
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
   await assertDietTablesReady(db);
   const result = await db.execute(sql`
-    INSERT INTO diet_calorie_records (ledgerId, userId, calories, activityType, note, recordDate)
-    VALUES (${data.ledgerId}, ${data.userId}, ${data.calories}, ${data.activityType ?? null}, ${data.note ?? null}, ${data.recordDate})
+    INSERT INTO diet_calorie_records (ledgerId, userId, calories, activityType, note, recordDate, planId)
+    VALUES (${data.ledgerId}, ${data.userId}, ${data.calories}, ${data.activityType ?? null}, ${data.note ?? null}, ${data.recordDate}, ${data.planId ?? null})
   `);
   return { id: Number((result as any)[0]?.insertId || (result as any).insertId) };
 }
@@ -258,13 +262,14 @@ export async function addMealRecord(data: {
   imageUrl: string;
   aiAnalysis?: string;
   recordDate: string;
+  planId?: number | null;
 }) {
   const db = await getLedgerDb();
   if (!db) throw new Error("DB connection failed");
   await assertDietTablesReady(db);
   const result = await db.execute(sql`
-    INSERT INTO diet_meal_records (ledgerId, userId, mealType, imageUrl, aiAnalysis, recordDate)
-    VALUES (${data.ledgerId}, ${data.userId}, ${data.mealType}, ${data.imageUrl}, ${data.aiAnalysis ?? null}, ${data.recordDate})
+    INSERT INTO diet_meal_records (ledgerId, userId, mealType, imageUrl, aiAnalysis, recordDate, planId)
+    VALUES (${data.ledgerId}, ${data.userId}, ${data.mealType}, ${data.imageUrl}, ${data.aiAnalysis ?? null}, ${data.recordDate}, ${data.planId ?? null})
   `);
   return { id: Number((result as any)[0]?.insertId || (result as any).insertId) };
 }
@@ -397,4 +402,211 @@ export async function ensureDietCategory(
   const newId = Number((result as any)[0]?.insertId || 0);
   if (newId > 0) _dietCategoryCache[cacheKey] = newId;
   return newId;
+}
+
+// ========== 减重计划（每一期一份） ==========
+
+export type DietPlanInput = {
+  startWeight: number;     // 斤
+  targetWeight: number;    // 斤
+  startDate: string;       // YYYY-MM-DD
+  title?: string | null;
+  gender?: 'male' | 'female' | null;
+  height?: number | null;  // cm
+  age?: number | null;
+  bodyFat?: number | null; // %
+  chest?: number | null;
+  waist?: number | null;
+  hip?: number | null;
+  note?: string | null;
+};
+
+async function getDietDb() {
+  const db = await getLedgerDb();
+  if (!db) throw new Error("DB connection failed");
+  await assertDietTablesReady(db);
+  return db;
+}
+
+export async function getActivePlan(ledgerId: number, userId: number) {
+  const db = await getDietDb();
+  const rows = await db.execute(sql`
+    SELECT * FROM diet_plans WHERE ledgerId = ${ledgerId} AND userId = ${userId} AND status = 'active'
+    ORDER BY planNo DESC LIMIT 1
+  `);
+  return ((rows as any)[0] as any[])?.[0] || null;
+}
+
+export async function listDietPlans(ledgerId: number, userId: number) {
+  const db = await getDietDb();
+  const rows = await db.execute(sql`
+    SELECT p.*,
+      (SELECT w.weight FROM diet_weight_records w WHERE w.planId = p.id ORDER BY w.recordDate DESC, w.id DESC LIMIT 1) AS latestWeight,
+      (SELECT w.recordDate FROM diet_weight_records w WHERE w.planId = p.id ORDER BY w.recordDate DESC, w.id DESC LIMIT 1) AS lastCheckIn,
+      (SELECT COUNT(DISTINCT w.recordDate) FROM diet_weight_records w WHERE w.planId = p.id) AS checkInDays,
+      (SELECT COUNT(*) FROM diet_meal_records m WHERE m.planId = p.id) AS mealCount
+    FROM diet_plans p
+    WHERE p.ledgerId = ${ledgerId} AND p.userId = ${userId}
+    ORDER BY p.planNo DESC
+  `);
+  return ((rows as any)[0] as any[]) || [];
+}
+
+export async function getDietPlan(ledgerId: number, planId: number, userId: number) {
+  const db = await getDietDb();
+  const rows = await db.execute(sql`
+    SELECT * FROM diet_plans WHERE id = ${planId} AND ledgerId = ${ledgerId} AND userId = ${userId} LIMIT 1
+  `);
+  return ((rows as any)[0] as any[])?.[0] || null;
+}
+
+/** 新建一期计划；若已有进行中的计划，自动将其结期 */
+export async function createDietPlan(ledgerId: number, userId: number, data: DietPlanInput) {
+  const db = await getDietDb();
+  const active = await getActivePlan(ledgerId, userId);
+  if (active) await endDietPlan(ledgerId, active.id, userId);
+  const rows = await db.execute(sql`
+    SELECT COALESCE(MAX(planNo), 0) AS maxNo FROM diet_plans WHERE ledgerId = ${ledgerId} AND userId = ${userId}
+  `);
+  const planNo = Number(((rows as any)[0] as any[])?.[0]?.maxNo || 0) + 1;
+  const result = await db.execute(sql`
+    INSERT INTO diet_plans (ledgerId, userId, planNo, title, startWeight, targetWeight, startDate, gender, height, age, bodyFat, chest, waist, hip, note, status)
+    VALUES (${ledgerId}, ${userId}, ${planNo}, ${data.title ?? null}, ${data.startWeight}, ${data.targetWeight}, ${data.startDate},
+      ${data.gender ?? null}, ${data.height ?? null}, ${data.age ?? null}, ${data.bodyFat ?? null},
+      ${data.chest ?? null}, ${data.waist ?? null}, ${data.hip ?? null}, ${data.note ?? null}, 'active')
+  `);
+  const planId = Number((result as any)[0]?.insertId || (result as any).insertId);
+  // 建档时把起称体重记入当天
+  await db.execute(sql`
+    INSERT INTO diet_weight_records (ledgerId, userId, weight, weightUnit, note, recordDate, planId)
+    VALUES (${ledgerId}, ${userId}, ${data.startWeight}, 'jin', '本期起始体重', ${data.startDate}, ${planId})
+  `);
+  return { id: planId, planNo };
+}
+
+export async function endDietPlan(ledgerId: number, planId: number, userId: number) {
+  const db = await getDietDb();
+  const rows = await db.execute(sql`
+    SELECT weight FROM diet_weight_records WHERE planId = ${planId} AND ledgerId = ${ledgerId} AND userId = ${userId}
+    ORDER BY recordDate DESC, id DESC LIMIT 1
+  `);
+  const latest = ((rows as any)[0] as any[])?.[0]?.weight ?? null;
+  const p = await getDietPlan(ledgerId, planId, userId);
+  await db.execute(sql`
+    UPDATE diet_plans SET status = 'completed', endDate = CURDATE(), endWeight = ${latest ?? p?.startWeight ?? null}
+    WHERE id = ${planId} AND ledgerId = ${ledgerId} AND userId = ${userId} AND status = 'active'
+  `);
+  return { success: true };
+}
+
+/** 计划详情：体重、三餐、消耗、三围全部按本期筛选 */
+export async function getDietPlanDetail(ledgerId: number, planId: number, userId: number) {
+  const plan = await getDietPlan(ledgerId, planId, userId);
+  if (!plan) return null;
+  const db = await getDietDb();
+  const weights = ((await db.execute(sql`
+    SELECT id, weight, weightUnit, imageUrl, note, recordDate, createdAt FROM diet_weight_records
+    WHERE planId = ${planId} AND ledgerId = ${ledgerId} AND userId = ${userId} ORDER BY recordDate ASC, id ASC
+  `)) as any)[0] as any[];
+  const meals = ((await db.execute(sql`
+    SELECT id, mealType, imageUrl, aiAnalysis, recordDate, createdAt FROM diet_meal_records
+    WHERE planId = ${planId} AND ledgerId = ${ledgerId} AND userId = ${userId} ORDER BY recordDate ASC, createdAt ASC
+  `)) as any)[0] as any[];
+  const calories = ((await db.execute(sql`
+    SELECT recordDate, SUM(calories) AS totalCalories FROM diet_calorie_records
+    WHERE planId = ${planId} AND ledgerId = ${ledgerId} AND userId = ${userId} GROUP BY recordDate
+  `)) as any)[0] as any[];
+  const measurements = ((await db.execute(sql`
+    SELECT * FROM diet_measurement_records WHERE planId = ${planId} AND ledgerId = ${ledgerId} AND userId = ${userId}
+    ORDER BY recordDate ASC
+  `)) as any)[0] as any[];
+  return {
+    plan,
+    weights: weights.map((w: any) => ({ ...w, weight: Number(w.weight) })),
+    meals: meals.map((m: any) => ({ ...m, aiAnalysis: m.aiAnalysis ? (() => { try { return JSON.parse(m.aiAnalysis); } catch { return null; } })() : null })),
+    calories: calories.map((c: any) => ({ ...c, totalCalories: Number(c.totalCalories) })),
+    measurements,
+  };
+}
+
+// ========== PK 隐私设置 & 排行榜 ==========
+
+export type PkSettings = {
+  enabled: boolean;
+  nameMode: 'full' | 'partial' | 'anonymous';
+  dataMode: 'percent' | 'actual';
+  avatarVisible: boolean;
+};
+
+const PK_DEFAULT: PkSettings = { enabled: true, nameMode: 'partial', dataMode: 'percent', avatarVisible: true };
+
+export async function getPkSettings(ledgerId: number, userId: number): Promise<PkSettings> {
+  const db = await getDietDb();
+  const rows = await db.execute(sql`SELECT enabled, nameMode, dataMode, avatarVisible FROM diet_pk_settings WHERE ledgerId = ${ledgerId} AND userId = ${userId} LIMIT 1`);
+  const r = ((rows as any)[0] as any[])?.[0];
+  if (!r) return { ...PK_DEFAULT };
+  return { enabled: !!r.enabled, nameMode: r.nameMode, dataMode: r.dataMode, avatarVisible: !!r.avatarVisible };
+}
+
+export async function savePkSettings(ledgerId: number, userId: number, s: PkSettings) {
+  const db = await getDietDb();
+  await db.execute(sql`
+    INSERT INTO diet_pk_settings (ledgerId, userId, enabled, nameMode, dataMode, avatarVisible)
+    VALUES (${ledgerId}, ${userId}, ${s.enabled ? 1 : 0}, ${s.nameMode}, ${s.dataMode}, ${s.avatarVisible ? 1 : 0})
+    ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), nameMode = VALUES(nameMode), dataMode = VALUES(dataMode), avatarVisible = VALUES(avatarVisible)
+  `);
+  return { success: true };
+}
+
+/** 按用户设置处理昵称：全名 / 隐去一部分 / 匿名 */
+export function maskName(name: string, mode: PkSettings['nameMode']) {
+  const n = (name || "").trim();
+  if (mode === 'full') return n;
+  if (mode === 'anonymous') return "匿名选手";
+  if (!n) return "匿名选手";
+  if (/^[\u4e00-\u9fa5]+$/.test(n)) {
+    if (n.length === 1) return n;
+    if (n.length === 2) return n[0] + "*";
+    return n[0] + "*".repeat(n.length - 2) + n[n.length - 1];
+  }
+  if (n.length <= 2) return n[0] + "*";
+  return n.slice(0, 2) + "***";
+}
+
+/** 账本排行榜：只收录公开参与且本期有计划的成员，字段按各自设置输出 */
+export async function getDietLeaderboard(ledgerId: number) {
+  const db = await getDietDb();
+  const rows = await db.execute(sql`
+    SELECT p.userId, p.planNo, p.startWeight, p.targetWeight, p.status,
+      (SELECT w.weight FROM diet_weight_records w WHERE w.planId = p.id ORDER BY w.recordDate DESC, w.id DESC LIMIT 1) AS latestWeight,
+      (SELECT COUNT(DISTINCT w.recordDate) FROM diet_weight_records w WHERE w.planId = p.id) AS checkInDays,
+      s.enabled AS pkEnabled, s.nameMode, s.dataMode, s.avatarVisible,
+      u.name AS userNickname, u.username AS username, u.avatar AS avatar
+    FROM diet_plans p
+    JOIN users u ON u.id = p.userId
+    LEFT JOIN diet_pk_settings s ON s.ledgerId = p.ledgerId AND s.userId = p.userId
+    WHERE p.ledgerId = ${ledgerId} AND p.status = 'active'
+      AND (s.enabled IS NULL OR s.enabled = 1)
+  `);
+  const list = (((rows as any)[0] as any[]) || []).map((r: any) => {
+    const start = Number(r.startWeight), target = Number(r.targetWeight);
+    const cur = r.latestWeight != null ? Number(r.latestWeight) : start;
+    const need = Math.max(0, start - target);
+    const lost = Math.max(0, start - cur);
+    const pct = need > 0 ? Math.min(100, Math.round((lost / need) * 100)) : 0;
+    const nameMode: PkSettings['nameMode'] = r.nameMode || PK_DEFAULT.nameMode;
+    const dataMode: PkSettings['dataMode'] = r.dataMode || PK_DEFAULT.dataMode;
+    const showAvatar = r.avatarVisible == null ? true : !!r.avatarVisible;
+    return {
+      userId: Number(r.userId),
+      name: maskName(r.userNickname || r.username || `用户${r.userId}`, nameMode),
+      avatar: showAvatar ? (r.avatar || null) : null,
+      avatarHidden: !showAvatar,
+      pct,
+      lost: dataMode === 'actual' ? Number(lost.toFixed(1)) : null,
+      checkInDays: Number(r.checkInDays || 0),
+    };
+  });
+  list.sort((a: any, b: any) => b.pct - a.pct || b.checkInDays - a.checkInDays);
+  return list.map((r: any, i: number) => ({ ...r, rank: i + 1 }));
 }
