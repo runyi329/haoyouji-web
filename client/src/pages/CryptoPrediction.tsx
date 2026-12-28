@@ -3766,13 +3766,13 @@ export default function CryptoPrediction() {
                   const amt = parseFloat(orderAmount);
                   if (!amt || amt <= 0) { toast.error("请输入金额"); return; }
                   if (amt > availableUsdt) { toast.error("金额超过可用余额"); return; }
-                  if (isCustomAF && priceMode === 'market') { toast.error('谷底增筹仅支持限价委托'); return; }
+                  const is5XBuy = fiveXMode && ledgerId === 52;
+                  if (isCustomAF && priceMode === 'market' && !is5XBuy) { toast.error('谷底增筹仅支持限价委托'); return; }
                   // 市价单限额校验：仅允许 3000 USDT 以内的市价单
                   if (priceMode === 'market' && amt > 3000) {
                     toast.error('市价单最高 3,000 USDT，请改用限价委托');
                     return;
                   }
-                  const is5XBuy = fiveXMode && ledgerId === 52;
                   if (is5XBuy && priceMode === 'market' && !fiveXCanBuy) { toast.error(`当前ETH价格超过${AF_5X_MARKET_PRICE_LIMIT}，无法进行购买`); return; }
                   const qty = ((amt / price) * (is5XBuy ? AF_5X_MULTIPLIER : orderMultiplier)).toFixed(8);
                   submitOrderMutation.mutate({
