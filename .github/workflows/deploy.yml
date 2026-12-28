@@ -91,12 +91,16 @@ jobs:
           cat "$WORK/public-deleted.txt" | ${SSH_CMD} "${REMOTE}" "cat > /tmp/haoyouji-public-deleted.txt"
           cat "$WORK/public-manifest.txt" 2>/dev/null | ${SSH_CMD} "${REMOTE}" "cat > /tmp/haoyouji-public-manifest.txt"
           # Secret只经标准输入写入服务器临时文件（umask 077），由构建脚本喂给配置器后删除。
-          test -n "${TUSHARE_TOKEN}"
-          printf '%s' "${TUSHARE_TOKEN}" | ${SSH_CMD} "${REMOTE}" "umask 077; cat > /tmp/.haoyouji-tushare.secret"
-          test -n "${MIBAN_LOGISTICS_CONFIG}"
-          printf '%s' "${MIBAN_LOGISTICS_CONFIG}" | ${SSH_CMD} "${REMOTE}" "umask 077; cat > /tmp/.haoyouji-logistics.secret"
-          test -n "${AMAP_WEB_SERVICE_KEY}"
-          printf '%s' "${AMAP_WEB_SERVICE_KEY}" | ${SSH_CMD} "${REMOTE}" "umask 077; cat > /tmp/.haoyouji-amap.secret"
+          # Secret 为可选：仓库未配置时跳过，服务器 .env 中已有配置保持不变。
+          if [ -n "${TUSHARE_TOKEN}" ]; then
+            printf '%s' "${TUSHARE_TOKEN}" | ${SSH_CMD} "${REMOTE}" "umask 077; cat > /tmp/.haoyouji-tushare.secret"
+          fi
+          if [ -n "${MIBAN_LOGISTICS_CONFIG}" ]; then
+            printf '%s' "${MIBAN_LOGISTICS_CONFIG}" | ${SSH_CMD} "${REMOTE}" "umask 077; cat > /tmp/.haoyouji-logistics.secret"
+          fi
+          if [ -n "${AMAP_WEB_SERVICE_KEY}" ]; then
+            printf '%s' "${AMAP_WEB_SERVICE_KEY}" | ${SSH_CMD} "${REMOTE}" "umask 077; cat > /tmp/.haoyouji-amap.secret"
+          fi
           echo "上传完成，用时 $(( $(date +%s) - UPLOAD_START )) 秒。"
           LOCAL_LOCK_HASH=$(md5sum pnpm-lock.yaml | cut -d' ' -f1)
           REMOTE_LOCK_HASH=$(${SSH_CMD} "${REMOTE}" "md5sum ${APP_DIR}/pnpm-lock.yaml 2>/dev/null | cut -d' ' -f1 || true")
