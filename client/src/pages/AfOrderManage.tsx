@@ -1717,8 +1717,10 @@ return (
               holdingOrders.forEach((o: any) => {
                 if (!o.coin) return;
                 const qty = parseFloat(o.quantity) || 0;
+                const is5Xo = isFiveXOrderType(o.orderType);
                 rawQty[o.coin] = (rawQty[o.coin] || 0) + qty;
-                const rate = getOrderEquityDiscountRate(o);
+                // 5X 不降档：收益权恒为 100%。
+                const rate = is5Xo ? 1 : getOrderEquityDiscountRate(o);
                 effQty[o.coin] = (effQty[o.coin] || 0) + qty * rate;
                 // 加权均价：使用 limitPrice（买入挂单价）
                 const price = parseFloat(o.limitPrice) || 0;
@@ -1729,11 +1731,13 @@ return (
                 const amount = parseFloat(o.amount) || 0;
                 const feeStartAt = getAfManagementFeeStartAt(o);
                 if (amount > 0 && feeStartAt) {
-                  const tradeValue = o.isGift ? amount : amount * orderMultiplier;
-                  const dailyFee = tradeValue / 0.75 * 0.12 / 365;
+                  // 5X 按成交价值（投入×5）年化 12% 计管理费，并计入买卖双边千分之一手续费（结算时从利润扣除）。
+                  const tradeValue = o.isGift ? amount : is5Xo ? amount * AF_5X_MULTIPLIER : amount * orderMultiplier;
+                  const dailyFee = is5Xo ? tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue / 0.75 * 0.12 / 365;
                   const createdDay = getBJDateOnly(feeStartAt);
                   const holdDays = Math.max(1, Math.floor((todayStart.getTime() - createdDay.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-                  totalFeeUsdt[o.coin] = (totalFeeUsdt[o.coin] || 0) + dailyFee * holdDays;
+                  const handling = is5Xo && !o.isGift ? tradeValue * AF_5X_HANDLING_RATE * 2 : 0;
+                  totalFeeUsdt[o.coin] = (totalFeeUsdt[o.coin] || 0) + dailyFee * holdDays + handling;
                 }
                 // 统计正单/赠单笔数
                 if (o.isGift === true || o.isGift === 1) {
