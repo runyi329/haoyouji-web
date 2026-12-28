@@ -3492,19 +3492,6 @@ export default function CryptoPrediction() {
                     </>
                   );
                 })()}
-                {/* 可用余额：紧跟投资额，突出显示 */}
-                <div className="flex items-center justify-between px-4 py-2.5 rounded-xl" style={{ backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                  <span className="text-xs font-medium" style={{ color: '#1A56DB' }}>可用余额</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-base font-bold tabular-nums" style={{ color: '#1A56DB' }}>
-                      {availableUsdt > 0 ? availableUsdt.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "--"} <span className="text-xs font-normal">USDT</span>
-                    </span>
-                    <button onClick={() => setLocation(`/recharge?from=ledger&ledgerId=${ledgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ''}`)}
-                      className="w-5 h-5 rounded-full flex items-center justify-center transition-colors" style={{ backgroundColor: '#1A56DB', color: '#FFFFFF' }} title="充值">
-                      <span className="text-xs leading-none">+</span>
-                    </button>
-                  </div>
-                </div>
                 {/* 可买数量 - 实时计算公式展示 */}
                 <div className="rounded-xl px-4 py-3" style={{ backgroundColor: '#EEF2FF', border: '1px solid #D0DBFF' }}>
                   {(() => {
