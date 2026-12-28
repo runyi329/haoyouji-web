@@ -112,7 +112,28 @@ else
 fi
 
 step "4. 构建"
-(cd "$BUILD_DIR" && export NODE_OPTIONS="--max-old-space-size=4096" && pnpm run build)
+if [ "$(free -m | awk 'NR==3{print $2+0}')" = "0" ]; then
+  echo "服务器无 swap，创建 4G swapfile 防止构建内存峰值卡死…"
+  sudo fallocate -l 4G /swapfile-haoyouji 2>/dev/null || sudo dd if=/dev/zero of=/swapfile-haoyouji bs=1M count=4096 status=none
+  sudo chmod 600 /swapfile-haoyouji
+  sudo mkswap /swapfile-haoyouji >/dev/null
+  sudo swapon /swapfile-haoyouji
+fi
+free -m | head -3
+set +e
+(cd "$BUILD_DIR" && export NODE_OPTIONS="--max-old-space-size=4096" && pnpm run build) > "$BUILD_DIR/build.log" 2>&1 &
+BUILD_PID=$!
+( while kill -0 "$BUILD_PID" 2>/dev/null; do
+    sleep 30
+    kill -0 "$BUILD_PID" 2>/dev/null && echo "[$(date +%H:%M:%S)] 构建运行中：可用内存 $(free -m | awk 'NR==2{print $7}')MB，日志最后一行：$(tail -n 1 "$BUILD_DIR/build.log" | cut -c1-120)"
+  done ) &
+WATCH_PID=$!
+wait "$BUILD_PID"; BUILD_RC=$?
+kill "$WATCH_PID" 2>/dev/null || true
+wait "$WATCH_PID" 2>/dev/null || true
+set -e
+tail -n 30 "$BUILD_DIR/build.log"
+if [ "$BUILD_RC" != "0" ]; then echo "构建失败（退出码 $BUILD_RC）"; exit "$BUILD_RC"; fi
 test -f "$BUILD_DIR/dist/index.js"
 test -f "$BUILD_DIR/dist/public/index.html"
 (cd "$BUILD_DIR" && pnpm exec esbuild scripts/miban-runtime-preflight-entry.ts --platform=node --packages=external --bundle --format=cjs --outfile=dist/miban-runtime-preflight.cjs)
