@@ -25158,9 +25158,45 @@ ${klinesSummary}
           const adminUserIds = new Set(((adminMemberRows[0] || adminMemberRows) as any[]).map((r: any) => Number(r.userId)));
           filteredOrders = rawOrders.filter((o: any) => adminUserIds.has(Number(o.user_id)));
         }
+        // 管理员总览（未代入具体用户）没有个人快照上下文；但首位拥有者的个人视图可能已单独结清，
+        // 此时主订单行仍为 active。这里补读首位拥有者快照，让卡片按“已结清”展示，避免点了结清仍在持有中。
+        const primaryOwnerSettlementMap: Record<number, { status: string; settled_at: any; interest_end_date: any }> = {};
+        if (isManager && !targetUserId && filteredOrders.length > 0) {
+          try {
+            const ownerOrderIds = Array.from(new Set(filteredOrders.map((o: any) => Number(o.id)).filter(Boolean)));
+            const ownerIdList = ownerOrderIds.filter(id => Number.isInteger(id) && id > 0).join(',');
+            const ownerRows = ownerIdList ? await db.execute(
+              sql`SELECT order_id, user_id, order_snapshot FROM ledger_order_participants
+                  WHERE ledger_id = ${input.ledgerId} AND role = 'owner' AND order_id IN (${sql.raw(ownerIdList)})`,
+            ) as any : null;
+            const ownerArr = Array.isArray(ownerRows?.[0]) ? ownerRows[0] : (Array.isArray(ownerRows) ? ownerRows : []);
+            const orderById = new Map(filteredOrders.map((o: any) => [Number(o.id), o]));
+            for (const row of ownerArr) {
+              const parent: any = orderById.get(Number(row.order_id));
+              if (!parent || Number(row.user_id) !== Number(parent.user_id)) continue;
+              const snapshot = parseFunderParticipantSnapshot(row.order_snapshot);
+              const st = String(snapshot?.status || '').toLowerCase();
+              if (st === 'settled' || st === 'completed') {
+                primaryOwnerSettlementMap[Number(row.order_id)] = {
+                  status: st,
+                  settled_at: snapshot?.settled_at || null,
+                  interest_end_date: snapshot?.interest_end_date || null,
+                };
+              }
+            }
+          } catch (e: any) {
+            console.error('[funderGetAssetOrders] primary owner settlement error:', e?.message || e);
+          }
+        }
         // 日期字段保持兼容的 yyyy-MM-dd 格式；结清时间则保留时分秒，供列表按实际结清先后排序。
         const orders = filteredOrders.map((o: any) => {
           const result = { ...o };
+          const primaryOwnerSettlement = primaryOwnerSettlementMap[Number(o.id)];
+          if (primaryOwnerSettlement && !['settled', 'completed', 'cancelled'].includes(String(o.status || '').toLowerCase())) {
+            result.status = primaryOwnerSettlement.status;
+            result.settled_at = primaryOwnerSettlement.settled_at;
+            result.interest_end_date = primaryOwnerSettlement.interest_end_date;
+          }
           const dateFields = ['interest_start_date', 'contract_interest_end_date', 'buy_date', 'settled_at', 'created_at', 'updated_at', 'end_date', 'start_date'];
           for (const field of dateFields) {
             if (result[field] instanceof Date) {
