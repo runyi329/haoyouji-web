@@ -64,6 +64,8 @@ export interface SolPriceInfo {
 
 export interface OverviewData {
   isAdmin: boolean;
+  /** 管理员为该用户单独设置的最低首付（bps），null 表示按系统档位。 */
+  minEntryBpsOverride?: number | null;
   ledgerRole: string | null;
   realNameVerified: boolean;
   price: PriceInfo;

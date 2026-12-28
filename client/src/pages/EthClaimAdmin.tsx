@@ -295,7 +295,7 @@ export default function EthClaimAdmin({ ledgerId: _ledgerId, onBack: _onBack }: 
         </button>
       </Section>
 
-      <Section title="安全线" hint="对拼期内结算价跌到安全线 S = P0 − M ÷ q 及以下时，自动按结算价卖出并终止认领。单向期与卖出后不再触发。">
+      <Section title="安全线" hint="持仓中结算价跌到安全线 S = P0 − M ÷ q 及以下时，自动按结算价卖出并终止认领。单向期与卖出后不再触发。">
         <div className="flex items-center justify-between">
           <span className="text-[13px]">启用安全线自动终止</span>
           <Toggle checked={form.safetyEnabled} onChange={(v) => update("safetyEnabled", v)} label="启用安全线" />

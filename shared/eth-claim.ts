@@ -25,7 +25,7 @@ export const ETH_CLAIM_PRICE_SOURCE_LABEL: Record<EthClaimPriceSourceId, string>
 };
 
 export const ETH_CLAIM_STATUS_LABEL: Record<EthClaimStatus, string> = {
-  active: '对拼期',
+  active: '持仓中',
   full_paid: '单向期',
   sold: '已卖出',
   settled: '时间还清',

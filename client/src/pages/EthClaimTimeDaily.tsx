@@ -74,6 +74,8 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
   // 点还款日绿色数字，显示当天还款了多少。
   const [tipDate, setTipDate] = useState<string | null>(null);
   const [mraDate, setMraDate] = useState<string | null>(null);
+  // 点“手工”标签：显示当天手工加时元的原因。
+  const [manualDate, setManualDate] = useState<string | null>(null);
   const q = trpc.ethClaim.timeDaily.useQuery(
     { claimId: claimId ?? 1 },
     { enabled: claimId != null, refetchOnWindowFocus: false },
@@ -235,6 +237,39 @@ export function TimeDailySheet({ claimId, onClose }: { claimId: number | null; o
               <div>
                 {data.days.map((d) => {
                   const paidToday = d.payAdd > 0;
+                  if ((d as any).isManual) {
+                    const noteOpen = manualDate === `${d.date}#${d.manualAdd}`;
+                    return (
+                      <div key={`${d.date}-manual`}>
+                        <div
+                          className="ec-num grid grid-cols-[1fr_1.2fr_1.2fr_1.3fr] items-stretch px-3 py-1.5 text-[13px]"
+                          style={{ borderTop: "1px dashed var(--ec-gold)", backgroundColor: "var(--ec-gold-soft)" }}
+                        >
+                          <div className="flex min-w-0 items-center gap-1 whitespace-nowrap font-semibold">
+                            <span className="shrink-0">{shortDay(d.date)}</span>
+                            <button
+                              type="button"
+                              onClick={() => setManualDate(noteOpen ? null : `${d.date}#${d.manualAdd}`)}
+                              className="shrink-0 rounded px-1 text-[10px] font-bold leading-4"
+                              style={{ color: "var(--ec-gold-strong)", border: "1px solid var(--ec-gold)" }}
+                              aria-label="查看手工时间元原因"
+                            >
+                              手工
+                            </button>
+                          </div>
+                          <div className="flex items-center justify-end border-l pl-2" style={{ borderColor: "var(--ec-line-thin)", color: "var(--ec-gold-strong)" }}>+{fmtAmount(d.companyAdd)}</div>
+                          <div className="flex items-center justify-end border-l pl-2" style={{ borderColor: "var(--ec-line-thin)", color: "var(--ec-muted)" }}>—</div>
+                          <div className="flex items-center justify-end border-l pl-2 font-bold" style={{ borderColor: "var(--ec-line-thin)" }}>{fmtAmount(d.remaining)}</div>
+                        </div>
+                        {noteOpen && (
+                          <div className="ec-num px-3 py-1.5 text-[12px] font-semibold" style={{ backgroundColor: "var(--ec-surface-2)", color: "var(--ec-gold-strong)" }}>
+                            手工加时元 +{fmtAmount(d.manualAdd)}
+                            {(d.manualNotes ?? []).length > 0 ? ` · ${(d.manualNotes ?? []).join("；")}` : ""}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
                   return (
                     <div key={d.date}>
                       <div

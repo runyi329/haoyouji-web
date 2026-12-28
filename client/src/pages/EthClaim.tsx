@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "wouter";
-import { ArrowLeft, AlertTriangle, ArrowRight, CircleCheck, CircleHelp, CircleAlert, Coins, Hourglass, Lock, Minus, Plus, ReceiptText, Unlock, Wallet, X } from "lucide-react";
+import { ArrowLeft, AlertTriangle, ArrowRight, CircleCheck, CircleHelp, CircleAlert, Coins, Hourglass, Lock, Minus, Plus, ReceiptText, Settings2, Unlock, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -39,6 +39,7 @@ import {
   type OverviewData,
 } from "./EthClaimShared";
 import { TimeDailySheet } from "./EthClaimTimeDaily";
+import EthClaimManage from "./EthClaimManage";
 
 const ETH_CLAIM_LEDGER = 52;
 
@@ -86,6 +87,7 @@ export default function EthClaimPage() {
     const seg = window.location.pathname.split("/").filter(Boolean).pop() ?? "";
     return params.get("daily") === "1" && /^\d+$/.test(seg) ? Number(seg) : null;
   });
+  const [adminOpen, setAdminOpen] = useState(false);
   const ledgerId = Number(params.id);
   const base = `/ledger/${ledgerId}/eth-claim`;
   const pathname = location.split("?")[0];
@@ -125,7 +127,10 @@ export default function EthClaimPage() {
           <div className="min-w-0 flex-1 text-center">
             {title && <div className="truncate text-[15px] font-semibold">{title}</div>}
           </div>
-          <EthClaimWalletButton returnPath={pathname} />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <EthClaimAdminButton onOpen={() => setAdminOpen(true)} />
+            <EthClaimWalletButton returnPath={pathname} />
+          </div>
         </div>
       </header>
 
@@ -149,6 +154,7 @@ export default function EthClaimPage() {
         )}
       </main>
       <TimeDailySheet claimId={dailyId} onClose={() => setDailyId(null)} />
+      {adminOpen && <EthClaimManage ledgerId={ledgerId} onBack={() => setAdminOpen(false)} />}
     </div>
   );
 }
@@ -219,6 +225,25 @@ function EthClaimWalletButton({ returnPath }: { returnPath: string }) {
         <span className="ec-num whitespace-nowrap text-[12px] font-bold" style={{ color: "var(--ec-gold-strong)" }}>{amount}</span>
       </div>
     </a>
+  );
+}
+
+/** 管理员入口：仅 isAdmin 显示，放在头像左侧。 */
+function EthClaimAdminButton({ onOpen }: { onOpen: () => void }) {
+  const { user } = useAuth();
+  const overviewQ = trpc.ethClaim.overview.useQuery(undefined, { enabled: Boolean(user), staleTime: 30_000, retry: 1 });
+  if (!user || !(overviewQ.data as OverviewData | undefined)?.isAdmin) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label="时间元管理"
+      className="flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 active:opacity-80"
+      style={{ border: "1px solid var(--ec-gold)", backgroundColor: "var(--ec-gold-soft)", color: "var(--ec-gold-strong)" }}
+    >
+      <Settings2 className="h-4 w-4" />
+      <span className="text-[13px] font-semibold">管理</span>
+    </button>
   );
 }
 
@@ -597,7 +622,7 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
   const perOrderMax = buySymbol === "SOL" ? 1000 : 100;
   const tierMax = perOrderMax;
   const currentQty = Math.max(1, Math.min(qty, Math.max(1, tierMax)));
-  const minEntryBps = data ? entryBpsOf(data.config, tier, currentQty) : 1000;
+  const minEntryBps = data ? (data.minEntryBpsOverride ?? entryBpsOf(data.config, tier, currentQty)) : 1000;
   const entryBpsRaw = entryBpsChoice == null
     ? minEntryBps
     : Math.max(minEntryBps, Math.min(10_000, Math.round(entryBpsChoice / 100) * 100));
@@ -1681,7 +1706,7 @@ function ClaimDetail({ claimId, autoPay, backPath }: { claimId: number; autoPay:
           <RowItem label="客户时间" value={`${fmtAmount(c.clientTime, 0)} 时元`} />
           <RowItem
             label="剩余时间费"
-            value={c.settleDays != null ? `${fmtDays(c.settleDays)} 天` : c.status === "active" && !c.ctFrozen ? "对拼中" : c.gap <= 0 ? "0 天" : "--"}
+            value={c.settleDays != null ? `${fmtDays(c.settleDays)} 天` : c.status === "active" && !c.ctFrozen ? "持仓中" : c.gap <= 0 ? "0 天" : "--"}
             tone="var(--ec-gold)"
           />
         </div>

@@ -126,6 +126,43 @@ const TABLE_DDL = [
     mode VARCHAR(4) NOT NULL,
     PRIMARY KEY (claim_id, date)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // 管理员按用户设置的最低首付比例（bps，100 = 1%）；为空表示沿用档位默认（10%）。
+  `CREATE TABLE IF NOT EXISTS eth_claim_user_settings (
+    user_id INT NOT NULL PRIMARY KEY,
+    min_entry_bps INT NULL,
+    updated_by INT NULL,
+    updated_at_ms BIGINT NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // 卖出记录：保存卖出前订单行快照、卖出时写入的流水起始 ID，用于管理员卖错后撤回。
+  `CREATE TABLE IF NOT EXISTS eth_claim_sales (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    claim_id INT NOT NULL,
+    user_id INT NOT NULL,
+    actor_user_id INT NULL,
+    by_admin TINYINT NOT NULL DEFAULT 0,
+    before_json MEDIUMTEXT NOT NULL,
+    first_entry_id BIGINT NOT NULL,
+    credited_amount DECIMAL(36,18) NOT NULL DEFAULT 0,
+    factor_dates_json TEXT NULL,
+    created_at_ms BIGINT NOT NULL,
+    reverted_at_ms BIGINT NULL,
+    reverted_by INT NULL,
+    KEY idx_claim (claim_id, created_at_ms)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // 管理员手工时间元：挂在某张订单的某一天，当天公司贷出增加，账本显示“手工”标签。
+  `CREATE TABLE IF NOT EXISTS eth_claim_manual_time (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    claim_id INT NOT NULL,
+    user_id INT NOT NULL,
+    date VARCHAR(10) NOT NULL,
+    amount DECIMAL(36,18) NOT NULL,
+    note VARCHAR(500) NULL,
+    created_by INT NULL,
+    created_at_ms BIGINT NOT NULL,
+    reverted_at_ms BIGINT NULL,
+    reverted_by INT NULL,
+    KEY idx_claim (claim_id, date)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 ];
 
 let ensured = false;
@@ -561,7 +598,7 @@ export interface EthClaimView {
 }
 
 const STATUS_LABEL: Record<EthClaimStatus, string> = {
-  active: "对拼期",
+  active: "持仓中",
   full_paid: "单向期",
   sold: "已卖出",
   settled: "时间还清",
@@ -643,9 +680,22 @@ async function loadPriceSnapshot(config: EthClaimConfig, options: { forDisplay?:
 
 // ── 产品概览（认领页） ────────────────────────────────────────────────────
 
+/** 读取用户专属最低首付（bps）；未设置或非法值返回 null（沿用档位默认）。 */
+export async function getEthClaimUserMinEntryBps(userId: number): Promise<number | null> {
+  await ensureEthClaimInfrastructure();
+  const pool = await getDbConnection();
+  if (!pool) return null;
+  const [rows] = await (pool as any).execute("SELECT min_entry_bps FROM eth_claim_user_settings WHERE user_id = ? LIMIT 1", [userId]) as any[];
+  const raw = (rows as any[])[0]?.min_entry_bps;
+  if (raw == null) return null;
+  const bps = Math.round(Number(raw));
+  return Number.isFinite(bps) && bps >= 100 && bps <= 10000 ? bps : null;
+}
+
 export async function getEthClaimOverview(user: { id: number; role?: string } | null | undefined) {
   const access = await requireEthClaimMember(user);
   const config = await getEthClaimConfig();
+  const userMinEntryBps = await getEthClaimUserMinEntryBps(access.userId).catch(() => null);
   const [priceSnapshot, solSnapshot] = await Promise.all([
     loadPriceSnapshot(config, { forDisplay: true }),
     getSolUsdtPriceForDisplay().catch(() => null),
@@ -679,6 +729,8 @@ export async function getEthClaimOverview(user: { id: number; role?: string } | 
   return {
     isAdmin: access.isAdmin,
     ledgerRole: access.ledgerRole,
+    // 管理员为该用户设置的最低首付（bps）；null 表示按档位默认。
+    minEntryBpsOverride: userMinEntryBps,
     realNameVerified: Boolean(access.realName && String(access.realName).trim()),
     price: {
       price: priceSnapshot.price,
@@ -760,7 +812,7 @@ export async function createEthClaim(user: { id: number; role?: string }, input:
   const p0 = toUnits(priceText);
   if (p0 <= 0n) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "行情价格异常" });
   // 首付比例：默认按档位最低比例；客户可在最低比例到 100% 之间按 1% 上调。
-  const minEntryBps = resolveEntryBps(config, tier, qty);
+  const minEntryBps = (await getEthClaimUserMinEntryBps(access.userId).catch(() => null)) ?? resolveEntryBps(config, tier, qty);
   let entryBps = minEntryBps;
   if (input.entryBps != null) {
     const requested = Number(input.entryBps);
@@ -963,17 +1015,37 @@ export async function sellEthClaim(user: { id: number; role?: string }, input: {
   const now = Date.now();
   return await withGlobalWalletTransaction(access.userId, async (tx: any) => {
     const row = await loadClaimForUpdate(tx, Number(input.claimId), access.userId);
+    const priceText = pickSellPriceText(row, solSnap, snapshot);
+    return sellClaimCoreInTx(tx, row, priceText, now, { actorUserId: access.userId, byAdmin: false });
+  });
+}
+
+/** 按订单币种取卖出价：SOL 用 SOL 行情，其余用 ETH 行情；不可用直接报错。 */
+function pickSellPriceText(row: EthClaimRow, solSnap: any, snapshot: EthClaimPriceSnapshot): string {
+  const isSol = row.symbol === "SOL";
+  const priceText = isSol
+    ? (solSnap?.price && Number(solSnap.price) > 0 ? String(solSnap.price) : null)
+    : requirePriceForTrade(snapshot);
+  if (!priceText) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "SOL 行情暂时不可用，稍后再卖出" });
+  return priceText;
+}
+
+/**
+ * 卖出一笔订单（调用方负责行锁）。返回卖出结果，并写入 eth_claim_sales 日志，
+ * 供管理员卖错后撤回。
+ */
+async function sellClaimCoreInTx(tx: any, row: EthClaimRow, priceText: string, now: number, opts: { actorUserId: number | null; byAdmin: boolean }) {
+  {
     if (row.status !== "active" && row.status !== "full_paid") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "当前状态不可卖出" });
     }
-    const isSol = row.symbol === "SOL";
-    const priceText = isSol
-      ? (solSnap?.price && Number(solSnap.price) > 0 ? String(solSnap.price) : null)
-      : requirePriceForTrade(snapshot);
-    if (!priceText) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "SOL 行情暂时不可用，稍后再卖出" });
+    const beforeRow = { ...row };
+    const [maxRows] = await tx.execute("SELECT COALESCE(MAX(id), 0) AS maxId FROM eth_claim_ledger_entries WHERE claim_id = ?", [row.id]) as any[];
+    const firstEntryId = BigInt(String((maxRows as any[])[0]?.maxId ?? 0));
     const price = toUnits(priceText);
     // 扣手续费后未盈利不允许平仓。
     if (closeNotProfitable(price, row.p0, row.qty)) throw new TRPCError({ code: "BAD_REQUEST", message: "扣手续费后未盈利，暂不能平仓" });
+    const isSol = row.symbol === "SOL";
     const qty = BigInt(num(row.qty));
     const proceeds = price * qty;
     const saleFee = 0n; // 双边手续费下单时已扣
@@ -1002,22 +1074,31 @@ export async function sellEthClaim(user: { id: number; role?: string }, input: {
     }
     if (unpaid > 0n) {
       await insertEntryInTx(tx, {
-        claimId: row.id, userId: access.userId, type: "pay", amount: unpaid, price: null,
+        claimId: row.id, userId: Number(row.user_id), type: "pay", amount: unpaid, price: null,
         atMs: now, balanceAfter: balance, walletBalanceAfter: null,
         note: `平仓：卖出款中收回公司垫付尾款 ${fromUnits(unpaid)} U（不参与抵扣时间元）`,
       });
     }
     await insertEntryInTx(tx, {
-      claimId: row.id, userId: access.userId, type: "sale", amount: proceeds, price: priceText,
+      claimId: row.id, userId: Number(row.user_id), type: "sale", amount: proceeds, price: priceText,
       atMs: now, balanceAfter: balance, walletBalanceAfter: null,
       note: `卖出 ${num(row.qty)} 个 ${isSol ? "SOL" : "ETH"}，卖出款留在公司抵扣时间费`,
     });
     // 平仓即还清：本金和盈利当场解锁退回钱包。
+    let credited = 0n;
     if (nextStatus === "settled") {
-      await releaseSaleFundsInTx(tx, { claimId: row.id, userId: access.userId, balance, target, symText: isSol ? "SOL" : "ETH", now });
+      const beforeRelease = balance;
+      const afterRelease = await releaseSaleFundsInTx(tx, { claimId: row.id, userId: Number(row.user_id), balance, target, symText: isSol ? "SOL" : "ETH", now });
+      credited = beforeRelease - afterRelease;
     }
+    await tx.execute(
+      `INSERT INTO eth_claim_sales (claim_id, user_id, actor_user_id, by_admin, before_json, first_entry_id, credited_amount, factor_dates_json, created_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [row.id, Number(row.user_id), opts.actorUserId, opts.byAdmin ? 1 : 0, JSON.stringify(beforeRow), String(firstEntryId),
+        fromUnits(credited), JSON.stringify(closeCalc.factors.map(f => f.date)), now],
+    );
     return { success: true as const, price: priceText, proceeds: unitsNumber(proceeds), status: nextStatus };
-  });
+  }
 }
 
 /** 一键平仓：按市价卖出全部持仓（active / full_paid），不支持部分数量。 */
@@ -1048,53 +1129,13 @@ export async function sellAllEthClaims(user: { id: number; role?: string }, inpu
         ? (solSnap?.price && Number(solSnap.price) > 0 ? String(solSnap.price) : null)
         : ethPriceText;
       if (!priceText) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "SOL 行情暂时不可用，稍后再平仓" });
-      const price = toUnits(priceText);
       // 扣手续费后未盈利不允许平仓：跳过该单，不写任何记录。
-      if (closeNotProfitable(price, row.p0, row.qty)) continue;
-      const qty = BigInt(num(row.qty));
-      const proceeds = price * qty;
-      const saleFee = 0n; // 双边手续费下单时已扣
-      const net = proceeds;
-      const target = toUnits(row.p0) * qty;
-      const paid = toUnits(row.total_paid);
-      const unpaid = positiveBig(target - paid);
-      // 只留客户自有资金（本金 + 毛利润）抵扣时间元，公司垫付尾款当场收回。
-      const balance = positiveBig(paid + net - target);
-      const nextPaid = paid > target ? paid : target;
-      const fullPaidAt = row.full_paid_at_ms ?? now;
-      const closeCalc = await closeDayCompanyTime(row, qty, now);
-    const companyTime = closeCalc.companyTime;
-      const gap = positiveBig(companyTime - toUnits(row.client_time));
-      const nextStatus: EthClaimStatus = gap === 0n ? "settled" : "sold";
-      await tx.execute(
-        `UPDATE eth_claims SET balance = ?, total_paid = ?, full_paid_at_ms = ?, sold_at_ms = ?, sale_proceeds = ?, company_time = ?, ct_frozen = 1, status = ?, updated_at_ms = ? WHERE id = ?`,
-        [fromUnits(balance), fromUnits(nextPaid), fullPaidAt, now, fromUnits(proceeds), fromUnits(companyTime), nextStatus, now, row.id],
-      );
-      for (const f of closeCalc.factors) {
-        await tx.execute(
-          `INSERT INTO eth_claim_day_factors (claim_id, date, low, days, mode) VALUES (?, ?, ?, ?, 'B')
-           ON DUPLICATE KEY UPDATE low = VALUES(low), days = VALUES(days), mode = VALUES(mode)`,
-          [row.id, f.date, f.low.toFixed(8), f.days],
-        );
-      }
-      if (unpaid > 0n) {
-        await insertEntryInTx(tx, {
-          claimId: row.id, userId: access.userId, type: "pay", amount: unpaid, price: null,
-          atMs: now, balanceAfter: balance, walletBalanceAfter: null,
-          note: `平仓：卖出款中收回公司垫付尾款 ${fromUnits(unpaid)} U（不参与抵扣时间元）`,
-        });
-      }
-      await insertEntryInTx(tx, {
-        claimId: row.id, userId: access.userId, type: "sale", amount: proceeds, price: priceText,
-        atMs: now, balanceAfter: balance, walletBalanceAfter: null,
-        note: `平仓 ${num(row.qty)} 个 ${isSol ? "SOL" : "ETH"}，客户本金和利润留在公司抵扣时间元`,
-      });
-      if (nextStatus === "settled") {
-        await releaseSaleFundsInTx(tx, { claimId: row.id, userId: access.userId, balance, target, symText: isSol ? "SOL" : "ETH", now });
-      }
+      if (closeNotProfitable(toUnits(priceText), row.p0, row.qty)) continue;
+      const res = await sellClaimCoreInTx(tx, row, priceText, now, { actorUserId: access.userId, byAdmin: false });
       count += 1;
-      total += proceeds;
+      total += toUnits(priceText) * BigInt(num(row.qty));
       if (isSol) solQty += num(row.qty); else ethQty += num(row.qty);
+      void res;
     }
     skipped = list.length - count;
     if (count === 0) {
@@ -1151,14 +1192,19 @@ const ALL_STATUSES: EthClaimStatus[] = ["active", "full_paid", "sold", "settled"
 
 export async function listEthClaims(user: { id: number; role?: string }, input: { status?: string | null }) {
   const access = await requireEthClaimMember(user);
+  return listClaimsForUser(access.userId, input.status ?? null);
+}
+
+/** 列出指定用户的订单视图（本人首页与管理员代管共用）。 */
+async function listClaimsForUser(userId: number, statusInput: string | null) {
   const config = await getEthClaimConfig();
   const snapshot = await loadPriceSnapshot(config, { forDisplay: true });
   const pool = await getDbConnection();
   if (!pool) throw new Error("数据库连接失败");
-  const status = input.status && (ALL_STATUSES as string[]).includes(input.status) ? input.status : null;
+  const status = statusInput && (ALL_STATUSES as string[]).includes(statusInput) ? statusInput : null;
   const [rows] = await (pool as any).execute(
     `SELECT * FROM eth_claims WHERE user_id = ? ${status ? "AND status = ?" : ""} ORDER BY updated_at_ms DESC LIMIT 200`,
-    status ? [access.userId, status] : [access.userId],
+    status ? [userId, status] : [userId],
   ) as any[];
   const claimRows = rows as EthClaimRow[];
   const views = claimRows.map(r => buildClaimView(r, snapshot.price, snapshot.updatedAt));
@@ -1180,6 +1226,7 @@ export async function listEthClaims(user: { id: number; role?: string }, input: 
     }
     const owed = new Map<number, number>();
     const factorMap = await loadDayDays(pool, ids);
+    const manualMap = await loadManualTime(pool, ids).catch(() => new Map());
     for (const r of openRows) {
       const days = buildTimeDaily({
         createdAt: num(r.created_at_ms),
@@ -1199,6 +1246,7 @@ export async function listEthClaims(user: { id: number; role?: string }, input: 
         balance: unitsNumber(r.balance),
         soldAt: r.sold_at_ms == null ? null : num(r.sold_at_ms),
         dayDays: factorMap.get(Number(r.id)),
+        manualByDate: (manualMap as any).get(Number(r.id)),
       });
       owed.set(Number(r.id), days.length > 0 ? days[days.length - 1].remaining : 0);
     }
@@ -1321,7 +1369,9 @@ export function buildTimeDaily(input: {
   soldAt?: number | null;
   /** 可选：MRA 方案 B 的风险日 → 当天天数（缺省 1）。 */
   dayDays?: Map<string, number>;
-}): { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number; days: number }[] {
+  /** 可选：手工时间元（日期 → 金额），计入当天公司贷出。 */
+  manualByDate?: Map<string, { amount: number; notes: string[] }>;
+}): { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number; days: number; manualAdd: number; manualNotes: string[]; isManual: boolean }[] {
   const daily = Math.max(0, input.p0 * input.qty);
   const firstDay = utcDate(input.createdAt);
   const firstMs = utcDayStartMs(firstDay);
@@ -1333,7 +1383,7 @@ export function buildTimeDaily(input: {
   const totalDays = Math.max(0, Math.min(3660, Math.round((endMs - firstMs) / DAY_MS)));
   const fullPaidDay = input.fullPaidAt != null ? utcDate(input.fullPaidAt) : null;
   const pays = [...input.payments].sort((a, b) => a.at - b.at);
-  const rows: { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number; days: number }[] = [];
+  const rows: { date: string; companyAdd: number; clientAdd: number; remaining: number; payAdd: number; days: number; manualAdd: number; manualNotes: string[]; isManual: boolean }[] = [];
   let ctCum = 0;
   let utCum = 0;
   let remaining = 0;
@@ -1353,13 +1403,15 @@ export function buildTimeDaily(input: {
     // 公司时间以实际累计 CT 封顶（终止、卖出、付满后不再增加）；平仓当天公司照贷一天。
     const soldDay = input.soldAt != null ? utcDate(input.soldAt) : null;
     const dd = input.dayDays?.get(date) ?? 1;
-    const ctAdd = date === soldDay
+    let ctAdd = date === soldDay
       ? daily
       : fullPaidDay != null && date >= fullPaidDay
         ? 0
         : live
           ? (input.status === "active" ? daily : 0)
           : Math.min(daily * dd, Math.max(0, input.companyTime - ctCum));
+    const manual = input.manualByDate?.get(date);
+    const manualAdd = manual ? Math.max(0, manual.amount) : 0;
     // 实时行：当天按当前余额抵扣一天（active 为首付+已付，sold 为冻结的平仓款）。
     const clientAdd = live
       ? Math.max(0, input.balance ?? bal)
@@ -1367,7 +1419,12 @@ export function buildTimeDaily(input: {
     ctCum += ctAdd;
     utCum += clientAdd;
     remaining = Math.max(0, remaining + ctAdd - clientAdd);
-    rows.push({ date, companyAdd: ctAdd, clientAdd, remaining, payAdd, days: live ? 1 : dd });
+    rows.push({ date, companyAdd: ctAdd, clientAdd, remaining, payAdd, days: live ? 1 : dd, manualAdd: 0, manualNotes: [], isManual: false });
+    // 手工时间元：在这一天的自动账下面单独一行，当日贷出只算手工金额，剩余在当天基础上累加。
+    if (manualAdd > 0) {
+      remaining += manualAdd;
+      rows.push({ date, companyAdd: manualAdd, clientAdd: 0, remaining, payAdd: 0, days: 0, manualAdd, manualNotes: manual?.notes ?? [], isManual: true });
+    }
     // 付满后不再有公司贷出，只有客户还；还清当天算给客户，还清即结束，之后不再列出。
     if (fullPaidDay != null && remaining <= 1e-6) break;
   }
@@ -1501,7 +1558,27 @@ export async function getEthClaimTimeDaily(user: { id: number; role?: string }, 
     status: row.status,
     balance: unitsNumber(row.balance),
     dayDays,
+    manualByDate: (await loadManualTime(pool, [Number(row.id)])).get(Number(row.id)),
   });
+  const [manualRows] = await (pool as any).execute(
+    `SELECT m.id, m.date, m.amount, m.note, m.created_at_ms, m.reverted_at_ms, m.created_by,
+            cu.name AS createdByName, cu.username AS createdByUsername, ru.name AS revertedByName, ru.username AS revertedByUsername
+       FROM eth_claim_manual_time m
+       LEFT JOIN users cu ON cu.id = m.created_by
+       LEFT JOIN users ru ON ru.id = m.reverted_by
+      WHERE m.claim_id = ? ORDER BY m.id DESC`,
+    [Number(row.id)],
+  ) as any[];
+  const manualTimes = (manualRows as any[]).map(r => ({
+    id: num(r.id),
+    date: String(r.date).slice(0, 10),
+    amount: unitsNumber(r.amount),
+    note: r.note ? String(r.note) : "",
+    createdAt: num(r.created_at_ms),
+    createdByName: r.createdByName || r.createdByUsername || null,
+    revertedAt: r.reverted_at_ms == null ? null : num(r.reverted_at_ms),
+    revertedByName: r.revertedByName || r.revertedByUsername || null,
+  }));
   return {
     claim: {
       id: claim.id,
@@ -1522,6 +1599,7 @@ export async function getEthClaimTimeDaily(user: { id: number; role?: string }, 
     dailyAmount: Math.max(0, claim.p0 * claim.qty),
     trade,
     mraDays,
+    manualTimes,
     // 最新的天排在最上面。
     days: days.reverse(),
   };
@@ -2010,4 +2088,292 @@ export async function backfillEthClaimMra(options: { dryRun?: boolean } = {}): P
     if (!res.ran && res.reason !== "done") throw new Error(`回填 ${date} 失败：${res.reason}`);
   }
   return { claims, days };
+}
+
+
+// ── 管理员代管（52 号账本 owner/admin） ─────────────────────────────────
+
+/** 用户列表：每位客户的最低首付设置 + 当前持有汇总。 */
+export async function adminListEthClaimUsers(user: { id: number; role?: string }) {
+  await requireEthClaimAdmin(user);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await (pool as any).execute(
+    `SELECT m.userId, m.role AS ledgerRole, COALESCE(NULLIF(m.nickname, ''), NULLIF(u.name, ''), u.username) AS name,
+            u.username, u.avatar, s.min_entry_bps, s.updated_at_ms AS settingsUpdatedAtMs,
+            (SELECT COUNT(*) FROM eth_claims c WHERE c.user_id = m.userId AND c.status IN ('active','full_paid')) AS activeCount,
+            (SELECT COALESCE(SUM(c.qty), 0) FROM eth_claims c WHERE c.user_id = m.userId AND c.status IN ('active','full_paid')) AS activeQty,
+            (SELECT COALESCE(SUM(c.balance), 0) FROM eth_claims c WHERE c.user_id = m.userId AND c.status IN ('active','full_paid')) AS activeBalance,
+            (SELECT COUNT(*) FROM eth_claims c WHERE c.user_id = m.userId) AS orderCount
+       FROM ledger_members m
+       LEFT JOIN users u ON u.id = m.userId
+       LEFT JOIN eth_claim_user_settings s ON s.user_id = m.userId
+      WHERE m.ledgerId = ? AND m.role IN ('member', 'owner')
+        AND EXISTS (SELECT 1 FROM eth_claims c WHERE c.user_id = m.userId)
+      ORDER BY (COALESCE(activeCount, 0) > 0) DESC, orderCount DESC, name ASC`,
+    [ETH_CLAIM_LEDGER_ID],
+  ) as any[];
+  const users: any[] = (rows as any[]).map(r => ({
+      userId: Number(r.userId),
+      name: r.name || r.username || `用户${r.userId}`,
+      username: r.username || null,
+      avatar: r.avatar || null,
+      ledgerRole: r.ledgerRole || null,
+      minEntryBps: r.min_entry_bps == null ? null : Math.round(Number(r.min_entry_bps)),
+      updatedAtMs: r.settingsUpdatedAtMs == null ? null : num(r.settingsUpdatedAtMs),
+      activeCount: num(r.activeCount),
+      activeQty: num(r.activeQty),
+      activeBalance: unitsNumber(r.activeBalance),
+      orderCount: num(r.orderCount),
+      coins: null as null | Record<"ETH" | "SOL", { qty: number; avgPrice: number; owed: number }>,
+      totalOwed: 0,
+      entryTotal: 0,
+      manualOwed: 0,
+      manualCount: 0,
+  }));
+  // 持有中的订单：按币种汇总数量、合并均价（按数量加权）、尚欠时间元。
+  for (const u of users) {
+    if (u.activeCount <= 0) continue;
+    try {
+      const data = await listClaimsForUser(u.userId, null);
+      let entryTotal = 0;
+      const acc: Record<"ETH" | "SOL", { qty: number; value: number; owed: number }> = {
+        ETH: { qty: 0, value: 0, owed: 0 },
+        SOL: { qty: 0, value: 0, owed: 0 },
+      };
+      for (const c of data.claims as any[]) {
+        if (c.status !== "active" && c.status !== "full_paid") continue;
+        const k: "ETH" | "SOL" = c.symbol === "SOL" ? "SOL" : "ETH";
+        const qty = Number(c.qty) || 0;
+        acc[k].qty += qty;
+        acc[k].value += (Number(c.p0) || 0) * qty;
+        acc[k].owed += Math.max(0, Number(c.timeOwed ?? 0) || 0);
+        entryTotal += Math.max(0, Number(c.entryAmount ?? 0) || 0);
+      }
+      u.coins = {
+        ETH: { qty: acc.ETH.qty, avgPrice: acc.ETH.qty > 0 ? acc.ETH.value / acc.ETH.qty : 0, owed: acc.ETH.owed },
+        SOL: { qty: acc.SOL.qty, avgPrice: acc.SOL.qty > 0 ? acc.SOL.value / acc.SOL.qty : 0, owed: acc.SOL.owed },
+      };
+      u.totalOwed = acc.ETH.owed + acc.SOL.owed;
+      u.entryTotal = entryTotal;
+    } catch (error: any) {
+      console.warn("[EthClaim] 客户持仓汇总失败", u.userId, error?.message || error);
+    }
+  }
+  return { users };
+}
+
+/** 设置/清除某用户的最低首付（bps，100 = 1%，10000 = 100%）。 */
+export async function adminSetEthClaimUserMinEntryBps(user: { id: number; role?: string }, input: { targetUserId: number; minEntryBps: number | null }) {
+  const access = await requireEthClaimAdmin(user);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const targetUserId = Number(input.targetUserId);
+  const [memberRows] = await (pool as any).execute(
+    "SELECT role FROM ledger_members WHERE ledgerId = ? AND userId = ? LIMIT 1",
+    [ETH_CLAIM_LEDGER_ID, targetUserId],
+  ) as any[];
+  if (!(memberRows as any[])[0]) throw new TRPCError({ code: "NOT_FOUND", message: "该用户不是 52 号账本成员" });
+  let bps: number | null = null;
+  if (input.minEntryBps != null) {
+    bps = Math.round(Number(input.minEntryBps));
+    if (!Number.isInteger(bps) || bps % 100 !== 0 || bps < 100 || bps > 10000) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "最低首付须为 1% 的整数倍，范围 1%–100%" });
+    }
+  }
+  await (pool as any).execute(
+    `INSERT INTO eth_claim_user_settings (user_id, min_entry_bps, updated_by, updated_at_ms) VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE min_entry_bps = VALUES(min_entry_bps), updated_by = VALUES(updated_by), updated_at_ms = VALUES(updated_at_ms)`,
+    [targetUserId, bps, access.userId, Date.now()],
+  );
+  return { success: true as const, targetUserId, minEntryBps: bps };
+}
+
+/** 某用户的订单列表，并附最近一次卖出记录（是否可撤回）。 */
+export async function adminListEthClaimUserClaims(user: { id: number; role?: string }, input: { userId: number; status?: string | null }) {
+  await requireEthClaimAdmin(user);
+  const targetUserId = Number(input.userId);
+  const data = await listClaimsForUser(targetUserId, input.status ?? null);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [saleRows] = await (pool as any).execute(
+    `SELECT s.id, s.claim_id, s.by_admin, s.credited_amount, s.created_at_ms, s.reverted_at_ms, s.reverted_by, ru.name AS revertedByName, ru.username AS revertedByUsername
+       FROM eth_claim_sales s
+       LEFT JOIN users ru ON ru.id = s.reverted_by
+      WHERE s.user_id = ?
+      ORDER BY s.id DESC`,
+    [targetUserId],
+  ) as any[];
+  const latestSale = new Map<number, any>();
+  for (const r of (saleRows as any[])) {
+    const cid = Number(r.claim_id);
+    if (latestSale.has(cid)) continue;
+    latestSale.set(cid, r);
+  }
+  return {
+    ...data,
+    claims: (data.claims as any[]).map(c => {
+      const sale = latestSale.get(Number(c.id));
+      return {
+        ...c,
+        lastSale: sale ? {
+          id: num(sale.id),
+          byAdmin: Number(sale.by_admin) === 1,
+          credited: unitsNumber(sale.credited_amount),
+          at: num(sale.created_at_ms),
+          revertedAt: sale.reverted_at_ms == null ? null : num(sale.reverted_at_ms),
+          revertedByName: sale.revertedByName || sale.revertedByUsername || null,
+        } : null,
+      };
+    }),
+  };
+}
+
+/** 管理员代客户卖出（按市价，与客户自己卖出规则一致）。 */
+export async function adminSellEthClaim(user: { id: number; role?: string }, input: { claimId: number }) {
+  const access = await requireEthClaimAdmin(user);
+  const config = await getEthClaimConfig();
+  const snapshot = await getEthClaimPrice(config, { force: true });
+  const solSnap = await getSolUsdtPrice().catch(() => null);
+  const now = Date.now();
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await (pool as any).execute("SELECT user_id FROM eth_claims WHERE id = ? LIMIT 1", [Number(input.claimId)]) as any[];
+  const ownerUserId = Number((rows as any[])[0]?.user_id || 0);
+  if (!ownerUserId) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+  return await withGlobalWalletTransaction(ownerUserId, async (tx: any) => {
+    const row = await loadClaimForUpdate(tx, Number(input.claimId));
+    const priceText = pickSellPriceText(row, solSnap, snapshot);
+    return sellClaimCoreInTx(tx, row, priceText, now, { actorUserId: access.userId, byAdmin: true });
+  });
+}
+
+/** 撤回管理员卖出：恢复订单卖出前的全部字段，删除卖出产生的流水并扣回已退回钱包的金额。 */
+export async function adminRevertEthClaimSale(user: { id: number; role?: string }, input: { claimId: number }) {
+  const access = await requireEthClaimAdmin(user);
+  const claimId = Number(input.claimId);
+  const now = Date.now();
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await (pool as any).execute("SELECT user_id FROM eth_claims WHERE id = ? LIMIT 1", [claimId]) as any[];
+  const ownerUserId = Number((rows as any[])[0]?.user_id || 0);
+  if (!ownerUserId) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+  return await withGlobalWalletTransaction(ownerUserId, async (tx: any) => {
+    const row = await loadClaimForUpdate(tx, claimId);
+    if (row.status !== "sold" && row.status !== "settled") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "只有已卖出的订单可以撤回" });
+    }
+    const [saleRows] = await tx.execute(
+      "SELECT * FROM eth_claim_sales WHERE claim_id = ? AND by_admin = 1 AND reverted_at_ms IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE",
+      [claimId],
+    ) as any[];
+    const sale = (saleRows as any[])[0];
+    if (!sale) throw new TRPCError({ code: "BAD_REQUEST", message: "这笔订单没有可撤回的管理员卖出记录" });
+    const [laterEntries] = await tx.execute(
+      "SELECT COUNT(*) AS cnt FROM eth_claim_ledger_entries WHERE claim_id = ? AND id > ?",
+      [claimId, sale.first_entry_id],
+    ) as any[];
+    if (num((laterEntries as any[])[0]?.cnt) > 0) {
+      throw new TRPCError({ code: "CONFLICT", message: "卖出后已有新的资金记录，不能自动撤回，请联系技术处理" });
+    }
+    const [laterSnaps] = await tx.execute(
+      "SELECT COUNT(*) AS cnt FROM eth_claim_daily_snapshots WHERE claim_id = ? AND created_at_ms > ?",
+      [claimId, num(sale.created_at_ms)],
+    ) as any[];
+    if (num((laterSnaps as any[])[0]?.cnt) > 0) {
+      throw new TRPCError({ code: "CONFLICT", message: "卖出后已经过结算，不能自动撤回" });
+    }
+    const credited = toUnits(sale.credited_amount ?? "0");
+    let walletAfter: bigint | null = null;
+    if (credited > 0n) {
+      await assertGlobalWalletDebit(tx, ownerUserId, "USDT", fromUnits(credited));
+      await tx.execute(
+        `INSERT INTO af_manual_balances (ledger_id, user_id, amount, note, created_at, updated_at) VALUES (?, ?, ?, ?, NOW(), NOW())`,
+        [ETH_CLAIM_LEDGER_ID, ownerUserId, fromUnits(-credited), `[consume] 撤回时间元卖出解锁 #${claimId}`.slice(0, 255)],
+      );
+      walletAfter = await readWalletBalanceInTx(tx, ownerUserId);
+      await tx.execute(
+        `INSERT INTO balance_history (user_id, amount, type, related_id, balance, description) VALUES (?, ?, 'consume', ?, ?, ?)`,
+        [ownerUserId, fromUnits(-credited), claimId, fromUnits(walletAfter), `撤回管理员卖出，扣回已退回钱包 ${fromUnits(credited)} U`],
+      );
+    }
+    await tx.execute("DELETE FROM eth_claim_ledger_entries WHERE claim_id = ? AND id > ?", [claimId, sale.first_entry_id]);
+    let factorDates: string[] = [];
+    try { factorDates = JSON.parse(String(sale.factor_dates_json || "[]")); } catch { factorDates = []; }
+    for (const d of factorDates.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x)))) {
+      await tx.execute("DELETE FROM eth_claim_day_factors WHERE claim_id = ? AND date = ?", [claimId, d]);
+    }
+    const before = safeParse(sale.before_json) as any;
+    if (!before) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "卖出前快照损坏，无法撤回" });
+    await tx.execute(
+      `UPDATE eth_claims SET balance = ?, total_paid = ?, full_paid_at_ms = ?, sold_at_ms = ?, sale_proceeds = ?, company_time = ?, ct_frozen = ?, status = ?, withdrawn_total = ?, updated_at_ms = ? WHERE id = ?`,
+      [before.balance, before.total_paid, before.full_paid_at_ms ?? null, before.sold_at_ms ?? null, before.sale_proceeds ?? null,
+        before.company_time, num(before.ct_frozen), before.status, before.withdrawn_total ?? "0", now, claimId],
+    );
+    await tx.execute("UPDATE eth_claim_sales SET reverted_at_ms = ?, reverted_by = ? WHERE id = ?", [now, access.userId, sale.id]);
+    return { success: true as const, restoredStatus: String(before.status || "active"), walletDeducted: unitsNumber(credited), walletAfter: walletAfter == null ? null : unitsNumber(walletAfter) };
+  });
+}
+
+/** 管理员：在某张订单的某一天增加手工时间元（当天公司贷出增加）。 */
+export async function adminAddEthClaimManualTime(user: { id: number; role?: string }, input: { claimId: number; date?: string | null; amount: number; note?: string | null }) {
+  const access = await requireEthClaimAdmin(user);
+  await ensureEthClaimInfrastructure();
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await (pool as any).execute("SELECT id, user_id, status, created_at_ms FROM eth_claims WHERE id = ? LIMIT 1", [Number(input.claimId)]) as any[];
+  const claim = (rows as any[])[0];
+  if (!claim) throw new TRPCError({ code: "NOT_FOUND", message: "订单不存在" });
+  if (claim.status !== "active" && claim.status !== "full_paid") throw new TRPCError({ code: "BAD_REQUEST", message: "只能给持有中的订单加时间元" });
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "时间元须大于 0" });
+  if (amount > 1_000_000_000) throw new TRPCError({ code: "BAD_REQUEST", message: "单笔时间元过大" });
+  const today = utcDate(Date.now());
+  const firstDay = utcDate(num(claim.created_at_ms));
+  let date = input.date ? String(input.date).slice(0, 10) : today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new TRPCError({ code: "BAD_REQUEST", message: "日期格式不正确" });
+  if (date < firstDay) throw new TRPCError({ code: "BAD_REQUEST", message: `不能早于订单开始日 ${firstDay}` });
+  if (date > today) date = today;
+  const note = String(input.note ?? "").trim().slice(0, 500);
+  const amountText = amount.toFixed(8).replace(/\.?0+$/, "");
+  const [result] = await (pool as any).execute(
+    "INSERT INTO eth_claim_manual_time (claim_id, user_id, date, amount, note, created_by, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [Number(input.claimId), Number(claim.user_id), date, amountText, note || null, access.userId, Date.now()],
+  ) as any[];
+  return { id: Number(result.insertId), date, amount };
+}
+
+/** 管理员：撤回手工时间元。 */
+export async function adminRevertEthClaimManualTime(user: { id: number; role?: string }, input: { id: number }) {
+  const access = await requireEthClaimAdmin(user);
+  const pool = await getDbConnection();
+  if (!pool) throw new Error("数据库连接失败");
+  const [rows] = await (pool as any).execute("SELECT id, reverted_at_ms FROM eth_claim_manual_time WHERE id = ? LIMIT 1", [Number(input.id)]) as any[];
+  const row = (rows as any[])[0];
+  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "手工记录不存在" });
+  if (row.reverted_at_ms != null) throw new TRPCError({ code: "BAD_REQUEST", message: "该手工记录已撤回" });
+  await (pool as any).execute("UPDATE eth_claim_manual_time SET reverted_at_ms = ?, reverted_by = ? WHERE id = ?", [Date.now(), access.userId, Number(input.id)]);
+  return { success: true as const };
+}
+
+/** 读取若干订单的手工时间元（按订单 → 日期汇总）。 */
+async function loadManualTime(pool: any, claimIds: number[]): Promise<Map<number, Map<string, { amount: number; notes: string[] }>>> {
+  const out = new Map<number, Map<string, { amount: number; notes: string[] }>>();
+  if (claimIds.length === 0) return out;
+  const [rows] = await (pool as any).execute(
+    `SELECT claim_id, date, amount, note FROM eth_claim_manual_time
+      WHERE claim_id IN (${claimIds.map(() => "?").join(",")}) AND reverted_at_ms IS NULL ORDER BY id ASC`,
+    claimIds,
+  ) as any[];
+  for (const r of rows as any[]) {
+    const k = Number(r.claim_id);
+    if (!out.has(k)) out.set(k, new Map());
+    const m = out.get(k)!;
+    const d = String(r.date).slice(0, 10);
+    const cur = m.get(d) ?? { amount: 0, notes: [] };
+    cur.amount += Math.max(0, unitsNumber(r.amount));
+    if (r.note) cur.notes.push(String(r.note));
+    m.set(d, cur);
+  }
+  return out;
 }

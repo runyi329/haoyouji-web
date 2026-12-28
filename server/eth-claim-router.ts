@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "./_core/trpc";
 import {
+  adminListEthClaimUserClaims,
+  adminListEthClaimUsers,
+  adminRevertEthClaimSale,
+  adminSellEthClaim,
+  adminSetEthClaimUserMinEntryBps,
   createEthClaim,
   getEthClaimAdminState,
   getEthClaimDetail,
@@ -15,6 +20,8 @@ import {
   sellAllEthClaims,
   sellEthClaim,
   withdrawEthClaim,
+  adminAddEthClaimManualTime,
+  adminRevertEthClaimManualTime,
 } from "./eth-claim";
 
 const amountSchema = z.union([z.string().max(32), z.number()]);
@@ -74,6 +81,38 @@ export const ethClaimRouter = router({
       const config = await saveEthClaimConfig(input.config, access.userId);
       return { success: true as const, config };
     }),
+
+  /** 管理员：用户列表（最低首付设置 + 持有汇总） */
+  adminUsers: protectedProcedure.query(({ ctx }) => adminListEthClaimUsers(ctx.user)),
+
+  adminSetUserMinEntry: protectedProcedure
+    .input(z.object({ userId: z.number().int().positive(), minEntryBps: z.number().int().min(100).max(10000).nullable() }))
+    .mutation(({ ctx, input }) => adminSetEthClaimUserMinEntryBps(ctx.user, { targetUserId: input.userId, minEntryBps: input.minEntryBps })),
+
+  /** 管理员：查看某用户订单 */
+  adminUserClaims: protectedProcedure
+    .input(z.object({ userId: z.number().int().positive(), status: z.string().max(16).nullable().optional() }))
+    .query(({ ctx, input }) => adminListEthClaimUserClaims(ctx.user, { userId: input.userId, status: input.status ?? null })),
+
+  /** 管理员：代客户卖出 */
+  adminSell: protectedProcedure
+    .input(z.object({ claimId: z.number().int().positive() }))
+    .mutation(({ ctx, input }) => adminSellEthClaim(ctx.user, input)),
+
+  /** 管理员：撤回自己代卖的订单 */
+  adminRevertSale: protectedProcedure
+    .input(z.object({ claimId: z.number().int().positive() }))
+    .mutation(({ ctx, input }) => adminRevertEthClaimSale(ctx.user, input)),
+
+  /** 管理员：为用户创建手工单（增加时间元） */
+  adminAddManual: protectedProcedure
+    .input(z.object({ claimId: z.number().int().positive(), date: z.string().max(10).nullable().optional(), amount: z.number().positive(), note: z.string().max(500).nullable().optional() }))
+    .mutation(({ ctx, input }) => adminAddEthClaimManualTime(ctx.user, input)),
+
+  /** 管理员：撤回手工单 */
+  adminRevertManual: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(({ ctx, input }) => adminRevertEthClaimManualTime(ctx.user, input)),
 
   runSettlement: protectedProcedure
     .input(z.object({ force: z.boolean().optional() }))
