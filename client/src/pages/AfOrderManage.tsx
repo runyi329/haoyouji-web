@@ -16,6 +16,7 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
 import { getAfManagementFeeStartAt } from "@shared/af-management-fee-start";
+import { AF_5X_MULTIPLIER, AF_5X_MANAGEMENT_ANNUAL_RATE, AF_5X_HANDLING_RATE, isFiveXOrderType } from "@shared/af-five-x";
 
 // 综合状态标签（买入状态 + 卖出状态）
 const ORDER_TAG_CLASS = "inline-flex shrink-0 items-center rounded-[1px] px-1.5 py-0.5 text-[10px] font-medium leading-none text-white";
@@ -23,6 +24,7 @@ const ORDER_TAG_COLORS = {
   normal: "bg-blue-600",
   gift: "bg-violet-600",
   miban: "bg-pink-600",
+  fiveX: "bg-amber-700",
   special: "bg-teal-600",
   advanced: "bg-indigo-600",
   linear: "bg-cyan-600",
@@ -278,8 +280,9 @@ function FeeRow({ order, ledgerId, orderMultiplier, isExpanded = true, onToggle 
     return <div className="mt-0 border-t border-gray-200 px-3 py-2 text-[11px] leading-4 text-gray-400">管理费 · {awaitingFulfillment ? '成交后开始计费' : '成交时间待核对'} · 0天 / 0管理费</div>;
   }
   const amount = parseFloat(order.amount);
-  const tradeValue = order.isGift ? amount : amount * orderMultiplier;
-  const dailyFee = tradeValue * 0.16 / 365;
+  const is5XFee = isFiveXOrderType(order.orderType);
+  const tradeValue = order.isGift ? amount : amount * (is5XFee ? AF_5X_MULTIPLIER : orderMultiplier);
+  const dailyFee = is5XFee ? tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue * 0.16 / 365;
   const startDay = getBJDateOnly(feeStartAt);
   const endDay = (order.sellStatus === 'sold' && order.sellConfirmedAt)
     ? getBJDateOnly(order.sellConfirmedAt)
@@ -287,8 +290,8 @@ function FeeRow({ order, ledgerId, orderMultiplier, isExpanded = true, onToggle 
   const holdDays = Math.max(1, Math.floor((endDay.getTime() - startDay.getTime()) / (1000*60*60*24)) + 1);
   const totalFee = dailyFee * holdDays;
   const isGiftOrder = order.isGift === true || order.isGift === 1;
-  // 手续费仅适用于赠单：按赠送价值的一次性千分之二计算。
-  const handlingFee = isGiftOrder ? tradeValue * 0.002 : 0;
+  // 手续费：赠单按赠送价值一次性千分之二；5X 按成交价值买入/卖出各千分之一。
+  const handlingFee = isGiftOrder ? tradeValue * 0.002 : is5XFee ? tradeValue * AF_5X_HANDLING_RATE * 2 : 0;
   const totalPayable = totalFee + handlingFee;
   const isPending = order.status === 'pending';
   const isSold = order.sellStatus === 'sold';
@@ -314,15 +317,15 @@ function FeeRow({ order, ledgerId, orderMultiplier, isExpanded = true, onToggle 
       <div className="flex justify-between">
         <span className="text-gray-900">每日费用</span>
         <span className="flex shrink-0 items-baseline gap-1 font-medium text-gray-900">
-          <span className="whitespace-nowrap font-normal text-gray-400">{tradeValue.toFixed(2)} × 年化16% ÷ 365 =</span>
+          <span className="whitespace-nowrap font-normal text-gray-400">{tradeValue.toFixed(2)} × 年化{is5XFee ? '12%' : '16%'} ÷ 365 =</span>
           <span>{dailyFee.toFixed(2)} u</span>
         </span>
       </div>
-      {isGiftOrder && (
+      {(isGiftOrder || is5XFee) && (
         <div className="flex justify-between">
-          <span className="text-gray-900">手续费</span>
+          <span className="text-gray-900">手续费{is5XFee ? '（买卖各0.1%）' : ''}</span>
           <span className="flex shrink-0 items-baseline gap-1 font-medium text-gray-900">
-            <span className="whitespace-nowrap font-normal text-gray-400">{tradeValue.toFixed(2)} × 0.2% =</span>
+            <span className="whitespace-nowrap font-normal text-gray-400">{tradeValue.toFixed(2)} × {is5XFee ? '0.1% × 2' : '0.2%'} =</span>
             <span>{handlingFee.toFixed(2)} u</span>
           </span>
         </div>
@@ -330,7 +333,7 @@ function FeeRow({ order, ledgerId, orderMultiplier, isExpanded = true, onToggle 
       <div className="flex justify-between">
         <span className="text-gray-900">应付费用</span>
         <span className="flex shrink-0 items-baseline gap-1 font-medium text-gray-900">
-          <span className="whitespace-nowrap font-normal text-gray-400">{dailyFee.toFixed(2)} × {holdDays}天{isGiftOrder ? ` + ${handlingFee.toFixed(2)}` : ''} =</span>
+          <span className="whitespace-nowrap font-normal text-gray-400">{dailyFee.toFixed(2)} × {holdDays}天{(isGiftOrder || is5XFee) ? ` + ${handlingFee.toFixed(2)}` : ''} =</span>
           <span>{totalPayable.toFixed(2)} u</span>
         </span>
       </div>
@@ -365,6 +368,10 @@ export default function AfOrderManage() {
   const [advancedCancelReason, setAdvancedCancelReason] = useState('');
   // 状态筛选：all / pending(委买中) / holding(持仓中) / selling(委卖中) / sold(已卖出)
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'holding' | 'selling' | 'sold' | 'cancelled'>('all');
+  // 订单类型筛选：全部 / 5X（与状态叠加）
+  const [orderTypeFilter, setOrderTypeFilter] = useState<'all' | 'fivex'>('all');
+  // 5X确认卖出：按时间元价格立即成交
+  const [useTimeYuanPrice, setUseTimeYuanPrice] = useState(false);
   // 分组维度：时间 / 人员
   const [groupMode, setGroupMode] = useState<'time' | 'person' | 'coin' | 'price' | 'sellPrice'>('time');
   // 人员分组展开状态
@@ -423,6 +430,12 @@ export default function AfOrderManage() {
   );
   // 开关开启时，所有主订单统一按5倍；额外0.25倍仅作为YJH的独立赠单。
   const orderMultiplier = ledgerId === 52 && (switch525Data as any)?.enabled ? 5 : 5.25;
+  // 5X：时间元同源ETH价，用于浮亏校验与“按时间元价格卖出”。
+  const { data: fiveXPriceData } = trpc.ledger.afGet5XPrice.useQuery(
+    { ledgerId },
+    { enabled: ledgerId === 52 && (!!editingId || orderTypeFilter === 'fivex'), refetchInterval: 5000, staleTime: 3000, refetchOnWindowFocus: false }
+  );
+  const fiveXPrice = Number((fiveXPriceData as any)?.price || 0);
 
   // 实时币价（每3秒刷新，与全站规范一致）
   // 走服务器tRPC获取币价（price-scanner缓存，3秒刷新）
@@ -536,8 +549,9 @@ export default function AfOrderManage() {
       return null;
     }
 
-    // 根据权益折扣档位计算有效币数
-    const discountRate = EQUITY_DISCOUNT_RATES[equityTier] || 1.0;
+    // 根据权益折扣档位计算有效币数；5X 不降档。
+    const is5XOrder = isFiveXOrderType(order.orderType);
+    const discountRate = is5XOrder ? 1.0 : (EQUITY_DISCOUNT_RATES[equityTier] || 1.0);
     const effectiveQuantity = coinQuantity * discountRate;
 
     const unitProfit = sellPrice - buyPrice;
@@ -547,8 +561,8 @@ export default function AfOrderManage() {
     const totalRefund = isGiftOrder ? Math.max(0, totalProfit) : principal + Math.max(0, totalProfit);
 
     // 普通订单保留下单日起算，高级委托从成交日起算，修改价格不重置计费起点。
-    const tradeValue = isGiftOrder ? principal : principal * orderMultiplier;
-    const dailyFee = tradeValue / 0.75 * 0.12 / 365;
+    const tradeValue = isGiftOrder ? principal : principal * (is5XOrder ? AF_5X_MULTIPLIER : orderMultiplier);
+    const dailyFee = is5XOrder ? tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue / 0.75 * 0.12 / 365;
     const feeStartAt = getAfManagementFeeStartAt(order);
     const confirmedDay = feeStartAt ? getBJDateOnly(feeStartAt) : null;
     // 结束日期：已卖出用 sellConfirmedAt，其他状态用北京时间今天
@@ -558,7 +572,7 @@ export default function AfOrderManage() {
     const holdDays = confirmedDay ? Math.max(1, Math.floor((endDay.getTime() - confirmedDay.getTime()) / (1000 * 60 * 60 * 24)) + 1) : 0;
     const managementFee = dailyFee * holdDays;
     // 赠单/米单卖出时另收一次性2‰手续费，必须与52后端结算口径一致。
-    const handlingFee = isGiftOrder ? principal * 0.002 : 0;
+    const handlingFee = isGiftOrder ? principal * 0.002 : is5XOrder ? tradeValue * AF_5X_HANDLING_RATE + coinQuantity * sellPrice * AF_5X_HANDLING_RATE : 0;
     const actualRefund = Math.max(0, totalRefund - managementFee - handlingFee);
 
     return {
@@ -569,6 +583,7 @@ export default function AfOrderManage() {
 
   const startEdit = (order: any) => {
     setEditingId(order.id);
+    setUseTimeYuanPrice(false);
     setEditState({
       orderId: order.id,
       limitPrice: order.limitPrice?.toString() ?? "",
@@ -589,11 +604,22 @@ export default function AfOrderManage() {
   const saveEdit = () => {
     if (!editState) return;
 
-    // 如果要确认卖出成交，必须输入实际卖出价
+    // 如果要确认卖出成交，必须输入实际卖出价（5X可按时间元价格成交）
     const isConfirmingSellComplete = editState.sellStatus === 'sold';
-    if (isConfirmingSellComplete && !editState.actualSellPrice) {
+    const is5XEditing = isFiveXOrderType(editingOrder?.orderType);
+    const timeYuanSell = is5XEditing && useTimeYuanPrice && isConfirmingSellComplete;
+    if (isConfirmingSellComplete && !editState.actualSellPrice && !timeYuanSell) {
       toast.error("请输入实际卖出价格");
       return;
+    }
+    if (is5XEditing && isConfirmingSellComplete) {
+      const buyP = parseFloat(editingOrder?.limitPrice || '0');
+      const sellP = timeYuanSell ? fiveXPrice : parseFloat(editState.actualSellPrice || '0');
+      if (!(fiveXPrice > 0)) { toast.error('ETH时间元行情暂不可用，请稍后再试'); return; }
+      if (fiveXPrice < buyP || sellP < buyP) {
+        toast.error(`当前ETH价格低于买入价（买入 ${buyP}，现价 ${fiveXPrice.toFixed(2)}），5X订单浮亏期间不允许卖出`);
+        return;
+      }
     }
 
     // 米单金额/成交价由米伴订单决定，52后台只提交卖出状态，避免重算数量或改价。
@@ -612,7 +638,7 @@ export default function AfOrderManage() {
     const amount = parseFloat(editState.amount);
     let finalQuantity = editState.quantity;
     if (!isNaN(price) && !isNaN(amount) && price > 0 && amount > 0) {
-      finalQuantity = (amount * orderMultiplier / price).toFixed(8);
+      finalQuantity = (amount * (is5XEditing ? AF_5X_MULTIPLIER : orderMultiplier) / price).toFixed(8);
     }
 
     updateMutation.mutate({
@@ -624,8 +650,9 @@ export default function AfOrderManage() {
       status: editState.status,
       // 卖出相关
       sellStatus: editState.sellStatus || undefined,
-      sellPrice: isConfirmingSellComplete ? editState.actualSellPrice : undefined,
-      tierMode: editState.tierMode,
+      sellPrice: isConfirmingSellComplete && !timeYuanSell ? editState.actualSellPrice : undefined,
+      tierMode: is5XEditing ? undefined : editState.tierMode,
+      ...(timeYuanSell ? { useTimeYuanPrice: true } : {}),
     });
   };
 
@@ -641,6 +668,7 @@ export default function AfOrderManage() {
       const sourceIds = (order.mibanSource?.mibanOrderIds ?? []).map((id: any) => Number(id));
       return order.orderType === '米单' && sourceIds.includes(mibanFocusOrderId);
     }
+    if (orderTypeFilter === 'fivex' && !isFiveXOrderType(order.orderType)) return false;
     return matchesOrderStatusFilter(order, statusFilter);
   }) ?? [];
 
@@ -709,6 +737,7 @@ export default function AfOrderManage() {
               const dd = String(orderDate.getUTCDate()).padStart(2, '0');
               const orderNo = (order.isSimulated && order.simulationOrderNo) ? order.simulationOrderNo : `AF${yy}${mm}${dd}${String(order.id).padStart(6, '0')}`;
               const isMibanOrder = order.orderType === '米单';
+              const isFiveXOrder = isFiveXOrderType(order.orderType);
               const mibanSource = order.mibanSource as {
                 orderNo?: string; productName?: string; productImage?: string; purchaseCny?: number;
                 purchaseAt?: string | null; orderCount?: number; isAnnual?: boolean;
@@ -836,7 +865,7 @@ export default function AfOrderManage() {
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={saveEdit}
-                            disabled={updateMutation.isPending}
+                            disabled={updateMutation.isPending || (isFiveXOrder && editState?.sellStatus === 'sold' && !useTimeYuanPrice && fiveXPrice > 0 && fiveXPrice < parseFloat(order.limitPrice || '0'))}
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-white bg-green-500 hover:bg-green-600 rounded-lg px-2.5 py-1 transition-colors disabled:opacity-50"
                           >
                             <Check className="w-3 h-3" /> 保存
@@ -857,6 +886,8 @@ export default function AfOrderManage() {
                       <span className="text-xs font-semibold text-blue-600">订单数据</span>
                       {isMibanOrder ? (
                         <span className={`${ORDER_TAG_CLASS} ${ORDER_TAG_COLORS.miban}`}>米单</span>
+                      ) : isFiveXOrder ? (
+                        <span className={`${ORDER_TAG_CLASS} ${ORDER_TAG_COLORS.fiveX}`}>5X</span>
                       ) : (order.isGift === true || order.isGift === 1) ? (
                         <span className={`${ORDER_TAG_CLASS} ${ORDER_TAG_COLORS.gift}`}>赠单</span>
                       ) : (
@@ -1012,7 +1043,8 @@ export default function AfOrderManage() {
                           const isGiftOrder = order.isGift === true || order.isGift === 1;
                           const buyPrice = parseFloat(order.limitPrice || '0');
                           const formatFormulaAmount = (value: number) => Number.isInteger(value) ? value.toFixed(0) : value.toFixed(2);
-                          const multiplierText = Number.isInteger(orderMultiplier) ? orderMultiplier.toFixed(0) : orderMultiplier.toFixed(2);
+                          const effMultiplierForOrder = isFiveXOrder ? AF_5X_MULTIPLIER : orderMultiplier;
+                          const multiplierText = Number.isInteger(effMultiplierForOrder) ? effMultiplierForOrder.toFixed(0) : effMultiplierForOrder.toFixed(2);
                           return <>
                             {amount > 0 && buyPrice > 0 && (
                               <span className="whitespace-nowrap font-normal text-gray-400">
@@ -1073,7 +1105,7 @@ export default function AfOrderManage() {
                       </>;
                     })()}
                     {/* 档位计算方式（仅已成交订单显示） */}
-                    {isEditing && editState!.status === 'completed' && !isMibanOrder && (
+                    {isEditing && editState!.status === 'completed' && !isMibanOrder && !isFiveXOrder && (
                       <div className="flex items-center justify-between gap-3">
                         <span className="shrink-0 text-gray-900">档位模式</span>
                         <div className="flex rounded overflow-hidden border border-gray-300 text-xs">
@@ -1168,7 +1200,7 @@ export default function AfOrderManage() {
                             <div className="flex justify-between">
                               <span className="text-gray-500">权益档位</span>
                               <span className="font-medium text-amber-600">
-                                {order.orderType === '米单' ? '米单不参与档位 · 100.00%' : (() => {
+                                {order.orderType === '米单' || isFiveXOrder ? (isFiveXOrder ? '5X不降档 · 100.00%' : '米单不参与档位 · 100.00%') : (() => {
                                   const rate = EQUITY_DISCOUNT_RATES[calc.equityTier] || 1.0;
                                   const tierName = calc.equityTier === 0 ? 'D0档（基准档）' : `D${calc.equityTier}档（跌${calc.equityTier * 10}%）`;
                                   return `${(rate * 100).toFixed(2)}% · ${tierName}`;
@@ -1205,9 +1237,9 @@ export default function AfOrderManage() {
                               <span className="text-red-500">管理费扣除</span>
                               <span className="font-medium text-red-500">- {calc.managementFee.toFixed(4)} USDT</span>
                             </div>
-                            {isGift && (
+                            {(isGift || isFiveXOrder) && (
                               <div className="flex justify-between">
-                                <span className="text-red-500">手续费（2‰）</span>
+                                <span className="text-red-500">{isFiveXOrder ? '手续费（买卖各0.1%）' : '手续费（2‰）'}</span>
                                 <span className="font-medium text-red-500">- {calc.handlingFee.toFixed(4)} USDT</span>
                               </div>
                             )}
@@ -1222,6 +1254,8 @@ export default function AfOrderManage() {
                             <p className="text-[10px] text-blue-500 mt-1">
                               {isGift
                                 ? `纯收益 - 管理费 - 手续费 = ${Math.max(0, calc.totalProfit).toFixed(4)} - ${calc.managementFee.toFixed(4)} - ${calc.handlingFee.toFixed(4)} = ${calc.actualRefund.toFixed(4)} USDT（赠单不含本金）`
+                                : isFiveXOrder
+                                ? `本金 + 收益 - 管理费 - 手续费 = ${calc.principal.toFixed(2)} + ${Math.max(0, calc.totalProfit).toFixed(4)} - ${calc.managementFee.toFixed(4)} - ${calc.handlingFee.toFixed(4)} = ${calc.actualRefund.toFixed(4)} USDT（本金与利润分两笔入账）`
                                 : `本金 + 收益 - 管理费 = ${calc.principal.toFixed(2)} + ${Math.max(0, calc.totalProfit).toFixed(4)} - ${calc.managementFee.toFixed(4)} = ${calc.actualRefund.toFixed(4)} USDT`
                               }
                             </p>
@@ -1230,8 +1264,8 @@ export default function AfOrderManage() {
                       );
                     })()}
 
-                    {/* 当前权益（米单不参与档位） */}
-                    {order.status === 'completed' && !isMibanOrder && (() => {
+                    {/* 当前权益（米单/5X不参与档位） */}
+                    {order.status === 'completed' && !isMibanOrder && !isFiveXOrder && (() => {
                       let rate: number;
                       let tierLabel: string;
                       if (order.tierMode === 'linear') {
@@ -1454,13 +1488,31 @@ export default function AfOrderManage() {
                     <div className="mt-3 space-y-3">
                       <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
                         <p className="text-xs text-orange-600 font-medium mb-2">确认卖出成交，请输入实际卖出价格</p>
+                        {isFiveXOrder && (
+                          <div className="mb-2 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] text-amber-700">时间元 ETH 价 {fiveXPrice > 0 ? fiveXPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '加载中...'}</span>
+                              <button
+                                type="button"
+                                disabled={!(fiveXPrice > 0) || fiveXPrice < parseFloat(order.limitPrice || '0')}
+                                onClick={() => { setUseTimeYuanPrice(true); setEditState({ ...editState!, actualSellPrice: fiveXPrice.toFixed(2) }); }}
+                                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-white transition-colors disabled:opacity-50"
+                                style={{ backgroundColor: useTimeYuanPrice ? '#B45309' : '#D97706' }}
+                              >按时间元价格卖出{useTimeYuanPrice ? '（已选）' : ''}</button>
+                            </div>
+                            {fiveXPrice > 0 && fiveXPrice < parseFloat(order.limitPrice || '0') && (
+                              <p className="text-[11px] text-red-600">当前ETH价格低于买入价，5X订单浮亏期间不允许卖出</p>
+                            )}
+                          </div>
+                        )}
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-gray-500 whitespace-nowrap">实际卖出价</span>
                           <input
                             type="number"
                             placeholder="输入实际成交价格"
                             value={editState!.actualSellPrice}
-                            onChange={(e) => setEditState({ ...editState!, actualSellPrice: e.target.value })}
+                            onChange={(e) => { setUseTimeYuanPrice(false); setEditState({ ...editState!, actualSellPrice: e.target.value }); }}
+                            readOnly={isFiveXOrder && useTimeYuanPrice}
                             className="border border-orange-300 rounded px-2 py-1 text-sm w-full focus:outline-none focus:border-orange-500"
                           />
                           <span className="text-xs text-gray-400 whitespace-nowrap">USDT</span>
@@ -1489,7 +1541,7 @@ export default function AfOrderManage() {
                               <div className="flex justify-between">
                                 <span className="text-gray-600">权益折扣档位</span>
                                 <span className="font-medium text-amber-600">
-                                  {order.orderType === '米单' ? '米单不参与档位 · 100.00%' : (() => {
+                                  {order.orderType === '米单' || isFiveXOrder ? (isFiveXOrder ? '5X不降档 · 100.00%' : '米单不参与档位 · 100.00%') : (() => {
                                     const rate = EQUITY_DISCOUNT_RATES[calc.equityTier] || 1.0;
                                     const tierName = calc.equityTier === 0 ? 'D0档（基准档）' : `D${calc.equityTier}档（跌${calc.equityTier * 10}%）`;
                                     return `${(rate * 100).toFixed(2)}% · ${tierName}`;
@@ -1497,7 +1549,7 @@ export default function AfOrderManage() {
                                 </span>
                               </div>
                               {/* 扣档历史记录 + 每次打开详情即时刷新的最新扫描低点 */}
-                              {order.orderType !== '米单' && <div className="bg-amber-50 border border-amber-200 rounded p-2 mt-1">
+                              {order.orderType !== '米单' && !isFiveXOrder && <div className="bg-amber-50 border border-amber-200 rounded p-2 mt-1">
                                 <p className="text-[10px] text-amber-600 font-medium mb-1">扣档触发记录</p>
                                 {tierHistory && tierHistory.length > 0 ? (
                                   tierHistory.map((t: any) => {
@@ -1581,7 +1633,9 @@ export default function AfOrderManage() {
                       })()}
 
                       <p className="text-[10px] text-orange-400">
-                        {order.isGift ? '系统将根据此价格计算纯收益到用户余额（赠单不返还本金）' : '系统将根据此价格计算收益并返还本金+收益到用户余额'}
+                        {order.isGift ? '系统将根据此价格计算纯收益到用户余额（赠单不返还本金）'
+                          : isFiveXOrder ? '5X：本金与利润分两笔返还到用户余额；管理费年化12%，手续费买卖各0.1%，均从利润中扣除'
+                          : '系统将根据此价格计算收益并返还本金+收益到用户余额'}
                       </p>
                     </div>
                   )}
@@ -1590,9 +1644,10 @@ export default function AfOrderManage() {
                   {isEditing && order.orderType !== '米单' && (
                     <div className="mt-3 text-xs text-gray-400 bg-gray-50 rounded-lg p-2">
                       <p>· 修改买入状态为「已撤单」：将退回已扣余额</p>
-                      <p>· 数量 = 实际投入 × {orderMultiplier} / 价格（自动计算）</p>
+                      <p>· 数量 = 实际投入 × {isFiveXOrder ? AF_5X_MULTIPLIER : orderMultiplier} / 价格（自动计算）</p>
                       {editState?.sellStatus === 'selling' && <p>· 当前为委卖中状态，可改为「已卖出」确认成交</p>}
-                      {editState?.sellStatus === 'sold' && <p>· 确认卖出成交：{order.isGift ? '返还纯收益到用户余额（赠单不含本金）' : '返还本金 + 实际收益到用户余额'}</p>}
+                      {editState?.sellStatus === 'sold' && <p>· 确认卖出成交：{order.isGift ? '返还纯收益到用户余额（赠单不含本金）' : isFiveXOrder ? '本金与利润分两笔返还到用户余额' : '返还本金 + 实际收益到用户余额'}</p>}
+                      {isFiveXOrder && <p>· 5X：浮亏（现价低于买入价）期间不允许卖出</p>}
                     </div>
                   )}
                 </div>
@@ -2016,7 +2071,7 @@ return (
               <button
                 key={tab.key}
                 onClick={() => setStatusFilter(tab.key)}
-                className="flex-1 py-1.5 rounded text-xs font-medium transition-all"
+                className="min-w-0 whitespace-nowrap px-0.5 py-1.5 rounded text-[11px] font-medium transition-all"
                 style={statusFilter === tab.key
                   ? { background: '#2563eb', color: '#fff' }
                   : { background: 'transparent', color: '#6b7280' }}
@@ -2024,6 +2079,17 @@ return (
                 {tab.label}
               </button>
             ))}
+            <button
+              type="button"
+              aria-pressed={orderTypeFilter === 'fivex'}
+              onClick={() => setOrderTypeFilter(prev => (prev === 'fivex' ? 'all' : 'fivex'))}
+              className="shrink-0 rounded px-2 py-1.5 text-xs font-semibold transition-all"
+              style={orderTypeFilter === 'fivex'
+                ? { background: '#B45309', color: '#fff' }
+                : { background: '#FFFBEB', color: '#92400E', border: '1px solid #FCD34D' }}
+            >
+              5X
+            </button>
           </div>
         </div>
         {/* 第二行：分组维度切换（胶囊按钮样式） */}

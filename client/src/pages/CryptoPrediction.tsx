@@ -12,6 +12,7 @@ import { OkxCommissionPreview } from "@/components/OkxCommissionPreview";
 import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { getAfManagementFeeStartAt } from "@shared/af-management-fee-start";
+import { AF_5X_MARKET_PRICE_LIMIT, AF_5X_MULTIPLIER, AF_5X_MANAGEMENT_ANNUAL_RATE, AF_5X_HANDLING_RATE, isFiveXOrderType } from "@shared/af-five-x";
 import {
   ChevronLeft, RefreshCw, TrendingUp, TrendingDown, Bitcoin,
   AlertCircle, WifiOff, CheckCircle2, Circle, Loader2, Users,
@@ -1463,6 +1464,7 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
 
   // 模拟订单复用真实的谷底增筹详情、费用和收益权展示，但不参与真实资金及汇总。
   const isAdvanced = Boolean((order as any).isAdvanced || order.orderType === '高级委托');
+  const is5X = isFiveXOrderType(order.orderType);
   const isCompleted = order.status === 'completed';
   const isCompletedAdvancedContract = ledgerId === 52 && isAdvanced && isCompleted && order.advancedStatus === 'fulfilled';
   const isContract = (!isAdvanced && (!!(order as any).isSimulated || !order.orderType || order.orderType === '无损合约'))
@@ -1896,11 +1898,11 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
         )}
 
         {/* 管理费：高级委托成交后开始计费，普通订单规则不变 */}
-        {order.side === 'buy' && (isContract || isAdvanced) && (() => {
+        {order.side === 'buy' && (isContract || isAdvanced || is5X) && (() => {
           // 成交价値：普通订单按当前开关倍率计算，赠送订单直接使用自身市值
           const amount = parseFloat(order.amount);
           const tradeValue = order.isGift ? amount : amount * orderMultiplier;
-          const dailyFee = tradeValue / 0.75 * 0.12 / 365;
+          const dailyFee = is5X ? tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue / 0.75 * 0.12 / 365;
           // 已撤单的委买订单：管理费为0（撤单时全额退回本金，未实际收取管理费）
           const isCancelledBuy = order.status === 'cancelled';
           // 持仓天数：已卖出锁定到卖出成交日，否则实时到今天
@@ -1923,6 +1925,12 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
                 <div className="flex justify-between items-center text-[11px] text-[#9CA3AF]">
                   <span>成交日起计费</span>
                   <span>{feeStartAt ? formatOrderDateTime(feeStartAt) : order.status === 'pending' ? '成交后开始计费' : '成交时间待核对'}</span>
+                </div>
+              )}
+              {is5X && (
+                <div className="flex justify-between items-start">
+                  <span className="text-[#9CA3AF]">手续费</span>
+                  <span className="text-[#1E293B] font-medium text-right">买卖各 0.1%（按 {AF_5X_MULTIPLIER}× 成交价值），结算时从利润扣除</span>
                 </div>
               )}
             </>
@@ -1966,7 +1974,7 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
           const grossProfit = (sellPrice - buyPrice) * quantity; // 差价收益（未扣管理费）
           // 重新计算管理费（与上方管理费区块保持一致）
           const tradeValue2 = order.isGift ? actualInvestment : actualInvestment * orderMultiplier;
-          const dailyFee2 = tradeValue2 / 0.75 * 0.12 / 365;
+          const dailyFee2 = is5X ? tradeValue2 * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue2 / 0.75 * 0.12 / 365;
           const startDate2 = feeStartAt ? new Date(feeStartAt) : null;
           const startDay2 = startDate2 ? new Date(startDate2.getFullYear(), startDate2.getMonth(), startDate2.getDate()) : null;
           const endDate2 = order.sellConfirmedAt ? new Date(order.sellConfirmedAt) : new Date();
@@ -1974,7 +1982,8 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
           endDay2.setHours(0,0,0,0);
           const holdDays2 = !startDay2 ? 0 : Math.max(1, Math.floor((endDay2.getTime() - startDay2.getTime()) / (1000*60*60*24)) + 1);
           const totalFee2 = startDay2 ? dailyFee2 * holdDays2 : 0;
-          const netProfit = grossProfit - totalFee2; // 净利润 = 差价收益 - 管理费
+          const handlingFee2 = is5X ? actualInvestment * AF_5X_MULTIPLIER * AF_5X_HANDLING_RATE + quantity * sellPrice * AF_5X_HANDLING_RATE : 0;
+          const netProfit = grossProfit - totalFee2 - handlingFee2; // 净利润 = 差价收益 - 管理费 - 手续费
           const profitRatio = actualInvestment > 0 ? (netProfit / actualInvestment) * 100 : 0;
           const priceGrowth = buyPrice > 0 ? ((sellPrice - buyPrice) / buyPrice) * 100 : 0;
           const isPositive = netProfit >= 0;
@@ -2000,7 +2009,7 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
           const settlementProfit = Math.max(0, (sellPrice - buyPrice) * settlementQuantity);
           const prepaidFee = Math.max(0, parseFloat(String((order as any).prepaidFee || 0)) || 0);
           const dueManagementFee = Math.max(0, totalFee2 - prepaidFee);
-          const walletReturn = Math.max(0, (order.isGift ? 0 : actualInvestment) + settlementProfit - dueManagementFee);
+          const walletReturn = Math.max(0, (order.isGift ? 0 : actualInvestment) + settlementProfit - dueManagementFee - handlingFee2);
           const multiplier = actualInvestment > 0 && buyPrice > 0
             ? (quantity * buyPrice / actualInvestment)
             : (order.isGift ? 1 : orderMultiplier);
@@ -2035,12 +2044,13 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
                   <div>2. 名义持仓：{tradeValue2.toFixed(4)} ÷ {buyPrice.toFixed(4)} = <span className="font-semibold text-[#1E293B]">{quantity.toFixed(4)} {order.coin}</span></div>
                   <div>3. 页面价差利润：({sellPrice.toFixed(4)} − {buyPrice.toFixed(4)}) × {quantity.toFixed(4)} = <span className="font-semibold text-[#1E293B]">{grossProfit.toFixed(4)} U</span></div>
                   <div>4. 管理费：{dailyFee2.toFixed(4)} × {holdDays2} 天 = <span className="font-semibold text-[#1E293B]">{totalFee2.toFixed(4)} U</span></div>
-                  <div>5. 页面净利润：{grossProfit.toFixed(4)} − {totalFee2.toFixed(4)} = <span className="font-semibold text-[#1E293B]">{netProfit.toFixed(4)} U</span></div>
+                  {is5X && <div>4b. 手续费：{actualInvestment.toFixed(4)} × {AF_5X_MULTIPLIER} × 0.1% + {quantity.toFixed(4)} × {sellPrice.toFixed(2)} × 0.1% = <span className="font-semibold text-[#1E293B]">{handlingFee2.toFixed(4)} U</span></div>}
+                  <div>5. 页面净利润：{grossProfit.toFixed(4)} − {totalFee2.toFixed(4)}{is5X ? ` − ${handlingFee2.toFixed(4)}` : ''} = <span className="font-semibold text-[#1E293B]">{netProfit.toFixed(4)} U</span></div>
                 </div>
                 <div className="my-2 border-t border-[#BFDBFE]" />
                 <div className="space-y-1.5 leading-5">
                   <div>6. 结算收益权：{quantity.toFixed(4)} × {settlementRateLabel} = <span className="font-semibold text-[#1E293B]">{settlementQuantity.toFixed(4)} {order.coin}</span></div>
-                  <div className="font-medium text-[#1A56DB]">7. 实际钱包回款：{order.isGift ? '0' : actualInvestment.toFixed(4)} + ({sellPrice.toFixed(4)} − {buyPrice.toFixed(4)}) × {settlementQuantity.toFixed(4)} − {dueManagementFee.toFixed(4)} = {walletReturn.toFixed(4)} U</div>
+                  <div className="font-medium text-[#1A56DB]">7. 实际钱包回款：{order.isGift ? '0' : actualInvestment.toFixed(4)} + ({sellPrice.toFixed(4)} − {buyPrice.toFixed(4)}) × {settlementQuantity.toFixed(4)} − {dueManagementFee.toFixed(4)}{is5X ? ` − ${handlingFee2.toFixed(4)}` : ''} = {walletReturn.toFixed(4)} U</div>
                   <div className="text-[10px] leading-4 text-[#64748B]">{order.isGift ? '赠单未从钱包扣除本金，因此仅结算折后价差收益减管理费。' : '普通订单回款包含原始投入本金；收益权仅影响价差收益的结算数量。'}</div>
                 </div>
               </div>
@@ -2628,6 +2638,14 @@ export default function CryptoPrediction() {
   const [contractCoinFilter, setContractCoinFilter] = useState<'all'|'BTC'|'ETH'|'SOL'>('all');
   // 米伴活动订单可与状态、币种叠加；从米伴结算页带 miban=1 进入时默认开启。
   const [contractActivityFilter, setContractActivityFilter] = useState<boolean>(() => urlParams.get('miban') === '1');
+  // 5X订单筛选（与米单互斥）
+  const [contractFiveXFilter, setContractFiveXFilter] = useState<boolean>(() => urlParams.get('fivex') === '1');
+  // 下单抽屉：谷底增筹 / 5X 切换（仅52号）；5X市价（时间元价）
+  const [fiveXMode, setFiveXMode] = useState(false);
+  const [fiveXMarket, setFiveXMarket] = useState(false);
+  // 新建订单类型下拉（谷底增筹 / 米单 / 5X）
+  const [showNewOrderMenu, setShowNewOrderMenu] = useState(false);
+  const [mibanMode, setMibanMode] = useState(false);
   // 从米伴订单页“优惠”进入：只聚焦该米伴订单对应的米单，并自动展开详情。
   const [mibanFocusOrderId, setMibanFocusOrderId] = useState<number | null>(() => {
     const raw = Number(urlParams.get('mibanOrderId'));
@@ -2794,6 +2812,28 @@ export default function CryptoPrediction() {
   );
   // 当前有效倍数：52号账本开关开启时用 5，其他情况用 5.25
   const orderMultiplier = (ledgerId === 52 && (switch525Data as any)?.enabled) ? 5 : 5.25;
+  // 5X：与时间元下单同源的ETH时间元价（服务端取价）；5X固定×5，不跟随5.25开关。
+  const { data: fiveXPriceData } = trpc.ledger.afGet5XPrice.useQuery(
+    { ledgerId },
+    { enabled: ledgerId === 52 && (showOrderForm || contractFiveXFilter), refetchInterval: 3000, staleTime: 2000, refetchOnWindowFocus: false }
+  );
+  const fiveXPrice = Number((fiveXPriceData as any)?.price || 0);
+  const fiveXCanBuy = !!(fiveXPriceData as any)?.canBuy;
+  // 5X市价跳动：价格变化时短暂放大并按涨跌着色。
+  const fiveXPrevPriceRef = useRef(0);
+  const [fiveXTickDir, setFiveXTickDir] = useState(0);
+  const [fiveXTicking, setFiveXTicking] = useState(false);
+  useEffect(() => {
+    if (!(fiveXPrice > 0)) return;
+    const prev = fiveXPrevPriceRef.current;
+    fiveXPrevPriceRef.current = fiveXPrice;
+    if (prev > 0 && fiveXPrice !== prev) {
+      setFiveXTickDir(fiveXPrice > prev ? 1 : -1);
+      setFiveXTicking(true);
+      const timer = setTimeout(() => setFiveXTicking(false), 800);
+      return () => clearTimeout(timer);
+    }
+  }, [fiveXPrice]);
 
 // 52号账本谷底增筹只允许限价委托；直接用账本ID判断，避免ledgerInfo加载状态导致市价入口漏出。
   const isGuDiZengChouLedger = ledgerId === 52;
@@ -2806,7 +2846,7 @@ export default function CryptoPrediction() {
 
   // 谷底增筹强制限价；其他页面沿用既有的市价权限限制。
   useEffect(() => {
-    if (isGuDiZengChouLedger && priceMode === 'market') {
+    if (isGuDiZengChouLedger && priceMode === 'market' && !fiveXMode) {
       setPriceMode('limit');
       setOrderPrice('');
       return;
@@ -2815,7 +2855,7 @@ export default function CryptoPrediction() {
       setPriceMode('limit');
       setOrderPrice('');
     }
-  }, [isGuDiZengChouLedger, priceMode, isYJHOrAdmin, myMarketPermData]);
+  }, [isGuDiZengChouLedger, priceMode, isYJHOrAdmin, myMarketPermData, fiveXMode]);
 
   // 可用余额（账本总资产）
   const { data: assetData } = trpc.ledger.afGetMyTotalAsset.useQuery(
@@ -2848,7 +2888,8 @@ export default function CryptoPrediction() {
         : contractStatusFilter === 'cancelled' ? (o.status === 'cancelled')
         : true;
       const coinMatch = contractCoinFilter === 'all' ? true : (o.coin === contractCoinFilter || o.coinKey === contractCoinFilter);
-      const activityMatch = !contractActivityFilter || o.orderType === '米单';
+      const activityMatch = (!contractActivityFilter && !contractFiveXFilter)
+        || (contractActivityFilter ? o.orderType === '米单' : isFiveXOrderType(o.orderType));
       return statusMatch && coinMatch && activityMatch;
     });
     arr.sort((a, b) => {
@@ -2866,7 +2907,7 @@ export default function CryptoPrediction() {
       return 0;
     });
     return arr;
-  }, [orders, orderSortKey, orderSortDir, contractStatusFilter, contractCoinFilter, contractActivityFilter, mibanFocusOrderId]);
+  }, [orders, orderSortKey, orderSortDir, contractStatusFilter, contractCoinFilter, contractActivityFilter, contractFiveXFilter, mibanFocusOrderId]);
   // 聚焦米单时自动展开一次订单详情（用户手动关闭后不再自动弹开）。
   const mibanFocusOpenedRef = useRef(false);
   useEffect(() => {
@@ -2991,6 +3032,48 @@ export default function CryptoPrediction() {
     }
   }, [currentPrice, priceMode, orderSide]);
 
+  // 5X市价：实时同步时间元价到委托价（实际成交价由服务端现取复核）。
+  useEffect(() => {
+    if (fiveXMode && priceMode === 'market' && orderSide === 'buy' && fiveXPrice > 0) {
+      setOrderPrice(fiveXPrice.toFixed(2));
+    }
+  }, [fiveXMode, fiveXPrice, priceMode, orderSide]);
+
+  // 新建订单：先选类型，再直接打开对应下单抽屉（抽屉内不再切换类型）。
+  const openNewOrderDrawer = (kind: 'gdbc' | 'miban' | '5x') => {
+    setShowNewOrderMenu(false);
+    setFiveXMarket(false);
+    setPriceMode('limit');
+    setOrderAmount('');
+    setSliderPct(0);
+    setSelectedSellOrderIds(new Set());
+    if (kind === '5x') {
+      setFiveXMode(true);
+      setMibanMode(false);
+      setOrderSide('buy');
+      setCoinKey('ETH');
+      setFiveXMarket(true);
+      setPriceMode('market');
+      setOrderPrice(fiveXPrice > 0 ? fiveXPrice.toFixed(2) : '');
+    } else if (kind === 'miban') {
+      setFiveXMode(false);
+      setMibanMode(true);
+      setOrderSide('sell');
+      setCoinKey('ETH');
+      const sellable = ((ordersData as any[]) || []).filter((o: any) => o.orderType === '米单' && o.status === 'completed'
+        && o.sellStatus !== 'selling' && o.sellStatus !== 'sold');
+      const q = sellable.reduce((sum: number, o: any) => sum + Number(o.quantity || 0), 0);
+      const a = sellable.reduce((sum: number, o: any) => sum + Number(o.amount || 0), 0);
+      setOrderPrice(q > 0 ? (a / q).toFixed(2) : '');
+      setSelectedSellOrderIds(new Set(sellable.map((o: any) => o.id)));
+    } else {
+      setFiveXMode(false);
+      setMibanMode(false);
+      setOrderSide('buy');
+      setOrderPrice('');
+    }
+    setShowOrderForm(true);
+  };
   // 切换币种时，市价模式重置为市价
   useEffect(() => {
     if (priceMode === 'market') {
@@ -3070,25 +3153,51 @@ export default function CryptoPrediction() {
             </button>
             <img src={coin.imgUrl} alt={coin.name} className="w-6 h-6 object-contain"
               onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-            <span className="text-base font-semibold">{coin.fullName}（{coin.name}）</span>
+            <span className="text-base font-semibold truncate">{coin.fullName}（{coin.name}）</span>
           </div>
           {/* 谷底增筹：产品演示 + 新建订单按钮 */}
           {tab === 'contract' && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-shrink-0">
               <button
                 onClick={() => setLocation(`/ledger/${ledgerId}/product-demo${viewAsUserId ? `?viewAs=${viewAsUserId}` : ''}`)}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold"
+                className="px-2.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap"
                 style={{ background: 'rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.85)', border: '1px solid rgba(255,255,255,0.25)' }}
               >
                 产品演示
               </button>
-              <button
-                onClick={() => setShowOrderForm(true)}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold"
-                style={{ background: 'rgba(255,255,255,0.22)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)' }}
-              >
-                + 新建订单
-              </button>
+              <div className="relative">
+                <button
+                  onClick={() => setShowNewOrderMenu(v => !v)}
+                  className="px-2.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+                  style={{ background: 'rgba(255,255,255,0.22)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)' }}
+                >
+                  新建订单
+                  <svg className="w-3 h-3 transition-transform" style={{ transform: showNewOrderMenu ? 'rotate(180deg)' : 'none' }} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 9l6 6 6-6" /></svg>
+                </button>
+                {showNewOrderMenu && (
+                  <>
+                    <div className="fixed inset-0 z-[49]" onClick={() => setShowNewOrderMenu(false)} />
+                    <div className="absolute right-0 top-full mt-2 z-[60] w-32 rounded-xl overflow-hidden" style={{ background: '#FFFFFF', border: '1px solid #D0DBFF', boxShadow: '0 8px 24px rgba(26,35,64,0.18)' }}>
+                      {([
+                        { key: 'gdbc', label: '谷底增筹', color: '#1A56DB' },
+                        { key: 'miban', label: '米单', color: '#BE185D' },
+                        { key: '5x', label: '5X', color: '#B45309' },
+                      ] as const).map((it, idx) => (
+                        <button
+                          key={it.key}
+                          type="button"
+                          onClick={() => openNewOrderDrawer(it.key)}
+                          className="w-full px-4 py-2.5 text-left text-sm font-semibold flex items-center gap-2 active:opacity-70"
+                          style={{ color: it.color, borderTop: idx > 0 ? '1px solid #EEF2FF' : 'none' }}
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: it.color }} />
+                          {it.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -3171,33 +3280,41 @@ export default function CryptoPrediction() {
               </div>
               {/* 抽屉标题行 */}
               <div className="flex items-center justify-between px-4 py-2 mb-1">
-                <span className="text-base font-bold" style={{ color: '#1A2340' }}>新建订单</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-base font-bold" style={{ color: '#1A2340' }}>{mibanMode ? '委卖米单' : '新建订单'}</span>
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={mibanMode ? { backgroundColor: '#FDF2F8', color: '#BE185D', border: '1px solid #FBCFE8' } : fiveXMode ? { backgroundColor: '#FFFBEB', color: '#B45309', border: '1px solid #FCD34D' } : { backgroundColor: '#EFF6FF', color: '#1A56DB', border: '1px solid #BFDBFE' }}>
+                    {mibanMode ? '米单' : fiveXMode ? '5X' : '谷底增筹'}
+                  </span>
+                </div>
                 <button onClick={() => setShowOrderForm(false)} className="p-1 rounded-full" style={{ background: 'rgba(26,35,64,0.08)' }}>
                   <svg className="w-4 h-4" style={{ color: '#6B7A9A' }} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
               <div className="px-4 pb-6 space-y-3">
-            {/* 委买 / 委卖 / 高级委托切换 */}
-            <div className="flex rounded-xl overflow-hidden" style={{ border: '1px solid #D0DBFF' }}>
+            {/* 委买 / 委卖 / 高级委托切换（米单仅可委卖，不显示） */}
+            {!mibanMode && (<div className="flex rounded-xl overflow-hidden" style={{ border: '1px solid #D0DBFF' }}>
               <button
-                onClick={() => { setOrderSide("buy"); setOrderAmount(""); setSliderPct(0); setOrderPrice(""); }}
+                onClick={() => { setOrderSide("buy"); setOrderAmount(""); setSliderPct(0); if (fiveXMode) { setFiveXMarket(true); setPriceMode('market'); setOrderPrice(fiveXPrice > 0 ? fiveXPrice.toFixed(2) : ''); } else { setOrderPrice(""); } }}
                 className={`flex-1 py-2.5 text-sm font-semibold transition-all ${orderSide === "buy" ? "text-white" : "text-gray-500"}`}
                 style={orderSide === "buy" ? { backgroundColor: '#1A56DB' } : { backgroundColor: '#F0F4FF' }}>
-                委买
+                {fiveXMode ? '买入' : '委买'}
               </button>
               <button
                 onClick={() => { setOrderSide("sell"); setOrderAmount(""); setSliderPct(0); setSelectedSellOrderIds(new Set()); setOrderPrice(""); }}
                 className={`flex-1 py-2.5 text-sm font-semibold transition-all ${orderSide === "sell" ? "text-white" : "text-gray-500"}`}
                 style={orderSide === "sell" ? { backgroundColor: '#EF4444' } : { backgroundColor: '#F0F4FF' }}>
-                委卖
+                {fiveXMode ? '卖出' : '委卖'}
               </button>
+              {/* 5X 订单没有高级委托，只有买入和卖出 */}
+              {!fiveXMode && (
               <button
                 onClick={() => { setOrderSide("advanced"); setCoinKey("ETH"); setOrderAmount(""); setSliderPct(0); setOrderPrice("2100"); setPriceMode('limit'); setIsAdvancedPriceWheelOpen(false); }}
                 className={`flex-1 py-2.5 text-sm font-semibold transition-all ${orderSide === "advanced" ? "text-white" : "text-gray-500"}`}
                 style={orderSide === "advanced" ? { backgroundColor: '#5B47C9' } : { backgroundColor: '#F0F4FF' }}>
                 高级委托
               </button>
-            </div>
+              )}
+            </div>)}
 
             {orderSide !== 'advanced' && (
               <>
@@ -3205,27 +3322,58 @@ export default function CryptoPrediction() {
                 <div className="rounded-xl px-4 py-3 flex items-center gap-3" style={{ backgroundColor: '#FFFFFF', border: '1px solid #D0DBFF' }}>
                   <img src={coin.imgUrl} alt={coin.name} className="w-5 h-5 rounded-full flex-shrink-0" />
                   <select
-                    value={coinKey}
+                    value={fiveXMode ? 'ETH' : coinKey}
+                    disabled={fiveXMode}
                     onChange={(e) => { setCoinKey(e.target.value); setOrderPrice(""); setOrderAmount(""); setSliderPct(0); }}
-                    className="flex-1 bg-transparent text-sm outline-none"
+                    className="flex-1 min-w-0 bg-transparent text-sm outline-none"
                     style={{ color: '#1A2340', appearance: 'none', WebkitAppearance: 'none' }}
                   >
-                    <option value="ETH">ETH</option>
-                    <option value="BTC">BTC</option>
-                    <option value="SOL">SOL</option>
+                    <option value="ETH">{fiveXMode ? '以太坊 ETH' : 'ETH'}</option>
+                    {!fiveXMode && <option value="BTC">BTC</option>}
+                    {!fiveXMode && <option value="SOL">SOL</option>}
                   </select>
-                  <svg className="w-4 h-4 flex-shrink-0" style={{ color: '#9CA3AF' }} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                  {/* 5X 仅支持以太坊，不显示下拉箭头 */}
+                  {!fiveXMode && <svg className="w-4 h-4 flex-shrink-0" style={{ color: '#9CA3AF' }} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>}
+                  {/* 5X 买入：标的全是市价委托，价格与本行合并实时跳动 */}
+                  {fiveXMode && orderSide === 'buy' && (
+                    <span className="flex items-center gap-1.5 flex-shrink-0">
+                      <span className="text-sm" style={{ color: '#6B7A9A' }}>市价委托</span>
+                      <span className="text-base font-bold tabular-nums" style={{ color: fiveXTicking ? (fiveXTickDir > 0 ? '#EF4444' : '#0EA56A') : '#1A2340' }}>
+                        {fiveXPrice > 0 ? fiveXPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '加载中'}
+                      </span>
+                      {fiveXPrice > 0 && <span className="text-xs" style={{ color: '#9CA3AF' }}>USDT</span>}
+                    </span>
+                  )}
                 </div>
 
-                {/* 委托价格选择器：委买时第一档为市价，委卖时仅限价 */}
+                {/* 委托价格选择器：委买时第一档为市价，委卖时仅限价；5X 买入只有市价，不显示 */}
+                {!(fiveXMode && orderSide === 'buy') && (
                 <div className="rounded-xl px-4 py-3 flex items-center gap-3" style={{ backgroundColor: '#FFFFFF', border: '1px solid #D0DBFF' }}>
                   <span className="text-sm flex-shrink-0" style={{ color: '#6B7A9A', minWidth: '4rem' }}>
-                    {isGuDiZengChouLedger || !(orderSide === 'buy' && priceMode === 'market') ? '限价委托' : '市价委托'}
+                    {fiveXMode && fiveXMarket && orderSide === 'buy' ? '市价委托' : isGuDiZengChouLedger || !(orderSide === 'buy' && priceMode === 'market') ? '限价委托' : '市价委托'}
                   </span>
+                  <div className="relative flex-1 min-w-0">
+                  {/* 5X市价：价格直接显示在本行内，实时跳动；原生下拉文本隐藏，下拉展开仍可选限价 */}
+                  {fiveXMode && fiveXMarket && orderSide === 'buy' && (
+                    <div className="absolute inset-0 flex items-center pointer-events-none overflow-hidden">
+                      <span className="text-base font-bold tabular-nums inline-block"
+                        style={{ color: fiveXTicking ? (fiveXTickDir > 0 ? '#EF4444' : '#0EA56A') : '#1A2340' }}>
+                        {fiveXPrice > 0 ? fiveXPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '加载中'}
+                      </span>
+                      {fiveXPrice > 0 && <span className="text-xs ml-1" style={{ color: '#9CA3AF' }}>USDT</span>}
+                    </div>
+                  )}
                   <select
-                    value={!isGuDiZengChouLedger && orderSide === 'buy' && priceMode === 'market' ? '__market__' : orderPrice}
+                    value={fiveXMode && fiveXMarket && orderSide === 'buy' ? '__5xmarket__' : !isGuDiZengChouLedger && orderSide === 'buy' && priceMode === 'market' ? '__market__' : orderPrice}
                     onChange={(e) => {
                       const val = e.target.value;
+                      if (fiveXMode && val === '__5xmarket__') {
+                        setFiveXMarket(true);
+                        setPriceMode('market');
+                        setOrderPrice(fiveXPrice > 0 ? fiveXPrice.toFixed(2) : '');
+                        return;
+                      }
+                      setFiveXMarket(false);
                       if (!isGuDiZengChouLedger && val === '__market__') {
                         setPriceMode('market');
                         setOrderPrice(currentPrice > 0 ? currentPrice.toFixed(2) : '');
@@ -3234,11 +3382,14 @@ export default function CryptoPrediction() {
                         setOrderPrice(val);
                       }
                     }}
-                    className="flex-1 bg-transparent text-sm outline-none"
-                    style={{ color: (orderSide === 'buy' && priceMode === 'market') || orderPrice ? '#1A2340' : '#9CA3AF', appearance: 'none', WebkitAppearance: 'none' }}
+                    className="w-full pr-6 bg-transparent text-sm outline-none"
+                    style={{ color: fiveXMode && fiveXMarket && orderSide === 'buy' ? 'transparent' : ((orderSide === 'buy' && priceMode === 'market') || orderPrice ? '#1A2340' : '#9CA3AF'), appearance: 'none', WebkitAppearance: 'none' }}
                   >
                     {orderSide === 'buy' ? (
                       <>
+                        {fiveXMode && (
+                          <option value="__5xmarket__">市价委托</option>
+                        )}
                         {!isGuDiZengChouLedger && canUseMarketOrder && (
                           <option value="__market__">市价· {currentPrice > 0 ? `$${currentPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '加载中...'}</option>
                         )}
@@ -3258,8 +3409,25 @@ export default function CryptoPrediction() {
                       </>
                     )}
                   </select>
-                  <svg className="w-4 h-4 flex-shrink-0" style={{ color: '#9CA3AF' }} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                  {/* 箭头放进可点击区域：整行（含箭头）点击都能展开下拉 */}
+                  <span className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 flex items-center" style={{ color: '#9CA3AF' }}><svg className="w-4 h-4 flex-shrink-0" style={{ color: '#9CA3AF' }} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg></span>
+                  </div>
                 </div>
+                )}
+                {fiveXMode && orderSide !== 'buy' && (
+                  <div className="rounded-xl px-4 py-3 flex items-center gap-3" style={{ backgroundColor: '#FFFFFF', border: '1px solid #FDE68A' }}>
+                    <span className="text-sm flex-shrink-0" style={{ color: '#92400E', minWidth: '4rem' }}>自定义价</span>
+                    <input type="number" inputMode="decimal" placeholder="输入委托价格"
+                      value={fiveXMarket && orderSide === 'buy' ? '' : orderPrice}
+                      disabled={fiveXMarket && orderSide === 'buy'}
+                      onChange={(e) => { setFiveXMarket(false); setPriceMode('limit'); setOrderPrice(e.target.value); }}
+                      className="flex-1 min-w-0 bg-transparent text-sm outline-none" style={{ color: '#1A2340' }} />
+                    <span className="text-sm" style={{ color: '#9CA3AF' }}>USDT</span>
+                  </div>
+                )}
+                {fiveXMode && fiveXPrice > 0 && !fiveXCanBuy && (
+                  <p className="text-[11px] px-1" style={{ color: '#DC2626' }}>当前ETH价格超过{AF_5X_MARKET_PRICE_LIMIT}，无法市价购买</p>
+                )}
               </>
             )}
 
@@ -3272,7 +3440,7 @@ export default function CryptoPrediction() {
                   <input
                     type="number"
                     inputMode="decimal"
-                    placeholder="0.00"
+                    placeholder={availableUsdt > 0 ? `可用 ${availableUsdt.toLocaleString('en-US', { maximumFractionDigits: 2 })}` : '0.00'}
                     value={orderAmount}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -3284,7 +3452,7 @@ export default function CryptoPrediction() {
                         setSliderPct(0);
                       }
                     }}
-                    className="flex-1 bg-transparent text-sm outline-none"
+                    className="flex-1 min-w-0 bg-transparent text-sm outline-none placeholder:text-[#B8C2D8]"
                     style={{ color: '#1A2340' }}
                   />
                   <span className="text-sm" style={{ color: '#9CA3AF' }}>USDT</span>
@@ -3292,12 +3460,14 @@ export default function CryptoPrediction() {
                 {/* 名义交易本金 = 投资额 × 当前倍数 */}
                 {(() => {
                   const investment = parseFloat(orderAmount);
+                  const effMult = fiveXMode ? AF_5X_MULTIPLIER : orderMultiplier;
                   const notionalPrincipal = !isNaN(investment) && investment > 0
-                    ? investment * orderMultiplier
+                    ? investment * effMult
                     : null;
                   return (
+                    <>
                     <div className="flex items-center justify-between px-4 py-2 rounded-xl" style={{ backgroundColor: '#F7F9FF', border: '1px solid #E1E8FF' }}>
-                      <span className="text-xs" style={{ color: '#6B7A9A' }}>名义交易本金</span>
+                      <span className="text-xs" style={{ color: '#6B7A9A' }}>{fiveXMode ? '5X成交价值' : '名义交易本金'}</span>
                       <div className="text-right">
                         <span className="text-sm font-semibold" style={{ color: notionalPrincipal !== null ? '#1A2340' : '#9CA3AF' }}>
                           {notionalPrincipal !== null
@@ -3305,12 +3475,70 @@ export default function CryptoPrediction() {
                             : '--'} USDT
                         </span>
                         <span className="ml-1.5 text-[10px]" style={{ color: '#9CA3AF' }}>
-                          投资额 × {orderMultiplier}倍
+                          投资额 × {fiveXMode ? AF_5X_MULTIPLIER : orderMultiplier}倍
                         </span>
+                        {(() => {
+                          const px = parseFloat(orderPrice) || 0;
+                          const qty = notionalPrincipal !== null && px > 0 ? notionalPrincipal / px : 0;
+                          return qty > 0 ? (
+                            <div className="text-[11px] mt-0.5" style={{ color: '#6B7A9A' }}>
+                              ≈ <span className="font-semibold tabular-nums" style={{ color: '#1A2340' }}>{qty.toFixed(4)}</span> {coin.name}
+                            </div>
+                          ) : null;
+                        })()}
                       </div>
                     </div>
+                    
+                    </>
                   );
                 })()}
+                {/* 可用余额：紧跟投资额，突出显示 */}
+                <div className="flex items-center justify-between px-4 py-2.5 rounded-xl" style={{ backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+                  <span className="text-xs font-medium" style={{ color: '#1A56DB' }}>可用余额</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-bold tabular-nums" style={{ color: '#1A56DB' }}>
+                      {availableUsdt > 0 ? availableUsdt.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "--"} <span className="text-xs font-normal">USDT</span>
+                    </span>
+                    <button onClick={() => setLocation(`/recharge?from=ledger&ledgerId=${ledgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ''}`)}
+                      className="w-5 h-5 rounded-full flex items-center justify-center transition-colors" style={{ backgroundColor: '#1A56DB', color: '#FFFFFF' }} title="充值">
+                      <span className="text-xs leading-none">+</span>
+                    </button>
+                  </div>
+                </div>
+                {/* 可买数量 - 实时计算公式展示 */}
+                <div className="rounded-xl px-4 py-3" style={{ backgroundColor: '#EEF2FF', border: '1px solid #D0DBFF' }}>
+                  {(() => {
+                    const amt = parseFloat(orderAmount);
+                    const price = parseFloat(orderPrice);
+                    const hasAmt = !isNaN(amt) && amt > 0;
+                    const hasPrice = !isNaN(price) && price > 0;
+                    const effMult = fiveXMode ? AF_5X_MULTIPLIER : orderMultiplier;
+                    const qty = hasAmt && hasPrice ? ((amt / price) * effMult) : null;
+                    return (
+                      <>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="text-xs font-semibold" style={{ color: '#1A56DB' }}>可买数量（{fiveXMode ? AF_5X_MULTIPLIER : orderMultiplier}倍收益）</span>
+                          <span className="text-sm font-bold" style={{ color: qty !== null ? '#1A2340' : '#9CA3AF' }}>
+                            {qty !== null ? `${coin.name === 'ETH' ? qty.toFixed(2) : qty.toFixed(6)} ${coin.name}` : `-- ${coin.name}`}
+                          </span>
+                        </div>
+                        <div className="text-xs" style={{ color: '#6B7A9A' }}>
+                          {hasAmt && hasPrice ? (
+                            <span>
+                              {amt.toLocaleString('en-US', { maximumFractionDigits: 2 })} ÷ {price.toLocaleString()} × {fiveXMode ? AF_5X_MULTIPLIER : orderMultiplier} = <span className="font-semibold" style={{ color: '#1A56DB' }}>{coin.name === 'ETH' ? qty!.toFixed(2) : qty!.toFixed(6)} {coin.name}</span>
+                            </span>
+                          ) : hasAmt && !hasPrice ? (
+                            <span style={{ color: '#EF4444' }}>请先选择委托价格</span>
+                          ) : !hasAmt && hasPrice ? (
+                            <span>请滑动选择金额</span>
+                          ) : (
+                            <span>选择价格并滑动金额后自动计算</span>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
                 {/* 5档进度条 */}
                 <div className="px-0">
                   <div className="relative h-8 flex items-center select-none">
@@ -3342,53 +3570,6 @@ export default function CryptoPrediction() {
                       <span key={label} className="text-xs text-gray-600">{label}</span>
                     ))}
                   </div>
-                </div>
-                {/* 可用金额 + 充値按钮 */}
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-xs" style={{ color: '#9CA3AF' }}>可用</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs" style={{ color: '#1A2340' }}>
-                      {availableUsdt > 0 ? availableUsdt.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "--"} USDT
-                    </span>
-                    <button onClick={() => setLocation(`/recharge?from=ledger&ledgerId=${ledgerId}${viewAsUserId ? `&viewAs=${viewAsUserId}` : ''}`)}
-                      className="w-5 h-5 rounded-full flex items-center justify-center transition-colors" style={{ backgroundColor: '#E8EEFF', color: '#1A56DB' }} title="充值">
-                      <span className="text-xs leading-none">+</span>
-                    </button>
-
-                  </div>
-                </div>
-                {/* 可买数量 - 实时计算公式展示 */}
-                <div className="rounded-xl px-4 py-3" style={{ backgroundColor: '#EEF2FF', border: '1px solid #D0DBFF' }}>
-                  {(() => {
-                    const amt = parseFloat(orderAmount);
-                    const price = parseFloat(orderPrice);
-                    const hasAmt = !isNaN(amt) && amt > 0;
-                    const hasPrice = !isNaN(price) && price > 0;
-                    const qty = hasAmt && hasPrice ? ((amt / price) * orderMultiplier) : null;
-                    return (
-                      <>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-xs font-semibold" style={{ color: '#1A56DB' }}>可买数量（{orderMultiplier}倍收益）</span>
-                          <span className="text-sm font-bold" style={{ color: qty !== null ? '#1A2340' : '#9CA3AF' }}>
-                            {qty !== null ? `${coin.name === 'ETH' ? qty.toFixed(2) : qty.toFixed(6)} ${coin.name}` : `-- ${coin.name}`}
-                          </span>
-                        </div>
-                        <div className="text-xs" style={{ color: '#6B7A9A' }}>
-                          {hasAmt && hasPrice ? (
-                            <span>
-                              {amt.toLocaleString('en-US', { maximumFractionDigits: 2 })} ÷ {price.toLocaleString()} × {orderMultiplier} = <span className="font-semibold" style={{ color: '#1A56DB' }}>{coin.name === 'ETH' ? qty!.toFixed(2) : qty!.toFixed(6)} {coin.name}</span>
-                            </span>
-                          ) : hasAmt && !hasPrice ? (
-                            <span style={{ color: '#EF4444' }}>请先选择委托价格</span>
-                          ) : !hasAmt && hasPrice ? (
-                            <span>请滑动选择金额</span>
-                          ) : (
-                            <span>选择价格并滑动金额后自动计算</span>
-                          )}
-                        </div>
-                      </>
-                    );
-                  })()}
                 </div>
               </>
             )}
@@ -3498,6 +3679,11 @@ export default function CryptoPrediction() {
             {orderSide === "sell" && (() => {
               const completedBuyOrders = (ordersData as any[] || []).filter(
                 (o: any) => (o.status === 'completed' || o.status === 'pending') && o.coin === coin.name
+                  && (fiveXMode
+                    ? (o.status === 'completed' && isFiveXOrderType(o.orderType))
+                    : mibanMode
+                      ? (o.status === 'completed' && o.orderType === '米单')
+                      : (!isFiveXOrderType(o.orderType) && o.orderType !== '米单'))
                   && o.sellStatus !== 'selling'   // 排除委卖中（已挂单）
                   && o.sellStatus !== 'sold'       // 排除已卖出
                   // sell_cancelled（已撤销）和 null（未委卖过）都允许再次委卖
@@ -3506,7 +3692,7 @@ export default function CryptoPrediction() {
               return (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between px-1 mb-1">
-                  <p className="text-xs text-gray-500">选择要卖出的订单（可多选批量卖出）</p>
+                  <p className="text-xs text-gray-500">{mibanMode ? '选择要委卖的米单（可多选批量委卖）' : '选择要卖出的订单（可多选批量卖出）'}</p>
                   {completedBuyOrders.length > 1 && (
                     <button
                       onClick={() => {
@@ -3523,15 +3709,21 @@ export default function CryptoPrediction() {
                     </button>
                   )}
                 </div>
+                  {fiveXMode && <p className="text-[11px] px-1" style={{ color: '#F59E0B' }}>5X 仅可委卖，管理员确认后成交；卖出价不得低于买入价，浮亏期间不可卖。</p>}
+                  {mibanMode && <p className="text-[11px] px-1" style={{ color: '#F9A8D4' }}>米单来自米伴商城，只能委卖，管理员确认后成交。</p>}
                   {completedBuyOrders.length === 0 ? (
-                    <p className="text-xs text-gray-600 px-1">暂无已成交的买入订单</p>
+                    <p className="text-xs text-gray-600 px-1">{mibanMode ? '暂无可委卖的米单' : fiveXMode ? '暂无可委卖的5X订单' : '暂无已成交的买入订单'}</p>
                   ) : (
                     completedBuyOrders.map((o: any) => {
                       const isSelected = selectedSellOrderIds.has(o.id);
+                      const itemIs5X = isFiveXOrderType(o.orderType);
+                      const itemBuyPrice = parseFloat(o.limitPrice) || 0;
+                      const itemFloatingLoss = itemIs5X && fiveXPrice > 0 && fiveXPrice < itemBuyPrice;
                       return (
                         <div
                           key={o.id}
                           onClick={() => {
+                            if (itemFloatingLoss) { toast.error('当前ETH价格低于买入价，5X订单浮亏期间不允许卖出'); return; }
                             const next = new Set(selectedSellOrderIds);
                             if (isSelected) { next.delete(o.id); } else { next.add(o.id); }
                             setSelectedSellOrderIds(next);
@@ -3552,13 +3744,16 @@ export default function CryptoPrediction() {
                               <div className="flex flex-col gap-0.5">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-xs text-white font-medium">{o.coin}</span>
+                                  {itemIs5X && <span className="text-[9px] px-1 py-0.5 rounded font-semibold" style={{backgroundColor:'rgba(180,83,9,0.35)',color:'#FDBA74'}}>5X</span>}
+                                  {!itemIs5X && o.orderType === '米单' && <span className="text-[9px] px-1 py-0.5 rounded font-semibold" style={{backgroundColor:'rgba(190,24,93,0.35)',color:'#F9A8D4'}}>米单</span>}
+                                  {itemFloatingLoss && <span className="text-[9px] px-1 py-0.5 rounded" style={{backgroundColor:'rgba(16,185,129,0.25)',color:'#34D399'}}>浮亏·不可卖</span>}
                                   {o.status === 'pending' && <span className="text-[9px] px-1 py-0.5 rounded" style={{backgroundColor:'rgba(245,158,11,0.2)',color:'#F59E0B'}}>委托中</span>}
                                 </div>
                                 <span className="text-[10px] text-gray-500">买入价 {parseFloat(o.limitPrice).toLocaleString()} USDT</span>
                               </div>
                             </div>
                             <div className="flex flex-col items-end gap-0.5">
-                              <span className="text-xs text-white">{(() => { const q = parseFloat(o.quantity); return o.coin === 'ETH' ? q.toFixed(2) : (q % 1 === 0 ? q.toString() : q.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')); })()} {o.coin}</span>
+                              <span className="text-xs text-white">{(() => { const q = parseFloat(o.quantity); if (mibanMode) return q.toFixed(4); return o.coin === 'ETH' ? q.toFixed(2) : (q % 1 === 0 ? q.toString() : q.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')); })()} {o.coin}</span>
                               <span className="text-[10px] text-gray-500">金额 {parseFloat(o.amount).toFixed(2)} USDT</span>
                             </div>
                           </div>
@@ -3590,7 +3785,9 @@ export default function CryptoPrediction() {
                     toast.error('市价单最高 3,000 USDT，请改用限价委托');
                     return;
                   }
-                  const qty = ((amt / price) * orderMultiplier).toFixed(8);
+                  const is5XBuy = fiveXMode && ledgerId === 52;
+                  if (is5XBuy && priceMode === 'market' && !fiveXCanBuy) { toast.error(`当前ETH价格超过${AF_5X_MARKET_PRICE_LIMIT}，无法进行购买`); return; }
+                  const qty = ((amt / price) * (is5XBuy ? AF_5X_MULTIPLIER : orderMultiplier)).toFixed(8);
                   submitOrderMutation.mutate({
                     ledgerId,
                     coin: coin.name,
@@ -3598,7 +3795,7 @@ export default function CryptoPrediction() {
                     limitPrice: price.toString(),
                     amount: amt.toFixed(2),
                     quantity: qty,
-                    orderType: '无损合约',
+                    orderType: is5XBuy ? '5X' : '无损合约',
                     isMarketOrder: priceMode === 'market',
                   });
                 } else {
@@ -3609,8 +3806,15 @@ export default function CryptoPrediction() {
                   // 逐条提交（复用现有单条接口）
                   let successCount = 0;
                   let failCount = 0;
+                  let failMsg = '';
                   for (const selectedOrder of selectedOrders) {
                     try {
+                      const isSel5X = isFiveXOrderType(selectedOrder.orderType);
+                      if (isSel5X) {
+                        const buyP = parseFloat(selectedOrder.limitPrice) || 0;
+                        if (price < buyP) throw new Error(`委托价 ${price} 低于买入价 ${buyP}，5X订单浮亏期间不允许卖出`);
+                        if (!(fiveXPrice > 0) || fiveXPrice < buyP) throw new Error('当前ETH价格低于买入价，5X订单浮亏期间不允许卖出');
+                      }
                       await submitOrderMutation.mutateAsync({
                         ledgerId,
                         coin: coin.name,
@@ -3618,12 +3822,13 @@ export default function CryptoPrediction() {
                         limitPrice: price.toString(),
                         amount: parseFloat(selectedOrder.amount).toFixed(2),
                         quantity: parseFloat(selectedOrder.quantity).toFixed(8),
-                        orderType: '无损合约',
+                        orderType: isSel5X ? '5X' : selectedOrder.orderType === '米单' ? '米单' : '无损合约',
                         sourceOrderId: selectedOrder.id,
                       });
                       successCount++;
                     } catch (e: any) {
                       failCount++;
+                      failMsg = e?.message || failMsg;
                       console.error('[批量卖出] 订单', selectedOrder.id, '失败:', e.message);
                     }
                   }
@@ -3632,20 +3837,20 @@ export default function CryptoPrediction() {
                   } else if (successCount > 0 && failCount > 0) {
                     toast.success(`${successCount} 笔成功，${failCount} 笔失败（可能已有委托）`);
                   } else {
-                    toast.error(`委托失败，请检查是否已有委托卖出记录`);
+                    toast.error(failMsg ? `委托失败：${failMsg}` : `委托失败，请检查是否已有委托卖出记录`);
                   }
                   setSelectedSellOrderIds(new Set());
                   return;
                 }
               }}
-              disabled={orderSide === "sell" && selectedSellOrderIds.size === 0}
+              disabled={(orderSide === "sell" && selectedSellOrderIds.size === 0) || (fiveXMode && orderSide === "buy" && priceMode === 'market' && !fiveXCanBuy)}
               className={`w-full py-3.5 rounded-2xl text-white font-semibold text-base transition-opacity ${(
                 orderSide === "buy"
                   ? (!orderAmount || parseFloat(orderAmount) <= 0)
                   : selectedSellOrderIds.size === 0
-              ) ? "opacity-50" : "opacity-100"}`}
+              ) || (fiveXMode && orderSide === "buy" && priceMode === 'market' && !fiveXCanBuy) ? "opacity-50" : "opacity-100"}`}
             >
-              {submitOrderMutation.isPending ? "提交中..." : orderSide === "buy" ? `买入 ${coin.name}` : selectedSellOrderIds.size > 1 ? `批量卖出 ${selectedSellOrderIds.size} 笔` : `卖出 ${coin.name}`}
+              {submitOrderMutation.isPending ? "提交中..." : orderSide === "buy" ? (fiveXMode ? `5X 买入 ${coin.name}` : `买入 ${coin.name}`) : mibanMode ? (selectedSellOrderIds.size > 1 ? `批量委卖 ${selectedSellOrderIds.size} 笔米单` : '委卖米单') : selectedSellOrderIds.size > 1 ? `批量卖出 ${selectedSellOrderIds.size} 笔` : `卖出 ${coin.name}`}
             </button>
             )}
               </div>{/* end px-4 pb-6 space-y-3 */}
@@ -3712,12 +3917,12 @@ export default function CryptoPrediction() {
                   { type: 'coin', key: 'BTC', label: 'BTC' },
                   { type: 'coin', key: 'ETH', label: 'ETH' },
                   { type: 'coin', key: 'SOL', label: 'SOL' },
-                ] as const).filter(({ type, key }) => !((mibanFocusOrderId || contractActivityFilter) && type === 'coin' && (key === 'BTC' || key === 'SOL'))).map(({ type, key, label }) => {
+                ] as const).filter(({ type, key }) => !((mibanFocusOrderId || contractActivityFilter || contractFiveXFilter) && type === 'coin' && (key === 'BTC' || key === 'SOL'))).map(({ type, key, label }) => {
                   const isActive = type === 'status'
                     ? contractStatusFilter === key
                     : contractCoinFilter === (key as any);
                   // 米伴活动开启后为排他筛选：仅“全部 / 已卖出”可叠加，币种筛选禁用。
-                  const isExclusiveDisabled = contractActivityFilter
+                  const isExclusiveDisabled = (contractActivityFilter || contractFiveXFilter)
                     && ((type === 'status' && key !== 'all' && key !== 'sold') || type === 'coin');
                   return (
                     <button
@@ -3743,6 +3948,7 @@ export default function CryptoPrediction() {
                   aria-pressed={contractActivityFilter}
                   onClick={() => {
                     clearMibanFocus();
+                    setContractFiveXFilter(false);
                     setContractActivityFilter(prev => {
                       const next = !prev;
                       if (next) {
@@ -3760,6 +3966,28 @@ export default function CryptoPrediction() {
                 >
                   米单
                 </button>
+                <button
+                  type="button"
+                  aria-pressed={contractFiveXFilter}
+                  onClick={() => {
+                    clearMibanFocus();
+                    setContractActivityFilter(false);
+                    setContractFiveXFilter(prev => {
+                      const next = !prev;
+                      if (next) {
+                        setContractStatusFilter(cur => (cur === 'sold' ? cur : 'all'));
+                        setContractCoinFilter('all');
+                      }
+                      return next;
+                    });
+                  }}
+                  className="px-2.5 py-1 text-xs font-semibold transition-all"
+                  style={contractFiveXFilter
+                    ? { background: '#B45309', color: '#fff', borderRadius: 4 }
+                    : { background: '#FFFBEB', color: '#92400E', borderRadius: 4, border: '1px solid #FCD34D' }}
+                >
+                  5X
+                </button>
               </div>
               {contractActivityFilter && !ordersLoading && (() => {
                 const list = sortedOrders.filter((o: any) => o.orderType === '米单');
@@ -3769,9 +3997,6 @@ export default function CryptoPrediction() {
                 const avgCost = totalQty > 0 ? totalAmount / totalQty : 0;
                 const sellableList = orders.filter((o: any) => o.orderType === '米单' && o.status === 'completed'
                   && o.sellStatus !== 'selling' && o.sellStatus !== 'sold');
-                const sellableQty = sellableList.reduce((sum: number, o: any) => sum + Number(o.quantity || 0), 0);
-                const sellableAmount = sellableList.reduce((sum: number, o: any) => sum + Number(o.amount || 0), 0);
-                const sellableAvg = sellableQty > 0 ? sellableAmount / sellableQty : avgCost;
                 const marketPrice = Number((cryptoPrices as any)?.ETH || 0);
                 const avgColor = marketPrice > avgCost ? '#EF4444' : marketPrice < avgCost ? '#0EA56A' : '#BE185D';
                 return (
@@ -3785,14 +4010,7 @@ export default function CryptoPrediction() {
                         type="button"
                         onClick={() => {
                           if (sellableList.length === 0) { toast.error('暂无可委卖的米单'); return; }
-                          setShowOrderForm(true);
-                          setOrderSide('sell');
-                          setOrderAmount('');
-                          setSliderPct(0);
-                          setCoinKey('ETH');
-                          setOrderPrice(sellableAvg.toFixed(2));
-                          setSelectedSellOrderIds(new Set(sellableList.map((o: any) => o.id)));
-                          toast.success(`已选中 ${sellableList.length} 笔米单`, { description: `委托价 ${sellableAvg.toFixed(2)} u，请确认委托` });
+                          openNewOrderDrawer('miban');
                         }}
                         className="rounded-full px-3 py-1 text-[11px] font-semibold text-white active:opacity-80"
                         style={{ backgroundColor: '#EF4444' }}
@@ -3835,7 +4053,7 @@ export default function CryptoPrediction() {
               ) : orders.length === 0 ? (
                 <div className="text-center py-5 text-gray-500 text-xs">暂无委托记录</div>
               ) : sortedOrders.length === 0 ? (
-                <div className="text-center py-5 text-gray-500 text-xs">{mibanFocusOrderId ? '未找到对应的米单' : contractActivityFilter ? '暂无米单' : '暂无符合条件的订单'}</div>
+                <div className="text-center py-5 text-gray-500 text-xs">{mibanFocusOrderId ? '未找到对应的米单' : contractFiveXFilter ? '暂无5X订单' : contractActivityFilter ? '暂无米单' : '暂无符合条件的订单'}</div>
               ) : (
                 <div>
                   {/* 表头+数据行合并为同一个 table，列宽自动对齐 */}
@@ -3849,7 +4067,7 @@ export default function CryptoPrediction() {
                           <button onClick={() => handleOrderSort('coin')} className="flex items-center gap-0.5 mx-auto">币 {orderSortKey === 'coin' ? (orderSortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />) : <ChevronsUpDown className="w-3 h-3 opacity-40" />}</button>
                         </th>
                         <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>类型</th>
-                        <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>{mibanFocusOrderId || contractActivityFilter ? '成本' : '档'}</th>
+                        <th className="text-center pb-1.5 px-1" style={{ color: '#9CA3AF', whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>{mibanFocusOrderId || contractActivityFilter || contractFiveXFilter ? '成本' : '档'}</th>
                         <th className="text-right pb-1.5 px-2" style={{ color: orderSortKey === 'amount' ? '#2563EB' : '#9CA3AF', fontWeight: orderSortKey === 'amount' ? 600 : 400, whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF' }}>
                           <button onClick={() => handleOrderSort('amount')} className="flex items-center gap-0.5 ml-auto">数量 {orderSortKey === 'amount' ? (orderSortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />) : <ChevronsUpDown className="w-3 h-3 opacity-40" />}</button>
                         </th>
@@ -3909,12 +4127,19 @@ export default function CryptoPrediction() {
                             </td>
                             {/* 赠列 */}
                             <td className="py-2 px-1 text-center" style={{ whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF', verticalAlign: 'middle' }}>
-                              {(order as any).orderType === '米单' ? <span className="font-bold" style={{ color: '#BE185D' }}>米</span> : (order as any).isAdvanced ? <span className="font-bold" style={{ color: '#5B47C9' }}>高</span> : ((order as any).isGift ? <span className="text-[#ef5350] font-bold">赠</span> : <span className="text-[#1A56DB] font-bold">买</span>)}
+                              {isFiveXOrderType((order as any).orderType) ? <span className="font-bold" style={{ color: '#B45309' }}>5X</span> : (order as any).orderType === '米单' ? <span className="font-bold" style={{ color: '#BE185D' }}>米</span> : (order as any).isAdvanced ? <span className="font-bold" style={{ color: '#5B47C9' }}>高</span> : ((order as any).isGift ? <span className="text-[#ef5350] font-bold">赠</span> : <span className="text-[#1A56DB] font-bold">买</span>)}
                             </td>
                             {/* 档位列 */}
                             <td className="py-2 px-1 text-center" style={{ whiteSpace: 'nowrap', borderRight: '1px solid #E8EEFF', verticalAlign: 'middle' }}>
                               {(() => {
                                 if (order.status !== 'completed') return null;
+                                // 5X不参与收益权档位，成本列显示买入价（对照时间元价）。
+                                if (isFiveXOrderType((order as any).orderType)) {
+                                  const costPrice = parseFloat(order.limitPrice);
+                                  const refPrice = fiveXPrice > 0 ? fiveXPrice : Number((cryptoPrices as any)?.[order.coin] || 0);
+                                  const costColor = refPrice > costPrice ? '#EF4444' : refPrice < costPrice ? '#0EA56A' : '#B45309';
+                                  return <span className="font-bold text-[11px]" style={{ color: costColor }}>{costPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>;
+                                }
                                 // 米单不参与收益权档位，成本列显示买入价。
                                 if ((order as any).orderType === '米单') {
                                   const costPrice = parseFloat(order.limitPrice);
@@ -3940,6 +4165,7 @@ export default function CryptoPrediction() {
                                 {(() => {
                                   const q = parseFloat(order.quantity);
                                   if ((order as any).orderType === '米单') return q.toFixed(4);
+                                  if (isFiveXOrderType((order as any).orderType)) return q.toFixed(2);
                                   if ((order as any).coin === 'ETH') return q.toFixed(2);
                                   if (q === 0) return '0';
                                   const intDigits = Math.max(1, Math.floor(Math.abs(q)).toString().length);
@@ -3994,7 +4220,7 @@ export default function CryptoPrediction() {
               )}
               {/* 管理费虚线触发区 */}
               {(!ordersLoading && orders.length > 0) && (() => {
-                const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || o.orderType === '米单'));
+                const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || o.orderType === '米单' || isFiveXOrderType(o.orderType)));
                 const activeFeeOrders = feeOrders.filter((o: any) => o.sellStatus !== 'sold');
                 if (activeFeeOrders.length === 0) return null;
                 let totalManagementFee = 0;
@@ -4002,8 +4228,9 @@ export default function CryptoPrediction() {
                 activeFeeOrders.forEach((o: any) => {
                   const amount = parseFloat(o.amount);
                   const isMiban = o.orderType === '米单';
-                  const tradeValue = o.isGift ? amount : amount * orderMultiplier;
-                  const dailyFee = isMiban ? amount * 0.16 / 365 : tradeValue / 0.75 * 0.12 / 365;
+                  const is5XFee = isFiveXOrderType(o.orderType);
+                  const tradeValue = o.isGift ? amount : amount * (is5XFee ? AF_5X_MULTIPLIER : orderMultiplier);
+                  const dailyFee = isMiban ? amount * 0.16 / 365 : is5XFee ? tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue / 0.75 * 0.12 / 365;
                   const feeStartAt = getAfManagementFeeStartAt(o);
                   const startDate = feeStartAt ? new Date(feeStartAt) : null;
                   const startDay = startDate ? new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate()) : null;
@@ -4030,12 +4257,13 @@ export default function CryptoPrediction() {
               })()}
               {/* 管理费小票弹窗 */}
               {showFeeModal && (() => {
-                const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || o.orderType === '米单') && o.sellStatus !== 'sold');
+                const feeOrders = orders.filter((o: any) => !(o as any).isSimulated && o.side === 'buy' && o.status === 'completed' && (o.orderType === '无损合约' || !o.orderType || o.orderType === '谷底增筹' || o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || o.orderType === '米单' || isFiveXOrderType(o.orderType)) && o.sellStatus !== 'sold');
                 const feeItems = feeOrders.map((o: any) => {
                   const amount = parseFloat(o.amount);
                   const isMiban = o.orderType === '米单';
-                  const tradeValue = o.isGift ? amount : amount * orderMultiplier;
-                  const dailyFee = isMiban ? amount * 0.16 / 365 : tradeValue / 0.75 * 0.12 / 365;
+                  const is5XFee = isFiveXOrderType(o.orderType);
+                  const tradeValue = o.isGift ? amount : amount * (is5XFee ? AF_5X_MULTIPLIER : orderMultiplier);
+                  const dailyFee = isMiban ? amount * 0.16 / 365 : is5XFee ? tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue / 0.75 * 0.12 / 365;
                   const feeStartAt = getAfManagementFeeStartAt(o);
                   const startDate = feeStartAt ? new Date(feeStartAt) : null;
                   const startDay = startDate ? new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate()) : null;
@@ -4044,7 +4272,7 @@ export default function CryptoPrediction() {
                   const fee = startDay ? dailyFee * holdDays : 0;
                   const qty = parseFloat(String(o.quantity || '0'));
                   const sellRefPrice = Number(cryptoPrices?.[o.coin] || 0);
-                  const handlingFee = isMiban ? amount * 0.001 + qty * sellRefPrice * 0.001 : 0;
+                  const handlingFee = isMiban ? amount * 0.001 + qty * sellRefPrice * 0.001 : is5XFee ? amount * AF_5X_MULTIPLIER * AF_5X_HANDLING_RATE + qty * sellRefPrice * AF_5X_HANDLING_RATE : 0;
                   const dateStr = (() => {
                     if (!startDate) return o.status === 'pending' ? '成交后开始计费' : '成交时间待核对';
                     const d = startDate;
@@ -4052,7 +4280,7 @@ export default function CryptoPrediction() {
                   })();
                   const showFulfillmentFeeStart = o.isAdvanced || o.advancedOrderId || o.orderType === '高级委托' || !feeStartAt
                     || new Date(feeStartAt).getTime() !== new Date(o.createdAt).getTime();
-                  return { id: o.id, coin: o.coin, amount, dateStr, holdDays, dailyFee, fee, handlingFee, isMiban, showFulfillmentFeeStart };
+                  return { id: o.id, coin: o.coin, amount, dateStr, holdDays, dailyFee, fee, handlingFee, isMiban, is5X: is5XFee, showFulfillmentFeeStart };
                 });
                 const totalManagementFee = feeItems.reduce((s: number, i: any) => s + i.fee, 0);
                 const totalHandlingFee = feeItems.reduce((s: number, i: any) => s + i.handlingFee, 0);
@@ -4065,7 +4293,7 @@ export default function CryptoPrediction() {
                       {/* 标题 */}
                       <div className="text-center mb-4">
                         <div className="text-base font-bold" style={{ color: '#1A2340' }}>管理费明细</div>
-                        <div className="text-xs mt-0.5" style={{ color: '#9CA3AF' }}>持仓中订单 · 普通年化12% / 米单年化16%</div>
+                        <div className="text-xs mt-0.5" style={{ color: '#9CA3AF' }}>持仓中订单 · 普通年化12% / 米单年化16% / 5X年化12%+双向0.1%</div>
                       </div>
                       {/* 小票内容 */}
                       <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #E0E8FF', backgroundColor: '#fff' }}>
@@ -4080,9 +4308,9 @@ export default function CryptoPrediction() {
                         {feeItems.map((item: any, idx: number) => (
                           <div key={item.id} className="grid text-xs py-2.5 px-4 items-center" style={{ gridTemplateColumns: '3fr 2fr 2fr 3fr', borderBottom: idx < feeItems.length - 1 ? '1px dashed #EEF2FF' : 'none' }}>
                             <span style={{ color: '#6B7A9A' }}>{item.dateStr}{item.showFulfillmentFeeStart && <span className="block text-[10px] mt-0.5" style={{ color: '#9CA3AF' }}>成交日起计费</span>}</span>
-                            <span className="text-center font-medium" style={{ color: '#1A2340' }}>{item.coin}{item.isMiban && <span className="block text-[10px] mt-0.5" style={{ color: '#1A56DB' }}>米单</span>}</span>
+                            <span className="text-center font-medium" style={{ color: '#1A2340' }}>{item.coin}{item.isMiban && <span className="block text-[10px] mt-0.5" style={{ color: '#1A56DB' }}>米单</span>}{item.is5X && <span className="block text-[10px] mt-0.5" style={{ color: '#B45309' }}>5X</span>}</span>
                             <span className="text-center" style={{ color: '#6B7A9A' }}>{item.holdDays}天</span>
-                            <span className="text-right font-semibold" style={{ color: '#1A2340' }}>{item.fee.toFixed(4)}u{item.isMiban && <span className="block text-[10px] mt-0.5" style={{ color: '#EF4444' }}>手续费 {item.handlingFee.toFixed(4)}u</span>}</span>
+                            <span className="text-right font-semibold" style={{ color: '#1A2340' }}>{item.fee.toFixed(4)}u{(item.isMiban || item.is5X) && <span className="block text-[10px] mt-0.5" style={{ color: '#EF4444' }}>手续费 {item.handlingFee.toFixed(4)}u</span>}</span>
                           </div>
                         ))}
                         {/* 合计行 */}

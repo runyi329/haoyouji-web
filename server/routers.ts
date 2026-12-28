@@ -48,6 +48,10 @@ import { mibanD41CartRouter } from "./miban-architecture-d41-router";
 import { mibanSupplierRouter, mibanRiceRouter, mibanPresetRouter, mibanHealthRouter, mibanDiyRouter, mibanRecipeRouter, mibanOrderRouter, mibanLimitedProductRouter, mibanInviteRouter, mibanAgentRouter, mibanAdminUserRouter, mibanAdminCommissionRouter, mibanCartRouter, savedRecipesRouter, mibanImpersonateRouter, mibanInventoryRouter, mibanAddressRouter, mibanReviewRouter, mibanFavoriteRouter, mibanPearRouter, mibanAftersaleRouter } from "./miban";
 import { commerceRouter } from "./commerce-router";
 import { attachMibanSourceToAfOrders, refundMibanGiftOrderAsAdmin } from "./miban-af-gift";
+import {
+  AF_5X_HANDLING_RATE, AF_5X_MANAGEMENT_ANNUAL_RATE, AF_5X_MARKET_PRICE_LIMIT, AF_5X_MULTIPLIER,
+  calcFiveXHandlingFee, calcFiveXTradeValue, isFiveXOrderType,
+} from "@shared/af-five-x";
 import { mibanTeamRouter } from "./miban-teams";
 import { mibanBenefitsRouter } from "./miban-benefits-router";
 import { mibanProductBasicsRouter } from "./miban-product-basics-router";
@@ -1663,6 +1667,22 @@ async function getFreshAfAdvancedEthPrice(): Promise<{ price: number; updatedAt:
     throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'ETH行情暂不可用，请稍后重试' });
   }
   return { price, updatedAt };
+}
+
+let af5XPriceMemo: { price: number; at: number } | null = null;
+/** 5X订单使用与时间元（ETH认领）同源的多交易所中间价；结算取价必须现取。 */
+async function getAf5XMarketPrice(options: { fresh?: boolean } = {}): Promise<number> {
+  if (!options.fresh && af5XPriceMemo && Date.now() - af5XPriceMemo.at < 3_000) return af5XPriceMemo.price;
+  const { getEthClaimConfig } = await import('./eth-claim');
+  const { getEthClaimPrice } = await import('./eth-claim-price');
+  const config = await getEthClaimConfig();
+  const snapshot = await getEthClaimPrice(config, { force: true });
+  const price = Number(snapshot?.price || 0);
+  if (snapshot?.paused || !Number.isFinite(price) || price <= 0) {
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'ETH时间元行情暂不可用，请稍后重试' });
+  }
+  af5XPriceMemo = { price, at: Date.now() };
+  return price;
 }
 
 async function getAfOrderMultiplierForLedger(conn: any, ledgerId: number): Promise<number> {
@@ -21057,7 +21077,7 @@ ${klinesSummary}
         try {
           const [holdResult, releaseResult] = await Promise.all([
             db.execute(sql`SELECT h.id, h.ledger_id, h.amount, h.status, h.created_at,
-                                  o.id AS order_id, o.created_at AS order_created_at
+                                  o.id AS order_id, o.created_at AS order_created_at, COALESCE(o.order_type, '') AS order_type
                            FROM ai_wallet_project_holds h
                            LEFT JOIN af_orders o
                              ON o.ledger_id = h.ledger_id
@@ -21069,7 +21089,7 @@ ${klinesSummary}
                           ORDER BY h.created_at DESC, h.id DESC`),
             db.execute(sql`SELECT r.id, r.amount, r.created_at,
                                   h.id AS hold_id, h.ledger_id, h.tag_name,
-                                  o.id AS order_id, o.created_at AS order_created_at
+                                  o.id AS order_id, o.created_at AS order_created_at, COALESCE(o.order_type, '') AS order_type
                            FROM ai_wallet_project_hold_releases r
                            INNER JOIN ai_wallet_project_holds h ON h.id = r.hold_id
                            LEFT JOIN af_orders o
@@ -21092,7 +21112,7 @@ ${klinesSummary}
             sourceType: 'wallet_hold' as const,
             type: 'principal_hold' as const,
             status: String(row.status || '') === 'released' ? '本金已解冻' : '本金已冻结',
-            note: `谷底征筹本金冻结 · ${formatAfOrderNo(row.order_id, row.order_created_at)}`,
+            note: `${isFiveXOrderType(row.order_type) ? '5X本金冻结' : '谷底征筹本金冻结'} · ${formatAfOrderNo(row.order_id, row.order_created_at)}`,
             createdAt: row.created_at,
           }));
           principalReleaseList = (Array.isArray(releaseRows) ? releaseRows : []).map((row: any) => ({
@@ -21101,8 +21121,8 @@ ${klinesSummary}
             currency: 'USDT' as const,
             sourceType: 'wallet_hold' as const,
             type: 'principal_hold_release' as const,
-            status: '本金已解冻',
-            note: `谷底征筹本金解冻 · ${formatAfOrderNo(row.order_id, row.order_created_at)}`,
+            status: isFiveXOrderType(row.order_type) ? '本金已退还' : '本金已解冻',
+            note: `${isFiveXOrderType(row.order_type) ? '5X本金退还' : '谷底征筹本金解冻'} · ${formatAfOrderNo(row.order_id, row.order_created_at)}`,
             createdAt: row.created_at,
           }));
         } catch (error) {
@@ -21192,6 +21212,18 @@ ${klinesSummary}
             : balanceMap.get(String((item as any).id)) ?? null,
         }));
       }),
+    // 5X订单行情：与时间元下单同源的ETH中间价；≥1650 USDT 时禁止市价买入。
+    afGet5XPrice: protectedProcedure
+      .input(z.object({ ledgerId: z.number() }))
+      .query(async () => {
+        const limit = AF_5X_MARKET_PRICE_LIMIT;
+        try {
+          const price = await getAf5XMarketPrice({ fresh: false });
+          return { price, limit, canBuy: price > 0 && price < limit, updatedAt: Date.now() };
+        } catch (error: any) {
+          return { price: null, limit, canBuy: false, updatedAt: Date.now(), error: String(error?.message || '行情暂不可用').slice(0, 80) };
+        }
+      }),
     // AF 提交委托订单
     afSubmitOrder: protectedProcedure
       .input(z.object({
@@ -21218,7 +21250,7 @@ ${klinesSummary}
           // ★ 委托卖出：不创建新订单，直接在原买单上更新卖出字段
           // 防重复：检查原订单是否已在委托卖中
           const orderRows = await db.execute(
-            sql`SELECT id, status, sell_status, user_id FROM af_orders
+            sql`SELECT id, status, sell_status, user_id, order_type, limit_price FROM af_orders
                 WHERE id = ${input.sourceOrderId}
                   AND ledger_id = ${input.ledgerId}
                   AND user_id = ${ctx.user.id}
@@ -21229,6 +21261,21 @@ ${klinesSummary}
           if (order.status !== 'completed' && order.status !== 'pending') throw new Error('只有委托中或已成交的买单才能委托卖出');
           if (order.sell_status === 'selling') throw new Error('该订单已在委托卖出中，请先撤销后再重新委托');
           if (order.sell_status === 'sold') throw new Error('该订单已卖出，无法重复操作');
+          // 5X订单：成交后才能委托卖出；浮亏（现价低于买入价）期间不允许卖出，委卖价不得低于买入价。
+          if (isFiveXOrderType((order as any).order_type)) {
+            if (order.status !== 'completed') throw new Error('5X订单成交后才能委托卖出');
+            const fiveXBuyPrice = parseFloat(String((order as any).limit_price || '0'));
+            const fiveXSellPrice = parseFloat(String(input.limitPrice || '0'));
+            let fiveXNowPrice = 0;
+            try {
+              fiveXNowPrice = await getAf5XMarketPrice({ fresh: true });
+            } catch {
+              throw new Error('ETH时间元行情暂不可用，请稍后再试');
+            }
+            if (fiveXBuyPrice > 0 && (fiveXNowPrice < fiveXBuyPrice || (fiveXSellPrice > 0 && fiveXSellPrice < fiveXBuyPrice))) {
+              throw new Error('当前ETH价格低于买入价，5X订单浮亏期间不允许卖出');
+            }
+          }
           
           // 更新原买单的卖出字段
           await db.execute(
@@ -21247,9 +21294,14 @@ ${klinesSummary}
 
         // 买入订单：正常创建新订单
         const orderType = input.orderType || '无损合约';
-        // 52号账本谷底增筹只允许限价委托，后端拒绝任何市价请求以防绕过前端。
-        if (input.ledgerId === 52 && input.isMarketOrder) {
+        const is5XOrder = input.ledgerId === 52 && isFiveXOrderType(orderType) && input.side === 'buy';
+        // 52号账本谷底增筹只允许限价委托，后端拒绝任何市价请求以防绕过前端；5X订单支持市价买入。
+        if (input.ledgerId === 52 && input.isMarketOrder && !is5XOrder) {
           throw new TRPCError({ code: 'FORBIDDEN', message: '谷底增筹仅支持限价委托' });
+        }
+        if (is5XOrder) {
+          if (input.coin !== 'ETH') throw new TRPCError({ code: 'BAD_REQUEST', message: '5X订单目前仅支持ETH' });
+          if (input.isLocked) throw new TRPCError({ code: 'BAD_REQUEST', message: '5X订单不支持锁定收益' });
         }
         // 锁仓属于可选动作，但锁仓日期、收益和期权名称必须由后台绑定配置决定，不能信任客户端传参。
         let verifiedLock: { expiry: string; instrument: string; yield: number } | null = null;
@@ -21285,7 +21337,15 @@ ${klinesSummary}
         // 冻结不改变总资产，只会占用可用USDT；历史订单继续保持旧的手工流水口径。
         if (input.ledgerId === 52) {
           const amountNum = Number(input.amount);
-          const limitPriceNum = Number(input.limitPrice);
+          let limitPriceNum = Number(input.limitPrice);
+          // 5X市价买入：价格由服务端取时间元同源ETH价，价格≥1650 USDT时禁止买入。
+          if (is5XOrder && input.isMarketOrder) {
+            const fiveXMarketPrice = await getAf5XMarketPrice({ fresh: true });
+            if (fiveXMarketPrice >= AF_5X_MARKET_PRICE_LIMIT) {
+              throw new TRPCError({ code: 'BAD_REQUEST', message: `当前ETH价格${fiveXMarketPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })} USDT，已超过${AF_5X_MARKET_PRICE_LIMIT} USDT，无法进行5X市价购买` });
+            }
+            limitPriceNum = Number(fiveXMarketPrice.toFixed(2));
+          }
           if (!Number.isFinite(amountNum) || amountNum <= 0 || !Number.isFinite(limitPriceNum) || limitPriceNum <= 0) {
             throw new TRPCError({ code: 'BAD_REQUEST', message: '请输入有效的委托价格和投资额' });
           }
@@ -21301,15 +21361,24 @@ ${klinesSummary}
             if (!asRows(memberRows)[0]) {
               throw new TRPCError({ code: 'FORBIDDEN', message: '您不是该账本成员，不能提交委托' });
             }
-            const multiplier = await getAfOrderMultiplierForLedger(transaction as any, input.ledgerId);
+            // 5X固定×5，不跟随5.25开关；谷底增筹沿用账本倍数。
+            const multiplier = is5XOrder ? AF_5X_MULTIPLIER : await getAfOrderMultiplierForLedger(transaction as any, input.ledgerId);
             const normalizedAmount = amountNum.toFixed(8);
             const quantity = (amountNum * multiplier / limitPriceNum).toFixed(8);
-            const [orderResult] = await (transaction as any).execute(
-              `INSERT INTO af_orders
-               (ledger_id, user_id, coin, side, limit_price, original_limit_price, amount, quantity, status, order_type, created_at, updated_at)
-               VALUES (?, ?, ?, 'buy', ?, ?, ?, ?, 'pending', ?, NOW(), NOW())`,
-              [input.ledgerId, ctx.user.id, input.coin, String(limitPriceNum), String(limitPriceNum), normalizedAmount, quantity, orderType],
-            );
+            const fiveXMarketCompleted = is5XOrder && !!input.isMarketOrder;
+            const [orderResult] = fiveXMarketCompleted
+              ? await (transaction as any).execute(
+                `INSERT INTO af_orders
+                 (ledger_id, user_id, coin, side, limit_price, original_limit_price, amount, quantity, status, order_type, confirmed_at, created_at, updated_at)
+                 VALUES (?, ?, ?, 'buy', ?, ?, ?, ?, 'completed', ?, NOW(), NOW(), NOW())`,
+                [input.ledgerId, ctx.user.id, input.coin, String(limitPriceNum), String(limitPriceNum), normalizedAmount, quantity, orderType],
+              )
+              : await (transaction as any).execute(
+                `INSERT INTO af_orders
+                 (ledger_id, user_id, coin, side, limit_price, original_limit_price, amount, quantity, status, order_type, created_at, updated_at)
+                 VALUES (?, ?, ?, 'buy', ?, ?, ?, ?, 'pending', ?, NOW(), NOW())`,
+                [input.ledgerId, ctx.user.id, input.coin, String(limitPriceNum), String(limitPriceNum), normalizedAmount, quantity, orderType],
+              );
             createdOrderId = Number((orderResult as any).insertId || 0);
             if (!createdOrderId) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '创建委托订单失败' });
             const hold = await freezeLedger37WalletHold({
@@ -21404,7 +21473,7 @@ ${klinesSummary}
         ) as any)?.[0]?.[0]?.id ?? (await db.execute(
           sql`SELECT id FROM af_orders WHERE ledger_id = ${input.ledgerId} AND user_id = ${ctx.user.id} AND side = 'buy' ORDER BY created_at DESC LIMIT 1`
         ) as any)?.[0]?.id;
-        if (newOrderId2) {
+        if (newOrderId2 && !is5XOrder) {
           setTimeout(async () => {
             try {
               const conn = await (await import('./db')).getDbConnection();
@@ -21446,7 +21515,7 @@ ${klinesSummary}
         }
         // ========== 5.25 定向开关逻辑（下单路径：市价单直接 completed + 委托单 pending）==========
         // 仅 52 号账本非赠单买入订单触发；市价单直接生成 completed 赠单，委托单等管理员确认时再生成
-        if (input.ledgerId === 52 && input.isMarketOrder && newOrderId2) {
+        if (input.ledgerId === 52 && input.isMarketOrder && newOrderId2 && !is5XOrder) {
           setTimeout(async () => {
             try {
               const conn525s = await (await import('./db')).getDbConnection();
@@ -22796,6 +22865,7 @@ ${klinesSummary}
         // 新增：确认卖出成交
         sellStatus: z.enum(['selling', 'sold', 'sell_cancelled']).optional(),
         sellPrice: z.string().optional(), // 实际卖出成交价
+        useTimeYuanPrice: z.boolean().optional(), // 5X：按时间元同源ETH价立即卖出
         tierMode: z.enum(['step', 'linear']).optional(), // 档位计算模式
       }))
       .mutation(async ({ ctx, input }) => {
@@ -22893,19 +22963,34 @@ ${klinesSummary}
             return { success: true, simulated: true };
           }
           // 确认卖出成交：从同一订单取买入信息
-          const actualSellPrice = input.sellPrice ? parseFloat(input.sellPrice) : parseFloat(order.sell_price || '0');
           const isGift = parseInt(order.is_gift || '0') === 1;
+          const is5XOrder = isFiveXOrderType((order as any).order_type);
+          // 5X订单可由管理员选择按时间元同源ETH价立即卖出；价格由服务端现取，不信任前端。
+          let actualSellPrice = input.sellPrice ? parseFloat(input.sellPrice) : parseFloat(order.sell_price || '0');
+          if (is5XOrder && input.useTimeYuanPrice) {
+            actualSellPrice = Number((await getAf5XMarketPrice({ fresh: true })).toFixed(2));
+          }
           // 米单同样是赠送订单：买家没有向52钱包投入本金，卖出时只结算纯利润。
           const isGiftSettlement = isGift || isMibanGiftOrder;
           // 赠予订单买入时未扣本金，本金为0；普通订单本金为实际买入金额
           const principal = isGiftSettlement ? 0 : oldAmount;
           const buyPrice = parseFloat(order.limit_price || '0');
           const originalQty = parseFloat(order.quantity || '0');
+          // 5X订单浮亏期间不允许卖出：结算时以服务端现取的时间元同源ETH价复核，且卖出价不得低于买入价。
+          if (is5XOrder && buyPrice > 0) {
+            const fiveXNowPrice = await getAf5XMarketPrice({ fresh: true });
+            if (fiveXNowPrice < buyPrice || (actualSellPrice > 0 && actualSellPrice < buyPrice)) {
+              throw new TRPCError({ code: 'BAD_REQUEST', message: `当前ETH价格低于买入价（买入 ${buyPrice}，现价 ${fiveXNowPrice.toFixed(2)}），5X订单浮亏期间不允许卖出` });
+            }
+          }
           
           // 读取档位模式（优先用本次传入的，否则用订单原值）
           const resolvedTierMode = input.tierMode || order.tier_mode || 'step';
           let discountRate = 1.0;
-          if (resolvedTierMode === 'linear') {
+          // 5X订单不降档：收益权恒为100%。
+          if (is5XOrder) {
+            discountRate = 1.0;
+          } else if (resolvedTierMode === 'linear') {
             // 线性档位：读取历史最低价，跌幅%直接等于让渡收益权%
             const scanStatsRows = await db.execute(
               sql`SELECT all_time_low_price FROM af_order_scan_stats WHERE order_id = ${input.orderId} LIMIT 1`
@@ -22944,9 +23029,9 @@ ${klinesSummary}
           const holdDays = Math.max(1, Math.floor((todayDay.getTime() - confirmedDay.getTime()) / (1000 * 60 * 60 * 24)) + 1);
           // 管理费基数：赠予订单用订单价值，普通订单使用当前开关对应的主订单倍数。
           const activeOrderMultiplier = await getAfOrderMultiplierForLedger(await (await import('./db')).getDbConnection(), input.ledgerId);
-          const tradeValue = isGiftSettlement ? oldAmount : oldAmount * activeOrderMultiplier;
-          // 米单按年化16%逐日计管理费；其他赠单沿用 12%/0.75（等效16%）口径。
-          const managementAnnualRate = isMibanGiftOrder ? 0.16 : 0.12 / 0.75;
+          const tradeValue = is5XOrder ? calcFiveXTradeValue(oldAmount) : (isGiftSettlement ? oldAmount : oldAmount * activeOrderMultiplier);
+          // 米单按年化16%逐日计管理费；其他赠单沿用 12%/0.75（等效16%）口径；5X按成交价值年化12%。
+          const managementAnnualRate = is5XOrder ? AF_5X_MANAGEMENT_ANNUAL_RATE : (isMibanGiftOrder ? 0.16 : 0.12 / 0.75);
           const dailyFee = tradeValue * managementAnnualRate / 365;
           const totalManagementFee = dailyFee * holdDays;
           // 查询该订单已预收的管理费
@@ -22959,9 +23044,12 @@ ${klinesSummary}
 
           // 米单按买卖双边各千分之一计交易手续费；其他赠单沿用一次性2‰。
           const mibanSellNotional = effectiveQty * Math.max(0, actualSellPrice);
-          const handlingFee = isMibanGiftOrder
-            ? oldAmount * 0.001 + mibanSellNotional * 0.001
-            : (isGiftSettlement ? oldAmount * 0.002 : 0);
+          // 5X买卖双边各0.1%（买入按成交价值、卖出按实际卖出金额），结算时从利润中扣除。
+          const handlingFee = is5XOrder
+            ? calcFiveXHandlingFee({ amount: oldAmount, quantity: effectiveQty, sellPrice: Math.max(0, actualSellPrice) })
+            : isMibanGiftOrder
+              ? oldAmount * 0.001 + mibanSellNotional * 0.001
+              : (isGiftSettlement ? oldAmount * 0.002 : 0);
           const settlementFee = managementFee + handlingFee;
 
           // 新创建的52号正单：本金此前只冻结、未扣减总额。卖出时必须先释放该笔本金，
@@ -22992,7 +23080,9 @@ ${klinesSummary}
                 reason: 'af_order_sell_settlement', transaction,
               });
               const netProfitCredit = Math.max(0, profit - settlementFee);
-              const settlementNote = `谷底征筹卖出结算 ${coin} #${input.orderId}：本金解冻${Number(released.releasedAmount).toFixed(2)} U，收益${profit.toFixed(2)} U，管理费${managementFee.toFixed(2)} U，手续费${handlingFee.toFixed(2)} U，净收益${netProfitCredit.toFixed(2)} U`;
+              const settlementNote = is5XOrder
+                ? `5X卖出结算 ${coin} #${input.orderId}：本金退还${Number(released.releasedAmount).toFixed(2)} U，收益${profit.toFixed(2)} U，管理费${managementFee.toFixed(2)} U（年化12%），手续费${handlingFee.toFixed(2)} U，净收益${netProfitCredit.toFixed(2)} U`
+                : `谷底征筹卖出结算 ${coin} #${input.orderId}：本金解冻${Number(released.releasedAmount).toFixed(2)} U，收益${profit.toFixed(2)} U，管理费${managementFee.toFixed(2)} U，手续费${handlingFee.toFixed(2)} U，净收益${netProfitCredit.toFixed(2)} U`;
               if (netProfitCredit > 0.00000001) {
                 await (transaction as any).execute(
                   `INSERT INTO af_manual_balances (ledger_id, user_id, amount, note, created_at, updated_at)
@@ -23005,7 +23095,7 @@ ${klinesSummary}
                     SET sell_status = 'sold', sell_price = COALESCE(?, sell_price),
                         sell_confirmed_at = NOW(), updated_at = NOW()
                   WHERE id = ? AND ledger_id = 52 AND COALESCE(sell_status, '') <> 'sold'`,
-                [input.sellPrice ? actualSellPrice : null, input.orderId],
+                [(input.sellPrice || (is5XOrder && input.useTimeYuanPrice)) ? actualSellPrice : null, input.orderId],
               );
               await (transaction as any).commit();
               return {
@@ -23255,7 +23345,8 @@ ${klinesSummary}
         // ========== 拨比赠送订单逻辑（新版：无限代，手动设置拨比）==========
         // 当买入订单从 pending 变为 completed，且不是赠送订单本身
         // 按照 af_payout_ratios 表中该下单人的所有上级拨比配置，生成对应的赠予订单
-        if (newStatus === 'completed' && oldStatus !== 'completed' && order.side === 'buy' && !order.is_gift) {
+        if (newStatus === 'completed' && oldStatus !== 'completed' && order.side === 'buy' && !order.is_gift
+          && !isFiveXOrderType((order as any).order_type)) {
           setTimeout(async () => {
             try {
               const giftDb = await getLedgerDb();
@@ -23353,7 +23444,8 @@ ${klinesSummary}
         }
         // ========== 5.25 定向开关逻辑 ==========
         // 当52号账本非赠单买入订单从 pending 变为 completed，检查开关是否开启
-        if (newStatus === 'completed' && oldStatus !== 'completed' && order.side === 'buy' && !order.is_gift && input.ledgerId === 52) {
+        if (newStatus === 'completed' && oldStatus !== 'completed' && order.side === 'buy' && !order.is_gift && input.ledgerId === 52
+          && !isFiveXOrderType((order as any).order_type)) {
           setTimeout(async () => {
             try {
               const conn525 = await (await import('./db')).getDbConnection();

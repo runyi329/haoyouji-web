@@ -3,6 +3,7 @@ import { useLocation, useParams } from "wouter";
 import { ChevronLeft, ChevronDown, ChevronRight } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { getAfManagementFeeStartAt } from "@shared/af-management-fee-start";
+import { AF_5X_MULTIPLIER, AF_5X_MANAGEMENT_ANNUAL_RATE, isFiveXOrderType } from "@shared/af-five-x";
 
 // 折扣档位系数（与AfOrderManage一致）
 const EQUITY_DISCOUNT_RATES: Record<number, number> = {
@@ -130,8 +131,9 @@ export default function AfProfitForecast() {
         const feeStartAt = getAfManagementFeeStartAt(o);
         if (!feeStartAt) return sum;
         const amount = parseFloat(o.amount || '0');
-        const tradeValue = o.isGift ? amount : amount * orderMultiplier;
-        const dailyFee = tradeValue / 0.75 * 0.12 / 365;
+        const is5X = !o.isGift && isFiveXOrderType(o.orderType || o.order_type || '');
+        const tradeValue = o.isGift ? amount : (is5X ? amount * AF_5X_MULTIPLIER : amount * orderMultiplier);
+        const dailyFee = is5X ? tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue / 0.75 * 0.12 / 365;
         const confirmedDate = new Date(feeStartAt);
         const confirmedDay = new Date(confirmedDate.getFullYear(), confirmedDate.getMonth(), confirmedDate.getDate());
         const holdDays = Math.max(1, Math.floor((todayStart.getTime() - confirmedDay.getTime()) / (1000*60*60*24)) + 1);

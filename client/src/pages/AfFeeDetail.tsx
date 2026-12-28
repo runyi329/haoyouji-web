@@ -8,6 +8,7 @@ import { FunderOrderCard } from "@/components/FunderOrderCard";
 import { buildFinanceInterestSummaryInputs, mergeFinanceInterestSummaryResults } from "@/lib/finance-interest-summary";
 import { OrderDetail as GdOrderDetail } from "@/pages/CryptoPrediction";
 import { getAfManagementFeeStartAt } from "@shared/af-management-fee-start";
+import { AF_5X_MULTIPLIER, AF_5X_MANAGEMENT_ANNUAL_RATE, isFiveXOrderType } from "@shared/af-five-x";
 
 // 只读展示口径：同币字段无需 FX；历史结清只能使用原快照，不能拿今天补历史。
 export function financeDisplayCurrency(value: unknown): string {
@@ -127,9 +128,11 @@ const EQUITY_DISCOUNT_RATES: Record<number, number> = {
 
 function calcFeeItem(o: any, orderMultiplier: number) {
   const amount = parseFloat(o.amount || '0');
-  const tradeValue = o.isGift ? amount : amount * orderMultiplier;
+  // 5X订单：价值 = 投入 × 5，管理费年化 12%（不除 0.75），不降档；与谷底增筹管理费同页汇总，参与按成员缺口统计。
+  const is5X = !o.isGift && isFiveXOrderType(o.orderType || o.order_type || '');
+  const tradeValue = o.isGift ? amount : (is5X ? amount * AF_5X_MULTIPLIER : amount * orderMultiplier);
   const feeStartAt = getAfManagementFeeStartAt(o);
-  const dailyFee = feeStartAt ? tradeValue / 0.75 * 0.12 / 365 : 0;
+  const dailyFee = feeStartAt ? (is5X ? tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 : tradeValue / 0.75 * 0.12 / 365) : 0;
   const confirmedDate = feeStartAt ? new Date(feeStartAt) : null;
   const confirmedDay = confirmedDate ? new Date(confirmedDate.getFullYear(), confirmedDate.getMonth(), confirmedDate.getDate()) : null;
   let holdDays: number;
@@ -151,7 +154,9 @@ function calcFeeItem(o: any, orderMultiplier: number) {
   const nominalApr = tradeValue > 0 ? (dailyFee * 365 / tradeValue) : 0;
   const equityTier = o.equityTier || 0;
   let discountRate: number;
-  if (o.tierMode === 'linear') {
+  if (is5X) {
+    discountRate = 1.0;
+  } else if (o.tierMode === 'linear') {
     const buyP = parseFloat(o.limitPrice || '0');
     const allLow = o.allTimeLowPrice ? parseFloat(String(o.allTimeLowPrice)) : 0;
     discountRate = (buyP > 0 && allLow > 0) ? Math.max(0, 1 - (buyP - allLow) / buyP) : 1.0;
@@ -164,7 +169,7 @@ function calcFeeItem(o: any, orderMultiplier: number) {
   const mm = String(orderDate.getMonth() + 1).padStart(2, '0');
   const dd = String(orderDate.getDate()).padStart(2, '0');
   const orderNo = `AF${yy}${mm}${dd}${String(o.id).padStart(6, '0')}`;
-  return { ...o, orderNo, holdDays, dailyFee, totalFee, dailyFee12, totalFee12, feeType, tradeValue, nominalApr, actualApr, equityTier, discountRate };
+  return { ...o, orderNo, holdDays, dailyFee, totalFee, dailyFee12, totalFee12, feeType, tradeValue, nominalApr, actualApr, equityTier, discountRate, is5X };
 }
 
 export default function AfFeeDetail() {
@@ -1193,7 +1198,7 @@ export default function AfFeeDetail() {
                             { label: '持有', value: (item.holdDays || 0) + '天', color: '#475569' },
                           ];
                           const gjOrdRow2 = [
-                            { label: '本金(U)', value: Math.round((item as any).isGift ? parseFloat(item.amount||'0') : (item as any).tradeValue || parseFloat(item.amount||'0') * orderMultiplier).toString(), color: '#334155' },
+                            { label: '本金(U)', value: Math.round((item as any).isGift || (item as any).is5X ? parseFloat(item.amount||'0') : (item as any).tradeValue || parseFloat(item.amount||'0') * orderMultiplier).toString(), color: '#334155' },
                             { label: '累计应收', value: numDisplay(accInterestSigned), color: numColor(accInterestSigned) },
                             { label: '已收(U)', value: prepaidFee > 0 ? prepaidFee.toFixed(2) : '0.00', color: prepaidFee > 0 ? '#dc2626' : '#94a3b8' }, // 已收是正数红色（收进来的）
                             { label: '待收(U)', value: numDisplay(remainingFee), color: numColor(remainingFee), isCharge: true },
@@ -1346,9 +1351,9 @@ export default function AfFeeDetail() {
                 {item.username && item.nickname && item.username !== item.nickname ? `${item.username}/${item.nickname}` : item.nickname || item.username}
                               </td>
                               <td className="text-[10px] text-gray-400 text-center px-2 py-1.5 border-r border-gray-200 font-mono">{String(item.id).padStart(4,'0').slice(-4)}</td>
-                              <td className="text-[10px] text-center px-2 py-1.5 border-r border-gray-200 font-semibold" style={{ color: (item as any).tierMode === 'linear' ? '#3B82F6' : '#0d9488' }}>{(item as any).tierMode === 'linear' ? 'L' : `D${item.equityTier}`}</td>
+                              <td className="text-[10px] text-center px-2 py-1.5 border-r border-gray-200 font-semibold" style={{ color: (item as any).is5X ? '#B45309' : (item as any).tierMode === 'linear' ? '#3B82F6' : '#0d9488' }}>{(item as any).is5X ? '5X' : (item as any).tierMode === 'linear' ? 'L' : `D${item.equityTier}`}</td>
                               <td className="text-[10px] text-gray-400 text-right px-2 py-1.5 border-r border-gray-200">{formatQty((item as any).quantity||'0', item.coin)}</td>
-                              <td className="text-[10px] text-gray-400 text-right px-2 py-1.5 border-r border-gray-200">{Math.round(parseFloat(item.amount||'0'))}u</td>
+                              <td className="text-[10px] text-gray-400 text-right px-2 py-1.5 border-r border-gray-200">{Math.round((item as any).is5X ? ((item as any).tradeValue || 0) : parseFloat(item.amount||'0'))}u</td>
                               <td className="text-[10px] text-gray-400 text-right px-2 py-1.5 border-r border-gray-200">{item.holdDays}天</td>
                               <td className="text-[11px] font-bold text-gray-800 text-right px-3 py-1.5">{formatFxEstimate(item.dailyFee, 'toFixed', 2)}</td>
                             </tr>
@@ -1428,6 +1433,7 @@ export default function AfFeeDetail() {
                         <td className="px-2 py-2 border border-gray-200">
                           <button type="button" onClick={() => setDetailOrder(item)} className="font-mono text-blue-600 underline decoration-dotted underline-offset-2">AF…{item.orderNo.slice(-4)}</button>
                           {item.isGift && <span className="ml-1 text-[10px]" style={{ color: '#f59e0b' }}>赠</span>}
+                          {item.is5X && <span className="ml-1 text-[10px] font-semibold" style={{ color: '#B45309' }}>5X</span>}
                           {item.feeType === 'settled' ? (
                             <span title="已结清" className="ml-1.5 inline-block w-2 h-2 rounded-full align-middle" style={{ background: '#ef4444' }} />
                           ) : item.sellStatus === 'selling' ? (
@@ -1435,7 +1441,7 @@ export default function AfFeeDetail() {
                           ) : (
                             <span title="进行中" className="ml-1.5 inline-block w-2 h-2 rounded-full align-middle" style={{ background: '#22c55e' }} />
                           )}
-                          <span className="block text-[10px] text-gray-400 mt-0.5">{Math.round(parseFloat(item.amount || '0'))} U · <span className="font-semibold" style={{ color: (item as any).tierMode === 'linear' ? '#3B82F6' : '#0d9488' }}>{(item as any).tierMode === 'linear' ? 'L' : `D${item.equityTier}`}</span></span>
+                          <span className="block text-[10px] text-gray-400 mt-0.5">{Math.round(parseFloat(item.amount || '0'))} U · <span className="font-semibold" style={{ color: (item as any).is5X ? '#B45309' : (item as any).tierMode === 'linear' ? '#3B82F6' : '#0d9488' }}>{(item as any).is5X ? '5X' : (item as any).tierMode === 'linear' ? 'L' : `D${item.equityTier}`}</span></span>
                         </td>
                         <td className="px-1 py-2 text-center border border-gray-200 whitespace-nowrap" style={{ width: 28, minWidth: 28, maxWidth: 28 }}>
                           {(() => {
@@ -2665,11 +2671,11 @@ export default function AfFeeDetail() {
                   <span className="font-medium">{formatFxEstimate(amount, 'toFixed', 2)} U</span>
                 </div>
                 <div className="flex justify-between border-b border-gray-100 pb-1.5">
-                  <span className="text-gray-500">订单价值{aprInfo.isGift ? '（赠单）' : `（×${orderMultiplier}）`}</span>
+                  <span className="text-gray-500">订单价值{aprInfo.isGift ? '（赠单）' : aprInfo.is5X ? `（5X·×${AF_5X_MULTIPLIER}）` : `（×${orderMultiplier}）`}</span>
                   <span className="font-medium">{formatFxEstimate(tradeValue, 'toFixed', 2)} U</span>
                 </div>
                 <div className="flex justify-between border-b border-gray-100 pb-1.5">
-                  <span className="text-gray-500">日费率 = 订单价值 ÷ 0.75 × 0.12 ÷ 365</span>
+                  <span className="text-gray-500">{aprInfo.is5X ? '日费率 = 订单价值 × 0.12 ÷ 365' : '日费率 = 订单价值 ÷ 0.75 × 0.12 ÷ 365'}</span>
                   <span className="font-medium">{formatFxEstimate(dailyFee, 'toFixed', 4)} U</span>
                 </div>
                 <div className="flex justify-between border-b border-gray-100 pb-1.5">
@@ -2680,6 +2686,13 @@ export default function AfFeeDetail() {
                   <span className="text-gray-500">名义年化费率 = 年化费用 ÷ 订单价值</span>
                   <span className="font-bold text-blue-600">{formatFxEstimate(apr, 'toFixed', 2)}%</span>
                 </div>
+                {aprInfo.is5X ? (
+                  <div className="flex justify-between pt-1">
+                    <span className="text-gray-700 font-semibold">5X订单不降档 · 权益 100%</span>
+                    <span className="font-bold" style={{ color: '#1e40af' }}>{formatFxEstimate((aprInfo.actualApr * 100), 'toFixed', 2)}%</span>
+                  </div>
+                ) : (
+                  <>
                 <div className="flex justify-between border-b border-gray-100 pb-1.5">
                   <span className="text-gray-500">权益档位（用户实际拥有资金比例）</span>
                   <span className="font-medium">第{aprInfo.equityTier}档 · {(aprInfo.discountRate * 100).toFixed(2)}%</span>
@@ -2688,6 +2701,8 @@ export default function AfFeeDetail() {
                   <span className="text-gray-700 font-semibold">实际年化费率 = 名义年化 ÷ 档位比例</span>
                   <span className="font-bold" style={{ color: '#1e40af' }}>{formatFxEstimate((aprInfo.actualApr * 100), 'toFixed', 2)}%</span>
                 </div>
+                  </>
+                )}
               </div>
               <button
                 onClick={() => setAprInfo(null)}
@@ -2723,12 +2738,12 @@ export default function AfFeeDetail() {
               <div className="space-y-0">
                 <Row k="订单编号" v={<span className="font-mono">{d.orderNo}</span>} />
                 <Row k="用户" v={d._nickname} />
-                <Row k="类型" v={d.isGift ? '赠单' : '正单'} />
+                <Row k="类型" v={d.isGift ? '赠单' : d.is5X ? '5X' : '正单'} />
                 <Row k="状态" v={statusText} />
                 <Row k="币种" v={d.coin || '-'} />
                 <Row k="下单金额" v={`${formatFxEstimate(amount, 'toFixed', 2)} U`} />
                 <Row k="订单价值" v={`${formatFxEstimate((d.tradeValue || 0), 'toFixed', 2)} U`} />
-                <Row k="权益档位" v={`第${d.equityTier}档 · ${formatFxEstimate((d.discountRate * 100), 'toFixed', 2)}%`} />
+                <Row k="权益档位" v={d.is5X ? '不降档 · 100%' : `第${d.equityTier}档 · ${formatFxEstimate((d.discountRate * 100), 'toFixed', 2)}%`} />
                 {(d.isAdvanced || d.advancedOrderId || !feeStartAt) && <Row k="成交日起计费" v={feeStartAt ? new Date(feeStartAt).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '成交时间待核对'} />}
                 <Row k="持有天数" v={`${d.holdDays} 天`} />
                 <Row k="日费率" v={`${formatFxEstimate(d.dailyFee, 'toFixed', 4)} U`} />
