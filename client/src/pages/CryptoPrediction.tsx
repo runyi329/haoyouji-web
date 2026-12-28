@@ -1916,7 +1916,7 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
           return (
             <>
               <div className="flex justify-between items-center">
-                <span className="text-[#9CA3AF]">管理费</span>
+                <span className="text-[#9CA3AF]">管理费{is5X && <span className="ml-1.5 text-[11px] text-[#64748B]">年化{Math.round(AF_5X_MANAGEMENT_ANNUAL_RATE * 100)}%</span>}</span>
                 <span className="text-[#1E293B] font-medium">
                   {isCancelledBuy ? '0 u（已撤单）' : `${dailyFee.toFixed(4)}u × ${holdDays}天 = ${totalFee.toFixed(4)}u`}
                 </span>
@@ -1928,9 +1928,14 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
                 </div>
               )}
               {is5X && (
-                <div className="flex justify-between items-start">
-                  <span className="text-[#9CA3AF]">手续费</span>
-                  <span className="text-[#1E293B] font-medium text-right">买卖各 0.1%（按 {AF_5X_MULTIPLIER}× 成交价值），结算时从利润扣除</span>
+                <div className="flex justify-between items-center">
+                  <span className="text-[#9CA3AF]">手续费<span className="ml-1.5 text-[11px] text-[#64748B]">买卖各千分之一</span></span>
+                  <span className="text-[#1E293B] font-medium">
+                    {(() => {
+                      const oneSide = tradeValue * AF_5X_HANDLING_RATE;
+                      return `${oneSide.toFixed(2)}u + ${oneSide.toFixed(2)}u = ${(oneSide * 2).toFixed(2)}u`;
+                    })()}
+                  </span>
                 </div>
               )}
             </>
