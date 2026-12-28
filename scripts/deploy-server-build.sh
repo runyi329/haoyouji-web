@@ -24,8 +24,8 @@ PUBLIC_TGZ=/tmp/haoyouji-public-$EXPECTED_SHA.tgz
 START_TS=$(date +%s)
 step() { echo "[$(( $(date +%s) - START_TS ))s] == $*"; }
 cleanup() { rm -rf "$BUILD_DIR" "$SRC_TGZ" "$PUBLIC_TGZ" /tmp/.haoyouji-*.secret; }
-# 退出码 42 = 需要补传 client/public 全量：保留已上传的包以便重跑。
-trap 'rc=$?; [ "$rc" = "42" ] || cleanup' EXIT
+# 退出码 42 = 需要补传 client/public 全量；43 = 服务器无源码缓存，需改传全量源码：均保留已上传的包以便重跑。
+trap 'rc=$?; [ "$rc" = "42" ] || [ "$rc" = "43" ] || cleanup' EXIT
 
 step "0. 环境检查"
 node -v
@@ -40,7 +40,12 @@ df -h "$APP_DIR" | tail -1
 CURRENT_DIST="$(readlink -f "$APP_DIR/dist" 2>/dev/null || true)"
 
 step "1. 更新源码缓存"
-if [ "${FULL:-0}" = "1" ] || [ ! -f "$SRC_CACHE/package.json" ]; then
+if [ "${FULL:-0}" != "1" ] && [ ! -f "$SRC_CACHE/package.json" ]; then
+  # 旧部署方式未建立源码缓存：增量包无法作为全量种子，请 Runner 改传全量。
+  echo "服务器暂无源码缓存，需要全量源码。"
+  exit 43
+fi
+if [ "${FULL:-0}" = "1" ]; then
   rm -rf "$SRC_CACHE" && mkdir -p "$SRC_CACHE"
   tar -xzf "$SRC_TGZ" -C "$SRC_CACHE"
   echo "全量源码已解压。"

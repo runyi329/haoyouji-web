@@ -113,6 +113,16 @@ jobs:
           echo "服务器本地构建…"
           BUILD_RC=0
           ${SSH_CMD} "${REMOTE}" "EXPECTED_SHA='${EXPECTED_SHA}' FULL='${FULL}' LOCK_CHANGED='${LOCK_CHANGED}' bash -s" < scripts/deploy-server-build.sh || BUILD_RC=$?
+          if [ "$BUILD_RC" = "43" ]; then
+            # 服务器首次采用本地构建、尚无源码缓存：改传全量源码后重跑。
+            echo "服务器无源码缓存，改传全量源码…"
+            FULL=1
+            python3 scripts/prepare-deploy-source-bundle.py "${EXPECTED_SHA}" "" "$WORK"
+            cat "$WORK/src-$EXPECTED_SHA.tgz" | ${SSH_CMD} "${REMOTE}" "cat > '/tmp/haoyouji-src-${EXPECTED_SHA}.tgz'"
+            cat "$WORK/src-deleted.txt" | ${SSH_CMD} "${REMOTE}" "cat > /tmp/haoyouji-src-deleted.txt"
+            BUILD_RC=0
+            ${SSH_CMD} "${REMOTE}" "EXPECTED_SHA='${EXPECTED_SHA}' FULL='1' LOCK_CHANGED='${LOCK_CHANGED}' bash -s" < scripts/deploy-server-build.sh || BUILD_RC=$?
+          fi
           if [ "$BUILD_RC" = "42" ]; then
             # 全量源码模式下 client/public 缓存缺少文件（上次部署后新增），补传全量后重跑。
             echo "补传 client/public 全量后重新构建…"
