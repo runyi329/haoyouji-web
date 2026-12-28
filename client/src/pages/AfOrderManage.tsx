@@ -367,9 +367,9 @@ export default function AfOrderManage() {
   const [advancedCancelTarget, setAdvancedCancelTarget] = useState<any>(null);
   const [advancedCancelReason, setAdvancedCancelReason] = useState('');
   // 状态筛选：all / pending(委买中) / holding(持仓中) / selling(委卖中) / sold(已卖出)
+  // 5X 筛选：与状态筛选叠加，只显示5X订单。
+  const [showFiveXOnly, setShowFiveXOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'holding' | 'selling' | 'sold' | 'cancelled'>('all');
-  // 订单类型筛选：全部 / 5X（与状态叠加）
-  const [orderTypeFilter, setOrderTypeFilter] = useState<'all' | 'fivex'>('all');
   // 5X确认卖出：按时间元价格立即成交
   const [useTimeYuanPrice, setUseTimeYuanPrice] = useState(false);
   // 分组维度：时间 / 人员
@@ -433,7 +433,7 @@ export default function AfOrderManage() {
   // 5X：时间元同源ETH价，用于浮亏校验与“按时间元价格卖出”。
   const { data: fiveXPriceData } = trpc.ledger.afGet5XPrice.useQuery(
     { ledgerId },
-    { enabled: ledgerId === 52 && (!!editingId || orderTypeFilter === 'fivex'), refetchInterval: 5000, staleTime: 3000, refetchOnWindowFocus: false }
+    { enabled: ledgerId === 52 && (!!editingId || showFiveXOnly), refetchInterval: 5000, staleTime: 3000, refetchOnWindowFocus: false }
   );
   const fiveXPrice = Number((fiveXPriceData as any)?.price || 0);
 
@@ -668,7 +668,7 @@ export default function AfOrderManage() {
       const sourceIds = (order.mibanSource?.mibanOrderIds ?? []).map((id: any) => Number(id));
       return order.orderType === '米单' && sourceIds.includes(mibanFocusOrderId);
     }
-    if (orderTypeFilter === 'fivex' && !isFiveXOrderType(order.orderType)) return false;
+    if (showFiveXOnly && !isFiveXOrderType(order.orderType)) return false;
     return matchesOrderStatusFilter(order, statusFilter);
   }) ?? [];
 
@@ -2081,12 +2081,12 @@ return (
             ))}
             <button
               type="button"
-              aria-pressed={orderTypeFilter === 'fivex'}
-              onClick={() => setOrderTypeFilter(prev => (prev === 'fivex' ? 'all' : 'fivex'))}
-              className="shrink-0 rounded px-2 py-1.5 text-xs font-semibold transition-all"
-              style={orderTypeFilter === 'fivex'
-                ? { background: '#B45309', color: '#fff' }
-                : { background: '#FFFBEB', color: '#92400E', border: '1px solid #FCD34D' }}
+              aria-pressed={showFiveXOnly}
+              onClick={() => setShowFiveXOnly(v => !v)}
+              className="min-w-0 whitespace-nowrap px-0.5 py-1.5 rounded text-[11px] font-medium transition-all"
+              style={showFiveXOnly
+                ? { background: '#2563eb', color: '#fff' }
+                : { background: 'transparent', color: '#6b7280' }}
             >
               5X
             </button>
