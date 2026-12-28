@@ -21275,6 +21275,10 @@ ${klinesSummary}
             if (fiveXBuyPrice > 0 && (fiveXNowPrice < fiveXBuyPrice || (fiveXSellPrice > 0 && fiveXSellPrice < fiveXBuyPrice))) {
               throw new Error('当前ETH价格低于买入价，5X订单浮亏期间不允许卖出');
             }
+            // 5X市价卖出：服务端现取时间元同源ETH价，直接成交并结算，无需管理员确认。
+            if (input.isMarketOrder) {
+              return settleAf52FiveXMarketSell(input.sourceOrderId, ctx.user.id);
+            }
           }
           
           // 更新原买单的卖出字段
@@ -43923,3 +43927,82 @@ const d43RootTaskLifecycle = createD43RootTaskLifecycle({
 });
 export function startD43RootBackgroundTasks() { return d43RootTaskLifecycle.start(); }
 export function stopD43RootBackgroundTasks() { d43RootTaskLifecycle.stop(); }
+
+// 5X市价卖出：服务端现取时间元同源ETH价直接成交，结算口径与管理端“按时间元价确认卖出”完全一致：
+// 释放本金冻结（本金退还）、利润扣除管理费（年化12%）与买卖双边千分之一手续费后的净收益单独入账。
+async function settleAf52FiveXMarketSell(orderId: number, actorUserId: number) {
+  await ensureLedger37WalletInfrastructure();
+  const transaction = await getDbTransactionConnection();
+  if (!transaction) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '数据库不可用，请稍后重试' });
+  try {
+    await (transaction as any).beginTransaction();
+    const [rows] = await (transaction as any).execute(
+      `SELECT * FROM af_orders WHERE id = ? AND ledger_id = 52 AND user_id = ? LIMIT 1 FOR UPDATE`,
+      [orderId, actorUserId],
+    );
+    const order = asRows(rows)[0];
+    if (!order) throw new TRPCError({ code: 'NOT_FOUND', message: '订单不存在' });
+    if (!isFiveXOrderType((order as any).order_type)) throw new TRPCError({ code: 'BAD_REQUEST', message: '该订单不是5X订单' });
+    if (String(order.status) !== 'completed') throw new TRPCError({ code: 'BAD_REQUEST', message: '5X订单成交后才能卖出' });
+    if (String(order.sell_status || '') === 'sold') throw new TRPCError({ code: 'CONFLICT', message: '该订单已卖出，无法重复操作' });
+    if (String(order.sell_status || '') === 'selling') throw new TRPCError({ code: 'CONFLICT', message: '该订单已在委托卖出中，请先撤销后再卖出' });
+    const buyPrice = parseFloat(String(order.limit_price || '0'));
+    const amount = parseFloat(String(order.amount || '0'));
+    const qty = parseFloat(String(order.quantity || '0'));
+    const sellPrice = Number((await getAf5XMarketPrice({ fresh: true })).toFixed(2));
+    if (!(sellPrice > 0)) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'ETH时间元行情暂不可用，请稍后再试' });
+    if (buyPrice > 0 && sellPrice < buyPrice) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: `当前市价 ${sellPrice.toLocaleString()} 低于买入价 ${buyPrice.toLocaleString()}，5X订单浮亏期间不允许卖出` });
+    }
+    const profit = qty * (sellPrice - buyPrice);
+    const feeStartAt = getAfManagementFeeStartAt(order as any);
+    if (!feeStartAt) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '未取得有效计费起点，请稍后再试' });
+    const confirmedDate = new Date(feeStartAt);
+    const confirmedDay = new Date(confirmedDate.getFullYear(), confirmedDate.getMonth(), confirmedDate.getDate());
+    const todayNow = new Date();
+    const todayDay = new Date(todayNow.getFullYear(), todayNow.getMonth(), todayNow.getDate());
+    const holdDays = Math.max(1, Math.floor((todayDay.getTime() - confirmedDay.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+    const tradeValue = calcFiveXTradeValue(amount);
+    const totalManagementFee = tradeValue * AF_5X_MANAGEMENT_ANNUAL_RATE / 365 * holdDays;
+    const prepaidFee = Math.max(0, parseFloat(String(order.prepaid_fee || '0')) || 0);
+    const managementFee = Math.max(0, totalManagementFee - prepaidFee);
+    const handlingFee = calcFiveXHandlingFee({ amount, quantity: qty, sellPrice });
+    const hold = await getAf52ActivePrincipalHoldForUpdate(transaction, orderId, Number(order.user_id));
+    if (!hold) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '未找到订单的有效钱包本金冻结，已阻止结算，请联系管理员核查' });
+    const released = await releaseLedger37WalletHold({
+      holdId: Number(hold.id), actorUserId, ledgerId: 52,
+      reason: 'af_order_sell_settlement', transaction,
+    });
+    const netProfitCredit = Math.max(0, profit - managementFee - handlingFee);
+    if (netProfitCredit > 0.00000001) {
+      await (transaction as any).execute(
+        `INSERT INTO af_manual_balances (ledger_id, user_id, amount, note, created_at, updated_at)
+         VALUES (52, ?, ?, ?, NOW(), NOW())`,
+        [Number(order.user_id), netProfitCredit.toFixed(8),
+          `5X市价卖出结算 ${order.coin} #${orderId}：本金退还${Number(released.releasedAmount).toFixed(2)} U，收益${profit.toFixed(2)} U，管理费${managementFee.toFixed(2)} U（年化12%），手续费${handlingFee.toFixed(2)} U，净收益${netProfitCredit.toFixed(2)} U`],
+      );
+    }
+    await (transaction as any).execute(
+      `UPDATE af_orders
+          SET sell_status = 'sold', sell_price = ?, sell_quantity = ?, sell_at = NOW(), sell_confirmed_at = NOW(), updated_at = NOW()
+        WHERE id = ? AND ledger_id = 52 AND COALESCE(sell_status, '') <> 'sold'`,
+      [String(sellPrice), qty.toFixed(8), orderId],
+    );
+    await (transaction as any).commit();
+    console.log(`[AF5X市价卖出] 订单#${orderId}: 卖出价=${sellPrice}, 本金退还=${released.releasedAmount}, 收益=${profit.toFixed(4)}, 管理费=${managementFee.toFixed(4)}, 手续费=${handlingFee.toFixed(4)}, 净收益=${netProfitCredit.toFixed(4)}`);
+    return {
+      success: true,
+      sellPrice,
+      principalReleased: Number(Number(released.releasedAmount).toFixed(8)),
+      profit: Number(profit.toFixed(8)),
+      managementFee: Number(managementFee.toFixed(8)),
+      handlingFee: Number(handlingFee.toFixed(8)),
+      netProfitCredit: Number(netProfitCredit.toFixed(8)),
+    };
+  } catch (error) {
+    try { await (transaction as any).rollback(); } catch {}
+    throw error;
+  } finally {
+    (transaction as any).release?.();
+  }
+}

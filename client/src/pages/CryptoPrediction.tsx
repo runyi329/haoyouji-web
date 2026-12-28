@@ -3690,7 +3690,7 @@ export default function CryptoPrediction() {
                     </button>
                   )}
                 </div>
-                  {fiveXMode && <p className="text-[11px] px-1" style={{ color: '#F59E0B' }}>5X 按市价卖出，管理员确认后成交；浮亏期间不可卖。</p>}
+                  {fiveXMode && <p className="text-[11px] px-1" style={{ color: '#F59E0B' }}>5X 按市价卖出，立即成交；浮亏期间不可卖。</p>}
                   {mibanMode && <p className="text-[11px] px-1" style={{ color: '#F9A8D4' }}>米单来自米伴商城，只能委卖，管理员确认后成交。</p>}
                   {completedBuyOrders.length === 0 ? (
                     <p className="text-xs text-gray-600 px-1">{mibanMode ? '暂无可委卖的米单' : fiveXMode ? '暂无可委卖的5X订单' : '暂无已成交的买入订单'}</p>
@@ -3743,7 +3743,7 @@ export default function CryptoPrediction() {
                     })
                   )}
                   {selectedSellOrderIds.size > 0 && (
-                    <p className="text-[10px] text-[#ef5350] px-1">{fiveXMode ? <>已选 {selectedSellOrderIds.size} 笔，将按当前市价委托卖出</> : <>已选 {selectedSellOrderIds.size} 笔，将以相同价格批量委托卖出</>}</p>
+                    <p className="text-[10px] text-[#ef5350] px-1">{fiveXMode ? <>已选 {selectedSellOrderIds.size} 笔，将按当前市价立即卖出</> : <>已选 {selectedSellOrderIds.size} 笔，将以相同价格批量委托卖出</>}</p>
                   )}
                 </div>
               );
@@ -3788,6 +3788,9 @@ export default function CryptoPrediction() {
                   let successCount = 0;
                   let failCount = 0;
                   let failMsg = '';
+                  let fiveXSellCount = 0;
+                  let fiveXSellPrincipal = 0;
+                  let fiveXSellNet = 0;
                   for (const selectedOrder of selectedOrders) {
                     try {
                       const isSel5X = isFiveXOrderType(selectedOrder.orderType);
@@ -3797,7 +3800,7 @@ export default function CryptoPrediction() {
                         if (fiveXPrice < buyP) throw new Error(`当前市价 ${fiveXPrice.toLocaleString()} 低于买入价 ${buyP.toLocaleString()}，5X订单浮亏期间不允许卖出`);
                       }
                       const sellPriceForOrder = isSel5X && fiveXPrice > 0 ? Number(fiveXPrice.toFixed(2)) : price;
-                      await submitOrderMutation.mutateAsync({
+                      const sellResult: any = await submitOrderMutation.mutateAsync({
                         ledgerId,
                         coin: coin.name,
                         side: 'sell',
@@ -3806,7 +3809,13 @@ export default function CryptoPrediction() {
                         quantity: parseFloat(selectedOrder.quantity).toFixed(8),
                         orderType: isSel5X ? '5X' : selectedOrder.orderType === '米单' ? '米单' : '无损合约',
                         sourceOrderId: selectedOrder.id,
+                        isMarketOrder: isSel5X ? true : undefined,
                       });
+                      if (isSel5X && sellResult?.success && sellResult?.principalReleased !== undefined) {
+                        fiveXSellCount++;
+                        fiveXSellPrincipal += Number(sellResult.principalReleased || 0);
+                        fiveXSellNet += Number(sellResult.netProfitCredit || 0);
+                      }
                       successCount++;
                     } catch (e: any) {
                       failCount++;
@@ -3814,7 +3823,9 @@ export default function CryptoPrediction() {
                       console.error('[批量卖出] 订单', selectedOrder.id, '失败:', e.message);
                     }
                   }
-                  if (successCount > 0 && failCount === 0) {
+                  if (fiveXSellCount > 0 && successCount === fiveXSellCount && failCount === 0) {
+                    toast.success(`5X 市价卖出成交 ${fiveXSellCount} 笔：本金退还 ${fiveXSellPrincipal.toFixed(2)} U，净收益 ${fiveXSellNet.toFixed(2)} U`);
+                  } else if (successCount > 0 && failCount === 0) {
                     toast.success(`成功委托卖出 ${successCount} 笔订单`);
                   } else if (successCount > 0 && failCount > 0) {
                     toast.success(`${successCount} 笔成功，${failCount} 笔失败（可能已有委托）`);
