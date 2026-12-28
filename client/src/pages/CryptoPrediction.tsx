@@ -3039,7 +3039,7 @@ export default function CryptoPrediction() {
 
   // 5X市价：实时同步时间元价到委托价（实际成交价由服务端现取复核）。
   useEffect(() => {
-    if (fiveXMode && priceMode === 'market' && orderSide === 'buy' && fiveXPrice > 0) {
+    if (fiveXMode && priceMode === 'market' && fiveXPrice > 0) {
       setOrderPrice(fiveXPrice.toFixed(2));
     }
   }, [fiveXMode, fiveXPrice, priceMode, orderSide]);
@@ -3305,7 +3305,7 @@ export default function CryptoPrediction() {
                 {fiveXMode ? '买入' : '委买'}
               </button>
               <button
-                onClick={() => { setOrderSide("sell"); setOrderAmount(""); setSliderPct(0); setSelectedSellOrderIds(new Set()); setOrderPrice(""); }}
+                onClick={() => { setOrderSide("sell"); setOrderAmount(""); setSliderPct(0); setSelectedSellOrderIds(new Set()); if (fiveXMode) { setFiveXMarket(true); setPriceMode('market'); setOrderPrice(fiveXPrice > 0 ? fiveXPrice.toFixed(2) : ''); } else { setOrderPrice(""); } }}
                 className={`flex-1 py-2.5 text-sm font-semibold transition-all ${orderSide === "sell" ? "text-white" : "text-gray-500"}`}
                 style={orderSide === "sell" ? { backgroundColor: '#EF4444' } : { backgroundColor: '#F0F4FF' }}>
                 {fiveXMode ? '卖出' : '委卖'}
@@ -3339,8 +3339,8 @@ export default function CryptoPrediction() {
                   </select>
                   {/* 5X 仅支持以太坊，不显示下拉箭头 */}
                   {!fiveXMode && <svg className="w-4 h-4 flex-shrink-0" style={{ color: '#9CA3AF' }} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>}
-                  {/* 5X 买入：标的全是市价委托，价格与本行合并实时跳动 */}
-                  {fiveXMode && orderSide === 'buy' && (
+                  {/* 5X：买卖都是市价委托，价格与本行合并实时跳动 */}
+                  {fiveXMode && (
                     <span className="flex items-center gap-1.5 flex-shrink-0">
                       <span className="text-sm" style={{ color: '#6B7A9A' }}>市价委托</span>
                       <span className="text-base font-bold tabular-nums" style={{ color: fiveXTicking ? (fiveXTickDir > 0 ? '#EF4444' : '#0EA56A') : '#1A2340' }}>
@@ -3351,8 +3351,8 @@ export default function CryptoPrediction() {
                   )}
                 </div>
 
-                {/* 委托价格选择器：委买时第一档为市价，委卖时仅限价；5X 买入只有市价，不显示 */}
-                {!(fiveXMode && orderSide === 'buy') && (
+                {/* 委托价格选择器：委买时第一档为市价，委卖时仅限价；5X 买卖都只有市价，不显示 */}
+                {!fiveXMode && (
                 <div className="rounded-xl px-4 py-3 flex items-center gap-3" style={{ backgroundColor: '#FFFFFF', border: '1px solid #D0DBFF' }}>
                   <span className="text-sm flex-shrink-0" style={{ color: '#6B7A9A', minWidth: '4rem' }}>
                     {fiveXMode && fiveXMarket && orderSide === 'buy' ? '市价委托' : isGuDiZengChouLedger || !(orderSide === 'buy' && priceMode === 'market') ? '限价委托' : '市价委托'}
@@ -3419,18 +3419,7 @@ export default function CryptoPrediction() {
                   </div>
                 </div>
                 )}
-                {fiveXMode && orderSide !== 'buy' && (
-                  <div className="rounded-xl px-4 py-3 flex items-center gap-3" style={{ backgroundColor: '#FFFFFF', border: '1px solid #FDE68A' }}>
-                    <span className="text-sm flex-shrink-0" style={{ color: '#92400E', minWidth: '4rem' }}>自定义价</span>
-                    <input type="number" inputMode="decimal" placeholder="输入委托价格"
-                      value={fiveXMarket && orderSide === 'buy' ? '' : orderPrice}
-                      disabled={fiveXMarket && orderSide === 'buy'}
-                      onChange={(e) => { setFiveXMarket(false); setPriceMode('limit'); setOrderPrice(e.target.value); }}
-                      className="flex-1 min-w-0 bg-transparent text-sm outline-none" style={{ color: '#1A2340' }} />
-                    <span className="text-sm" style={{ color: '#9CA3AF' }}>USDT</span>
-                  </div>
-                )}
-                {fiveXMode && fiveXPrice > 0 && !fiveXCanBuy && (
+                {fiveXMode && orderSide === 'buy' && fiveXPrice > 0 && !fiveXCanBuy && (
                   <p className="text-[11px] px-1" style={{ color: '#DC2626' }}>当前ETH价格超过{AF_5X_MARKET_PRICE_LIMIT}，无法市价购买</p>
                 )}
               </>
@@ -3701,7 +3690,7 @@ export default function CryptoPrediction() {
                     </button>
                   )}
                 </div>
-                  {fiveXMode && <p className="text-[11px] px-1" style={{ color: '#F59E0B' }}>5X 仅可委卖，管理员确认后成交；卖出价不得低于买入价，浮亏期间不可卖。</p>}
+                  {fiveXMode && <p className="text-[11px] px-1" style={{ color: '#F59E0B' }}>5X 按市价卖出，管理员确认后成交；浮亏期间不可卖。</p>}
                   {mibanMode && <p className="text-[11px] px-1" style={{ color: '#F9A8D4' }}>米单来自米伴商城，只能委卖，管理员确认后成交。</p>}
                   {completedBuyOrders.length === 0 ? (
                     <p className="text-xs text-gray-600 px-1">{mibanMode ? '暂无可委卖的米单' : fiveXMode ? '暂无可委卖的5X订单' : '暂无已成交的买入订单'}</p>
@@ -3754,7 +3743,7 @@ export default function CryptoPrediction() {
                     })
                   )}
                   {selectedSellOrderIds.size > 0 && (
-                    <p className="text-[10px] text-[#ef5350] px-1">已选 {selectedSellOrderIds.size} 笔，将以相同价格批量委托卖出</p>
+                    <p className="text-[10px] text-[#ef5350] px-1">{fiveXMode ? <>已选 {selectedSellOrderIds.size} 笔，将按当前市价委托卖出</> : <>已选 {selectedSellOrderIds.size} 笔，将以相同价格批量委托卖出</>}</p>
                   )}
                 </div>
               );
@@ -3765,8 +3754,8 @@ export default function CryptoPrediction() {
             <button
               style={orderSide === "buy" ? { background: 'linear-gradient(135deg, #1A56DB 0%, #3B82F6 100%)' } : { backgroundColor: '#EF4444' }}
               onClick={async () => {
-                const price = parseFloat(orderPrice);
-                if (!price || price <= 0) { toast.error("请输入委托价格"); return; }
+                const price = fiveXMode && orderSide === 'sell' ? (fiveXPrice > 0 ? Number(fiveXPrice.toFixed(2)) : 0) : parseFloat(orderPrice);
+                if (!price || price <= 0) { toast.error(fiveXMode && orderSide === 'sell' ? '市价加载中，请稍后再试' : "请输入委托价格"); return; }
                 if (orderSide === "buy") {
                   const amt = parseFloat(orderAmount);
                   if (!amt || amt <= 0) { toast.error("请输入金额"); return; }
@@ -3804,14 +3793,15 @@ export default function CryptoPrediction() {
                       const isSel5X = isFiveXOrderType(selectedOrder.orderType);
                       if (isSel5X) {
                         const buyP = parseFloat(selectedOrder.limitPrice) || 0;
-                        if (price < buyP) throw new Error(`委托价 ${price} 低于买入价 ${buyP}，5X订单浮亏期间不允许卖出`);
-                        if (!(fiveXPrice > 0) || fiveXPrice < buyP) throw new Error('当前ETH价格低于买入价，5X订单浮亏期间不允许卖出');
+                        if (!(fiveXPrice > 0)) throw new Error('市价加载中，请稍后再试');
+                        if (fiveXPrice < buyP) throw new Error(`当前市价 ${fiveXPrice.toLocaleString()} 低于买入价 ${buyP.toLocaleString()}，5X订单浮亏期间不允许卖出`);
                       }
+                      const sellPriceForOrder = isSel5X && fiveXPrice > 0 ? Number(fiveXPrice.toFixed(2)) : price;
                       await submitOrderMutation.mutateAsync({
                         ledgerId,
                         coin: coin.name,
                         side: 'sell',
-                        limitPrice: price.toString(),
+                        limitPrice: sellPriceForOrder.toString(),
                         amount: parseFloat(selectedOrder.amount).toFixed(2),
                         quantity: parseFloat(selectedOrder.quantity).toFixed(8),
                         orderType: isSel5X ? '5X' : selectedOrder.orderType === '米单' ? '米单' : '无损合约',
