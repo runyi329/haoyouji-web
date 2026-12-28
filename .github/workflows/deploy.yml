@@ -89,7 +89,10 @@ jobs:
           cat "$WORK/public-$EXPECTED_SHA.tgz" | ${SSH_CMD} "${REMOTE}" "cat > '/tmp/haoyouji-public-${EXPECTED_SHA}.tgz'"
           cat "$WORK/src-deleted.txt" | ${SSH_CMD} "${REMOTE}" "cat > /tmp/haoyouji-src-deleted.txt"
           cat "$WORK/public-deleted.txt" | ${SSH_CMD} "${REMOTE}" "cat > /tmp/haoyouji-public-deleted.txt"
-          cat "$WORK/public-manifest.txt" 2>/dev/null | ${SSH_CMD} "${REMOTE}" "cat > /tmp/haoyouji-public-manifest.txt"
+          # 仅全量模式生成 public 清单；增量模式没有该文件（pipefail 下不能无条件 cat）。
+          if [ -f "$WORK/public-manifest.txt" ]; then
+            cat "$WORK/public-manifest.txt" | ${SSH_CMD} "${REMOTE}" "cat > /tmp/haoyouji-public-manifest.txt"
+          fi
           # Secret只经标准输入写入服务器临时文件（umask 077），由构建脚本喂给配置器后删除。
           # Secret 为可选：仓库未配置时跳过，服务器 .env 中已有配置保持不变。
           if [ -n "${TUSHARE_TOKEN}" ]; then
