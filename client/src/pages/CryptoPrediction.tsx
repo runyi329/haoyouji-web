@@ -6,6 +6,7 @@
  *   两个业务入口：谷底增筹 / 融资付息
  */
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { resolveSavedFunderNote, selectFunderNotesForScope } from "@/lib/funder-note-scope";
 import { FunderOrderCard } from "@/components/FunderOrderCard";
 import { FunderOrderCardV2Silver, FunderLenderCardSilver } from "@/components/FunderOrderCardV2";
 import { OkxCommissionPreview } from "@/components/OkxCommissionPreview";
@@ -2412,7 +2413,7 @@ export function OrderDetail({ order, timeStr, ledgerId, viewAsUserId, orderMulti
 // ─── 主页面 ───────────────────────────────────────────────
 
 // ─── 备注折叠面板（与资方管理 FunderNoteRow 一致）────────────────
-interface FinanceNoteItem { text: string; time: string; userId?: number; userName?: string; userAvatar?: string; }
+interface FinanceNoteItem { text: string; time: string; userId?: number; userName?: string; userAvatar?: string;  _scope?: string;}
 
 function parseFinanceNotes(raw: string): FinanceNoteItem[] {
   if (!raw) return [];
@@ -2472,7 +2473,7 @@ function NoteRow({ orderId, ledgerId, initialNote, onSaved, currentUser, ownerUs
     try {
       const raw = JSON.stringify(newNotes);
       const canonical = ledgerId === 52
-        ? (await updateFunderNote.mutateAsync({ id: orderId, ledgerId, publicNote: raw })).publicNote || ''
+        ? resolveSavedFunderNote(await updateFunderNote.mutateAsync({ id: orderId, ledgerId, publicNote: JSON.stringify(selectFunderNotesForScope(newNotes, 'main')) }))
         : (await updateNote.mutateAsync({ id: orderId, ledgerId, publicNote: raw }), raw);
       setNotes(parseFinanceNotes(canonical));
       onSaved(canonical);

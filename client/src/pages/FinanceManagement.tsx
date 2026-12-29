@@ -1,4 +1,5 @@
 import { finitePositive, getUsdtCnyRate, formatFxEstimate } from '@shared/usdt-cny-display';
+import { resolveSavedFunderNote, selectFunderNotesForScope } from "@/lib/funder-note-scope";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useRoute, useLocation } from "wouter";
 import { FunderOrderCard, COIN_OPTIONS, COIN_COLORS as FUNDER_COIN_COLORS, type CoinType } from "@/components/FunderOrderCard";
@@ -1454,7 +1455,7 @@ const emptyForm = {
 };
 
 // ===== 订单公开备注组件 =====
-interface FNoteItem { text: string; time: string; userId?: number; userName?: string; userAvatar?: string; }
+interface FNoteItem { text: string; time: string; userId?: number; userName?: string; userAvatar?: string;  _scope?: string;}
 function parseFNotes(raw: string): FNoteItem[] {
   if (!raw) return [];
   try { const p = JSON.parse(raw); if (Array.isArray(p)) return p as FNoteItem[]; } catch {}
@@ -1487,7 +1488,7 @@ function FinanceNoteRow({ orderId, ledgerId, initialNote, onSaved, currentUser, 
     try {
       const raw = JSON.stringify(newNotes);
       const canonical = ledgerId === 52
-        ? (await updateFunderNote.mutateAsync({ id: orderId, ledgerId, publicNote: raw })).publicNote || ''
+        ? resolveSavedFunderNote(await updateFunderNote.mutateAsync({ id: orderId, ledgerId, publicNote: JSON.stringify(selectFunderNotesForScope(newNotes, 'main')) }))
         : (await updateNote.mutateAsync({ id: orderId, ledgerId, publicNote: raw }), raw);
       setNotes(parseFNotes(canonical));
       onSaved(canonical);

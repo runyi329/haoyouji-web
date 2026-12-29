@@ -2361,6 +2361,58 @@ function resolveFunderPublicNoteForView(parentOrder: any, snapshot: Record<strin
     : (parentOrder?.public_note ?? null);
 }
 
+// 共享备注统一合并显示：主订单备注 + 各参与者（联合订单各段）的个人备注合并成一份列表，
+// 谁添加的备注都可见，避免编辑页/个人视图只显示自己作用域的备注、看起来像“备注消失了”。
+// 每条备注带 _scope 标记来源（main=主订单，participant=参与者快照），前端保存时按作用域
+// 过滤后再提交，保证一个视图的保存不会覆盖或复制另一个作用域的备注。
+type FunderNoteScope = 'main' | 'participant';
+type FunderNoteRecord = Record<string, any>;
+
+function normalizeFunderNoteList(raw: unknown): FunderNoteRecord[] {
+  if (Array.isArray(raw)) return raw.filter((item) => item && typeof item === 'object') as FunderNoteRecord[];
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.filter((item) => item && typeof item === 'object') as FunderNoteRecord[];
+    } catch {}
+    return [{ text: raw, time: '' }];
+  }
+  return [];
+}
+
+function mergeFunderPublicNotes(parts: Array<{ raw: unknown; scope: FunderNoteScope }>): string | null {
+  const merged: FunderNoteRecord[] = [];
+  const seenIds = new Set<string>();
+  const seenTexts = new Set<string>();
+  for (const part of parts) {
+    for (const note of normalizeFunderNoteList(part.raw)) {
+      const text = typeof note.text === 'string' ? note.text.trim() : '';
+      if (!text) continue;
+      const id = typeof note.id === 'string' && note.id ? note.id : '';
+      if (id) {
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+      } else {
+        const textKey = `${text}|${String(note.time || '')}`;
+        if (seenTexts.has(textKey)) continue;
+        seenTexts.add(textKey);
+      }
+      merged.push({ ...note, _scope: part.scope });
+    }
+  }
+  if (!merged.length) return null;
+  merged.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+  return JSON.stringify(merged);
+}
+
+// 联合订单：主视图合并主订单备注与所有参与者的个人备注。
+function resolveMergedFunderPublicNote(parentOrder: any, participantSnapshots: unknown[] = []): any {
+  return mergeFunderPublicNotes([
+    { raw: parentOrder?.public_note, scope: 'main' },
+    ...participantSnapshots.map((snapshot: any) => ({ raw: snapshot?.public_note, scope: 'participant' as const })),
+  ]);
+}
+
 function parseFunderDisplayConfig(value: unknown): Record<string, any> {
   if (!value) return {};
   try {
@@ -25341,6 +25393,29 @@ ${klinesSummary}
             console.error('[funderGetAssetOrders] primary owner settlement error:', e?.message || e);
           }
         }
+        // 批量读取各订单全部参与者的个人备注，用于共享备注合并显示（每条带添加人头像信息）。
+        const orderParticipantNotesMap = new Map<number, unknown[]>();
+        if (filteredOrders.length > 0) {
+          try {
+            const noteOrderIds = Array.from(new Set(filteredOrders.map((o: any) => Number(o.id)).filter(Boolean)));
+            const noteIdList = noteOrderIds.filter((id) => Number.isInteger(id) && id > 0).join(',');
+            if (noteIdList) {
+              const noteRows = await db.execute(
+                sql`SELECT order_id, note, order_snapshot FROM ledger_order_participants
+                    WHERE ledger_id = ${input.ledgerId} AND role <> 'inactive' AND order_id IN (${sql.raw(noteIdList)})`,
+              ) as any;
+              const noteArr = Array.isArray(noteRows?.[0]) ? noteRows[0] : (Array.isArray(noteRows) ? noteRows : []);
+              for (const row of noteArr) {
+                const snapshot = parseFunderParticipantSnapshot(row.order_snapshot) || {};
+                const list = orderParticipantNotesMap.get(Number(row.order_id)) || [];
+                list.push({ public_note: snapshot.public_note || row.note || null });
+                orderParticipantNotesMap.set(Number(row.order_id), list);
+              }
+            }
+          } catch (e: any) {
+            console.error('[funderGetAssetOrders] participant notes error:', e?.message || e);
+          }
+        }
         // 日期字段保持兼容的 yyyy-MM-dd 格式；结清时间则保留时分秒，供列表按实际结清先后排序。
         const orders = filteredOrders.map((o: any) => {
           const result = { ...o };
@@ -25473,7 +25548,12 @@ ${klinesSummary}
             o,
           );
           const result = { ...o, ...(snapshot || {}) };
-          result.public_note = resolveFunderPublicNoteForView(o, snapshot);
+          // 个人视图与管理员台一致：合并显示主订单共享备注与全部参与者的个人备注，
+          // 资方本人、其他参与者、管理员看到的是同一份完整列表，不会遗漏任何人的备注。
+          result.public_note = resolveMergedFunderPublicNote(o, [
+            snapshot,
+            ...(orderParticipantNotesMap.get(Number(o.id)) || []),
+          ]);
           // 同一张订单的 user_id 是数据库存储锚点。协作人卡片覆盖业务字段后，
           // 仍附带未经个人快照覆盖的主订单，供编辑器在切回主拥有者时恢复真实币种与金额。
           const rootOrderForEditor = { ...o };
@@ -26926,6 +27006,10 @@ ${klinesSummary}
           };
           // 第一位拥有者没有独立卡片，个人结清状态需合并到主视图。
           // 主订单一旦统一结清仍优先覆盖所有个人快照。
+          const orderMergedPublicNote = resolveMergedFunderPublicNote(
+            baseOrder,
+            linkedParticipants.map((participant: any) => parseFunderParticipantSnapshot(participant.order_snapshot)),
+          );
           const primaryOwnerParticipant = linkedParticipants.find((participant: any) => (
             Number(participant.user_id) === Number(baseOrder.user_id)
             && String(participant.role || '').toLowerCase() === 'owner'
@@ -26958,7 +27042,8 @@ ${klinesSummary}
           const primaryView = {
             ...baseOrder,
             ...(primaryOwnerSnapshotWithVisibility || {}),
-            public_note: resolveFunderPublicNoteForView(baseOrder, primaryOwnerSnapshotWithVisibility),
+            // 主订单视图合并主订单备注与全部参与者的个人备注，共享备注谁添加的都可见。
+            public_note: orderMergedPublicNote,
             ...primaryViewStatus,
             ...groupFields,
             id: baseOrder.id,
@@ -27006,7 +27091,8 @@ ${klinesSummary}
             const view = {
               ...baseOrder,
               ...(snapshot || {}),
-              public_note: resolveFunderPublicNoteForView(baseOrder, snapshot),
+              // 联合订单每个协作人段也合并显示全部备注，谁添加的都能看到。
+              public_note: orderMergedPublicNote,
               ...groupFields,
               id: baseOrder.id,
               ledger_id: baseOrder.ledger_id,
@@ -28593,7 +28679,7 @@ ${klinesSummary}
                 o,
               );
               if (snapshot) Object.assign(o, snapshot);
-              (o as any).public_note = resolveFunderPublicNoteForView({ public_note: mainOrderPublicNote }, snapshot);
+              (o as any).public_note = resolveMergedFunderPublicNote({ public_note: mainOrderPublicNote }, [snapshot]);
               if (mainOrderStatus === 'settled' || mainOrderStatus === 'completed') {
                 o.status = mainOrderStatus;
                 o.settled_at = mainOrderSettledAt;
@@ -28739,7 +28825,7 @@ ${klinesSummary}
                     o,
                   );
                   if (snapshot) Object.assign(o, snapshot);
-                  (o as any).public_note = resolveFunderPublicNoteForView({ public_note: mainOrderPublicNote }, snapshot);
+                  (o as any).public_note = resolveMergedFunderPublicNote({ public_note: mainOrderPublicNote }, [snapshot]);
                   // 主订单与参与者订单共用结清状态；旧参与者快照可能仍为 active，不能覆盖主订单结清结果。
                   if (mainOrderStatus === 'settled' || mainOrderStatus === 'completed') {
                     o.status = mainOrderStatus;
@@ -30544,8 +30630,25 @@ ${klinesSummary}
               [result.publicNote || null, input.id, input.ledgerId]
             );
           }
+          // 保存后返回合并视图：主订单备注 + 全部参与者的个人备注，前端直接用于回显，
+          // 避免保存个人作用域后主订单/其他参与者的备注在列表里“消失”。
+          const [mergedOrderRows] = (await transaction.execute(
+            `SELECT public_note FROM ledger_orders WHERE id = ? AND ledger_id = ? LIMIT 1`,
+            [input.id, input.ledgerId]
+          )) as any;
+          const mergedOrder = Array.isArray(mergedOrderRows) ? mergedOrderRows[0] : null;
+          const [mergedParticipantRows] = (await transaction.execute(
+            `SELECT note, order_snapshot FROM ledger_order_participants
+              WHERE order_id = ? AND ledger_id = ? AND role <> 'inactive'`,
+            [input.id, input.ledgerId]
+          )) as any;
+          const mergedSnapshots = (Array.isArray(mergedParticipantRows) ? mergedParticipantRows : []).map((participant: any) => {
+            const snapshot = parseFunderParticipantSnapshot(participant.order_snapshot) || {};
+            return { public_note: snapshot.public_note || participant.note || null };
+          });
+          const mergedPublicNote = resolveMergedFunderPublicNote(mergedOrder, mergedSnapshots);
           await transaction.commit();
-          return { success: true, ...result };
+          return { success: true, ...result, mergedPublicNote };
         } catch (error: any) {
           try {
             await transaction.rollback();

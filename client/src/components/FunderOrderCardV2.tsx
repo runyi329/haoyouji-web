@@ -1,4 +1,5 @@
 import { finitePositive, getUsdtCnyRateFromPrices, formatFxEstimate } from '@shared/usdt-cny-display';
+import { funderNoteScope, resolveSavedFunderNote, selectFunderNotesForScope } from "@/lib/funder-note-scope";
 import { createFunderDisplayFormatter, getFunderUnknownEstimateText, selectFunderHistoricalDisplay, readFunderHistoricalNumber, readFunderHistoricalOptionQuote, hasValidFunderHistoricalGreeks, getFunderRegisteredPaidDisplay, getFunderRegisteredCommissionDisplay, getFunderRegisteredCurrencyUnit } from '@shared/funder-settled-display';
 import { readLedgerTagHoldingValue } from '@/lib/ledgerTagHoldingValue';
 import type { Ledger37OrderReferenceScope } from '@shared/ledger37-order-reference';
@@ -1404,9 +1405,9 @@ export function FunderOrderCardV2Silver({
     if (!ledgerId) { toast.error('账本ID缺失，无法保存备注'); return; }
     setNoteSaving(true);
     try {
-      const raw = JSON.stringify(newItems);
+      const raw = JSON.stringify(selectFunderNotesForScope(newItems, funderNoteScope(_v2ParticipantUserId)));
       const saved = await updateNoteM.mutateAsync({ id: order.id as number, ledgerId, publicNote: raw, participantUserId: _v2ParticipantUserId });
-      const canonical = saved.publicNote || '';
+      const canonical = resolveSavedFunderNote(saved);
       setNoteItems(parseNotes(canonical));
       order.public_note = canonical;
       toast.success('备注已保存');
@@ -3377,9 +3378,9 @@ export function FunderLenderCardSilver({
     if (!ledgerId) { toast.error('账本ID缺失，无法保存备注'); return; }
     setNoteSaving(true);
     try {
-      const raw = JSON.stringify(newItems);
+      const raw = JSON.stringify(selectFunderNotesForScope(newItems, funderNoteScope(_lnParticipantUserId)));
       const saved = await updateNoteM.mutateAsync({ id: order.id as number, ledgerId, publicNote: raw, participantUserId: _lnParticipantUserId });
-      const canonical = saved.publicNote || '';
+      const canonical = resolveSavedFunderNote(saved);
       setNoteItems(parseNotes(canonical));
       order.public_note = canonical;
       toast.success('备注已保存');

@@ -1,4 +1,5 @@
 import { finitePositive, getUsdtCnyRate, getUsdCnyRate, getUsdtCnyRateFromPrices, getOrderUsdtCnyRate, resolveUsdtCnyPaymentRate, formatFxEstimate } from '@shared/usdt-cny-display';
+import { funderNoteScope, resolveSavedFunderNote, selectFunderNotesForScope } from "@/lib/funder-note-scope";
 import { createFunderDisplayFormatter, getFunderUnknownEstimateText, selectFunderHistoricalDisplay, isFunderSettledStatus, readFunderHistoricalNumber, readFunderHistoricalOptionQuote, hasValidFunderHistoricalGreeks, getFunderRegisteredPaidDisplay, getFunderRegisteredCommissionDisplay, getFunderRegisteredCurrencyUnit } from '@shared/funder-settled-display';
 import { getFunderSettlementDraftError, readFunderSettlementOptionMarkInput } from '@shared/funder-settlement-input';
 import { readLedgerTagHoldingValue } from '@/lib/ledgerTagHoldingValue';
@@ -611,7 +612,7 @@ export function DatePicker({ value, onChange }: { value: string; onChange: (v: s
 }
 
 // ===== 订单共享备注组件 =====
-interface NoteItem { id?: string; text: string; time: string; userId?: number; userName?: string; userAvatar?: string; version?: number; }
+interface NoteItem { id?: string; text: string; time: string; userId?: number; userName?: string; userAvatar?: string; version?: number; _scope?: string; }
 export function parseNotes(raw: string): NoteItem[] {
   if (!raw) return [];
   try { const p = JSON.parse(raw); if (Array.isArray(p)) return p as NoteItem[]; } catch {}
@@ -681,9 +682,9 @@ export function FunderNoteRow({ orderId, ledgerId, initialNote, onSaved, current
     savingRef.current = true;
     setSaving(true);
     try {
-      const raw = JSON.stringify(newNotes);
+      const raw = JSON.stringify(selectFunderNotesForScope(newNotes, funderNoteScope(participantUserId)));
       const saved = await updateNote.mutateAsync({ id: orderId, ledgerId, publicNote: raw, participantUserId });
-      const canonical = saved.publicNote || '';
+      const canonical = resolveSavedFunderNote(saved);
       setNotes(parseNotes(canonical));
       onSaved(canonical);
       if (isAdmin) void noteAuditQuery.refetch();
