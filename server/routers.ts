@@ -48,6 +48,7 @@ import { mibanD41CartRouter } from "./miban-architecture-d41-router";
 import { mibanSupplierRouter, mibanRiceRouter, mibanPresetRouter, mibanHealthRouter, mibanDiyRouter, mibanRecipeRouter, mibanOrderRouter, mibanLimitedProductRouter, mibanInviteRouter, mibanAgentRouter, mibanAdminUserRouter, mibanAdminCommissionRouter, mibanCartRouter, savedRecipesRouter, mibanImpersonateRouter, mibanInventoryRouter, mibanAddressRouter, mibanReviewRouter, mibanFavoriteRouter, mibanPearRouter, mibanAftersaleRouter } from "./miban";
 import { commerceRouter } from "./commerce-router";
 import { attachMibanSourceToAfOrders, refundMibanGiftOrderAsAdmin } from "./miban-af-gift";
+import { enqueueAfOrderNotify } from "./af-order-wecom-notify";
 import {
   AF_5X_HANDLING_RATE, AF_5X_MANAGEMENT_ANNUAL_RATE, AF_5X_MARKET_PRICE_LIMIT, AF_5X_MULTIPLIER,
   calcFiveXHandlingFee, calcFiveXTradeValue, isFiveXOrderType,
@@ -1670,13 +1671,41 @@ async function getFreshAfAdvancedEthPrice(): Promise<{ price: number; updatedAt:
 }
 
 let af5XPriceMemo: { price: number; at: number } | null = null;
+let af5XWarmTimer: ReturnType<typeof setInterval> | null = null;
+let af5XWarming = false;
+/** 后台每2秒预热5X行情缓存，用户请求直接读缓存，不再等待外部行情接口。 */
+function startAf5XPriceWarmup() {
+  if (af5XWarmTimer) return;
+  const warmOnce = () => {
+    if (af5XWarming) return;
+    af5XWarming = true;
+    void (async () => {
+      try {
+        const { getEthClaimConfig } = await import('./eth-claim');
+        // 只读展示快照（不阻塞）：缓存过期时后台刷新，下一次预热读取新价。
+        const { getEthClaimPriceForDisplay } = await import('./eth-claim-price');
+        const config = await getEthClaimConfig();
+        const snapshot = await getEthClaimPriceForDisplay(config);
+        const price = Number(snapshot?.price || 0);
+        if (!snapshot?.paused && Number.isFinite(price) && price > 0) af5XPriceMemo = { price, at: Date.now() };
+      } catch { /* 预热失败时保留旧缓存 */ } finally { af5XWarming = false; }
+    })();
+  };
+  warmOnce();
+  af5XWarmTimer = setInterval(warmOnce, 2_000);
+  (af5XWarmTimer as any).unref?.();
+}
+// 服务启动即开始预热：用户打开5X时直接读取缓存价，避免首次请求等待行情接口。
+startAf5XPriceWarmup();
 /** 5X订单使用与时间元（ETH认领）同源的多交易所中间价；结算取价必须现取。 */
 async function getAf5XMarketPrice(options: { fresh?: boolean } = {}): Promise<number> {
-  if (!options.fresh && af5XPriceMemo && Date.now() - af5XPriceMemo.at < 3_000) return af5XPriceMemo.price;
+  if (!options.fresh && af5XPriceMemo && Date.now() - af5XPriceMemo.at < 30_000) return af5XPriceMemo.price;
+  startAf5XPriceWarmup();
   const { getEthClaimConfig } = await import('./eth-claim');
-  const { getEthClaimPrice } = await import('./eth-claim-price');
+  const { getEthClaimPrice, getEthClaimPriceForDisplay } = await import('./eth-claim-price');
   const config = await getEthClaimConfig();
-  const snapshot = await getEthClaimPrice(config, { force: true });
+  // 结算（fresh）必须现取；展示场景返回已有快照并在后台刷新，避免请求阻塞。
+  const snapshot = options.fresh ? await getEthClaimPrice(config, { force: true }) : await getEthClaimPriceForDisplay(config);
   const price = Number(snapshot?.price || 0);
   if (snapshot?.paused || !Number.isFinite(price) || price <= 0) {
     throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'ETH时间元行情暂不可用，请稍后重试' });
@@ -21250,7 +21279,7 @@ ${klinesSummary}
           // ★ 委托卖出：不创建新订单，直接在原买单上更新卖出字段
           // 防重复：检查原订单是否已在委托卖中
           const orderRows = await db.execute(
-            sql`SELECT id, status, sell_status, user_id, order_type, limit_price FROM af_orders
+            sql`SELECT id, status, sell_status, user_id, order_type, limit_price, coin, amount FROM af_orders
                 WHERE id = ${input.sourceOrderId}
                   AND ledger_id = ${input.ledgerId}
                   AND user_id = ${ctx.user.id}
@@ -21292,6 +21321,20 @@ ${klinesSummary}
                 WHERE id = ${input.sourceOrderId} AND ledger_id = ${input.ledgerId}`
           );
           console.log(`[afSubmitOrder] 委托卖出: 更新订单#${input.sourceOrderId} sell_status=selling, sell_price=${input.limitPrice}`);
+          // 企业微信提醒：5X 委托卖出（异步写事件，失败不影响委托）
+          if (isFiveXOrderType((order as any).order_type)) {
+            enqueueAfOrderNotify({
+              action: '5x_sell_entrust',
+              orderId: input.sourceOrderId,
+              orderType: (order as any).order_type,
+              coin: (order as any).coin || 'ETH',
+              amount: (order as any).amount,
+              quantity: input.quantity,
+              price: input.limitPrice,
+              tradeValue: calcFiveXTradeValue(Number((order as any).amount || 0)),
+              userId: ctx.user.id,
+            });
+          }
           // 委托卖出不动余额，等管理员确认成交后再计算
           return { success: true };
         }
@@ -21412,6 +21455,20 @@ ${klinesSummary}
             );
             await (transaction as any).commit();
             principalFrozenAtWallet = true;
+            // 企业微信提醒：5X 市价买入成交 / 5X 限价买入委托（异步写事件，失败不影响下单）
+            if (is5XOrder && createdOrderId) {
+              enqueueAfOrderNotify({
+                action: fiveXMarketCompleted ? '5x_buy_market' : '5x_buy_entrust',
+                orderId: createdOrderId,
+                orderType,
+                coin: input.coin,
+                amount: normalizedAmount,
+                quantity,
+                price: limitPriceNum,
+                tradeValue: calcFiveXTradeValue(amountNum),
+                userId: ctx.user.id,
+              });
+            }
           } catch (error) {
             try { await (transaction as any).rollback(); } catch {}
             throw error;
@@ -43990,6 +44047,25 @@ async function settleAf52FiveXMarketSell(orderId: number, actorUserId: number) {
     );
     await (transaction as any).commit();
     console.log(`[AF5X市价卖出] 订单#${orderId}: 卖出价=${sellPrice}, 本金退还=${released.releasedAmount}, 收益=${profit.toFixed(4)}, 管理费=${managementFee.toFixed(4)}, 手续费=${handlingFee.toFixed(4)}, 净收益=${netProfitCredit.toFixed(4)}`);
+    // 企业微信提醒：5X 市价卖出成交明细（异步写事件，失败不影响结算结果）
+    enqueueAfOrderNotify({
+      action: '5x_sell_market',
+      orderId,
+      orderType: order.order_type,
+      coin: order.coin || 'ETH',
+      amount,
+      quantity: qty,
+      price: sellPrice,
+      tradeValue,
+      userId: Number(order.user_id),
+      extra: [
+        `本金退还：${Number(released.releasedAmount).toFixed(2)} USDT`,
+        `收益：${profit.toFixed(2)} USDT`,
+        `管理费：${managementFee.toFixed(2)} USDT（年化12%，持有${holdDays}天）`,
+        `手续费：${handlingFee.toFixed(2)} USDT`,
+        `净收益：${netProfitCredit.toFixed(2)} USDT`,
+      ].join('\n'),
+    });
     return {
       success: true,
       sellPrice,

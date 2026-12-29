@@ -12,6 +12,7 @@
  */
 import { TRPCError } from "@trpc/server";
 import { getDbConnection } from "./db";
+import { enqueueAfOrderNotify } from "./af-order-wecom-notify";
 import { getT0EthPerpetualMark } from "./price-scanner";
 import { withGlobalWalletTransaction } from "./wallet-funding-guard";
 import {
@@ -373,6 +374,17 @@ export async function createMibanAfGiftForOrderInTransaction(
     giftBaseUsdt: input.giftBaseUsdt,
   });
   await ensureBuyerInLedger52(transaction, input.userId);
+  // 企业微信提醒：米单下单（异步写事件，失败不影响米单创建）
+  enqueueAfOrderNotify({
+    action: "miban_buy",
+    orderId: afOrderId,
+    orderType: MIBAN_AF_GIFT_ORDER_TYPE,
+    coin: "ETH",
+    amount: input.giftBaseUsdt,
+    quantity: input.giftBaseUsdt / input.ethPrice,
+    price: input.ethPrice,
+    userId: input.userId,
+  });
   return afOrderId;
 }
 
@@ -416,6 +428,18 @@ export async function createMibanAfGiftForAnnualInTransaction(
     });
   }
   await ensureBuyerInLedger52(transaction, input.userId);
+  // 企业微信提醒：年单米单下单（异步写事件，失败不影响米单创建）
+  enqueueAfOrderNotify({
+    action: "miban_buy",
+    orderId: afOrderId,
+    orderType: MIBAN_AF_GIFT_ORDER_TYPE,
+    coin: "ETH",
+    amount: totalBase,
+    quantity: totalBase / input.ethPrice,
+    price: input.ethPrice,
+    userId: input.userId,
+    extra: `年单，共 ${orders.length} 个月`,
+  });
   return afOrderId;
 }
 

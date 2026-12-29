@@ -1040,6 +1040,20 @@ async function startServer() {
     }, 60 * 1000); // 每分钟检查一次
     console.log('[GdEntrustScan] 谷底增筹委托扫描调度器已启动（每分钟检查 52 号账本新增委托单）');
 
+    // 启动 52 号账本订单企业微信提醒（5X 订单 / 米单：下单、委托、卖出），每 15 秒扫描一次待推送事件
+    setInterval(async () => {
+      try {
+        const { runAfOrderNotifyScan } = await import('../af-order-wecom-notify');
+        const result = await runAfOrderNotifyScan();
+        if (result.events > 0) {
+          console.log(`[AfOrderNotify] 扫描完成：待推送 ${result.events} 条，成功 ${result.sent} 条，失败 ${result.failed} 条`);
+        }
+      } catch (e: any) {
+        console.error('[AfOrderNotify] 定时扫描失败:', e?.message);
+      }
+    }, 15 * 1000);
+    console.log('[AfOrderNotify] 5X/米单订单企业微信提醒调度器已启动（每 15 秒检查）');
+
     // 米伴自动收货：当前订单行锁 + 新旧售后争议保护；保留原每小时扫描频率。
     const runMibanAutoConfirm = async () => {
       try {

@@ -2818,9 +2818,9 @@ export default function CryptoPrediction() {
   // 当前有效倍数：52号账本开关开启时用 5，其他情况用 5.25
   const orderMultiplier = (ledgerId === 52 && (switch525Data as any)?.enabled) ? 5 : 5.25;
   // 5X：与时间元下单同源的ETH时间元价（服务端取价）；5X固定×5，不跟随5.25开关。
-  const { data: fiveXPriceData } = trpc.ledger.afGet5XPrice.useQuery(
+  const { data: fiveXPriceData, refetch: refetchFiveXPrice } = trpc.ledger.afGet5XPrice.useQuery(
     { ledgerId },
-    { enabled: ledgerId === 52 && (showOrderForm || contractFiveXFilter), refetchInterval: 3000, staleTime: 2000, refetchOnWindowFocus: false }
+    { enabled: ledgerId === 52 && (showOrderForm || contractFiveXFilter), refetchInterval: 2000, staleTime: 1500, refetchOnWindowFocus: false }
   );
   const fiveXPrice = Number((fiveXPriceData as any)?.price || 0);
   const fiveXCanBuy = !!(fiveXPriceData as any)?.canBuy;
@@ -3053,6 +3053,7 @@ export default function CryptoPrediction() {
     setSliderPct(0);
     setSelectedSellOrderIds(new Set());
     if (kind === '5x') {
+      void refetchFiveXPrice();
       setFiveXMode(true);
       setMibanMode(false);
       setOrderSide('buy');

@@ -1292,6 +1292,7 @@ export async function runGdEntrustScan(): Promise<{ scanned: number; results: an
      FROM af_orders
      WHERE ledger_id = 52 AND status = 'pending' AND side = 'buy'
        AND (is_gift = 0 OR is_gift IS NULL)
+       AND COALESCE(order_type, '') <> '5X'
      ORDER BY id DESC`
   ) as any;
   const allPending = allPendingRows as any[];
@@ -1385,6 +1386,18 @@ router.post("/api/admin/wecom/run-gd-entrust-scan", requireSuperAdmin, async (re
   }
 });
 
+// POST /api/admin/wecom/run-af-order-notify-scan
+// 手动推送待发送的 5X 订单 / 米单企业微信提醒（定时任务每 15 秒自动执行）
+router.post("/api/admin/wecom/run-af-order-notify-scan", requireSuperAdmin, async (_req: Request, res: Response) => {
+  try {
+    const { runAfOrderNotifyScan } = await import("./af-order-wecom-notify");
+    const result = await runAfOrderNotifyScan();
+    return res.json({ ok: true, ...result });
+  } catch (e: any) {
+    return res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
 // POST /api/admin/wecom/test-gd-entrust-send
 // 强制测试发送谷底增筹委托通知（不走新单判断，直接用当前数据发送）
 router.post("/api/admin/wecom/test-gd-entrust-send", requireSuperAdmin, async (req: Request, res: Response) => {
@@ -1414,7 +1427,8 @@ router.post("/api/admin/wecom/test-gd-entrust-send", requireSuperAdmin, async (r
     const [pendingRows] = await (conn as any).execute(
       `SELECT COUNT(*) as cnt, MAX(id) as max_id FROM af_orders
        WHERE ledger_id = 52 AND status = 'pending' AND side = 'buy'
-         AND (is_gift = 0 OR is_gift IS NULL)`
+         AND (is_gift = 0 OR is_gift IS NULL)
+         AND COALESCE(order_type, '') <> '5X'`
     ) as any;
     const totalCount = Number((pendingRows as any[])[0]?.cnt || 0);
     const maxOrderId = Number((pendingRows as any[])[0]?.max_id || 0);
