@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-28
+// 生成时间：2026-12-29
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10600,5 +10600,25 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-12-26T21:56:27Z", type: "feat", cleanMessage: "已登记分成改为收益分成联动开关并纳入排版" },
     { date: "2026-12-26T22:26:46Z", type: "fix", cleanMessage: "Greeks 行距恢复与左栏一致" },
     { date: "2026-12-27T06:05:17Z", type: "feat", cleanMessage: "减重计划专区、PK隐私排行榜、积分成就、康宝莱绿配色" },
+  ],
+  "2026-12-28": [
+    { date: "2026-12-27T21:36:47Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-28T02:49:14Z", type: "fix", cleanMessage: "管理员列表主卡片合并首位拥有者个人结清状态" },
+    { date: "2026-12-28T06:07:20Z", type: "feat", cleanMessage: "管理员客户管理——最低首付、订单查看、代卖/撤回、手工时间元与还清明细" },
+    { date: "2026-12-28T06:43:51Z", type: "other", cleanMessage: "部署改为服务器本地构建：只传源码增量，不再跨洋传输构建产物" },
+    { date: "2026-12-28T13:30:15Z", type: "feat", cleanMessage: "52号账本新增5X订单——用户端下单/委卖、管理端结算、管理费口径" },
+    { date: "2026-12-28T13:30:28Z", type: "style", cleanMessage: "投资额框已显示可用余额，去掉下方单独的可用余额行" },
+    { date: "2026-12-28T13:36:31Z", type: "fix", cleanMessage: "TUSHARE/物流/高德 Secret 改为可选，未配置时跳过写入" },
+    { date: "2026-12-28T13:39:10Z", type: "fix", cleanMessage: "增量模式无 public 清单时不执行上传，修复 pipefail 退出" },
+    { date: "2026-12-28T13:42:21Z", type: "fix", cleanMessage: "服务器无源码缓存时自动改传全量源码（退出码43）" },
+    { date: "2026-12-28T14:41:15Z", type: "fix", cleanMessage: "服务器构建前补 swap，并每30秒输出构建内存进度" },
+    { date: "2026-12-28T15:10:11Z", type: "fix", cleanMessage: "52号账本5X市价买入不再被谷底增筹限价校验拦截" },
+    { date: "2026-12-28T15:21:52Z", type: "style", cleanMessage: "详情卡片管理费标注年化12%，手续费显示买卖各千分之一及金额" },
+    { date: "2026-12-28T15:39:10Z", type: "feat", cleanMessage: "5X卖出改为市价委托，去掉限价选择与自定义价" },
+    { date: "2026-12-28T15:48:12Z", type: "feat", cleanMessage: "5X市价卖出直接成交，服务端现取时间元价结算，无需管理员确认" },
+  ],
+  "2026-12-29": [
+    { date: "2026-12-28T16:00:38Z", type: "style", cleanMessage: "订单管理5X并入普通订单列表，5X按钮改为统一样式筛选" },
+    { date: "2026-12-28T16:03:12Z", type: "fix", cleanMessage: "持仓汇总5X按100%计入，管理费按成交价值年化12%并含双边手续费" },
   ],
 };
