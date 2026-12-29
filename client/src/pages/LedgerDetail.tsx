@@ -3324,7 +3324,8 @@ export default function LedgerDetail() {
       saved === "month" ||
       saved === "quarter" ||
       saved === "year" ||
-      saved === "custom"
+      saved === "custom" ||
+      saved === "all"
     ) {
       return saved;
     }
@@ -3685,6 +3686,9 @@ export default function LedgerDetail() {
           break;
         case "custom":
           shouldInclude = date >= venueCustomRange.start && date <= venueCustomRange.end;
+          break;
+        case "all":
+          shouldInclude = true;
           break;
       }
 
@@ -5331,7 +5335,7 @@ export default function LedgerDetail() {
                         onClick={() => { setStatsPeriod(p); setShowPeriodMenu(false); }}
                         className="w-full px-2 py-2.5 text-sm text-[#222222] active:bg-gray-100 text-center border-b border-gray-100 last:border-b-0"
                       >
-                        {['按天', '按自然周', '按自然月', '按自然年', '总计'][i]}
+                        {['按天', '按自然周', '按自然月', '按自然年', '全部'][i]}
                       </button>
                     ))}
                   </div>
