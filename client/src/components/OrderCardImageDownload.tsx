@@ -191,7 +191,29 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-function copyRenderedStyles(sourceRoot: HTMLElement, clonedRoot: HTMLElement) {
+/**
+ * getComputedStyle().height 对块级元素返回布局后的使用值（像素），而不是 auto。
+ * 若原样复制到导出克隆，删除管理/编辑等导出隐藏区后，容器仍保留原高度，
+ * 图片底部就会出现大块白色空白。高度类属性不复制，让克隆按可见内容自然撑开；
+ * 固定尺寸元素的高度仍由页面样式表（类名）决定。
+ */
+const LAYOUT_HEIGHT_PROPERTIES = new Set([
+  "height",
+  "min-height",
+  "max-height",
+  // Chrome 的 computed style 枚举会同时输出逻辑属性别名（block-size 等），
+  // 它们等价于 height，同样会锁死导出克隆的高度，导致底部白色空白。
+  "block-size",
+  "min-block-size",
+  "max-block-size",
+]);
+
+function copyRenderedStyles(
+  sourceRoot: HTMLElement,
+  clonedRoot: HTMLElement,
+  options?: { skipHeightProperties?: boolean }
+) {
+  const skipHeightProperties = options?.skipHeightProperties === true;
   const sourceNodes = [
     sourceRoot,
     ...Array.from(sourceRoot.querySelectorAll<HTMLElement>("*")),
@@ -206,6 +228,13 @@ function copyRenderedStyles(sourceRoot: HTMLElement, clonedRoot: HTMLElement) {
     const source = sourceNodes[index];
     const cloned = clonedNodes[index];
     const computed = window.getComputedStyle(source);
+    // canvas 图表、进度条等作者显式写了内联高度的元素，高度是真实布局意图，
+    // 跳过会让导出图变形；只有内联高度为 auto/未设置的容器才按内容撑开。
+    const keepAuthoredHeight =
+      skipHeightProperties &&
+      (source.style.height !== "" && source.style.height !== "auto" ||
+        source.style.minHeight !== "" && source.style.minHeight !== "auto" ||
+        source.style.maxHeight !== "" && source.style.maxHeight !== "none");
 
     for (
       let propertyIndex = 0;
@@ -213,6 +242,12 @@ function copyRenderedStyles(sourceRoot: HTMLElement, clonedRoot: HTMLElement) {
       propertyIndex += 1
     ) {
       const property = computed.item(propertyIndex);
+      if (
+        skipHeightProperties &&
+        !keepAuthoredHeight &&
+        LAYOUT_HEIGHT_PROPERTIES.has(property)
+      )
+        continue;
       const value = computed.getPropertyValue(property);
       if (value)
         cloned.style.setProperty(
@@ -370,7 +405,13 @@ function createExactSnapshotContainer(
       : 16
     : 0;
   const clonedTarget = target.cloneNode(true) as HTMLElement;
-  copyRenderedStyles(target, clonedTarget);
+  // 卡片模式会删除导出隐藏的管理/编辑区，此时克隆高度必须按可见内容自然撑开；
+  // 全内容账页没有删除任何区域，保持原有逐属性复制行为不变。
+  const hasCollapsedExportContent =
+    target.querySelector(`[${EXPORT_HIDE_ATTRIBUTE}]`) !== null;
+  copyRenderedStyles(target, clonedTarget, {
+    skipHeightProperties: hasCollapsedExportContent,
+  });
   if (exportBackground) {
     clonedTarget.style.background = exportBackground;
     clonedTarget.style.boxShadow = "none";
@@ -381,7 +422,6 @@ function createExactSnapshotContainer(
   const exportHiddenElements = Array.from(
     clonedTarget.querySelectorAll<HTMLElement>(`[${EXPORT_HIDE_ATTRIBUTE}]`)
   );
-  const hasCollapsedExportContent = exportHiddenElements.length > 0;
   exportHiddenElements.forEach(element => element.remove());
   prepareExportClone?.(clonedTarget);
 
