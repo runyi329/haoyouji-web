@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-29
+// 生成时间：2026-12-30
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10620,5 +10620,10 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
   "2026-12-29": [
     { date: "2026-12-28T16:00:38Z", type: "style", cleanMessage: "订单管理5X并入普通订单列表，5X按钮改为统一样式筛选" },
     { date: "2026-12-28T16:03:12Z", type: "fix", cleanMessage: "持仓汇总5X按100%计入，管理费按成交价值年化12%并含双边手续费" },
+    { date: "2026-12-29T01:18:00Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-29T07:16:15Z", type: "feat", cleanMessage: "5X/米单下单、委托、卖出推送企业微信提醒，5X行情启动即预热提速" },
+    { date: "2026-12-29T07:49:34Z", type: "feat", cleanMessage: "统计周期下拉新增“全部”，普通账本“总计”统一为“全部”" },
+    { date: "2026-12-29T08:16:49Z", type: "fix", cleanMessage: "利息卡片下载图片去除底部白色空白，按可见内容导出" },
+    { date: "2026-12-29T15:21:34Z", type: "fix", cleanMessage: "共享备注合并显示（管理员与联合订单各参与者互相可见，按填写人显示头像）" },
   ],
 };
