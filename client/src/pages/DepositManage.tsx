@@ -313,17 +313,6 @@ function DepositNoteRow({ ledgerId, tagName, initialNote, onSaved, onLogSaved }:
   );
 }
 
-
-// 暂停至今的天数（按北京时间日期计算，含暂停当天）。
-function marginPauseDaysOf(pauseDate: string): number {
-  const m = pauseDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return 0;
-  const start = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  const now = new Date(Date.now() + 8 * 3600 * 1000);
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  return Math.max(0, Math.round((today - start) / 86400000));
-}
-
 export default function DepositManage() {
   const params = useParams();
   const [, setLocation] = useLocation();
@@ -1385,12 +1374,6 @@ export default function DepositManage() {
                 const bPaused = !!(allTagsMarginSummary?.[b.name]?.marginPauseDate);
                 if (aPaused && !bPaused) return 1;
                 if (!aPaused && bPaused) return -1;
-                if (aPaused && bPaused) {
-                  // 暂停越久越靠下。
-                  const da = String(allTagsMarginSummary?.[a.name]?.marginPauseDate || '');
-                  const db = String(allTagsMarginSummary?.[b.name]?.marginPauseDate || '');
-                  return db.localeCompare(da);
-                }
                 return 0;
               }).map((cat: any) => {
                 const isSelected = selectedTagForRight === cat.name;
@@ -1434,11 +1417,9 @@ export default function DepositManage() {
                       opacity: isPaused ? 0.7 : 1,
                     }}
                   >
-                    {/* 标签头部：暂停标签与利息页一致，第一行名称，第二行为暂停日期、天数与恢复按钮 */}
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      className={`w-full text-left ${isPaused && ledgerId === 37 ? 'px-3 py-2' : 'px-4 py-3'}`}
+                    {/* 标签头部 */}
+                    <button
+                      className="w-full text-left px-4 py-3"
                       style={{
                         background: isSelected
                           ? "linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)"
@@ -1447,29 +1428,26 @@ export default function DepositManage() {
                         borderBottom: isSelected ? "1px solid #BFDBFE" : "none",
                       }}
                       onClick={() => setSelectedTagForRight(isSelected ? null : cat.name)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') setSelectedTagForRight(isSelected ? null : cat.name);
-                      }}
                     >
                       <div className="flex items-center justify-between">
-                        <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="flex items-center gap-2.5">
                           <div
-                            className={`flex items-center justify-center flex-shrink-0 ${isPaused && ledgerId === 37 ? 'w-5 h-5 rounded-full' : 'w-8 h-8 rounded-full'}`}
+                            className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
                             style={{ backgroundColor: cat.color ? `${cat.color}22` : "#EFF6FF" }}
                           >
                             <div
-                              className={`rounded-full ${isPaused && ledgerId === 37 ? 'w-1.5 h-1.5' : 'w-3 h-3'}`}
+                              className="w-3 h-3 rounded-full"
                               style={{ backgroundColor: cat.color || "#2563eb" }}
                             />
                           </div>
-                          <div className="min-w-0">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className={`truncate font-bold ${isPaused && ledgerId === 37 ? 'text-[13px] leading-4' : 'text-sm'}`} style={{ color: isPaused ? '#9CA3AF' : '#1F2937' }}>{cat.name}</span>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm font-bold" style={{ color: isPaused ? '#9CA3AF' : '#1F2937' }}>{cat.name}</span>
                               {isPaused && (
-                                <span className={`font-medium px-1.5 rounded-full flex-shrink-0 ${isPaused && ledgerId === 37 ? 'text-[10px] leading-4' : 'text-[10px] py-0.5'}`} style={{ backgroundColor: '#E5E7EB', color: '#6B7280' }}>已暂停</span>
+                                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full" style={{ backgroundColor: '#E5E7EB', color: '#6B7280' }}>已暂停</span>
                               )}
                             </div>
-                            {!isSelected && !(isPaused && ledgerId === 37) && (
+                            {!isSelected && (
                               <div className="text-xs" style={{ color: isPaused ? '#9CA3AF' : '#3B82F6' }}>{isPaused ? '已暂停查询' : '点击查看/编辑保证金'}</div>
                             )}
                           </div>
@@ -1488,26 +1466,21 @@ export default function DepositManage() {
                             : <ChevronDown className="w-4 h-4 text-blue-400" />}
                         </div>
                       </div>
-                      {ledgerId === 37 && isPaused && (() => {
-                        const pauseDate = String(tagSummaryData?.marginPauseDate || tagSummaryData?.pauseDate || '');
-                        const days = marginPauseDaysOf(pauseDate);
-                        return (
-                          <div className="mt-1 flex items-center gap-2 pl-[30px]">
-                            <span className="min-w-0 flex-1 truncate text-[11px] leading-4 text-blue-600">
-                              {pauseDate ? `${pauseDate.slice(5)} 暂停 · 已停 ${days} 天` : '已暂停'}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={pauseSaving}
-                              onClick={(e) => { e.stopPropagation(); void handleResumeTagFromList(cat.name); }}
-                              className="h-5 shrink-0 rounded border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] leading-none font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
-                            >
-                              {pauseSaving ? '恢复中...' : '恢复标签'}
-                            </button>
-                          </div>
-                        );
-                      })()}
-                    </div>
+                    </button>
+
+                    {ledgerId === 37 && isPaused && (
+                      <div className="border-t border-gray-200 bg-gray-50 px-4 py-2.5">
+                        <button
+                          type="button"
+                          disabled={pauseSaving}
+                          onClick={() => void handleResumeTagFromList(cat.name)}
+                          className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          <PlayCircle className="h-4 w-4" />
+                          {pauseSaving ? '恢复中...' : '恢复标签'}
+                        </button>
+                      </div>
+                    )}
 
                     {/* 展开内容 */}
                     {isSelected && (
