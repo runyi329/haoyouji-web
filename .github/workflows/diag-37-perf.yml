@@ -16,24 +16,17 @@ jobs:
         run: |
           ssh -o ConnectTimeout=30 -o StrictHostKeyChecking=no -i ~/.ssh/id_rsa ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo bash -s' << 'ENDSSH'
             set +e
-            echo "=== date/cpu ==="; date; nproc; uptime; free -m | head -3
-            echo "=== node/pm2 ==="; ps -eo pid,pcpu,pmem,rss,etime,cmd --sort=-pcpu | grep -E "node|mysql" | grep -v grep | head -6
-            echo "=== pm2 ==="; sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 list' 2>&1 | head -12
-            echo "=== mysql processlist ==="
-            MYSQL_PWD='Miao@20190603' mysql -uroot -h127.0.0.1 -e "SELECT COUNT(*) total, SUM(command<>'Sleep') active, SUM(command<>'Sleep' AND time>=1) long1s FROM information_schema.processlist; SELECT id,user,host,db,command,time,state,LEFT(info,160) FROM information_schema.processlist WHERE command<>'Sleep' AND id<>CONNECTION_ID() ORDER BY time DESC LIMIT 15; SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected','Threads_running','Max_used_connections','Slow_queries','Uptime'); SHOW GLOBAL VARIABLES WHERE Variable_name IN ('max_connections','slow_query_log','long_query_time','slow_query_log_file');" 2>&1
-            echo "=== localhost mysql RTT ==="
-            for i in 1 2 3; do MYSQL_PWD='Miao@20190603' mysql -uroot -h127.0.0.1 -e "SELECT 1" -vvv 2>&1 | grep -o "Query_time.*" | head -1; done
-            echo "=== slow log tail ==="
-            SL=$(MYSQL_PWD='Miao@20190603' mysql -uroot -h127.0.0.1 -N -e "SELECT @@slow_query_log_file" 2>/dev/null)
-            [ -n "$SL" ] && [ -f "$SL" ] && tail -c 6000 "$SL" | grep -E "Query_time|SET timestamp|# Query_time" | tail -12
-            echo "=== app api timing (no auth) ==="
-            PORT=$(sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 env 0' 2>/dev/null | grep -m1 -oE "^PORT=.*" | cut -d= -f2)
-            echo "PORT=$PORT"
-            for u in "auth.me" "ledger.getById?input=%7B%22json%22%3A%7B%22id%22%3A37%7D%7D"; do
-              for i in 1 2 3; do curl -s -o /dev/null -w "$u ttfb=%{time_starttransfer}s total=%{time_total}s\n" "http://127.0.0.1:${PORT}/api/trpc/$u"; done
-            done
-            echo "=== recent app log errors (5m) ==="
-            sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 logs --nostream --lines 3000 --raw' 2>/dev/null | grep -iE "error|slow|timeout|pool|ECONN|ETIMEDOUT|Queue" | tail -15 | cut -c1-220
-            echo "=== mysql err log tail ==="
-            find /var/log -name "*.err" 2>/dev/null | head -2 | xargs -r tail -n 8
+            echo "=== load ==="; uptime; nproc
+            echo "=== slow request log (out) ==="
+            grep -a "慢请求" /home/ubuntu/.pm2/logs/haoyouji-web-out-0.log | tail -n 5000 > /tmp/slow.log
+            wc -l /tmp/slow.log
+            echo "--- by path (count / max ms) ---"
+            sed -E 's/.*query ([^ ]+) ([0-9]+)ms.*/\1 \2/; s/.*mutation ([^ ]+) ([0-9]+)ms.*/\1 \2/' /tmp/slow.log | awk '{c[$1]++; if($2>m[$1])m[$1]=$2} END{for(k in c) print c[k], m[k], k}' | sort -rn | head -25
+            echo "--- 37 related recent ---"
+            grep -E "37|Interest|Margin|Presentation|HoldingSources|StockTag|auth.me" /tmp/slow.log | tail -25
+            echo "--- last 15 slow lines ---"
+            tail -15 /tmp/slow.log
+            echo "=== err log tail ==="
+            tail -n 4000 /home/ubuntu/.pm2/logs/haoyouji-web-error-0.log | grep -aiE "error|fail|timeout|pool|ECONN" | tail -12 | cut -c1-220
+            echo "=== out log size/rotate ==="; ls -la /home/ubuntu/.pm2/logs/ | head
           ENDSSH
