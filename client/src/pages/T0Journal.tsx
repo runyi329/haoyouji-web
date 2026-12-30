@@ -12016,6 +12016,9 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       return sim ? { sim, mode: gridMode } : null;
     })()
     : null;
+  // 网格单主字段随现价实时跳动：剩余 = 当前持币，实时盈亏 = 网格盈亏。
+  const displayQuantity = gridLive ? gridLive.sim.coin : remainingQuantity;
+  const displayPnl = gridLive ? gridLive.sim.pnl : floatingPnl;
   const closeAction: TradeAction = ACTIONS[trade.action].side === "long" ? "closeLong" : "closeShort";
   // 锁定不改变已成交/已平仓流水，只保护尚余可平数量；解锁后立即恢复平仓能力。
   const canQuickClose = remainingQuantity > 0.0000001 && !trade.isLocked;
@@ -12101,7 +12104,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                 {trade.isLocked && <span title="已锁定" aria-label="已锁定" className="inline-flex shrink-0 text-amber-700"><Lock className="h-3 w-3" /></span>}
                 {takeProfitMarkerLabel && <span title={takeProfitMarkerLabel} aria-label={takeProfitMarkerLabel} className="inline-flex shrink-0 text-amber-700"><Target className="h-3 w-3" strokeWidth={2.4} /></span>}
                 </span>
-                <span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] text-slate-800">{formatQuantity(remainingQuantity)} E</span>
+                <span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] text-slate-800">{formatQuantity(displayQuantity)} E</span>
               </span>
             </span>
             <span className="mt-1.5 grid grid-cols-3 items-start gap-x-2 border-t border-slate-200/80 pt-1.5">
@@ -12109,7 +12112,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
               <T0CardLivePrice trade={trade} ethMarkPrice={markPrice} />
               {trade.isPending ? <span className="flex min-w-0 flex-col items-end gap-0.5 text-sky-700"><span className="text-[10px] font-medium leading-4 text-slate-500">当前状态</span><span className="inline-flex items-center gap-1 whitespace-nowrap leading-5"><Clock3 className="h-3 w-3" />待成交</span></span>
                 : trade.instrumentType === "option" ? <span className="flex min-w-0 flex-col items-end gap-0.5"><span className="text-[10px] font-medium leading-4 text-slate-500">实时盈亏</span><OptionUnrealizedPnlText trade={trade} remainingQuantity={remainingQuantity} ethMarkPrice={markPrice} className="whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums" /></span>
-                : <span className="flex min-w-0 flex-col items-end gap-0.5"><span className="text-[10px] font-medium leading-4 text-slate-500">实时盈亏</span><span data-t0-fit-ignore className={`max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums ${floatingPnl === null ? "text-slate-400" : floatingPnl >= 0 ? "text-rose-600" : "text-emerald-600"}`}>{floatingPnl === null ? "--" : `${formatSigned(floatingPnl)} U`}</span></span>}
+                : <span className="flex min-w-0 flex-col items-end gap-0.5"><span className="text-[10px] font-medium leading-4 text-slate-500">实时盈亏</span><span data-t0-fit-ignore className={`max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums ${displayPnl === null ? "text-slate-400" : displayPnl >= 0 ? "text-rose-600" : "text-emerald-600"}`}>{displayPnl === null ? "--" : `${formatSigned(displayPnl)} U`}</span></span>}
             </span>
           </span>
         </button>
