@@ -278,7 +278,7 @@ async function withHeavyStockReadLimit<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 // 重型读放进 worker 线程：计算 30-100 秒期间主进程仍可立即处理登录确认、利息、保证金等请求。
-type HeavyStockReadName = 'getStockTagPortfolio' | 'getStockTagPublicPortfolio' | 'getStockTagCalendar' | 'getMyStockTagParticipantPortfolio' | 'getMyStockTagOverview' | 'getStockTagDailySnapshots';
+type HeavyStockReadName = 'getStockTagPortfolio' | 'getStockTagPublicPortfolio' | 'getStockTagCalendar' | 'getMyStockTagParticipantPortfolio' | 'getMyStockTagOverview' | 'getStockTagDailySnapshots' | 'getStockTagCurrentMarketValue';
 async function runHeavyStockRead<T>(name: HeavyStockReadName, args: Record<string, unknown>, fallback: () => Promise<T>): Promise<T> {
   const { runHeavyRead } = await import('./heavy-read-worker-pool');
   return withHeavyStockReadLimit(() => runHeavyRead(name, args, fallback));
@@ -2181,8 +2181,11 @@ async function captureFunderExternal37SettlementSnapshot(
         holdingDate = String(balance.recordDate || '').slice(0, 10) || null;
       } else if (String(category?.accounting_mode) === 'stock_portfolio') {
         try {
-          const { getStockTagCurrentMarketValue } = await import('./ledger-stock-portfolio');
-          const marketValue = await getStockTagCurrentMarketValue({ ledgerId: 37, categoryId: Number(category.id) });
+          // 股票标签市值需要重建完整批次仓位，单次可达一分钟；放入 worker，避免阻塞保证金页等其他请求。
+          const marketValue = await runHeavyStockRead('getStockTagCurrentMarketValue', { ledgerId: 37, categoryId: Number(category.id) }, async () => {
+            const { getStockTagCurrentMarketValue } = await import('./ledger-stock-portfolio');
+            return getStockTagCurrentMarketValue({ ledgerId: 37, categoryId: Number(category.id) });
+          });
           if (marketValue && Number.isFinite(Number(marketValue.value))) {
             holdingValue = Number(marketValue.value);
             holdingDate = String(marketValue.priceDate || marketValue.updatedAt || '').slice(0, 10) || null;
@@ -19674,10 +19677,11 @@ ${klinesSummary}
         const accountingMode = String(category?.accounting_mode || 'manual_balance');
         if (category && accountingMode === 'stock_portfolio') {
           try {
-            const { getStockTagCurrentMarketValue } = await import('./ledger-stock-portfolio');
-            const stockMarketValue = await getStockTagCurrentMarketValue({
-              ledgerId: input.ledgerId,
-              categoryId: Number(category.id),
+            // 37号股票标签市值重建可达数十秒；放入 worker，避免打开某人保证金时阻塞全站请求。
+            const marketArgs = { ledgerId: input.ledgerId, categoryId: Number(category.id) };
+            const stockMarketValue = await runHeavyStockRead('getStockTagCurrentMarketValue', marketArgs, async () => {
+              const { getStockTagCurrentMarketValue } = await import('./ledger-stock-portfolio');
+              return getStockTagCurrentMarketValue(marketArgs);
             });
             currentHoldingValue = stockMarketValue?.value ?? null;
             currentHoldingValueDate = stockMarketValue?.priceDate ?? stockMarketValue?.updatedAt ?? null;
@@ -26357,11 +26361,14 @@ ${klinesSummary}
               .filter(([, category]) => String(category?.accounting_mode) === 'stock_portfolio');
             if (stockPortfolioCategories.length > 0) {
               try {
-                const { getStockTagCurrentMarketValue } = await import('./ledger-stock-portfolio');
-                const values = await Promise.all(stockPortfolioCategories.map(async ([tagName, category]) => ({
-                  tagName,
-                  marketValue: await getStockTagCurrentMarketValue({ ledgerId: 37, categoryId: Number(category.id) }),
-                })));
+                const values = await Promise.all(stockPortfolioCategories.map(async ([tagName, category]) => {
+                  const marketArgs = { ledgerId: 37, categoryId: Number(category.id) };
+                  const marketValue = await runHeavyStockRead('getStockTagCurrentMarketValue', marketArgs, async () => {
+                    const { getStockTagCurrentMarketValue } = await import('./ledger-stock-portfolio');
+                    return getStockTagCurrentMarketValue(marketArgs);
+                  });
+                  return { tagName, marketValue };
+                }));
                 for (const item of values) {
                   if (item.marketValue !== null && Number.isFinite(item.marketValue.value)) {
                     linkedTagBalanceByName.set(item.tagName, item.marketValue.value);

@@ -9,6 +9,7 @@ import {
   getMyStockTagParticipantPortfolio,
   getMyStockTagOverview,
   getStockTagDailySnapshots,
+  getStockTagCurrentMarketValue,
   invalidateStockTagReadCachesForWorker,
 } from './ledger-stock-portfolio';
 
@@ -19,6 +20,7 @@ const READERS: Record<string, (input: any) => Promise<any>> = {
   getMyStockTagParticipantPortfolio,
   getMyStockTagOverview,
   getStockTagDailySnapshots,
+  getStockTagCurrentMarketValue,
 };
 
 const port = parentPort;
