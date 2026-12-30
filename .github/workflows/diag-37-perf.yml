@@ -18,11 +18,7 @@ jobs:
             set +e
             echo "=== date/cpu ==="; date; nproc; uptime; free -m | head -3
             echo "=== node/pm2 ==="; ps -eo pid,pcpu,pmem,rss,etime,cmd --sort=-pcpu | grep -E "node|mysql" | grep -v grep | head -6
-            echo "=== pm2 ==="; sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 jlist' 2>/dev/null | python3 -c "import sys,json
-try:
-  d=json.load(sys.stdin)
-  for p in d: print(p['name'],p['pm2_env']['status'],'restarts',p['pm2_env'].get('restart_time'),'cpu',p['monit']['cpu'],'mem MB',round(p['monit']['memory']/1048576))
-except Exception as e: print('parse err',e)"
+            echo "=== pm2 ==="; sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 list' 2>&1 | head -12
             echo "=== mysql processlist ==="
             MYSQL_PWD='Miao@20190603' mysql -uroot -h127.0.0.1 -e "SELECT COUNT(*) total, SUM(command<>'Sleep') active, SUM(command<>'Sleep' AND time>=1) long1s FROM information_schema.processlist; SELECT id,user,host,db,command,time,state,LEFT(info,160) FROM information_schema.processlist WHERE command<>'Sleep' AND id<>CONNECTION_ID() ORDER BY time DESC LIMIT 15; SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected','Threads_running','Max_used_connections','Slow_queries','Uptime'); SHOW GLOBAL VARIABLES WHERE Variable_name IN ('max_connections','slow_query_log','long_query_time','slow_query_log_file');" 2>&1
             echo "=== localhost mysql RTT ==="
