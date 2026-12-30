@@ -1,0 +1,43 @@
+name: 诊断37账本加载性能（只读）
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 设置SSH密钥
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts 2>/dev/null || true
+      - name: 只读采集
+        run: |
+          ssh -o ConnectTimeout=30 -o StrictHostKeyChecking=no -i ~/.ssh/id_rsa ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo bash -s' << 'ENDSSH'
+            set +e
+            echo "=== date/cpu ==="; date; nproc; uptime; free -m | head -3
+            echo "=== node/pm2 ==="; ps -eo pid,pcpu,pmem,rss,etime,cmd --sort=-pcpu | grep -E "node|mysql" | grep -v grep | head -6
+            echo "=== pm2 ==="; sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 jlist' 2>/dev/null | python3 -c "import sys,json
+try:
+  d=json.load(sys.stdin)
+  for p in d: print(p['name'],p['pm2_env']['status'],'restarts',p['pm2_env'].get('restart_time'),'cpu',p['monit']['cpu'],'mem MB',round(p['monit']['memory']/1048576))
+except Exception as e: print('parse err',e)"
+            echo "=== mysql processlist ==="
+            MYSQL_PWD='Miao@20190603' mysql -uroot -h127.0.0.1 -e "SELECT COUNT(*) total, SUM(command<>'Sleep') active, SUM(command<>'Sleep' AND time>=1) long1s FROM information_schema.processlist; SELECT id,user,host,db,command,time,state,LEFT(info,160) FROM information_schema.processlist WHERE command<>'Sleep' AND id<>CONNECTION_ID() ORDER BY time DESC LIMIT 15; SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected','Threads_running','Max_used_connections','Slow_queries','Uptime'); SHOW GLOBAL VARIABLES WHERE Variable_name IN ('max_connections','slow_query_log','long_query_time','slow_query_log_file');" 2>&1
+            echo "=== localhost mysql RTT ==="
+            for i in 1 2 3; do MYSQL_PWD='Miao@20190603' mysql -uroot -h127.0.0.1 -e "SELECT 1" -vvv 2>&1 | grep -o "Query_time.*" | head -1; done
+            echo "=== slow log tail ==="
+            SL=$(MYSQL_PWD='Miao@20190603' mysql -uroot -h127.0.0.1 -N -e "SELECT @@slow_query_log_file" 2>/dev/null)
+            [ -n "$SL" ] && [ -f "$SL" ] && tail -c 6000 "$SL" | grep -E "Query_time|SET timestamp|# Query_time" | tail -12
+            echo "=== app api timing (no auth) ==="
+            PORT=$(sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 env 0' 2>/dev/null | grep -m1 -oE "^PORT=.*" | cut -d= -f2)
+            echo "PORT=$PORT"
+            for u in "auth.me" "ledger.getById?input=%7B%22json%22%3A%7B%22id%22%3A37%7D%7D"; do
+              for i in 1 2 3; do curl -s -o /dev/null -w "$u ttfb=%{time_starttransfer}s total=%{time_total}s\n" "http://127.0.0.1:${PORT}/api/trpc/$u"; done
+            done
+            echo "=== recent app log errors (5m) ==="
+            sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 logs --nostream --lines 3000 --raw' 2>/dev/null | grep -iE "error|slow|timeout|pool|ECONN|ETIMEDOUT|Queue" | tail -15 | cut -c1-220
+            echo "=== mysql err log tail ==="
+            find /var/log -name "*.err" 2>/dev/null | head -2 | xargs -r tail -n 8
+          ENDSSH
