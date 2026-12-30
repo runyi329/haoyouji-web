@@ -45,7 +45,7 @@ describe('数字币新旧日历最终接线', () => {
     const text = fn('calculateStockTagCalendar');
     expect(text).toContain('filter(row => !isCryptoPortfolioSymbol(row.symbol))');
     expect(text).toContain('getCryptoPortfolioActivationDate(access.categoryId, conn)');
-    expect(text).toContain('readCryptoPortfolioCalendar(access.categoryId, undefined, now, conn)');
+    expect(text).toMatch(/readCryptoPortfolioCalendar\(access\.categoryId, undefined, now, conn,\s*createCryptoDerivedSnapshotStore\(conn, CRYPTO_PORTFOLIO_POLICY_VERSION\)\)/);
     expect(text).toContain("scope: 'tag-total' as const");
   });
   it('成员历史只把证券送旧引擎，数字币以当前userId独立读取，不借观察账户', () => {
@@ -59,7 +59,7 @@ describe('数字币新旧日历最终接线', () => {
     expect(fn('refreshLedgerStockTagIntradaySnapshots')).toContain('!isCryptoPortfolioSymbol(lot.symbol)');
   });
   it('维护页旧日结接口和首页元数据都接新快照，前端尊重不同策略的日历时钟', () => {
-    expect(fn('loadStockTagDailySnapshots')).toContain('readCryptoPortfolioCalendar(input.categoryId, undefined, new Date(), conn)');
+    expect(fn('loadStockTagDailySnapshots')).toMatch(/readCryptoPortfolioCalendar\(input\.categoryId, undefined, new Date\(\), conn,\s*createCryptoDerivedSnapshotStore\(conn, CRYPTO_PORTFOLIO_POLICY_VERSION\)\)/);
     const ui = readFileSync(new URL('../client/src/pages/LedgerDetailAA.tsx', import.meta.url), 'utf8');
     expect(ui).toContain('stockSettlementSummary: stockSummary');
     expect(ui).toContain('summary: (tag as any).stockSettlementSummary');

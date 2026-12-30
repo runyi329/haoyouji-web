@@ -1569,7 +1569,8 @@ async function buildPortfolio(categoryId: number, displayReadBudgetMs?: number) 
   const dailySnapshots = cryptoActivationDate ? mergeCryptoPortfolioCalendarSnapshots<
     (typeof legacyDailySnapshots)[number], Awaited<ReturnType<typeof readCryptoPortfolioCalendar>>[number] & { capturedAt: string }
   >(legacyDailySnapshots,
-    (await readCryptoPortfolioCalendar(categoryId, undefined, new Date(), calendarConnection)).map(row => ({ ...row, capturedAt: row.fxLockedAt || row.quoteAsOf[row.quoteAsOf.length - 1]?.capturedAt || '' })), cryptoActivationDate).reverse() : legacyDailySnapshots;
+    (await readCryptoPortfolioCalendar(categoryId, undefined, new Date(), calendarConnection,
+      createCryptoDerivedSnapshotStore(calendarConnection, CRYPTO_PORTFOLIO_POLICY_VERSION))).map(row => ({ ...row, capturedAt: row.fxLockedAt || row.quoteAsOf[row.quoteAsOf.length - 1]?.capturedAt || '' })), cryptoActivationDate).reverse() : legacyDailySnapshots;
   const latestSnapshot = dailySnapshots[0] || null;
   const priorSnapshot = dailySnapshots[1] || null;
   // 当日盈亏必须比较两个盘尾的累计盈亏，不能直接比较总市值：新开仓、加仓或
@@ -2132,7 +2133,8 @@ async function calculateStockTagCalendar(access: Pick<Access, 'categoryId' | 'le
   if (stockOnly) return legacySnapshots.sort((a, b) => b.snapshotDate.localeCompare(a.snapshotDate));
   const activationDate = tableNames.has('ledger_crypto_portfolio_daily_snapshots') || (lotRows as any[]).some(row => isCryptoPortfolioSymbol(row.symbol))
     ? await getCryptoPortfolioActivationDate(access.categoryId, conn) : null;
-  const cryptoSnapshots = activationDate ? (await readCryptoPortfolioCalendar(access.categoryId, undefined, now, conn)).map(row => ({ ...row, scope: 'tag-total' as const })) : [];
+  const cryptoSnapshots = activationDate ? (await readCryptoPortfolioCalendar(access.categoryId, undefined, now, conn,
+    createCryptoDerivedSnapshotStore(conn, CRYPTO_PORTFOLIO_POLICY_VERSION))).map(row => ({ ...row, scope: 'tag-total' as const })) : [];
   return mergeCryptoPortfolioCalendarSnapshots(legacySnapshots, cryptoSnapshots, activationDate, now)
     .sort((left, right) => right.snapshotDate.localeCompare(left.snapshotDate));
 }
@@ -4178,7 +4180,8 @@ async function loadStockTagDailySnapshots(input: {
     WHERE table_schema=DATABASE() AND table_name='ledger_crypto_portfolio_daily_snapshots'`);
   const activationDate = (tables as any[]).length ? await getCryptoPortfolioActivationDate(input.categoryId, conn) : null;
   return projectLedger37StockReturnDto(mergeCryptoPortfolioCalendarSnapshots(legacy,
-    activationDate ? await readCryptoPortfolioCalendar(input.categoryId, undefined, new Date(), conn) : [], activationDate)
+    activationDate ? await readCryptoPortfolioCalendar(input.categoryId, undefined, new Date(), conn,
+    createCryptoDerivedSnapshotStore(conn, CRYPTO_PORTFOLIO_POLICY_VERSION)) : [], activationDate)
     .filter(row => (!input.from || row.snapshotDate >= input.from) && (!input.to || row.snapshotDate <= input.to))
     .sort((left, right) => right.snapshotDate.localeCompare(left.snapshotDate)), presentation);
 }
