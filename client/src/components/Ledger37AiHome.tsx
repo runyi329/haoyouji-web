@@ -17,6 +17,14 @@ export type Ledger37Presentation = {
   knownSelfAIgate: boolean;
   canReadRaw: boolean;
 };
+// 服务端已确认的身份上下文在 5 分钟内可先展示，同时后台重新核验。
+// 这只决定展示，权限仍由每个接口在服务端按当前身份校验；服务器繁忙时
+// 利息/保证金等管理页不再每次都卡在“正在确认展示配置”。
+const LEDGER37_CONFIRMED_CONTEXT_TTL_MS = 5 * 60 * 1000;
+const confirmedPresentationContexts = new Map<string, { context: Ledger37PresentationContext; confirmedAt: number }>();
+function ledger37PresentationContextKey(authUserId: number | undefined, viewerUserId: number | undefined) {
+  return `${authUserId ?? ''}:${viewerUserId ?? ''}`;
+}
 /** 全账本37共用同一身份级query key，不包含category或旧标签开关。 */
 export function useLedger37PresentationContext({ ledgerId, search, effectiveUserId, authUserId, inheritedPresentation }: { ledgerId: number; search: string; effectiveUserId?: number | null; authUserId?: number; inheritedPresentation?: Ledger37Presentation }): Ledger37Presentation {
   let storedViewAs: string | null = null;
@@ -33,9 +41,15 @@ export function useLedger37PresentationContext({ ledgerId, search, effectiveUser
   // 首次挂载必须完成服务端确认；确认后isFetching不卸载原树。error始终fail-closed。
   const context: Ledger37PresentationContext | undefined = ledgerId === 37 && !contextQuery.error && contextQuery.isFetchedAfterMount && contextQuery.data?.viewerUserId === viewerUserId
     ? contextQuery.data : undefined;
-  const knownSelfAIgate = Boolean(context?.aiEnabled && !context.canManage);
-  const canReadRaw = ledgerId !== 37 || Boolean(context && !knownSelfAIgate);
-  return { viewerUserId, authUserId, contextQuery, context, knownSelfAIgate, canReadRaw };
+  if (context) confirmedPresentationContexts.set(ledger37PresentationContextKey(authUserId, viewerUserId), { context, confirmedAt: Date.now() });
+  let displayContext = context;
+  if (!displayContext && ledgerId === 37 && Number.isSafeInteger(authUserId) && Number(authUserId) > 0) {
+    const confirmed = confirmedPresentationContexts.get(ledger37PresentationContextKey(authUserId, viewerUserId));
+    if (confirmed && Date.now() - confirmed.confirmedAt < LEDGER37_CONFIRMED_CONTEXT_TTL_MS) displayContext = confirmed.context;
+  }
+  const knownSelfAIgate = Boolean(displayContext?.aiEnabled && !displayContext.canManage);
+  const canReadRaw = ledgerId !== 37 || Boolean(displayContext && !knownSelfAIgate);
+  return { viewerUserId, authUserId, contextQuery, context: displayContext, knownSelfAIgate, canReadRaw };
 }
 
 type Presentation = ReturnType<typeof useLedger37PresentationContext>;

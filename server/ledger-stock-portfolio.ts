@@ -27,6 +27,7 @@ import { getUnifiedStockCloseSnapshotDate, getUnifiedStockCloseVersion, isUnifie
 import { getCryptoPortfolioActivationDate, readCryptoPortfolioCalendar, invalidateCryptoPortfolioDerivedReadCaches } from './crypto-portfolio-settlement';
 import { createCryptoDerivedSnapshotStore } from './crypto-portfolio-derived-snapshots';
 import { StockPortfolioReadCache } from './stock-portfolio-read-cache';
+import { notifyHeavyReadCacheInvalidation } from './heavy-read-cache-bus';
 import { mergeCryptoPortfolioCalendarSnapshots } from './shared/crypto-portfolio-calendar-integration';
 import { fetchStockUsdCnyAtClose, getLiveStockUsdCnyQuote } from './stock-usd-cny-rate';
 import { ensureStockCalendarResultTable, markStockCalendarResultDirty, readStockCalendarResult, rebuildCachedStockCalendarResult } from './stock-calendar-result-cache';
@@ -203,6 +204,20 @@ function invalidateMemberStockReadCaches() {
   tagPortfolioResultCache.clear();
   inflightTagPortfolio.clear();
   if (recentTagPortfolioLoaders.size) queueMicrotask(() => { try { warmRecentlyViewedTagPortfolios(); } catch { /* 预热失败不影响写入结果 */ } });
+  downsideEvidenceReadCache.clear();
+  downsideResolvedReadCache.clear();
+  revisionAwareCalendarReadCache.clear();
+  invalidateCryptoPortfolioDerivedReadCaches();
+  // 重型读在 worker 线程执行时持有各自进程内的缓存，主进程写入后必须同步清空。
+  try { notifyHeavyReadCacheInvalidation(); } catch { /* 广播失败不影响写入 */ }
+}
+
+/** 仅由重型读 worker 处理主进程下发的失效消息时调用。 */
+export function invalidateStockTagReadCachesForWorker(): void {
+  memberPortfolioReadCache.clear();
+  memberOverviewReadCache.clear();
+  tagPortfolioResultCache.clear();
+  inflightTagPortfolio.clear();
   downsideEvidenceReadCache.clear();
   downsideResolvedReadCache.clear();
   revisionAwareCalendarReadCache.clear();

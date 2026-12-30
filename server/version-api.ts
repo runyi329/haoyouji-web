@@ -1,13 +1,14 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 
 const router = express.Router();
 
 // 获取版本信息
 router.get('/api/version', (req, res) => {
   try {
-    const configPath = path.join(__dirname, 'version-config.json');
+    const configPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'version-config.json');
     const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
     
     const now = new Date();
