@@ -11125,6 +11125,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   };
 
   const handleSaveEntry = (manualConfirmPendingFill = false, bypassOpeningEditSafetyReview = false) => {
+    const selectedAction = ACTIONS[entryForm.action];
+    const isGridOpening = selectedAction.opening && entryForm.instrumentType === "grid";
     if (isCloseDistributionPreviewLink) {
       setCloseSaveError("这是直达模拟预览，不会写入平仓、共享或任何账本记录");
       return;
@@ -11142,11 +11144,9 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       setCloseSaveError(sharedIncomeAllocationPlanError || "年化权重配置尚未就绪，请稍后再确认");
       return;
     }
-    const normalizedQuantity = isGridOpening && gridEffectiveQuantity !== null
-      ? gridEffectiveQuantity.toFixed(2)
+    const normalizedQuantity = isGridOpening && gridEffectiveQuantity !== null ? gridEffectiveQuantity.toFixed(2)
       : normalizeEthQuantity(entryForm.quantity);
     const quantity = Number(normalizedQuantity);
-    const selectedAction = ACTIONS[entryForm.action];
     const showSaveValidationError = (message: string) => {
       if (selectedAction.opening) setOpeningSaveError(message);
       else setCloseSaveError(message);
@@ -11170,7 +11170,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     // 管理员反向投影下的“平空/平多”仅是展示方向；写库仍沿用用户端原始方向，确保 FIFO 永远以真实流水核算。
     const storedAction = closingStoredAction;
     const isOptionOpening = selectedAction.opening && entryForm.instrumentType === "option";
-    const isGridOpening = selectedAction.opening && entryForm.instrumentType === "grid";
     if (smartOpeningPriceIsIncomplete) {
       showSaveValidationError(`请在实时价前缀 ${smartOpeningPricePrefix} 后补齐成交价后两位`);
       return;
