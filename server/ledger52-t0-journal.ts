@@ -78,6 +78,8 @@ export type SaveT0JournalEntryInput = {
   gridRangeMax?: string;
   gridLeverage?: string;
   gridCount?: number;
+  /** 网格开始时的实时价（保存那一刻），用于还原实时持仓。 */
+  gridStartPrice?: number;
   quantity: string;
   price: string;
   targetPrice?: string;
@@ -526,6 +528,13 @@ function resolveGridParameters(input: {
   return { direction, rangeMin, rangeMax, leverage, count };
 }
 
+/** 网格开始价：保存那一刻的实时价；编辑时未传则沿用原值。 */
+function resolveGridStartPrice(value: unknown, fallback?: unknown): number | null {
+  const raw = String(value ?? fallback ?? "").trim();
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 && n < 1e9 ? Math.round(n * 100000000) / 100000000 : null;
+}
+
 function isoTime(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
   const date = new Date(String(value || ""));
@@ -829,6 +838,9 @@ function mapEntry(row: any) {
     gridCount: row.grid_count === null || row.grid_count === undefined
       ? undefined
       : toNumber(row.grid_count),
+    gridStartPrice: row.grid_start_price === null || row.grid_start_price === undefined || toNumber(row.grid_start_price) <= 0
+      ? undefined
+      : toNumber(row.grid_start_price),
     /** 账本首屏直接复用共享缓存的有效期权标记价；前端仍会每三秒刷新为最新报价。 */
     optionMarkPrice: toNumber(row.option_mark_price) > 0 ? toNumber(row.option_mark_price) : undefined,
     /** 自动到期结算后保存的每 ETH 期权最终结算值（USDT）。 */
@@ -1323,6 +1335,7 @@ export async function ensureLedger52T0JournalTables(conn?: any): Promise<void> {
         grid_range_max DECIMAL(36,18) DEFAULT NULL COMMENT '网格区间上限',
         grid_leverage DECIMAL(36,18) DEFAULT NULL COMMENT '网格杠杆倍数',
         grid_count INT UNSIGNED DEFAULT NULL COMMENT '网格数量',
+        grid_start_price DECIMAL(36,18) DEFAULT NULL COMMENT '网格开始时的实时价',
         is_locked TINYINT(1) NOT NULL DEFAULT 0 COMMENT '仅T+0开仓主单的管理员锁定展示标记',
         is_counterparty TINYINT(1) NOT NULL DEFAULT 0 COMMENT '仅开仓主单：管理员反向展示，成员保留原始多空与损益',
         execution_status ENUM('filled','pending') NOT NULL DEFAULT 'filled' COMMENT 'filled为实际成交，pending为管理员逐笔报价挂单',
@@ -1853,6 +1866,13 @@ export async function ensureLedger52T0JournalTables(conn?: any): Promise<void> {
           ADD COLUMN grid_count INT UNSIGNED DEFAULT NULL COMMENT '网格数量' AFTER grid_leverage
       `);
     }
+    const [gridStartPriceColumns] = await db.execute(`SHOW COLUMNS FROM ledger52_t0_journal_entries LIKE 'grid_start_price'`);
+    if (asRows(gridStartPriceColumns).length === 0) {
+      await db.execute(`
+        ALTER TABLE ledger52_t0_journal_entries
+          ADD COLUMN grid_start_price DECIMAL(36,18) DEFAULT NULL COMMENT '网格开始时的实时价' AFTER grid_count
+      `);
+    }
 
     // 开仓锁定仅供管理员逐笔报价做黑金视觉标识；历史订单默认未锁，绝不影响数量、FIFO 或收益计算。
     const [lockedColumns] = await db.execute(`SHOW COLUMNS FROM ledger52_t0_journal_entries LIKE 'is_locked'`);
@@ -2228,7 +2248,7 @@ export async function getLedger52T0Journal(
               CASE WHEN a.is_active = 1 THEN 0 ELSE 1 END AS account_hidden,
               e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
               e.option_settlement_price, e.option_delivery_price, e.option_settled_at, e.option_settlement_source,
-              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count,
+              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price,
               e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
               e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
               e.action, e.related_user_id, e.related_fund_id,
@@ -5209,6 +5229,7 @@ export async function saveLedger52T0JournalEntry(input: SaveT0JournalEntryInput)
   }
   const optionParameters = instrumentType === "option" ? resolveOptionParameters(input) : null;
   const gridParameters = instrumentType === "grid" ? resolveGridParameters(input) : null;
+  const gridStartPrice = gridParameters ? resolveGridStartPrice(input.gridStartPrice) : null;
   if (optionParameters && input.action !== optionOpeningActionForDirection(optionParameters.direction)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "期权方向与报价侧不一致；看涨归左侧、看跌归右侧" });
   }
@@ -5444,8 +5465,8 @@ export async function saveLedger52T0JournalEntry(input: SaveT0JournalEntryInput)
     }
     const [entryResult] = await tx.execute(
       `INSERT INTO ledger52_t0_journal_entries
-        (ledger_id, user_id, account_id, related_user_id, related_fund_id, symbol, instrument_type, option_direction, option_expiry_date, option_premium, option_premium_currency, grid_direction, grid_range_min, grid_range_max, grid_leverage, grid_count, is_locked, is_counterparty, keep_reopen_reminder, execution_status, take_profit_enabled, take_profit_price, take_profit_quantity, action, quantity, price, fee_usdt, target_price, target_opening_entry_id, note, client_request_id, created_by_user_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'option' THEN 0 ELSE ROUND(CAST(? AS DECIMAL(36,18)) * CAST(? AS DECIMAL(36,18)) * ${OKX_VIP2_TAKER_FEE_RATE}, 18) END, ?, ?, ?, ?, ?)
+        (ledger_id, user_id, account_id, related_user_id, related_fund_id, symbol, instrument_type, option_direction, option_expiry_date, option_premium, option_premium_currency, grid_direction, grid_range_min, grid_range_max, grid_leverage, grid_count, grid_start_price, is_locked, is_counterparty, keep_reopen_reminder, execution_status, take_profit_enabled, take_profit_price, take_profit_quantity, action, quantity, price, fee_usdt, target_price, target_opening_entry_id, note, client_request_id, created_by_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'option' THEN 0 ELSE ROUND(CAST(? AS DECIMAL(36,18)) * CAST(? AS DECIMAL(36,18)) * ${OKX_VIP2_TAKER_FEE_RATE}, 18) END, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
       [
         LEDGER_52_T0_JOURNAL_ID,
@@ -5464,6 +5485,7 @@ export async function saveLedger52T0JournalEntry(input: SaveT0JournalEntryInput)
         gridParameters?.rangeMax ?? null,
         gridParameters?.leverage ?? null,
         gridParameters?.count ?? null,
+        gridStartPrice,
         isLocked,
         isCounterparty,
         keepReopenReminder,
@@ -5587,7 +5609,7 @@ export async function saveLedger52T0JournalEntry(input: SaveT0JournalEntryInput)
                 COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), CONCAT('用户#', e.related_user_id)) AS related_user_name,
                 u.username AS related_username, u.avatar AS related_user_avatar,
                 e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
-                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count,
+                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price,
                 e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
                 e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
                 e.action, e.quantity, e.price, e.fee_usdt, e.target_price, e.target_opening_entry_id, e.note, e.trade_time, e.created_at
@@ -5661,7 +5683,7 @@ export async function pauseLedger52T0ReopenReminder(input: { actorUserId: number
 async function lockEditableOpeningEntry(tx: any, actorUserId: number, entryId: number, options: { allowDependentClose?: boolean } = {}) {
   const [rows] = await tx.execute(
     `SELECT e.id, e.account_id, a.name AS account_name, e.related_user_id, e.related_fund_id, e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
-            e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.action,
+            e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.action,
             e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
             e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
             e.quantity, e.price, e.fee_usdt, e.target_price, e.note, e.client_request_id,
@@ -6676,6 +6698,8 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
   gridRangeMax?: string;
   gridLeverage?: string;
   gridCount?: number;
+  /** 网格开始时的实时价（保存那一刻），用于还原实时持仓。 */
+  gridStartPrice?: number;
   quantity: string;
   price: string;
   note?: string;
@@ -6813,7 +6837,7 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
                 COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), CONCAT('用户#', e.related_user_id)) AS related_user_name,
                 u.username AS related_username, u.avatar AS related_user_avatar,
                 e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
-                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count,
+                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price,
                 e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
                 e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
                 e.action, e.quantity, e.price, e.fee_usdt, e.target_price, e.note, e.trade_time, e.created_at
@@ -6842,6 +6866,7 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
     }
     const optionParameters = effectiveInstrumentType === "option" ? resolveOptionParameters(input, before) : null;
     const gridParameters = effectiveInstrumentType === "grid" ? resolveGridParameters(input, before) : null;
+    const gridStartPrice = gridParameters ? resolveGridStartPrice(input.gridStartPrice, before.grid_start_price) : null;
     if (optionParameters && String(before.action) !== optionOpeningActionForDirection(optionParameters.direction)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "修改后的期权方向会改变报价侧；请新建该期权订单" });
     }
@@ -6972,6 +6997,7 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
           SET account_id = ?, quantity = ?, price = ?, target_price = ?, related_user_id = ?, related_fund_id = ?,
               instrument_type = COALESCE(?, instrument_type), option_direction = ?, option_expiry_date = ?, option_premium = ?, option_premium_currency = ?,
               grid_direction = ?, grid_range_min = ?, grid_range_max = ?, grid_leverage = ?, grid_count = ?,
+              grid_start_price = COALESCE(?, grid_start_price),
               is_locked = COALESCE(?, is_locked),
               is_counterparty = COALESCE(?, is_counterparty),
               keep_reopen_reminder = COALESCE(?, keep_reopen_reminder),
@@ -7002,6 +7028,7 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
         gridParameters?.rangeMax ?? null,
         gridParameters?.leverage ?? null,
         gridParameters?.count ?? null,
+        gridStartPrice,
         isLockedForUpdate,
         isCounterparty,
         keepReopenReminder,
@@ -7082,7 +7109,7 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
               COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), CONCAT('用户#', e.related_user_id)) AS related_user_name,
               u.username AS related_username, u.avatar AS related_user_avatar,
               e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
-              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count,
+              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price,
               e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
               e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
               e.action, e.quantity, e.price, e.fee_usdt, e.target_price, e.note, e.trade_time, e.created_at
@@ -7434,8 +7461,8 @@ export async function reassignLedger52T0JournalOpeningRemaining(input: {
     const successorRequestId = `reassign:${requestId}`;
     const [successorInsert] = await tx.execute(
       `INSERT INTO ledger52_t0_journal_entries
-        (ledger_id, user_id, account_id, related_user_id, related_fund_id, symbol, instrument_type, option_direction, option_expiry_date, option_premium, option_premium_currency, grid_direction, grid_range_min, grid_range_max, grid_leverage, grid_count, is_locked, is_counterparty, keep_reopen_reminder, execution_status, take_profit_enabled, take_profit_price, take_profit_quantity, action, quantity, price, fee_usdt, target_price, target_opening_entry_id, note, client_request_id, created_by_user_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'filled', 0, NULL, NULL, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+        (ledger_id, user_id, account_id, related_user_id, related_fund_id, symbol, instrument_type, option_direction, option_expiry_date, option_premium, option_premium_currency, grid_direction, grid_range_min, grid_range_max, grid_leverage, grid_count, grid_start_price, is_locked, is_counterparty, keep_reopen_reminder, execution_status, take_profit_enabled, take_profit_price, take_profit_quantity, action, quantity, price, fee_usdt, target_price, target_opening_entry_id, note, client_request_id, created_by_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'filled', 0, NULL, NULL, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
       [
         LEDGER_52_T0_JOURNAL_ID,
         input.actorUserId,
@@ -7453,6 +7480,7 @@ export async function reassignLedger52T0JournalOpeningRemaining(input: {
         before.grid_range_max ?? null,
         before.grid_leverage ?? null,
         before.grid_count ?? null,
+        before.grid_start_price ?? null,
         toNumber(before.is_locked),
         toNumber(before.is_counterparty),
         toNumber(before.keep_reopen_reminder),
@@ -7820,7 +7848,7 @@ export async function revertLedger52T0JournalEntry(input: { actorUserId: number;
     await tx.beginTransaction();
     const [rows] = await tx.execute(
       `SELECT e.id, e.account_id, a.name AS account_name, e.related_user_id, e.related_fund_id, e.symbol, e.instrument_type,
-              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.action,
+              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.action,
               e.is_locked, e.is_counterparty, e.quantity, e.price, e.fee_usdt, e.target_price, e.target_opening_entry_id, e.note, e.client_request_id,
               e.created_by_user_id, e.trade_time, e.created_at, e.updated_at
          FROM ledger52_t0_journal_entries e
@@ -7981,7 +8009,7 @@ export async function restoreLedger52T0JournalEntry(input: { actorUserId: number
 
     await tx.execute(
       `INSERT INTO ledger52_t0_journal_entries
-        (id, ledger_id, user_id, account_id, related_user_id, related_fund_id, symbol, instrument_type, option_direction, option_expiry_date, option_premium, option_premium_currency, option_settlement_price, option_delivery_price, option_settled_at, option_settlement_source, grid_direction, grid_range_min, grid_range_max, grid_leverage, grid_count, is_locked, is_counterparty, keep_reopen_reminder, execution_status, filled_at, filled_price, take_profit_enabled, take_profit_price, take_profit_quantity, take_profit_triggered_at, take_profit_triggered_price, take_profit_triggered_quantity, action, quantity, price, fee_usdt, target_price, target_opening_entry_id, note, client_request_id, created_by_user_id, trade_time, created_at, updated_at)
+        (id, ledger_id, user_id, account_id, related_user_id, related_fund_id, symbol, instrument_type, option_direction, option_expiry_date, option_premium, option_premium_currency, option_settlement_price, option_delivery_price, option_settled_at, option_settlement_source, grid_direction, grid_range_min, grid_range_max, grid_leverage, grid_count, grid_start_price, is_locked, is_counterparty, keep_reopen_reminder, execution_status, filled_at, filled_price, take_profit_enabled, take_profit_price, take_profit_quantity, take_profit_triggered_at, take_profit_triggered_price, take_profit_triggered_quantity, action, quantity, price, fee_usdt, target_price, target_opening_entry_id, note, client_request_id, created_by_user_id, trade_time, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(3))`,
       [
         entryId,
@@ -8005,6 +8033,7 @@ export async function restoreLedger52T0JournalEntry(input: { actorUserId: number
         snapshot.grid_range_max ?? snapshot.gridRangeMax ?? null,
         snapshot.grid_leverage ?? snapshot.gridLeverage ?? null,
         snapshot.grid_count ?? snapshot.gridCount ?? null,
+        snapshot.grid_start_price ?? snapshot.gridStartPrice ?? null,
         isLocked ? 1 : 0,
         isOpeningAction(action) && Boolean(toNumber(snapshot?.is_counterparty ?? snapshot?.isCounterparty)) ? 1 : 0,
         isOpeningAction(action) && Boolean(toNumber(snapshot?.keep_reopen_reminder ?? snapshot?.keepReopenReminder)) ? 1 : 0,
@@ -8041,7 +8070,7 @@ export async function restoreLedger52T0JournalEntry(input: { actorUserId: number
               u.username AS related_username, u.avatar AS related_user_avatar,
               e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
               e.option_settlement_price, e.option_delivery_price, e.option_settled_at, e.option_settlement_source,
-              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count,
+              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price,
               e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
               e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
               e.action, e.quantity, e.price, e.fee_usdt, e.target_price, e.target_opening_entry_id, e.note, e.trade_time, e.created_at

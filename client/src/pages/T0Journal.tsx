@@ -1963,6 +1963,7 @@ type PreviewTrade = {
   optionPremiumCurrency?: T0OptionPremiumCurrency;
   gridDirection?: T0GridDirection;
   gridRangeMin?: number;
+  gridStartPrice?: number;
   gridRangeMax?: number;
   gridLeverage?: number;
   gridCount?: number;
@@ -11403,6 +11404,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         gridRangeMax: isGridOpening ? entryForm.gridRangeMax.trim() : undefined,
         gridLeverage: isGridOpening ? entryForm.gridLeverage.trim() : undefined,
         gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
+        gridStartPrice: isGridOpening ? (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined) : undefined,
         quantity: normalizedQuantity,
         price: effectivePriceInput,
         note: entryForm.note.trim() || undefined,
@@ -11997,7 +11999,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       const gridLeverage = Math.max(1, Number(trade.gridLeverage) || 1);
       const gridMode = gridLeverage > 1 ? "contract" as const : "spot" as const;
       const gridLivePrice = gridMode === "contract" ? markPrice : t0SpotEthPrice;
-      const startPrice = Number(trade.price);
+      const startPrice = Number(trade.gridStartPrice) > 0 ? Number(trade.gridStartPrice) : Number(trade.price);
       const sim = simulateT0Grid({
         mode: gridMode,
         direction: trade.gridDirection === "short" ? "short" : "long",
