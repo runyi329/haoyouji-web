@@ -158,8 +158,13 @@ export async function assertLedger37OrderReferenceRead(
     sourceValue = participantSource(snapshot, row.collateral_source);
   }
   const source = parseSavedObject(sourceValue, '订单37号引用');
-  if (!allowedTags(source, kind).has(input.tagName)) {
-    throw new TRPCError({ code: 'FORBIDDEN', message: '该标签未被此订单视角保存并用于当前读取类型' });
+  const allowed = allowedTags(source, kind);
+  if (!allowed.has(input.tagName)) {
+    // 管理员（含本账本所有者）在编辑订单时会先预览尚未保存的新标签引用；
+    // 已保存的来源仍须合法，新增的标签名只作为读取范围放开给管理员。
+    if (!isManager) {
+      throw new TRPCError({ code: 'FORBIDDEN', message: '该标签未被此订单视角保存并用于当前读取类型' });
+    }
   }
   return true;
 }
