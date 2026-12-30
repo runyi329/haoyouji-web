@@ -6,7 +6,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
-import { ChevronRight, CircleHelp, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, CircleHelp, Search, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { ETH_CLAIM_TIER_LABEL } from "@shared/eth-claim";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -748,37 +748,54 @@ function Line({ label, value }: { label: string; value: ReactNode }) {
 }
 
 function AdminClaimRow({ claim: c, livePrice, onSell, onRevert, onManual, onLedger }: { claim: AdminClaim; livePrice: number; onSell: () => void; onRevert: () => void; onManual: () => void; onLedger: () => void }) {
+  // 平时只展示订单内容；点订单标题进入编辑状态，才显示状态与“账本 / 加时元 / 卖出”等操作。
+  const [editing, setEditing] = useState(false);
   const holding = HOLDING.has(c.status);
   const sale = c.lastSale;
   const canRevert = c.status === "sold" && sale && sale.byAdmin && !sale.revertedAt;
   const price = livePrice;
   const target = c.p0 * c.qty;
   return (
-    <div className="rounded-lg p-3" style={{ border: "1px solid var(--ec-border)", backgroundColor: "var(--ec-surface-2)" }}>
-      <div className="flex items-center gap-1.5 whitespace-nowrap">
+    <div
+      className="rounded-lg p-3"
+      style={{ border: `1px solid ${editing ? "var(--ec-gold)" : "var(--ec-border)"}`, backgroundColor: "var(--ec-surface-2)" }}
+    >
+      <button
+        type="button"
+        onClick={() => setEditing(v => !v)}
+        aria-expanded={editing}
+        className="flex w-full items-center gap-1.5 whitespace-nowrap text-left active:opacity-80"
+      >
         <span className="ec-num min-w-0 flex-1 truncate text-[13px] font-semibold">
           {c.orderNo ?? c.id} · {c.symbol ?? "ETH"} × {fmtAmount(c.qty, 4)}
         </span>
-        <StatusBadge status={c.status} label={c.statusLabel} />
-        <button type="button" onClick={onLedger} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>
-          账本
-        </button>
-        {holding && (
-          <button type="button" onClick={onManual} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>
-            加时元
+        {editing
+          ? <ChevronUp className="h-4 w-4 shrink-0" style={{ color: "var(--ec-muted)" }} />
+          : <ChevronDown className="h-4 w-4 shrink-0" style={{ color: "var(--ec-muted)" }} />}
+      </button>
+      {editing && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+          <StatusBadge status={c.status} label={c.statusLabel} />
+          <button type="button" onClick={onLedger} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>
+            账本
           </button>
-        )}
-        {holding && (
-          <button type="button" onClick={onSell} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-warn)" }}>
-            卖出
-          </button>
-        )}
-        {canRevert && (
-          <button type="button" onClick={onRevert} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>
-            撤回卖出
-          </button>
-        )}
-      </div>
+          {holding && (
+            <button type="button" onClick={onManual} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>
+              加时元
+            </button>
+          )}
+          {holding && (
+            <button type="button" onClick={onSell} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-warn)" }}>
+              卖出
+            </button>
+          )}
+          {canRevert && (
+            <button type="button" onClick={onRevert} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>
+              撤回卖出
+            </button>
+          )}
+        </div>
+      )}
       {(() => {
         const pnl = price > 0 ? (price - c.p0) * c.qty : 0;
         const owed = Math.max(0, Number(c.timeOwed ?? 0));
