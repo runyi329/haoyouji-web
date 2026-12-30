@@ -1,0 +1,21 @@
+name: 诊断37账本加载性能（只读）
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 设置SSH密钥
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts 2>/dev/null || true
+      - name: 只读计时
+        run: |
+          ssh -o ConnectTimeout=30 -o StrictHostKeyChecking=no -i ~/.ssh/id_rsa ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo bash -s' << 'ENDSSH'
+            echo $(base64 -w0 /tmp/probe37b.sh) | base64 -d > /tmp/probe37b.sh
+            bash /tmp/probe37b.sh
+            rm -f /tmp/probe37b.sh
+          ENDSSH
