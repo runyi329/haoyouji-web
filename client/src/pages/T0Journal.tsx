@@ -17156,7 +17156,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     : isOption
     ? `text-[#f5e9ff]${readOnly ? "" : " hover:brightness-110"}`
     : isGrid
-    ? `text-cyan-950${readOnly ? "" : " hover:brightness-105"}`
+    ? `text-[#5c4310]${readOnly ? "" : " hover:brightness-105"}`
     : isLong
     ? `text-rose-600${readOnly ? "" : " hover:brightness-105"}`
     : `text-emerald-800${readOnly ? "" : " hover:brightness-105"}`;
@@ -17182,8 +17182,9 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     boxShadow: "inset 0 1px 0 rgba(255,255,255,0.92), inset 0 -1px 0 rgba(2,132,199,0.14), inset 1px 0 0 rgba(56,189,248,0.10)",
   };
   const gridSurfaceStyle = {
-    background: "linear-gradient(112deg, rgba(236,254,255,0.96), rgba(207,250,254,0.78) 52%, rgba(165,243,252,0.60))",
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.94), inset 0 -1px 0 rgba(8,145,178,0.18), inset 1px 0 0 rgba(34,211,238,0.16)",
+    // 网格格采用香槟金底，与现货粉红、期权紫色明显区分。
+    background: "linear-gradient(112deg, rgba(255,251,235,0.96), rgba(254,243,199,0.80) 52%, rgba(253,230,138,0.62))",
+    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.94), inset 0 -1px 0 rgba(180,83,9,0.16), inset 1px 0 0 rgba(245,158,11,0.14)",
   };
   const surfaceStyle = usePendingStatusSkin
     ? pendingSurfaceStyle
@@ -17207,7 +17208,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     : isOption
     ? { textShadow: "0 1px 1.5px rgba(46,16,101,0.88), 0 -0.5px 1px rgba(255,255,255,0.30)" }
     : isGrid
-    ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.94), 0.75px 0.75px 0 rgba(8,145,178,0.22)" }
+    ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.94), 0.75px 0.75px 0 rgba(146,64,14,0.20)" }
     : { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.88), 0.75px 0.75px 0 rgba(71,85,105,0.20)" };
   const floatingPnl = isPendingOnly
     ? null
@@ -17249,7 +17250,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
         )}
       </div>
       {/* 底部灰色归属行保持两侧同一阅读顺序：账户 · 用户 · 项目，再接状态图标；仅上半区镜像。 */}
-      {metadata && <div className={`mt-1 flex min-w-0 items-center text-left text-[9px] font-medium leading-none ${isLocked && !isPendingOnly ? "text-[#c9a84c]/85" : isOption ? "text-violet-100/90" : isGrid ? "text-cyan-800/90" : "text-slate-500"}`} aria-label={`${metadata.accountName ? `账户 ${metadata.accountName}，` : ""}用户 ${metadata.relatedUserName}，项目 ${metadata.relatedFundName}${metadata.instrumentShortLabel ? `，类型 ${metadata.instrumentShortLabel}` : ""}${isPendingOnly ? "，挂单待成交" : ""}`}>
+      {metadata && <div className={`mt-1 flex min-w-0 items-center text-left text-[9px] font-medium leading-none ${isLocked && !isPendingOnly ? "text-[#c9a84c]/85" : isOption ? "text-violet-100/90" : isGrid ? "text-amber-800/90" : "text-slate-500"}`} aria-label={`${metadata.accountName ? `账户 ${metadata.accountName}，` : ""}用户 ${metadata.relatedUserName}，项目 ${metadata.relatedFundName}${metadata.instrumentShortLabel ? `，类型 ${metadata.instrumentShortLabel}` : ""}${isPendingOnly ? "，挂单待成交" : ""}`}>
         <div className="flex min-w-0 flex-1 items-center overflow-hidden">
           {metadata.accountName && <>
             <span className="min-w-0 shrink truncate" title={`账户：${metadata.accountName}`}>{metadata.accountName}</span>
@@ -17266,7 +17267,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           {keepReopenReminder && <Eye className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-sky-200" : "text-sky-600"}`} strokeWidth={2.6} title="持续提醒：每次平仓的数量都会以原价位待补开占位保留" aria-label="持续提醒订单" />}
           {hasProfitSharing && <Handshake className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-[#d32f2f]"}`} strokeWidth={2.65} title="本单已设置收益分配" aria-label="收益共享订单" />}
           {takeProfitMarkerLabel && <span className={`inline-flex shrink-0 items-center gap-px font-semibold ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-amber-600"}`} title={takeProfitMarkerLabel} aria-label={takeProfitMarkerLabel}><Target className="h-[9px] w-[9px] -translate-y-px" strokeWidth={2.5} />{takeProfitMarkerQuantity && <span>{takeProfitMarkerQuantity}</span>}</span>}
-          {metadata.instrumentShortLabel && <span className={isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : isOption ? "text-violet-100" : isGrid ? "text-cyan-800" : "text-slate-500"} title={metadata.instrumentShortLabel}>{metadata.instrumentShortLabel}</span>}
+          {metadata.instrumentShortLabel && <span className={isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : isOption ? "text-violet-100" : isGrid ? "text-amber-800" : "text-slate-500"} title={metadata.instrumentShortLabel}>{metadata.instrumentShortLabel}</span>}
         </div>}
       </div>}
     </div>
