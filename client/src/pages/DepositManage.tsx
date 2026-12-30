@@ -2197,9 +2197,17 @@ export default function DepositManage() {
               <div>
                 <div className="text-xs text-gray-500 mb-1.5">保证金数量</div>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   value={draft.margin}
-                  onChange={(e) => setDraft((d) => ({ ...d, margin: e.target.value }))}
+                  onChange={(e) => {
+                    // 支持正负流水：保留一个开头的负号与一个小数点（手机数字键盘无负号，需允许手输）。
+                    const raw = e.target.value.replace(/[^\d.-]/g, "");
+                    const neg = raw.startsWith("-");
+                    const [int, ...rest] = raw.replace(/-/g, "").split(".");
+                    const next = `${neg ? "-" : ""}${int}${rest.length ? `.${rest.join("")}` : ""}`;
+                    setDraft((d) => ({ ...d, margin: next }));
+                  }}
                   placeholder="请输入数量"
                   className="w-full text-base border rounded-xl px-4 py-3 outline-none"
                   style={{ borderColor: "#BFDBFE", backgroundColor: "#F8FBFF" }}
