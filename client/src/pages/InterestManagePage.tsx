@@ -3,7 +3,7 @@ import { useParams, useLocation } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import { OrderCardImageDownload } from '@/components/OrderCardImageDownload';
 import {
-  ChevronLeft, Trash2, ChevronDown, ChevronUp,
+  ChevronLeft, Trash2, ChevronUp,
   Edit2, Check, X
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -42,6 +42,17 @@ function calcPeriodInterest(principal: number, annualRate: number, days: number)
 
 function fmt(n: number): string {
   return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+// 暂停至今的天数（按北京时间日期计算，含暂停当天）。
+function pauseDaysOf(pauseDate?: string | null): number {
+  if (!pauseDate) return 0;
+  const m = pauseDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return 0;
+  const start = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const todayBeijing = new Date(Date.now() + 8 * 3600 * 1000);
+  const today = Date.UTC(todayBeijing.getUTCFullYear(), todayBeijing.getUTCMonth(), todayBeijing.getUTCDate());
+  return Math.max(0, Math.round((today - start) / 86400000));
 }
 
 function getInterestOperationLabel(actionType?: string): string {
@@ -98,14 +109,14 @@ export default function InterestManagePage() {
   const [pauseSettlementDate, setPauseSettlementDate] = useState('');
 
   // 账本分类（标签）
-  const { data: rawCategories = [] } = trpc.ledger.getCategories.useQuery(
+  const { data: rawCategories = [], isPending: categoriesPending } = trpc.ledger.getCategories.useQuery(
     { ledgerId: lid, parentId: null },
     { enabled: lid > 0, staleTime: 30_000 }
   );
   const categories = useMemo(() => rawCategories.filter((c: any) => !c.isDefault), [rawCategories]);
 
   // 所有分段
-  const { data: allPeriods = [], refetch: refetchPeriods } = trpc.ledger.getTagInterestPeriods.useQuery(
+  const { data: allPeriods = [], isPending: periodsPending, refetch: refetchPeriods } = trpc.ledger.getTagInterestPeriods.useQuery(
     { ledgerId: lid },
     { enabled: lid > 0, staleTime: 30_000 }
   );
@@ -281,13 +292,24 @@ export default function InterestManagePage() {
       const autoInterest = periodDetails.filter(p => !p.isManual).reduce((sum, p) => sum + p.interest, 0);
       const manualTotal = periodDetails.filter(p => p.isManual).reduce((sum, p) => sum + p.interest, 0);
       const totalInterest = autoInterest + manualTotal;
-      return { tagName, periods: periodDetails, segmentCount, tagLogs, manualAdj: manualTotal, autoInterest, totalInterest, pauseDate };
+      const isSettled = totalInterest === 0;
+      // 仅暂停的标签使用底部彩色卡片样式；未暂停的已结清标签保持普通样式。
+      const isCompact = !!pauseDate;
+      return { tagName, periods: periodDetails, segmentCount, tagLogs, manualAdj: manualTotal, autoInterest, totalInterest, pauseDate, isSettled, isCompact };
     });
-    // 暂停的标签排到最后
-    return [
-      ...list.filter(t => !t.pauseDate),
-      ...list.filter(t => !!t.pauseDate),
-    ];
+    // 排序：计息中且未暂停的在前；已结清、暂停的统一沉底，暂停的放在最后，暂停越久越靠下。
+    const compactRank = (t: { isSettled: boolean; pauseDate?: string | null }) => (t.pauseDate ? 2 : t.isSettled ? 1 : 0);
+    return list
+      .map((t, i) => ({ t, i }))
+      .sort((a, b) => {
+        const rankDiff = compactRank(a.t) - compactRank(b.t);
+        if (rankDiff !== 0) return rankDiff;
+        if (a.t.pauseDate && b.t.pauseDate) {
+          return String(b.t.pauseDate).localeCompare(String(a.t.pauseDate));
+        }
+        return a.i - b.i;
+      })
+      .map(({ t }) => t);
   }, [categories, allPeriods, allOperationLogs, allManualLogs, allTagsConfig]);
 
   const handleAddPeriod = (tagName: string) => {
@@ -347,22 +369,118 @@ export default function InterestManagePage() {
       </div>
 
       <div className="px-4 py-4 space-y-3">
-        {tagData.length === 0 ? (
+        {tagData.length === 0 && (categoriesPending || periodsPending) ? (
+          <div className="space-y-3" aria-busy="true" aria-label="加载中">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="animate-pulse rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="h-4 w-24 rounded bg-gray-100" />
+                  <div className="h-5 w-20 rounded bg-gray-100" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : tagData.length === 0 ? (
           <div className="text-center py-16 text-gray-400 text-sm">暂无标签数据</div>
         ) : (
           tagData.map((tag) => (
             <div
               key={tag.tagName}
               ref={expandedTag === tag.tagName ? expandedCardRef : null}
-              className="overflow-hidden rounded-xl border border-gray-200 bg-white"
-              style={tag.pauseDate ? { borderColor: '#bfdbfe' } : undefined}
+              className={`overflow-hidden rounded-xl border ${tag.pauseDate ? 'border-[#CFD8D3] bg-[#E9EFEC]' : 'border-gray-200 bg-white'}`}
             >
               {/* 数字概览：默认仅展示标签与当前结算数字，点击数字查看全部明细 */}
+              {tag.isCompact ? (
+                tag.pauseDate ? (
+                /* 暂停：第一行标签名，第二行暂停日期与天数、恢复按钮、利息金额 */
+                <div className="space-y-0.5 px-3 py-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400" />
+                    <span className="min-w-0 truncate text-[13px] leading-4 font-bold text-[#5B6B63]">{tag.tagName}</span>
+                    <span className="shrink-0 text-[11px] leading-4 tabular-nums text-gray-400">{tag.segmentCount} 段</span>
+                    <div className="ml-auto shrink-0">
+                      {expandedTag === tag.tagName && (
+                        <OrderCardImageDownload
+                          targetRef={expandedCardRef}
+                          currentUser={currentUser}
+                          orderNo={`利息-${tag.tagName}`}
+                          color="#94A3B8"
+                          outerPadding={0}
+                          captureFullContent
+                          variant="bare"
+                        />
+                      )}
+                    </div>
+                    {lid === 37 && (
+                      <button
+                        type="button"
+                        disabled={setTagPauseDateMutation.isPending}
+                        onClick={() => handleResume(tag.tagName)}
+                        className="ml-auto h-5 shrink-0 rounded border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] leading-none font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                      >
+                        {setTagPauseDateMutation.isPending ? '恢复中...' : '恢复标签'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <span className="text-[11px] leading-4 text-blue-600">
+                      {tag.pauseDate.slice(5)} 暂停 · 已停 {pauseDaysOf(tag.pauseDate)} 天
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTag(expandedTag === tag.tagName ? null : tag.tagName)}
+                      aria-label={`${expandedTag === tag.tagName ? '收起' : '查看'}${tag.tagName}的利息明细`}
+                      className="ml-auto flex h-5 items-center gap-0.5 rounded px-1 transition-colors hover:bg-black/5"
+                    >
+                      <span className={`text-sm leading-4 font-bold tabular-nums ${tag.totalInterest > 0 ? 'text-red-500' : tag.totalInterest < 0 ? 'text-green-600' : 'text-gray-400'}`}>
+                        ¥ {tag.totalInterest === 0 ? '0.00' : fmt(Math.abs(tag.totalInterest))}
+                      </span>
+                      {expandedTag === tag.tagName && <ChevronUp className="h-3.5 w-3.5 text-gray-400" />}
+                    </button>
+                  </div>
+                </div>
+                ) : (
+                /* 已结清：单行紧凑布局 */
+                <div className="flex items-center justify-between gap-2 px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#9AA8A0]" />
+                    <span className="truncate text-sm font-bold text-[#5B6B63]">{tag.tagName}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-gray-400">{tag.segmentCount} 段</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {expandedTag === tag.tagName && (
+                      <OrderCardImageDownload
+                        targetRef={expandedCardRef}
+                        currentUser={currentUser}
+                        orderNo={`利息-${tag.tagName}`}
+                        color="#94A3B8"
+                        outerPadding={0}
+                        captureFullContent
+                        variant="bare"
+                      />
+                    )}
+                    <div className="flex flex-col items-end gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedTag(expandedTag === tag.tagName ? null : tag.tagName)}
+                        aria-label={`${expandedTag === tag.tagName ? '收起' : '查看'}${tag.tagName}的利息明细`}
+                        className="flex items-center gap-1 rounded px-1 py-0.5 text-right transition-colors hover:bg-black/5"
+                      >
+                        <span className={`text-sm font-bold tabular-nums ${tag.totalInterest > 0 ? 'text-red-500' : tag.totalInterest < 0 ? 'text-green-600' : 'text-gray-400'}`}>
+                          ¥ {tag.totalInterest === 0 ? '0.00' : fmt(Math.abs(tag.totalInterest))}
+                        </span>
+                        {expandedTag === tag.tagName && <ChevronUp className="h-4 w-4 text-gray-400" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                )
+              ) : (
               <div className="flex items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="flex min-w-0 flex-1 items-center gap-x-2">
                   <div className={`h-2 w-2 shrink-0 rounded-full ${tag.pauseDate ? 'bg-blue-400' : 'bg-slate-400'}`} />
-                  <span className="text-sm font-bold text-gray-700">{tag.tagName}</span>
-                  <span className="text-xs tabular-nums text-gray-400">{tag.segmentCount} 段</span>
+                  <span className="min-w-0 truncate text-sm font-bold text-gray-700">{tag.tagName}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-gray-400">{tag.segmentCount} 段</span>
                   {tag.pauseDate && (
                     <span className="rounded px-1.5 py-0.5 text-xs font-medium text-blue-600 bg-blue-50">
                       {lid === 37 ? '标签全体暂停' : '利息已暂停'} {tag.pauseDate.slice(5)}
@@ -375,7 +493,7 @@ export default function InterestManagePage() {
                       type="button"
                       disabled={setTagPauseDateMutation.isPending}
                       onClick={() => handleResume(tag.tagName)}
-                      className="min-h-8 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                      className="h-6 shrink-0 rounded border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] leading-none font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
                     >
                       {setTagPauseDateMutation.isPending ? '恢复中...' : '恢复标签'}
                     </button>
@@ -395,27 +513,24 @@ export default function InterestManagePage() {
                     type="button"
                     onClick={() => setExpandedTag(expandedTag === tag.tagName ? null : tag.tagName)}
                     aria-label={`${expandedTag === tag.tagName ? '收起' : '查看'}${tag.tagName}的利息明细`}
-                    className="flex min-h-10 items-center gap-1.5 rounded-md px-1 text-right transition-colors hover:bg-gray-50 active:bg-gray-100"
+                    className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-1 text-right transition-colors hover:bg-gray-50 active:bg-gray-100"
                   >
-                    {expandedTag === tag.tagName ? (
-                      <ChevronUp className="h-4 w-4 text-gray-400" />
-                    ) : (
-                      <>
-                        <span className="text-[11px] text-gray-500">
-                          {tag.totalInterest > 0 ? '欠息' : tag.totalInterest < 0 ? '已预缴' : '已结清'}
-                        </span>
-                        <span className={`text-base font-bold tabular-nums ${tag.totalInterest > 0 ? 'text-red-500' : tag.totalInterest < 0 ? 'text-green-600' : 'text-gray-400'}`}>
-                          ¥ {tag.totalInterest === 0 ? '0.00' : fmt(Math.abs(tag.totalInterest))}
-                        </span>
-                        <ChevronDown className="h-4 w-4 text-gray-400" />
-                      </>
+                    {tag.totalInterest !== 0 && (
+                      <span className="shrink-0 text-[11px] text-gray-500">
+                        {tag.totalInterest > 0 ? '欠息' : '已预缴'}
+                      </span>
                     )}
+                    <span className={`shrink-0 text-base font-bold tabular-nums ${tag.totalInterest > 0 ? 'text-red-500' : tag.totalInterest < 0 ? 'text-green-600' : 'text-gray-400'}`}>
+                      ¥ {tag.totalInterest === 0 ? '0.00' : fmt(Math.abs(tag.totalInterest))}
+                    </span>
+                    {expandedTag === tag.tagName && <ChevronUp className="h-4 w-4 text-gray-400" />}
                   </button>
                 </div>
               </div>
+              )}
 
               {expandedTag === tag.tagName && (
-                <div className="border-t border-gray-50">
+                <div className={tag.pauseDate ? 'border-t border-[#D5DED9]' : 'border-t border-gray-50'}>
 
                   {/* 当前结算：先说明当前状态，再解释计息构成 */}
                   <div className="px-4 pb-2 pt-2.5">
@@ -427,10 +542,12 @@ export default function InterestManagePage() {
                       <div className="flex items-center justify-between border-t border-gray-200 px-3 py-2.5">
                         {tag.totalInterest > 0 ? (
                           <span className="text-sm font-semibold text-gray-700">欠息</span>
-                        ) : tag.totalInterest < 0 ? (
-                          <span className="text-sm font-semibold text-gray-700">已预缴</span>
                         ) : (
-                          <span className="text-sm font-semibold text-gray-700">已结清</span>
+                          tag.totalInterest < 0 ? (
+                            <span className="text-sm font-semibold text-gray-700">已预缴</span>
+                          ) : (
+                            <span className="text-sm font-semibold text-gray-700">当前利息</span>
+                          )
                         )}
                         <span className={`text-lg font-bold tabular-nums ${tag.totalInterest > 0 ? 'text-red-500' : tag.totalInterest < 0 ? 'text-green-600' : 'text-gray-400'}`}>
                           ¥ {tag.totalInterest === 0 ? '0.00' : fmt(Math.abs(tag.totalInterest))}
@@ -632,7 +749,16 @@ export default function InterestManagePage() {
                   {/* 管理：与结算和计息明细分区，导出图片时不显示 */}
                   <div data-card-export-hide="true" className="mx-4 mt-3 flex items-center justify-between border-t border-gray-200 pb-1.5 pt-2.5">
                     <span className="text-[11px] font-semibold tracking-wide text-gray-700">管理</span>
-                    {isEditMode && (
+                    {tag.pauseDate && lid === 37 ? (
+                      <button
+                        type="button"
+                        disabled={setTagPauseDateMutation.isPending}
+                        onClick={() => handleResume(tag.tagName)}
+                        className="ml-auto h-5 shrink-0 rounded border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] leading-none font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50"
+                      >
+                        {setTagPauseDateMutation.isPending ? '恢复中...' : '恢复标签'}
+                      </button>
+                    ) : isEditMode && (
                       <span className="text-[11px] text-gray-400">编辑中 · 可修改或删除明细</span>
                     )}
                   </div>
@@ -672,21 +798,14 @@ export default function InterestManagePage() {
                           手工调息
                         </button>
                       </div>
-                      <div className="grid grid-cols-3 divide-x divide-gray-200 border-t border-gray-200">
+                      <div className={`grid divide-x divide-gray-200 border-t border-gray-200 ${tag.pauseDate && lid === 37 ? 'grid-cols-2' : 'grid-cols-3'}`}>
                         <button
                           onClick={() => setShowLogs(showLogs === tag.tagName ? null : tag.tagName)}
                           className={`min-w-0 py-2.5 text-center text-[11px] font-medium transition-colors hover:bg-gray-50 active:bg-gray-100 ${showLogs === tag.tagName ? 'bg-gray-50 text-gray-900' : 'text-gray-600'}`}
                         >
                           操作日志 <span className="text-gray-400">{tag.tagLogs.length}</span>
                         </button>
-                        {tag.pauseDate ? (
-                          <button
-                            onClick={() => handleResume(tag.tagName)}
-                            className="min-w-0 py-2.5 text-center text-[11px] font-medium text-gray-600 transition-colors hover:bg-gray-50 active:bg-gray-100"
-                          >
-                            {lid === 37 ? '恢复标签' : '恢复'}
-                          </button>
-                        ) : (
+                        {tag.pauseDate ? null : (
                           <button
                             onClick={() => {
                               setConfirmPauseTag(tag.tagName);
