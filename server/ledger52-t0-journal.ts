@@ -1417,6 +1417,23 @@ export async function ensureLedger52T0JournalTables(conn?: any): Promise<void> {
         COMMENT='52号账本T+0速记账本：编辑与删除审计快照'
     `);
 
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS ledger52_t0_journal_entry_notes (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        ledger_id INT NOT NULL,
+        user_id INT NOT NULL,
+        entry_id BIGINT UNSIGNED NOT NULL,
+        content VARCHAR(500) NOT NULL,
+        operator_user_id INT NOT NULL,
+        operator_name VARCHAR(80) DEFAULT NULL,
+        created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+        updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+        PRIMARY KEY (id),
+        KEY idx_t0_entry_note (ledger_id, user_id, entry_id, created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        COMMENT='52号账本T+0：开仓单多条备注'
+    `);
+
     // 部分平仓后的账户／用户／项目调整，不能覆写原开仓和已平历史。
     // 原单只保留已经发生的部分；新开仓单承接剩余仓位并使用新归属。
     await db.execute(`
@@ -8153,5 +8170,110 @@ export async function getLedger52T0ProjectStatusData(scope: T0JournalReadScope) 
   } finally {
     // 连接池归还借用连接；备用普通连接由db模块持有，不能释放或关闭共享连接。
     if ("release" in conn && typeof conn.release === "function") conn.release();
+  }
+}
+
+
+/* ---------------------------------------------------------------------------
+ * 开仓单多条备注：独立于 entries.note，新增/修改/删除均不改写成交流水与 FIFO。
+ * ------------------------------------------------------------------------- */
+async function assertT0NoteEntryOwned(conn: any, actorUserId: number, entryId: number) {
+  const [rows] = await conn.execute(
+    `SELECT id FROM ledger52_t0_journal_entries WHERE id = ? AND ledger_id = ? AND user_id = ? LIMIT 1`,
+    [entryId, LEDGER_52_T0_JOURNAL_ID, actorUserId],
+  );
+  if (!asRows(rows)[0]) throw new TRPCError({ code: "NOT_FOUND", message: "开仓记录不存在或无权操作" });
+}
+
+async function resolveT0NoteOperatorName(conn: any, actorUserId: number): Promise<string | null> {
+  const [rows] = await conn.execute(`SELECT COALESCE(NULLIF(name, ''), NULLIF(username, '')) AS name FROM users WHERE id = ? LIMIT 1`, [actorUserId]);
+  const name = asRows(rows)[0]?.name;
+  return name ? String(name).slice(0, 80) : null;
+}
+
+export async function listLedger52T0JournalOpeningNotes(input: { actorUserId: number; entryIds: number[] }) {
+  const entryIds = Array.from(new Set(input.entryIds.filter((id) => Number.isInteger(id) && id > 0))).slice(0, 200);
+  if (entryIds.length === 0) return [];
+  const conn = await getDbConnection();
+  if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "T+0速记账本数据库连接失败" });
+  await ensureLedger52T0JournalTables(conn);
+  const [rows] = await conn.execute(
+    `SELECT id, entry_id, content, operator_name, created_at, updated_at
+       FROM ledger52_t0_journal_entry_notes
+      WHERE ledger_id = ? AND user_id = ? AND entry_id IN (${entryIds.map(() => "?").join(",")})
+      ORDER BY created_at ASC, id ASC`,
+    [LEDGER_52_T0_JOURNAL_ID, input.actorUserId, ...entryIds],
+  );
+  return asRows(rows).map((row: any) => ({
+    id: Number(row.id),
+    entryId: Number(row.entry_id),
+    content: String(row.content ?? ""),
+    operatorName: row.operator_name ? String(row.operator_name) : null,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
+  }));
+}
+
+export async function addLedger52T0JournalOpeningNote(input: { actorUserId: number; entryId: number; content: string }) {
+  const content = String(input.content ?? "").trim().slice(0, 500);
+  if (!content) throw new TRPCError({ code: "BAD_REQUEST", message: "备注内容不能为空" });
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "T+0速记账本数据库连接失败" });
+  const tx: any = conn;
+  try {
+    await tx.beginTransaction();
+    await assertT0NoteEntryOwned(tx, input.actorUserId, input.entryId);
+    const operatorName = await resolveT0NoteOperatorName(tx, input.actorUserId);
+    const [result] = await tx.execute(
+      `INSERT INTO ledger52_t0_journal_entry_notes (ledger_id, user_id, entry_id, content, operator_user_id, operator_name)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [LEDGER_52_T0_JOURNAL_ID, input.actorUserId, input.entryId, content, input.actorUserId, operatorName],
+    );
+    await tx.commit();
+    return { id: Number((result as any).insertId) };
+  } catch (error) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw error;
+  }
+}
+
+export async function updateLedger52T0JournalOpeningNote(input: { actorUserId: number; noteId: number; content: string }) {
+  const content = String(input.content ?? "").trim().slice(0, 500);
+  if (!content) throw new TRPCError({ code: "BAD_REQUEST", message: "备注内容不能为空" });
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "T+0速记账本数据库连接失败" });
+  const tx: any = conn;
+  try {
+    await tx.beginTransaction();
+    const [result] = await tx.execute(
+      `UPDATE ledger52_t0_journal_entry_notes SET content = ?, updated_at = NOW(3)
+        WHERE id = ? AND ledger_id = ? AND user_id = ?`,
+      [content, input.noteId, LEDGER_52_T0_JOURNAL_ID, input.actorUserId],
+    );
+    if (Number((result as any).affectedRows || 0) === 0) throw new TRPCError({ code: "NOT_FOUND", message: "备注不存在或无权操作" });
+    await tx.commit();
+    return { id: input.noteId };
+  } catch (error) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw error;
+  }
+}
+
+export async function deleteLedger52T0JournalOpeningNote(input: { actorUserId: number; noteId: number }) {
+  const conn = await getDbTransactionConnection();
+  if (!conn) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "T+0速记账本数据库连接失败" });
+  const tx: any = conn;
+  try {
+    await tx.beginTransaction();
+    const [result] = await tx.execute(
+      `DELETE FROM ledger52_t0_journal_entry_notes WHERE id = ? AND ledger_id = ? AND user_id = ?`,
+      [input.noteId, LEDGER_52_T0_JOURNAL_ID, input.actorUserId],
+    );
+    if (Number((result as any).affectedRows || 0) === 0) throw new TRPCError({ code: "NOT_FOUND", message: "备注不存在或无权操作" });
+    await tx.commit();
+    return { id: input.noteId };
+  } catch (error) {
+    try { await tx.rollback(); } catch { /* ignore */ }
+    throw error;
   }
 }

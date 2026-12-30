@@ -4470,6 +4470,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   /** 分配面板仅在打开当刻固定参考行情；后续实时行情只刷新报价表，不阻塞候选人与年化计算。 */
   const [sharedIncomePreviewMarkPrice, setSharedIncomePreviewMarkPrice] = useState<number | null>(null);
   const [expandedOpenedTradeIds, setExpandedOpenedTradeIds] = useState<Set<string>>(() => new Set());
+  // 价格簿点某条开仓单进入详情时，记住被点中的那条：置顶高亮，点击其他卡片可切换。
+  const [focusedOpenedTradeId, setFocusedOpenedTradeId] = useState<string | null>(null);
   const [showSettledOpeningHistory, setShowSettledOpeningHistory] = useState(false);
   const [deleteCandidate, setDeleteCandidate] = useState<PreviewTrade | null>(null);
   const [revertCandidate, setRevertCandidate] = useState<PreviewTrade | null>(null);
@@ -9458,6 +9460,20 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     () => activeOpenedTradeList.map((trade) => ({ kind: "active" as const, trade })),
     [activeOpenedTradeList],
   );
+  // 当前选中单：优先被点中的那条；点中的不在本档时回退到第一条。
+  const selectedOpenedTradeId = useMemo(() => {
+    if (focusedOpenedTradeId && activeOpenedTradeList.some((trade) => trade.id === focusedOpenedTradeId)) {
+      return focusedOpenedTradeId;
+    }
+    return activeOpenedTradeList[0]?.id ?? null;
+  }, [focusedOpenedTradeId, activeOpenedTradeList]);
+  const orderedActiveOpenedTradeRows = useMemo(() => {
+    if (!selectedOpenedTradeId) return activeOpenedTradeRows;
+    return [
+      ...activeOpenedTradeRows.filter((row) => row.trade.id === selectedOpenedTradeId),
+      ...activeOpenedTradeRows.filter((row) => row.trade.id !== selectedOpenedTradeId),
+    ];
+  }, [activeOpenedTradeRows, selectedOpenedTradeId]);
   const settledOpenedTradeRows = useMemo(
     () => showSettledOpeningHistory
       ? settledOpenedTradeList.map((trade) => ({ kind: "history" as const, trade }))
@@ -9931,6 +9947,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     action: TradeAction = "openLong",
     targetPrice?: number,
     sourceLadderDisplayMode?: AdminLadderDisplayMode,
+    focusedTradeId?: string,
   ) => {
     // 从报价单元格直接进入时显式携带来源模式，避免 React 状态批处理期间误回退到整合报价。
     const sourceMode = sourceLadderDisplayMode ?? adminLadderDisplayMode;
@@ -9950,6 +9967,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     setCloseConfirmationStep("input");
     setClosingSourceTrade(null);
     setEditingOriginalTrade(null);
+    setFocusedOpenedTradeId(focusedTradeId ?? null);
+    if (focusedTradeId) setExpandedOpenedTradeIds(new Set([focusedTradeId]));
     openingCommitRequestIdRef.current = null;
     openingCommitRequestFingerprintRef.current = null;
     const rememberedAccount = getRememberedAccountForRelatedUser(lastRelatedUser?.id);
@@ -10677,6 +10696,42 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     },
   });
 
+  // 开仓单多条备注：详情页内直接新增/修改/删除，不影响成交与FIFO。
+  const entryNoteIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const trade of entryScopedTrades) {
+      if (!ACTIONS[trade.action].opening || trade.isPending) continue;
+      const storedId = Number(getStoredEntryId(trade));
+      if (Number.isInteger(storedId) && storedId > 0) ids.add(String(storedId));
+    }
+    return Array.from(ids).map((id) => Number(id)).sort((a, b) => a - b);
+  }, [entryScopedTrades]);
+  const entryNotesQuery = trpc.ledger.t0ListOpeningNotes.useQuery(
+    { ledgerId: 52, entryIds: entryNoteIds.length > 0 ? entryNoteIds : [1] },
+    { enabled: canManage && showEntrySheet && entryNoteIds.length > 0, staleTime: 10_000 },
+  );
+  const notesByEntryId = useMemo(() => {
+    const map = new Map<string, Array<{ id: number; entryId: number; content: string; operatorName: string | null; createdAt: string | null; updatedAt: string | null }>>();
+    for (const note of entryNotesQuery.data ?? []) {
+      const key = String(note.entryId);
+      const list = map.get(key) ?? [];
+      list.push(note);
+      map.set(key, list);
+    }
+    return map;
+  }, [entryNotesQuery.data]);
+  const addOpeningNoteMutation = trpc.ledger.t0AddOpeningNote.useMutation({
+    onSuccess: () => { void entryNotesQuery.refetch(); t0Toast.success("备注已添加"); },
+    onError: (error) => t0Toast.error(error.message || "添加备注失败"),
+  });
+  const updateOpeningNoteMutation = trpc.ledger.t0UpdateOpeningNote.useMutation({
+    onSuccess: () => { void entryNotesQuery.refetch(); t0Toast.success("备注已修改"); },
+    onError: (error) => t0Toast.error(error.message || "修改备注失败"),
+  });
+  const deleteOpeningNoteMutation = trpc.ledger.t0DeleteOpeningNote.useMutation({
+    onSuccess: () => { void entryNotesQuery.refetch(); t0Toast.success("备注已删除"); },
+    onError: (error) => t0Toast.error(error.message || "删除备注失败"),
+  });
   const reassignOpeningRemainingMutation = trpc.ledger.t0ReassignOpeningRemaining.useMutation({
     onSuccess: (data: any) => {
       residualReassignCommitLockRef.current = false;
@@ -11861,6 +11916,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
 
   const renderOpenedTradeRow = (row: { kind: "active" | "history"; trade: PreviewTrade }) => {
   const trade = row.trade;
+  const entryNotes = row.kind === "active" ? notesByEntryId.get(String(Number(getStoredEntryId(trade)))) ?? [] : [];
   const linkedClosings = openingClosingAllocations.get(trade.id) ?? [];
   const linkedClosedQuantity = linkedClosings.reduce((total, item) => total + item.quantity, 0);
   const remainingQuantity = getVisiblePositionRemainingQuantity(trade, openingClosingAllocations);
@@ -11891,9 +11947,21 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     && getStoredEntryId(trade) === getStoredEntryId(closingSourceTrade),
   );
   const isExpanded = expandedOpenedTradeIds.has(trade.id);
+  const isFocusedOpening = row.kind === "active" && !isClosingEntry && selectedOpenedTradeId === trade.id;
+  const focusTone = ACTIONS[trade.action].side === "long" ? "border-rose-300 ring-1 ring-rose-200/80 shadow-[0_1px_4px_rgba(225,29,72,0.12)]" : "border-emerald-300 ring-1 ring-emerald-200/80 shadow-[0_1px_4px_rgba(5,150,105,0.12)]";
   return (
-    <div key={trade.id} className={`rounded border px-3 py-2 ${isSelectedClosingSource ? "border-indigo-400 bg-indigo-50/80 ring-1 ring-indigo-200/70" : "border-slate-200 bg-slate-50/80"}`}>
-      <div className={`grid min-w-0 items-center gap-x-0 ${isMemberView ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "grid-cols-[repeat(3,minmax(0,1fr))_auto]"}`}>
+    <div key={trade.id} className={`rounded border px-3 py-2 transition ${isSelectedClosingSource ? "border-indigo-400 bg-indigo-50/80 ring-1 ring-indigo-200/70" : isFocusedOpening ? `${focusTone} bg-white` : "border-slate-200 bg-slate-100/70"}`}>
+      {isFocusedOpening && <div className="mb-1 flex items-center justify-between gap-2">
+        <span className={`inline-flex items-center rounded px-1.5 py-px text-[10px] font-semibold ${ACTIONS[trade.action].side === "long" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>当前查看</span>
+        {activeOpenedTradeList.length > 1 && <span className="text-[10px] text-slate-400">本档共 {activeOpenedTradeList.length} 笔，点下方卡片切换</span>}
+      </div>}
+      <div
+        onClick={() => {
+          if (row.kind !== "active" || isFocusedOpening) return;
+          setFocusedOpenedTradeId(trade.id);
+          setExpandedOpenedTradeIds(new Set([trade.id]));
+        }}
+        className={`grid min-w-0 items-center gap-x-0 ${isMemberView ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "grid-cols-[repeat(3,minmax(0,1fr))_auto]"}`}>
         {!isMemberView && <div className="flex min-w-0 items-baseline gap-1">
           <span className="shrink-0 text-[10px] font-medium text-slate-400">账户</span>
           <span title={getTradeAccountName(trade)} className="min-w-0 truncate text-xs font-semibold text-slate-800">{getTradeAccountName(trade)}</span>
@@ -11935,26 +12003,27 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           <span className="block min-w-0 text-[11px] leading-4 tabular-nums">
             <span className="grid grid-cols-3 gap-x-2">
               <span className="flex min-w-0 flex-col items-start gap-0.5">
-                <span className={`font-semibold ${ACTIONS[trade.action].side === "long" ? "text-rose-600" : "text-emerald-600"}`}>{ACTIONS[trade.action].side === "long" ? "多单" : "空单"}</span>
-                <span data-t0-fit className="whitespace-nowrap text-[13px] font-semibold leading-5 text-slate-900">{formatQuantity(historicalOpeningQuantity)} E</span>
+                <span className={`text-[10px] font-medium leading-4 ${ACTIONS[trade.action].side === "long" ? "text-rose-600" : "text-emerald-600"}`}>{ACTIONS[trade.action].side === "long" ? "多单" : "空单"}</span>
+                <span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] text-slate-900">{formatQuantity(historicalOpeningQuantity)} E</span>
               </span>
               <span className="flex min-w-0 flex-col items-center gap-0.5">
-                <span className="font-semibold text-sky-600">已平</span>
-                <span data-t0-fit className="whitespace-nowrap text-[13px] font-semibold leading-5 text-slate-700">{formatQuantity(linkedClosedQuantity)} E</span>
+                <span className="text-[10px] font-medium leading-4 text-slate-500">已平</span>
+                <span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] text-slate-700">{formatQuantity(linkedClosedQuantity)} E</span>
               </span>
               <span className="flex min-w-0 flex-col items-end gap-0.5">
-                <span className="inline-flex items-center gap-1 font-semibold text-slate-600">剩余
-                {trade.isLocked && <span title="已锁定" aria-label="已锁定" className="inline-flex shrink-0 text-amber-700"><Lock className="h-3.5 w-3.5" /></span>}
-                {takeProfitMarkerLabel && <span title={takeProfitMarkerLabel} aria-label={takeProfitMarkerLabel} className="inline-flex shrink-0 text-amber-700"><Target className="h-3.5 w-3.5" strokeWidth={2.4} /></span>}
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium leading-4 text-slate-500">剩余
+                {trade.isLocked && <span title="已锁定" aria-label="已锁定" className="inline-flex shrink-0 text-amber-700"><Lock className="h-3 w-3" /></span>}
+                {takeProfitMarkerLabel && <span title={takeProfitMarkerLabel} aria-label={takeProfitMarkerLabel} className="inline-flex shrink-0 text-amber-700"><Target className="h-3 w-3" strokeWidth={2.4} /></span>}
                 </span>
-                <span data-t0-fit className="whitespace-nowrap text-[13px] font-semibold leading-5 text-slate-800">{formatQuantity(remainingQuantity)} E</span>
+                <span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] text-slate-800">{formatQuantity(remainingQuantity)} E</span>
               </span>
             </span>
-            <span className="mt-1.5 grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] items-start gap-x-2 border-t border-slate-200/80 pt-1.5">
-              <span className="flex min-w-0 flex-col gap-0.5 text-slate-600"><span>开仓价</span><span data-t0-fit className="whitespace-nowrap text-[13px] font-semibold leading-5 text-slate-800">{formatPrice(trade.price)}</span></span>
-              {trade.isPending ? <span className="flex min-w-0 flex-col items-end gap-0.5 text-sky-700"><span className="text-slate-500">当前状态</span><span className="inline-flex items-center gap-1 whitespace-nowrap leading-5"><Clock3 className="h-3 w-3" />待成交</span></span>
-                : trade.instrumentType === "option" ? <span className="flex min-w-0 flex-col items-end gap-0.5"><span className="text-slate-500">实时盈亏</span><OptionUnrealizedPnlText trade={trade} remainingQuantity={remainingQuantity} ethMarkPrice={markPrice} className="whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums" /></span>
-                : <span className="flex min-w-0 flex-col items-end gap-0.5"><span className="text-slate-500">实时盈亏</span><span data-t0-fit-ignore className={`max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums ${floatingPnl === null ? "text-slate-400" : floatingPnl >= 0 ? "text-rose-600" : "text-emerald-600"}`}>{floatingPnl === null ? "--" : `${formatSigned(floatingPnl)} U`}</span></span>}
+            <span className="mt-1.5 grid grid-cols-3 items-start gap-x-2 border-t border-slate-200/80 pt-1.5">
+              <span className="flex min-w-0 flex-col items-start gap-0.5"><span className="text-[10px] font-medium leading-4 text-slate-500">开仓价</span><span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] text-slate-800">{formatPrice(trade.price)}</span></span>
+              <T0CardLivePrice trade={trade} ethMarkPrice={markPrice} />
+              {trade.isPending ? <span className="flex min-w-0 flex-col items-end gap-0.5 text-sky-700"><span className="text-[10px] font-medium leading-4 text-slate-500">当前状态</span><span className="inline-flex items-center gap-1 whitespace-nowrap leading-5"><Clock3 className="h-3 w-3" />待成交</span></span>
+                : trade.instrumentType === "option" ? <span className="flex min-w-0 flex-col items-end gap-0.5"><span className="text-[10px] font-medium leading-4 text-slate-500">实时盈亏</span><OptionUnrealizedPnlText trade={trade} remainingQuantity={remainingQuantity} ethMarkPrice={markPrice} className="whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums" /></span>
+                : <span className="flex min-w-0 flex-col items-end gap-0.5"><span className="text-[10px] font-medium leading-4 text-slate-500">实时盈亏</span><span data-t0-fit-ignore className={`max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums ${floatingPnl === null ? "text-slate-400" : floatingPnl >= 0 ? "text-rose-600" : "text-emerald-600"}`}>{floatingPnl === null ? "--" : `${formatSigned(floatingPnl)} U`}</span></span>}
             </span>
           </span>
         </button>
@@ -11969,6 +12038,12 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           {isSelectedClosingSource ? <><span className="whitespace-nowrap">取消</span><span className="whitespace-nowrap">{ACTIONS[closeAction].label}</span></> : <span className="whitespace-nowrap">{ACTIONS[closeAction].label}</span>}
         </button>}
       </div>
+      {!isExpanded && (entryNotes.length > 0 || trade.note?.trim()) && (
+        <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-slate-500">
+          <span className="shrink-0 text-slate-400">备注{entryNotes.length > 0 ? ` ${entryNotes.length}` : ""}：</span>
+          <span className="min-w-0 truncate">{entryNotes.length > 0 ? entryNotes[entryNotes.length - 1].content : trade.note!.trim()}</span>
+        </div>
+      )}
       {isExpanded && (
         <>
           {canManage && <div className="mt-2 grid grid-cols-2 gap-2">
@@ -12064,10 +12139,22 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                 ))}
               </div>
             </div>}
-            {trade.note?.trim() && (
+            {(trade.note?.trim() || row.kind === "active") && (
               <div className="col-span-3 border-t border-slate-200 pt-2">
-                <div className="text-[10px] text-slate-400">备注</div>
-                <div className="mt-0.5 whitespace-pre-wrap break-words text-[11px] leading-4 text-slate-600">{trade.note}</div>
+                {trade.note?.trim() && <>
+                  <div className="text-[10px] text-slate-400">开仓备注</div>
+                  <div className="mt-0.5 whitespace-pre-wrap break-words text-[11px] leading-4 text-slate-600">{trade.note}</div>
+                </>}
+                {row.kind === "active" && <OpeningNotesEditor
+                  entryKey={String(Number(getStoredEntryId(trade)))}
+                  notes={entryNotes}
+                  canManage={canManage}
+                  loading={entryNotesQuery.isLoading}
+                  saving={addOpeningNoteMutation.isPending || updateOpeningNoteMutation.isPending || deleteOpeningNoteMutation.isPending}
+                  onAdd={(content) => addOpeningNoteMutation.mutate({ ledgerId: 52, entryId: Number(getStoredEntryId(trade)), content })}
+                  onUpdate={(noteId, content) => updateOpeningNoteMutation.mutate({ ledgerId: 52, noteId, content })}
+                  onDelete={(noteId) => deleteOpeningNoteMutation.mutate({ ledgerId: 52, noteId })}
+                />}
               </div>
             )}
           </div>
@@ -12791,6 +12878,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       "openLong",
                       row.longOpeningTrade ? archivePriceForTrade(row.longOpeningTrade) : row.long.price,
                       isIndividualLadderView ? "individual" : "integrated",
+                      row.longOpeningTrade?.id,
                     );
                   }}
                   // 空档位新建订单也保留当前十美元档位作为“查看范围”；
@@ -12888,6 +12976,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       "openShort",
                       row.shortOpeningTrade ? archivePriceForTrade(row.shortOpeningTrade) : row.short.price,
                       isIndividualLadderView ? "individual" : "integrated",
+                      row.shortOpeningTrade?.id,
                     );
                   }}
                   // 同上：从空仓空档位开单时，详情只展示当前空仓价格档的订单。
@@ -13698,7 +13787,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                   {activeOpenedTradeRows.length === 0 && (
                     <div className="rounded border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400">当前档位没有未平仓主单</div>
                   )}
-                  {activeOpenedTradeRows.map(renderOpenedTradeRow)}
+                  {orderedActiveOpenedTradeRows.map(renderOpenedTradeRow)}
               </div>}
 
               {canManage && <>
@@ -16497,7 +16586,43 @@ function OptionUnrealizedPnlText({
     : optionPnl >= 0
       ? "text-rose-600"
       : "text-emerald-600";
-  return <span data-t0-fit className={`${className} ${tone}`}>{optionPnl === null ? emptyLabel : `${formatSigned(optionPnl)} U`}</span>;
+  return <span data-t0-fit-ignore className={`${className} ${tone}`}>{optionPnl === null ? emptyLabel : `${formatSigned(optionPnl)} U`}</span>;
+}
+
+/** 卡片第2行中间的第三方实时现价：现货/合约取ETH现价；期权按权利金本位显示U或ETH，保留两位小数。 */
+function T0CardLivePrice({ trade, ethMarkPrice }: { trade: PreviewTrade; ethMarkPrice: number | null }) {
+  const isOption = trade.instrumentType === "option";
+  const optionGreeks = useOptionGreeks({
+    currency: "ETH",
+    exerciseDate: trade.optionExpiryDate ?? "",
+    strikePrice: Number(trade.price) || 0,
+    direction: trade.optionDirection ?? "long_call",
+    enabled: isOption && !trade.isPending && Boolean(trade.optionExpiryDate) && Number(trade.price) > 0,
+  });
+  let value: number | null = null;
+  let unit = "U";
+  if (isOption) {
+    const optionMarkUsdt = resolveUsableOptionMarkPrice(optionGreeks.data?.markPrice, trade.optionMarkPrice);
+    if (trade.optionPremiumCurrency === "ETH") {
+      value = optionMarkUsdt !== null && ethMarkPrice && ethMarkPrice > 0 ? optionMarkUsdt / ethMarkPrice : null;
+      unit = "ETH";
+    } else {
+      value = optionMarkUsdt ?? null;
+      unit = "U";
+    }
+  } else {
+    value = ethMarkPrice && ethMarkPrice > 0 ? ethMarkPrice : null;
+  }
+  const decimals = unit === "ETH" ? 4 : 2;
+  const text = value === null
+    ? "--"
+    : `${value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: decimals })} ${unit}`;
+  return (
+    <span className="flex min-w-0 flex-col items-center gap-0.5 text-center">
+      <span className="text-[10px] font-medium leading-4 text-slate-500">{isOption ? "权利金现价" : "现价"}</span>
+      <span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums text-sky-700 [scrollbar-width:none]">{text}</span>
+    </span>
+  );
 }
 
 function useReliableDoubleTap(onActivate: () => void) {
@@ -16644,6 +16769,131 @@ function HiddenLockedEthOverviewBoundaryChips({
         ))}
       </span>
     </span>
+  );
+}
+
+type T0EntryNote = { id: number; content: string; operatorName: string | null; createdAt: string | null; updatedAt: string | null };
+function OpeningNotesEditor({ entryKey, notes, canManage, loading, saving, onAdd, onUpdate, onDelete }: {
+  entryKey: string;
+  notes: T0EntryNote[];
+  canManage: boolean;
+  loading: boolean;
+  saving: boolean;
+  onAdd: (content: string) => void;
+  onUpdate: (noteId: number, content: string) => void;
+  onDelete: (noteId: number) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingDraft, setEditingDraft] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const addInputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { setAdding(false); setDraft(""); setEditingId(null); setConfirmDeleteId(null); }, [entryKey]);
+  useEffect(() => { if (adding) addInputRef.current?.focus(); }, [adding]);
+  const submitAdd = () => {
+    const content = draft.trim();
+    if (!content || saving) return;
+    onAdd(content);
+    setDraft("");
+    setAdding(false);
+  };
+  const formatNoteTime = (value: string | null) => {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return formatBeijingMonthDayTime(value);
+  };
+  const noteTextAreaClass = "block w-full resize-none overflow-hidden rounded border border-slate-300 bg-white px-2 py-1.5 text-[12px] leading-5 text-slate-700 outline-none focus:border-sky-400";
+  const autoGrow = (el: HTMLTextAreaElement) => {
+    el.style.height = "auto";
+    el.style.height = `${Math.max(el.scrollHeight, el.clientHeight)}px`;
+  };
+  const addButton = canManage && !adding ? (
+    <button
+      type="button"
+      onClick={() => setAdding(true)}
+      aria-label="添加备注"
+      title="添加备注"
+      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-slate-300 text-slate-500 transition active:scale-90"
+    >
+      <Plus className="h-3 w-3" strokeWidth={2.6} />
+    </button>
+  ) : null;
+  const addComposer = canManage && adding ? (
+    <div className="mt-1.5 rounded border border-sky-200 bg-sky-50/50 px-2 py-1.5">
+      <textarea
+        ref={addInputRef}
+        value={draft}
+        onChange={(event) => { setDraft(event.target.value.slice(0, 500)); autoGrow(event.target); }}
+        rows={3}
+        placeholder="输入备注，可换行"
+        className={noteTextAreaClass}
+      />
+      <div className="mt-1.5 flex justify-end gap-2">
+        <button type="button" onClick={() => { setAdding(false); setDraft(""); }} className="h-7 rounded border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-600">取消</button>
+        <button
+          type="button"
+          disabled={!draft.trim() || saving}
+          onClick={submitAdd}
+          className="h-7 rounded bg-sky-600 px-2.5 text-[11px] font-semibold text-white disabled:opacity-40"
+        >保存</button>
+      </div>
+    </div>
+  ) : null;
+  return (
+    <div className="mt-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-semibold text-slate-500">备注{notes.length > 0 ? ` · ${notes.length} 条` : ""}</span>
+        {notes.length === 0 && addButton}
+      </div>
+      {loading ? <div className="mt-1 text-[11px] text-slate-400">备注加载中...</div> : notes.length > 0 && (
+        <div className="mt-1.5 space-y-1.5">
+          {notes.map((note, index) => (
+            <div key={note.id} className="rounded border border-slate-200 bg-white/80 px-2.5 py-1.5">
+              {editingId === note.id ? (
+                <div className="space-y-1.5">
+                  <textarea
+                    autoFocus
+                    value={editingDraft}
+                    onChange={(event) => { setEditingDraft(event.target.value.slice(0, 500)); autoGrow(event.target); }}
+                    onFocus={(event) => autoGrow(event.currentTarget)}
+                    rows={3}
+                    className={noteTextAreaClass}
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => setEditingId(null)} className="h-7 rounded border border-slate-200 px-2.5 text-[11px] font-medium text-slate-600">取消</button>
+                    <button
+                      type="button"
+                      disabled={!editingDraft.trim() || saving}
+                      onClick={() => { const content = editingDraft.trim(); if (!content) return; onUpdate(note.id, content); setEditingId(null); }}
+                      className="h-7 rounded bg-sky-600 px-2.5 text-[11px] font-semibold text-white disabled:opacity-40"
+                    >保存</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex min-w-0 items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="whitespace-pre-wrap break-words text-[12px] leading-5 text-slate-700">{note.content}</div>
+                    <div className="mt-0.5 text-[10px] text-slate-400">{[note.operatorName, formatNoteTime(note.updatedAt ?? note.createdAt)].filter(Boolean).join(" · ")}{note.updatedAt && note.createdAt && note.updatedAt !== note.createdAt ? " · 已修改" : ""}</div>
+                  </div>
+                  {canManage && confirmDeleteId !== note.id && <div className="flex shrink-0 items-center gap-1">
+                    {index === notes.length - 1 && addButton}
+                    <button type="button" onClick={() => { setEditingId(note.id); setEditingDraft(note.content); }} className="h-6 rounded border border-slate-200 px-1.5 text-[11px] font-medium text-slate-600 active:scale-95">修改</button>
+                    <button type="button" onClick={() => setConfirmDeleteId(note.id)} className="h-6 rounded border border-slate-200 px-1.5 text-[11px] font-medium text-slate-500 active:scale-95">删除</button>
+                  </div>}
+                  {canManage && confirmDeleteId === note.id && <div className="flex shrink-0 items-center gap-1">
+                    <button type="button" onClick={() => setConfirmDeleteId(null)} className="h-6 rounded border border-slate-200 px-1.5 text-[11px] font-medium text-slate-600">取消</button>
+                    <button type="button" disabled={saving} onClick={() => { onDelete(note.id); setConfirmDeleteId(null); }} className="h-6 rounded bg-rose-600 px-1.5 text-[11px] font-semibold text-white disabled:opacity-40">确认删除</button>
+                  </div>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {addComposer}
+    </div>
   );
 }
 
@@ -16813,8 +17063,8 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
         </div>
         {showPnlNumbers && floatingPnl !== null && floatingReturnRate !== null && (
           <span className={`flex min-h-[30px] min-w-0 flex-1 flex-col justify-center gap-[2px] ${isShort ? "items-start text-left" : "items-end text-right"} ${pnlTone}`} style={isOption ? { color: optionPnlColor, textShadow: "none" } : undefined}>
-            <span data-t0-fit className={`whitespace-nowrap font-semibold leading-none ${metadata ? "text-[10px]" : "text-[11px]"}`} style={pnlTextStyle}>{formatSigned(floatingPnl)}</span>
-            <span data-t0-fit className={`${metadata ? "text-[9px]" : "text-[10px]"} font-medium leading-none opacity-85`}>{formatSignedPercent(floatingReturnRate)}</span>
+            <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap font-semibold tabular-nums leading-none [scrollbar-width:none] ${metadata ? "text-[10px]" : "text-[11px]"}`} style={pnlTextStyle}>{formatSigned(floatingPnl)}</span>
+            <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap tabular-nums font-medium leading-none opacity-85 [scrollbar-width:none] ${metadata ? "text-[9px]" : "text-[10px]"}`}>{formatSignedPercent(floatingReturnRate)}</span>
           </span>
         )}
       </div>

@@ -13915,6 +13915,64 @@ ${klinesSummary}
         });
       }),
 
+    t0ListOpeningNotes: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(52),
+        entryIds: z.array(z.number().int().positive()).min(1).max(200),
+      }))
+      .query(async ({ ctx, input }) => {
+        const journal = await import('./ledger52-t0-journal');
+        await journal.assertLedger52T0JournalAccess({
+          id: ctx.user.id,
+          role: ctx.user.role,
+          isViewingAs: ctx.isViewingAs,
+        });
+        return await journal.listLedger52T0JournalOpeningNotes({ actorUserId: ctx.user.id, entryIds: input.entryIds });
+      }),
+    t0AddOpeningNote: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(52),
+        entryId: z.number().int().positive(),
+        content: z.string().trim().min(1).max(500),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const journal = await import('./ledger52-t0-journal');
+        await journal.assertLedger52T0JournalAccess({
+          id: ctx.user.id,
+          role: ctx.user.role,
+          isViewingAs: ctx.isViewingAs,
+        });
+        return await journal.addLedger52T0JournalOpeningNote({ actorUserId: ctx.user.id, entryId: input.entryId, content: input.content });
+      }),
+    t0UpdateOpeningNote: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(52),
+        noteId: z.number().int().positive(),
+        content: z.string().trim().min(1).max(500),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const journal = await import('./ledger52-t0-journal');
+        await journal.assertLedger52T0JournalAccess({
+          id: ctx.user.id,
+          role: ctx.user.role,
+          isViewingAs: ctx.isViewingAs,
+        });
+        return await journal.updateLedger52T0JournalOpeningNote({ actorUserId: ctx.user.id, noteId: input.noteId, content: input.content });
+      }),
+    t0DeleteOpeningNote: protectedProcedure
+      .input(z.object({
+        ledgerId: z.literal(52),
+        noteId: z.number().int().positive(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const journal = await import('./ledger52-t0-journal');
+        await journal.assertLedger52T0JournalAccess({
+          id: ctx.user.id,
+          role: ctx.user.role,
+          isViewingAs: ctx.isViewingAs,
+        });
+        return await journal.deleteLedger52T0JournalOpeningNote({ actorUserId: ctx.user.id, noteId: input.noteId });
+      }),
     t0DeleteOpeningEntry: protectedProcedure
       .input(z.object({
         ledgerId: z.literal(52),
