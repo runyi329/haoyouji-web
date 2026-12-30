@@ -4,7 +4,7 @@ on:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - name: 设置SSH密钥
         run: |
@@ -12,20 +12,21 @@ jobs:
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
           ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts 2>/dev/null || true
-      - name: 只读采集
+      - name: 只读采样
         run: |
           ssh -o ConnectTimeout=30 -o StrictHostKeyChecking=no -i ~/.ssh/id_rsa ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo bash -s' << 'ENDSSH'
             set +e
-            E=""
-            [ -f /home/ubuntu/haoyouji-web/.env ] && E=/home/ubuntu/haoyouji-web/.env
-            [ -f /root/haoyouji-web/.env ] && E=/root/haoyouji-web/.env
-            echo "env=$E"
-            U=$(grep -m1 "^DATABASE_URL=" $E | cut -d'=' -f2- | tr -d '"')
-            echo "$U" | sed -E 's#^([a-z]+://)[^:]+:[^@]+@#\1***:***@#'
-            H=$(echo "$U" | sed -E 's#^[a-z]+://[^@]+@##; s#[:/].*##')
-            echo "db_host=$H"
-            ping -c 3 -W 2 $H | tail -2
-            for i in 1 2 3; do curl -s -o /dev/null -w "tcp %{time_connect}s\n" telnet://$H:3306; done 2>/dev/null
-            sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 env 0' 2>/dev/null | grep -E "^(DB_POOL|DATABASE_POOL|MYSQL_POOL|NODE_ENV|DATABASE_URL)=" | sed -E 's#(://[^:]+:)[^@]+@#\1***@#'
-            grep -rn "connectionLimit" /home/ubuntu/haoyouji-web/dist/index.js | head -3 | cut -c1-160
+            PID=$(pgrep -f "node /home/ubuntu/haoyouji-web/dist/index.js" | head -1)
+            echo "node pid=$PID"
+            L0=$(grep -ac "慢请求" /home/ubuntu/.pm2/logs/haoyouji-web-out-0.log)
+            for i in $(seq 1 20); do
+              T=$(curl -s -o /dev/null -w "%{time_total}" "http://127.0.0.1:3000/api/trpc/auth.me")
+              C=$(top -b -n 1 -p $PID | tail -1 | awk '{print $9}')
+              L=$(grep -ac "慢请求" /home/ubuntu/.pm2/logs/haoyouji-web-out-0.log)
+              R=$(MYSQL_PWD='Miao@20190603' mysql -uroot -h127.0.0.1 -N -e "SELECT SUM(command<>'Sleep') FROM information_schema.processlist")
+              echo "t=$(date +%T) auth.me=${T}s nodeCPU=${C}% slowLog+=$((L-L0)) activeSQL=$R"
+              L0=$L
+              sleep 2
+            done
+            grep -a "慢请求" /home/ubuntu/.pm2/logs/haoyouji-web-out-0.log | tail -20
           ENDSSH
