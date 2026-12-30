@@ -12011,7 +12011,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         rangeMin: Number(trade.gridRangeMin),
         rangeMax: Number(trade.gridRangeMax),
         count: Number(trade.gridCount),
-        capital: (Number(trade.quantity) * sizingPrice) / (gridLeverage * (gridMode === "contract" ? T0_GRID_CONTRACT_FUND_FACTOR : 1)),
+        capital: (Number(trade.quantity) * sizingPrice) / (gridLeverage * (gridMode === "contract" ? DEFAULT_T0_GRID_FACTOR : 1)),
         startPrice,
         marketPrice: gridLivePrice && gridLivePrice > 0 ? gridLivePrice : startPrice,
       });
@@ -12950,7 +12950,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       rangeMin,
                       rangeMax,
                       count,
-                      capital: (openingQty * sizingPrice) / (gridLeverage * (gridMode === "contract" ? T0_GRID_CONTRACT_FUND_FACTOR : 1)),
+                      capital: (openingQty * sizingPrice) / (gridLeverage * (gridMode === "contract" ? DEFAULT_T0_GRID_FACTOR : 1)),
                       startPrice: Number(openingTrade.gridStartPrice) > 0 ? Number(openingTrade.gridStartPrice) : live,
                       marketPrice: live,
                     });
