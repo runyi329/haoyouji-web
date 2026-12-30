@@ -23,6 +23,7 @@ import {
   type ListClaimsData,
 } from "./EthClaimShared";
 import EthClaimAdmin from "./EthClaimAdmin";
+import { TimeDailySheet } from "./EthClaimTimeDaily";
 
 type AdminClaim = ClaimView & {
   lastSale?: {
@@ -358,6 +359,7 @@ function UserDetail({ user, onClose }: { user: AdminUser; onClose: () => void })
   const [sellTarget, setSellTarget] = useState<AdminClaim | null>(null);
   const [revertTarget, setRevertTarget] = useState<AdminClaim | null>(null);
   const [repayOpen, setRepayOpen] = useState(false);
+  const [ledgerClaimId, setLedgerClaimId] = useState<number | null>(null);
 
   const current = usersCacheLookup(user);
 
@@ -571,6 +573,7 @@ function UserDetail({ user, onClose }: { user: AdminUser; onClose: () => void })
                 onSell={() => setSellTarget(c)}
                 onRevert={() => setRevertTarget(c)}
                 onManual={() => openManual(c)}
+                onLedger={() => setLedgerClaimId(c.id)}
                 livePrice={priceOf(c)}
               />
             ))}
@@ -578,6 +581,7 @@ function UserDetail({ user, onClose }: { user: AdminUser; onClose: () => void })
         </section>
       </div>
 
+      {ledgerClaimId != null && <TimeDailySheet claimId={ledgerClaimId} onClose={() => setLedgerClaimId(null)} />}
       <RepayDetailSheet open={repayOpen} onClose={() => setRepayOpen(false)} userId={user.userId} userName={user.name} priceOf={priceOf} />
 
       <BottomSheet open={Boolean(manualTarget)} onClose={() => setManualTarget(null)} title={`${manualTarget?.orderNo ?? ""} · 加时间元`} footer={
@@ -729,7 +733,7 @@ function Line({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function AdminClaimRow({ claim: c, livePrice, onSell, onRevert, onManual }: { claim: AdminClaim; livePrice: number; onSell: () => void; onRevert: () => void; onManual: () => void }) {
+function AdminClaimRow({ claim: c, livePrice, onSell, onRevert, onManual, onLedger }: { claim: AdminClaim; livePrice: number; onSell: () => void; onRevert: () => void; onManual: () => void; onLedger: () => void }) {
   const holding = HOLDING.has(c.status);
   const sale = c.lastSale;
   const canRevert = c.status === "sold" && sale && sale.byAdmin && !sale.revertedAt;
@@ -742,6 +746,9 @@ function AdminClaimRow({ claim: c, livePrice, onSell, onRevert, onManual }: { cl
           {c.orderNo ?? c.id} · {c.symbol ?? "ETH"} × {fmtAmount(c.qty, 4)}
         </span>
         <StatusBadge status={c.status} label={c.statusLabel} />
+        <button type="button" onClick={onLedger} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>
+          账本
+        </button>
         {holding && (
           <button type="button" onClick={onManual} className="ec-btn-ghost h-7 shrink-0 px-2 text-[12px] font-semibold" style={{ color: "var(--ec-gold-strong)" }}>
             加时元
