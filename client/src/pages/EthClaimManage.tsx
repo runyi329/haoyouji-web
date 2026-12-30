@@ -5,6 +5,7 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { useLocation } from "wouter";
 import { ChevronRight, CircleHelp, Search, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { ETH_CLAIM_TIER_LABEL } from "@shared/eth-claim";
@@ -360,6 +361,7 @@ function UserDetail({ user, onClose }: { user: AdminUser; onClose: () => void })
   const [revertTarget, setRevertTarget] = useState<AdminClaim | null>(null);
   const [repayOpen, setRepayOpen] = useState(false);
   const [ledgerClaimId, setLedgerClaimId] = useState<number | null>(null);
+  const [, setLocation] = useLocation();
 
   const current = usersCacheLookup(user);
 
@@ -547,7 +549,7 @@ function UserDetail({ user, onClose }: { user: AdminUser; onClose: () => void })
         <section className="ec-panel p-3">
           <div className="mb-2 flex items-center justify-between px-1">
             <h3 className="text-[14px] font-semibold" style={{ color: "var(--ec-gold)" }}>订单</h3>
-            <div className="flex gap-1.5">
+            <div className="flex items-center gap-1.5">
               {STATUS_FILTERS.map(f => (
                 <button
                   key={String(f.id)}
@@ -558,6 +560,18 @@ function UserDetail({ user, onClose }: { user: AdminUser; onClose: () => void })
                   {f.label} <span className="font-bold">{filterClaims(claims, f.id).length}</span>
                 </button>
               ))}
+              {/* 以客户身份打开其时间元首页，看到与客户本人完全相同的账本 */}
+              <button
+                type="button"
+                onClick={() => {
+                  try { sessionStorage.setItem("view-as-user-id", String(user.userId)); } catch { /* 存储不可用时仍带 URL 参数 */ }
+                  setLocation(`/ledger/52/eth-claim?viewAs=${user.userId}`);
+                }}
+                className="ec-num h-7 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ec-chip"
+                style={{ color: "var(--ec-gold-strong)" }}
+              >
+                账本
+              </button>
             </div>
           </div>
           {claimsQ.isLoading && <LoadingPanel text="加载订单" />}

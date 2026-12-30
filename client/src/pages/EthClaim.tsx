@@ -102,7 +102,17 @@ export default function EthClaimPage() {
   const title = isDetail ? `购买详情 #${segment}` : subPage === "assets" ? "我的资产" : subPage === "pay" ? "支付尾款" : "";
   // 详情页返回来源页（支付尾款页 / 我的资产页 / 首页）。
   const detailBackPath = fromParam === "pay" ? `${base}/pay` : fromParam === "assets" ? `${base}/assets` : base;
-  const back = isDetail ? () => setLocation(detailBackPath) : subPage ? goHome : goLedger;
+  // 管理员从“账本”入口代入客户查看时，返回账本前清除代入身份。
+  const { user: viewer } = useAuth();
+  const clearViewAsIfAdmin = () => {
+    const role = (viewer as any)?.role;
+    if (role === 'super_admin' || role === 'admin' || role === 'parent') {
+      try { sessionStorage.removeItem('view-as-user-id'); } catch { /* 禁用存储时只依赖 URL */ }
+    }
+  };
+  const back = isDetail
+    ? () => setLocation(detailBackPath)
+    : subPage ? goHome : () => { clearViewAsIfAdmin(); goLedger(); };
   const openFrom = (origin: string) => (id: number, pay?: boolean) =>
     setLocation(`${base}/${id}?${pay ? "pay=1&" : ""}from=${origin}`);
 
