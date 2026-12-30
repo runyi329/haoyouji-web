@@ -4,7 +4,7 @@ on:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: 设置SSH密钥
         run: |
@@ -16,17 +16,16 @@ jobs:
         run: |
           ssh -o ConnectTimeout=30 -o StrictHostKeyChecking=no -i ~/.ssh/id_rsa ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} 'sudo bash -s' << 'ENDSSH'
             set +e
-            echo "=== load ==="; uptime; nproc
-            echo "=== slow request log (out) ==="
-            grep -a "慢请求" /home/ubuntu/.pm2/logs/haoyouji-web-out-0.log | tail -n 5000 > /tmp/slow.log
-            wc -l /tmp/slow.log
-            echo "--- by path (count / max ms) ---"
-            sed -E 's/.*query ([^ ]+) ([0-9]+)ms.*/\1 \2/; s/.*mutation ([^ ]+) ([0-9]+)ms.*/\1 \2/' /tmp/slow.log | awk '{c[$1]++; if($2>m[$1])m[$1]=$2} END{for(k in c) print c[k], m[k], k}' | sort -rn | head -25
-            echo "--- 37 related recent ---"
-            grep -E "37|Interest|Margin|Presentation|HoldingSources|StockTag|auth.me" /tmp/slow.log | tail -25
-            echo "--- last 15 slow lines ---"
-            tail -15 /tmp/slow.log
-            echo "=== err log tail ==="
-            tail -n 4000 /home/ubuntu/.pm2/logs/haoyouji-web-error-0.log | grep -aiE "error|fail|timeout|pool|ECONN" | tail -12 | cut -c1-220
-            echo "=== out log size/rotate ==="; ls -la /home/ubuntu/.pm2/logs/ | head
+            E=""
+            [ -f /home/ubuntu/haoyouji-web/.env ] && E=/home/ubuntu/haoyouji-web/.env
+            [ -f /root/haoyouji-web/.env ] && E=/root/haoyouji-web/.env
+            echo "env=$E"
+            U=$(grep -m1 "^DATABASE_URL=" $E | cut -d'=' -f2- | tr -d '"')
+            echo "$U" | sed -E 's#^([a-z]+://)[^:]+:[^@]+@#\1***:***@#'
+            H=$(echo "$U" | sed -E 's#^[a-z]+://[^@]+@##; s#[:/].*##')
+            echo "db_host=$H"
+            ping -c 3 -W 2 $H | tail -2
+            for i in 1 2 3; do curl -s -o /dev/null -w "tcp %{time_connect}s\n" telnet://$H:3306; done 2>/dev/null
+            sudo -u ubuntu bash -c 'HOME=/home/ubuntu pm2 env 0' 2>/dev/null | grep -E "^(DB_POOL|DATABASE_POOL|MYSQL_POOL|NODE_ENV|DATABASE_URL)=" | sed -E 's#(://[^:]+:)[^@]+@#\1***@#'
+            grep -rn "connectionLimit" /home/ubuntu/haoyouji-web/dist/index.js | head -3 | cut -c1-160
           ENDSSH
