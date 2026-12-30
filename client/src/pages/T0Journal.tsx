@@ -11999,6 +11999,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       const gridLeverage = Math.max(1, Number(trade.gridLeverage) || 1);
       const gridMode = gridLeverage > 1 ? "contract" as const : "spot" as const;
       const gridLivePrice = gridMode === "contract" ? markPrice : t0SpotEthPrice;
+      // 仓位只由现价决定：由入账数量、格数和杠杆还原投入资金，与开始价无关。
+      const sizingPrice = trade.gridDirection === "short" ? Number(trade.gridRangeMax) : Number(trade.gridRangeMin);
       const startPrice = Number(trade.gridStartPrice) > 0 ? Number(trade.gridStartPrice) : Number(trade.price);
       const sim = simulateT0Grid({
         mode: gridMode,
@@ -12007,7 +12009,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         rangeMin: Number(trade.gridRangeMin),
         rangeMax: Number(trade.gridRangeMax),
         count: Number(trade.gridCount),
-        capital: (Number(trade.quantity) * startPrice) / (gridLeverage * (gridMode === "contract" ? T0_GRID_CONTRACT_FUND_FACTOR : 1)),
+        capital: (Number(trade.quantity) * sizingPrice) / (gridLeverage * (gridMode === "contract" ? T0_GRID_CONTRACT_FUND_FACTOR : 1)),
         startPrice,
         marketPrice: gridLivePrice && gridLivePrice > 0 ? gridLivePrice : startPrice,
       });
