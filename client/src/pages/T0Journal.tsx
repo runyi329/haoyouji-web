@@ -2051,6 +2051,8 @@ type LadderCellMetadata = {
   relatedFundName: string;
   instrumentShortLabel?: string;
   option?: LadderOptionMetadata;
+  /** 网格单：按现价实时模拟出的持币量与网格盈亏，报价格直接显示。 */
+  grid?: { coin: number; pnl: number; eff: number };
 };
 
 type ProfitShareSnapshot = {
@@ -12929,6 +12931,31 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       cachedMarkPrice: openingTrade.optionMarkPrice,
                     }
                     : undefined,
+                  grid: (() => {
+                    if (openingTrade.instrumentType !== "grid") return undefined;
+                    const rangeMin = Number(openingTrade.gridRangeMin);
+                    const rangeMax = Number(openingTrade.gridRangeMax);
+                    const count = Number(openingTrade.gridCount);
+                    const openingQty = Number(openingTrade.quantity);
+                    if (!(rangeMin > 0) || !(rangeMax > rangeMin) || !(count >= 1) || !(openingQty > 0)) return undefined;
+                    const gridLeverage = Math.max(1, Number(openingTrade.gridLeverage) || 1);
+                    const gridMode = gridLeverage > 1 ? "contract" as const : "spot" as const;
+                    const live = gridMode === "contract" ? markPrice : t0SpotEthPrice;
+                    if (!live || !(live > 0)) return undefined;
+                    const sizingPrice = openingTrade.gridDirection === "short" ? rangeMax : rangeMin;
+                    const sim = simulateT0Grid({
+                      mode: gridMode,
+                      direction: openingTrade.gridDirection === "short" ? "short" : "long",
+                      leverage: gridLeverage,
+                      rangeMin,
+                      rangeMax,
+                      count,
+                      capital: (openingQty * sizingPrice) / (gridLeverage * (gridMode === "contract" ? T0_GRID_CONTRACT_FUND_FACTOR : 1)),
+                      startPrice: Number(openingTrade.gridStartPrice) > 0 ? Number(openingTrade.gridStartPrice) : live,
+                      marketPrice: live,
+                    });
+                    return sim ? { coin: sim.coin, pnl: sim.pnl, eff: sim.effectiveUsdt } : undefined;
+                  })(),
                 }
                 : undefined;
               const individualLongMetadata = getIndividualMetadata(row.longOpeningTrade);
@@ -17210,13 +17237,16 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     : isGrid
     ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.94), 0.75px 0.75px 0 rgba(146,64,14,0.20)" }
     : { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.88), 0.75px 0.75px 0 rgba(71,85,105,0.20)" };
+  const gridLive = isGrid && !isPendingOnly ? metadata?.grid : undefined;
   const floatingPnl = isPendingOnly
     ? null
+    : gridLive
+    ? gridLive.pnl
     : isOption
     ? optionPnlResult?.pnl ?? null
     : calculateEstimatedUnrealizedNetPnl(side, markPrice, bucket.financialQuantity, bucket.financialCostBasis);
   // 期权收益率以开仓权利金总成本为基数，普通仓位继续使用剩余成交成本；两者均不计资金费。
-  const floatingReturnBase = isOption ? optionPnlResult?.premiumTotal ?? null : bucket.financialCostBasis;
+  const floatingReturnBase = gridLive ? (gridLive.eff > 0 ? gridLive.eff : null) : isOption ? optionPnlResult?.premiumTotal ?? null : bucket.financialCostBasis;
   const floatingReturnRate = floatingPnl === null || floatingReturnBase === null || floatingReturnBase <= 0
     ? null
     : floatingPnl / floatingReturnBase;
@@ -17238,7 +17268,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           ? `flex min-h-[30px] min-w-0 shrink-0 self-stretch items-center gap-1.5 ${isShort ? "flex-row-reverse justify-start text-right" : ""}`
           : `flex min-h-[30px] min-w-0 shrink-0 flex-col justify-between ${isShort ? "items-end text-right" : "items-start"}`
         }>
-          <span className={`shrink-0 font-bold leading-none tracking-tight ${metadata ? "text-xl" : "text-lg"} ${usePendingStatusSkin ? "text-sky-700" : ""}`} style={quantityTextStyle}>{formatLadderQuantity(bucket.remainingQuantity)}</span>
+          <span className={`shrink-0 font-bold leading-none tracking-tight ${metadata ? "text-xl" : "text-lg"} ${usePendingStatusSkin ? "text-sky-700" : ""}`} style={quantityTextStyle}>{gridLive ? formatQuantity(gridLive.coin) : formatLadderQuantity(bucket.remainingQuantity)}</span>
           {!metadata && integratedStatusSummary && <span className="shrink-0 whitespace-nowrap text-[9px] font-medium leading-none text-slate-400" title={`本档${integratedStatusSummary}`} aria-label={`本档${integratedStatusSummary}`}>{integratedStatusSummary}</span>}
           {hasMixedPending && metadata && <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold leading-none text-sky-700" title={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`} aria-label={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`}><Clock3 className="h-3 w-3" strokeWidth={2.35} /><span>挂{formatLadderQuantity(pendingQuantity)}</span></span>}
         </div>
