@@ -3040,6 +3040,10 @@ type RealizedGrossProfitDetail = {
  * 无法匹配时，退回至同账户、用户、项目和方向内的时间 FIFO，仅用于补全历史收益展示。
  * 仓位、可平数量和关联组单仍沿用严格档位规则，绝不因展示兜底改变现有持仓或审计归属。
  */
+/** 模块级开平仓计算统一读取当前梯形表币种（渲染时由主组件同步），保证 ETH/SOL 两套报价互不串单。 */
+let activeT0Symbol: "ETH" | "SOL" = "ETH";
+const isT0SymbolTrade = (trade: { symbol?: string }) => (trade.symbol || "ETH") === activeT0Symbol;
+
 function buildRecentJournalTradeDetailsByScope(trades: PreviewTrade[], strictArchiveMatch: boolean) {
   const positions = new Map<string, {
     quantity: number;
@@ -3050,7 +3054,7 @@ function buildRecentJournalTradeDetailsByScope(trades: PreviewTrade[], strictArc
   }>();
   const details = new Map<string, RecentJournalTradeDetail>();
   const orderedTrades = [...trades]
-    .filter((trade) => trade.symbol === "ETH")
+    .filter((trade) => isT0SymbolTrade(trade))
     .sort((a, b) => getTradeActivityTime(a).localeCompare(getTradeActivityTime(b)) || a.id.localeCompare(b.id));
 
   for (const trade of orderedTrades) {
@@ -3489,7 +3493,7 @@ function buildRealizedGrossProfitDetails(trades: PreviewTrade[]) {
   }>();
   const details: RealizedGrossProfitDetail[] = [];
   const orderedTrades = [...trades]
-    .filter((trade) => trade.symbol === "ETH")
+    .filter((trade) => isT0SymbolTrade(trade))
     .sort((a, b) => getTradeActivityTime(a).localeCompare(getTradeActivityTime(b)) || a.id.localeCompare(b.id));
 
   for (const trade of orderedTrades) {
@@ -3565,7 +3569,7 @@ function buildOpeningClosingAllocations(trades: PreviewTrade[]) {
   const sourceClosingById = new Map<string, PreviewTrade[]>();
 
   for (const trade of trades) {
-    if (trade.symbol !== "ETH") continue;
+    if (!isT0SymbolTrade(trade)) continue;
     if (ACTIONS[trade.action].opening) {
       sourceOpeningById.set(getStoredEntryId(trade), trade);
       continue;
@@ -3607,7 +3611,7 @@ function buildOpeningClosingAllocations(trades: PreviewTrade[]) {
   // 与基础仓位桶保持相同的账本顺序，避免后来录入的订单因历史成交时间更早
   // 而被倒插到旧平仓之前，导致逐笔报价和详情页显示不同余额。
   const orderedTrades = [...trades]
-    .filter((trade) => trade.symbol === "ETH")
+    .filter((trade) => isT0SymbolTrade(trade))
     .sort(compareT0PositionRecordedOrder);
 
   const scopeKeyFor = (trade: PreviewTrade) => [
@@ -3676,13 +3680,13 @@ function buildVisiblePositionClosingAllocations(
 ) {
   const sourceOpenings = new Map<string, PreviewTrade>();
   for (const trade of completeFilledTrades) {
-    if (trade.symbol === "ETH" && ACTIONS[trade.action].opening && !trade.isPending && !trade.isSyncing) {
+    if (isT0SymbolTrade(trade) && ACTIONS[trade.action].opening && !trade.isPending && !trade.isSyncing) {
       sourceOpenings.set(getStoredEntryId(trade), trade);
     }
   }
   const visibleAllocations = new Map<string, LinkedClosingAllocation[]>();
   for (const opening of visibleTrades) {
-    if (opening.symbol !== "ETH" || !ACTIONS[opening.action].opening || opening.isPending || opening.isSyncing) continue;
+    if (!isT0SymbolTrade(opening) || !ACTIONS[opening.action].opening || opening.isPending || opening.isSyncing) continue;
     const source = sourceOpenings.get(getStoredEntryId(opening));
     if (!source || source.action !== opening.action || source.accountId !== opening.accountId
       || (source.relatedUserId ?? "") !== (opening.relatedUserId ?? "")
@@ -3690,7 +3694,7 @@ function buildVisiblePositionClosingAllocations(
       || Math.abs(source.price - opening.price) > 0.0000001
       || Math.abs(source.quantity - opening.quantity) > 0.0000001) continue;
     const linked = (completeAllocations.get(source.id) ?? []).filter(({ trade }) => (
-      !trade.isPending && !trade.isSyncing && trade.symbol === "ETH"
+      !trade.isPending && !trade.isSyncing && isT0SymbolTrade(trade)
       && trade.accountId === source.accountId
       && (trade.relatedUserId ?? "") === (source.relatedUserId ?? "")
       && (trade.relatedFundId ?? "") === (source.relatedFundId ?? "")
@@ -3994,7 +3998,7 @@ function buildIntegratedDisplayBuckets(
   const displayBuckets = new Map<string, PositionBucket>();
 
   for (const trade of trades) {
-    if (!ACTIONS[trade.action].opening || trade.symbol !== "ETH") continue;
+    if (!ACTIONS[trade.action].opening || !isT0SymbolTrade(trade)) continue;
     const isPending = Boolean(trade.isPending);
     const linkedClosings = isPending ? [] : (allocations.get(trade.id) ?? []);
     const closedQuantity = linkedClosings.reduce((total, item) => total + item.quantity, 0);
@@ -4210,7 +4214,7 @@ function buildLinkedJournalGroups(trades: PreviewTrade[]): LinkedJournalGroup[] 
   const allocations = buildOpeningClosingAllocations(trades);
   const linkedClosingIds = new Set<string>();
   const openingGroups = trades
-    .filter((trade) => trade.symbol === "ETH" && ACTIONS[trade.action].opening)
+    .filter((trade) => isT0SymbolTrade(trade) && ACTIONS[trade.action].opening)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
     .map((opening) => {
       const closings = allocations.get(opening.id) ?? [];
@@ -4218,7 +4222,7 @@ function buildLinkedJournalGroups(trades: PreviewTrade[]): LinkedJournalGroup[] 
       return { id: `opening-${opening.id}`, opening, closings } satisfies LinkedJournalGroup;
     });
   const unmatchedClosingGroups = trades
-    .filter((trade) => trade.symbol === "ETH" && !ACTIONS[trade.action].opening && !linkedClosingIds.has(trade.id))
+    .filter((trade) => isT0SymbolTrade(trade) && !ACTIONS[trade.action].opening && !linkedClosingIds.has(trade.id))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
     .map((trade) => ({
       id: `unmatched-${trade.id}`,
@@ -4338,6 +4342,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const [allTrades, setTrades] = useState<PreviewTrade[]>([]);
   /** 梯形表当前币种：以太坊 / Solana。账本一起记，按币种分表显示。 */
   const [ladderSymbol, setLadderSymbol] = useState<"ETH" | "SOL">("ETH");
+  activeT0Symbol = ladderSymbol;
   /** Solana 整合报价归档步长（SOL 价格约 130，ETH 的 10U 档不适用）。 */
   const [solArchiveStep, setSolArchiveStep] = useState<number>(1);
   const trades = useMemo(
@@ -5857,7 +5862,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     if (rememberedAccount) return rememberedAccount;
 
     const savedTrade = trades
-      .filter((trade) => trade.symbol === "ETH" && relatedUserAccountMemoryKey(trade.relatedUserId) === memoryKey)
+      .filter((trade) => isT0SymbolTrade(trade) && relatedUserAccountMemoryKey(trade.relatedUserId) === memoryKey)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return savedTrade ? accounts.find((account) => account.id === savedTrade.accountId) : undefined;
   };
@@ -6003,7 +6008,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       setLastOpeningInstrumentType(latestTypedOpening.instrumentType);
     }
     const latestSavedEntry = nextTrades
-      .filter((entry) => entry.symbol === "ETH")
+      .filter((entry) => isT0SymbolTrade(entry))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     setLastSavedQuantity(latestSavedEntry ? normalizeEthQuantity(String(latestSavedEntry.quantity)) : "");
     // 顶部五项筛选按“账本 + 当前身份”单独保存：强制刷新、关闭浏览器后再次进入均恢复；
@@ -6155,7 +6160,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const matchesCurrentTopScope = useCallback((trade: PreviewTrade) => (
     // 成员端账户不属于筛选维度，必须忽略旧版 localStorage 中可能残留的账户条件。
     (isMemberView || selectedAccountIds.length === 0 || selectedAccountIds.includes(trade.accountId))
-    && trade.symbol === "ETH"
+    && isT0SymbolTrade(trade)
     // 成员端数据范围仍严格由服务端锁定为“本人订单 + 明确分佣/共享来源”。
     // 此处只允许在已经下发的来源之间做本地隐藏：空选即显示全部，选择本人可只看自己下单。
     && (isMemberView
@@ -6168,7 +6173,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       || topProfitShareBeneficiaryEntryIds.has(getStoredEntryId(trade))))
     && (relatedFundFilterIds.length === 0
       || relatedFundFilterIds.some((id) => id === "unclassified" ? (!trade.relatedFundId || trade.relatedFundHidden) : trade.relatedFundId === id))
-  ), [isMemberView, relatedFundFilterIds, relatedUserFilterIds, selectedAccountIds, topProfitShareBeneficiaryEntryIds, topRelatedUserFilter]);
+  ), [isMemberView, ladderSymbol, relatedFundFilterIds, relatedUserFilterIds, selectedAccountIds, topProfitShareBeneficiaryEntryIds, topRelatedUserFilter]);
   const selectedTrades = useMemo(
     () => instrumentScopedTrades.filter(matchesCurrentTopScope),
     [instrumentScopedTrades, matchesCurrentTopScope],
@@ -6325,7 +6330,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   }, [historyRelatedUserFilter, historyRelatedUserFilterIds.length, isMemberView, profitShareSnapshots]);
   const journalScopeTrades = useMemo(
     () => historyMemberIncomeSourceScopedTrades.filter((trade) => (
-      trade.symbol === "ETH"
+      isT0SymbolTrade(trade)
       && (historyUsesIncomeCategories || historyAccountFilterIds.length === 0 || historyAccountFilterIds.includes(trade.accountId))
       // 用户呈现已在源数据层严格按本人/分层快照过滤，不能再套用管理员的用户、推荐或账户筛选。
       && (historyUsesIncomeCategories
@@ -6686,7 +6691,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     const weightedOrderFacts: WeightedOrderFact[] = [];
     for (const opening of rawJournalTrades) {
       if (opening.isSyncing || !ACTIONS[opening.action].opening || !opening.relatedUserId
-        || opening.symbol !== "ETH" || !isEligibleSharedIncomeInstrument(opening.instrumentType)) continue;
+        || !isT0SymbolTrade(opening) || !isEligibleSharedIncomeInstrument(opening.instrumentType)) continue;
       const closed = opening.isPending ? 0 : (weightedFilledAllocations.get(opening.id) || []).reduce((sum, match) => sum + match.quantity, 0);
       const quantity = Math.max(0, opening.quantity - closed);
       if (quantity <= 0.000001) continue;
@@ -8211,7 +8216,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   // 首屏、分方向累计与历史逐笔明细统一使用已扣开仓、平仓手续费的净收益口径。
   const totalNetProfitDetails = useMemo(() => {
     const rawDetails = selectedFilledTrades
-      .filter((trade) => trade.symbol === "ETH" && !ACTIONS[trade.action].opening)
+      .filter((trade) => isT0SymbolTrade(trade) && !ACTIONS[trade.action].opening)
       .map((trade) => {
         const detail = selectedFilledRecentJournalDetails.get(trade.id);
         return detail?.netPnl === undefined ? null : {
@@ -11461,7 +11466,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       // 成交权限只核对原始完整流水，不使用类型筛选后的集合或管理员反向展示桶。
       const closeScopeTrades = rawJournalTrades.filter((trade) => !trade.isPending && !trade.isSyncing && (
         trade.accountId === entryForm.accountId
-        && trade.symbol === "ETH"
+        && isT0SymbolTrade(trade)
         && (trade.relatedUserId ?? "") === (entryForm.relatedUserId ?? "")
         && (trade.relatedFundId ?? "") === (normalizedRelatedFundId ? String(normalizedRelatedFundId) : "")
       ));
@@ -13654,7 +13659,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                     <div data-t0-wrap className="flex min-w-0 items-baseline gap-x-1.5 gap-y-1 text-xs tabular-nums">
                       <div data-t0-wrap className="flex min-w-0 items-baseline gap-x-1.5 gap-y-1">
                         <span className={`shrink-0 font-semibold ${typeClass}`} title={recipientLabel}>{typeLabel}</span>
-                        <span data-t0-fit className="shrink-0 font-medium text-slate-800">{displayQuantity === undefined ? "—" : `${formatQuantity(displayQuantity)}E`}</span>
+                        <span data-t0-fit className="shrink-0 font-medium text-slate-800">{displayQuantity === undefined ? "—" : ladderSymbol === "SOL" ? `${formatQuantity(displayQuantity)} SOL` : `${formatQuantity(displayQuantity)}E`}</span>
                         {referenceTrade && <span data-t0-fit className="shrink-0 text-slate-600">{isLong ? "卖" : "买"}{formatPrice(referenceTrade.price)}</span>}
                       </div>
                       <span aria-hidden="true" className="min-w-2 flex-1 translate-y-[-1px] border-t border-dotted border-slate-400/80" />
