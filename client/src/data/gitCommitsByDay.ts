@@ -1,5 +1,5 @@
 // 自动生成，勿手动修改
-// 生成时间：2026-12-31
+// 生成时间：2027-01-01
 export const gitCommitsByDay: Record<string, { date: string; type: string; cleanMessage: string }[]> = {
   "2026-01-23": [
     { date: "2026-01-22T11:51:27-05:00", type: "other", cleanMessage: "Initial project bootstrap" },
@@ -10666,5 +10666,20 @@ export const gitCommitsByDay: Record<string, { date: string; type: string; clean
     { date: "2026-12-30T15:44:23Z", type: "other", cleanMessage: "T+0网格梯形格改为香槟金底色" },
     { date: "2026-12-30T15:53:00Z", type: "other", cleanMessage: "T+0网格：T型报价格显示实时持币和网格盈亏" },
     { date: "2026-12-30T15:57:56Z", type: "other", cleanMessage: "修复：网格卡片与报价格引用了未定义的仓位系数常量" },
+  ],
+  "2026-12-31": [
+    { date: "2026-12-30T22:59:52Z", type: "chore", cleanMessage: "自动更新工作日志静态数据 [skip ci]" },
+    { date: "2026-12-31T00:51:42Z", type: "other", cleanMessage: "T+0网格：进场价建仓、逐档买卖、按持币均价计算涨跌盈亏" },
+    { date: "2026-12-31T01:36:09Z", type: "other", cleanMessage: "修复：新开仓表单引用未定义的 trade 变量，导致报价格无法点开" },
+    { date: "2026-12-31T01:57:32Z", type: "other", cleanMessage: "网格单速记页改为网格专属版式：进场价/现价/实时盈亏 + 投入资金/单格数量，隐藏多单已平剩余与平多按钮；回填进场价" },
+    { date: "2026-12-31T02:46:33Z", type: "other", cleanMessage: "修复网格单进场价被丢成区间端价：客户端预处理与保存预览补 gridStartPrice" },
+    { date: "2026-12-31T07:47:39Z", type: "other", cleanMessage: "修复现货网格保存报错（杠杆默认1，服务端兜底）与预览距离成交NaN/下一档价格为--（挂单对象补price/side）" },
+    { date: "2026-12-31T08:00:43Z", type: "other", cleanMessage: "网格进场价：输入兼容全角数字（中文输入法丢值导致保存成实时价）；表单提示行显示进场价" },
+    { date: "2026-12-31T11:28:51Z", type: "other", cleanMessage: "T+0梯形表支持以太坊/Solana切换：时间元同款币种滑动开关，按币种分表、分价、分步长，开单/网格/记录按当前币种" },
+    { date: "2026-12-31T11:34:09Z", type: "other", cleanMessage: "T+0: 梯形表/总仓位单位随 ETH·SOL 切换；热链接会话续期" },
+    { date: "2026-12-31T12:16:59Z", type: "other", cleanMessage: "T+0: SOL 梯形表/仓位/历史按当前币种计算，修复 SOL 订单只存不进表" },
+    { date: "2026-12-31T12:43:52Z", type: "other", cleanMessage: "T+0 网格：修复模拟盈亏 NaN（挂单对象误参与求和）；订单列表返回 grid_start_price" },
+    { date: "2026-12-31T14:05:16Z", type: "other", cleanMessage: "时间元：首付最低比例不再随购买数量提高（固定为最低档，管理员单独设置仍优先）" },
+    { date: "2026-12-31T14:30:51Z", type: "other", cleanMessage: "时间元：首付比例不再受钱包余额限制，去掉红色提示与滑块红色段" },
   ],
 };
