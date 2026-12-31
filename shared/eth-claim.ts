@@ -339,16 +339,12 @@ function safeJsonParse(raw: string): unknown {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-/** 标准档按数量档位取入场比例；体验档使用固定比例。返回万分比整数。 */
+/** 标准档使用固定最低入场比例，购买数量增加不再提高首付；体验档使用固定比例。返回万分比整数。 */
 export function resolveEntryBps(config: Pick<EthClaimConfig, "tiers" | "qtyTiers">, tier: EthClaimTier, qty: number): number {
   if (tier === 'experience') return pctToBps(config.tiers.experience.entryPct);
-  for (const row of config.qtyTiers) {
-    if (qty >= row.min && qty <= row.max) return pctToBps(row.entryPct);
-  }
-  if (config.qtyTiers.length > 0 && qty > config.qtyTiers[config.qtyTiers.length - 1].max) {
-    return pctToBps(config.qtyTiers[config.qtyTiers.length - 1].entryPct);
-  }
-  return pctToBps(config.tiers.standard.entryPct);
+  void qty;
+  const ratios = [...config.qtyTiers.map((row) => pctToBps(row.entryPct)), pctToBps(config.tiers.standard.entryPct)];
+  return Math.min(...ratios);
 }
 
 // ── 展示计算（calcClaim） ─────────────────────────────────────────────────

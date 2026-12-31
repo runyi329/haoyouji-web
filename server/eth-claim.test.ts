@@ -22,15 +22,15 @@ describe("ETH 时间认领：单位换算", () => {
 
 describe("ETH 时间认领：入场比例档位", () => {
   const config = normalizeEthClaimConfig(DEFAULT_ETH_CLAIM_CONFIG);
-  it("标准档按数量档位取比例", () => {
+  it("标准档比例不随数量提高，始终取最低比例", () => {
     expect(resolveEntryBps(config, "standard", 1)).toBe(1000);
     expect(resolveEntryBps(config, "standard", 5)).toBe(1000);
-    expect(resolveEntryBps(config, "standard", 6)).toBe(1500);
-    expect(resolveEntryBps(config, "standard", 20)).toBe(1500);
-    expect(resolveEntryBps(config, "standard", 21)).toBe(2000);
-    expect(resolveEntryBps(config, "standard", 50)).toBe(2000);
-    expect(resolveEntryBps(config, "standard", 51)).toBe(3000);
-    expect(resolveEntryBps(config, "standard", 100)).toBe(3000);
+    expect(resolveEntryBps(config, "standard", 6)).toBe(1000);
+    expect(resolveEntryBps(config, "standard", 20)).toBe(1000);
+    expect(resolveEntryBps(config, "standard", 21)).toBe(1000);
+    expect(resolveEntryBps(config, "standard", 50)).toBe(1000);
+    expect(resolveEntryBps(config, "standard", 51)).toBe(1000);
+    expect(resolveEntryBps(config, "standard", 100)).toBe(1000);
   });
   it("体验档固定 1%", () => {
     expect(resolveEntryBps(config, "experience", 1)).toBe(100);
