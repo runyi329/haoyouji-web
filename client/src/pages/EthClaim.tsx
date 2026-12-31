@@ -653,7 +653,8 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
   const affordableBps = orderValue > 0
     ? Math.min(10_000, Math.floor((walletAvailable / orderValue) * 100 + 1e-9) * 100)
     : 10_000;
-  const sliderMaxBps = Math.max(minEntryBps, affordableBps);
+  // 首付比例不再受钱包余额限制：只要不低于最低首付，可自由调到 100% 全款。
+  const sliderMaxBps = 10_000;
   // 余额变化后自动挡在余额能付到的位置。
   const entryBps = Math.min(entryBpsRaw, sliderMaxBps);
   const entryPct = entryBps / 10_000;
@@ -683,10 +684,6 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
     if (!data) return;
     if (blockReason) { toast.error(blockReason); return; }
     if (!(buyPrice > 0)) { toast.error("行情加载中，稍后再试"); return; }
-    if (insufficient || data.wallet.available + 1e-9 < entryAmount) {
-      toast.error(`钱包余额不足：可用 ${fmtAmount(data.wallet.available)} U，最多付到 ${pctText(affordableBps)} 首付`);
-      return;
-    }
     setConfirmOpen(true);
   };
 
@@ -827,23 +824,12 @@ function ClaimHome({ onOpenClaim, onOpenPay, onOpenAssets }: {
             className="ec-range mt-2 w-full"
             style={{
               ["--ec-range-pct" as any]: rangePct(entryBps),
-              ["--ec-afford-pct" as any]: rangePct(affordableBps),
             }}
           />
           <div className="mt-1 flex justify-between text-[10px]" style={{ color: "var(--ec-muted)" }}>
             <span>最低首付 {pctText(minEntryBps)}</span>
             <span>100% 全款</span>
           </div>
-          {affordableBps < 10_000 && (
-            <div className="mt-1 flex items-center gap-1.5 text-[11px]" style={{ color: "#E5484D" }}>
-              <span className="inline-block h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: "#E5484D", opacity: 0.6 }} />
-              <span>
-                {affordableBps < minEntryBps
-                  ? `钱包余额不足：连最低首付 ${pctText(minEntryBps)} 都不够`
-                  : `红色为钱包余额不够的部分：余额最多付到 ${pctText(affordableBps)} 首付`}
-              </span>
-            </div>
-          )}
         </div>
 
         <div className="mt-2.5 flex items-center justify-between text-[12px]">

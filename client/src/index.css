@@ -1765,8 +1765,7 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
 .eth-claim-theme .ec-range {
   background: linear-gradient(90deg,
     var(--ec-gold-strong) 0%, var(--ec-gold-strong) var(--ec-range-pct, 0%),
-    var(--ec-surface-2) var(--ec-range-pct, 0%), var(--ec-surface-2) var(--ec-afford-pct, 100%),
-    rgba(229, 72, 77, 0.5) var(--ec-afford-pct, 100%), rgba(229, 72, 77, 0.5) 100%);
+    var(--ec-surface-2) var(--ec-range-pct, 0%), var(--ec-surface-2) 100%);
 }
 
 /* 米伴商品分享页（?share=1）：隐藏返回入口。 */
