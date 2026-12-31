@@ -2142,6 +2142,7 @@ function previewTradeFromEntry(entry: any): PreviewTrade {
     gridRangeMax: entry.gridRangeMax === undefined || entry.gridRangeMax === null ? undefined : Number(entry.gridRangeMax),
     gridLeverage: entry.gridLeverage === undefined || entry.gridLeverage === null ? undefined : Number(entry.gridLeverage),
     gridCount: entry.gridCount === undefined || entry.gridCount === null ? undefined : Number(entry.gridCount),
+    gridStartPrice: entry.gridStartPrice === undefined || entry.gridStartPrice === null || Number(entry.gridStartPrice) <= 0 ? undefined : Number(entry.gridStartPrice),
     optionMarkPrice: Number.isFinite(Number(entry.optionMarkPrice)) && Number(entry.optionMarkPrice) > 0
       ? Number(entry.optionMarkPrice)
       : undefined,
@@ -11550,6 +11551,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridRangeMax: isGridOpening ? Number(entryForm.gridRangeMax) : undefined,
       gridLeverage: isGridOpening ? Number(entryForm.gridLeverage) : undefined,
       gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
+      gridStartPrice: isGridOpening ? (Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined)) : undefined,
       isLocked: selectedAction.opening ? entryForm.isLocked : false,
       isCounterparty: selectedAction.opening ? entryForm.isCounterparty : false,
       isPending: selectedAction.opening ? entryForm.isPending : false,
@@ -11618,6 +11620,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridRangeMax: isGridOpening ? entryForm.gridRangeMax.trim() : undefined,
       gridLeverage: isGridOpening ? entryForm.gridLeverage.trim() : undefined,
       gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
+      gridStartPrice: isGridOpening ? (Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined)) : undefined,
       quantity: normalizedQuantity,
       price: effectivePriceInput,
       targetPrice: archiveTargetPrice === undefined ? undefined : String(archiveTargetPrice),
