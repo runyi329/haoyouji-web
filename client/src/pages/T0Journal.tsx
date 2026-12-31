@@ -11415,7 +11415,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         gridDirection: isGridOpening ? entryForm.gridDirection : undefined,
         gridRangeMin: isGridOpening ? entryForm.gridRangeMin.trim() : undefined,
         gridRangeMax: isGridOpening ? entryForm.gridRangeMax.trim() : undefined,
-        gridLeverage: isGridOpening ? entryForm.gridLeverage.trim() : undefined,
+        gridLeverage: isGridOpening ? (entryForm.gridMode === "contract" && entryForm.gridLeverage.trim() ? entryForm.gridLeverage.trim() : "1") : undefined,
         gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
         // 进场价：管理员填写的为准；未填时取保存时的实时价。
         gridStartPrice: isGridOpening
@@ -11502,7 +11502,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           entryForm.gridDirection,
           entryForm.gridRangeMin.trim(),
           entryForm.gridRangeMax.trim(),
-          entryForm.gridLeverage.trim(),
+          entryForm.gridMode === "contract" && entryForm.gridLeverage.trim() ? entryForm.gridLeverage.trim() : "1",
           entryForm.gridCount.trim(),
           normalizedQuantity,
           effectivePriceInput,
@@ -11618,7 +11618,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridDirection: isGridOpening ? entryForm.gridDirection : undefined,
       gridRangeMin: isGridOpening ? entryForm.gridRangeMin.trim() : undefined,
       gridRangeMax: isGridOpening ? entryForm.gridRangeMax.trim() : undefined,
-      gridLeverage: isGridOpening ? entryForm.gridLeverage.trim() : undefined,
+      gridLeverage: isGridOpening ? (entryForm.gridMode === "contract" && entryForm.gridLeverage.trim() ? entryForm.gridLeverage.trim() : "1") : undefined,
       gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
       gridStartPrice: isGridOpening ? (Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined)) : undefined,
       quantity: normalizedQuantity,

@@ -517,7 +517,7 @@ function resolveGridParameters(input: {
   if (!T0_DECIMAL_INPUT_PATTERN.test(rangeMax) || Number(rangeMax) <= Number(rangeMin)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "网格上限必须大于下限" });
   }
-  const leverage = String(input.gridLeverage ?? fallback?.grid_leverage ?? fallback?.gridLeverage ?? "").trim();
+  const leverage = String(input.gridLeverage ?? fallback?.grid_leverage ?? fallback?.gridLeverage ?? "").trim() || "1";
   if (!T0_DECIMAL_INPUT_PATTERN.test(leverage) || Number(leverage) <= 0) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "请输入大于 0 的网格杠杆倍数" });
   }
