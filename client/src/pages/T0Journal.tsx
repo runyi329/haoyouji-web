@@ -199,6 +199,11 @@ function normalizeT0MarketPriceInput(value: string, prefix = "", autoAppendDecim
 }
 
 /** 灰色 .00 只是输入框的视觉补位；提交时必须写成服务端认可的完整金额。 */
+// 中文输入法可能打出全角数字（１６４８．５），先转半角，避免被过滤成空值。
+function normalizeT0HalfWidthDigits(value: string): string {
+  return value.replace(/[０-９．]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+
 function normalizeT0PriceForSubmission(value: string): string {
   const normalized = value.trim();
   return /^\d+\.$/.test(normalized) ? `${normalized}00` : normalized;
@@ -14480,7 +14485,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         inputMode="decimal"
                         disabled={isCloseReview}
                         value={entryForm.gridLeverage}
-                        onChange={(event) => setEntryForm((current) => ({ ...current, gridLeverage: event.target.value.replace(/[^0-9.]/g, "") }))}
+                        onChange={(event) => setEntryForm((current) => ({ ...current, gridLeverage: normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9.]/g, "") }))}
                         placeholder="例如 3"
                         className="h-11 w-full rounded border border-cyan-200 bg-white px-3 text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 focus:border-cyan-600 disabled:cursor-not-allowed disabled:bg-slate-50"
                       />
@@ -14493,7 +14498,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                           inputMode="decimal"
                           disabled={isCloseReview}
                           value={entryForm.gridCapital}
-                          onChange={(event) => setEntryForm((current) => ({ ...current, gridCapital: event.target.value.replace(/[^0-9.]/g, "") }))}
+                          onChange={(event) => setEntryForm((current) => ({ ...current, gridCapital: normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9.]/g, "") }))}
                           placeholder="例如 10000"
                           className="h-full min-w-0 flex-1 bg-transparent text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
                         />
@@ -14506,7 +14511,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                           inputMode="decimal"
                           disabled={isCloseReview}
                           value={entryForm.gridFactor}
-                          onChange={(event) => setEntryForm((current) => ({ ...current, gridFactor: event.target.value.replace(/[^0-9.]/g, "") }))}
+                          onChange={(event) => setEntryForm((current) => ({ ...current, gridFactor: normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9.]/g, "") }))}
                           onBlur={() => setEntryForm((current) => {
                             const raw = Number(current.gridFactor);
                             return { ...current, gridFactor: String(Number.isFinite(raw) && raw > 0 && raw <= 1 ? Math.round(raw * 10000) / 10000 : DEFAULT_T0_GRID_FACTOR) };
@@ -14523,7 +14528,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                           inputMode="decimal"
                           disabled={isCloseReview}
                           value={entryForm.gridEntryPrice}
-                          onChange={(event) => setEntryForm((current) => ({ ...current, gridEntryPrice: event.target.value.replace(/[^0-9.]/g, "") }))}
+                          onChange={(event) => setEntryForm((current) => ({ ...current, gridEntryPrice: normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9.]/g, "") }))}
                           placeholder={(() => {
                             const live = entryForm.gridMode === "contract" ? markPrice : t0SpotEthPrice;
                             return live && live > 0 ? `实时 ${formatPrice(live)}` : "留空取实时价";
@@ -14539,8 +14544,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         disabled={isCloseReview}
                         value={entryForm.gridDirection === "long" ? entryForm.gridRangeMin : entryForm.gridRangeMax}
                         onChange={(event) => setEntryForm((current) => entryForm.gridDirection === "long"
-                          ? { ...current, gridRangeMin: event.target.value }
-                          : { ...current, gridRangeMax: event.target.value })}
+                          ? { ...current, gridRangeMin: normalizeT0HalfWidthDigits(event.target.value) }
+                          : { ...current, gridRangeMax: normalizeT0HalfWidthDigits(event.target.value) })}
                         placeholder={entryForm.gridDirection === "long" ? "例如 2200" : "例如 2900"}
                         className="h-11 w-full rounded border border-cyan-200 bg-white px-3 text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 focus:border-cyan-600 disabled:cursor-not-allowed disabled:bg-slate-50"
                       />
@@ -14551,8 +14556,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         disabled={isCloseReview}
                         value={entryForm.gridDirection === "long" ? entryForm.gridRangeMax : entryForm.gridRangeMin}
                         onChange={(event) => setEntryForm((current) => entryForm.gridDirection === "long"
-                          ? { ...current, gridRangeMax: event.target.value }
-                          : { ...current, gridRangeMin: event.target.value })}
+                          ? { ...current, gridRangeMax: normalizeT0HalfWidthDigits(event.target.value) }
+                          : { ...current, gridRangeMin: normalizeT0HalfWidthDigits(event.target.value) })}
                         placeholder={entryForm.gridDirection === "long" ? "例如 2700" : "例如 2400"}
                         className="h-11 w-full rounded border border-cyan-200 bg-white px-3 text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 focus:border-cyan-600 disabled:cursor-not-allowed disabled:bg-slate-50"
                       />
@@ -14562,7 +14567,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         inputMode="numeric"
                         disabled={isCloseReview}
                         value={entryForm.gridCount}
-                        onChange={(event) => setEntryForm((current) => ({ ...current, gridCount: event.target.value.replace(/[^0-9]/g, "") }))}
+                        onChange={(event) => setEntryForm((current) => ({ ...current, gridCount: normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9]/g, "") }))}
                         placeholder="例如 20"
                         className="h-11 w-full rounded border border-cyan-200 bg-white px-3 text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 focus:border-cyan-600 disabled:cursor-not-allowed disabled:bg-slate-50"
                       />
@@ -14570,7 +14575,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                   </div>
                   <div className={`mt-2 text-[10px] font-medium leading-4 ${gridFormValidationMessage ? "text-rose-600" : "text-cyan-800"}`}>
                     {gridFormValidationMessage ?? (gridEffectiveQuantity !== null
-                      ? `将按${entryForm.gridDirection === "long" ? "下限" : "上限"} ${formatPrice(gridReferencePrice ?? 0)} 记 ${gridEffectiveQuantity.toFixed(2)} ETH（投入资金${entryForm.gridMode === "contract" ? ` × ${entryForm.gridLeverage || 0} 倍杠杆` : ""} ÷ 区间价）。`
+                      ? `进场价 ${formatPrice(Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : (entryForm.gridMode === "contract" ? markPrice : t0SpotEthPrice) ?? gridReferencePrice ?? 0)} · 将按${entryForm.gridDirection === "long" ? "下限" : "上限"} ${formatPrice(gridReferencePrice ?? 0)} 记 ${gridEffectiveQuantity.toFixed(2)} ETH（入账数量，仓位按进场价计算${entryForm.gridMode === "contract" ? `，${entryForm.gridLeverage || 0} 倍杠杆` : ""}）。`
                       : (entryForm.gridDirection === "long" ? "做多网格将按区间下限放入左侧报价。" : "做空网格将按区间上限放入右侧报价。"))}
                   </div>
                   <T0GridLivePreview
@@ -15062,7 +15067,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
 	                          <input
 	                            aria-label="本次共享分配金额"
 	                            value={sharedIncomeAllocationBudgetValue}
-	                            onChange={(event) => { setSharedIncomeAllocationBudgetValue(event.target.value.replace(/[^0-9.]/g, "")); setSharedIncomeAllocationPlanError(null); }}
+	                            onChange={(event) => { setSharedIncomeAllocationBudgetValue(normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9.]/g, "")); setSharedIncomeAllocationPlanError(null); }}
 	                            inputMode="decimal"
                             className="h-8 w-full rounded border border-slate-300 bg-white px-3 pr-8 text-right text-[16px] font-semibold tabular-nums text-slate-900 outline-none focus:border-blue-500"
 	                          />
