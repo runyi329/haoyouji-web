@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 type Props = {
   profitText: string;
   positionText: string;
+  positionUnit?: string;
   profitClass: string;
   positionClass: string;
   isMemberView: boolean;
@@ -103,7 +104,7 @@ export function T0SummaryHeader(props: Props) {
     <button data-summary-group type="button" onClick={props.onPositionClick} aria-haspopup="dialog" aria-label="查看总仓位对冲明细" className={groupClass} style={groupStyle}>
       <span data-summary-text className="shrink-0 whitespace-nowrap font-semibold text-slate-500" style={labelStyle}>总仓位</span>
       <span data-summary-value className={`inline-flex min-w-0 items-baseline gap-0.5 whitespace-nowrap font-bold leading-none tabular-nums ${props.positionClass}`} style={valueStyle}>
-        <span data-summary-text>{props.positionText}</span><span data-summary-text className="font-semibold opacity-65" style={unitStyle}>ETH</span>
+        <span data-summary-text>{props.positionText}</span><span data-summary-text className="font-semibold opacity-65" style={unitStyle}>{props.positionUnit || "ETH"}</span>
       </span>
     </button>
   </div>;

@@ -12693,6 +12693,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           <T0SummaryHeader
             profitText={totalNetProfitText}
             positionText={roundedNetPositionText}
+            positionUnit={ladderSymbol}
             profitClass={totalNetProfitClass}
             positionClass={netPositionClass}
             isMemberView={isMemberView}
@@ -12713,6 +12714,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                   activeLevels: netPositionBreakdown.short.levels.length,
                 },
               }}
+            positionUnit={ladderSymbol}
               showCumulativeData={showCumulativeData}
               onToggleCumulativeData={() => setShowCumulativeData((current) => !current)}
               showCommission={!isMemberView}
@@ -16199,9 +16201,9 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
               <div className="rounded border border-slate-200 bg-slate-50 px-3 py-3">
                 <div className="flex items-baseline justify-between gap-4">
                   <span className="text-sm font-semibold text-slate-700">合计总仓位</span>
-                  <span className="whitespace-nowrap text-lg font-bold text-slate-900">{netPositionDetailText} <span className="text-xs font-semibold text-slate-500">ETH</span></span>
+                  <span className="whitespace-nowrap text-lg font-bold text-slate-900">{netPositionDetailText} <span className="text-xs font-semibold text-slate-500">{ladderSymbol}</span></span>
                 </div>
-                <div data-t0-fit className="mt-1 text-[11px] text-slate-500">多 {formatQuantity(netPositionBreakdown.long.quantity)} ETH − 空 {formatQuantity(netPositionBreakdown.short.quantity)} ETH</div>
+                <div data-t0-fit className="mt-1 text-[11px] text-slate-500">多 {formatQuantity(netPositionBreakdown.long.quantity)} {ladderSymbol} − 空 {formatQuantity(netPositionBreakdown.short.quantity)} {ladderSymbol}</div>
               </div>
             </div>
 
@@ -16734,6 +16736,7 @@ function T0MultiSelect({
 function AccountOverview({
   summary,
   positionStats,
+  positionUnit = "ETH",
   showCumulativeData,
   onToggleCumulativeData,
   showCommission = true,
@@ -16746,6 +16749,7 @@ function AccountOverview({
   };
   /** 顶行仓位严格按状态筛选范围统计；下方财务数据仍仅来自实际成交单。 */
   positionStats?: Record<PositionSide, { quantity: number; activeLevels: number }>;
+  positionUnit?: string;
   showCumulativeData: boolean;
   onToggleCumulativeData: () => void;
   showCommission?: boolean;
@@ -16779,7 +16783,7 @@ function AccountOverview({
                   </div>
                   <div data-t0-fit="position-quantity" className="flex min-w-0 flex-1 items-baseline justify-end gap-1">
                     <span data-t0-fit className="text-sm tabular-nums font-semibold text-slate-900">{formatQuantity(positionData.quantity)}</span>
-                    <span className="text-[11px] text-slate-500">ETH</span>
+                    <span className="text-[11px] text-slate-500">{positionUnit}</span>
                   </div>
                 </div>
               </div>
