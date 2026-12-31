@@ -20,6 +20,8 @@ export interface T0GridLivePreviewProps {
   factor?: number;
   /** 实时价格：合约网格传合约（永续）价格，现货网格传现货价格。 */
   livePrice: number | null;
+  /** 进场价：进场价以上档位按进场价建仓；未填时默认取打开表单时的实时价。 */
+  entryPrice?: number | null;
 }
 
 interface Order {
@@ -107,54 +109,53 @@ export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null 
   const { mode, direction, leverage, rangeMin, rangeMax, count, capital, marketPrice: rawMarket } = params;
   const factor = Number.isFinite(params.factor) && (params.factor as number) > 0 && (params.factor as number) <= 1 ? (params.factor as number) : T0_GRID_CONTRACT_FUND_FACTOR;
   const grid = buildGridLines(rangeMin, rangeMax, count);
-  const marketPrice = rawMarket > 0 ? rawMarket : (params.startPrice > 0 ? params.startPrice : 0);
-  if (!grid || !(capital > 0) || !(marketPrice > 0)) return null;
-  const displayStart = params.startPrice > 0 ? params.startPrice : marketPrice;
+  const entryPrice = params.startPrice;
+  const marketPrice = rawMarket > 0 ? rawMarket : entryPrice;
+  if (!grid || !(capital > 0) || !(entryPrice > 0) || !(marketPrice > 0)) return null;
   const effectiveLeverage = mode === "contract" ? Math.max(1, leverage || 1) : 1;
-  // OKX 口径：做多跌到区间最低价时满仓，保证金约用掉 92.5%（做空对称用区间最高价）；现货网格不扣。
+  // 每格数量 = 入账数量 ÷ 格数；投入 × 杠杆 × 仓位系数 ÷ 格数 ÷ 区间最低价（做空对称用区间最高价）。
   const sizingPrice = direction === "long" ? rangeMin : rangeMax;
   const perGridCoin = mode === "contract"
     ? (capital * effectiveLeverage * factor) / count / sizingPrice
-    : capital / count / sizingPrice;
+    : capital / count / entryPrice;
   const perGridUsdt = perGridCoin * sizingPrice;
   const eff = perGridCoin * count * sizingPrice;
-  // 离现价最近的一条价位线不挂单，使挂单数 = 网格数（与交易所一致）。
-  const nearestLine = grid.lines.reduce((best, line) => (Math.abs(line - marketPrice) < Math.abs(best - marketPrice) ? line : best), grid.lines[0]);
-  const orders: Order[] = grid.lines
-    .filter((line) => line !== nearestLine)
-    .map((line) => ({ price: line, side: line < marketPrice ? "buy" : "sell", filled: false }));
-  const buys = orders.filter((o) => o.side === "buy").sort((a, b) => b.price - a.price);
-  const sells = orders.filter((o) => o.side === "sell").sort((a, b) => a.price - b.price);
-  const boughtGrids = direction === "long" ? buys.length : sells.length;
-  const filledBuys = direction === "long" ? buys.length : 0;
-  const filledSells = direction === "long" ? 0 : sells.length;
-  const coin = perGridCoin * boughtGrids;
-  const spent = coin * sizingPrice;
-  const usdt = eff - spent;
-  const avgCost = coin > 0 ? sizingPrice : null;
+  const nearestLine = grid.lines.reduce((best, line) => (Math.abs(line - entryPrice) < Math.abs(best - entryPrice) ? line : best), grid.lines[0]);
+  const orderLines = grid.lines.filter((line) => line !== nearestLine);
+  const buys = orderLines.filter((line) => line < marketPrice).sort((a, b) => b.price - a.price);
+  const sells = orderLines.filter((line) => line > marketPrice).sort((a, b) => a.price - b.price);
+  // 做多：进场价以上的档位按进场价建仓；价格跌破后，逐档按该档价位买入。
+  // 做空：进场价以下的档位按进场价卖出建仓；价格涨破后，逐档按该档价位买回。
+  const heldLines = direction === "long" ? sells : buys;
+  const costOf = (line: number) => (direction === "long"
+    ? (line > entryPrice ? entryPrice : line)
+    : (line < entryPrice ? entryPrice : line));
+  const coin = perGridCoin * heldLines.length;
+  const spent = perGridCoin * heldLines.reduce((sum, line) => sum + costOf(line), 0);
+  const avgCost = coin > 0 ? spent / coin : null;
   const value = coin * marketPrice;
-  const pnl = value + usdt - eff;
-  const unmatchedPnl = value - spent;
-  const gridProfit = pnl - unmatchedPnl;
-  const liqBase = avgCost ?? marketPrice;
+  const pnl = value - spent;
+  // 合约网格持 U 显示保证金权益（投入 + 浮动盈亏）；现货网格显示剩余本金。
+  const usdt = mode === "contract" ? capital + pnl : capital - spent;
+  const liqBase = avgCost ?? entryPrice;
   const liqPrice = direction === "long"
     ? liqBase * (1 - 1 / effectiveLeverage + 0.0055)
     : liqBase * (1 + 1 / effectiveLeverage - 0.0055);
   return {
-    gridProfit, unmatchedPnl, cycles: 0, liqPrice, startPrice: displayStart,
-    effectiveLeverage, effectiveUsdt: eff, marketPrice, stepSize: grid.stepSize, perGridUsdt, perGridCoin, initialCoin: direction === "long" ? coin : 0,
-    coin, usdt, avgCost, value, pnl, pnlPct: eff > 0 ? (pnl / eff) * 100 : 0,
-    pendingBuys: buys.length, pendingSells: sells.length, filledBuys, filledSells,
+    gridProfit: 0, unmatchedPnl: pnl, cycles: 0, liqPrice, startPrice: entryPrice,
+    effectiveLeverage, effectiveUsdt: eff, marketPrice, stepSize: grid.stepSize, perGridUsdt, perGridCoin, initialCoin: direction === "long" ? perGridCoin * orderLines.filter((l) => (direction === "long" ? l > entryPrice : l < entryPrice)).length : 0,
+    coin, usdt, avgCost, value, pnl, pnlPct: capital > 0 ? (pnl / capital) * 100 : 0,
+    pendingBuys: buys.length, pendingSells: sells.length, filledBuys: direction === "long" ? sells.length : 0, filledSells: direction === "long" ? 0 : buys.length,
     nextBuy: buys[0] ?? null, nextSell: sells[0] ?? null,
     distance: (p: number) => ((p - marketPrice) / marketPrice) * 100,
     windowBuys: buys.slice(0, 12),
     windowSells: sells.slice(0, 12),
-    total: orders.length,
+    total: orderLines.length,
   };
 }
 
 export function T0GridLivePreview(props: T0GridLivePreviewProps) {
-  const { mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, livePrice } = props;
+  const { mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, livePrice, entryPrice: entryPriceProp } = props;
   const grid = useMemo(() => buildGridLines(rangeMin, rangeMax, count), [rangeMin, rangeMax, count]);
   const configKey = `${direction}|${rangeMin}|${rangeMax}|${count}`;
   const [startPrice, setStartPrice] = useState<number | null>(null);
@@ -169,14 +170,17 @@ export function T0GridLivePreview(props: T0GridLivePreviewProps) {
       setStartPrice(live);
     }
   }, [configKey, grid, livePrice]);
+  // 管理员填写进场价后以进场价为准，否则沿用打开表单时的实时价。
+  const manualEntry = entryPriceProp !== undefined && entryPriceProp !== null && Number(entryPriceProp) > 0 ? Number(entryPriceProp) : null;
 
   const effectiveLeverage = mode === "contract" ? Math.max(1, leverage || 1) : 1;
   const eff = capital > 0 ? capital * effectiveLeverage : 0;
   const priceLabel = mode === "contract" ? "标记价格" : "现货价格";
 
-  const sim = useMemo(() => (startPrice
-    ? simulateT0Grid({ mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, startPrice, marketPrice: livePrice && livePrice > 0 ? livePrice : startPrice })
-    : null), [capital, count, direction, factor, leverage, livePrice, mode, rangeMax, rangeMin, startPrice]);
+  const effectiveEntry = manualEntry ?? startPrice;
+  const sim = useMemo(() => (effectiveEntry
+    ? simulateT0Grid({ mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, startPrice: effectiveEntry, marketPrice: livePrice && livePrice > 0 ? livePrice : effectiveEntry })
+    : null), [capital, count, direction, factor, leverage, livePrice, mode, rangeMax, rangeMin, effectiveEntry]);
 
   if (!grid) {
     return (
@@ -213,23 +217,23 @@ export function T0GridLivePreview(props: T0GridLivePreviewProps) {
       </div>
       <div className="px-3 pb-2 pt-2.5 text-[11px] tabular-nums">
         <div className="flex items-start justify-between gap-3">
-          <div><div className="text-[10px] text-slate-400">累计投入 (USDT)</div><div className="mt-0.5 font-semibold text-slate-800">{fmt2(eff)}</div></div>
-          <div className="text-right"><div className="text-[10px] text-slate-400">总收益 (USDT)</div><div className={`mt-0.5 text-sm font-bold ${pnlColor}`}>{sim.pnl >= 0 ? "+" : "-"}{fmt2(Math.abs(sim.pnl))} <span className="text-xs">({fmtPct(pnlPct)})</span></div></div>
+          <div><div className="text-[10px] text-slate-400">名义持仓 (USDT)</div><div className="mt-0.5 font-semibold text-slate-800">{fmt2(eff)}</div></div>
+          <div className="text-right"><div className="text-[10px] text-slate-400">持仓涨跌 (USDT)</div><div className={`mt-0.5 text-sm font-bold ${pnlColor}`}>{sim.pnl >= 0 ? "+" : "-"}{fmt2(Math.abs(sim.pnl))} <span className="text-xs">({fmtPct(pnlPct)})</span></div></div>
         </div>
         <div className="mt-2 grid grid-cols-3 gap-x-2">
-          <div className="min-w-0"><div className="text-[10px] text-slate-400">网格收益</div><div className={`whitespace-nowrap font-semibold ${sim.gridProfit >= 0 ? "text-rose-600" : "text-emerald-600"}`}>{formatSignedSmall(sim.gridProfit)}</div></div>
-          <div className="min-w-0"><div className="text-[10px] text-slate-400">未配对收益</div><div className={`whitespace-nowrap font-semibold ${sim.unmatchedPnl >= 0 ? "text-rose-600" : "text-emerald-600"}`}>{formatSignedSmall(sim.unmatchedPnl)}</div></div>
+          <div className="min-w-0"><div className="text-[10px] text-slate-400">持币均价</div><div className="whitespace-nowrap font-semibold text-slate-800">{sim.avgCost === null ? "--" : fmtPx(sim.avgCost)}</div></div>
+          <div className="min-w-0"><div className="text-[10px] text-slate-400">进场价</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmtPx(sim.startPrice)}</div></div>
           <div className="min-w-0 text-right"><div className="text-[10px] text-slate-400">挂单数</div><div className="whitespace-nowrap font-semibold text-slate-800">{sim.total}</div></div>
         </div>
         <div className="mt-2 grid grid-cols-3 gap-x-2">
           <div className="min-w-0"><div className="text-[10px] text-slate-400">当前价格</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmtPx(sim.marketPrice)}</div></div>
-          <div className="min-w-0 text-center"><div className="text-[10px] text-slate-400">策略开启时价格</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmtPx(sim.startPrice)}</div></div>
+          <div className="min-w-0 text-center"><div className="text-[10px] text-slate-400">进场价</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmtPx(sim.startPrice)}</div></div>
           <div className="min-w-0 text-right"><div className="text-[10px] text-slate-400">预估强平价</div><div className="whitespace-nowrap font-semibold text-slate-800">{mode === "contract" && sim.liqPrice ? fmtPx(sim.liqPrice) : "--"}</div></div>
         </div>
         <div className="mt-2 grid grid-cols-3 gap-x-2">
           <div className="min-w-0"><div className="text-[10px] text-slate-400">持仓量 (ETH)</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmtQty(sim.coin)}</div></div>
           <div className="min-w-0 text-center"><div className="text-[10px] text-slate-400">持仓价值 (USDT)</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmt2(sim.value)}</div></div>
-          <div className="min-w-0 text-right"><div className="text-[10px] text-slate-400">剩余 USDT</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmt2(sim.usdt)}</div></div>
+          <div className="min-w-0 text-right"><div className="text-[10px] text-slate-400">{mode === "contract" ? "保证金权益" : "剩余 USDT"}</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmt2(sim.usdt)}</div></div>
         </div>
       </div>
       <div className="mx-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] tabular-nums">
@@ -247,7 +251,7 @@ export function T0GridLivePreview(props: T0GridLivePreviewProps) {
           <div className="flex items-center justify-center bg-rose-500" style={{ width: `${buyWidth}%` }}>买单 {sim.pendingBuys}</div>
           <div className="flex items-center justify-center bg-emerald-500" style={{ width: `${100 - buyWidth}%` }}>卖单 {sim.pendingSells}</div>
         </div>
-        <div className="mt-1 text-[9px] text-slate-400">已买入 {sim.filledBuys} 档 · 未买入 {sim.pendingSells} 档</div>
+        <div className="mt-1 text-[9px] text-slate-400">持币档位 {sim.filledBuys} 档 · 空档 {sim.pendingSells} 档</div>
       </div>
       <div className="mt-2 grid grid-cols-[auto_1fr_1fr_1fr_1fr_1fr_auto] items-center gap-x-1.5 px-3 pb-1 text-[10px] tabular-nums">
         <span className="text-slate-400"> </span>
@@ -274,7 +278,7 @@ export function T0GridLivePreview(props: T0GridLivePreviewProps) {
         })}
       </div>
       <div className="border-t border-cyan-100 px-3 py-1.5 text-[10px] leading-4 text-slate-400">
-        {direction === "long" ? "做多：" : "做空："}现价以下每档视为已买入、以上每档挂卖单；持仓量 = 已买入档数 × 每格量，随现价实时变化。
+        {direction === "long" ? "做多：进场价以上档位按进场价建仓，跌破后逐档买入；" : "做空：进场价以下档位按进场价建仓，涨破后逐档买回；"}盈亏 = 持币 ×（现价 − 持币均价）。
         {mode === "contract" ? "合约按杠杆放大资金，未计资金费、手续费与强平。" : "现货无杠杆，未计手续费。"}
       </div>
     </div>
