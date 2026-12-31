@@ -2699,6 +2699,7 @@ export async function getLedger52T0JournalTeamFinancialFacts(input: { journalOwn
       const [entryResult] = await conn.execute(
         `SELECT e.id, e.account_id, CASE WHEN account.is_active = 1 THEN account.name ELSE NULL END AS account_name, e.symbol, e.instrument_type, e.option_direction,
                 e.option_premium, e.option_premium_currency, e.option_settlement_price, e.option_delivery_price,
+                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price,
                 e.execution_status, e.filled_at, e.filled_price, e.action, e.related_user_id, e.related_fund_id,
                 e.quantity, e.price, e.fee_usdt, e.target_price, e.target_opening_entry_id, e.trade_time, e.created_at,
                 DATE_FORMAT(e.trade_time, '%Y-%m-%d %H:%i:%s.%f') AS cursor_trade_time

@@ -122,11 +122,13 @@ export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null 
   const eff = perGridCoin * count * sizingPrice;
   const nearestLine = grid.lines.reduce((best, line) => (Math.abs(line - entryPrice) < Math.abs(best - entryPrice) ? line : best), grid.lines[0]);
   const orderLines = grid.lines.filter((line) => line !== nearestLine);
-  const buys: Order[] = orderLines.filter((line) => line < marketPrice).sort((a, b) => b - a).map((price) => ({ price, side: "buy" as const, filled: false }));
-  const sells: Order[] = orderLines.filter((line) => line > marketPrice).sort((a, b) => a - b).map((price) => ({ price, side: "sell" as const, filled: false }));
+  const buyLines = orderLines.filter((line) => line < marketPrice).sort((a, b) => b - a);
+  const sellLines = orderLines.filter((line) => line > marketPrice).sort((a, b) => a - b);
+  const buys: Order[] = buyLines.map((price) => ({ price, side: "buy" as const, filled: false }));
+  const sells: Order[] = sellLines.map((price) => ({ price, side: "sell" as const, filled: false }));
   // 做多：进场价以上的档位按进场价建仓；价格跌破后，逐档按该档价位买入。
   // 做空：进场价以下的档位按进场价卖出建仓；价格涨破后，逐档按该档价位买回。
-  const heldLines = direction === "long" ? sells : buys;
+  const heldLines: number[] = direction === "long" ? sellLines : buyLines;
   const costOf = (line: number) => (direction === "long"
     ? (line > entryPrice ? entryPrice : line)
     : (line < entryPrice ? entryPrice : line));
