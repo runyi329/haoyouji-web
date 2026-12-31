@@ -10555,6 +10555,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         gridRangeMax: data.entry.gridRangeMax === undefined || data.entry.gridRangeMax === null ? undefined : Number(data.entry.gridRangeMax),
         gridLeverage: data.entry.gridLeverage === undefined || data.entry.gridLeverage === null ? undefined : Number(data.entry.gridLeverage),
         gridCount: data.entry.gridCount === undefined || data.entry.gridCount === null ? undefined : Number(data.entry.gridCount),
+        gridStartPrice: data.entry.gridStartPrice === undefined || data.entry.gridStartPrice === null ? undefined : Number(data.entry.gridStartPrice),
         isLocked: Boolean(data.entry.isLocked),
         isCounterparty: Boolean(data.entry.isCounterparty),
         isPending: Boolean(data.entry.isPending),
@@ -10695,6 +10696,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         gridRangeMax: data.entry.gridRangeMax === undefined || data.entry.gridRangeMax === null ? undefined : Number(data.entry.gridRangeMax),
         gridLeverage: data.entry.gridLeverage === undefined || data.entry.gridLeverage === null ? undefined : Number(data.entry.gridLeverage),
         gridCount: data.entry.gridCount === undefined || data.entry.gridCount === null ? undefined : Number(data.entry.gridCount),
+        gridStartPrice: data.entry.gridStartPrice === undefined || data.entry.gridStartPrice === null ? undefined : Number(data.entry.gridStartPrice),
         isLocked: Boolean(data.entry.isLocked),
         isCounterparty: Boolean(data.entry.isCounterparty),
         isPending: Boolean(data.entry.isPending),
@@ -12020,6 +12022,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       const startPrice = Number(trade.gridStartPrice) > 0
         ? Number(trade.gridStartPrice)
         : (trade.gridDirection === "short" ? Number(trade.gridRangeMax) : Number(trade.gridRangeMin));
+      const gridCapital = (Number(trade.quantity) * sizingPrice) / (gridLeverage * (gridMode === "contract" ? DEFAULT_T0_GRID_FACTOR : 1));
       const sim = simulateT0Grid({
         mode: gridMode,
         direction: trade.gridDirection === "short" ? "short" : "long",
@@ -12027,11 +12030,11 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         rangeMin: Number(trade.gridRangeMin),
         rangeMax: Number(trade.gridRangeMax),
         count: Number(trade.gridCount),
-        capital: (Number(trade.quantity) * sizingPrice) / (gridLeverage * (gridMode === "contract" ? DEFAULT_T0_GRID_FACTOR : 1)),
+        capital: gridCapital,
         startPrice,
         marketPrice: gridLivePrice && gridLivePrice > 0 ? gridLivePrice : startPrice,
       });
-      return sim ? { sim, mode: gridMode } : null;
+      return sim ? { sim, mode: gridMode, capital: gridCapital, leverage: gridLeverage } : null;
     })()
     : null;
   // 网格单主字段随现价实时跳动：剩余 = 当前持币，实时盈亏 = 网格盈亏。
@@ -12040,7 +12043,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const closeAction: TradeAction = ACTIONS[trade.action].side === "long" ? "closeLong" : "closeShort";
   // 锁定不改变已成交/已平仓流水，只保护尚余可平数量；解锁后立即恢复平仓能力。
   const canQuickClose = remainingQuantity > 0.0000001 && !trade.isLocked;
-  const showsQuickCloseAction = row.kind === "active";
+  const isGridRow = trade.instrumentType === "grid";
+  const showsQuickCloseAction = row.kind === "active" && !isGridRow;
   const takeProfitPlans = getTradeTakeProfitPlans(trade);
   const pendingTakeProfitQuantity = getPendingTakeProfitQuantity(trade);
   const takeProfitMarkerLabel = getTakeProfitMarkerLabel(trade.takeProfitEnabled, pendingTakeProfitQuantity, remainingQuantity);
@@ -12107,6 +12111,27 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           })}
           className="min-w-0 text-left"
         >
+          {isGridRow && (
+          <span className="block min-w-0 text-[11px] leading-4 tabular-nums">
+            <span className="grid grid-cols-3 gap-x-2">
+              <span className="flex min-w-0 flex-col items-start gap-0.5">
+                <span className="text-[10px] font-medium leading-4 text-cyan-800">进场价</span>
+                <span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] text-slate-900">{gridLive ? formatPrice(gridLive.sim.startPrice) : formatPrice(trade.price)}</span>
+              </span>
+              <span className="flex min-w-0 flex-col items-center gap-0.5">
+                <span className="text-[10px] font-medium leading-4 text-slate-500">{gridLive?.mode === "spot" ? "现货价" : "合约价"}</span>
+                <span data-t0-fit-ignore className="block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] text-slate-800">{gridLive ? formatPrice(gridLive.sim.marketPrice) : "--"}</span>
+              </span>
+              <span className="flex min-w-0 flex-col items-end gap-0.5">
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium leading-4 text-slate-500">实时盈亏
+                {trade.isLocked && <span title="已锁定" aria-label="已锁定" className="inline-flex shrink-0 text-amber-700"><Lock className="h-3 w-3" /></span>}
+                </span>
+                <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums [scrollbar-width:none] ${displayPnl === null ? "text-slate-400" : displayPnl >= 0 ? "text-rose-600" : "text-emerald-600"}`}>{displayPnl === null ? "--" : `${formatSigned(displayPnl)} U`}</span>
+              </span>
+            </span>
+          </span>
+          )}
+          {!isGridRow && (
           <span className="block min-w-0 text-[11px] leading-4 tabular-nums">
             <span className="grid grid-cols-3 gap-x-2">
               <span className="flex min-w-0 flex-col items-start gap-0.5">
@@ -12133,6 +12158,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                 : <span className="flex min-w-0 flex-col items-end gap-0.5"><span className="text-[10px] font-medium leading-4 text-slate-500">实时盈亏</span><span data-t0-fit-ignore className={`max-w-full overflow-x-auto whitespace-nowrap text-[13px] font-semibold leading-5 tabular-nums ${displayPnl === null ? "text-slate-400" : displayPnl >= 0 ? "text-rose-600" : "text-emerald-600"}`}>{displayPnl === null ? "--" : `${formatSigned(displayPnl)} U`}</span></span>}
             </span>
           </span>
+          )}
         </button>
         {canManage && showsQuickCloseAction && <button
           type="button"
@@ -12174,7 +12200,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
               {nextOrder && <span className={`shrink-0 font-semibold ${nextOrder.o.side === "buy" ? "text-emerald-600" : "text-rose-600"}`}>{nextOrder.label} {formatPrice(nextOrder.o.price)}</span>}
             </div>
             <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
-              <span>买单 {g.pendingBuys} · 卖单 {g.pendingSells}</span>
+              <span>投入 {formatPrice(gridLive.capital)} · 买单 {g.pendingBuys} · 卖单 {g.pendingSells}</span>
               <span>单格 {formatQuantity(g.perGridCoin)} ETH</span>
             </div>
           </div>
@@ -12208,12 +12234,14 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           </div>}
           <div className="mt-2 grid grid-cols-3 gap-x-2 border-t border-slate-200 pt-2 tabular-nums">
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-400">{trade.isPending ? "挂单状态" : trade.instrumentType === "option" ? "行权价" : "开仓价值"}</div>
-              <div data-t0-fit className={`mt-0.5 whitespace-nowrap text-[11px] font-medium ${trade.isPending ? "text-sky-700" : "text-slate-700"}`}>{trade.isPending ? "等待触发" : trade.instrumentType === "option" ? `${formatPrice(trade.price)} U` : `${formatPrice(trade.originalQuantityBeforeReassignment !== undefined ? historicalOpeningValue : openingValue)} U`}</div>
+              <div className="text-[10px] text-slate-400">{isGridRow ? "投入资金" : trade.isPending ? "挂单状态" : trade.instrumentType === "option" ? "行权价" : "开仓价值"}</div>
+              <div data-t0-fit className={`mt-0.5 whitespace-nowrap text-[11px] font-medium ${trade.isPending && !isGridRow ? "text-sky-700" : "text-slate-700"}`}>{isGridRow ? `${formatPrice(gridLive ? gridLive.capital : openingValue)} U` : trade.isPending ? "等待触发" : trade.instrumentType === "option" ? `${formatPrice(trade.price)} U` : `${formatPrice(trade.originalQuantityBeforeReassignment !== undefined ? historicalOpeningValue : openingValue)} U`}</div>
             </div>
             <div className="min-w-0 text-center">
-              <div className="text-[10px] text-slate-400">{trade.isPending ? "盈亏" : trade.instrumentType === "option" ? "实时盈亏" : "当前盈亏"}</div>
-              {trade.instrumentType === "option" && !trade.isPending ? (
+              <div className="text-[10px] text-slate-400">{isGridRow ? "单格数量" : trade.isPending ? "盈亏" : trade.instrumentType === "option" ? "实时盈亏" : "当前盈亏"}</div>
+              {isGridRow ? (
+                <div data-t0-fit className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-slate-700">{gridLive ? `${formatQuantity(gridLive.sim.perGridCoin)} ETH` : `${formatQuantity(remainingQuantity)} ETH`}</div>
+              ) : trade.instrumentType === "option" && !trade.isPending ? (
                 <OptionUnrealizedPnlText trade={trade} remainingQuantity={remainingQuantity} ethMarkPrice={markPrice} emptyLabel="期权报价加载中" className="mt-0.5 whitespace-nowrap text-[11px] font-semibold tabular-nums" />
               ) : (
                 <div data-t0-fit-ignore className={`mt-0.5 max-w-full overflow-x-auto whitespace-nowrap text-[11px] font-semibold leading-4 tabular-nums ${displayPnl === null ? "text-slate-400" : displayPnl >= 0 ? "text-rose-600" : "text-emerald-600"}`}>
@@ -12258,7 +12286,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                 <div className="mt-0.5 truncate text-[11px] font-medium text-cyan-800">{trade.gridDirection === "long" ? "做多网格" : trade.gridDirection === "short" ? "做空网格" : "未设置"}</div>
               </div>
               <div className="min-w-0 text-center">
-                <div className="text-[10px] text-slate-400">网格范围</div>
+                <div className="text-[10px] text-slate-400">限价区间</div>
                 <div data-t0-fit className="mt-0.5 whitespace-nowrap text-[11px] font-medium tabular-nums text-slate-700">{trade.gridRangeMin === undefined || trade.gridRangeMax === undefined ? "未设置" : trade.gridDirection === "short" ? `${formatPrice(trade.gridRangeMax)}–${formatPrice(trade.gridRangeMin)}` : `${formatPrice(trade.gridRangeMin)}–${formatPrice(trade.gridRangeMax)}`}</div>
               </div>
               <div className="min-w-0 text-right">
