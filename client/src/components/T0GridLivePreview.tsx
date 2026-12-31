@@ -155,7 +155,7 @@ export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null 
 }
 
 export function T0GridLivePreview(props: T0GridLivePreviewProps) {
-  const { mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, livePrice, entryPrice: entryPriceProp } = props;
+  const { mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, livePrice, entryPrice: entryPriceProp, symbol = "ETH" } = props;
   const grid = useMemo(() => buildGridLines(rangeMin, rangeMax, count), [rangeMin, rangeMax, count]);
   const configKey = `${direction}|${rangeMin}|${rangeMax}|${count}`;
   const [startPrice, setStartPrice] = useState<number | null>(null);
@@ -211,7 +211,7 @@ export function T0GridLivePreview(props: T0GridLivePreviewProps) {
       <div className="flex items-center justify-between gap-2 border-b border-cyan-100 bg-cyan-50/70 px-3 py-2">
         <span className="text-[11px] font-semibold text-cyan-900">网格挂单（{sim.total}）</span>
         <span className="text-[10px] font-medium text-cyan-700">
-          {mode === "contract" ? "ETHUSDT 永续" : "ETHUSDT 现货"} · {direction === "long" ? "做多" : "做空"}
+          {mode === "contract" ? `${symbol}USDT 永续` : `${symbol}USDT 现货`} · {direction === "long" ? "做多" : "做空"}
           {mode === "contract" ? ` ${effectiveLeverage}×` : ""} · 等差 {fmtPx(grid.stepSize)}
         </span>
       </div>
@@ -231,18 +231,18 @@ export function T0GridLivePreview(props: T0GridLivePreviewProps) {
           <div className="min-w-0 text-right"><div className="text-[10px] text-slate-400">预估强平价</div><div className="whitespace-nowrap font-semibold text-slate-800">{mode === "contract" && sim.liqPrice ? fmtPx(sim.liqPrice) : "--"}</div></div>
         </div>
         <div className="mt-2 grid grid-cols-3 gap-x-2">
-          <div className="min-w-0"><div className="text-[10px] text-slate-400">持仓量 (ETH)</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmtQty(sim.coin)}</div></div>
+          <div className="min-w-0"><div className="text-[10px] text-slate-400">持仓量 ({symbol})</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmtQty(sim.coin)}</div></div>
           <div className="min-w-0 text-center"><div className="text-[10px] text-slate-400">持仓价值 (USDT)</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmt2(sim.value)}</div></div>
           <div className="min-w-0 text-right"><div className="text-[10px] text-slate-400">{mode === "contract" ? "保证金权益" : "剩余 USDT"}</div><div className="whitespace-nowrap font-semibold text-slate-800">{fmt2(sim.usdt)}</div></div>
         </div>
       </div>
       <div className="mx-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] tabular-nums">
         <div className="flex items-center justify-between"><span className="text-slate-400">市场价</span><span className="font-semibold text-slate-700">{fmtPx(sim.marketPrice)}</span></div>
-        <div className="mt-1 flex items-center justify-between"><span className="text-slate-400">单网格买卖量</span><span className="font-semibold text-slate-700">{fmtQty(sim.perGridCoin)} ETH <span className="text-[10px] text-slate-400">≈ {fmt2(sim.perGridUsdt)} U</span></span></div>
+        <div className="mt-1 flex items-center justify-between"><span className="text-slate-400">单网格买卖量</span><span className="font-semibold text-slate-700">{fmtQty(sim.perGridCoin)} {symbol} <span className="text-[10px] text-slate-400">≈ {fmt2(sim.perGridUsdt)} U</span></span></div>
         {next && (
           <div className={`mt-1 flex items-center justify-between font-semibold ${next.o.side === "buy" ? "text-emerald-600" : "text-rose-600"}`}>
             <span>{next.label}</span>
-            <span>{fmtPx(next.o.price)} <span className="text-[10px] font-medium">{fmtPct(sim.distance(next.o.price))}</span> · {fmtQty(sim.perGridCoin)} ETH</span>
+            <span>{fmtPx(next.o.price)} <span className="text-[10px] font-medium">{fmtPct(sim.distance(next.o.price))}</span> · {fmtQty(sim.perGridCoin)} {symbol}</span>
           </div>
         )}
       </div>

@@ -13635,7 +13635,7 @@ ${klinesSummary}
         relatedUserId: z.number().int().positive().optional(),
         relatedFundId: z.number().int().positive().optional(),
         relatedFundName: z.string().trim().min(1).max(80).optional(),
-        symbol: z.literal('ETH'),
+        symbol: z.enum(['ETH', 'SOL']),
         action: z.enum(['openLong', 'closeLong', 'openShort', 'closeShort']),
         instrumentType: z.enum(['spot', 'contract', 'option', 'grid']).optional(),
         isLocked: z.boolean().optional(),

@@ -2803,9 +2803,9 @@ function attachHiddenLockedOverviews(
  * - 每个已有未平仓的归属档，无论距离当前价多远都固定保留；
  * - 没有仓位、且不在实时价附近的空白档自动隐藏。
  */
-function buildAdaptiveLadderLevels(markAnchorPrice: number | null, positionPrices: number[] = [], step = LADDER_STEP) {
+function buildAdaptiveLadderLevels(markAnchorPrice: number | null, positionPrices: number[] = [], step = LADDER_STEP, defaultCenterPrice = LADDER_DEFAULT_CENTER_PRICE) {
   const safeStep = Number.isFinite(step) && step > 0 ? step : LADDER_STEP;
-  const defaultCenter = Math.round(LADDER_DEFAULT_CENTER_PRICE / safeStep) * safeStep;
+  const defaultCenter = Math.round((Number.isFinite(defaultCenterPrice) && defaultCenterPrice > 0 ? defaultCenterPrice : LADDER_DEFAULT_CENTER_PRICE) / safeStep) * safeStep;
   // 实时价归属档是价格簿的坐标基准，不能再限制在旧的 2500–3000 区间。
   // 只排除非正数，既能覆盖 ETH 当前的低价区间，也保留极端行情的真实顺序。
   const center = markAnchorPrice !== null && Number.isFinite(markAnchorPrice) && markAnchorPrice > 0
@@ -3777,7 +3777,8 @@ function buildT0ProjectStatusGroups(projects: Array<Omit<T0ProjectStatusItem, "p
       holdingCount: 0,
     });
   }
-  const validTrades = trades.filter((trade) => trade.symbol === "ETH" && ACTIONS[trade.action] && Number.isFinite(trade.quantity) && trade.quantity > 0);
+  // 入参已按当前币种过滤，这里不再按币种二次过滤。
+  const validTrades = trades.filter((trade) => ACTIONS[trade.action] && Number.isFinite(trade.quantity) && trade.quantity > 0);
   // 挂单（包括待成交平仓单）不能提前消耗真实仓位；账户仍在原匹配器内部严格隔离。
   const allocations = buildOpeningClosingAllocations(validTrades.filter((trade) => !trade.isPending));
   for (const trade of validTrades) {
@@ -4334,7 +4335,15 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const [accounts, setAccounts] = useState<PreviewAccount[]>([]);
   const [recentRelatedUsers, setRecentRelatedUsers] = useState<PreviewRelatedUser[]>([]);
   const [relatedFunds, setRelatedFunds] = useState<PreviewRelatedFund[]>([]);
-  const [trades, setTrades] = useState<PreviewTrade[]>([]);
+  const [allTrades, setTrades] = useState<PreviewTrade[]>([]);
+  /** 梯形表当前币种：以太坊 / Solana。账本一起记，按币种分表显示。 */
+  const [ladderSymbol, setLadderSymbol] = useState<"ETH" | "SOL">("ETH");
+  /** Solana 整合报价归档步长（SOL 价格约 130，ETH 的 10U 档不适用）。 */
+  const [solArchiveStep, setSolArchiveStep] = useState<number>(1);
+  const trades = useMemo(
+    () => allTrades.filter((trade) => (trade.symbol || "ETH") === ladderSymbol),
+    [allTrades, ladderSymbol],
+  );
   // 首份真实回包还要完成下方Effect的订单/筛选投影，初始[]不能先被渲染为“暂无/0”。
   const [hydratedJournalScopeKey, setHydratedJournalScopeKey] = useState<string | null>(null);
   // 管理员切换历史呈现时保留原始流水；用户呈现基于它重新走与成员端相同的投影。
@@ -4591,6 +4600,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const [hydratedLadderPnlStorageKey, setHydratedLadderPnlStorageKey] = useState<string | null>(null);
   /** 仅控制整合报价的显示聚合宽度；真实成交、FIFO 与平仓匹配始终使用十美元档。 */
   const [integratedArchiveStep, setIntegratedArchiveStep] = useState<IntegratedArchiveStep>(POSITION_ARCHIVE_STEP);
+  const ladderArchiveStep: number = ladderSymbol === "SOL" ? solArchiveStep : integratedArchiveStep;
+  const ladderDefaultCenter = ladderSymbol === "SOL" ? 130 : LADDER_DEFAULT_CENTER_PRICE;
   const [lastMarkPrice, setLastMarkPrice] = useState<number | null>(null);
   const [pushedT0MarkPrice, setPushedT0MarkPrice] = useState<number | null>(null);
   const [t0MarkPricePushConnected, setT0MarkPricePushConnected] = useState(false);
@@ -5264,7 +5275,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     && (!relatedUserFilterIds.length || (reminder.relatedUserId ? relatedUserFilterIds.includes(reminder.relatedUserId) : false))
     && (!relatedFundFilterIds.length || (reminder.relatedFundId ? relatedFundFilterIds.includes(reminder.relatedFundId) : false))
     && (!instrumentTypeFilterIds.length || instrumentTypeFilterIds.includes(reminder.instrumentType))
-  )), [canManage, instrumentTypeFilterIds, isMemberView, relatedFundFilterIds, relatedUserFilterIds, reopenReminders, selectedAccountIds]);
+    && (String(reminder.symbol || "ETH") === ladderSymbol)
+  )), [canManage, instrumentTypeFilterIds, isMemberView, ladderSymbol, relatedFundFilterIds, relatedUserFilterIds, reopenReminders, selectedAccountIds]);
 
   const sharedIncomeReductionsByClosingEntryId = useMemo(() => {
     const rows = activeJournalData?.sharedIncomeReductions;
@@ -5863,7 +5875,10 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const pushedMarkPrice = Number(pushedT0MarkPrice) > 0 ? Number(pushedT0MarkPrice) : null;
   const markPriceRaw = (t0MarkPriceRaw as any)?.price;
   const fetchedMarkPrice = pushedMarkPrice ?? (Number(markPriceRaw) > 0 ? Number(markPriceRaw) : null);
-  const markPrice = fetchedMarkPrice ?? lastMarkPrice;
+  const ethMarkPrice = fetchedMarkPrice ?? lastMarkPrice;
+  // 梯形表切到 Solana 时用 SOL 现货实时价作为该表的实时价；以太坊保持永续标记价。
+  const solLivePrice = Number((cryptoPrices as any)?.prices?.SOL) > 0 ? Number((cryptoPrices as any)?.prices?.SOL) : null;
+  const markPrice = ladderSymbol === "SOL" ? (solLivePrice ?? ethMarkPrice) : ethMarkPrice;
   const payoutLiveEthPrice = Number((cryptoPrices as any)?.prices?.ETH) > 0
     ? Number((cryptoPrices as any)?.prices?.ETH)
     : markPrice;
@@ -6618,7 +6633,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       accountId: entryForm.accountId,
       relatedUserId: String(sourceUserId),
       relatedFundId: entryForm.relatedFundId && entryForm.relatedFundId !== "legacy" ? entryForm.relatedFundId : undefined,
-      symbol: "ETH",
+      symbol: ladderSymbol,
       action: entryForm.action,
       instrumentType: entryForm.instrumentType,
       quantity: Number(normalizeEthQuantity(entryForm.quantity)),
@@ -6632,7 +6647,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       accountId: entryForm.accountId,
       relatedUserId: String(sourceUserId),
       relatedFundId: entryForm.relatedFundId && entryForm.relatedFundId !== "legacy" ? entryForm.relatedFundId : undefined,
-      symbol: "ETH",
+      symbol: ladderSymbol,
       action: previewAction,
       quantity: closeQuantity,
       price: closePrice,
@@ -8086,9 +8101,9 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   // 网格按投入资金折算数量：合约 ×杠杆，现货无杠杆；保存时以折算数量入账。
   // 现货网格用现货价，合约网格用永续合约价（markPrice）。
   const t0SpotEthPrice = useMemo(() => {
-    const raw = Number((cryptoPrices as any)?.prices?.ETH);
+    const raw = Number((cryptoPrices as any)?.prices?.[ladderSymbol]);
     return Number.isFinite(raw) && raw > 0 ? raw : null;
-  }, [cryptoPrices]);
+  }, [cryptoPrices, ladderSymbol]);
   const gridFactorValue = useMemo(() => {
     const raw = Number(entryForm.gridFactor);
     return Number.isFinite(raw) && raw > 0 && raw <= 1 ? raw : DEFAULT_T0_GRID_FACTOR;
@@ -8118,8 +8133,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const isIndividualLadderView = adminLadderDisplayMode === "individual";
   // 完整已授权投影只提供仓位消耗上下文；顶部受益人筛选仍独立控制收入和历史可见性。
   const positionContextFilledTrades = useMemo(
-    () => (isMemberView ? rawJournalTrades : trades).filter((trade) => !trade.isPending && !trade.isSyncing),
-    [isMemberView, rawJournalTrades, trades],
+    () => (isMemberView ? rawJournalTrades : trades).filter((trade) => !trade.isPending && !trade.isSyncing && (trade.symbol || "ETH") === ladderSymbol),
+    [isMemberView, rawJournalTrades, trades, ladderSymbol],
   );
   const positionContextOpeningClosingAllocations = useMemo(
     () => buildOpeningClosingAllocations(positionContextFilledTrades),
@@ -8150,8 +8165,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     [selectedTrades, ladderOpeningClosingAllocations],
   );
   const integratedDisplayBuckets = useMemo(
-    () => buildIntegratedDisplayBuckets(selectedPositionTrades, ladderOpeningClosingAllocations, integratedArchiveStep),
-    [selectedPositionTrades, ladderOpeningClosingAllocations, integratedArchiveStep],
+    () => buildIntegratedDisplayBuckets(selectedPositionTrades, ladderOpeningClosingAllocations, ladderArchiveStep),
+    [selectedPositionTrades, ladderOpeningClosingAllocations, ladderArchiveStep],
   );
   const hiddenLockedOpeningClosingAllocations = useMemo(
     () => buildVisiblePositionClosingAllocations(selectedTradesIncludingLocked, positionContextFilledTrades, positionContextOpeningClosingAllocations),
@@ -9576,6 +9591,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     };
   }, [canManage, editingOriginalTrade, entryForm.relatedFundId, entryForm.relatedFundName, entryRelatedFunds, isEditingEntry, profitShareRules, profitShareSnapshots]);
   const selectOpeningInstrumentType = (instrument: (typeof T0_INSTRUMENT_TYPES)[number]) => {
+    if (instrument.value === "option" && ladderSymbol !== "ETH") return;
     if (instrument.value === "option" && !entryForm.editingEntryId) {
       setEntrySide(getOptionLadderSide(entryForm.optionDirection));
     }
@@ -9857,7 +9873,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const individualMarkLadderPrice = markPrice && Number.isFinite(markPrice) && markPrice > 0
     ? Number(markPrice.toFixed(2))
     : null;
-  const integratedLiveReferenceBand = getLadderReferenceBand(individualMarkLadderPrice, integratedArchiveStep);
+  const integratedLiveReferenceBand = getLadderReferenceBand(individualMarkLadderPrice, ladderArchiveStep);
   const integratedMarkAnchorPrice = integratedLiveReferenceBand?.anchorPrice ?? null;
   const individualLiveReferenceBand = getLadderReferenceBand(individualMarkLadderPrice, POSITION_ARCHIVE_STEP);
   // 平仓百分比快捷键以“本张开仓主单尚未平掉的数量”和当前价档可平数量两者较小者为基数。
@@ -9885,7 +9901,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     const activePositionPrices = ladderIntegratedDisplayBuckets
       .filter((bucket) => bucket.remainingQuantity > 0.0000001)
       .map((bucket) => bucket.price);
-    const actualRows = buildAdaptiveLadderLevels(integratedMarkAnchorPrice, activePositionPrices, integratedArchiveStep).map((price) => ({
+    const actualRows = buildAdaptiveLadderLevels(integratedMarkAnchorPrice, activePositionPrices, ladderArchiveStep, ladderDefaultCenter).map((price) => ({
       key: `integrated-${priceKey(price)}`,
       price,
       long: ladderIntegratedDisplayBuckets.find((bucket) => bucket.side === "long" && priceKey(bucket.price) === priceKey(price)),
@@ -9896,7 +9912,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       sortedRows,
       resolveLadderLivePriceMarker(individualMarkLadderPrice, sortedRows.map((row) => row.price), lastMarkPriceMovement),
     );
-  }, [ladderIntegratedDisplayBuckets, integratedMarkAnchorPrice, integratedArchiveStep, individualMarkLadderPrice, lastMarkPriceMovement]);
+  }, [ladderIntegratedDisplayBuckets, integratedMarkAnchorPrice, ladderArchiveStep, ladderDefaultCenter, individualMarkLadderPrice, lastMarkPriceMovement]);
   const individualPriceRows = useMemo<LadderPriceRow[]>(() => {
     const individualBuckets: Array<{ trade: PreviewTrade; bucket: PositionBucket }> = [];
     for (const trade of selectedTrades) {
@@ -10013,7 +10029,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     const sourceMode = sourceLadderDisplayMode ?? adminLadderDisplayMode;
     entrySheetLadderDisplayModeRef.current = sourceMode;
     entrySheetArchiveStepRef.current = sourceMode === "integrated"
-      ? integratedArchiveStep
+      ? ladderArchiveStep
       : POSITION_ARCHIVE_STEP;
     // 现货/合约保留左多右空；期权虽可选四个组合，但空档入口仍必须继承所点左右侧。
     // 左侧默认买入看涨，右侧默认买入看跌，确保同价位另一侧的订单绝不被带入详情。
@@ -10077,7 +10093,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
   const openReopenReminderEntrySheet = (reminder: T0ReopenReminder, sourceLadderDisplayMode?: AdminLadderDisplayMode) => {
     const sourceMode = sourceLadderDisplayMode ?? adminLadderDisplayMode;
     entrySheetLadderDisplayModeRef.current = sourceMode;
-    entrySheetArchiveStepRef.current = sourceMode === 'integrated' ? integratedArchiveStep : POSITION_ARCHIVE_STEP;
+    entrySheetArchiveStepRef.current = sourceMode === 'integrated' ? ladderArchiveStep : POSITION_ARCHIVE_STEP;
     const action: TradeAction = reminder.side === 'long' ? 'openLong' : 'openShort';
     setEntrySide(reminder.side);
     setCloseConfirmationStep('input');
@@ -10147,6 +10163,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     }
     const action: TradeAction = side === "long" ? "closeLong" : "closeShort";
     setEntrySide(side);
+    if ((trade.symbol || "ETH") === "SOL") setLadderSymbol("SOL");
     setCloseConfirmationStep("input");
     setClosingSourceTrade(trade);
     setEditingOriginalTrade(null);
@@ -11544,7 +11561,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       relatedUsername: entryForm.relatedUsername || undefined,
       relatedFundId: normalizedRelatedFundId ? String(normalizedRelatedFundId) : undefined,
       relatedFundName: normalizedRelatedFundId || !normalizedRelatedFundName ? undefined : normalizedRelatedFundName,
-      symbol: "ETH",
+      symbol: ladderSymbol,
       action: entryForm.action,
       instrumentType: selectedAction.opening ? entryForm.instrumentType : undefined,
       optionDirection: isOptionOpening ? entryForm.optionDirection : undefined,
@@ -11604,7 +11621,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       relatedUserId: normalizedRelatedUserId,
       relatedFundId: normalizedRelatedFundId,
       relatedFundName: normalizedRelatedFundName || undefined,
-      symbol: "ETH",
+      symbol: ladderSymbol,
       action: storedAction,
       instrumentType: selectedAction.opening ? entryForm.instrumentType : undefined,
       isLocked: selectedAction.opening ? entryForm.isLocked : undefined,
@@ -12092,6 +12109,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         <div className="flex min-w-0 items-baseline justify-end gap-1 text-right">
           <span className="shrink-0 text-[10px] font-medium text-slate-400">项目</span>
           <span title={getTradeRelatedFundName(trade)} className="min-w-0 truncate text-xs font-semibold text-slate-800">{getTradeRelatedFundName(trade)}</span>
+          {(trade.symbol || "ETH") === "SOL" && <span className="shrink-0 rounded bg-indigo-50 px-1 text-[9px] font-semibold leading-4 text-indigo-700">SOL</span>}
         </div>
         <button
           type="button"
@@ -12192,7 +12210,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
             <div className="mt-1 grid grid-cols-3 gap-x-2 text-center">
               <div className="min-w-0">
                 <div className="text-[10px] text-slate-400">当前持币</div>
-                <div data-t0-fit className="whitespace-nowrap text-[11px] font-semibold text-slate-800">{formatQuantity(g.coin)} ETH</div>
+                <div data-t0-fit className="whitespace-nowrap text-[11px] font-semibold text-slate-800">{formatQuantity(g.coin)} {trade.symbol || "ETH"}</div>
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] text-slate-400">当前持 U</div>
@@ -12209,7 +12227,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
             </div>
             <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
               <span>投入 {formatPrice(gridLive.capital)} · 买单 {g.pendingBuys} · 卖单 {g.pendingSells}</span>
-              <span>单格 {formatQuantity(g.perGridCoin)} ETH</span>
+              <span>单格 {formatQuantity(g.perGridCoin)} {trade.symbol || "ETH"}</span>
             </div>
           </div>
         );
@@ -12353,7 +12371,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                     <div key={`${closingTrade.id}-${index}`} className="flex items-center justify-between gap-2 border-l-2 border-slate-200 bg-white/70 px-2 py-1.5 text-[11px] tabular-nums">
                       <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                         <span className={`font-semibold ${isLongPosition ? "text-rose-600" : "text-emerald-600"}`}>{ACTIONS[closingTrade.action].label}</span>
-                        <span data-t0-fit className="font-medium text-slate-700">{formatQuantity(quantity)} ETH</span>
+                        <span data-t0-fit className="font-medium text-slate-700">{formatQuantity(quantity)} {trade.symbol || "ETH"}</span>
                         <span data-t0-fit className="text-slate-500">{isLongPosition ? "卖" : "买"} {formatPrice(closingTrade.price)}</span>
                       </div>
                       <span className="shrink-0 whitespace-nowrap text-slate-400">{formatBeijingMonthDayTime(closingTrade.createdAt)}</span>
@@ -12835,6 +12853,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
               boxShadow: "inset 0 1px 0 rgba(255,255,255,0.94), inset 0 -1px 0 rgba(71,85,105,0.10)",
             }}
           >
+            <LadderCoinSwitch value={ladderSymbol} onChange={setLadderSymbol} />
             <button
               type="button"
               aria-pressed={adminLadderDisplayMode === "individual"}
@@ -12847,13 +12866,17 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
             </button>
             {adminLadderDisplayMode === "integrated" && (
               <select
-                value={integratedArchiveStep}
-                onChange={(event) => setIntegratedArchiveStep(Number(event.target.value) as IntegratedArchiveStep)}
+                value={ladderSymbol === "SOL" ? solArchiveStep : integratedArchiveStep}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (ladderSymbol === "SOL") setSolArchiveStep(next);
+                  else setIntegratedArchiveStep(next as IntegratedArchiveStep);
+                }}
                 aria-label="整合报价归档宽度"
                 title="仅合并整合报价的显示档位；真实成交、FIFO 与可平数量仍按十美元档核算"
                 className="h-6 rounded border border-slate-300 bg-white/80 px-1.5 text-[11px] font-semibold text-slate-700 outline-none focus:border-rose-500"
               >
-                {INTEGRATED_ARCHIVE_STEPS.map((step) => (
+                {(ladderSymbol === "SOL" ? [0.5, 1, 2, 5, 10] : INTEGRATED_ARCHIVE_STEPS).map((step) => (
                   <option key={step} value={step}>归档 {step}U</option>
                 ))}
               </select>
@@ -13032,7 +13055,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
               const hasProfitSharingAtSlot = (bucket: PositionBucket | undefined, side: PositionSide, openingTrade?: PreviewTrade) => {
                 if (openingTrade) return hasOpeningProfitSharingWithOthers(profitShareSnapshots, getStoredEntryId(openingTrade));
                 if (!bucket) return false;
-                const archiveStep = isIndividualLadderView ? POSITION_ARCHIVE_STEP : integratedArchiveStep;
+                const archiveStep = isIndividualLadderView ? POSITION_ARCHIVE_STEP : ladderArchiveStep;
                 return selectedTrades.some((trade) => (
                   ACTIONS[trade.action].opening
                   && ACTIONS[trade.action].side === side
@@ -13780,7 +13803,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       {recoverableEntries.map((item) => (
                         <div key={item.auditId} className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-amber-100 last:border-b-0">
                           <div className="min-w-0">
-                            <div data-t0-fit className="text-xs font-semibold text-slate-700">{ACTIONS[item.trade.action].label} {formatQuantity(item.trade.quantity)} ETH @ {formatPrice(item.trade.price)}</div>
+                            <div data-t0-fit className="text-xs font-semibold text-slate-700">{ACTIONS[item.trade.action].label} {formatQuantity(item.trade.quantity)} {item.trade.symbol || "ETH"} @ {formatPrice(item.trade.price)}</div>
                             <div className="mt-0.5 text-[10px] text-slate-500">账户 {getTradeAccountName(item.trade)} · 用户 {getTradeRelatedUserName(item.trade)} · {item.operation === "delete" ? "删除" : "回撤"}于 {formatBeijingMonthDayTime(item.revertedAt)}</div>
                           </div>
                           <button
@@ -13943,7 +13966,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 text-left">
                   <div className="flex min-w-0 items-baseline gap-2">
                     <span className={`text-base font-semibold ${isOptionEntryContext ? "text-violet-700" : isGridOpeningEntry ? "text-cyan-800" : entrySide === "long" ? "text-rose-600" : "text-emerald-600"}`}>{entryScopeTitle}</span>
-                    <span data-t0-fit className="text-base font-semibold tabular-nums text-slate-900">{formatQuantity(entrySideSummary.quantity)} ETH</span>
+                    <span data-t0-fit className="text-base font-semibold tabular-nums text-slate-900">{formatQuantity(entrySideSummary.quantity)} {ladderSymbol}</span>
                   </div>
                   <span data-t0-fit className="shrink-0 text-base font-medium tabular-nums text-slate-500">{isOptionEntryContext ? "行权价" : isGridOpeningEntry ? "参考价" : "均价"} {entrySideSummary.quantity > 0 ? formatPrice(entrySideSummary.average) : "--"}</span>
                 </div>
@@ -14027,7 +14050,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                     compactControl={ACTIONS[entryForm.action].opening}
                     labelAction={ACTIONS[entryForm.action].opening ? (
                       <div className="inline-flex items-center gap-0.5" aria-label="订单类型">
-                        {T0_INSTRUMENT_TYPES.map((instrument) => {
+                        {T0_INSTRUMENT_TYPES.filter((instrument) => instrument.value !== "option" || ladderSymbol === "ETH").map((instrument) => {
                           const isActive = entryForm.instrumentType === instrument.value;
                           return (
                             <button
@@ -14288,7 +14311,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                             className="h-10 w-full rounded border border-amber-200 bg-white px-2.5 text-sm font-semibold tabular-nums text-slate-900 outline-none placeholder:text-amber-600/50 focus:border-amber-500 disabled:cursor-not-allowed disabled:bg-slate-50"
                           />
                         </Field>
-                        <Field label={<span>数量（ETH） <span className="text-rose-500">*</span></span>}>
+                        <Field label={<span>数量（{ladderSymbol}） <span className="text-rose-500">*</span></span>}>
                           <input
                             inputMode="decimal"
                             maxLength={6}
@@ -14588,6 +14611,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                     capital={Number(entryForm.gridCapital)}
                     factor={gridFactorValue}
                     livePrice={entryForm.gridMode === "contract" ? markPrice : t0SpotEthPrice}
+                    symbol={ladderSymbol}
                     entryPrice={Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : null}
                   />
                   </div>
@@ -17172,6 +17196,40 @@ function OpeningNotesEditor({ entryKey, notes, canManage, loading, saving, onAdd
       )}
       {addComposer}
     </div>
+  );
+}
+
+/** 梯形表币种开关：外框内左右两个暗的以太坊 / Solana 圆形图标，滑块滑向当前币种。与时间元账本同一套样式，尺寸缩小一号。 */
+function LadderCoinSwitch({ value, onChange }: { value: "ETH" | "SOL"; onChange: (v: "ETH" | "SOL") => void }) {
+  const onSol = value === "SOL";
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={onSol}
+      aria-label={onSol ? "当前 Solana，点击切换以太坊" : "当前以太坊，点击切换 Solana"}
+      onClick={() => onChange(onSol ? "ETH" : "SOL")}
+      className="relative block h-7 w-[58px] shrink-0 overflow-hidden rounded-full bg-slate-200/80 shadow-[inset_0_0_0_1px_rgba(202,138,4,0.35)] active:opacity-90"
+    >
+      <span aria-hidden className="absolute top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full" style={{ left: 3, opacity: 0.3 }}>
+        <img src="/eth-circle-icon.webp" alt="" aria-hidden="true" className="h-5 w-5 rounded-full" />
+      </span>
+      <span aria-hidden className="absolute top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full" style={{ left: 31, opacity: 0.3 }}>
+        <img src="/sol-circle-icon.webp" alt="" aria-hidden="true" className="h-5 w-5 rounded-full" style={{ transform: "scale(1.14)" }} />
+      </span>
+      <span
+        aria-hidden
+        className="absolute top-[3px] h-[22px] w-[22px] rounded-full bg-white transition-transform duration-300 ease-out"
+        style={{ left: 2, transform: `translateX(${onSol ? 32 : 0}px)`, boxShadow: "inset 0 0 0 2px rgba(184,134,11,0.85), 0 0 6px rgba(230,194,140,.35)" }}
+      >
+        <span className="absolute inset-0 flex items-center justify-center rounded-full transition-opacity duration-200" style={{ opacity: onSol ? 0 : 1 }}>
+          <img src="/eth-circle-icon.webp" alt="" aria-hidden="true" className="h-5 w-5 rounded-full" />
+        </span>
+        <span className="absolute inset-0 flex items-center justify-center rounded-full transition-opacity duration-200" style={{ opacity: onSol ? 1 : 0 }}>
+          <img src="/sol-circle-icon.webp" alt="" aria-hidden="true" className="h-5 w-5 rounded-full" style={{ transform: "scale(1.14)" }} />
+        </span>
+      </span>
+    </button>
   );
 }
 
