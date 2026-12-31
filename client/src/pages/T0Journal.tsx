@@ -10050,7 +10050,6 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridCapital: "",
       gridFactor: DEFAULT_T0_GRID_FACTOR,
       gridEntryPrice: "",
-      gridEntryPrice: trade.gridStartPrice === undefined || Number(trade.gridStartPrice) <= 0 ? "" : String(trade.gridStartPrice),
       isLocked: false,
       isCounterparty: false,
       isPending: false,
