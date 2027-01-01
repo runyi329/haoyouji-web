@@ -13794,6 +13794,7 @@ ${klinesSummary}
         quantity: z.string().trim().regex(/^(?:0|[1-9]\d{0,4})(?:\.\d{1,2})?$/, '数量整数最多5位，小数最多2位').refine((value) => Number(value) > 0, '数量必须大于0'),
         price: z.string().trim().regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/).refine((value) => Number(value) > 0, '价格必须大于0'),
         note: z.string().trim().max(500).optional(),
+        symbol: z.enum(['ETH', 'SOL']).optional(),
       }).superRefine((input, issue) => {
         const quantityLimit = input.symbol === 'SOL' ? 10_000 : 500;
         if (Number(input.quantity) > quantityLimit) {

@@ -11443,6 +11443,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       updateOpeningEntryMutation.mutate({
         ledgerId: 52,
         entryId,
+        symbol: ladderSymbol,
         accountId: hasPersistedAccountId ? Number(entryForm.accountId) : undefined,
         accountName: hasPersistedAccountId ? undefined : normalizedAccountName,
         relatedUserId: normalizedRelatedUserId,
