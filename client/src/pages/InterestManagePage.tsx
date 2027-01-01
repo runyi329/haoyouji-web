@@ -658,11 +658,11 @@ export default function InterestManagePage() {
                                   ) : (
                                     <div>
                                       <div className="flex items-center justify-between gap-3">
-                                        <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-xs font-semibold text-gray-700">
+                                        <span className="shrink-0 whitespace-nowrap rounded-md bg-gray-100 px-1.5 py-0.5 text-xs font-semibold text-gray-700">
                                           手工调息
                                         </span>
                                         <span className="flex shrink-0 items-baseline gap-1.5">
-                                          <span className="font-medium text-gray-600">调息金额</span>
+                                          <span className="whitespace-nowrap font-medium text-gray-600">调息金额</span>
                                           <span className={`text-sm font-bold tabular-nums ${period.principal >= 0 ? 'text-red-500' : 'text-green-600'}`}>
                                             {period.principal >= 0 ? '+' : ''}¥ {fmt(period.principal)}
                                           </span>
@@ -685,17 +685,17 @@ export default function InterestManagePage() {
                                         {period.period_label || `第 ${idx + 1} 段`}
                                       </span>
                                       <span className="flex shrink-0 items-baseline gap-1.5">
-                                        <span className="font-medium text-gray-600">本段利息</span>
+                                        <span className="whitespace-nowrap font-medium text-gray-600">本段利息</span>
                                         <span className={`text-sm font-bold tabular-nums ${period.interest >= 0 ? 'text-red-500' : 'text-green-600'}`}>¥ {fmt(period.interest)}</span>
                                       </span>
                                     </div>
                                     <div className="mt-1 text-xs leading-4 text-gray-400 tabular-nums">
                                       {period.start_date} → {period.end_date || '至今'} · 共 {period.days} 天
                                     </div>
-                                    <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] leading-4 text-gray-400">
-                                      <span className="min-w-0 truncate whitespace-nowrap">计息基数 <span className="font-medium tabular-nums text-gray-700">¥ {fmt(period.principal)}</span></span>
-                                      <span className="shrink-0 whitespace-nowrap">年化 <span className="font-medium tabular-nums text-gray-700">{period.annualRate}%</span></span>
-                                      <span className="shrink-0 whitespace-nowrap">日利息 <span className="font-medium tabular-nums text-gray-700">¥ {fmt(period.dailyInterest)}</span></span>
+                                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] leading-4 text-gray-400">
+                                      <span className="whitespace-nowrap">计息基数 <span className="font-medium tabular-nums text-gray-700">¥ {fmt(period.principal)}</span></span>
+                                      <span className="whitespace-nowrap">年化 <span className="font-medium tabular-nums text-gray-700">{period.annualRate}%</span></span>
+                                      <span className="whitespace-nowrap">日利息 <span className="font-medium tabular-nums text-gray-700">¥ {fmt(period.dailyInterest)}</span></span>
                                     </div>
                                   </div>
                                 )}
