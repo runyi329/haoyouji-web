@@ -86,6 +86,7 @@ type T0JournalPayoutLog = {
 /** 编辑普通现货/合约开仓时的保存前复核：防止数量与成交价被误写反。 */
 type OpeningEditSaveSafetyReview = {
   manualConfirmPendingFill: boolean;
+  symbol?: "ETH" | "SOL";
   quantity: number;
   price: number;
   markPrice: number | null;
@@ -8080,6 +8081,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       ? "管理项目名称"
       : "管理已关联用户";
   const quantityInputMax = ladderSymbol === "SOL" ? T0_SOL_QUANTITY_MAX : T0_ETH_QUANTITY_MAX;
+  const quantityUnitLetter = ladderSymbol === "SOL" ? "S" : "E";
   const quantityQuickOptions = useMemo(
     () => Array.from(new Set([lastSavedQuantity, ...(ladderSymbol === "SOL" ? SOL_QUANTITY_QUICK_OPTIONS : DEFAULT_QUANTITY_QUICK_OPTIONS)].filter(Boolean).map(normalizeEthQuantity)))
       .filter((value) => ladderSymbol !== "SOL" || Number(value) <= T0_SOL_QUANTITY_MAX)
@@ -10327,6 +10329,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     setCloseConfirmationStep("input");
     setOpeningEditSaveSafetyReview(null);
     setClosingSourceTrade(null);
+    if ((trade.symbol || "ETH") === "SOL") setLadderSymbol("SOL");
     setEditingOriginalTrade(trade);
     setPartialOpeningAttributionDraft(null);
     setPartialOpeningAttributionScope(null);
@@ -11385,6 +11388,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           setOpeningEditSaveSafetyReview({
             ...safetySignal,
             manualConfirmPendingFill,
+            symbol: ladderSymbol,
           });
           return;
         }
@@ -14054,13 +14058,13 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                   <div className="rounded border border-indigo-200 bg-indigo-50/70 px-3 py-2.5">
                     <div className="text-xs font-semibold text-indigo-800">{isFullyClosedOpeningEdit ? "本笔开仓已全部平仓" : isPartiallyClosedOpeningEdit ? "正在编辑本笔剩余仓位" : "正在编辑本笔开仓"}</div>
                     <div data-t0-fit className="mt-1 text-sm font-semibold tabular-nums text-slate-800">
-                      {ACTIONS[entryForm.action].label} {formatQuantity(Number(entryForm.quantity))} ETH @ {formatPrice(Number(entryForm.price))}
+                      {ACTIONS[entryForm.action].label} {formatQuantity(Number(entryForm.quantity))} {ladderSymbol} @ {formatPrice(Number(entryForm.price))}
                     </div>
                     <div data-t0-fit className="mt-1 text-[11px] leading-4 text-indigo-700/80">
                       {isFullyClosedOpeningEdit && editingOriginalTrade
-                        ? `原始 ${formatQuantity(editingOriginalTrade.originalQuantityBeforeReassignment ?? editingOriginalTrade.quantity)} ETH 已全部平仓或已完成剩余仓位转入；关联历史不可编辑。`
+                        ? `原始 ${formatQuantity(editingOriginalTrade.originalQuantityBeforeReassignment ?? editingOriginalTrade.quantity)} {ladderSymbol} 已全部平仓或已完成剩余仓位转入；关联历史不可编辑。`
                         : isPartiallyClosedOpeningEdit && editingOriginalTrade && editingRemainingQuantity !== null
-                        ? `原始 ${formatQuantity(editingOriginalTrade.originalQuantityBeforeReassignment ?? editingOriginalTrade.quantity)} ETH，已平 ${formatQuantity(editingOriginalTrade.quantity - editingRemainingQuantity)} ETH；可管理剩余 ${formatQuantity(editingRemainingQuantity)} ETH 的锁定、止盈、收益分配，或调整账户和项目归属。`
+                        ? `原始 ${formatQuantity(editingOriginalTrade.originalQuantityBeforeReassignment ?? editingOriginalTrade.quantity)} {ladderSymbol}，已平 ${formatQuantity(editingOriginalTrade.quantity - editingRemainingQuantity)} {ladderSymbol}；可管理剩余 ${formatQuantity(editingRemainingQuantity)} {ladderSymbol} 的锁定、止盈、收益分配，或调整账户和项目归属。`
                         : isEditingPendingOpening
                           ? "挂单按钮已选中；取消选中后，点击底部“保存修改”才会按当前成交价确认成交。"
                           : isPendingFillConfirmationQueued
@@ -14073,7 +14077,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                 )}
                 <div className="space-y-2">
                   <Field
-                    label={<span className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-slate-800">{isFullyClosedOpeningEdit ? "已平 E" : isPartiallyClosedOpeningEdit ? "剩余 E" : "数量 E"}{isOptionOpeningEntry && <span className="text-rose-500">*</span>}{ACTIONS[entryForm.action].opening && entryForm.isPending && <span className="text-[10px] font-bold text-sky-600">挂单</span>}</span>}
+                    label={<span className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-slate-800">{isFullyClosedOpeningEdit ? `已平 ${quantityUnitLetter}` : isPartiallyClosedOpeningEdit ? `剩余 ${quantityUnitLetter}` : `数量 ${quantityUnitLetter}`}{isOptionOpeningEntry && <span className="text-rose-500">*</span>}{ACTIONS[entryForm.action].opening && entryForm.isPending && <span className="text-[10px] font-bold text-sky-600">挂单</span>}</span>}
                     labelFor="t0-entry-quantity"
                     horizontal
                     wideControl
@@ -14103,8 +14107,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                     {!isGridOpeningEntry && <div className="relative min-w-0">
                       <button
                         type="button"
-                        aria-label={isClosingEntry ? "减少平仓数量1 ETH" : "减少开仓数量1 ETH"}
-                        title="减少1 ETH"
+                        aria-label={`${isClosingEntry ? "减少平仓" : "减少开仓"}数量1 ${ladderSymbol}`}
+                        title={`减少1 ${ladderSymbol}`}
                         disabled={isCloseReview || hasDependentCloseOpeningEdit || Number(stepT0ClosingQuantity(entryForm.quantity, -1, isClosingEntry ? closingAvailableQuantity : quantityInputMax)) === Number(entryForm.quantity || 0)}
                         onClick={() => setEntryForm((current) => ({ ...current, quantity: stepT0ClosingQuantity(current.quantity, -1, isClosingEntry ? closingAvailableQuantity : quantityInputMax) }))}
                         className={`absolute inset-y-0 left-0 z-10 flex items-center justify-center rounded-l text-slate-900 transition active:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-35 ${isClosingEntry ? "w-12" : "w-7"}`}
@@ -14141,8 +14145,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       </div>
                       <button
                         type="button"
-                        aria-label={isClosingEntry ? "增加平仓数量1 ETH" : "增加开仓数量1 ETH"}
-                        title="增加1 ETH"
+                        aria-label={`${isClosingEntry ? "增加平仓" : "增加开仓"}数量1 ${ladderSymbol}`}
+                        title={`增加1 ${ladderSymbol}`}
                         disabled={isCloseReview || hasDependentCloseOpeningEdit || Number(stepT0ClosingQuantity(entryForm.quantity, 1, isClosingEntry ? closingAvailableQuantity : quantityInputMax)) === Number(entryForm.quantity || 0)}
                         onClick={() => setEntryForm((current) => ({ ...current, quantity: stepT0ClosingQuantity(current.quantity, 1, isClosingEntry ? closingAvailableQuantity : quantityInputMax) }))}
                         className={`absolute inset-y-0 right-0 z-10 flex items-center justify-center rounded-r text-slate-900 transition active:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-35 ${isClosingEntry ? "w-12" : "w-7"}`}
@@ -14880,13 +14884,13 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
             <div className="mt-4 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3">
               <div className="text-[11px] font-semibold text-rose-800">本次填写</div>
               <div data-t0-fit className="mt-1 text-base font-bold tabular-nums text-rose-900">
-                {formatQuantity(openingEditSaveSafetyReview.quantity)} ETH @ {formatPrice(openingEditSaveSafetyReview.price)} U
+                {formatQuantity(openingEditSaveSafetyReview.quantity)} {openingEditSaveSafetyReview.symbol || "ETH"} @ {formatPrice(openingEditSaveSafetyReview.price)} U
               </div>
               <div className="mt-3 space-y-2 text-xs leading-5 text-rose-800">
                 {openingEditSaveSafetyReview.quantityExceeded && (
                   <div data-t0-fit className="rounded-lg border border-rose-200 bg-white/75 px-3 py-2">
                     <span className="font-semibold">数量异常：</span>
-                    当前 {formatQuantity(openingEditSaveSafetyReview.quantity)} ETH，超过单笔复核阈值 {T0_OPENING_EDIT_QUANTITY_REVIEW_LIMIT} ETH。
+                    当前 {formatQuantity(openingEditSaveSafetyReview.quantity)} {openingEditSaveSafetyReview.symbol || "ETH"}，超过单笔复核阈值 {openingEditSaveSafetyReview.symbol === "SOL" ? T0_SOL_QUANTITY_MAX : T0_OPENING_EDIT_QUANTITY_REVIEW_LIMIT} {openingEditSaveSafetyReview.symbol || "ETH"}。
                   </div>
                 )}
                 {openingEditSaveSafetyReview.priceDeviationExceeded && openingEditSaveSafetyReview.markPrice !== null && openingEditSaveSafetyReview.priceDeviation !== null && (
@@ -16335,7 +16339,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           <div className="w-full max-w-sm rounded bg-white p-5 shadow-2xl">
             <div className="text-base font-semibold text-slate-900">删除这笔开仓记录？</div>
             <div data-t0-fit className="mt-2 text-sm tabular-nums text-slate-700">
-              {ACTIONS[deleteCandidate.action].label} {formatQuantity(deleteCandidate.quantity)} ETH @ {formatPrice(deleteCandidate.price)}
+              {ACTIONS[deleteCandidate.action].label} {formatQuantity(deleteCandidate.quantity)} {(deleteCandidate as { symbol?: string }).symbol || ladderSymbol} @ {formatPrice(deleteCandidate.price)}
             </div>
             <div className="mt-2 text-[11px] leading-5 text-slate-500">删除后该开仓不再计入价格簿、仓位和盈亏，删除前记录、操作时间与操作人会保留在审计记录中。若此开仓已有对应平仓记录，系统会拒绝删除，须先回撤对应平仓流水。</div>
             <div className="mt-5 grid grid-cols-2 gap-3">
@@ -16364,7 +16368,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           <div className="w-full max-w-sm rounded bg-white p-5 shadow-2xl">
             <div className="text-base font-semibold text-slate-900">回撤这笔速记？</div>
             <div data-t0-fit className="mt-2 text-sm tabular-nums text-slate-700">
-              {ACTIONS[revertCandidate.action].label} {formatQuantity(revertCandidate.quantity)} ETH @ {formatPrice(revertCandidate.price)}
+              {ACTIONS[revertCandidate.action].label} {formatQuantity(revertCandidate.quantity)} {(revertCandidate as { symbol?: string }).symbol || ladderSymbol} @ {formatPrice(revertCandidate.price)}
             </div>
             <div className="mt-2 text-[11px] leading-5 text-slate-500">
               回撤后，该笔不会再影响价格簿、多空仓位和盈亏；原始流水会保留在“最近撤回”中，可随时恢复。
@@ -16395,7 +16399,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
           <div className="w-full max-w-sm rounded bg-white p-5 shadow-2xl">
             <div className="text-base font-semibold text-slate-900">恢复这笔速记？</div>
             <div data-t0-fit className="mt-2 text-sm tabular-nums text-slate-700">
-              {ACTIONS[restoreCandidate.trade.action].label} {formatQuantity(restoreCandidate.trade.quantity)} ETH @ {formatPrice(restoreCandidate.trade.price)}
+              {ACTIONS[restoreCandidate.trade.action].label} {formatQuantity(restoreCandidate.trade.quantity)} {restoreCandidate.trade.symbol || ladderSymbol} @ {formatPrice(restoreCandidate.trade.price)}
             </div>
             <div className="mt-2 text-[11px] leading-5 text-slate-500">
               恢复后将重新计入价格簿、仓位和盈亏。若其为平仓记录，系统会先复核对应档位的可平数量。
