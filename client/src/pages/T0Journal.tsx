@@ -9997,7 +9997,14 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       const isPending = Boolean(trade.isPending);
       // 逐笔报价以成交价精确到 0.01 U 作为配对键：只有分位完全相同的左右订单才同一行。
       // 原始成交价仍用于成本、盈亏和 FIFO，十美元归档价仅服务于整合报价和可用量校验。
-      const price = Number(trade.price.toFixed(2));
+      // 网格单改为跟随实时价分档：现价在网格区间内就落在现价所在档，超出区间则停在最近的上下限。
+      // 仅改显示档位，trade.price 仍保持入场成交价，FIFO、费用和盈亏不受影响。
+      const gridMin = Number(trade.gridRangeMin);
+      const gridMax = Number(trade.gridRangeMax);
+      const isGridTrade = trade.instrumentType === "grid" && gridMin > 0 && gridMax > gridMin;
+      const price = isGridTrade && markPrice > 0
+        ? Number(Math.min(gridMax, Math.max(gridMin, markPrice)).toFixed(2))
+        : Number(trade.price.toFixed(2));
       const remainingRatio = trade.quantity > 0 ? remainingQuantity / trade.quantity : 0;
       individualBuckets.push({
         trade,
@@ -10084,7 +10091,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       rows,
       resolveLadderLivePriceMarker(individualMarkLadderPrice, individualLevelPrices, lastMarkPriceMovement),
     );
-  }, [selectedTrades, ladderOpeningClosingAllocations, individualLiveReferenceBand, individualMarkLadderPrice, lastMarkPriceMovement, visibleReopenReminders]);
+  }, [selectedTrades, ladderOpeningClosingAllocations, individualLiveReferenceBand, individualMarkLadderPrice, lastMarkPriceMovement, visibleReopenReminders, markPrice]);
   const baseDisplayedPriceRows = isIndividualLadderView ? individualPriceRows : priceRows;
   const displayedPriceRows = useMemo(
     () => attachHiddenLockedOverviews(baseDisplayedPriceRows, hiddenLockedOverviewBySlot),
