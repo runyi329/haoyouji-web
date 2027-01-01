@@ -166,6 +166,11 @@ function fmtCompactU(n: number): string {
   return Math.round(v).toLocaleString("zh-CN");
 }
 
+/** 首付/借款金额直接显示整数（四舍五入，千分位）。 */
+function fmtIntU(n: number): string {
+  return Math.round(Number(n) || 0).toLocaleString("zh-CN");
+}
+
 /** 客户持仓汇总表列宽：币种(E/S) / 数量 / 首付(U) / 借款(U) / 盈亏 / 时间元，全部居中。 */
 const USER_TABLE_COLS = "grid-cols-[24px_44px_1fr_1fr_1fr_1fr] text-center";
 
@@ -316,8 +321,8 @@ function AdminUsersTab() {
                   const cells = [
                     <span key="s" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)" }}>{sym === "SOL" ? "S" : "E"}</span>,
                     <span key="q" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{fmtAmount(c.qty, c.qty % 1 === 0 ? 0 : 4)}</span>,
-                    <span key="d" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付 ${fmtAmount(paid)} U（均价 ${fmtAmount(c.avgPrice, 2)}）`}>{fmtCompactU(paid)}</span>,
-                    <span key="v" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`借款总额 ${fmtAmount(positionValue)} U（均价 ${fmtAmount(c.avgPrice, 2)}）`}>{fmtCompactU(positionValue)}</span>,
+                    <span key="d" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付 ${fmtAmount(paid)} U（均价 ${fmtAmount(c.avgPrice, 2)}）`}>{fmtIntU(paid)}</span>,
+                    <span key="v" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`借款总额 ${fmtAmount(positionValue)} U（均价 ${fmtAmount(c.avgPrice, 2)}）`}>{fmtIntU(positionValue)}</span>,
                     <span key="p" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: pnl > 0 ? "var(--ec-up)" : pnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(pnl)}</span>,
                     <span key="o" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: c.owed > 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{c.owed > 0 ? `-${fmtOwed(c.owed)}` : fmtOwed(0)}</span>,
                   ];
@@ -342,8 +347,8 @@ function AdminUsersTab() {
                       <CircleHelp className="h-3 w-3" />
                     </span>
                   </span>
-                  <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付合计 ${fmtAmount(totalPaid)} U`}>{fmtCompactU(totalPaid)}</span>
-                  <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`借款总额合计 ${fmtAmount(totalValue)} U`}>{fmtCompactU(totalValue)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付合计 ${fmtAmount(totalPaid)} U`}>{fmtIntU(totalPaid)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`借款总额合计 ${fmtAmount(totalValue)} U`}>{fmtIntU(totalValue)}</span>
                   <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: totalPnl > 0 ? "var(--ec-up)" : totalPnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(totalPnl)}</span>
                   <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-down)", borderLeft: "1px solid var(--ec-border)" }}>{u.totalOwed > 0 ? `-${fmtOwed(u.totalOwed)}` : fmtOwed(0)}</span>
                 </div>
