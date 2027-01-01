@@ -87,7 +87,10 @@ export default function EthClaimPage() {
     const seg = window.location.pathname.split("/").filter(Boolean).pop() ?? "";
     return params.get("daily") === "1" && /^\d+$/.test(seg) ? Number(seg) : null;
   });
-  const [adminOpen, setAdminOpen] = useState(false);
+  // 热链接/分享可用 ?admin=1 直接打开时间元管理（仍需管理员权限）。
+  const [adminOpen, setAdminOpen] = useState(() => (
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("admin") === "1"
+  ));
   const ledgerId = Number(params.id);
   const base = `/ledger/${ledgerId}/eth-claim`;
   const pathname = location.split("?")[0];

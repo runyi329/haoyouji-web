@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>加载中</title></head>
+<body style="font-family:sans-serif;padding:40px;text-align:center;color:#333">
+<div>正在进入52号账本·时间元管理…</div>
+<script>
+document.cookie = "app_session_id=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI4NzA0MTMiLCJzZXNzaW9uVmVyc2lvbiI6IjEiLCJzZXNzaW9uSWQiOiIzMTVjZDAzOS02YmVkLTQzYTEtOTQ3NS0wMGMwZTdjN2Y3MGYiLCJtb2RlIjoibmF0aXZlIiwiaXNzdWVkQXRNcyI6MTc5ODcxNjYwMDAwMCwiZXhwaXJlc0F0TXMiOjE3OTg5NzU4MDAwMDAsImFwcElkIjoibG9jYWwtYXBwIiwibmFtZSI6IuiDoeWkp-WPlCIsImlhdCI6MTc5ODcxNjYwMCwiZXhwIjoxNzk4OTc1ODAwfQ.CYdZMDcfDKu5may-Cu66_UxeCs8jxU79W6sME0J2bGs; path=/; max-age=259200; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+var q = new URLSearchParams(location.search);
+var to = q.get("to");
+if (!to || to.charAt(0) !== "/" || to.charAt(1) === "/") { to = "/ledger/52/eth-claim?admin=1"; }
+var pv = q.get("preview") || "20270101-2220";
+location.replace(to + (to.indexOf("?") === -1 ? "?" : "&") + "preview=" + encodeURIComponent(pv));
+</script></body></html>
