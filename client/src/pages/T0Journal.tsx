@@ -2076,7 +2076,7 @@ type LadderCellMetadata = {
   instrumentShortLabel?: string;
   option?: LadderOptionMetadata;
   /** 网格单：按现价实时模拟出的持币量与网格盈亏，报价格直接显示。 */
-  grid?: { coin: number; pnl: number; eff: number };
+  grid?: { coin: number; pnl: number; eff: number; min: number; max: number };
 };
 
 type ProfitShareSnapshot = {
@@ -13125,7 +13125,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       perGridCoin: openingTrade.gridPerGridCoin,
                       marketPrice: live,
                     });
-                    return sim ? { coin: sim.coin, pnl: sim.pnl, eff: sim.effectiveLeverage > 1 ? sim.effectiveUsdt / (sim.effectiveLeverage * DEFAULT_T0_GRID_FACTOR) : sim.effectiveUsdt } : undefined;
+                    return sim ? { coin: sim.coin, pnl: sim.pnl, eff: sim.effectiveLeverage > 1 ? sim.effectiveUsdt / (sim.effectiveLeverage * DEFAULT_T0_GRID_FACTOR) : sim.effectiveUsdt, min: rangeMin, max: rangeMax } : undefined;
                   })(),
                 }
                 : undefined;
@@ -17433,6 +17433,22 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
   const liqWarningTitle = liqWarningPrice
     ? `强平警告：强平价 ${liqWarningPrice}${liqBlinkDuration ? "，已接近强平价" : ""}`
     : "";
+  // 网格区间竖刻度：上端为上限、下端为下限；黑色刻度线为现价，白色细线为进场价，全部严格限制在刻度条宽度以内。
+  const gridScale = (() => {
+    const min = Number(metadata?.grid?.min);
+    const max = Number(metadata?.grid?.max);
+    if (!(min > 0) || !(max > min) || markPrice === null || !(markPrice > 0)) return null;
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+    const ratio = (markPrice - min) / (max - min);
+    const entryRaw = Number(metadata?.grid?.entryPrice);
+    const entryRatio = entryRaw > 0 ? (entryRaw - min) / (max - min) : null;
+    return {
+      ratio: clamp01(ratio),
+      out: ratio < 0 || ratio > 1,
+      entryRatio: entryRatio === null ? null : clamp01(entryRatio),
+      title: `网格区间 ${min}–${max}，现价 ${markPrice}`,
+    };
+  })();
   // 整合报价用第二行摘要呈现挂单/锁定数量，避免与第一行的数量和盈亏金额抢占横向空间。
   const integratedStatusSummary = !isIndividualQuote
     ? [
@@ -17558,9 +17574,18 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           {hasMixedPending && metadata && <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold leading-none text-sky-700" title={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`} aria-label={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`}><Clock3 className="h-3 w-3" strokeWidth={2.35} /><span>挂{formatLadderQuantity(pendingQuantity)}</span></span>}
         </div>
         {showPnlNumbers && floatingPnl !== null && floatingReturnRate !== null && (
-          <span className={`flex min-h-[30px] min-w-0 flex-1 flex-col justify-center gap-[2px] ${isShort ? "items-start text-left" : "items-end text-right"} ${pnlTone}`} style={isOption ? { color: optionPnlColor, textShadow: pnlTextStyle.textShadow } : undefined}>
+          <span className={`flex min-h-[30px] min-w-0 flex-1 items-center gap-1 ${isShort ? "flex-row-reverse" : "justify-end"} ${pnlTone}`} style={isOption ? { color: optionPnlColor, textShadow: pnlTextStyle.textShadow } : undefined}>
+            {gridScale && (
+              <span title={gridScale.title} aria-label={gridScale.title} className="relative block h-[26px] w-[5px] shrink-0 overflow-hidden rounded-full"
+                style={{ background: "linear-gradient(180deg, #7fb23a 0%, #a9d269 55%, #cfe8a3 100%)", boxShadow: "inset 0 0 0 0.5px rgba(63,98,18,0.35), inset 0 1px 0 rgba(255,255,255,0.55)" }}>
+                {gridScale.entryRatio !== null && <span className="absolute left-[1px] right-[1px] h-[1px] rounded-full bg-white/90" style={{ top: 1 + Math.round((1 - gridScale.entryRatio) * 22) }} />}
+                <span className={`absolute left-0 right-0 h-[2px] rounded-full ${gridScale.out ? "bg-rose-600" : "bg-slate-900"}`} style={{ top: Math.round((1 - gridScale.ratio) * 24), boxShadow: "inset 0 0 0 0.5px rgba(255,255,255,0.75)" }} />
+              </span>
+            )}
+            <span className={`flex min-w-0 flex-col justify-center gap-[2px] ${isShort ? "items-start text-left" : "items-end text-right"}`}>
             <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap font-semibold tabular-nums leading-none [scrollbar-width:none] ${metadata ? "text-[10px]" : "text-[11px]"}`} style={pnlTextStyle}>{formatSigned(floatingPnl)}</span>
             <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap tabular-nums font-medium leading-none opacity-85 [scrollbar-width:none] ${metadata ? "text-[9px]" : "text-[10px]"}`}>{formatSignedPercent(floatingReturnRate)}</span>
+            </span>
           </span>
         )}
       </div>
