@@ -17570,18 +17570,18 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           : `flex min-h-[30px] min-w-0 shrink-0 flex-col justify-between ${isShort ? "items-end text-right" : "items-start"}`
         }>
           <span className={`shrink-0 font-bold leading-none tracking-tight ${metadata ? "text-xl" : "text-lg"} ${usePendingStatusSkin ? "text-sky-700" : ""}`} style={quantityTextStyle}>{gridLive ? formatLadderQuantity(gridLive.coin) : formatLadderQuantity(bucket.remainingQuantity)}</span>
+          {gridScale && (
+            <span title={gridScale.title} aria-label={gridScale.title} className="relative block h-[26px] w-[5px] shrink-0 overflow-hidden rounded-full"
+              style={{ background: "linear-gradient(180deg, #7fb23a 0%, #a9d269 55%, #cfe8a3 100%)", boxShadow: "inset 0 0 0 0.5px rgba(63,98,18,0.35), inset 0 1px 0 rgba(255,255,255,0.55)" }}>
+              {gridScale.entryRatio !== null && <span className="absolute left-[1px] right-[1px] h-[1px] rounded-full bg-white/90" style={{ top: 1 + Math.round((1 - gridScale.entryRatio) * 22) }} />}
+              <span className={`absolute left-0 right-0 h-[2px] rounded-full ${gridScale.out ? "bg-rose-600" : "bg-slate-900"}`} style={{ top: Math.round((1 - gridScale.ratio) * 24), boxShadow: "inset 0 0 0 0.5px rgba(255,255,255,0.75)" }} />
+            </span>
+          )}
           {!metadata && integratedStatusSummary && <span className="shrink-0 whitespace-nowrap text-[9px] font-medium leading-none text-slate-400" title={`本档${integratedStatusSummary}`} aria-label={`本档${integratedStatusSummary}`}>{integratedStatusSummary}</span>}
           {hasMixedPending && metadata && <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold leading-none text-sky-700" title={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`} aria-label={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`}><Clock3 className="h-3 w-3" strokeWidth={2.35} /><span>挂{formatLadderQuantity(pendingQuantity)}</span></span>}
         </div>
         {showPnlNumbers && floatingPnl !== null && floatingReturnRate !== null && (
           <span className={`flex min-h-[30px] min-w-0 flex-1 items-center gap-1 ${isShort ? "flex-row-reverse" : "justify-end"} ${pnlTone}`} style={isOption ? { color: optionPnlColor, textShadow: pnlTextStyle.textShadow } : undefined}>
-            {gridScale && (
-              <span title={gridScale.title} aria-label={gridScale.title} className="relative block h-[26px] w-[5px] shrink-0 overflow-hidden rounded-full"
-                style={{ background: "linear-gradient(180deg, #7fb23a 0%, #a9d269 55%, #cfe8a3 100%)", boxShadow: "inset 0 0 0 0.5px rgba(63,98,18,0.35), inset 0 1px 0 rgba(255,255,255,0.55)" }}>
-                {gridScale.entryRatio !== null && <span className="absolute left-[1px] right-[1px] h-[1px] rounded-full bg-white/90" style={{ top: 1 + Math.round((1 - gridScale.entryRatio) * 22) }} />}
-                <span className={`absolute left-0 right-0 h-[2px] rounded-full ${gridScale.out ? "bg-rose-600" : "bg-slate-900"}`} style={{ top: Math.round((1 - gridScale.ratio) * 24), boxShadow: "inset 0 0 0 0.5px rgba(255,255,255,0.75)" }} />
-              </span>
-            )}
             <span className={`flex min-w-0 flex-col justify-center gap-[2px] ${isShort ? "items-start text-left" : "items-end text-right"}`}>
             <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap font-semibold tabular-nums leading-none [scrollbar-width:none] ${metadata ? "text-[10px]" : "text-[11px]"}`} style={pnlTextStyle}>{formatSigned(floatingPnl)}</span>
             <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap tabular-nums font-medium leading-none opacity-85 [scrollbar-width:none] ${metadata ? "text-[9px]" : "text-[10px]"}`}>{formatSignedPercent(floatingReturnRate)}</span>
