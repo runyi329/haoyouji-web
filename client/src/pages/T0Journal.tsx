@@ -17468,7 +17468,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     : isOption
     ? `text-[#0c3a55]${readOnly ? "" : " hover:brightness-105"}`
     : isGrid
-    ? `text-[#4a1f2a]${readOnly ? "" : " hover:brightness-105"}`
+    ? `text-[#2f4a10]${readOnly ? "" : " hover:brightness-105"}`
     : isLong
     ? `text-rose-600${readOnly ? "" : " hover:brightness-105"}`
     : `text-emerald-800${readOnly ? "" : " hover:brightness-105"}`;
@@ -17494,9 +17494,9 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     boxShadow: "inset 0 1px 0 rgba(255,255,255,0.92), inset 0 -1px 0 rgba(2,132,199,0.14), inset 1px 0 0 rgba(56,189,248,0.10)",
   };
   const gridSurfaceStyle = {
-    // 网格卡底色：#FFCBD4 纯色，配深玫红文字。
-    background: "#FFCBD4",
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.90), inset 0 -1px 0 rgba(190,18,60,0.16), inset 1px 0 0 rgba(190,18,60,0.10)",
+    // 网格卡底色：#EBFFCC 嫩绿黄，配深绿文字。
+    background: "#EBFFCC",
+    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.90), inset 0 -1px 0 rgba(90,130,40,0.18), inset 1px 0 0 rgba(90,130,40,0.10)",
   };
   const surfaceStyle = usePendingStatusSkin
     ? pendingSurfaceStyle
@@ -17520,7 +17520,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     : isOption
     ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.92), 0.75px 0.75px 0 rgba(14,116,144,0.20)" }
     : isGrid
-    ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.94), 0.75px 0.75px 0 rgba(159,18,57,0.18)" }
+    ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.94), 0.75px 0.75px 0 rgba(90,130,40,0.20)" }
     : { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.88), 0.75px 0.75px 0 rgba(71,85,105,0.20)" };
   const gridLive = isGrid && !isPendingOnly ? metadata?.grid : undefined;
   const floatingPnl = isPendingOnly
@@ -17565,7 +17565,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
         )}
       </div>
       {/* 底部灰色归属行保持两侧同一阅读顺序：账户 · 用户 · 项目，再接状态图标；仅上半区镜像。 */}
-      {metadata && <div className={`mt-1 flex min-w-0 items-center text-left text-[9px] font-medium leading-none ${isLocked && !isPendingOnly ? "text-[#c9a84c]/85" : isOption ? "text-[#0c3a55]/90" : isGrid ? "text-rose-900/85" : "text-slate-500"}`} aria-label={`${metadata.accountName ? `账户 ${metadata.accountName}，` : ""}用户 ${metadata.relatedUserName}，项目 ${metadata.relatedFundName}${metadata.instrumentShortLabel ? `，类型 ${metadata.instrumentShortLabel}` : ""}${isPendingOnly ? "，挂单待成交" : ""}`}>
+      {metadata && <div className={`mt-1 flex min-w-0 items-center text-left text-[9px] font-medium leading-none ${isLocked && !isPendingOnly ? "text-[#c9a84c]/85" : isOption ? "text-[#0c3a55]/90" : isGrid ? "text-[#4a6b1f]/90" : "text-slate-500"}`} aria-label={`${metadata.accountName ? `账户 ${metadata.accountName}，` : ""}用户 ${metadata.relatedUserName}，项目 ${metadata.relatedFundName}${metadata.instrumentShortLabel ? `，类型 ${metadata.instrumentShortLabel}` : ""}${isPendingOnly ? "，挂单待成交" : ""}`}>
         <div className="flex min-w-0 flex-1 items-center overflow-hidden">
           {metadata.accountName && <>
             <span className="min-w-0 shrink truncate" title={`账户：${metadata.accountName}`}>{metadata.accountName}</span>
@@ -17583,7 +17583,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           {hasProfitSharing && <Handshake className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-[#d32f2f]"}`} strokeWidth={2.65} title="本单已设置收益分配" aria-label="收益共享订单" />}
           {takeProfitMarkerLabel && <span className={`inline-flex shrink-0 items-center gap-px font-semibold ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-amber-600"}`} title={takeProfitMarkerLabel} aria-label={takeProfitMarkerLabel}><Target className="h-[9px] w-[9px] -translate-y-px" strokeWidth={2.5} />{takeProfitMarkerQuantity && <span>{takeProfitMarkerQuantity}</span>}</span>}
           {liqWarningPrice && <ShieldAlert className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : liqWarningColor}`} strokeWidth={2.6} title={liqWarningTitle} aria-label={liqWarningTitle} style={liqBlinkDuration ? { animation: `t0-liq-blink ${liqBlinkDuration} ease-in-out infinite` } : undefined} />}
-          {metadata.instrumentShortLabel && <span className={isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : isOption ? "text-[#0c3a55]" : isGrid ? "text-rose-900" : "text-slate-500"} title={metadata.instrumentShortLabel}>{metadata.instrumentShortLabel}</span>}
+          {metadata.instrumentShortLabel && <span className={isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : isOption ? "text-[#0c3a55]" : isGrid ? "text-[#4a6b1f]" : "text-slate-500"} title={metadata.instrumentShortLabel}>{metadata.instrumentShortLabel}</span>}
         </div>}
       </div>}
     </div>
