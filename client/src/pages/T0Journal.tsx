@@ -17582,7 +17582,6 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
             <span className="flex shrink-0 items-stretch gap-[2px]">
               <span title={gridScale.title} aria-label={gridScale.title} className="relative block h-[26px] w-[5px] shrink-0 overflow-hidden rounded-full"
               style={{ background: "linear-gradient(180deg, #7fb23a 0%, #a9d269 55%, #cfe8a3 100%)", boxShadow: "inset 0 0 0 0.5px rgba(63,98,18,0.35), inset 0 1px 0 rgba(255,255,255,0.55)" }}>
-              {gridScale.entryRatio !== null && <span className="absolute left-[1px] right-[1px] h-[1px] rounded-full bg-white/90" style={{ top: 1 + Math.round((1 - gridScale.entryRatio) * 22) }} />}
               <span className="absolute left-0 right-0 h-[2px] rounded-full" style={gridScale.side === "in"
                   ? { top: Math.round((1 - gridScale.ratio) * 24), background: "#0f172a", boxShadow: "inset 0 0 0 0.5px rgba(255,255,255,0.75)" }
                   : { top: gridScale.side === "low" ? 24 : 0, height: gridScale.side === "low" ? 2 : 3, background: "#e11d48" }} />
