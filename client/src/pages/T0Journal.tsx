@@ -17445,6 +17445,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     return {
       ratio: clamp01(ratio),
       out: ratio < 0 || ratio > 1,
+      side: ratio < 0 ? "low" as const : ratio > 1 ? "high" as const : "in" as const,
       entryRatio: entryRatio === null ? null : clamp01(entryRatio),
       title: `网格区间 ${min}–${max}，现价 ${markPrice}`,
     };
@@ -17574,7 +17575,9 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
             <span title={gridScale.title} aria-label={gridScale.title} className="relative block h-[26px] w-[5px] shrink-0 overflow-hidden rounded-full"
               style={{ background: "linear-gradient(180deg, #7fb23a 0%, #a9d269 55%, #cfe8a3 100%)", boxShadow: "inset 0 0 0 0.5px rgba(63,98,18,0.35), inset 0 1px 0 rgba(255,255,255,0.55)" }}>
               {gridScale.entryRatio !== null && <span className="absolute left-[1px] right-[1px] h-[1px] rounded-full bg-white/90" style={{ top: 1 + Math.round((1 - gridScale.entryRatio) * 22) }} />}
-              <span className={`absolute left-0 right-0 h-[2px] rounded-full ${gridScale.out ? "bg-rose-600" : "bg-slate-900"}`} style={{ top: Math.round((1 - gridScale.ratio) * 24), boxShadow: "inset 0 0 0 0.5px rgba(255,255,255,0.75)" }} />
+              <span className="absolute left-0 right-0 h-[2px] rounded-full" style={gridScale.side === "in"
+                  ? { top: Math.round((1 - gridScale.ratio) * 24), background: "#0f172a", boxShadow: "inset 0 0 0 0.5px rgba(255,255,255,0.75)" }
+                  : { top: gridScale.side === "low" ? 24 : 0, height: gridScale.side === "low" ? 2 : 3, background: "#e11d48" }} />
             </span>
           )}
           {!metadata && integratedStatusSummary && <span className="shrink-0 whitespace-nowrap text-[9px] font-medium leading-none text-slate-400" title={`本档${integratedStatusSummary}`} aria-label={`本档${integratedStatusSummary}`}>{integratedStatusSummary}</span>}
