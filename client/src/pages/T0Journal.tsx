@@ -162,16 +162,16 @@ function formatT0SharedIncomeAmountCents(cents: number): string {
   return (Math.max(0, Math.round(cents)) / 100).toFixed(2);
 }
 
-/** 人工录入ETH数量：最多500.00，整数最多三位，小数最多两位。 */
+/** 人工录入ETH数量：最多1000.00，整数最多四位，小数最多两位。 */
 function limitT0EthQuantityInput(value: string): string {
   const normalized = limitT0ManualDecimalInput(value, 2);
   const firstDecimal = normalized.indexOf(".");
-  const integerPart = (firstDecimal === -1 ? normalized : normalized.slice(0, firstDecimal)).slice(0, 3);
+  const integerPart = (firstDecimal === -1 ? normalized : normalized.slice(0, firstDecimal)).slice(0, 4);
   const fractionalPart = firstDecimal === -1 ? "" : normalized.slice(firstDecimal + 1);
   const hasDecimal = firstDecimal !== -1;
   if (!integerPart && !fractionalPart) return "";
   const numericValue = Number(`${integerPart || "0"}${hasDecimal ? `.${fractionalPart}` : ""}`);
-  if (Number.isFinite(numericValue) && numericValue > 500) return "500";
+  if (Number.isFinite(numericValue) && numericValue > 1000) return "1000";
   return hasDecimal ? `${integerPart}.${fractionalPart}` : integerPart;
 }
 
