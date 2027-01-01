@@ -2125,7 +2125,7 @@ export async function adminListEthClaimUsers(user: { id: number; role?: string }
       activeQty: num(r.activeQty),
       activeBalance: unitsNumber(r.activeBalance),
       orderCount: num(r.orderCount),
-      coins: null as null | Record<"ETH" | "SOL", { qty: number; avgPrice: number; owed: number }>,
+      coins: null as null | Record<"ETH" | "SOL", { qty: number; avgPrice: number; owed: number; value: number; paid: number }>,
       totalOwed: 0,
       entryTotal: 0,
       manualOwed: 0,
@@ -2137,9 +2137,9 @@ export async function adminListEthClaimUsers(user: { id: number; role?: string }
     try {
       const data = await listClaimsForUser(u.userId, null);
       let entryTotal = 0;
-      const acc: Record<"ETH" | "SOL", { qty: number; value: number; owed: number }> = {
-        ETH: { qty: 0, value: 0, owed: 0 },
-        SOL: { qty: 0, value: 0, owed: 0 },
+      const acc: Record<"ETH" | "SOL", { qty: number; value: number; owed: number; paid: number }> = {
+        ETH: { qty: 0, value: 0, owed: 0, paid: 0 },
+        SOL: { qty: 0, value: 0, owed: 0, paid: 0 },
       };
       for (const c of data.claims as any[]) {
         if (c.status !== "active" && c.status !== "full_paid") continue;
@@ -2148,11 +2148,12 @@ export async function adminListEthClaimUsers(user: { id: number; role?: string }
         acc[k].qty += qty;
         acc[k].value += (Number(c.p0) || 0) * qty;
         acc[k].owed += Math.max(0, Number(c.timeOwed ?? 0) || 0);
+        acc[k].paid += Math.max(0, Number(c.entryAmount ?? 0) || 0);
         entryTotal += Math.max(0, Number(c.entryAmount ?? 0) || 0);
       }
       u.coins = {
-        ETH: { qty: acc.ETH.qty, avgPrice: acc.ETH.qty > 0 ? acc.ETH.value / acc.ETH.qty : 0, owed: acc.ETH.owed },
-        SOL: { qty: acc.SOL.qty, avgPrice: acc.SOL.qty > 0 ? acc.SOL.value / acc.SOL.qty : 0, owed: acc.SOL.owed },
+        ETH: { qty: acc.ETH.qty, avgPrice: acc.ETH.qty > 0 ? acc.ETH.value / acc.ETH.qty : 0, owed: acc.ETH.owed, value: acc.ETH.value, paid: acc.ETH.paid },
+        SOL: { qty: acc.SOL.qty, avgPrice: acc.SOL.qty > 0 ? acc.SOL.value / acc.SOL.qty : 0, owed: acc.SOL.owed, value: acc.SOL.value, paid: acc.SOL.paid },
       };
       u.totalOwed = acc.ETH.owed + acc.SOL.owed;
       u.entryTotal = entryTotal;

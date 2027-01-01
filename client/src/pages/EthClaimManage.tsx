@@ -49,7 +49,7 @@ type AdminUser = {
   activeQty: number;
   activeBalance: number;
   orderCount: number;
-  coins: Record<"ETH" | "SOL", { qty: number; avgPrice: number; owed: number }> | null;
+  coins: Record<"ETH" | "SOL", { qty: number; avgPrice: number; owed: number; value?: number; paid?: number }> | null;
   totalOwed: number;
   entryTotal?: number;
 };
@@ -158,6 +158,16 @@ function RepayDetailSheet({ open, onClose, userId, userName, priceOf }: {
 function fmtOwed(n: number): string {
   return wanText(n);
 }
+
+/** 金额紧凑显示：过万用“万”保留 2 位，否则整数加千分位，适合手机小表格。 */
+function fmtCompactU(n: number): string {
+  const v = Number(n) || 0;
+  if (Math.abs(v) >= 10000) return `${(v / 10000).toFixed(2)}万`;
+  return Math.round(v).toLocaleString("zh-CN");
+}
+
+/** 客户持仓汇总表列宽：币种 / 数量 / 均价 / 仓位价值 / 已付首付 / 盈亏 / 时间元。 */
+const USER_TABLE_COLS = "grid-cols-[24px_40px_50px_1fr_1fr_1fr_1fr]";
 
 const DEFAULT_ENTRY_BPS = 1000;
 
@@ -285,11 +295,11 @@ function AdminUsersTab() {
               <span className="ec-num shrink-0 text-[11px]" style={{ color: "var(--ec-muted)" }}>{u.orderCount ?? 0} 单</span>
               <ChevronRight className="h-4 w-4 shrink-0" style={{ color: "var(--ec-muted)" }} />
             </div>
-            {(() => { let totalPnl = 0; let closeProceeds = 0; return u.coins && u.activeCount > 0 ? (
-              <div className="ec-num mt-2 overflow-hidden rounded-lg text-[12px]" style={{ border: "1px solid var(--ec-border)" }}>
-                <div className="grid grid-cols-[32px_58px_80px_72px_1fr] text-[11px] font-semibold" style={{ color: "var(--ec-muted)", backgroundColor: "var(--ec-surface-2)" }}>
-                  {["币种", "数量", "均价", "盈亏（U）", "时间元"].map((h, i) => (
-                    <span key={h} className={`px-1 py-1 ${i > 0 ? "text-right" : ""}`} style={i > 0 ? { borderLeft: "1px solid var(--ec-border)" } : undefined}>{h}</span>
+            {(() => { let totalPnl = 0; let closeProceeds = 0; let totalValue = 0; let totalPaid = 0; return u.coins && u.activeCount > 0 ? (
+              <div className="ec-num mt-2 overflow-hidden rounded-lg text-[11px]" style={{ border: "1px solid var(--ec-border)" }}>
+                <div className={`grid ${USER_TABLE_COLS} text-[10px] font-semibold leading-none`} style={{ color: "var(--ec-muted)", backgroundColor: "var(--ec-surface-2)" }}>
+                  {["币", "数量", "均价", "仓位", "已付", "盈亏", "时元"].map((h, i) => (
+                    <span key={h} className={`truncate px-0.5 py-1.5 ${i > 0 ? "text-right" : ""}`} style={i > 0 ? { borderLeft: "1px solid var(--ec-border)" } : undefined}>{h}</span>
                   ))}
                 </div>
                 {COINS.map(({ s: sym }) => {
@@ -297,23 +307,29 @@ function AdminUsersTab() {
                   if (sym === "SOL" && c.qty <= 0) return null;
                   const live = priceOf(sym);
                   const pnl = c.qty > 0 && live > 0 ? (live - c.avgPrice) * c.qty : 0;
+                  const positionValue = c.value ?? c.avgPrice * c.qty;
+                  const paid = c.paid ?? 0;
                   totalPnl += pnl ?? 0;
                   closeProceeds += live > 0 ? live * c.qty : 0;
+                  totalValue += positionValue;
+                  totalPaid += paid;
                   const cells = [
-                    <span key="s" className="px-1 py-1 font-semibold" style={{ color: "var(--ec-text)" }}>{sym}</span>,
-                    <span key="q" className="px-1 py-1 text-right font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{fmtAmount(c.qty, c.qty % 1 === 0 ? 0 : 4)}</span>,
-                    <span key="a" className="px-1 py-1 text-right" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{c.qty > 0 ? fmtAmount(c.avgPrice, sym === "ETH" ? 0 : 2) : "--"}</span>,
-                    <span key="p" className="truncate whitespace-pre-line px-1 py-1 text-right font-semibold" style={{ color: pnl > 0 ? "var(--ec-up)" : pnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(pnl)}</span>,
-                    <span key="o" className="truncate px-1 py-1 text-right font-semibold" style={{ color: c.owed > 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{c.owed > 0 ? `-${fmtOwed(c.owed)}` : fmtOwed(0)}</span>,
+                    <span key="s" className="truncate px-0.5 py-1.5 font-semibold" style={{ color: "var(--ec-text)" }}>{sym}</span>,
+                    <span key="q" className="truncate px-0.5 py-1.5 text-right font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{fmtAmount(c.qty, c.qty % 1 === 0 ? 0 : 4)}</span>,
+                    <span key="a" className="truncate px-0.5 py-1.5 text-right" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{c.qty > 0 ? fmtAmount(c.avgPrice, sym === "ETH" ? 0 : 2) : "--"}</span>,
+                    <span key="v" className="truncate px-0.5 py-1.5 text-right" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`${fmtAmount(positionValue)} U`}>{fmtCompactU(positionValue)}</span>,
+                    <span key="d" className="truncate px-0.5 py-1.5 text-right font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付 ${fmtAmount(paid)} U`}>{fmtCompactU(paid)}</span>,
+                    <span key="p" className="truncate px-0.5 py-1.5 text-right font-semibold" style={{ color: pnl > 0 ? "var(--ec-up)" : pnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(pnl)}</span>,
+                    <span key="o" className="truncate px-0.5 py-1.5 text-right font-semibold" style={{ color: c.owed > 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{c.owed > 0 ? `-${fmtOwed(c.owed)}` : fmtOwed(0)}</span>,
                   ];
                   return (
-                    <div key={sym} className="grid grid-cols-[32px_58px_80px_72px_1fr]" style={{ borderTop: "1px solid var(--ec-border)" }}>
+                    <div key={sym} className={`grid ${USER_TABLE_COLS}`} style={{ borderTop: "1px solid var(--ec-border)" }}>
                       {cells}
                     </div>
                   );
                 })}
-                <div className="grid grid-cols-[32px_58px_80px_72px_1fr]" style={{ borderTop: "1px solid var(--ec-border)", backgroundColor: "var(--ec-gold-soft)" }}>
-                  <span className="col-span-3 flex min-w-0 items-center px-1 py-1 text-[11px] font-semibold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
+                <div className={`grid ${USER_TABLE_COLS}`} style={{ borderTop: "1px solid var(--ec-border)", backgroundColor: "var(--ec-gold-soft)" }}>
+                  <span className="col-span-3 flex min-w-0 items-center px-0.5 py-1.5 text-[10px] font-semibold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
                     <span className="truncate whitespace-nowrap">还清时元约 <span className="text-[12px]">{repayDaysText(u.totalOwed, (u.entryTotal ?? 0) + totalPnl)}</span></span>
                     <span
                       role="button"
@@ -321,14 +337,16 @@ function AdminUsersTab() {
                       aria-label="还清明细"
                       onClick={(e) => { e.stopPropagation(); e.preventDefault(); setRepayUser(u); }}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setRepayUser(u); } }}
-                      className="ml-1 inline-flex shrink-0 items-center justify-center leading-none active:opacity-70"
+                      className="ml-0.5 inline-flex shrink-0 items-center justify-center leading-none active:opacity-70"
                       style={{ color: "var(--ec-muted)" }}
                     >
-                      <CircleHelp className="h-3.5 w-3.5" />
+                      <CircleHelp className="h-3 w-3" />
                     </span>
                   </span>
-                  <span className="truncate px-1 py-1 text-right font-bold" style={{ color: totalPnl > 0 ? "var(--ec-up)" : totalPnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(totalPnl)}</span>
-                  <span className="truncate px-1 py-1 text-right font-bold" style={{ color: "var(--ec-down)", borderLeft: "1px solid var(--ec-border)" }}>{u.totalOwed > 0 ? `-${fmtOwed(u.totalOwed)}` : fmtOwed(0)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-right font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`仓位价值合计 ${fmtAmount(totalValue)} U`}>{fmtCompactU(totalValue)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-right font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付合计 ${fmtAmount(totalPaid)} U`}>{fmtCompactU(totalPaid)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-right font-bold" style={{ color: totalPnl > 0 ? "var(--ec-up)" : totalPnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(totalPnl)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-right font-bold" style={{ color: "var(--ec-down)", borderLeft: "1px solid var(--ec-border)" }}>{u.totalOwed > 0 ? `-${fmtOwed(u.totalOwed)}` : fmtOwed(0)}</span>
                 </div>
               </div>
             ) : (
