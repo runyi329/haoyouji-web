@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type MouseEvent } from "react";
+import { useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   BarChart3,
@@ -388,7 +388,7 @@ export function VenueLedgerHeader({
   showStats = true,
   showActions = true,
   subtitle = "",
-  height = 226,
+  height = 190,
   address,
   onAddress,
   onGallery,
@@ -397,16 +397,6 @@ export function VenueLedgerHeader({
   coverPosition,
 }: VenueLedgerHeaderProps & { coverImage?: string; coverPosition?: string }) {
   const [showCustomRange, setShowCustomRange] = useState(false);
-  const [draftStart, setDraftStart] = useState(customStartDate);
-  const [draftEnd, setDraftEnd] = useState(customEndDate);
-  const avatarMembers = (
-    members && members.length > 0 ? members : currentUser ? [currentUser] : []
-  ).slice(0, 3);
-  const stats = [
-    { label: "总支出", value: expense },
-    { label: "总收入", value: income },
-    { label: "总结余", value: balance },
-  ];
   const periodOptions: { value: VenueStatsPeriod; label: string }[] = [
     { value: "day", label: "今天" },
     { value: "yesterday", label: "昨天" },
@@ -419,6 +409,20 @@ export function VenueLedgerHeader({
     { value: "year", label: "本年" },
     { value: "custom", label: "自定义" },
     { value: "all", label: "全部" },
+  ];
+  const periodOptions0 = periodOptions;
+  const [showPeriodMenu, setShowPeriodMenu] = useState(false);
+  const [periodMenuPos, setPeriodMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const selectedPeriodLabel = periodOptions0.find((option) => option.value === statsPeriod)?.label ?? "自定义";
+  const [draftStart, setDraftStart] = useState(customStartDate);
+  const [draftEnd, setDraftEnd] = useState(customEndDate);
+  const avatarMembers = (
+    members && members.length > 0 ? members : currentUser ? [currentUser] : []
+  ).slice(0, 3);
+  const stats = [
+    { label: "总支出", value: expense },
+    { label: "总收入", value: income },
+    { label: "总结余", value: balance },
   ];
   const customRangeInvalid =
     !draftStart || !draftEnd || draftStart > draftEnd;
@@ -659,45 +663,108 @@ export function VenueLedgerHeader({
                 "linear-gradient(90deg, transparent, rgba(255,255,255,0.30) 8%, rgba(255,255,255,0.30) 100%)",
             }}
           />
+          <button
+            type="button"
+            aria-label="统计周期"
+            aria-haspopup="listbox"
+            aria-expanded={showPeriodMenu}
+            onClick={(event) => {
+              if (showPeriodMenu) {
+                setShowPeriodMenu(false);
+                return;
+              }
+              const rect = event.currentTarget.getBoundingClientRect();
+              setPeriodMenuPos({ top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right) });
+              setShowPeriodMenu(true);
+            }}
+            style={{
+              position: "relative",
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              border: "1px solid rgba(231,179,106,0.52)",
+              borderRadius: 999,
+              background: "rgba(46,6,4,0.58)",
+              color: "#F7DCAC",
+              fontSize: 10,
+              lineHeight: "14px",
+              fontWeight: 500,
+              letterSpacing: "0.02em",
+              padding: "3px 21px 3px 9px",
+              backdropFilter: "blur(6px)",
+              cursor: "pointer",
+              outline: "none",
+            }}
+          >
+            {selectedPeriodLabel}
+            <ChevronDown
+              aria-hidden="true"
+              style={{ position: "absolute", right: 6, width: 10, height: 10, color: "#F7DCAC", pointerEvents: "none" }}
+              strokeWidth={2}
+            />
+          </button>
         </div>
-        <div
-          role="group"
-          aria-label="统计周期"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "flex-end",
-            gap: 5,
-            marginBottom: 7,
-          }}
-        >
-          {periodOptions.map((option) => {
-            const active = statsPeriod === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handlePeriodChange(option.value)}
+        {showPeriodMenu &&
+          periodMenuPos &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div
+              role="presentation"
+              onClick={() => setShowPeriodMenu(false)}
+              style={{ position: "fixed", inset: 0, zIndex: 1200 }}
+            >
+              <div
+                role="listbox"
+                aria-label="统计周期"
+                onClick={(event) => event.stopPropagation()}
                 style={{
-                  border: active ? "1px solid rgba(231,179,106,0.95)" : "1px solid rgba(231,179,106,0.42)",
-                  borderRadius: 999,
-                  background: active ? "rgba(231,179,106,0.92)" : "rgba(46,6,4,0.58)",
-                  color: active ? "#3A1206" : "#F7DCAC",
-                  fontSize: 10,
-                  lineHeight: "14px",
-                  fontWeight: active ? 600 : 500,
-                  padding: "3px 8px",
-                  backdropFilter: "blur(6px)",
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
+                  position: "absolute",
+                  top: periodMenuPos.top,
+                  right: periodMenuPos.right,
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 4,
+                  width: 176,
+                  padding: 6,
+                  borderRadius: 12,
+                  border: "1px solid rgba(231,179,106,0.5)",
+                  background: "#FFF8EF",
+                  boxShadow: "0 8px 24px rgba(40,10,0,0.28)",
                 }}
               >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+                {periodOptions.map((option) => {
+                  const active = statsPeriod === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onClick={() => {
+                        setShowPeriodMenu(false);
+                        handlePeriodChange(option.value);
+                      }}
+                      style={{
+                        border: active ? "1px solid rgba(232,96,28,0.7)" : "1px solid rgba(58,20,0,0.12)",
+                        borderRadius: 8,
+                        background: active ? "rgba(232,96,28,0.14)" : "#FFFFFF",
+                        color: active ? "#B4470E" : "#3A1206",
+                        fontSize: 11,
+                        lineHeight: "16px",
+                        fontWeight: active ? 600 : 500,
+                        padding: "6px 4px",
+                        cursor: "pointer",
+                        textAlign: "center",
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>,
+            document.body,
+          )}
         <div
           style={{
             display: "grid",
