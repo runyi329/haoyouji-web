@@ -721,10 +721,10 @@ export function VenueLedgerHeader({
                   position: "absolute",
                   top: periodMenuPos.top,
                   right: periodMenuPos.right,
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
+                  display: "flex",
+                  flexDirection: "column",
                   gap: 4,
-                  width: 176,
+                  width: 186,
                   padding: 6,
                   borderRadius: 12,
                   border: "1px solid rgba(231,179,106,0.5)",
@@ -732,7 +732,16 @@ export function VenueLedgerHeader({
                   boxShadow: "0 8px 24px rgba(40,10,0,0.28)",
                 }}
               >
-                {periodOptions.map((option) => {
+                {[periodOptions.slice(0, 3), periodOptions.slice(3)].map((group, groupIndex) => (
+                <div
+                  key={groupIndex}
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: groupIndex === 0 ? "1fr 1fr 1fr" : "1fr 1fr",
+                    gap: 4,
+                  }}
+                >
+                {group.map((option) => {
                   const active = statsPeriod === option.value;
                   return (
                     <button
@@ -761,6 +770,8 @@ export function VenueLedgerHeader({
                     </button>
                   );
                 })}
+                </div>
+                ))}
               </div>
             </div>,
             document.body,
