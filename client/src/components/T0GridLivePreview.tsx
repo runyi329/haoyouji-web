@@ -22,6 +22,8 @@ export interface T0GridLivePreviewProps {
   livePrice: number | null;
   /** 进场价：进场价以上档位按进场价建仓；未填时默认取打开表单时的实时价。 */
   entryPrice?: number | null;
+  /** 单格买卖量（币）覆盖值；未填时按投入自动计算。 */
+  perGridCoinOverride?: number | null;
 }
 
 interface Order {
@@ -65,6 +67,8 @@ export interface T0GridSimParams {
   marketPrice: number;
   /** 合约网格仓位系数，默认 0.925。 */
   factor?: number;
+  /** 单格买卖量（币）覆盖值（OKX 单网格买卖量）；有效时直接使用。 */
+  perGridCoin?: number | null;
 }
 
 export interface T0GridSimResult {
@@ -118,7 +122,10 @@ export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null 
   const perGridCoin = mode === "contract"
     ? (capital * effectiveLeverage * factor) / count / sizingPrice
     : capital / count / entryPrice;
-  const perGridUsdt = perGridCoin * sizingPrice;
+  const perGridOverride = params.perGridCoin !== undefined && params.perGridCoin !== null && Number.isFinite(Number(params.perGridCoin)) && Number(params.perGridCoin) > 0
+    ? Number(params.perGridCoin)
+    : null;
+  const perGridUsdt = (perGridOverride ?? perGridCoin) * sizingPrice;
   const eff = perGridCoin * count * sizingPrice;
   const nearestLine = grid.lines.reduce((best, line) => (Math.abs(line - entryPrice) < Math.abs(best - entryPrice) ? line : best), grid.lines[0]);
   const orderLines = grid.lines.filter((line) => line !== nearestLine);
@@ -132,8 +139,9 @@ export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null 
   const costOf = (line: number) => (direction === "long"
     ? (line > entryPrice ? entryPrice : line)
     : (line < entryPrice ? entryPrice : line));
-  const coin = perGridCoin * heldLines.length;
-  const spent = perGridCoin * heldLines.reduce((sum, line) => sum + costOf(line), 0);
+  const gridCoin = perGridOverride ?? perGridCoin;
+  const coin = gridCoin * heldLines.length;
+  const spent = gridCoin * heldLines.reduce((sum, line) => sum + costOf(line), 0);
   const avgCost = coin > 0 ? spent / coin : null;
   const value = coin * marketPrice;
   const pnl = value - spent;
@@ -145,7 +153,7 @@ export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null 
     : liqBase * (1 + 1 / effectiveLeverage - 0.0055);
   return {
     gridProfit: 0, unmatchedPnl: pnl, cycles: 0, liqPrice, startPrice: entryPrice,
-    effectiveLeverage, effectiveUsdt: eff, marketPrice, stepSize: grid.stepSize, perGridUsdt, perGridCoin, initialCoin: direction === "long" ? perGridCoin * orderLines.filter((l) => (direction === "long" ? l > entryPrice : l < entryPrice)).length : 0,
+    effectiveLeverage, effectiveUsdt: eff, marketPrice, stepSize: grid.stepSize, perGridUsdt, perGridCoin: gridCoin, initialCoin: direction === "long" ? perGridCoin * orderLines.filter((l) => (direction === "long" ? l > entryPrice : l < entryPrice)).length : 0,
     coin, usdt, avgCost, value, pnl, pnlPct: capital > 0 ? (pnl / capital) * 100 : 0,
     pendingBuys: buys.length, pendingSells: sells.length, filledBuys: direction === "long" ? sells.length : 0, filledSells: direction === "long" ? 0 : buys.length,
     nextBuy: buys[0] ?? null, nextSell: sells[0] ?? null,
@@ -157,7 +165,7 @@ export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null 
 }
 
 export function T0GridLivePreview(props: T0GridLivePreviewProps) {
-  const { mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, livePrice, entryPrice: entryPriceProp, symbol = "ETH" } = props;
+  const { mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, livePrice, entryPrice: entryPriceProp, perGridCoinOverride, symbol = "ETH" } = props;
   const grid = useMemo(() => buildGridLines(rangeMin, rangeMax, count), [rangeMin, rangeMax, count]);
   const configKey = `${direction}|${rangeMin}|${rangeMax}|${count}`;
   const [startPrice, setStartPrice] = useState<number | null>(null);
@@ -181,8 +189,8 @@ export function T0GridLivePreview(props: T0GridLivePreviewProps) {
 
   const effectiveEntry = manualEntry ?? startPrice;
   const sim = useMemo(() => (effectiveEntry
-    ? simulateT0Grid({ mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, startPrice: effectiveEntry, marketPrice: livePrice && livePrice > 0 ? livePrice : effectiveEntry })
-    : null), [capital, count, direction, factor, leverage, livePrice, mode, rangeMax, rangeMin, effectiveEntry]);
+    ? simulateT0Grid({ mode, direction, leverage, rangeMin, rangeMax, count, capital, factor, perGridCoin: perGridCoinOverride, startPrice: effectiveEntry, marketPrice: livePrice && livePrice > 0 ? livePrice : effectiveEntry })
+    : null), [capital, count, direction, factor, leverage, livePrice, mode, rangeMax, rangeMin, effectiveEntry, perGridCoinOverride]);
 
   if (!grid) {
     return (

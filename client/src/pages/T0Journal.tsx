@@ -1983,6 +1983,8 @@ type PreviewTrade = {
   gridDirection?: T0GridDirection;
   gridRangeMin?: number;
   gridStartPrice?: number;
+  /** 单格买卖量（币）；有值时网格持仓按此计算。 */
+  gridPerGridCoin?: number;
   gridRangeMax?: number;
   gridLeverage?: number;
   gridCount?: number;
@@ -2162,6 +2164,7 @@ function previewTradeFromEntry(entry: any): PreviewTrade {
     gridLeverage: entry.gridLeverage === undefined || entry.gridLeverage === null ? undefined : Number(entry.gridLeverage),
     gridCount: entry.gridCount === undefined || entry.gridCount === null ? undefined : Number(entry.gridCount),
     gridStartPrice: entry.gridStartPrice === undefined || entry.gridStartPrice === null || Number(entry.gridStartPrice) <= 0 ? undefined : Number(entry.gridStartPrice),
+    gridPerGridCoin: entry.gridPerGridCoin === undefined || entry.gridPerGridCoin === null || Number(entry.gridPerGridCoin) <= 0 ? undefined : Number(entry.gridPerGridCoin),
     optionMarkPrice: Number.isFinite(Number(entry.optionMarkPrice)) && Number(entry.optionMarkPrice) > 0
       ? Number(entry.optionMarkPrice)
       : undefined,
@@ -2379,6 +2382,8 @@ type EntryForm = {
   gridCapital: string;
   /** 合约网格仓位系数：满仓时使用的投入资金比例，OKX 默认 0.925。 */
   gridFactor: string;
+  /** 单格买卖量（币），对应 OKX“单网格买卖量”；留空自动计算。 */
+  gridPerGridCoin: string;
   /** 网格进场价：进场价以上档位按进场价建仓；留空则保存时取实时价。 */
   gridEntryPrice: string;
   /** 开仓订单默认为未锁；锁定后仅管理员逐笔报价使用黑金标识。 */
@@ -4699,6 +4704,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     gridMode: "contract",
     gridCapital: "",
     gridFactor: DEFAULT_T0_GRID_FACTOR,
+    gridPerGridCoin: "",
     gridEntryPrice: "",
     isLocked: false,
     isCounterparty: false,
@@ -10101,6 +10107,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridMode: "contract",
       gridCapital: "",
       gridFactor: DEFAULT_T0_GRID_FACTOR,
+      gridPerGridCoin: "",
       gridEntryPrice: "",
       isLocked: false,
       isCounterparty: false,
@@ -10219,6 +10226,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridMode: Number(trade.gridLeverage) > 1 ? "contract" : "spot",
       gridCapital: t0GridCapitalOf(trade),
       gridFactor: DEFAULT_T0_GRID_FACTOR,
+      gridPerGridCoin: trade.gridPerGridCoin === undefined || !(Number(trade.gridPerGridCoin) > 0) ? "" : String(trade.gridPerGridCoin),
       gridEntryPrice: trade.gridStartPrice === undefined || Number(trade.gridStartPrice) <= 0 ? "" : String(trade.gridStartPrice),
       isLocked: false,
       isCounterparty: false,
@@ -10297,6 +10305,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridMode: Number(previewSource.gridLeverage) > 1 ? "contract" : "spot",
       gridCapital: t0GridCapitalOf(previewSource),
       gridFactor: DEFAULT_T0_GRID_FACTOR,
+      gridPerGridCoin: previewSource.gridPerGridCoin === undefined || !(Number(previewSource.gridPerGridCoin) > 0) ? "" : String(previewSource.gridPerGridCoin),
       gridEntryPrice: previewSource.gridStartPrice === undefined || Number(previewSource.gridStartPrice) <= 0 ? "" : String(previewSource.gridStartPrice),
       isLocked: false,
       isCounterparty: false,
@@ -10367,6 +10376,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridMode: Number(trade.gridLeverage) > 1 ? "contract" : "spot",
       gridCapital: t0GridCapitalOf(trade),
       gridFactor: DEFAULT_T0_GRID_FACTOR,
+      gridPerGridCoin: trade.gridPerGridCoin === undefined || !(Number(trade.gridPerGridCoin) > 0) ? "" : String(trade.gridPerGridCoin),
+      gridEntryPrice: trade.gridStartPrice === undefined || Number(trade.gridStartPrice) <= 0 ? "" : String(trade.gridStartPrice),
       isLocked: Boolean(trade.isLocked),
       isCounterparty: Boolean(trade.isCounterparty),
       isPending: Boolean(trade.isPending),
@@ -10610,6 +10621,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         gridLeverage: data.entry.gridLeverage === undefined || data.entry.gridLeverage === null ? undefined : Number(data.entry.gridLeverage),
         gridCount: data.entry.gridCount === undefined || data.entry.gridCount === null ? undefined : Number(data.entry.gridCount),
         gridStartPrice: data.entry.gridStartPrice === undefined || data.entry.gridStartPrice === null ? undefined : Number(data.entry.gridStartPrice),
+        gridPerGridCoin: data.entry.gridPerGridCoin === undefined || data.entry.gridPerGridCoin === null ? undefined : Number(data.entry.gridPerGridCoin),
         isLocked: Boolean(data.entry.isLocked),
         isCounterparty: Boolean(data.entry.isCounterparty),
         isPending: Boolean(data.entry.isPending),
@@ -10751,6 +10763,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         gridLeverage: data.entry.gridLeverage === undefined || data.entry.gridLeverage === null ? undefined : Number(data.entry.gridLeverage),
         gridCount: data.entry.gridCount === undefined || data.entry.gridCount === null ? undefined : Number(data.entry.gridCount),
         gridStartPrice: data.entry.gridStartPrice === undefined || data.entry.gridStartPrice === null ? undefined : Number(data.entry.gridStartPrice),
+        gridPerGridCoin: data.entry.gridPerGridCoin === undefined || data.entry.gridPerGridCoin === null ? undefined : Number(data.entry.gridPerGridCoin),
         isLocked: Boolean(data.entry.isLocked),
         isCounterparty: Boolean(data.entry.isCounterparty),
         isPending: Boolean(data.entry.isPending),
@@ -11478,6 +11491,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
             ? Number(entryForm.gridEntryPrice)
             : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined))
           : undefined,
+        gridPerGridCoin: isGridOpening ? (Number(entryForm.gridPerGridCoin) > 0 ? Number(entryForm.gridPerGridCoin) : undefined) : undefined,
         quantity: normalizedQuantity,
         price: effectivePriceInput,
         note: entryForm.note.trim() || undefined,
@@ -11607,6 +11621,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridLeverage: isGridOpening ? Number(entryForm.gridLeverage) : undefined,
       gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
       gridStartPrice: isGridOpening ? (Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined)) : undefined,
+      gridPerGridCoin: isGridOpening ? (Number(entryForm.gridPerGridCoin) > 0 ? Number(entryForm.gridPerGridCoin) : undefined) : undefined,
       isLocked: selectedAction.opening ? entryForm.isLocked : false,
       isCounterparty: selectedAction.opening ? entryForm.isCounterparty : false,
       isPending: selectedAction.opening ? entryForm.isPending : false,
@@ -11676,6 +11691,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridLeverage: isGridOpening ? (entryForm.gridMode === "contract" && entryForm.gridLeverage.trim() ? entryForm.gridLeverage.trim() : "1") : undefined,
       gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
       gridStartPrice: isGridOpening ? (Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined)) : undefined,
+      gridPerGridCoin: isGridOpening ? (Number(entryForm.gridPerGridCoin) > 0 ? Number(entryForm.gridPerGridCoin) : undefined) : undefined,
       quantity: normalizedQuantity,
       price: effectivePriceInput,
       targetPrice: archiveTargetPrice === undefined ? undefined : String(archiveTargetPrice),
@@ -12090,6 +12106,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         count: Number(trade.gridCount),
         capital: gridCapital,
         startPrice,
+        perGridCoin: trade.gridPerGridCoin,
         marketPrice: gridLivePrice && gridLivePrice > 0 ? gridLivePrice : startPrice,
       });
       return sim ? { sim, mode: gridMode, capital: gridCapital, leverage: gridLeverage } : null;
@@ -13064,6 +13081,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       startPrice: Number(openingTrade.gridStartPrice) > 0
                         ? Number(openingTrade.gridStartPrice)
                         : (openingTrade.gridDirection === "short" ? rangeMax : rangeMin),
+                      perGridCoin: openingTrade.gridPerGridCoin,
                       marketPrice: live,
                     });
                     return sim ? { coin: sim.coin, pnl: sim.pnl, eff: sim.effectiveLeverage > 1 ? sim.effectiveUsdt / (sim.effectiveLeverage * DEFAULT_T0_GRID_FACTOR) : sim.effectiveUsdt } : undefined;
@@ -14630,6 +14648,19 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         className="h-11 w-full rounded border border-cyan-200 bg-white px-3 text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 focus:border-cyan-600 disabled:cursor-not-allowed disabled:bg-slate-50"
                       />
                     </Field>
+                    <Field label={<span>单格买卖量</span>}>
+                      <div className="flex h-11 items-center rounded border border-cyan-200 bg-white px-3 focus-within:border-cyan-600">
+                        <input
+                          inputMode="decimal"
+                          disabled={isCloseReview}
+                          value={entryForm.gridPerGridCoin}
+                          onChange={(event) => setEntryForm((current) => ({ ...current, gridPerGridCoin: normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9.]/g, "") }))}
+                          placeholder={gridEffectiveQuantity !== null && Number(entryForm.gridCount) > 0 ? `自动 ${Math.round((gridEffectiveQuantity / Number(entryForm.gridCount)) * 1000000) / 1000000}` : "留空自动计算"}
+                          className="h-full min-w-0 flex-1 bg-transparent text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
+                        />
+                        <span className="shrink-0 text-[11px] font-medium text-slate-400">{ladderSymbol}</span>
+                      </div>
+                    </Field>
                   </div>
                   <div className={`mt-2 text-[10px] font-medium leading-4 ${gridFormValidationMessage ? "text-rose-600" : "text-cyan-800"}`}>
                     {gridFormValidationMessage ?? (gridEffectiveQuantity !== null
@@ -14648,6 +14679,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                     livePrice={entryForm.gridMode === "contract" ? markPrice : t0SpotEthPrice}
                     symbol={ladderSymbol}
                     entryPrice={Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : null}
+                    perGridCoinOverride={Number(entryForm.gridPerGridCoin) > 0 ? Number(entryForm.gridPerGridCoin) : null}
                   />
                   </div>
                 </fieldset>}
