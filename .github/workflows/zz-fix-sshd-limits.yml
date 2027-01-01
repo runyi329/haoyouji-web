@@ -42,7 +42,7 @@ jobs:
             ConnectTimeout 20
           SSHEOF
           chmod 600 ~/.ssh/config
-          sed -i "s/^    HostName placeholder/HostName ${DEPLOY_HOST}\n    Port ${DEPLOY_PORT}\n    User ${DEPLOY_USER}/" ~/.ssh/config
+          sed -i "s#^[[:space:]]*HostName placeholder#HostName ${DEPLOY_HOST}\n    Port ${DEPLOY_PORT}\n    User ${DEPLOY_USER}#" ~/.ssh/config
 
       - name: 生成远程修复脚本
         run: |
