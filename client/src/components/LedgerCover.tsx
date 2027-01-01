@@ -325,7 +325,7 @@ export function VenueLedgerCard({
   );
 }
 
-export type VenueStatsPeriod = "day" | "week" | "month" | "quarter" | "year" | "custom" | "all";
+export type VenueStatsPeriod = "day" | "yesterday" | "week" | "month" | "quarter" | "year" | "custom" | "all";
 
 interface VenueLedgerHeaderProps {
   ledgerName: string;
@@ -409,6 +409,7 @@ export function VenueLedgerHeader({
   ];
   const periodOptions: { value: VenueStatsPeriod; label: string }[] = [
     { value: "day", label: "今天" },
+    { value: "yesterday", label: "昨天" },
     { value: "week", label: "本周" },
     { value: "month", label: "本月" },
     { value: "quarter", label: "本季度" },

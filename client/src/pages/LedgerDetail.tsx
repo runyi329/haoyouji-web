@@ -3320,6 +3320,7 @@ export default function LedgerDetail() {
     const saved = localStorage.getItem(`venueStatsPeriod_ledger_${ledgerId}`);
     if (
       saved === "day" ||
+      saved === "yesterday" ||
       saved === "week" ||
       saved === "month" ||
       saved === "quarter" ||
@@ -3590,6 +3591,7 @@ export default function LedgerDetail() {
   // 北京时间 UTC+8
   const bjNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);
   const today = bjNow.toISOString().split('T')[0];
+  const yesterday = new Date(bjNow.getTime() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
   const currentMonth = today.slice(0, 7);
   const currentYear = today.slice(0, 4);
   
@@ -3668,6 +3670,9 @@ export default function LedgerDetail() {
       switch (venueStatsPeriod) {
         case "day":
           shouldInclude = date === today;
+          break;
+        case "yesterday":
+          shouldInclude = date === yesterday;
           break;
         case "week":
           shouldInclude = date >= weekStart && date <= today;
