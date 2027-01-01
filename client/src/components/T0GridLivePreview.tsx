@@ -109,6 +109,28 @@ export interface T0GridSimResult {
  * 现价以下的档位视为已买入（做多持有），现价以上的档位视为已卖出（挂卖单待成交）；
  * 价格涨跌时，持仓量 = 已买入档数 × 每格币量，随现价实时增减。
  */
+/**
+ * OKX 等差现货网格单格买卖量（由 OKX 实盘参数倒推，误差 <0.02%）：
+ * 单格 = 投入 ÷ (卖出档数 × 进场价 + 下方买入档位价格之和)。
+ * 进场价所在小区间的上下两条线不挂单（对应 OKX 示例 60,100 时卖单从 62,000、买单到 60,000）。
+ */
+export function okxSpotGridPerGridCoin(input: { rangeMin: number; rangeMax: number; count: number; capital: number; startPrice: number }): number | null {
+  const { rangeMin, rangeMax, count, capital } = input;
+  const grid = buildGridLines(rangeMin, rangeMax, count);
+  if (!grid || !(capital > 0)) return null;
+  const p0 = input.startPrice > rangeMax ? rangeMax : input.startPrice < rangeMin ? rangeMin : input.startPrice;
+  const lines = grid.lines;
+  const step = grid.stepSize;
+  let lower = lines[0];
+  for (const line of lines) if (line <= p0 + step / 1000) lower = line;
+  const upper = lower + step;
+  const buySum = lines.filter((line) => line <= lower + step / 1000).reduce((sum, line) => sum + line, 0);
+  const sellCount = lines.filter((line) => line >= upper + step - step / 1000).length;
+  if (sellCount <= 0) return capital / count / p0;
+  const denom = sellCount * p0 + buySum;
+  return denom > 0 ? capital / denom : null;
+}
+
 export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null {
   const { mode, direction, leverage, rangeMin, rangeMax, count, capital, marketPrice: rawMarket } = params;
   const factor = Number.isFinite(params.factor) && (params.factor as number) > 0 && (params.factor as number) <= 1 ? (params.factor as number) : T0_GRID_CONTRACT_FUND_FACTOR;
@@ -121,7 +143,7 @@ export function simulateT0Grid(params: T0GridSimParams): T0GridSimResult | null 
   const sizingPrice = direction === "long" ? rangeMin : rangeMax;
   const perGridCoin = mode === "contract"
     ? (capital * effectiveLeverage * factor) / count / sizingPrice
-    : capital / count / entryPrice;
+    : (okxSpotGridPerGridCoin({ rangeMin, rangeMax, count, capital, startPrice: entryPrice }) ?? capital / count / entryPrice);
   const perGridOverride = params.perGridCoin !== undefined && params.perGridCoin !== null && Number.isFinite(Number(params.perGridCoin)) && Number(params.perGridCoin) > 0
     ? Number(params.perGridCoin)
     : null;

@@ -36,7 +36,7 @@ import { useT0ResponsiveLayout } from "@/hooks/useT0ResponsiveLayout";
 import "@/styles/t0-responsive.css";
 import { T0AdaptiveFilterRow } from "@/components/T0AdaptiveFilterRow";
 import { OrderCardImageDownload } from "@/components/OrderCardImageDownload";
-import { T0GridLivePreview, simulateT0Grid, T0_GRID_CONTRACT_FUND_FACTOR as DEFAULT_T0_GRID_FACTOR } from "@/components/T0GridLivePreview";
+import { T0GridLivePreview, simulateT0Grid, okxSpotGridPerGridCoin, T0_GRID_CONTRACT_FUND_FACTOR as DEFAULT_T0_GRID_FACTOR } from "@/components/T0GridLivePreview";
 import { T0TeamAnnualizedDialog, type T0TeamAnnualizedDetail } from "@/components/T0TeamAnnualizedDialog";
 import { T0TeamDepositDialog } from "@/components/T0TeamDepositDialog";
 import { T0SummaryHeader } from "@/components/T0SummaryHeader";
@@ -8144,6 +8144,12 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     const raw = Number(entryForm.gridFactor);
     return Number.isFinite(raw) && raw > 0 && raw <= 1 ? raw : DEFAULT_T0_GRID_FACTOR;
   }, [entryForm.gridFactor]);
+  const autoGridPerGridCoin = useMemo(() => {
+    if (!isGridOpeningEntry || entryForm.gridMode !== "spot") return null;
+    const start = Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : ((t0SpotEthPrice ?? 0) > 0 ? t0SpotEthPrice : 0);
+    if (!(start > 0)) return null;
+    return okxSpotGridPerGridCoin({ rangeMin: Number(entryForm.gridRangeMin), rangeMax: Number(entryForm.gridRangeMax), count: Number(entryForm.gridCount), capital: Number(entryForm.gridCapital), startPrice: start });
+  }, [entryForm.gridCapital, entryForm.gridCount, entryForm.gridEntryPrice, entryForm.gridMode, entryForm.gridRangeMax, entryForm.gridRangeMin, isGridOpeningEntry, t0SpotEthPrice]);
   const gridEffectiveQuantity = useMemo(() => {
     if (!isGridOpeningEntry || gridReferencePrice === null) return null;
     const leverage = entryForm.gridMode === "spot" ? 1 : Number(entryForm.gridLeverage);
@@ -14656,7 +14662,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                           disabled={isCloseReview}
                           value={entryForm.gridPerGridCoin}
                           onChange={(event) => setEntryForm((current) => ({ ...current, gridPerGridCoin: normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9.]/g, "") }))}
-                          placeholder={gridEffectiveQuantity !== null && Number(entryForm.gridCount) > 0 ? `自动 ${Math.round((gridEffectiveQuantity / Number(entryForm.gridCount)) * 1000000) / 1000000}` : "留空自动计算"}
+                          placeholder={autoGridPerGridCoin !== null ? `自动 ${Math.round(autoGridPerGridCoin * 1000000) / 1000000}` : "留空自动计算"}
                           className="h-full min-w-0 flex-1 bg-transparent text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
                         />
                         <span className="shrink-0 text-[11px] font-medium text-slate-400">{ladderSymbol}</span>
