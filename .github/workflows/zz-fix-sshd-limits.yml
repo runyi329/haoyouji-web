@@ -1,0 +1,125 @@
+name: 一次性修复服务器SSH连接限流
+# 背景：部署时 GitHub Runner 访问生产机偶发 kex_exchange_identification: Connection reset by peer，
+# 通常来自 sshd MaxStartups 限流或 fail2ban 封禁。本工作流复用部署密钥，一次连接完成修复。
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: haoyouji-sshd-fix
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    name: 放宽 MaxStartups 并加白 GitHub Runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 配置 SSH（单连接复用 + 重试）
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -uo pipefail
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          cat > ~/.ssh/config <<'SSHEOF'
+          Host deploytarget
+            HostName placeholder
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/deploy_key
+            ControlMaster auto
+            ControlPath ~/.ssh/cm_%r@%h:%p
+            ControlPersist 180
+            ServerAliveInterval 15
+            ServerAliveCountMax 10
+            ConnectTimeout 20
+          SSHEOF
+          chmod 600 ~/.ssh/config
+          sed -i "s/^    HostName placeholder/HostName ${DEPLOY_HOST}\n    Port ${DEPLOY_PORT}\n    User ${DEPLOY_USER}/" ~/.ssh/config
+
+      - name: 生成远程修复脚本
+        run: |
+          set -euo pipefail
+          curl -fsSL https://api.github.com/meta -o /tmp/meta.json
+          python3 - <<'PY'
+          import json
+          meta = json.load(open('/tmp/meta.json'))
+          ips = []
+          for key in ('actions', 'actions_macos', 'web', 'api'):
+              for cidr in meta.get(key, []):
+                  if ':' in cidr:
+                      continue
+                  ips.append(cidr)
+          seen = []
+          for cidr in ips:
+              if cidr not in seen:
+                  seen.append(cidr)
+          open('/tmp/runner_ips.txt', 'w').write(' '.join(seen) + '\n')
+          print('runner ipv4 ranges:', len(seen))
+          PY
+          cat > /tmp/fix_sshd.sh <<'EOS'
+          set -uo pipefail
+          SUDO=""
+          [ "$(id -u)" != 0 ] && SUDO="sudo"
+          CONF=/etc/ssh/sshd_config
+          $SUDO cp -n "$CONF" "${CONF}.bak-$(date +%Y%m%d%H%M%S)" || true
+          $SUDO sed -i -E 's/^[[:space:]]*#?[[:space:]]*MaxStartups[[:space:]].*$/MaxStartups 100:30:200/' "$CONF"
+          if grep -Eq '^[[:space:]]*MaxStartups[[:space:]]' "$CONF"; then :; else echo 'MaxStartups 100:30:200' | $SUDO tee -a "$CONF" >/dev/null; fi
+          # 去掉 Drop-in 目录里可能覆盖 MaxStartups 的旧值
+          if ls /etc/ssh/sshd_config.d/*.conf >/dev/null 2>&1; then
+            $SUDO sed -i -E 's/^[[:space:]]*MaxStartups[[:space:]].*/#&  (overridden by zz-fix)/' /etc/ssh/sshd_config.d/*.conf || true
+          fi
+          if ! $SUDO sshd -t; then echo "SSHD_CONFIG_TEST_FAILED"; exit 1; fi
+          if ! $SUDO systemctl reload ssh 2>/dev/null; then
+            $SUDO systemctl reload sshd 2>/dev/null || $SUDO service ssh reload || { echo "SSHD_RELOAD_FAILED"; exit 1; }
+          fi
+          echo "--- effective MaxStartups:"; $SUDO sshd -T 2>/dev/null | grep -i '^maxstartups'
+          if command -v fail2ban-client >/dev/null 2>&1 && $SUDO fail2ban-client status >/dev/null 2>&1; then
+            J=$($SUDO fail2ban-client status | awk -F: '/Jail list/{print $2}' | tr -d ' ' | tr ',' ' ')
+            echo "--- fail2ban jails: $J"
+            for jail in $J; do
+              OLD=$($SUDO fail2ban-client get "$jail" ignoreip | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?' | sort -u | tr '\n' ' ')
+              for cidr in $(cat /tmp/runner_ips.txt); do
+                case " $OLD " in *" $cidr "*) ;; *) $SUDO fail2ban-client set "$jail" addignoreip "$cidr" >/dev/null 2>&1 || echo "add ignoreip $jail $cidr failed";; esac
+              done
+              echo "--- $jail ignoreip count: $($SUDO fail2ban-client get "$jail" ignoreip | grep -cE '[0-9]+\.[0-9]+' || true)"
+              for ip in $($SUDO fail2ban-client status "$jail" | awk -F: '/Banned IP list/{print $2}'); do
+                $SUDO fail2ban-client set "$jail" unbanip "$ip" >/dev/null 2>&1 && echo "unbanned $jail $ip"
+              done
+            done
+          else
+            echo "--- fail2ban not active"
+          fi
+          echo "--- ssh listening: $(ss -ltnp 2>/dev/null | grep -c sshd) sockets"
+          echo FIX_DONE
+          EOS
+          sed -n '1,5p' /tmp/fix_sshd.sh >/dev/null
+
+      - name: 执行远程修复（复用单一连接）
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -uo pipefail
+          {
+            echo 'cat > /tmp/runner_ips.txt <<"EOF"'
+            cat /tmp/runner_ips.txt
+            echo 'EOF'
+            cat /tmp/fix_sshd.sh
+          } > /tmp/remote.sh
+          for n in 1 2 3 4 5 6; do
+            if ssh -o BatchMode=yes -o ConnectTimeout=20 deploytarget 'bash -s' < /tmp/remote.sh > /tmp/out.txt 2>&1 && grep -q FIX_DONE /tmp/out.txt; then
+              cat /tmp/out.txt; echo "FIX_OK"; exit 0
+            fi
+            echo "attempt $n failed:"; tail -3 /tmp/out.txt
+            sleep 60
+          done
+          echo "FIX_FAILED"; exit 1
