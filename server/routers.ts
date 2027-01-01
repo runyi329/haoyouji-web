@@ -13657,7 +13657,7 @@ ${klinesSummary}
         gridLeverage: z.string().trim().optional().transform((value) => (value ? value : '1')).pipe(z.string().regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/, '网格杠杆格式无效').refine((value) => Number(value) > 0, '网格杠杆必须大于0')),
         gridCount: z.number().int().min(1).max(10000).optional(),
         gridStartPrice: z.number().positive().max(1e9).optional(),
-        quantity: z.string().trim().regex(/^(?:0|[1-9]\d{0,3})(?:\.\d{1,2})?$/, 'ETH 整数最多4位，小数最多2位').refine((value) => Number(value) > 0, '数量必须大于0'),
+        quantity: z.string().trim().regex(/^(?:0|[1-9]\d{0,4})(?:\.\d{1,2})?$/, '数量整数最多5位，小数最多2位').refine((value) => Number(value) > 0, '数量必须大于0'),
         price: z.string().trim().regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/).refine((value) => Number(value) > 0, '价格必须大于0'),
         targetPrice: z.string().trim().regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/).optional(),
         targetOpeningEntryId: z.number().int().positive().optional(),
@@ -13673,6 +13673,10 @@ ${klinesSummary}
         sharedIncomeBudgetValue: z.string().optional(),
         clientRequestId: z.string().trim().min(12).max(64),
       }).superRefine((input, issue) => {
+        const quantityLimit = input.symbol === 'SOL' ? 10_000 : 500;
+        if (Number(input.quantity) > quantityLimit) {
+          issue.addIssue({ code: z.ZodIssueCode.custom, path: ['quantity'], message: input.symbol === 'SOL' ? 'SOL 单笔最多 10000' : '单笔最多 500' });
+        }
         if ((input.action === 'openLong' || input.action === 'openShort') && !input.instrumentType) {
           issue.addIssue({ code: z.ZodIssueCode.custom, path: ['instrumentType'], message: '请选择现货、合约、期权或网格' });
         }
@@ -13787,9 +13791,14 @@ ${klinesSummary}
         gridLeverage: z.string().trim().optional().transform((value) => (value ? value : '1')).pipe(z.string().regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/, '网格杠杆格式无效').refine((value) => Number(value) > 0, '网格杠杆必须大于0')),
         gridCount: z.number().int().min(1).max(10000).optional(),
         gridStartPrice: z.number().positive().max(1e9).optional(),
-        quantity: z.string().trim().regex(/^(?:0|[1-9]\d{0,3})(?:\.\d{1,2})?$/, 'ETH 整数最多4位，小数最多2位').refine((value) => Number(value) > 0, '数量必须大于0'),
+        quantity: z.string().trim().regex(/^(?:0|[1-9]\d{0,4})(?:\.\d{1,2})?$/, '数量整数最多5位，小数最多2位').refine((value) => Number(value) > 0, '数量必须大于0'),
         price: z.string().trim().regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/).refine((value) => Number(value) > 0, '价格必须大于0'),
         note: z.string().trim().max(500).optional(),
+      }).superRefine((input, issue) => {
+        const quantityLimit = input.symbol === 'SOL' ? 10_000 : 500;
+        if (Number(input.quantity) > quantityLimit) {
+          issue.addIssue({ code: z.ZodIssueCode.custom, path: ['quantity'], message: input.symbol === 'SOL' ? 'SOL 单笔最多 10000' : '单笔最多 500' });
+        }
       }))
       .mutation(async ({ ctx, input }) => {
         const journal = await import('./ledger52-t0-journal');

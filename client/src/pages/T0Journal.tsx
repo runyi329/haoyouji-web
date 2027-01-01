@@ -173,6 +173,19 @@ function limitT0EthQuantityInput(value: string): string {
   return hasDecimal ? `${integerPart}.${fractionalPart}` : integerPart;
 }
 
+/** 人工录入SOL数量：最多10000.00，整数最多五位，小数最多两位。 */
+function limitT0SolQuantityInput(value: string): string {
+  const normalized = limitT0ManualDecimalInput(value, 2);
+  const firstDecimal = normalized.indexOf(".");
+  const integerPart = (firstDecimal === -1 ? normalized : normalized.slice(0, firstDecimal)).slice(0, 5);
+  const fractionalPart = firstDecimal === -1 ? "" : normalized.slice(firstDecimal + 1);
+  const hasDecimal = firstDecimal !== -1;
+  if (!integerPart && !fractionalPart) return "";
+  const numericValue = Number(`${integerPart || "0"}${hasDecimal ? `.${fractionalPart}` : ""}`);
+  if (Number.isFinite(numericValue) && numericValue > T0_SOL_QUANTITY_MAX) return String(T0_SOL_QUANTITY_MAX);
+  return hasDecimal ? `${integerPart}.${fractionalPart}` : integerPart;
+}
+
 /** 平仓加减每次严格为1 ETH；不足一步时禁用，不自动改成不足1 ETH的增减。 */
 function stepT0ClosingQuantity(value: string, direction: -1 | 1, availableQuantity: number): string {
   const parsed = Number(value);
@@ -2465,6 +2478,11 @@ const DEFAULT_QUANTITY_QUICK_OPTIONS = ["1.00", "5.00", "10.00", "20.00", "30.00
 const OKX_VIP2_TAKER_FEE_RATE = 0.00036;
 const OKX_VIP2_TAKER_FEE_LABEL = "0.0360%";
 const ETH_QUANTITY_PATTERN = /^(?:0|[1-9]\d{0,3})(?:\.\d{1,2})?$/;
+const SOL_QUANTITY_PATTERN = /^(?:0|[1-9]\d{0,4})(?:\.\d{1,2})?$/;
+/** SOL 单笔上限 10000；ETH 沿用 500。 */
+const T0_SOL_QUANTITY_MAX = 10_000;
+const T0_ETH_QUANTITY_MAX = 500;
+const SOL_QUANTITY_QUICK_OPTIONS = ["10.00", "20.00", "50.00", "100.00", "500.00", "1000.00"];
 
 /**
  * 未平仓利润统一按开仓名义金额预提双边手续费：已发生开仓手续费 + 按同价估算的未来平仓手续费。
@@ -8061,18 +8079,23 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     : directoryManagerKind === "relatedFund"
       ? "管理项目名称"
       : "管理已关联用户";
+  const quantityInputMax = ladderSymbol === "SOL" ? T0_SOL_QUANTITY_MAX : T0_ETH_QUANTITY_MAX;
   const quantityQuickOptions = useMemo(
-    () => Array.from(new Set([lastSavedQuantity, ...DEFAULT_QUANTITY_QUICK_OPTIONS].filter(Boolean).map(normalizeEthQuantity)))
+    () => Array.from(new Set([lastSavedQuantity, ...(ladderSymbol === "SOL" ? SOL_QUANTITY_QUICK_OPTIONS : DEFAULT_QUANTITY_QUICK_OPTIONS)].filter(Boolean).map(normalizeEthQuantity)))
+      .filter((value) => ladderSymbol !== "SOL" || Number(value) <= T0_SOL_QUANTITY_MAX)
       .sort((left, right) => Number(left) - Number(right)),
-    [lastSavedQuantity],
+    [lastSavedQuantity, ladderSymbol],
   );
   const quantityFormatError = useMemo(() => {
     const value = entryForm.quantity.trim();
     if (!value) return null;
-    if (!ETH_QUANTITY_PATTERN.test(value)) return "整数最多4位，小数最多2位";
+    if (ladderSymbol === "SOL") {
+      if (!SOL_QUANTITY_PATTERN.test(value)) return "整数最多5位，小数最多2位";
+      if (Number(value) > T0_SOL_QUANTITY_MAX) return "SOL 单笔最多 10000";
+    } else if (!ETH_QUANTITY_PATTERN.test(value)) return "整数最多4位，小数最多2位";
     if (Number(value) <= 0) return "数量必须大于 0";
     return null;
-  }, [entryForm.quantity]);
+  }, [entryForm.quantity, ladderSymbol]);
   const isGridOpeningEntry = ACTIONS[entryForm.action].opening && entryForm.instrumentType === "grid";
   // 只在新建普通开仓中启用：历史订单编辑、平仓、期权、网格均保留原始完整价格输入，避免误改成交事实。
   const smartOpeningPricePrefix = entryForm.priceInputPrefix ?? "";
@@ -14082,8 +14105,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         type="button"
                         aria-label={isClosingEntry ? "减少平仓数量1 ETH" : "减少开仓数量1 ETH"}
                         title="减少1 ETH"
-                        disabled={isCloseReview || hasDependentCloseOpeningEdit || Number(stepT0ClosingQuantity(entryForm.quantity, -1, isClosingEntry ? closingAvailableQuantity : 500)) === Number(entryForm.quantity || 0)}
-                        onClick={() => setEntryForm((current) => ({ ...current, quantity: stepT0ClosingQuantity(current.quantity, -1, isClosingEntry ? closingAvailableQuantity : 500) }))}
+                        disabled={isCloseReview || hasDependentCloseOpeningEdit || Number(stepT0ClosingQuantity(entryForm.quantity, -1, isClosingEntry ? closingAvailableQuantity : quantityInputMax)) === Number(entryForm.quantity || 0)}
+                        onClick={() => setEntryForm((current) => ({ ...current, quantity: stepT0ClosingQuantity(current.quantity, -1, isClosingEntry ? closingAvailableQuantity : quantityInputMax) }))}
                         className={`absolute inset-y-0 left-0 z-10 flex items-center justify-center rounded-l text-slate-900 transition active:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-35 ${isClosingEntry ? "w-12" : "w-7"}`}
                       >
                         <Minus className={isClosingEntry ? "h-7 w-7" : "h-6 w-6"} strokeWidth={3} />
@@ -14091,11 +14114,11 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                       <input
                         id="t0-entry-quantity"
                         inputMode="decimal"
-                        maxLength={6}
+                        maxLength={ladderSymbol === "SOL" ? 8 : 6}
                         disabled={isCloseReview || hasDependentCloseOpeningEdit || isGridOpeningEntry}
                         aria-invalid={Boolean(quantityFormatError)}
                         value={entryForm.quantity}
-                        onChange={(event) => setEntryForm((current) => ({ ...current, quantity: limitT0EthQuantityInput(event.target.value) }))}
+                        onChange={(event) => setEntryForm((current) => ({ ...current, quantity: ladderSymbol === "SOL" ? limitT0SolQuantityInput(event.target.value) : limitT0EthQuantityInput(event.target.value) }))}
                         onBlur={() => setEntryForm((current) => ({ ...current, quantity: normalizeEthQuantity(current.quantity) }))}
                         placeholder={isGridOpeningEntry ? "按投入资金" : "0.00"}
                         className={`h-14 min-w-0 w-full rounded border text-center font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed disabled:bg-slate-50 ${isClosingEntry ? "px-12 text-2xl" : "px-7 text-xl"} ${isGridOpeningEntry ? "!bg-slate-200/70 text-slate-500 placeholder:text-slate-500" : ""} ${quantityFormatError ? "border-rose-400 bg-rose-50 focus:border-rose-500" : "border-slate-200 focus:border-indigo-500"}`}
@@ -14120,8 +14143,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         type="button"
                         aria-label={isClosingEntry ? "增加平仓数量1 ETH" : "增加开仓数量1 ETH"}
                         title="增加1 ETH"
-                        disabled={isCloseReview || hasDependentCloseOpeningEdit || Number(stepT0ClosingQuantity(entryForm.quantity, 1, isClosingEntry ? closingAvailableQuantity : 500)) === Number(entryForm.quantity || 0)}
-                        onClick={() => setEntryForm((current) => ({ ...current, quantity: stepT0ClosingQuantity(current.quantity, 1, isClosingEntry ? closingAvailableQuantity : 500) }))}
+                        disabled={isCloseReview || hasDependentCloseOpeningEdit || Number(stepT0ClosingQuantity(entryForm.quantity, 1, isClosingEntry ? closingAvailableQuantity : quantityInputMax)) === Number(entryForm.quantity || 0)}
+                        onClick={() => setEntryForm((current) => ({ ...current, quantity: stepT0ClosingQuantity(current.quantity, 1, isClosingEntry ? closingAvailableQuantity : quantityInputMax) }))}
                         className={`absolute inset-y-0 right-0 z-10 flex items-center justify-center rounded-r text-slate-900 transition active:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-35 ${isClosingEntry ? "w-12" : "w-7"}`}
                       >
                         <Plus className={isClosingEntry ? "h-7 w-7" : "h-6 w-6"} strokeWidth={3} />
@@ -14321,10 +14344,10 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         <Field label={<span>数量（{ladderSymbol}） <span className="text-rose-500">*</span></span>}>
                           <input
                             inputMode="decimal"
-                            maxLength={6}
+                            maxLength={ladderSymbol === "SOL" ? 8 : 6}
                             disabled={isCloseReview || isFullyClosedOpeningEdit}
                             value={plan.quantity}
-                            onChange={(event) => setEntryForm((current) => ({ ...current, takeProfitPlans: current.takeProfitPlans.map((item, planIndex) => planIndex === index ? { ...item, quantity: limitT0EthQuantityInput(event.target.value) } : item) }))}
+                            onChange={(event) => setEntryForm((current) => ({ ...current, takeProfitPlans: current.takeProfitPlans.map((item, planIndex) => planIndex === index ? { ...item, quantity: ladderSymbol === "SOL" ? limitT0SolQuantityInput(event.target.value) : limitT0EthQuantityInput(event.target.value) } : item) }))}
                             onBlur={() => setEntryForm((current) => ({ ...current, takeProfitPlans: current.takeProfitPlans.map((item, planIndex) => planIndex === index ? { ...item, quantity: normalizeEthQuantity(item.quantity) } : item) }))}
                             placeholder="部分数量"
                             className="h-10 w-full rounded border border-amber-200 bg-white px-2.5 text-sm font-semibold tabular-nums text-slate-900 outline-none placeholder:text-amber-600/50 focus:border-amber-500 disabled:cursor-not-allowed disabled:bg-slate-50"
