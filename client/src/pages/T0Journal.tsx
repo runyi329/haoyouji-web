@@ -24,6 +24,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  ShieldAlert,
   SlidersHorizontal,
   Target,
   Trash2,
@@ -1985,6 +1986,8 @@ type PreviewTrade = {
   gridStartPrice?: number;
   /** 单格买卖量（币）；有值时网格持仓按此计算。 */
   gridPerGridCoin?: number;
+  /** 强平警告：管理员手填的强平价。 */
+  gridLiquidationWarningPrice?: number;
   gridRangeMax?: number;
   gridLeverage?: number;
   gridCount?: number;
@@ -2165,6 +2168,7 @@ function previewTradeFromEntry(entry: any): PreviewTrade {
     gridCount: entry.gridCount === undefined || entry.gridCount === null ? undefined : Number(entry.gridCount),
     gridStartPrice: entry.gridStartPrice === undefined || entry.gridStartPrice === null || Number(entry.gridStartPrice) <= 0 ? undefined : Number(entry.gridStartPrice),
     gridPerGridCoin: entry.gridPerGridCoin === undefined || entry.gridPerGridCoin === null || Number(entry.gridPerGridCoin) <= 0 ? undefined : Number(entry.gridPerGridCoin),
+    gridLiquidationWarningPrice: entry.gridLiquidationWarningPrice === undefined || entry.gridLiquidationWarningPrice === null || Number(entry.gridLiquidationWarningPrice) <= 0 ? undefined : Number(entry.gridLiquidationWarningPrice),
     optionMarkPrice: Number.isFinite(Number(entry.optionMarkPrice)) && Number(entry.optionMarkPrice) > 0
       ? Number(entry.optionMarkPrice)
       : undefined,
@@ -2384,6 +2388,9 @@ type EntryForm = {
   gridFactor: string;
   /** 单格买卖量（币），对应 OKX“单网格买卖量”；留空自动计算。 */
   gridPerGridCoin: string;
+  /** 强平警告开关与手填强平价。 */
+  liquidationWarning?: boolean;
+  gridLiquidationPrice?: string;
   /** 网格进场价：进场价以上档位按进场价建仓；留空则保存时取实时价。 */
   gridEntryPrice: string;
   /** 开仓订单默认为未锁；锁定后仅管理员逐笔报价使用黑金标识。 */
@@ -9754,6 +9761,21 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       >
         <BellRing className="h-4 w-4" strokeWidth={2.3} />
       </button>
+      <button
+        type="button"
+        disabled={isCloseReview || entryForm.instrumentType !== "grid"}
+        aria-pressed={Boolean(entryForm.liquidationWarning)}
+        aria-label={entryForm.liquidationWarning ? "关闭强平警告" : "开启强平警告"}
+        title={entryForm.instrumentType !== "grid" ? "仅网格订单支持强平警告" : entryForm.liquidationWarning ? "强平警告已开启，点击关闭" : "开启强平警告：手填强平价，报价卡接近强平价时闪烁"}
+        onClick={() => setEntryForm((current) => ({
+          ...current,
+          liquidationWarning: !current.liquidationWarning,
+          gridLiquidationPrice: current.liquidationWarning ? "" : current.gridLiquidationPrice,
+        }))}
+        className={`flex h-8 w-8 items-center justify-center rounded border transition active:scale-[0.94] disabled:cursor-not-allowed disabled:opacity-40 ${entryForm.liquidationWarning ? "border-rose-500/80 bg-rose-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]" : "border-slate-300 bg-slate-50 text-slate-500"}`}
+      >
+        <ShieldAlert className="h-4 w-4" strokeWidth={2.3} />
+      </button>
     </div>
   ) : undefined;
   // 平仓选择后仅调整当前界面顺序：已选主单沉到列表最下方，紧贴下方平仓编辑区；绝不改订单或FIFO排序。
@@ -9896,10 +9918,11 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     if (!Number.isSafeInteger(count) || count < 1 || count > 10000) return "网格数量须为 1 至 10000 的整数";
     const refPrice = Number(entryForm.gridEntryPrice);
     if (!Number.isFinite(refPrice) || refPrice <= 0) return "请填写大于 0 的进场价（成交价）";
+    if (entryForm.liquidationWarning && !(Number(entryForm.gridLiquidationPrice) > 0)) return "已开启强平警告，请填写大于 0 的强平价";
     const derivedQty = Math.round((capital * leverage * (isContract ? gridFactorValue : 1) / refPrice) * 100) / 100;
     if (!(derivedQty >= 0.01)) return `按区间价折算约 ${derivedQty.toFixed(2)} ETH，至少需要 0.01 ETH，请增加投入资金`;
     return null;
-  }, [entryForm.gridCapital, entryForm.gridCount, entryForm.gridDirection, entryForm.gridFactor, entryForm.gridLeverage, entryForm.gridMode, entryForm.gridEntryPrice, entryForm.gridRangeMax, entryForm.gridRangeMin, gridFactorValue, isGridOpeningEntry]);
+  }, [entryForm.gridCapital, entryForm.gridCount, entryForm.gridDirection, entryForm.gridFactor, entryForm.gridLeverage, entryForm.gridMode, entryForm.gridEntryPrice, entryForm.gridRangeMax, entryForm.gridRangeMin, gridFactorValue, isGridOpeningEntry, entryForm.liquidationWarning, entryForm.gridLiquidationPrice]);
   const isCloseReview = isClosingEntry && closeConfirmationStep === "review";
   // 平仓必须继承所选开仓单的账户、用户与项目归属，首次输入和二次确认均不可改。
   // 开仓编辑受后端 FIFO 依赖校验保护；未发生后续平仓时，管理员必须能改到既有账户。
@@ -10234,6 +10257,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridCapital: t0GridCapitalOf(trade),
       gridFactor: DEFAULT_T0_GRID_FACTOR,
       gridPerGridCoin: trade.gridPerGridCoin === undefined || !(Number(trade.gridPerGridCoin) > 0) ? "" : String(trade.gridPerGridCoin),
+      liquidationWarning: Number(trade.gridLiquidationWarningPrice) > 0,
+      gridLiquidationPrice: Number(trade.gridLiquidationWarningPrice) > 0 ? String(trade.gridLiquidationWarningPrice) : "",
       gridEntryPrice: trade.gridStartPrice === undefined || Number(trade.gridStartPrice) <= 0 ? "" : String(trade.gridStartPrice),
       isLocked: false,
       isCounterparty: false,
@@ -10313,6 +10338,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridCapital: t0GridCapitalOf(previewSource),
       gridFactor: DEFAULT_T0_GRID_FACTOR,
       gridPerGridCoin: previewSource.gridPerGridCoin === undefined || !(Number(previewSource.gridPerGridCoin) > 0) ? "" : String(previewSource.gridPerGridCoin),
+      liquidationWarning: Number(previewSource.gridLiquidationWarningPrice) > 0,
+      gridLiquidationPrice: Number(previewSource.gridLiquidationWarningPrice) > 0 ? String(previewSource.gridLiquidationWarningPrice) : "",
       gridEntryPrice: previewSource.gridStartPrice === undefined || Number(previewSource.gridStartPrice) <= 0 ? "" : String(previewSource.gridStartPrice),
       isLocked: false,
       isCounterparty: false,
@@ -10384,6 +10411,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridCapital: t0GridCapitalOf(trade),
       gridFactor: DEFAULT_T0_GRID_FACTOR,
       gridPerGridCoin: trade.gridPerGridCoin === undefined || !(Number(trade.gridPerGridCoin) > 0) ? "" : String(trade.gridPerGridCoin),
+      liquidationWarning: Number(trade.gridLiquidationWarningPrice) > 0,
+      gridLiquidationPrice: Number(trade.gridLiquidationWarningPrice) > 0 ? String(trade.gridLiquidationWarningPrice) : "",
       gridEntryPrice: trade.gridStartPrice === undefined || Number(trade.gridStartPrice) <= 0 ? "" : String(trade.gridStartPrice),
       isLocked: Boolean(trade.isLocked),
       isCounterparty: Boolean(trade.isCounterparty),
@@ -10629,6 +10658,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         gridCount: data.entry.gridCount === undefined || data.entry.gridCount === null ? undefined : Number(data.entry.gridCount),
         gridStartPrice: data.entry.gridStartPrice === undefined || data.entry.gridStartPrice === null ? undefined : Number(data.entry.gridStartPrice),
         gridPerGridCoin: data.entry.gridPerGridCoin === undefined || data.entry.gridPerGridCoin === null ? undefined : Number(data.entry.gridPerGridCoin),
+        gridLiquidationWarningPrice: data.entry.gridLiquidationWarningPrice === undefined || data.entry.gridLiquidationWarningPrice === null || Number(data.entry.gridLiquidationWarningPrice) <= 0 ? undefined : Number(data.entry.gridLiquidationWarningPrice),
         isLocked: Boolean(data.entry.isLocked),
         isCounterparty: Boolean(data.entry.isCounterparty),
         isPending: Boolean(data.entry.isPending),
@@ -10771,6 +10801,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
         gridCount: data.entry.gridCount === undefined || data.entry.gridCount === null ? undefined : Number(data.entry.gridCount),
         gridStartPrice: data.entry.gridStartPrice === undefined || data.entry.gridStartPrice === null ? undefined : Number(data.entry.gridStartPrice),
         gridPerGridCoin: data.entry.gridPerGridCoin === undefined || data.entry.gridPerGridCoin === null ? undefined : Number(data.entry.gridPerGridCoin),
+        gridLiquidationWarningPrice: data.entry.gridLiquidationWarningPrice === undefined || data.entry.gridLiquidationWarningPrice === null || Number(data.entry.gridLiquidationWarningPrice) <= 0 ? undefined : Number(data.entry.gridLiquidationWarningPrice),
         isLocked: Boolean(data.entry.isLocked),
         isCounterparty: Boolean(data.entry.isCounterparty),
         isPending: Boolean(data.entry.isPending),
@@ -11499,6 +11530,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
             : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined))
           : undefined,
         gridPerGridCoin: isGridOpening ? (Number(entryForm.gridPerGridCoin) > 0 ? Number(entryForm.gridPerGridCoin) : undefined) : undefined,
+      gridLiquidationWarningPrice: isGridOpening ? (entryForm.liquidationWarning && Number(entryForm.gridLiquidationPrice) > 0 ? Number(entryForm.gridLiquidationPrice) : 0) : undefined,
         quantity: normalizedQuantity,
         price: effectivePriceInput,
         note: entryForm.note.trim() || undefined,
@@ -11629,6 +11661,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
       gridStartPrice: isGridOpening ? (Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined)) : undefined,
       gridPerGridCoin: isGridOpening ? (Number(entryForm.gridPerGridCoin) > 0 ? Number(entryForm.gridPerGridCoin) : undefined) : undefined,
+      gridLiquidationWarningPrice: isGridOpening ? (entryForm.liquidationWarning && Number(entryForm.gridLiquidationPrice) > 0 ? Number(entryForm.gridLiquidationPrice) : 0) : undefined,
       isLocked: selectedAction.opening ? entryForm.isLocked : false,
       isCounterparty: selectedAction.opening ? entryForm.isCounterparty : false,
       isPending: selectedAction.opening ? entryForm.isPending : false,
@@ -11699,6 +11732,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
       gridCount: isGridOpening ? Number(entryForm.gridCount) : undefined,
       gridStartPrice: isGridOpening ? (Number(entryForm.gridEntryPrice) > 0 ? Number(entryForm.gridEntryPrice) : (entryForm.gridMode === "contract" ? markPrice ?? undefined : t0SpotEthPrice ?? undefined)) : undefined,
       gridPerGridCoin: isGridOpening ? (Number(entryForm.gridPerGridCoin) > 0 ? Number(entryForm.gridPerGridCoin) : undefined) : undefined,
+      gridLiquidationWarningPrice: isGridOpening ? (entryForm.liquidationWarning && Number(entryForm.gridLiquidationPrice) > 0 ? Number(entryForm.gridLiquidationPrice) : 0) : undefined,
       quantity: normalizedQuantity,
       price: effectivePriceInput,
       targetPrice: archiveTargetPrice === undefined ? undefined : String(archiveTargetPrice),
@@ -13153,6 +13187,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                   isCounterparty={Boolean(row.long && row.longOpeningTrade?.isCounterpartyView)}
                   isPending={Boolean(row.long && row.longOpeningTrade?.isPending)}
                   keepReopenReminder={Boolean(row.long && row.longOpeningTrade?.keepReopenReminder)}
+                  liquidationWarningPrice={Number(row.long && row.longOpeningTrade?.gridLiquidationWarningPrice) || undefined}
+                  symbol={ladderSymbol}
                   hasProfitSharing={longHasProfitSharing}
                   takeProfitEnabled={Boolean(row.long && row.longOpeningTrade?.takeProfitEnabled)}
                   takeProfitQuantity={row.longOpeningTrade ? getPendingTakeProfitQuantity(row.longOpeningTrade) : undefined}
@@ -13251,6 +13287,8 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                   isCounterparty={Boolean(row.short && row.shortOpeningTrade?.isCounterpartyView)}
                   isPending={Boolean(row.short && row.shortOpeningTrade?.isPending)}
                   keepReopenReminder={Boolean(row.short && row.shortOpeningTrade?.keepReopenReminder)}
+                  liquidationWarningPrice={Number(row.short && row.shortOpeningTrade?.gridLiquidationWarningPrice) || undefined}
+                  symbol={ladderSymbol}
                   hasProfitSharing={shortHasProfitSharing}
                   takeProfitEnabled={Boolean(row.short && row.shortOpeningTrade?.takeProfitEnabled)}
                   takeProfitQuantity={row.shortOpeningTrade ? getPendingTakeProfitQuantity(row.shortOpeningTrade) : undefined}
@@ -14668,6 +14706,23 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         <span className="shrink-0 text-[11px] font-medium text-slate-400">{ladderSymbol}</span>
                       </div>
                     </Field>
+                  {entryForm.liquidationWarning && (
+                    <div className="col-span-2">
+                      <Field label={<span className="flex items-center gap-1 text-rose-600"><ShieldAlert className="h-3.5 w-3.5" />强平价 <span className="text-rose-500">*</span></span>}>
+                        <div className="flex h-11 items-center rounded border border-rose-300 bg-white px-3 focus-within:border-rose-500">
+                          <input
+                            inputMode="decimal"
+                            disabled={isCloseReview}
+                            value={entryForm.gridLiquidationPrice || ""}
+                            onChange={(event) => setEntryForm((current) => ({ ...current, gridLiquidationPrice: normalizeT0HalfWidthDigits(event.target.value).replace(/[^0-9.]/g, "") }))}
+                            placeholder={ladderSymbol === "SOL" ? "例如 120.5" : "例如 1480"}
+                            className="h-full min-w-0 flex-1 bg-transparent text-base font-semibold tabular-nums text-rose-700 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
+                          />
+                          <span className="shrink-0 text-[11px] font-medium text-slate-400">{ladderSymbol === "SOL" ? "距强平≤5 开始闪烁" : "距强平≤50 开始闪烁"}</span>
+                        </div>
+                      </Field>
+                    </div>
+                  )}
                   </div>
                   <div className={`mt-2 text-[10px] font-medium leading-4 ${gridFormValidationMessage ? "text-rose-600" : "text-cyan-800"}`}>
                     {gridFormValidationMessage ?? (gridEffectiveQuantity !== null
@@ -17309,7 +17364,7 @@ function LadderCoinSwitch({ value, onChange }: { value: "ETH" | "SOL"; onChange:
   );
 }
 
-function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, metadata, isLocked = false, hasLockedPosition = false, isCounterparty = false, isPending = false, keepReopenReminder = false, hasProfitSharing = false, takeProfitEnabled = false, takeProfitQuantity, pnlDisplaySettings = DEFAULT_LADDER_PNL_DISPLAY }: {
+function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, metadata, isLocked = false, hasLockedPosition = false, isCounterparty = false, isPending = false, keepReopenReminder = false, hasProfitSharing = false, takeProfitEnabled = false, takeProfitQuantity, pnlDisplaySettings = DEFAULT_LADDER_PNL_DISPLAY, liquidationWarningPrice, symbol }: {
   bucket: PositionBucket;
   side: PositionSide;
   markPrice: number | null;
@@ -17332,6 +17387,9 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
   takeProfitEnabled?: boolean;
   takeProfitQuantity?: number;
   pnlDisplaySettings?: LadderPnlDisplaySettings;
+  /** 强平警告：手填强平价，现价接近时按距离加快闪烁。 */
+  liquidationWarningPrice?: number;
+  symbol?: "ETH" | "SOL";
 }) {
   const doubleTapProps = useReliableDoubleTap(onClick);
   const isLong = side === "long";
@@ -17353,6 +17411,19 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
   const takeProfitMarkerLabel = getTakeProfitMarkerLabel(takeProfitEnabled, takeProfitQuantity, bucket.remainingQuantity);
   // T 型报价中，全数止盈仅保留目标图标；部分止盈才紧跟计划数量，避免与“合/期”类型字抢占空间。
   const takeProfitMarkerQuantity = takeProfitMarkerLabel?.replace(/^止盈/, "") || null;
+  const liqWarningPrice = liquidationWarningPrice && liquidationWarningPrice > 0 ? liquidationWarningPrice : null;
+  const liqBlinkDuration = (() => {
+    if (!liqWarningPrice || markPrice === null || !(markPrice > 0)) return null;
+    const distance = isLong ? markPrice - liqWarningPrice : liqWarningPrice - markPrice;
+    const steps = symbol === "SOL" ? [5, 4, 3, 2] : [50, 40, 30, 20];
+    const durations = ["1.2s", "0.8s", "0.5s", "0.3s"];
+    if (distance <= 0) return "0.25s";
+    for (let i = 0; i < steps.length; i += 1) if (distance <= steps[i]) return durations[i];
+    return null;
+  })();
+  const liqWarningTitle = liqWarningPrice
+    ? `强平警告：强平价 ${liqWarningPrice}${liqBlinkDuration ? "，已接近强平价" : ""}`
+    : "";
   // 整合报价用第二行摘要呈现挂单/锁定数量，避免与第一行的数量和盈亏金额抢占横向空间。
   const integratedStatusSummary = !isIndividualQuote
     ? [
@@ -17495,13 +17566,14 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           <span className="shrink-0">·</span>
           <span className="min-w-0 shrink truncate" title={`项目：${metadata.relatedFundName}`}>{metadata.relatedFundName}</span>
         </div>
-        {(isLocked || isCounterparty || isPendingOnly || keepReopenReminder || hasProfitSharing || takeProfitMarkerLabel || metadata.instrumentShortLabel) && <div className="ml-1 flex shrink-0 items-center gap-0.5">
+        {(isLocked || isCounterparty || isPendingOnly || keepReopenReminder || hasProfitSharing || takeProfitMarkerLabel || liqWarningPrice || metadata.instrumentShortLabel) && <div className="ml-1 flex shrink-0 items-center gap-0.5">
           {isLocked && <Lock className="h-2 w-2 shrink-0 -translate-y-px text-[#f5d78e]/85" strokeWidth={2.5} aria-label="已锁定" />}
           {isCounterparty && <Repeat2 className="h-2.5 w-2.5 shrink-0 -translate-y-px text-violet-700" strokeWidth={2.7} aria-label="管理员反向展示" />}
           {isPendingOnly && <Clock3 className="h-[9px] w-[9px] shrink-0 -translate-y-px text-sky-600" strokeWidth={2.5} aria-label="挂单待成交" />}
           {keepReopenReminder && <Eye className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-sky-200" : "text-sky-600"}`} strokeWidth={2.6} title="持续提醒：每次平仓的数量都会以原价位待补开占位保留" aria-label="持续提醒订单" />}
           {hasProfitSharing && <Handshake className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-[#d32f2f]"}`} strokeWidth={2.65} title="本单已设置收益分配" aria-label="收益共享订单" />}
           {takeProfitMarkerLabel && <span className={`inline-flex shrink-0 items-center gap-px font-semibold ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-amber-600"}`} title={takeProfitMarkerLabel} aria-label={takeProfitMarkerLabel}><Target className="h-[9px] w-[9px] -translate-y-px" strokeWidth={2.5} />{takeProfitMarkerQuantity && <span>{takeProfitMarkerQuantity}</span>}</span>}
+          {liqWarningPrice && <ShieldAlert className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-rose-600"}`} strokeWidth={2.6} title={liqWarningTitle} aria-label={liqWarningTitle} style={liqBlinkDuration ? { animation: `t0-liq-blink ${liqBlinkDuration} ease-in-out infinite` } : undefined} />}
           {metadata.instrumentShortLabel && <span className={isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : isOption ? "text-violet-100" : isGrid ? "text-amber-800" : "text-slate-500"} title={metadata.instrumentShortLabel}>{metadata.instrumentShortLabel}</span>}
         </div>}
       </div>}
@@ -17582,6 +17654,8 @@ function LadderCell({
   takeProfitEnabled = false,
   takeProfitQuantity,
   pnlDisplaySettings,
+  liquidationWarningPrice,
+  symbol,
 }: {
   bucket?: PositionBucket;
   side: PositionSide;
@@ -17599,13 +17673,15 @@ function LadderCell({
   takeProfitEnabled?: boolean;
   takeProfitQuantity?: number;
   pnlDisplaySettings?: LadderPnlDisplaySettings;
+  liquidationWarningPrice?: number;
+  symbol?: "ETH" | "SOL";
 }) {
   // 空白报价格与已有订单格共用同一套双击手势：区别只在双击后的页面内容。
   const openDoubleTapProps = useReliableDoubleTap(onOpen);
   if (bucket && bucket.remainingQuantity > 0.0000001) {
     // 已有订单卡必须双击才进入详情；单击只保留，不会打开、创建、平仓或删除任何订单。
     // 双击识别由 PositionCell 在触摸抬起时处理，以避开 Safari click 手势延迟。
-    return <PositionCell bucket={bucket} side={side} markPrice={markPrice} onClick={onClose} readOnly={readOnly} metadata={metadata} isLocked={isLocked} hasLockedPosition={hasLockedPosition} isCounterparty={isCounterparty} isPending={isPending} keepReopenReminder={keepReopenReminder} hasProfitSharing={hasProfitSharing} takeProfitEnabled={takeProfitEnabled} takeProfitQuantity={takeProfitQuantity} pnlDisplaySettings={pnlDisplaySettings} />;
+    return <PositionCell bucket={bucket} side={side} markPrice={markPrice} onClick={onClose} readOnly={readOnly} metadata={metadata} isLocked={isLocked} hasLockedPosition={hasLockedPosition} isCounterparty={isCounterparty} isPending={isPending} keepReopenReminder={keepReopenReminder} hasProfitSharing={hasProfitSharing} takeProfitEnabled={takeProfitEnabled} takeProfitQuantity={takeProfitQuantity} pnlDisplaySettings={pnlDisplaySettings} liquidationWarningPrice={liquidationWarningPrice} symbol={symbol} />;
   }
 
   const isLong = side === "long";

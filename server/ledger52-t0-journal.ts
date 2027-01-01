@@ -82,6 +82,8 @@ export type SaveT0JournalEntryInput = {
   gridStartPrice?: number;
   /** 单格买卖量（币）；留空按投入÷格数÷进场价自动计算。 */
   gridPerGridCoin?: number;
+  /** 强平警告：管理员手填强平价；0 或空表示未开启。 */
+  gridLiquidationWarningPrice?: number;
   quantity: string;
   price: string;
   targetPrice?: string;
@@ -846,6 +848,9 @@ function mapEntry(row: any) {
     gridPerGridCoin: row.grid_per_grid_coin === null || row.grid_per_grid_coin === undefined || toNumber(row.grid_per_grid_coin) <= 0
       ? undefined
       : toNumber(row.grid_per_grid_coin),
+    gridLiquidationWarningPrice: row.grid_liquidation_warning_price === null || row.grid_liquidation_warning_price === undefined || toNumber(row.grid_liquidation_warning_price) <= 0
+      ? undefined
+      : toNumber(row.grid_liquidation_warning_price),
     /** 账本首屏直接复用共享缓存的有效期权标记价；前端仍会每三秒刷新为最新报价。 */
     optionMarkPrice: toNumber(row.option_mark_price) > 0 ? toNumber(row.option_mark_price) : undefined,
     /** 自动到期结算后保存的每 ETH 期权最终结算值（USDT）。 */
@@ -1342,6 +1347,7 @@ export async function ensureLedger52T0JournalTables(conn?: any): Promise<void> {
         grid_count INT UNSIGNED DEFAULT NULL COMMENT '网格数量',
         grid_start_price DECIMAL(36,18) DEFAULT NULL COMMENT '网格开始时的实时价',
         grid_per_grid_coin DECIMAL(36,18) DEFAULT NULL COMMENT '单格买卖量(币)',
+        grid_liquidation_warning_price DECIMAL(36,18) DEFAULT NULL COMMENT '强平警告：管理员手填强平价，NULL/0 为未开启',
         is_locked TINYINT(1) NOT NULL DEFAULT 0 COMMENT '仅T+0开仓主单的管理员锁定展示标记',
         is_counterparty TINYINT(1) NOT NULL DEFAULT 0 COMMENT '仅开仓主单：管理员反向展示，成员保留原始多空与损益',
         execution_status ENUM('filled','pending') NOT NULL DEFAULT 'filled' COMMENT 'filled为实际成交，pending为管理员逐笔报价挂单',
@@ -1886,6 +1892,13 @@ export async function ensureLedger52T0JournalTables(conn?: any): Promise<void> {
           ADD COLUMN grid_per_grid_coin DECIMAL(36,18) DEFAULT NULL COMMENT '单格买卖量(币)' AFTER grid_start_price
       `);
     }
+    const [liqWarningColumns] = await db.execute(`SHOW COLUMNS FROM ledger52_t0_journal_entries LIKE 'grid_liquidation_warning_price'`);
+    if (asRows(liqWarningColumns).length === 0) {
+      await db.execute(`
+        ALTER TABLE ledger52_t0_journal_entries
+          ADD COLUMN grid_liquidation_warning_price DECIMAL(36,18) DEFAULT NULL COMMENT '强平警告：管理员手填强平价，NULL/0 为未开启' AFTER grid_per_grid_coin
+      `);
+    }
 
     // 开仓锁定仅供管理员逐笔报价做黑金视觉标识；历史订单默认未锁，绝不影响数量、FIFO 或收益计算。
     const [lockedColumns] = await db.execute(`SHOW COLUMNS FROM ledger52_t0_journal_entries LIKE 'is_locked'`);
@@ -2261,7 +2274,7 @@ export async function getLedger52T0Journal(
               CASE WHEN a.is_active = 1 THEN 0 ELSE 1 END AS account_hidden,
               e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
               e.option_settlement_price, e.option_delivery_price, e.option_settled_at, e.option_settlement_source,
-              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin,
+              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.grid_liquidation_warning_price,
               e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
               e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
               e.action, e.related_user_id, e.related_fund_id,
@@ -2712,7 +2725,7 @@ export async function getLedger52T0JournalTeamFinancialFacts(input: { journalOwn
       const [entryResult] = await conn.execute(
         `SELECT e.id, e.account_id, CASE WHEN account.is_active = 1 THEN account.name ELSE NULL END AS account_name, e.symbol, e.instrument_type, e.option_direction,
                 e.option_premium, e.option_premium_currency, e.option_settlement_price, e.option_delivery_price,
-                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin,
+                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.grid_liquidation_warning_price,
                 e.execution_status, e.filled_at, e.filled_price, e.action, e.related_user_id, e.related_fund_id,
                 e.quantity, e.price, e.fee_usdt, e.target_price, e.target_opening_entry_id, e.trade_time, e.created_at,
                 DATE_FORMAT(e.trade_time, '%Y-%m-%d %H:%i:%s.%f') AS cursor_trade_time
@@ -5245,6 +5258,7 @@ export async function saveLedger52T0JournalEntry(input: SaveT0JournalEntryInput)
   const gridParameters = instrumentType === "grid" ? resolveGridParameters(input) : null;
   const gridStartPrice = gridParameters ? resolveGridStartPrice(input.gridStartPrice) : null;
   const gridPerGridCoin = gridParameters ? resolveGridStartPrice(input.gridPerGridCoin) : null;
+  const gridLiquidationWarningPrice = gridParameters ? Math.max(0, toNumber(input.gridLiquidationWarningPrice) || 0) : 0;
   if (optionParameters && input.action !== optionOpeningActionForDirection(optionParameters.direction)) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "期权方向与报价侧不一致；看涨归左侧、看跌归右侧" });
   }
@@ -5524,6 +5538,10 @@ export async function saveLedger52T0JournalEntry(input: SaveT0JournalEntryInput)
     );
     const entryId = Number((entryResult as any).insertId || 0);
     if (!entryId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "速记流水保存失败" });
+    await tx.execute(
+      `UPDATE ledger52_t0_journal_entries SET grid_liquidation_warning_price = ? WHERE id = ? AND ledger_id = ?`,
+      [gridLiquidationWarningPrice > 0 ? gridLiquidationWarningPrice : null, entryId, LEDGER_52_T0_JOURNAL_ID],
+    );
     // 插入后立即按交易核心字段复核。若未来新增列时列值数组意外错位，必须整笔事务回滚，
     // 不能让错误数量、价格或方向继续参与手续费、仓位与收益分配。
     const [writtenEntryRows] = await tx.execute(
@@ -5625,7 +5643,7 @@ export async function saveLedger52T0JournalEntry(input: SaveT0JournalEntryInput)
                 COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), CONCAT('用户#', e.related_user_id)) AS related_user_name,
                 u.username AS related_username, u.avatar AS related_user_avatar,
                 e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
-                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin,
+                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.grid_liquidation_warning_price,
                 e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
                 e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
                 e.action, e.quantity, e.price, e.fee_usdt, e.target_price, e.target_opening_entry_id, e.note, e.trade_time, e.created_at
@@ -5699,7 +5717,7 @@ export async function pauseLedger52T0ReopenReminder(input: { actorUserId: number
 async function lockEditableOpeningEntry(tx: any, actorUserId: number, entryId: number, options: { allowDependentClose?: boolean } = {}) {
   const [rows] = await tx.execute(
     `SELECT e.id, e.account_id, a.name AS account_name, e.related_user_id, e.related_fund_id, e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
-            e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.action,
+            e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.grid_liquidation_warning_price, e.action,
             e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
             e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
             e.quantity, e.price, e.fee_usdt, e.target_price, e.note, e.client_request_id,
@@ -6718,6 +6736,8 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
   gridStartPrice?: number;
   /** 单格买卖量（币）；留空按投入÷格数÷进场价自动计算。 */
   gridPerGridCoin?: number;
+  /** 强平警告：管理员手填强平价；0 或空表示未开启。 */
+  gridLiquidationWarningPrice?: number;
   quantity: string;
   price: string;
   note?: string;
@@ -6855,7 +6875,7 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
                 COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), CONCAT('用户#', e.related_user_id)) AS related_user_name,
                 u.username AS related_username, u.avatar AS related_user_avatar,
                 e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
-                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin,
+                e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.grid_liquidation_warning_price,
                 e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
                 e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
                 e.action, e.quantity, e.price, e.fee_usdt, e.target_price, e.note, e.trade_time, e.created_at
@@ -6886,6 +6906,9 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
     const gridParameters = effectiveInstrumentType === "grid" ? resolveGridParameters(input, before) : null;
     const gridStartPrice = gridParameters ? resolveGridStartPrice(input.gridStartPrice, before.grid_start_price) : null;
     const gridPerGridCoin = gridParameters ? resolveGridStartPrice(input.gridPerGridCoin, before.grid_per_grid_coin) : null;
+    const gridLiquidationWarningPriceForUpdate = gridParameters && input.gridLiquidationWarningPrice !== undefined
+      ? Math.max(0, toNumber(input.gridLiquidationWarningPrice) || 0)
+      : null;
     if (optionParameters && String(before.action) !== optionOpeningActionForDirection(optionParameters.direction)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "修改后的期权方向会改变报价侧；请新建该期权订单" });
     }
@@ -7077,6 +7100,12 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
         input.actorUserId,
       ],
     );
+    if (gridLiquidationWarningPriceForUpdate !== null) {
+      await tx.execute(
+        `UPDATE ledger52_t0_journal_entries SET grid_liquidation_warning_price = ? WHERE id = ? AND ledger_id = ?`,
+        [gridLiquidationWarningPriceForUpdate > 0 ? gridLiquidationWarningPriceForUpdate : null, input.entryId, LEDGER_52_T0_JOURNAL_ID],
+      );
+    }
     if (shouldRebuildOpeningProfitShareSnapshot) {
       await tx.execute(
         `DELETE FROM ledger52_t0_journal_entry_profit_shares
@@ -7130,7 +7159,7 @@ export async function updateLedger52T0JournalOpeningEntry(input: {
               COALESCE(NULLIF(u.name, ''), NULLIF(u.username, ''), CONCAT('用户#', e.related_user_id)) AS related_user_name,
               u.username AS related_username, u.avatar AS related_user_avatar,
               e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
-              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin,
+              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.grid_liquidation_warning_price,
               e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
               e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
               e.action, e.quantity, e.price, e.fee_usdt, e.target_price, e.note, e.trade_time, e.created_at
@@ -7517,6 +7546,12 @@ export async function reassignLedger52T0JournalOpeningRemaining(input: {
       ],
     );
     const successorEntryId = toNumber((successorInsert as any).insertId);
+    if (successorEntryId > 0 && toNumber(before.grid_liquidation_warning_price) > 0) {
+      await tx.execute(
+        `UPDATE ledger52_t0_journal_entries SET grid_liquidation_warning_price = ? WHERE id = ? AND ledger_id = ?`,
+        [toNumber(before.grid_liquidation_warning_price), successorEntryId, LEDGER_52_T0_JOURNAL_ID],
+      );
+    }
     if (successorEntryId <= 0) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "剩余仓位承接订单创建失败" });
 
     await writeOpeningProfitShareSnapshot(tx, {
@@ -7870,7 +7905,7 @@ export async function revertLedger52T0JournalEntry(input: { actorUserId: number;
     await tx.beginTransaction();
     const [rows] = await tx.execute(
       `SELECT e.id, e.account_id, a.name AS account_name, e.related_user_id, e.related_fund_id, e.symbol, e.instrument_type,
-              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.action,
+              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.grid_liquidation_warning_price, e.action,
               e.is_locked, e.is_counterparty, e.quantity, e.price, e.fee_usdt, e.target_price, e.target_opening_entry_id, e.note, e.client_request_id,
               e.created_by_user_id, e.trade_time, e.created_at, e.updated_at
          FROM ledger52_t0_journal_entries e
@@ -8092,7 +8127,7 @@ export async function restoreLedger52T0JournalEntry(input: { actorUserId: number
               u.username AS related_username, u.avatar AS related_user_avatar,
               e.symbol, e.instrument_type, e.option_direction, e.option_expiry_date, e.option_premium, e.option_premium_currency,
               e.option_settlement_price, e.option_delivery_price, e.option_settled_at, e.option_settlement_source,
-              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin,
+              e.grid_direction, e.grid_range_min, e.grid_range_max, e.grid_leverage, e.grid_count, e.grid_start_price, e.grid_per_grid_coin, e.grid_liquidation_warning_price,
               e.is_locked, e.is_counterparty, e.keep_reopen_reminder, e.execution_status, e.filled_at, e.filled_price,
               e.take_profit_enabled, e.take_profit_price, e.take_profit_quantity, e.take_profit_triggered_at, e.take_profit_triggered_price, e.take_profit_triggered_quantity,
               e.action, e.quantity, e.price, e.fee_usdt, e.target_price, e.target_opening_entry_id, e.note, e.trade_time, e.created_at

@@ -1772,3 +1772,9 @@ input[type="date"].date-centered::-webkit-calendar-picker-indicator {
 html[data-miban-share] [aria-label^="返回"] { visibility: hidden !important; pointer-events: none !important; }
 html[data-miban-share] .wangka-bottom-back,
 html[data-miban-share] .nutrition-back { display: none !important; }
+
+/* 强平警告图标：现价越接近强平价闪烁越快。 */
+@keyframes t0-liq-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.08; }
+}
