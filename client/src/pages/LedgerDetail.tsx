@@ -3321,6 +3321,9 @@ export default function LedgerDetail() {
     if (
       saved === "day" ||
       saved === "yesterday" ||
+      saved === "dayBefore" ||
+      saved === "last7" ||
+      saved === "last30" ||
       saved === "week" ||
       saved === "month" ||
       saved === "quarter" ||
@@ -3592,6 +3595,9 @@ export default function LedgerDetail() {
   const bjNow = new Date(now.getTime() + 8 * 60 * 60 * 1000);
   const today = bjNow.toISOString().split('T')[0];
   const yesterday = new Date(bjNow.getTime() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const dayBefore = new Date(bjNow.getTime() - 48 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const last7Start = new Date(bjNow.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const last30Start = new Date(bjNow.getTime() - 29 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
   const currentMonth = today.slice(0, 7);
   const currentYear = today.slice(0, 4);
   
@@ -3673,6 +3679,15 @@ export default function LedgerDetail() {
           break;
         case "yesterday":
           shouldInclude = date === yesterday;
+          break;
+        case "dayBefore":
+          shouldInclude = date === dayBefore;
+          break;
+        case "last7":
+          shouldInclude = date >= last7Start && date <= today;
+          break;
+        case "last30":
+          shouldInclude = date >= last30Start && date <= today;
           break;
         case "week":
           shouldInclude = date >= weekStart && date <= today;

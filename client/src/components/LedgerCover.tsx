@@ -325,7 +325,7 @@ export function VenueLedgerCard({
   );
 }
 
-export type VenueStatsPeriod = "day" | "yesterday" | "week" | "month" | "quarter" | "year" | "custom" | "all";
+export type VenueStatsPeriod = "day" | "yesterday" | "dayBefore" | "last7" | "last30" | "week" | "month" | "quarter" | "year" | "custom" | "all";
 
 interface VenueLedgerHeaderProps {
   ledgerName: string;
@@ -388,7 +388,7 @@ export function VenueLedgerHeader({
   showStats = true,
   showActions = true,
   subtitle = "",
-  height = 190,
+  height = 226,
   address,
   onAddress,
   onGallery,
@@ -410,6 +410,9 @@ export function VenueLedgerHeader({
   const periodOptions: { value: VenueStatsPeriod; label: string }[] = [
     { value: "day", label: "今天" },
     { value: "yesterday", label: "昨天" },
+    { value: "dayBefore", label: "前天" },
+    { value: "last7", label: "近7天" },
+    { value: "last30", label: "近30天" },
     { value: "week", label: "本周" },
     { value: "month", label: "本月" },
     { value: "quarter", label: "本季度" },
@@ -656,56 +659,44 @@ export function VenueLedgerHeader({
                 "linear-gradient(90deg, transparent, rgba(255,255,255,0.30) 8%, rgba(255,255,255,0.30) 100%)",
             }}
           />
-          <label
-            style={{
-              position: "relative",
-              display: "flex",
-              alignItems: "center",
-              flexShrink: 0,
-            }}
-          >
-            <select
-              aria-label="统计周期"
-              value={statsPeriod}
-              onChange={(event) => handlePeriodChange(event.target.value)}
-              style={{
-                appearance: "none",
-                WebkitAppearance: "none",
-                border: "1px solid rgba(231,179,106,0.52)",
-                borderRadius: 999,
-                background: "rgba(46,6,4,0.58)",
-                color: "#F7DCAC",
-                fontSize: 10,
-                lineHeight: "14px",
-                fontWeight: 500,
-                letterSpacing: "0.02em",
-                padding: "3px 21px 3px 9px",
-                backdropFilter: "blur(6px)",
-                cursor: "pointer",
-                outline: "none",
-              }}
-            >
-              {periodOptions.map((option) => (
-                <option
-                  key={option.value}
-                  value={option.value}
-                  style={{ background: "#FFF8EF", color: "#2B120A" }}
-                >
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              style={{
-                position: "absolute",
-                right: 6,
-                width: 10,
-                height: 10,
-                color: "#F7DCAC",
-                pointerEvents: "none",
-              }}
-            />
-          </label>
+        </div>
+        <div
+          role="group"
+          aria-label="统计周期"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "flex-end",
+            gap: 5,
+            marginBottom: 7,
+          }}
+        >
+          {periodOptions.map((option) => {
+            const active = statsPeriod === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handlePeriodChange(option.value)}
+                style={{
+                  border: active ? "1px solid rgba(231,179,106,0.95)" : "1px solid rgba(231,179,106,0.42)",
+                  borderRadius: 999,
+                  background: active ? "rgba(231,179,106,0.92)" : "rgba(46,6,4,0.58)",
+                  color: active ? "#3A1206" : "#F7DCAC",
+                  fontSize: 10,
+                  lineHeight: "14px",
+                  fontWeight: active ? 600 : 500,
+                  padding: "3px 8px",
+                  backdropFilter: "blur(6px)",
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {option.label}
+              </button>
+            );
+          })}
         </div>
         <div
           style={{
