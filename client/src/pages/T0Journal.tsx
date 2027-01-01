@@ -1862,15 +1862,15 @@ function getInstrumentShortLabel(value?: T0InstrumentType, optionExpiryDate?: st
 // 避免期权格自身边框/暗边造成与中间价格列视觉高度不一致。
 const T0_OPTION_METAL_SURFACE_STYLE = {
   background: [
-    "repeating-linear-gradient(168deg, rgba(255,255,255,0.055) 0px, rgba(255,255,255,0.055) 1px, transparent 1px, transparent 4px)",
-    "linear-gradient(90deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 38%, rgba(0,0,0,0.05) 100%)",
-    "linear-gradient(90deg, #6d28d9 0%, #7c3aed 48%, #6d28d9 100%)",
+    // 期权卡底色：浅天蓝 #85E4FF，配深蓝文字。
+    "linear-gradient(90deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.04) 40%, rgba(0,0,0,0.03) 100%)",
+    "linear-gradient(90deg, #85E4FF 0%, #9BEAFF 50%, #85E4FF 100%)",
   ].join(", "),
   border: "none",
-  boxShadow: "none",
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.85), inset 0 -1px 0 rgba(14,116,144,0.20)",
   boxSizing: "border-box" as const,
-  color: "rgba(255,255,255,0.95)",
-  textShadow: "0 1px 2.5px rgba(0,0,0,0.60), 0 -0.5px 1px rgba(255,255,255,0.22)",
+  color: "#0c3a55",
+  textShadow: "-0.4px -0.4px 0 rgba(255,255,255,0.85), 0.5px 0.5px 0 rgba(14,116,144,0.18)",
 };
 
 const T0_OPTION_DIRECTIONS: Array<{ value: T0OptionDirection; label: string }> = [
@@ -17466,9 +17466,9 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     : useLockedStatusSkin
     ? `text-[#f5d78e]${readOnly ? "" : " hover:brightness-110"}`
     : isOption
-    ? `text-[#f5e9ff]${readOnly ? "" : " hover:brightness-110"}`
+    ? `text-[#0c3a55]${readOnly ? "" : " hover:brightness-105"}`
     : isGrid
-    ? `text-[#5c4310]${readOnly ? "" : " hover:brightness-105"}`
+    ? `text-[#4a1f2a]${readOnly ? "" : " hover:brightness-105"}`
     : isLong
     ? `text-rose-600${readOnly ? "" : " hover:brightness-105"}`
     : `text-emerald-800${readOnly ? "" : " hover:brightness-105"}`;
@@ -17494,9 +17494,9 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     boxShadow: "inset 0 1px 0 rgba(255,255,255,0.92), inset 0 -1px 0 rgba(2,132,199,0.14), inset 1px 0 0 rgba(56,189,248,0.10)",
   };
   const gridSurfaceStyle = {
-    // 网格格采用香槟金底，与现货粉红、期权紫色明显区分。
-    background: "linear-gradient(112deg, rgba(255,251,235,0.96), rgba(254,243,199,0.80) 52%, rgba(253,230,138,0.62))",
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.94), inset 0 -1px 0 rgba(180,83,9,0.16), inset 1px 0 0 rgba(245,158,11,0.14)",
+    // 网格卡底色：#FFCBD4 纯色，配深玫红文字。
+    background: "#FFCBD4",
+    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.90), inset 0 -1px 0 rgba(190,18,60,0.16), inset 1px 0 0 rgba(190,18,60,0.10)",
   };
   const surfaceStyle = usePendingStatusSkin
     ? pendingSurfaceStyle
@@ -17518,9 +17518,9 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
       filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.92))",
     }
     : isOption
-    ? { textShadow: "0 1px 1.5px rgba(46,16,101,0.88), 0 -0.5px 1px rgba(255,255,255,0.30)" }
+    ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.92), 0.75px 0.75px 0 rgba(14,116,144,0.20)" }
     : isGrid
-    ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.94), 0.75px 0.75px 0 rgba(146,64,14,0.20)" }
+    ? { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.94), 0.75px 0.75px 0 rgba(159,18,57,0.18)" }
     : { textShadow: "-0.55px -0.55px 0 rgba(255,255,255,0.88), 0.75px 0.75px 0 rgba(71,85,105,0.20)" };
   const gridLive = isGrid && !isPendingOnly ? metadata?.grid : undefined;
   const floatingPnl = isPendingOnly
@@ -17537,10 +17537,10 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     : floatingPnl / floatingReturnBase;
   const showPnlNumbers = shouldShowLadderPnl(floatingPnl, floatingReturnRate, pnlDisplaySettings);
   const pnlTone = floatingPnl !== null && floatingPnl >= 0
-    ? (isOption ? "text-rose-200" : "text-rose-600")
-    : (isOption ? "text-emerald-200" : "text-emerald-600");
+    ? "text-rose-600"
+    : "text-emerald-600";
   // 全局盈亏颜色口径：盈利红、亏损绿。紫色金属底采用高饱和亮红/亮绿，避免浅粉在手机屏上显成金色。
-  const optionPnlColor = floatingPnl !== null && floatingPnl >= 0 ? "#ff4d4f" : "#4ade80";
+  const optionPnlColor = floatingPnl !== null && floatingPnl >= 0 ? "#dc2626" : "#059669";
   // 精确沿用黑金锁定格金额的细白高光与单侧灰影；不再使用厚重的四向描边。
   const pnlTextStyle = { textShadow: "-0.35px -0.35px 0 rgba(255,255,255,0.84), 0.55px 0.55px 0 rgba(71,85,105,0.18)" };
   const content = (
@@ -17558,14 +17558,14 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           {hasMixedPending && metadata && <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold leading-none text-sky-700" title={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`} aria-label={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`}><Clock3 className="h-3 w-3" strokeWidth={2.35} /><span>挂{formatLadderQuantity(pendingQuantity)}</span></span>}
         </div>
         {showPnlNumbers && floatingPnl !== null && floatingReturnRate !== null && (
-          <span className={`flex min-h-[30px] min-w-0 flex-1 flex-col justify-center gap-[2px] ${isShort ? "items-start text-left" : "items-end text-right"} ${pnlTone}`} style={isOption ? { color: optionPnlColor, textShadow: "none" } : undefined}>
+          <span className={`flex min-h-[30px] min-w-0 flex-1 flex-col justify-center gap-[2px] ${isShort ? "items-start text-left" : "items-end text-right"} ${pnlTone}`} style={isOption ? { color: optionPnlColor, textShadow: pnlTextStyle.textShadow } : undefined}>
             <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap font-semibold tabular-nums leading-none [scrollbar-width:none] ${metadata ? "text-[10px]" : "text-[11px]"}`} style={pnlTextStyle}>{formatSigned(floatingPnl)}</span>
             <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap tabular-nums font-medium leading-none opacity-85 [scrollbar-width:none] ${metadata ? "text-[9px]" : "text-[10px]"}`}>{formatSignedPercent(floatingReturnRate)}</span>
           </span>
         )}
       </div>
       {/* 底部灰色归属行保持两侧同一阅读顺序：账户 · 用户 · 项目，再接状态图标；仅上半区镜像。 */}
-      {metadata && <div className={`mt-1 flex min-w-0 items-center text-left text-[9px] font-medium leading-none ${isLocked && !isPendingOnly ? "text-[#c9a84c]/85" : isOption ? "text-violet-100/90" : isGrid ? "text-amber-800/90" : "text-slate-500"}`} aria-label={`${metadata.accountName ? `账户 ${metadata.accountName}，` : ""}用户 ${metadata.relatedUserName}，项目 ${metadata.relatedFundName}${metadata.instrumentShortLabel ? `，类型 ${metadata.instrumentShortLabel}` : ""}${isPendingOnly ? "，挂单待成交" : ""}`}>
+      {metadata && <div className={`mt-1 flex min-w-0 items-center text-left text-[9px] font-medium leading-none ${isLocked && !isPendingOnly ? "text-[#c9a84c]/85" : isOption ? "text-[#0c3a55]/90" : isGrid ? "text-rose-900/85" : "text-slate-500"}`} aria-label={`${metadata.accountName ? `账户 ${metadata.accountName}，` : ""}用户 ${metadata.relatedUserName}，项目 ${metadata.relatedFundName}${metadata.instrumentShortLabel ? `，类型 ${metadata.instrumentShortLabel}` : ""}${isPendingOnly ? "，挂单待成交" : ""}`}>
         <div className="flex min-w-0 flex-1 items-center overflow-hidden">
           {metadata.accountName && <>
             <span className="min-w-0 shrink truncate" title={`账户：${metadata.accountName}`}>{metadata.accountName}</span>
@@ -17583,7 +17583,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           {hasProfitSharing && <Handshake className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-[#d32f2f]"}`} strokeWidth={2.65} title="本单已设置收益分配" aria-label="收益共享订单" />}
           {takeProfitMarkerLabel && <span className={`inline-flex shrink-0 items-center gap-px font-semibold ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-amber-600"}`} title={takeProfitMarkerLabel} aria-label={takeProfitMarkerLabel}><Target className="h-[9px] w-[9px] -translate-y-px" strokeWidth={2.5} />{takeProfitMarkerQuantity && <span>{takeProfitMarkerQuantity}</span>}</span>}
           {liqWarningPrice && <ShieldAlert className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : liqWarningColor}`} strokeWidth={2.6} title={liqWarningTitle} aria-label={liqWarningTitle} style={liqBlinkDuration ? { animation: `t0-liq-blink ${liqBlinkDuration} ease-in-out infinite` } : undefined} />}
-          {metadata.instrumentShortLabel && <span className={isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : isOption ? "text-violet-100" : isGrid ? "text-amber-800" : "text-slate-500"} title={metadata.instrumentShortLabel}>{metadata.instrumentShortLabel}</span>}
+          {metadata.instrumentShortLabel && <span className={isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : isOption ? "text-[#0c3a55]" : isGrid ? "text-rose-900" : "text-slate-500"} title={metadata.instrumentShortLabel}>{metadata.instrumentShortLabel}</span>}
         </div>}
       </div>}
     </div>
