@@ -2886,6 +2886,12 @@ function formatLadderQuantity(value: number) {
   return Math.round(value).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
 }
 
+/** 期权卡内容较多：数量统一四舍五入为整数，个位、十位都不保留小数。 */
+function formatOptionLadderQuantity(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  return Math.round(value).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+}
+
 /** 整合报价的挂单/锁定摘要统一保留一位小数，区别于大数量的紧凑展示精度。 */
 function formatIntegratedStatusQuantity(value: number) {
   if (!Number.isFinite(value) || value <= 0) return "0.0";
@@ -17577,7 +17583,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           ? `flex min-h-[30px] min-w-0 shrink-0 self-stretch items-center gap-1.5 ${isShort ? "flex-row-reverse justify-start text-right" : ""}`
           : `flex min-h-[30px] min-w-0 shrink-0 flex-col justify-between ${isShort ? "items-end text-right" : "items-start"}`
         }>
-          <span className={`shrink-0 font-bold leading-none tracking-tight ${metadata ? "text-xl" : "text-lg"} ${usePendingStatusSkin ? "text-sky-700" : ""}`} style={quantityTextStyle}>{gridLive ? formatLadderQuantity(gridLive.coin) : formatLadderQuantity(bucket.remainingQuantity)}</span>
+          <span className={`shrink-0 font-bold leading-none tracking-tight ${metadata ? "text-xl" : "text-lg"} ${usePendingStatusSkin ? "text-sky-700" : ""}`} style={quantityTextStyle}>{gridLive ? formatLadderQuantity(gridLive.coin) : isOption ? formatOptionLadderQuantity(bucket.remainingQuantity) : formatLadderQuantity(bucket.remainingQuantity)}</span>
           {gridScale && (
             <span className="flex shrink-0 items-stretch gap-[2px]">
               <span title={gridScale.title} aria-label={gridScale.title} className="relative block h-[26px] w-[5px] shrink-0 overflow-hidden rounded-full"
