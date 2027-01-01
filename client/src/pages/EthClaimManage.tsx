@@ -166,8 +166,8 @@ function fmtCompactU(n: number): string {
   return Math.round(v).toLocaleString("zh-CN");
 }
 
-/** 客户持仓汇总表列宽：币种 / 数量 / 均价 / 仓位价值 / 已付首付 / 盈亏 / 时间元。 */
-const USER_TABLE_COLS = "grid-cols-[24px_40px_50px_1fr_1fr_1fr_1fr]";
+/** 客户持仓汇总表列宽：币种 / 数量 / 均价 / 首付(U) / 借款(U) / 盈亏 / 时间元，全部居中。 */
+const USER_TABLE_COLS = "grid-cols-[26px_44px_52px_1fr_1fr_1fr_1fr] text-center";
 
 const DEFAULT_ENTRY_BPS = 1000;
 
@@ -298,8 +298,8 @@ function AdminUsersTab() {
             {(() => { let totalPnl = 0; let closeProceeds = 0; let totalValue = 0; let totalPaid = 0; return u.coins && u.activeCount > 0 ? (
               <div className="ec-num mt-2 overflow-hidden rounded-lg text-[11px]" style={{ border: "1px solid var(--ec-border)" }}>
                 <div className={`grid ${USER_TABLE_COLS} text-[10px] font-semibold leading-none`} style={{ color: "var(--ec-muted)", backgroundColor: "var(--ec-surface-2)" }}>
-                  {["币", "数量", "均价", "仓位", "已付", "盈亏", "时元"].map((h, i) => (
-                    <span key={h} className={`truncate px-0.5 py-1.5 ${i > 0 ? "text-right" : ""}`} style={i > 0 ? { borderLeft: "1px solid var(--ec-border)" } : undefined}>{h}</span>
+                  {["币", "数量", "均价", "首付U", "借款U", "盈亏", "时元"].map((h, i) => (
+                    <span key={h} className="truncate px-0.5 py-1.5 text-center" style={i > 0 ? { borderLeft: "1px solid var(--ec-border)" } : undefined}>{h}</span>
                   ))}
                 </div>
                 {COINS.map(({ s: sym }) => {
@@ -314,13 +314,13 @@ function AdminUsersTab() {
                   totalValue += positionValue;
                   totalPaid += paid;
                   const cells = [
-                    <span key="s" className="truncate px-0.5 py-1.5 font-semibold" style={{ color: "var(--ec-text)" }}>{sym}</span>,
-                    <span key="q" className="truncate px-0.5 py-1.5 text-right font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{fmtAmount(c.qty, c.qty % 1 === 0 ? 0 : 4)}</span>,
-                    <span key="a" className="truncate px-0.5 py-1.5 text-right" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{c.qty > 0 ? fmtAmount(c.avgPrice, sym === "ETH" ? 0 : 2) : "--"}</span>,
-                    <span key="v" className="truncate px-0.5 py-1.5 text-right" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`${fmtAmount(positionValue)} U`}>{fmtCompactU(positionValue)}</span>,
-                    <span key="d" className="truncate px-0.5 py-1.5 text-right font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付 ${fmtAmount(paid)} U`}>{fmtCompactU(paid)}</span>,
-                    <span key="p" className="truncate px-0.5 py-1.5 text-right font-semibold" style={{ color: pnl > 0 ? "var(--ec-up)" : pnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(pnl)}</span>,
-                    <span key="o" className="truncate px-0.5 py-1.5 text-right font-semibold" style={{ color: c.owed > 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{c.owed > 0 ? `-${fmtOwed(c.owed)}` : fmtOwed(0)}</span>,
+                    <span key="s" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)" }}>{sym}</span>,
+                    <span key="q" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{fmtAmount(c.qty, c.qty % 1 === 0 ? 0 : 4)}</span>,
+                    <span key="a" className="truncate px-0.5 py-1.5 text-center" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }}>{c.qty > 0 ? fmtAmount(c.avgPrice, sym === "ETH" ? 0 : 2) : "--"}</span>,
+                    <span key="d" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付 ${fmtAmount(paid)} U`}>{fmtCompactU(paid)}</span>,
+                    <span key="v" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`借款总额 ${fmtAmount(positionValue)} U`}>{fmtCompactU(positionValue)}</span>,
+                    <span key="p" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: pnl > 0 ? "var(--ec-up)" : pnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(pnl)}</span>,
+                    <span key="o" className="truncate px-0.5 py-1.5 text-center font-semibold" style={{ color: c.owed > 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{c.owed > 0 ? `-${fmtOwed(c.owed)}` : fmtOwed(0)}</span>,
                   ];
                   return (
                     <div key={sym} className={`grid ${USER_TABLE_COLS}`} style={{ borderTop: "1px solid var(--ec-border)" }}>
@@ -343,10 +343,10 @@ function AdminUsersTab() {
                       <CircleHelp className="h-3 w-3" />
                     </span>
                   </span>
-                  <span className="truncate px-0.5 py-1.5 text-right font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`仓位价值合计 ${fmtAmount(totalValue)} U`}>{fmtCompactU(totalValue)}</span>
-                  <span className="truncate px-0.5 py-1.5 text-right font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付合计 ${fmtAmount(totalPaid)} U`}>{fmtCompactU(totalPaid)}</span>
-                  <span className="truncate px-0.5 py-1.5 text-right font-bold" style={{ color: totalPnl > 0 ? "var(--ec-up)" : totalPnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(totalPnl)}</span>
-                  <span className="truncate px-0.5 py-1.5 text-right font-bold" style={{ color: "var(--ec-down)", borderLeft: "1px solid var(--ec-border)" }}>{u.totalOwed > 0 ? `-${fmtOwed(u.totalOwed)}` : fmtOwed(0)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付合计 ${fmtAmount(totalPaid)} U`}>{fmtCompactU(totalPaid)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`借款总额合计 ${fmtAmount(totalValue)} U`}>{fmtCompactU(totalValue)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: totalPnl > 0 ? "var(--ec-up)" : totalPnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(totalPnl)}</span>
+                  <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-down)", borderLeft: "1px solid var(--ec-border)" }}>{u.totalOwed > 0 ? `-${fmtOwed(u.totalOwed)}` : fmtOwed(0)}</span>
                 </div>
               </div>
             ) : (
