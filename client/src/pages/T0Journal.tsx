@@ -9692,7 +9692,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     });
   };
   const renderOpeningExecutionControls = () => ACTIONS[entryForm.action].opening ? (
-    <div className="inline-flex items-center gap-0.5" aria-label="订单执行设置">
+    <div className="inline-flex flex-wrap items-center justify-end gap-0.5" aria-label="订单执行设置">
       <button
         type="button"
         disabled={isCloseReview || !canToggleOpeningPendingStatus || entryForm.instrumentType === "option" || entryForm.instrumentType === "grid"}
@@ -16542,10 +16542,11 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
 function Field({ label, children, labelAction, labelFor, horizontal = false, wideControl = false, compactControl = false, labelWide = false }: { label: ReactNode; children: ReactNode; labelAction?: ReactNode; labelFor?: string; horizontal?: boolean; wideControl?: boolean; compactControl?: boolean; labelWide?: boolean }) {
   if (horizontal) {
     return (
-      <div className={`grid items-center ${compactControl ? "gap-x-1" : "gap-x-3"} ${wideControl ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)_minmax(0,0.58fr)]"}`}>
-        <div className="flex min-w-0 items-center gap-1.5">
+      // 标签+工具按钮可收缩换行，避免开启强平后挤压右侧成交价输入框造成重叠。
+      <div className={`grid items-center ${compactControl ? "gap-x-1" : "gap-x-3"} ${wideControl ? "grid-cols-[minmax(0,1fr)_minmax(0,0.58fr)]" : labelWide ? "grid-cols-[minmax(0,max-content)_minmax(96px,1fr)]" : "grid-cols-[minmax(0,1fr)_minmax(0,0.58fr)]"}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
           <label htmlFor={labelFor} className={`shrink-0 text-xs font-medium text-slate-600 ${labelWide ? "whitespace-nowrap" : "w-12"}`}>{label}</label>
-          {labelAction && <div className={`min-w-0 shrink-0 ${labelWide ? "ml-2" : ""}`}>{labelAction}</div>}
+          {labelAction && <div className={`min-w-0 shrink ${labelWide ? "ml-1" : ""}`}>{labelAction}</div>}
         </div>
         <div className="min-w-0">{children}</div>
       </div>
