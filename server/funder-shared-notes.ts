@@ -576,9 +576,23 @@ export async function synchronizeFunderSharedNotes(args: {
             hasSameLegacyIdentity(candidate, note)
         );
         if (!current) {
+          // 联合订单的合并显示会带出其他参与者的备注，前端可能把整份列表一起提交。
+          // 属于其他作用域的备注若未被改动，直接跳过，不影响当前作用域保存。
+          const foreignResult = await args.conn.execute(
+            `SELECT id, scope_user_id, body FROM ledger_order_shared_notes
+              WHERE ledger_id = ? AND order_id = ? AND id = ? AND deleted_at IS NULL
+              LIMIT 1`,
+            [args.ledgerId, args.orderId, noteId]
+          );
+          const foreign = asRows(foreignResult)[0];
+          if (foreign && String(foreign.body) === note.text) {
+            continue;
+          }
           throw new TRPCError({
             code: "CONFLICT",
-            message: "共享备注已发生变化，请刷新后再保存",
+            message: foreign
+              ? "该备注属于其他参与者的备注，请刷新后在该参与者的视图中修改"
+              : "共享备注已发生变化，请刷新后再保存",
           });
         }
       }
