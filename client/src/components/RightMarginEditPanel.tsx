@@ -123,6 +123,7 @@ export default function RightMarginEditPanel({ initialEntries, saving, onCancel,
                   ))}
                 </div>
                 <div className="flex items-center gap-2">
+                  <button type="button" aria-label="切换正负" onClick={() => updateEntry(idx, { amount: entry.amount?.startsWith('-') ? entry.amount.slice(1) : `-${entry.amount || ''}` })} className="shrink-0 h-9 w-9 rounded-lg border text-sm font-bold text-gray-700 active:bg-gray-100" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF' }}>±</button>
                   <input type="number" inputMode="decimal" value={entry.amount} onChange={(event) => updateEntry(idx, { amount: event.target.value })} placeholder="金额（可为负数）" className="flex-1 min-w-0 text-sm border rounded-lg px-2 py-1.5 outline-none" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF' }} />
                   <input type="date" value={entry.date || today} onChange={(event) => updateEntry(idx, { date: event.target.value })} className="flex-1 min-w-0 text-xs border rounded-lg px-2 py-1.5 outline-none" style={{ borderColor: '#BFDBFE', backgroundColor: '#FFFFFF', WebkitAppearance: 'none' }} />
                 </div>
