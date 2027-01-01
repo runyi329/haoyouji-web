@@ -17611,7 +17611,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
         {showPnlNumbers && floatingPnl !== null && floatingReturnRate !== null && (
           <span className={`flex min-h-[30px] min-w-0 flex-1 items-center gap-1 ${isShort ? "flex-row-reverse" : "justify-end"} ${pnlTone}`} style={isOption ? { color: optionPnlColor, textShadow: pnlTextStyle.textShadow } : undefined}>
             <span className={`flex min-w-0 flex-col justify-center gap-[2px] ${isShort ? "items-start text-left" : "items-end text-right"}`}>
-            <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap font-semibold tabular-nums leading-none [scrollbar-width:none] ${metadata ? "text-[10px]" : "text-[11px]"}`} style={pnlTextStyle}>{formatSigned(floatingPnl)}</span>
+            <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap font-semibold tabular-nums leading-none [scrollbar-width:none] ${metadata ? "text-[10px]" : "text-[11px]"}`} style={pnlTextStyle}>{isOption ? formatSigned(Math.round(floatingPnl)) : formatSigned(floatingPnl)}</span>
             <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap tabular-nums font-medium leading-none opacity-85 [scrollbar-width:none] ${metadata ? "text-[9px]" : "text-[10px]"}`}>{formatSignedPercent(floatingReturnRate)}</span>
             </span>
           </span>
