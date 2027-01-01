@@ -17421,6 +17421,15 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     for (let i = 0; i < steps.length; i += 1) if (distance <= steps[i]) return durations[i];
     return null;
   })();
+  // 强平价颜色分级：ETH ≤100 红（闪烁）、100–150 黄、>150 绿；SOL 按比例 ≤10 红、10–15 黄、>15 绿。
+  const liqDistance = liqWarningPrice && markPrice !== null && markPrice > 0
+    ? (isLong ? markPrice - liqWarningPrice : liqWarningPrice - markPrice)
+    : null;
+  const liqRedMax = symbol === "SOL" ? 10 : 100;
+  const liqYellowMax = symbol === "SOL" ? 15 : 150;
+  const liqWarningColor = liqDistance === null || liqDistance <= liqRedMax
+    ? "text-rose-600"
+    : liqDistance <= liqYellowMax ? "text-amber-500" : "text-emerald-600";
   const liqWarningTitle = liqWarningPrice
     ? `强平警告：强平价 ${liqWarningPrice}${liqBlinkDuration ? "，已接近强平价" : ""}`
     : "";
@@ -17573,7 +17582,7 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           {keepReopenReminder && <Eye className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-sky-200" : "text-sky-600"}`} strokeWidth={2.6} title="持续提醒：每次平仓的数量都会以原价位待补开占位保留" aria-label="持续提醒订单" />}
           {hasProfitSharing && <Handshake className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-[#d32f2f]"}`} strokeWidth={2.65} title="本单已设置收益分配" aria-label="收益共享订单" />}
           {takeProfitMarkerLabel && <span className={`inline-flex shrink-0 items-center gap-px font-semibold ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-amber-600"}`} title={takeProfitMarkerLabel} aria-label={takeProfitMarkerLabel}><Target className="h-[9px] w-[9px] -translate-y-px" strokeWidth={2.5} />{takeProfitMarkerQuantity && <span>{takeProfitMarkerQuantity}</span>}</span>}
-          {liqWarningPrice && <ShieldAlert className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : "text-rose-600"}`} strokeWidth={2.6} title={liqWarningTitle} aria-label={liqWarningTitle} style={liqBlinkDuration ? { animation: `t0-liq-blink ${liqBlinkDuration} ease-in-out infinite` } : undefined} />}
+          {liqWarningPrice && <ShieldAlert className={`h-[9px] w-[9px] shrink-0 -translate-y-px ${isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : liqWarningColor}`} strokeWidth={2.6} title={liqWarningTitle} aria-label={liqWarningTitle} style={liqBlinkDuration ? { animation: `t0-liq-blink ${liqBlinkDuration} ease-in-out infinite` } : undefined} />}
           {metadata.instrumentShortLabel && <span className={isLocked && !isPendingOnly ? "text-[#f5d78e]/85" : isOption ? "text-violet-100" : isGrid ? "text-amber-800" : "text-slate-500"} title={metadata.instrumentShortLabel}>{metadata.instrumentShortLabel}</span>}
         </div>}
       </div>}
