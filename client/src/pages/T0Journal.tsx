@@ -2492,9 +2492,9 @@ const OKX_VIP2_TAKER_FEE_RATE = 0.00036;
 const OKX_VIP2_TAKER_FEE_LABEL = "0.0360%";
 const ETH_QUANTITY_PATTERN = /^(?:0|[1-9]\d{0,3})(?:\.\d{1,2})?$/;
 const SOL_QUANTITY_PATTERN = /^(?:0|[1-9]\d{0,4})(?:\.\d{1,2})?$/;
-/** SOL 单笔上限 10000；ETH 沿用 500。 */
+/** SOL 单笔上限 10000；ETH 单笔上限 1000。 */
 const T0_SOL_QUANTITY_MAX = 10_000;
-const T0_ETH_QUANTITY_MAX = 500;
+const T0_ETH_QUANTITY_MAX = 1_000;
 const SOL_QUANTITY_QUICK_OPTIONS = ["10.00", "20.00", "50.00", "100.00", "500.00", "1000.00"];
 
 /**
@@ -8113,7 +8113,10 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     if (ladderSymbol === "SOL") {
       if (!SOL_QUANTITY_PATTERN.test(value)) return "整数最多5位，小数最多2位";
       if (Number(value) > T0_SOL_QUANTITY_MAX) return "SOL 单笔最多 10000";
-    } else if (!ETH_QUANTITY_PATTERN.test(value)) return "整数最多4位，小数最多2位";
+    } else {
+      if (!ETH_QUANTITY_PATTERN.test(value)) return "整数最多4位，小数最多2位";
+      if (Number(value) > T0_ETH_QUANTITY_MAX) return "单笔最多 1000";
+    }
     if (Number(value) <= 0) return "数量必须大于 0";
     return null;
   }, [entryForm.quantity, ladderSymbol]);

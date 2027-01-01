@@ -13675,9 +13675,9 @@ ${klinesSummary}
         sharedIncomeBudgetValue: z.string().optional(),
         clientRequestId: z.string().trim().min(12).max(64),
       }).superRefine((input, issue) => {
-        const quantityLimit = input.symbol === 'SOL' ? 10_000 : 500;
+        const quantityLimit = input.symbol === 'SOL' ? 10_000 : 1_000;
         if (Number(input.quantity) > quantityLimit) {
-          issue.addIssue({ code: z.ZodIssueCode.custom, path: ['quantity'], message: input.symbol === 'SOL' ? 'SOL 单笔最多 10000' : '单笔最多 500' });
+          issue.addIssue({ code: z.ZodIssueCode.custom, path: ['quantity'], message: input.symbol === 'SOL' ? 'SOL 单笔最多 10000' : '单笔最多 1000' });
         }
         if ((input.action === 'openLong' || input.action === 'openShort') && !input.instrumentType) {
           issue.addIssue({ code: z.ZodIssueCode.custom, path: ['instrumentType'], message: '请选择现货、合约、期权或网格' });
@@ -13802,9 +13802,9 @@ ${klinesSummary}
         note: z.string().trim().max(500).optional(),
         symbol: z.enum(['ETH', 'SOL']).optional(),
       }).superRefine((input, issue) => {
-        const quantityLimit = input.symbol === 'SOL' ? 10_000 : 500;
+        const quantityLimit = input.symbol === 'SOL' ? 10_000 : 1_000;
         if (Number(input.quantity) > quantityLimit) {
-          issue.addIssue({ code: z.ZodIssueCode.custom, path: ['quantity'], message: input.symbol === 'SOL' ? 'SOL 单笔最多 10000' : '单笔最多 500' });
+          issue.addIssue({ code: z.ZodIssueCode.custom, path: ['quantity'], message: input.symbol === 'SOL' ? 'SOL 单笔最多 10000' : '单笔最多 1000' });
         }
       }))
       .mutation(async ({ ctx, input }) => {
