@@ -8130,10 +8130,10 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     && !/^\d{4}(?:\.\d*)?$/.test(entryForm.price);
   const gridReferencePrice = useMemo(() => {
     if (!isGridOpeningEntry) return null;
-    // 成交价由管理员强制填写，网格档位与折算数量都以它为准，不再默认取区间下限。
-    const price = Number(entryForm.price);
+    // 网格的进场价即成交价：档位、折算数量、建仓基准都用它，必须由管理员填写，不再默认取区间下限。
+    const price = Number(entryForm.gridEntryPrice);
     return Number.isFinite(price) && price > 0 ? price : null;
-  }, [entryForm.price, isGridOpeningEntry]);
+  }, [entryForm.gridEntryPrice, isGridOpeningEntry]);
   // 网格按投入资金折算数量：合约 ×杠杆，现货无杠杆；保存时以折算数量入账。
   // 现货网格用现货价，合约网格用永续合约价（markPrice）。
   const t0SpotEthPrice = useMemo(() => {
@@ -9888,12 +9888,12 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
     if (isContract && (!Number.isFinite(leverage) || leverage <= 0)) return "请输入大于 0 的网格杠杆倍数";
     if (!Number.isFinite(capital) || capital <= 0) return "请输入大于 0 的投入资金";
     if (!Number.isSafeInteger(count) || count < 1 || count > 10000) return "网格数量须为 1 至 10000 的整数";
-    const refPrice = Number(entryForm.price);
-    if (!Number.isFinite(refPrice) || refPrice <= 0) return "请填写大于 0 的成交价";
+    const refPrice = Number(entryForm.gridEntryPrice);
+    if (!Number.isFinite(refPrice) || refPrice <= 0) return "请填写大于 0 的进场价（成交价）";
     const derivedQty = Math.round((capital * leverage * (isContract ? gridFactorValue : 1) / refPrice) * 100) / 100;
     if (!(derivedQty >= 0.01)) return `按区间价折算约 ${derivedQty.toFixed(2)} ETH，至少需要 0.01 ETH，请增加投入资金`;
     return null;
-  }, [entryForm.gridCapital, entryForm.gridCount, entryForm.gridDirection, entryForm.gridFactor, entryForm.gridLeverage, entryForm.gridMode, entryForm.price, entryForm.gridRangeMax, entryForm.gridRangeMin, gridFactorValue, isGridOpeningEntry]);
+  }, [entryForm.gridCapital, entryForm.gridCount, entryForm.gridDirection, entryForm.gridFactor, entryForm.gridLeverage, entryForm.gridMode, entryForm.gridEntryPrice, entryForm.gridRangeMax, entryForm.gridRangeMin, gridFactorValue, isGridOpeningEntry]);
   const isCloseReview = isClosingEntry && closeConfirmationStep === "review";
   // 平仓必须继承所选开仓单的账户、用户与项目归属，首次输入和二次确认均不可改。
   // 开仓编辑受后端 FIFO 依赖校验保护；未发生后续平仓时，管理员必须能改到既有账户。
@@ -14599,20 +14599,7 @@ export function T0JournalView({ embedded = false, allowAdminViewAs = false }: T0
                         <span className="shrink-0 text-[11px] font-medium text-slate-400">默认 {DEFAULT_T0_GRID_FACTOR}</span>
                       </div>
                     </Field>}
-                    <Field label={<span>成交价 <span className="text-rose-500">*</span></span>}>
-                      <div className="flex h-11 items-center rounded border border-cyan-200 bg-white px-3 focus-within:border-cyan-600">
-                        <input
-                          inputMode="decimal"
-                          disabled={isCloseReview}
-                          value={entryForm.price}
-                          onChange={(event) => setEntryForm((current) => ({ ...current, price: event.target.value }))}
-                          placeholder="必填，用于分档"
-                          className="h-full min-w-0 flex-1 bg-transparent text-base font-semibold tabular-nums text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed"
-                        />
-                        <span className="shrink-0 text-[11px] font-medium text-slate-400">USDT</span>
-                      </div>
-                    </Field>
-                    <Field label={<span>进场价</span>}>
+                    <Field label={<span>进场价（成交价） <span className="text-rose-500">*</span></span>}>
                       <div className="flex h-11 items-center rounded border border-cyan-200 bg-white px-3 focus-within:border-cyan-600">
                         <input
                           inputMode="decimal"
