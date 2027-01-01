@@ -333,24 +333,25 @@ function AdminUsersTab() {
                   );
                 })}
                 <div className={`grid ${USER_TABLE_COLS}`} style={{ borderTop: "1px solid var(--ec-border)", backgroundColor: "var(--ec-gold-soft)" }}>
-                  <span className="col-span-2 flex min-w-0 items-center px-0.5 py-1.5 text-[10px] font-semibold leading-none" style={{ color: "var(--ec-gold-strong)" }}>
-                    <span className="truncate whitespace-nowrap">还清时元约 <span className="text-[12px]">{repayDaysText(u.totalOwed, (u.entryTotal ?? 0) + totalPnl)}</span></span>
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      aria-label="还清明细"
-                      onClick={(e) => { e.stopPropagation(); e.preventDefault(); setRepayUser(u); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setRepayUser(u); } }}
-                      className="ml-0.5 inline-flex shrink-0 items-center justify-center leading-none active:opacity-70"
-                      style={{ color: "var(--ec-muted)" }}
-                    >
-                      <CircleHelp className="h-3 w-3" />
-                    </span>
-                  </span>
+                  <span aria-hidden="true" className="col-span-2" />
                   <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`已付首付合计 ${fmtAmount(totalPaid)} U`}>{fmtIntU(totalPaid)}</span>
                   <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-text)", borderLeft: "1px solid var(--ec-border)" }} title={`借款总额合计 ${fmtAmount(totalValue)} U`}>{fmtIntU(totalValue)}</span>
                   <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: totalPnl > 0 ? "var(--ec-up)" : totalPnl < 0 ? "var(--ec-down)" : "var(--ec-muted)", borderLeft: "1px solid var(--ec-border)" }}>{fmtPnlInt(totalPnl)}</span>
                   <span className="truncate px-0.5 py-1.5 text-center font-bold" style={{ color: "var(--ec-down)", borderLeft: "1px solid var(--ec-border)" }}>{u.totalOwed > 0 ? `-${fmtOwed(u.totalOwed)}` : fmtOwed(0)}</span>
+                </div>
+                <div className="flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold leading-none" style={{ borderTop: "1px solid var(--ec-border)", backgroundColor: "var(--ec-gold-soft)", color: "var(--ec-gold-strong)" }}>
+                  <span className="whitespace-nowrap">还清时元约 <span className="text-[13px]">{repayDaysText(u.totalOwed, (u.entryTotal ?? 0) + totalPnl)}</span></span>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label="还清明细"
+                    onClick={(e) => { e.stopPropagation(); e.preventDefault(); setRepayUser(u); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); setRepayUser(u); } }}
+                    className="inline-flex shrink-0 items-center justify-center leading-none active:opacity-70"
+                    style={{ color: "var(--ec-muted)" }}
+                  >
+                    <CircleHelp className="h-3.5 w-3.5" />
+                  </span>
                 </div>
               </div>
             ) : (
