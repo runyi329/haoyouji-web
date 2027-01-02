@@ -17491,11 +17491,14 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     direction: optionMetadata?.direction ?? "long_call",
     enabled: isOption && !isPendingOnly && Boolean(optionMetadata?.expiryDate) && Number(optionMetadata?.strikePrice) > 0,
   });
+  const optionMarkPrice = isOption
+    ? resolveUsableOptionMarkPrice(optionGreeks.data?.markPrice, optionMetadata?.cachedMarkPrice)
+    : null;
   const optionPnlResult = isOption && !isPendingOnly
     ? calculateOptionUnrealizedPnl({
       // 成员收益投影视图保留原始 ETH 数量展示，但收益必须按其分配比例折算。
       quantity: bucket.financialQuantity,
-      optionMarkPrice: resolveUsableOptionMarkPrice(optionGreeks.data?.markPrice, optionMetadata?.cachedMarkPrice),
+      optionMarkPrice,
       premium: optionMetadata?.premium,
       premiumCurrency: optionMetadata?.premiumCurrency,
       ethMarkPrice: markPrice,
@@ -17577,6 +17580,11 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
     ? null
     : floatingPnl / floatingReturnBase;
   const showPnlNumbers = shouldShowLadderPnl(floatingPnl, floatingReturnRate, pnlDisplaySettings);
+  // 期权第二行显示当前剩余价值 = 剩余数量 × 当前期权价格。
+  const optionRemainingValue = isOption && optionMarkPrice !== null && optionMarkPrice > 0 && Number.isFinite(optionMarkPrice)
+    ? bucket.remainingQuantity * optionMarkPrice
+    : null;
+  const showPnlRightSide = showPnlNumbers && floatingPnl !== null && (isOption ? true : floatingReturnRate !== null);
   const pnlTone = floatingPnl !== null && floatingPnl >= 0
     ? "text-rose-600"
     : "text-emerald-600";
@@ -17612,11 +17620,11 @@ function PositionCell({ bucket, side, markPrice, onClick, readOnly = false, meta
           {!metadata && integratedStatusSummary && <span className="shrink-0 whitespace-nowrap text-[9px] font-medium leading-none text-slate-400" title={`本档${integratedStatusSummary}`} aria-label={`本档${integratedStatusSummary}`}>{integratedStatusSummary}</span>}
           {hasMixedPending && metadata && <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold leading-none text-sky-700" title={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`} aria-label={`含挂单 ${formatLadderQuantity(pendingQuantity)} ETH`}><Clock3 className="h-3 w-3" strokeWidth={2.35} /><span>挂{formatLadderQuantity(pendingQuantity)}</span></span>}
         </div>
-        {showPnlNumbers && floatingPnl !== null && floatingReturnRate !== null && (
+        {showPnlRightSide && (
           <span className={`flex min-h-[30px] min-w-0 flex-1 items-center gap-1 ${isShort ? "flex-row-reverse" : "justify-end"} ${pnlTone}`} style={isOption ? { color: optionPnlColor, textShadow: pnlTextStyle.textShadow } : undefined}>
             <span className={`flex min-w-0 flex-col justify-center gap-[2px] ${isShort ? "items-start text-left" : "items-end text-right"}`}>
             <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap font-semibold tabular-nums leading-none [scrollbar-width:none] ${metadata ? "text-[10px]" : "text-[11px]"}`} style={pnlTextStyle}>{isOption ? formatSigned(Math.round(floatingPnl)) : formatSigned(floatingPnl)}</span>
-            <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap tabular-nums font-medium leading-none opacity-85 [scrollbar-width:none] ${metadata ? "text-[9px]" : "text-[10px]"}`}>{formatSignedPercent(floatingReturnRate)}</span>
+            <span data-t0-fit-ignore className={`block max-w-full overflow-x-auto whitespace-nowrap tabular-nums font-medium leading-none opacity-85 [scrollbar-width:none] ${metadata ? "text-[9px]" : "text-[10px]"}`}>{isOption ? (optionRemainingValue !== null ? Math.round(optionRemainingValue).toLocaleString("en-US") : "--") : formatSignedPercent(floatingReturnRate)}</span>
             </span>
           </span>
         )}
