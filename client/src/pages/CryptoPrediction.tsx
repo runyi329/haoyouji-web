@@ -3764,8 +3764,8 @@ export default function CryptoPrediction() {
                   if (amt > availableUsdt) { toast.error("金额超过可用余额"); return; }
                   const is5XBuy = fiveXMode && ledgerId === 52;
                   if (isCustomAF && priceMode === 'market' && !is5XBuy) { toast.error('谷底增筹仅支持限价委托'); return; }
-                  // 市价单限额校验：仅允许 3000 USDT 以内的市价单
-                  if (priceMode === 'market' && amt > 3000) {
+                  // 市价单限额校验：仅允许 3000 USDT 以内的市价单；5X 不受此限制
+                  if (!is5XBuy && priceMode === 'market' && amt > 3000) {
                     toast.error('市价单最高 3,000 USDT，请改用限价委托');
                     return;
                   }
