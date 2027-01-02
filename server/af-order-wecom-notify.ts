@@ -134,7 +134,7 @@ export function buildAfOrderNotifyMessage(evt: any, memberName: string, userName
   const coin = String(evt.coin || "ETH");
   const lines: string[] = [];
   lines.push(`${ACTION_TITLE[action] || "【52号订单】"}${ACTION_LABEL[action] || action}`);
-  lines.push(`${memberName}，52号账本有新的订单动态：`);
+  lines.push(`52号账本有新的订单动态：`);
   lines.push("");
   lines.push(`用户：${userName || "未知用户"}（${evt.user_id ?? "-"}）`);
   if (evt.order_id) lines.push(`订单号：${evt.order_id}`);
